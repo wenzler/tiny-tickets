@@ -1,0 +1,1048 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\SequenceRepositoryInterface;
+use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\CommentDTO;
+use TinyTickets\Dto\OutboxMessageDTO;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Dto\TicketFilterDTO;
+use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Routing\RoutingEngine;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Html;
+use TinyTickets\Support\Ids;
+use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Transformers\TicketInputTransformer;
+use TinyTickets\Transformers\TicketTransformer;
+
+/**
+ * Incident application service: creation, workflow enforcement, SLA handling,
+ * routing, comments, notifications and dashboard statistics.
+ *
+ * Access scopes:
+ *  - tickets.viewAll (tenant_admin, manager, master_admin): every incident in
+ *    the active tenant.
+ *  - tickets.viewGroup / tickets.update (agent): incidents assigned to them,
+ *    routed to one of their support groups, or requested by them.
+ *  - everyone else (requester): incidents where requester email matches theirs.
+ */
+final class TicketService
+{
+    public function __construct(
+        private readonly TicketRepositoryInterface $tickets,
+        private readonly GroupRepositoryInterface $groups,
+        private readonly UserRepositoryInterface $users,
+        private readonly SequenceRepositoryInterface $sequences,
+        private readonly RoutingEngine $routing,
+        private readonly TicketInputTransformer $input,
+        private readonly TicketTransformer $transformer,
+        private readonly SlaService $sla,
+        private readonly NotificationService $notifications,
+        private readonly ItsmConfig $config,
+    ) {
+    }
+
+    /**
+     * @param array<string, mixed> $params bootstrap-table compatible query
+     * @return array{total:int, rows:array<int, array<string, mixed>>}
+     */
+    public function list(AuthContextDTO $ctx, array $params): array
+    {
+        $filter = $this->buildFilter($ctx, $params);
+        $offset = max(0, Input::int($params['offset'] ?? 0, 0) ?? 0);
+        $limit = Input::int($params['limit'] ?? 25, 25) ?? 25;
+        $limit = max(1, min(100, $limit));
+
+        $result = $this->tickets->search($filter, $offset, $limit);
+        $refs = $this->buildRefs($ctx->tenant->id);
+        $now = Dates::now();
+        $rows = array_map(
+            fn (TicketDTO $ticket): array => $this->transformer->toListItem($ticket, $refs, $now),
+            $result->items
+        );
+
+        return ['total' => $result->total, 'rows' => $rows];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function show(AuthContextDTO $ctx, string $id): array
+    {
+        $ticket = $this->findAccessible($ctx, $id);
+        return $this->transformer->toApi($ticket, $ctx, $this->buildRefs($ctx->tenant->id));
+    }
+
+    /**
+     * Counters and lists for the dashboard, computed from the caller's scope.
+     *
+     * @return array<string, mixed>
+     */
+    public function dashboard(AuthContextDTO $ctx): array
+    {
+        $now = Dates::now();
+        $today = Dates::day($now);
+        $filter = $this->buildFilter($ctx, ['sort' => 'updatedAt', 'order' => 'desc']);
+        $result = $this->tickets->search($filter, 0, 1_000_000);
+        $refs = $this->buildRefs($ctx->tenant->id);
+        $active = $this->config->activeStatuses();
+
+        $stats = [
+            'open' => 0,
+            'unassigned' => 0,
+            'breached' => 0,
+            'atRisk' => 0,
+            'resolvedToday' => 0,
+            'majorOpen' => 0,
+            'myOpen' => 0,
+            'byStatus' => array_fill_keys($this->config->statusIds(), 0),
+            'byPriority' => array_fill_keys($this->config->priorityIds(), 0),
+        ];
+        $attention = [];
+        $myOpen = [];
+        $recent = [];
+
+        foreach ($result->items as $ticket) {
+            $isOpen = in_array($ticket->status, $active, true);
+            $slaState = $this->sla->describe($ticket->sla, $ticket, $now);
+            if ($isOpen) {
+                $stats['open']++;
+                $stats['byStatus'][$ticket->status] = ($stats['byStatus'][$ticket->status] ?? 0) + 1;
+                $stats['byPriority'][$ticket->priority] = ($stats['byPriority'][$ticket->priority] ?? 0) + 1;
+                if ($ticket->assigneeId === null) {
+                    $stats['unassigned']++;
+                }
+                if ($slaState['breached']) {
+                    $stats['breached']++;
+                } elseif ($slaState['atRisk']) {
+                    $stats['atRisk']++;
+                }
+                if ($ticket->majorIncident) {
+                    $stats['majorOpen']++;
+                }
+                if ($ticket->assigneeId === $ctx->user->id) {
+                    $stats['myOpen']++;
+                    if (count($myOpen) < 5) {
+                        $myOpen[] = $this->transformer->toListItem($ticket, $refs, $now);
+                    }
+                }
+                if ($slaState['breached'] || $slaState['atRisk']) {
+                    $attention[] = ['ticket' => $ticket, 'state' => $slaState];
+                }
+            }
+            if ($ticket->resolvedAt !== null && Dates::day($ticket->resolvedAt) === $today
+                && in_array($ticket->status, ['resolved', 'closed'], true)) {
+                $stats['resolvedToday']++;
+            }
+        }
+
+        usort($attention, static function (array $a, array $b): int {
+            $aBreached = $a['state']['breached'] ? 0 : 1;
+            $bBreached = $b['state']['breached'] ? 0 : 1;
+            return [$aBreached, $a['state']['resolutionRemainingMs']] <=> [$bBreached, $b['state']['resolutionRemainingMs']];
+        });
+        $attention = array_map(
+            fn (array $row): array => $this->transformer->toListItem($row['ticket'], $refs, $now),
+            array_slice($attention, 0, 5)
+        );
+        $recent = array_map(
+            fn (TicketDTO $ticket): array => $this->transformer->toListItem($ticket, $refs, $now),
+            array_slice($result->items, 0, 5)
+        );
+
+        return ['stats' => $stats, 'recent' => $recent, 'attention' => $attention, 'myOpen' => $myOpen];
+    }
+
+    /**
+     * Create an incident, derive priority, apply routing rules, start SLA
+     * clocks and send the acknowledgement email when allowed.
+     *
+     * @return array<string, mixed> detail DTO
+     */
+    public function create(AuthContextDTO $ctx, array $input): array
+    {
+        if (!$ctx->can('tickets.create')) {
+            throw HttpException::forbidden('You do not have permission to report incidents.');
+        }
+
+        $now = Dates::now();
+        $id = Ids::new('tkt');
+        $ticket = $this->input->fromCreate($input, $ctx, $id, $now);
+
+        $errors = $this->validateNewTicket($ticket);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $ticket->priority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
+        $ticket->number = $this->sequences->nextTicketNumber($ctx->tenant->id);
+        $ticket->sla = $this->sla->initial($ticket->priority, $now);
+
+        $sameRequester = strtolower($ticket->requester->email) === strtolower($ctx->user->email);
+        $reportedBy = $sameRequester
+            ? sprintf('Incident reported by %s via %s.', $ticket->requester->name, $this->config->channelLabel($ticket->channel))
+            : sprintf(
+                'Incident reported for %s by %s via %s.',
+                $ticket->requester->name,
+                $ctx->user->name,
+                $this->config->channelLabel($ticket->channel)
+            );
+        $this->addEvent(
+            $ticket,
+            'created',
+            $ctx,
+            TimelineEventDTO::VISIBILITY_PUBLIC,
+            $reportedBy,
+            ['priority' => $ticket->priority],
+            $now
+        );
+
+        $decision = $this->routing->route($ticket, $ctx);
+        if ($decision !== null) {
+            $ticket->groupId = $decision->groupId;
+            $ticket->assigneeId = $decision->assigneeId;
+            if ($ticket->groupId !== null || $ticket->assigneeId !== null) {
+                $ticket->status = 'assigned';
+            }
+            $this->addEvent(
+                $ticket,
+                'routed',
+                $ctx,
+                TimelineEventDTO::VISIBILITY_INTERNAL,
+                $decision->explanation,
+                [
+                    'ruleId' => $decision->ruleId,
+                    'ruleName' => $decision->ruleName,
+                    'groupId' => $decision->groupId,
+                    'assigneeId' => $decision->assigneeId,
+                    'strategy' => $decision->strategy,
+                ],
+                $now
+            );
+            if ($decision->assigneeId !== null) {
+                $assignee = $this->users->findById($decision->assigneeId);
+                $this->addEvent(
+                    $ticket,
+                    'assigned',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    sprintf('Auto-assigned to %s.', $assignee?->name ?? 'an agent'),
+                    ['assigneeId' => $decision->assigneeId, 'automatic' => true],
+                    $now
+                );
+            }
+        } else {
+            $this->addEvent(
+                $ticket,
+                'routing_skipped',
+                $ctx,
+                TimelineEventDTO::VISIBILITY_INTERNAL,
+                'No active routing rule matched; the incident remains in the general queue.',
+                [],
+                $now
+            );
+        }
+
+        // Acknowledgement email (GDPR-minimal; never contains routing details).
+        if ($ticket->requester->notifyRequester) {
+            $message = $this->notifications->queue($ticket, $ctx->tenant, 'created');
+            if ($message !== null) {
+                $ticket->events[] = $this->notificationEvent($message, 'created');
+            }
+        } else {
+            $this->addEvent(
+                $ticket,
+                'notification_skipped',
+                null,
+                TimelineEventDTO::VISIBILITY_INTERNAL,
+                'No email sent: the requester is not subscribed to update emails.',
+                ['kind' => 'created'],
+                $now
+            );
+        }
+
+        $this->tickets->save($ticket);
+        return $this->detailFor($ctx, $ticket->id);
+    }
+
+    /**
+     * Apply a partial update. Only provided fields are validated and changed.
+     *
+     * @return array<string, mixed> detail DTO
+     */
+    public function update(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        if (!$ctx->can('tickets.update')) {
+            throw HttpException::forbidden('You do not have permission to update incidents.');
+        }
+        $ticket = $this->findAccessible($ctx, $id);
+
+        if (array_key_exists('version', $input) && $input['version'] !== null) {
+            $expected = Input::int($input['version']);
+            if ($expected !== null && $expected !== $ticket->version) {
+                throw HttpException::conflict(
+                    'This incident was changed by someone else. Reload it and try again.',
+                    'version_conflict',
+                    ['currentVersion' => $ticket->version]
+                );
+            }
+        }
+        if ($ticket->status === 'cancelled') {
+            throw HttpException::conflict('Cancelled incidents cannot be changed.', 'ticket_cancelled');
+        }
+
+        $changes = $this->input->normalizePatch($input);
+        if ($changes === []) {
+            return $this->detailFor($ctx, $ticket->id);
+        }
+
+        $now = Dates::now();
+        $old = $ticket->copy();
+        $errors = [];
+
+        // --- Basic fields -------------------------------------------------
+        if (array_key_exists('title', $changes)) {
+            $value = $this->requireString($changes['title'], 'title', 'Title', $errors);
+            if ($value !== null) {
+                if (mb_strlen($value) < 5 || mb_strlen($value) > 160) {
+                    $errors['title'] = 'Title must be between 5 and 160 characters.';
+                } elseif ($value !== $ticket->title) {
+                    $ticket->title = $value;
+                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Summary updated.', ['field' => 'title'], $now);
+                }
+            }
+        }
+        if (array_key_exists('description', $changes)) {
+            $value = $this->requireString($changes['description'], 'description', 'Description', $errors);
+            if ($value !== null) {
+                if (mb_strlen($value) < 10 || mb_strlen($value) > 5000) {
+                    $errors['description'] = 'Description must be between 10 and 5000 characters.';
+                } elseif ($value !== $ticket->description) {
+                    $ticket->description = $value;
+                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Description updated.', ['field' => 'description'], $now);
+                }
+            }
+        }
+        if (array_key_exists('channel', $changes)) {
+            $value = $this->requireString($changes['channel'], 'channel', 'Channel', $errors);
+            if ($value !== null) {
+                if ($this->config->channel($value) === null) {
+                    $errors['channel'] = 'Select a valid channel.';
+                } elseif ($value !== $ticket->channel) {
+                    $oldLabel = $this->config->channelLabel($ticket->channel);
+                    $ticket->channel = $value;
+                    $this->addEvent(
+                        $ticket,
+                        'field_changed',
+                        $ctx,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        sprintf('Channel changed from %s to %s.', $oldLabel, $this->config->channelLabel($value)),
+                        ['field' => 'channel', 'from' => $old->channel, 'to' => $value],
+                        $now
+                    );
+                }
+            }
+        }
+
+        // --- Classification ----------------------------------------------
+        $categoryChanged = false;
+        if (array_key_exists('category', $changes)) {
+            $value = $this->requireString($changes['category'], 'category', 'Category', $errors);
+            if ($value !== null) {
+                if ($this->config->category($value) === null) {
+                    $errors['category'] = 'Select a valid category.';
+                } elseif ($value !== $old->category) {
+                    $oldLabel = $this->config->categoryLabel($old->category);
+                    $ticket->category = $value;
+                    $categoryChanged = true;
+                    if (!array_key_exists('subcategory', $changes)) {
+                        $ticket->subcategory = null;
+                    }
+                    $this->addEvent(
+                        $ticket,
+                        'field_changed',
+                        $ctx,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        sprintf('Category changed from %s to %s.', $oldLabel, $this->config->categoryLabel($value)),
+                        ['field' => 'category', 'from' => $old->category, 'to' => $value],
+                        $now
+                    );
+                }
+            }
+        }
+        if (array_key_exists('subcategory', $changes)) {
+            $value = $changes['subcategory'];
+            if ($value === null || $value === '') {
+                if (!$categoryChanged && $ticket->subcategory !== null) {
+                    $ticket->subcategory = null;
+                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Subcategory cleared.', ['field' => 'subcategory'], $now);
+                }
+            } elseif (!is_string($value)) {
+                $errors['subcategory'] = 'Select a valid subcategory.';
+            } elseif ($this->config->subcategory($ticket->category, $value) === null) {
+                $errors['subcategory'] = 'Select a subcategory that belongs to the chosen category.';
+            } elseif ($value !== $old->subcategory) {
+                $ticket->subcategory = $value;
+                $this->addEvent(
+                    $ticket,
+                    'field_changed',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    sprintf('Subcategory set to %s.', $this->config->subcategoryLabel($ticket->category, $value)),
+                    ['field' => 'subcategory', 'from' => $old->subcategory, 'to' => $value],
+                    $now
+                );
+            }
+        }
+
+        $impactIds = array_map(static fn (array $i): string => (string) $i['id'], $this->config->impacts());
+        $urgencyIds = array_map(static fn (array $u): string => (string) $u['id'], $this->config->urgencies());
+        if (array_key_exists('impact', $changes)) {
+            $value = $this->requireString($changes['impact'], 'impact', 'Impact', $errors);
+            if ($value !== null) {
+                if (!in_array($value, $impactIds, true)) {
+                    $errors['impact'] = 'Select a valid impact.';
+                } else {
+                    $ticket->impact = $value;
+                }
+            }
+        }
+        if (array_key_exists('urgency', $changes)) {
+            $value = $this->requireString($changes['urgency'], 'urgency', 'Urgency', $errors);
+            if ($value !== null) {
+                if (!in_array($value, $urgencyIds, true)) {
+                    $errors['urgency'] = 'Select a valid urgency.';
+                } else {
+                    $ticket->urgency = $value;
+                }
+            }
+        }
+        if (array_key_exists('majorIncident', $changes)) {
+            $ticket->majorIncident = (bool) $changes['majorIncident'];
+            if ($ticket->majorIncident !== $old->majorIncident) {
+                $this->addEvent(
+                    $ticket,
+                    'field_changed',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    $ticket->majorIncident ? 'Marked as a major incident.' : 'Major incident flag cleared.',
+                    ['field' => 'majorIncident', 'from' => $old->majorIncident, 'to' => $ticket->majorIncident],
+                    $now
+                );
+            }
+        }
+
+        $derivedPriority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
+        if (!isset($errors['impact']) && !isset($errors['urgency']) && $derivedPriority !== $old->priority) {
+            $ticket->priority = $derivedPriority;
+            $this->sla->onPriorityChanged($ticket, $derivedPriority, $now);
+            $this->addEvent(
+                $ticket,
+                'priority_changed',
+                $ctx,
+                TimelineEventDTO::VISIBILITY_INTERNAL,
+                sprintf(
+                    'Priority recalculated from %s to %s.',
+                    $this->config->priorityLabel($old->priority),
+                    $this->config->priorityLabel($derivedPriority)
+                ),
+                ['from' => $old->priority, 'to' => $derivedPriority],
+                $now
+            );
+        }
+
+        // --- Group and assignee ------------------------------------------
+        $groupChanged = false;
+        if (array_key_exists('groupId', $changes)) {
+            $raw = $changes['groupId'];
+            if ($raw === null || $raw === '') {
+                if ($ticket->groupId !== null) {
+                    $ticket->groupId = null;
+                    $groupChanged = true;
+                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Support group cleared; incident returned to the general queue.', ['field' => 'groupId', 'from' => $old->groupId, 'to' => null], $now);
+                }
+            } elseif (!is_string($raw)) {
+                $errors['groupId'] = 'Select a valid support group.';
+            } else {
+                $group = $this->groups->find($ctx->tenant->id, $raw);
+                if ($group === null) {
+                    $errors['groupId'] = 'Select an existing support group.';
+                } elseif (!$group->active && $raw !== $old->groupId) {
+                    $errors['groupId'] = 'Select an active support group.';
+                } elseif ($raw !== $old->groupId) {
+                    $oldName = $old->groupId !== null ? ($this->groups->find($ctx->tenant->id, $old->groupId)?->name ?? 'previous group') : 'none';
+                    $ticket->groupId = $raw;
+                    $groupChanged = true;
+                    $this->addEvent(
+                        $ticket,
+                        'group_changed',
+                        $ctx,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        sprintf('Support group changed from %s to %s.', $oldName, $group->name),
+                        ['from' => $old->groupId, 'to' => $raw],
+                        $now
+                    );
+                }
+            }
+        }
+
+        $assigneeChanged = false;
+        if (array_key_exists('assigneeId', $changes)) {
+            $raw = $changes['assigneeId'];
+            if ($raw === null || $raw === '') {
+                if ($ticket->assigneeId !== null) {
+                    $ticket->assigneeId = null;
+                    $assigneeChanged = true;
+                    $this->addEvent($ticket, 'assigned', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Incident unassigned.', ['from' => $old->assigneeId, 'to' => null], $now);
+                }
+            } elseif (!is_string($raw)) {
+                $errors['assigneeId'] = 'Select a valid assignee.';
+            } else {
+                $user = $this->users->findById($raw);
+                if ($user === null || $user->tenantId !== $ctx->tenant->id || !$this->userCanBeAssigned($user)) {
+                    $errors['assigneeId'] = 'Select a user who can work on incidents.';
+                } elseif (!$user->active && $raw !== $old->assigneeId) {
+                    $errors['assigneeId'] = 'Select an active user.';
+                } elseif ($raw !== $old->assigneeId) {
+                    $oldName = $old->assigneeId !== null ? ($this->users->findById($old->assigneeId)?->name ?? 'previous assignee') : 'Unassigned';
+                    $ticket->assigneeId = $raw;
+                    $assigneeChanged = true;
+                    $this->addEvent(
+                        $ticket,
+                        'assigned',
+                        $ctx,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        sprintf('Incident assigned to %s (was %s).', $user->name, $oldName),
+                        ['from' => $old->assigneeId, 'to' => $raw],
+                        $now
+                    );
+                }
+            }
+        }
+
+        // --- Status and workflow -----------------------------------------
+        $requestedStatus = null;
+        if (array_key_exists('status', $changes)) {
+            $value = $this->requireString($changes['status'], 'status', 'Status', $errors);
+            if ($value !== null) {
+                if (!$this->config->isKnownStatus($value)) {
+                    $errors['status'] = 'Select a valid status.';
+                } else {
+                    $requestedStatus = $value;
+                }
+            }
+        }
+
+        $oldStatus = $old->status;
+        $targetStatus = $oldStatus;
+        if ($requestedStatus !== null && $requestedStatus !== $oldStatus) {
+            if (!$this->config->canTransition($oldStatus, $requestedStatus)) {
+                $errors['status'] = sprintf(
+                    'An incident cannot move from %s to %s.',
+                    $this->config->statusLabel($oldStatus),
+                    $this->config->statusLabel($requestedStatus)
+                );
+            } else {
+                $targetStatus = $requestedStatus;
+            }
+        } elseif ($oldStatus === 'new' && ($assigneeChanged || $groupChanged) && ($ticket->assigneeId !== null || $ticket->groupId !== null)) {
+            // Assigning a New incident moves it to Assigned automatically.
+            $targetStatus = 'assigned';
+        }
+
+        $reopened = in_array($oldStatus, ['resolved', 'closed'], true) && $targetStatus === 'in_progress';
+        $newResolutionCode = $ticket->resolutionCode;
+        $newResolutionNotes = $ticket->resolutionNotes;
+
+        if (in_array($targetStatus, ['resolved', 'closed'], true)) {
+            if (array_key_exists('resolutionCode', $changes)) {
+                $newResolutionCode = $changes['resolutionCode'] === null ? null : (is_string($changes['resolutionCode']) ? $changes['resolutionCode'] : '');
+                if ($newResolutionCode === '') {
+                    $newResolutionCode = null;
+                }
+            }
+            if ($newResolutionCode === null) {
+                $errors['resolutionCode'] = 'Select a resolution code.';
+            } elseif ($this->config->resolutionCode($newResolutionCode) === null) {
+                $errors['resolutionCode'] = 'Select a valid resolution code.';
+            }
+
+            if (array_key_exists('resolutionNotes', $changes)) {
+                $newResolutionNotes = $changes['resolutionNotes'] === null ? null : (is_string($changes['resolutionNotes']) ? trim($changes['resolutionNotes']) : '');
+                if ($newResolutionNotes === '') {
+                    $newResolutionNotes = null;
+                }
+            }
+            if (!is_string($newResolutionNotes) || mb_strlen(trim($newResolutionNotes)) < 5) {
+                $errors['resolutionNotes'] = 'Enter resolution notes (at least 5 characters).';
+            } elseif (mb_strlen($newResolutionNotes) > 4000) {
+                $errors['resolutionNotes'] = 'Resolution notes must be 4000 characters or fewer.';
+            }
+        }
+
+        $statusChanged = $targetStatus !== $oldStatus;
+        if ($statusChanged) {
+            $ticket->status = $targetStatus;
+            $this->sla->onTransition($ticket, $oldStatus, $targetStatus, $now);
+
+            if ($reopened) {
+                $ticket->resolvedAt = null;
+                $ticket->closedAt = null;
+                $ticket->resolutionCode = null;
+                $ticket->resolutionNotes = null;
+                $this->addEvent(
+                    $ticket,
+                    'reopened',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_PUBLIC,
+                    sprintf('Incident reopened (was %s). Resolution cleared and the resolution SLA clock resumed.', $this->config->statusLabel($oldStatus)),
+                    ['from' => $oldStatus, 'to' => $targetStatus],
+                    $now
+                );
+            } elseif ($targetStatus === 'resolved') {
+                $ticket->resolvedAt = $now;
+                $ticket->closedAt = null;
+                $ticket->resolutionCode = $newResolutionCode;
+                $ticket->resolutionNotes = $newResolutionNotes;
+                $this->addEvent(
+                    $ticket,
+                    'resolved',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_PUBLIC,
+                    sprintf('Incident resolved with code: %s.', $this->config->resolutionCodeLabel($newResolutionCode) ?? 'Resolved'),
+                    ['resolutionCode' => $newResolutionCode, 'from' => $oldStatus, 'to' => $targetStatus],
+                    $now
+                );
+            } elseif ($targetStatus === 'closed') {
+                $ticket->closedAt = $now;
+                $ticket->resolutionCode = $newResolutionCode;
+                $ticket->resolutionNotes = $newResolutionNotes;
+                $this->addEvent(
+                    $ticket,
+                    'closed',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_PUBLIC,
+                    'Incident closed.',
+                    ['from' => $oldStatus, 'to' => $targetStatus],
+                    $now
+                );
+            } elseif ($targetStatus === 'cancelled') {
+                $ticket->resolvedAt = null;
+                $ticket->closedAt = $now;
+                $ticket->resolutionCode = null;
+                $ticket->resolutionNotes = null;
+                $this->addEvent(
+                    $ticket,
+                    'cancelled',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_PUBLIC,
+                    sprintf('Incident cancelled (was %s).', $this->config->statusLabel($oldStatus)),
+                    ['from' => $oldStatus, 'to' => $targetStatus],
+                    $now
+                );
+            } else {
+                $this->addEvent(
+                    $ticket,
+                    'status_changed',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_PUBLIC,
+                    sprintf('Status changed from %s to %s.', $this->config->statusLabel($oldStatus), $this->config->statusLabel($targetStatus)),
+                    ['from' => $oldStatus, 'to' => $targetStatus],
+                    $now
+                );
+            }
+        } elseif (in_array($targetStatus, ['resolved', 'closed'], true)) {
+            // Resolution details can be corrected while Resolved or Closed.
+            $resolutionChanged = $newResolutionCode !== $old->resolutionCode || $newResolutionNotes !== $old->resolutionNotes;
+            if ($resolutionChanged && !isset($errors['resolutionCode']) && !isset($errors['resolutionNotes'])) {
+                $ticket->resolutionCode = $newResolutionCode;
+                $ticket->resolutionNotes = $newResolutionNotes;
+                $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Resolution details updated.', ['field' => 'resolution'], $now);
+            }
+        }
+
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        if ($ticket->toArray() === $old->toArray()) {
+            return $this->detailFor($ctx, $ticket->id);
+        }
+
+        // --- Requester notification on public status changes --------------
+        if ($statusChanged) {
+            if ($ticket->requester->notifyRequester) {
+                $message = $this->notifications->queue($ticket, $ctx->tenant, 'status_changed', [
+                    'toStatus' => $targetStatus,
+                    'reopened' => $reopened,
+                ]);
+                if ($message !== null) {
+                    $ticket->events[] = $this->notificationEvent($message, 'status_changed');
+                }
+            } else {
+                $this->addEvent(
+                    $ticket,
+                    'notification_skipped',
+                    null,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    'No email sent: the requester is not subscribed to update emails.',
+                    ['kind' => 'status_changed'],
+                    $now
+                );
+            }
+        }
+
+        $ticket->version = $old->version + 1;
+        $ticket->updatedAt = $now;
+        $this->tickets->save($ticket);
+
+        return $this->detailFor($ctx, $ticket->id);
+    }
+
+    /**
+     * Add a public reply or internal note. A requester's public reply on a
+     * Resolved or Closed incident automatically reopens it.
+     *
+     * @return array<string, mixed> detail DTO
+     */
+    public function addComment(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $ticket = $this->findAccessible($ctx, $id);
+        if ($ticket->status === 'cancelled') {
+            throw HttpException::conflict('Cancelled incidents cannot receive new comments.', 'ticket_cancelled');
+        }
+
+        $errors = [];
+        $visibility = Input::str($input, 'visibility', 'public') ?? 'public';
+        if (!in_array($visibility, [CommentDTO::VISIBILITY_PUBLIC, CommentDTO::VISIBILITY_INTERNAL], true)) {
+            $errors['visibility'] = 'Select a valid visibility.';
+        }
+        $isInternal = $visibility === CommentDTO::VISIBILITY_INTERNAL;
+        if ($isInternal && !$ctx->can('tickets.commentInternal')) {
+            throw HttpException::forbidden('You do not have permission to add internal notes.');
+        }
+
+        $rawBody = $input['body'] ?? '';
+        $body = is_string($rawBody) ? trim($rawBody) : '';
+        if ($body === '') {
+            $errors['body'] = 'Enter a message.';
+        } elseif (mb_strlen($body) > 5000) {
+            $errors['body'] = 'A comment must be 5000 characters or fewer.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $now = Dates::now();
+        $oldStatus = $ticket->status;
+        $staff = $ctx->can('tickets.update');
+        $autoReopened = false;
+
+        if (!$staff && !$isInternal && $ticket->isReopenable()) {
+            $ticket->status = 'in_progress';
+            $this->sla->onTransition($ticket, $oldStatus, 'in_progress', $now);
+            $ticket->resolvedAt = null;
+            $ticket->closedAt = null;
+            $ticket->resolutionCode = null;
+            $ticket->resolutionNotes = null;
+            $autoReopened = true;
+            $this->addEvent(
+                $ticket,
+                'reopened',
+                $ctx,
+                TimelineEventDTO::VISIBILITY_PUBLIC,
+                sprintf('Incident reopened automatically by the requester\'s reply (was %s).', $this->config->statusLabel($oldStatus)),
+                ['from' => $oldStatus, 'to' => 'in_progress', 'automatic' => true],
+                $now
+            );
+        }
+
+        if (!$isInternal && $staff) {
+            $this->sla->recordFirstResponse($ticket, $now);
+        }
+
+        $comment = new CommentDTO(
+            id: Ids::new('cmt'),
+            authorId: $ctx->user->id,
+            authorName: $ctx->user->name,
+            authorRole: $ctx->user->primaryRole(),
+            body: $body,
+            visibility: $visibility,
+            createdAt: $now,
+        );
+        $ticket->comments[] = $comment;
+
+        $this->addEvent(
+            $ticket,
+            'comment_added',
+            $ctx,
+            $isInternal ? TimelineEventDTO::VISIBILITY_INTERNAL : TimelineEventDTO::VISIBILITY_PUBLIC,
+            $isInternal ? 'Internal note added.' : 'Public reply added.',
+            ['commentId' => $comment->id, 'visibility' => $visibility],
+            $now
+        );
+
+        // Never email internal notes. Never email requesters about their own replies.
+        $isOwnReply = strtolower($ctx->user->email) === strtolower($ticket->requester->email);
+        if (!$isInternal && !$isOwnReply) {
+            if ($ticket->requester->notifyRequester) {
+                $message = $this->notifications->queue($ticket, $ctx->tenant, 'comment', ['commentBody' => $body]);
+                if ($message !== null) {
+                    $ticket->events[] = $this->notificationEvent($message, 'comment');
+                } else {
+                    $this->addEvent(
+                        $ticket,
+                        'notification_skipped',
+                        null,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        'No email sent: the requester has no valid notification address.',
+                        ['kind' => 'comment'],
+                        $now
+                    );
+                }
+            } else {
+                $this->addEvent(
+                    $ticket,
+                    'notification_skipped',
+                    null,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    'No email sent: the requester is not subscribed to update emails.',
+                    ['kind' => 'comment'],
+                    $now
+                );
+            }
+        }
+
+        $ticket->version++;
+        $ticket->updatedAt = $now;
+        $this->tickets->save($ticket);
+
+        return $this->detailFor($ctx, $ticket->id);
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Fresh detail view of an incident the caller has just created or changed.
+     * This deliberately bypasses the read-scope check: an agent who logs an
+     * incident on behalf of someone else keeps the response even if routing
+     * sends it to another team's queue.
+     *
+     * @return array<string, mixed>
+     */
+    private function detailFor(AuthContextDTO $ctx, string $ticketId): array
+    {
+        $fresh = $this->tickets->find($ctx->tenant->id, $ticketId);
+        if ($fresh === null) {
+            throw HttpException::notFound('Incident not found.', 'ticket_not_found');
+        }
+        return $this->transformer->toApi($fresh, $ctx, $this->buildRefs($ctx->tenant->id));
+    }
+
+    private function findAccessible(AuthContextDTO $ctx, string $id): TicketDTO
+    {
+        $ticket = $this->tickets->find($ctx->tenant->id, $id);
+        if ($ticket === null || !$this->canViewTicket($ctx, $ticket)) {
+            throw HttpException::notFound('Incident not found.', 'ticket_not_found');
+        }
+        return $ticket;
+    }
+
+    private function canViewTicket(AuthContextDTO $ctx, TicketDTO $ticket): bool
+    {
+        if ($ticket->tenantId !== $ctx->tenant->id) {
+            return false;
+        }
+        if ($ctx->can('tickets.viewAll')) {
+            return true;
+        }
+        if ($this->isRequesterEmail($ctx, $ticket)) {
+            return true;
+        }
+        if ($ctx->can('tickets.viewGroup') || $ctx->can('tickets.update')) {
+            if ($ticket->assigneeId === $ctx->user->id || $ticket->reportedById === $ctx->user->id) {
+                return true;
+            }
+            if ($ticket->groupId !== null && in_array($ticket->groupId, $ctx->user->groupIds, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function isRequesterEmail(AuthContextDTO $ctx, TicketDTO $ticket): bool
+    {
+        return strtolower($ticket->requester->email) === strtolower($ctx->user->email);
+    }
+
+    /** @param array<string, mixed> $params */
+    private function buildFilter(AuthContextDTO $ctx, array $params): TicketFilterDTO
+    {
+        $scope = 'own';
+        if ($ctx->can('tickets.viewAll')) {
+            $scope = 'all';
+        } elseif ($ctx->can('tickets.viewGroup') || $ctx->can('tickets.update')) {
+            $scope = 'agent';
+        }
+
+        $status = is_string($params['status'] ?? null) ? trim((string) $params['status']) : '';
+        if (!$this->config->isKnownStatus($status)) {
+            $status = '';
+        }
+        $priority = is_string($params['priority'] ?? null) ? trim((string) $params['priority']) : '';
+        if ($this->config->priority($priority) === null) {
+            $priority = '';
+        }
+        $category = is_string($params['category'] ?? null) ? trim((string) $params['category']) : '';
+        if ($this->config->category($category) === null) {
+            $category = '';
+        }
+        $groupId = is_string($params['groupId'] ?? null) ? trim((string) $params['groupId']) : '';
+        $assigneeId = is_string($params['assigneeId'] ?? null) ? trim((string) $params['assigneeId']) : '';
+        if ($assigneeId === 'me') {
+            $assigneeId = $ctx->user->id;
+        }
+        $search = is_string($params['search'] ?? null) ? trim((string) $params['search']) : '';
+        $sort = is_string($params['sort'] ?? null) && $params['sort'] !== '' ? (string) $params['sort'] : 'updatedAt';
+        $order = is_string($params['order'] ?? null) && strtolower((string) $params['order']) === 'asc' ? 'asc' : 'desc';
+
+        return new TicketFilterDTO(
+            tenantId: $ctx->tenant->id,
+            scope: $scope,
+            userId: $ctx->user->id,
+            userEmail: $ctx->user->email,
+            groupIds: $ctx->user->groupIds,
+            status: $status !== '' ? $status : null,
+            priority: $priority !== '' ? $priority : null,
+            category: $category !== '' ? $category : null,
+            groupId: $groupId !== '' ? $groupId : null,
+            assigneeId: $assigneeId !== '' ? $assigneeId : null,
+            unassigned: Input::bool($params['unassigned'] ?? false, false),
+            majorIncident: Input::bool($params['majorIncident'] ?? false, false),
+            search: $search !== '' ? $search : null,
+            sort: $sort,
+            order: $order,
+        );
+    }
+
+    /**
+     * @return array{groupsById:array<string,\TinyTickets\Dto\GroupDTO>, usersById:array<string,\TinyTickets\Dto\UserDTO>}
+     */
+    private function buildRefs(string $tenantId): array
+    {
+        $groupsById = [];
+        foreach ($this->groups->forTenant($tenantId) as $group) {
+            $groupsById[$group->id] = $group;
+        }
+        $usersById = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $usersById[$user->id] = $user;
+        }
+        return ['groupsById' => $groupsById, 'usersById' => $usersById];
+    }
+
+    /** @return array<string, string> */
+    private function validateNewTicket(TicketDTO $ticket): array
+    {
+        $errors = [];
+        if (mb_strlen($ticket->title) < 5 || mb_strlen($ticket->title) > 160) {
+            $errors['title'] = 'Summary must be between 5 and 160 characters.';
+        }
+        if (mb_strlen($ticket->description) < 10 || mb_strlen($ticket->description) > 5000) {
+            $errors['description'] = 'Description must be between 10 and 5000 characters.';
+        }
+        if (mb_strlen($ticket->requester->name) < 2 || mb_strlen($ticket->requester->name) > 100) {
+            $errors['requesterName'] = 'Requester name must be between 2 and 100 characters.';
+        }
+        if (!Input::isEmail($ticket->requester->email)) {
+            $errors['requesterEmail'] = 'Enter a valid requester email address.';
+        }
+        if ($this->config->category($ticket->category) === null) {
+            $errors['category'] = 'Select a valid category.';
+        } elseif ($ticket->subcategory !== null && $this->config->subcategory($ticket->category, $ticket->subcategory) === null) {
+            $errors['subcategory'] = 'Select a subcategory that belongs to the chosen category.';
+        }
+        if (!$this->config->isKnownImpact($ticket->impact)) {
+            $errors['impact'] = 'Select a valid impact.';
+        }
+        if (!$this->config->isKnownUrgency($ticket->urgency)) {
+            $errors['urgency'] = 'Select a valid urgency.';
+        }
+        if ($this->config->channel($ticket->channel) === null) {
+            $errors['channel'] = 'Select a valid channel.';
+        }
+        return $errors;
+    }
+
+    private function requireString(mixed $value, string $field, string $label, array &$errors): ?string
+    {
+        if (!is_string($value)) {
+            $errors[$field] = $label . ' must be text.';
+            return null;
+        }
+        return trim($value);
+    }
+
+    private function userCanBeAssigned(\TinyTickets\Dto\UserDTO $user): bool
+    {
+        $permissions = $this->config->permissionsForRoles($user->roles);
+        return in_array('*', $permissions, true) || in_array('tickets.update', $permissions, true);
+    }
+
+    private function addEvent(
+        TicketDTO $ticket,
+        string $type,
+        ?AuthContextDTO $actor,
+        string $visibility,
+        string $message,
+        array $meta = [],
+        ?string $at = null,
+    ): void {
+        $ticket->events[] = new TimelineEventDTO(
+            id: Ids::new('evt'),
+            type: $type,
+            at: $at ?? Dates::now(),
+            actorId: $actor?->user->id,
+            actorName: $actor?->user->name ?? 'System',
+            visibility: $visibility,
+            message: $message,
+            meta: $meta,
+        );
+    }
+
+    private function notificationEvent(OutboxMessageDTO $message, string $kind): TimelineEventDTO
+    {
+        $sent = $message->status === OutboxMessageDTO::STATUS_SENT;
+        $recipient = Html::maskEmail($message->toEmail);
+        $messageText = $sent
+            ? sprintf('Update email sent to %s via %s.', $recipient, $message->transport ?? 'mail')
+            : sprintf('Update email to %s failed via %s: %s', $recipient, $message->transport ?? 'mail', $message->error ?? 'delivery failed');
+
+        return new TimelineEventDTO(
+            id: Ids::new('evt'),
+            type: $sent ? 'notification_sent' : 'notification_failed',
+            at: Dates::now(),
+            actorId: null,
+            actorName: 'System',
+            visibility: TimelineEventDTO::VISIBILITY_INTERNAL,
+            message: $messageText,
+            meta: [
+                'outboxId' => $message->id,
+                'notificationStatus' => $message->status,
+                'kind' => $kind,
+                'transport' => $message->transport,
+            ],
+        );
+    }
+}

@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+/**
+ * Aggregate root for an incident. One TicketDTO maps to one JSON document in
+ * tickets.json, including its comments and timeline events, so that a single
+ * repository save is atomic.
+ */
+final class TicketDTO
+{
+    /**
+     * @param CommentDTO[]       $comments
+     * @param TimelineEventDTO[] $events
+     */
+    public function __construct(
+        public string $id,
+        public string $tenantId,
+        public string $number,
+        public string $type,
+        public string $title,
+        public string $description,
+        public string $status,
+        public string $priority,
+        public string $impact,
+        public string $urgency,
+        public bool $majorIncident,
+        public string $category,
+        public ?string $subcategory,
+        public string $channel,
+        /** The signed-in user who logged the incident (agent reporting on behalf, or the requester). */
+        public ?string $reportedById,
+        public RequesterDTO $requester,
+        public ?string $groupId,
+        public ?string $assigneeId,
+        public ?string $resolutionCode,
+        public ?string $resolutionNotes,
+        public SlaDTO $sla,
+        public array $comments,
+        public array $events,
+        public int $version,
+        public string $createdAt,
+        public string $updatedAt,
+        public ?string $resolvedAt,
+        public ?string $closedAt,
+    ) {
+    }
+
+    public static function fromArray(array $data): self
+    {
+        $comments = [];
+        foreach (($data['comments'] ?? []) as $comment) {
+            if (is_array($comment)) {
+                $comments[] = CommentDTO::fromArray($comment);
+            }
+        }
+        $events = [];
+        foreach (($data['events'] ?? []) as $event) {
+            if (is_array($event)) {
+                $events[] = TimelineEventDTO::fromArray($event);
+            }
+        }
+
+        return new self(
+            (string) ($data['id'] ?? ''),
+            (string) ($data['tenantId'] ?? ''),
+            (string) ($data['number'] ?? ''),
+            (string) ($data['type'] ?? 'incident'),
+            (string) ($data['title'] ?? ''),
+            (string) ($data['description'] ?? ''),
+            (string) ($data['status'] ?? 'new'),
+            (string) ($data['priority'] ?? 'medium'),
+            (string) ($data['impact'] ?? 'medium'),
+            (string) ($data['urgency'] ?? 'medium'),
+            (bool) ($data['majorIncident'] ?? false),
+            (string) ($data['category'] ?? 'other'),
+            isset($data['subcategory']) && $data['subcategory'] !== '' ? (string) $data['subcategory'] : null,
+            (string) ($data['channel'] ?? 'portal'),
+            isset($data['reportedById']) && $data['reportedById'] !== '' ? (string) $data['reportedById'] : null,
+            is_array($data['requester'] ?? null) ? RequesterDTO::fromArray($data['requester']) : new RequesterDTO(),
+            isset($data['groupId']) && $data['groupId'] !== '' ? (string) $data['groupId'] : null,
+            isset($data['assigneeId']) && $data['assigneeId'] !== '' ? (string) $data['assigneeId'] : null,
+            isset($data['resolutionCode']) && $data['resolutionCode'] !== '' ? (string) $data['resolutionCode'] : null,
+            isset($data['resolutionNotes']) && $data['resolutionNotes'] !== '' ? (string) $data['resolutionNotes'] : null,
+            is_array($data['sla'] ?? null) ? SlaDTO::fromArray($data['sla']) : new SlaDTO(),
+            $comments,
+            $events,
+            (int) ($data['version'] ?? 1),
+            (string) ($data['createdAt'] ?? ''),
+            (string) ($data['updatedAt'] ?? ''),
+            isset($data['resolvedAt']) && $data['resolvedAt'] !== '' ? (string) $data['resolvedAt'] : null,
+            isset($data['closedAt']) && $data['closedAt'] !== '' ? (string) $data['closedAt'] : null,
+        );
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'tenantId' => $this->tenantId,
+            'number' => $this->number,
+            'type' => $this->type,
+            'title' => $this->title,
+            'description' => $this->description,
+            'status' => $this->status,
+            'priority' => $this->priority,
+            'impact' => $this->impact,
+            'urgency' => $this->urgency,
+            'majorIncident' => $this->majorIncident,
+            'category' => $this->category,
+            'subcategory' => $this->subcategory,
+            'channel' => $this->channel,
+            'reportedById' => $this->reportedById,
+            'requester' => $this->requester->toArray(),
+            'groupId' => $this->groupId,
+            'assigneeId' => $this->assigneeId,
+            'resolutionCode' => $this->resolutionCode,
+            'resolutionNotes' => $this->resolutionNotes,
+            'sla' => $this->sla->toArray(),
+            'comments' => array_map(static fn (CommentDTO $c): array => $c->toArray(), $this->comments),
+            'events' => array_map(static fn (TimelineEventDTO $e): array => $e->toArray(), $this->events),
+            'version' => $this->version,
+            'createdAt' => $this->createdAt,
+            'updatedAt' => $this->updatedAt,
+            'resolvedAt' => $this->resolvedAt,
+            'closedAt' => $this->closedAt,
+        ];
+    }
+
+    /** A deep copy via array hydration, useful for before/after comparison. */
+    public function copy(): self
+    {
+        return self::fromArray($this->toArray());
+    }
+
+    public function isClosedOrCancelled(): bool
+    {
+        return in_array($this->status, ['closed', 'cancelled'], true);
+    }
+
+    public function isReopenable(): bool
+    {
+        return in_array($this->status, ['resolved', 'closed'], true);
+    }
+}

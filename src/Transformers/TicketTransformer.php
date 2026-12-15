@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Transformers;
+
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\CommentDTO;
+use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\SlaService;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Html;
+use TinyTickets\Support\ItsmConfig;
+
+/**
+ * Transforms TicketDTO aggregates into API view models. Presentation labels,
+ * resolved references, SLA state, timeline visibility rules and capability
+ * flags are all computed here, so controllers stay thin and the UI never has
+ * to know storage details.
+ */
+final class TicketTransformer
+{
+    public function __construct(
+        private readonly ItsmConfig $config,
+        private readonly SlaService $sla,
+    ) {
+    }
+
+    /**
+     * @param array{groupsById?:array<string,GroupDTO>, usersById?:array<string,UserDTO>} $refs
+     * @return array<string, mixed>
+     */
+    public function toListItem(TicketDTO $ticket, array $refs = [], ?string $now = null): array
+    {
+        $now ??= Dates::now();
+        $group = $ticket->groupId !== null ? ($refs['groupsById'][$ticket->groupId] ?? null) : null;
+        $assignee = $ticket->assigneeId !== null ? ($refs['usersById'][$ticket->assigneeId] ?? null) : null;
+        $slaState = $this->sla->describe($ticket->sla, $ticket, $now);
+
+        return [
+            'id' => $ticket->id,
+            'number' => $ticket->number,
+            'type' => $ticket->type,
+            'title' => $ticket->title,
+            'status' => $ticket->status,
+            'statusLabel' => $this->config->statusLabel($ticket->status),
+            'statusColor' => $this->config->statusColor($ticket->status),
+            'statusIcon' => $this->config->statusIcon($ticket->status),
+            'priority' => $ticket->priority,
+            'priorityLabel' => $this->config->priorityLabel($ticket->priority),
+            'priorityShortLabel' => $this->config->priorityShortLabel($ticket->priority),
+            'priorityColor' => $this->config->priorityColor($ticket->priority),
+            'priorityIcon' => $this->config->priorityIcon($ticket->priority),
+            'impact' => $ticket->impact,
+            'impactLabel' => $this->config->impactLabel($ticket->impact),
+            'urgency' => $ticket->urgency,
+            'urgencyLabel' => $this->config->urgencyLabel($ticket->urgency),
+            'majorIncident' => $ticket->majorIncident,
+            'category' => $ticket->category,
+            'categoryLabel' => $this->config->categoryLabel($ticket->category),
+            'subcategory' => $ticket->subcategory,
+            'subcategoryLabel' => $this->config->subcategoryLabel($ticket->category, $ticket->subcategory),
+            'channel' => $ticket->channel,
+            'channelLabel' => $this->config->channelLabel($ticket->channel),
+            'channelIcon' => $this->config->channelIcon($ticket->channel),
+            'requesterName' => $ticket->requester->name,
+            'requesterEmail' => $ticket->requester->email,
+            'groupId' => $ticket->groupId,
+            'groupName' => $group?->name,
+            'assigneeId' => $ticket->assigneeId,
+            'assigneeName' => $assignee?->name,
+            'createdAt' => $ticket->createdAt,
+            'updatedAt' => $ticket->updatedAt,
+            'resolvedAt' => $ticket->resolvedAt,
+            'closedAt' => $ticket->closedAt,
+            'version' => $ticket->version,
+            'sla' => $slaState,
+        ];
+    }
+
+    /**
+     * Full detail view for the ticket page, including permission-aware
+     * comments, events and merged timeline.
+     *
+     * @param array{groupsById?:array<string,GroupDTO>, usersById?:array<string,UserDTO>} $refs
+     * @return array<string, mixed>
+     */
+    public function toApi(TicketDTO $ticket, AuthContextDTO $actor, array $refs = [], ?string $now = null): array
+    {
+        $now ??= Dates::now();
+        $data = $this->toListItem($ticket, $refs, $now);
+        $assignee = $ticket->assigneeId !== null ? ($refs['usersById'][$ticket->assigneeId] ?? null) : null;
+        $canInternal = $actor->can('tickets.commentInternal');
+        $transitions = $this->config->allowedTransitions($ticket->status);
+        $notCancelled = $ticket->status !== 'cancelled';
+
+        $statusOptions = array_values(array_unique(array_merge([$ticket->status], $transitions)));
+
+        $comments = [];
+        foreach ($ticket->comments as $comment) {
+            if ($comment->isInternal() && !$canInternal) {
+                continue;
+            }
+            $comments[] = [
+                'id' => $comment->id,
+                'authorId' => $comment->authorId,
+                'authorName' => $comment->authorName,
+                'authorInitials' => Html::initials($comment->authorName),
+                'authorRole' => $comment->authorRole,
+                'authorRoleLabel' => $this->config->roleLabel($comment->authorRole),
+                'body' => $comment->body,
+                'visibility' => $comment->visibility,
+                'createdAt' => $comment->createdAt,
+            ];
+        }
+        usort($comments, static fn (array $a, array $b): int => strcmp($a['createdAt'], $b['createdAt']));
+
+        $events = [];
+        $timeline = [];
+        $order = 0;
+        foreach ($ticket->events as $event) {
+            if ($event->visibility !== 'public' && !$canInternal) {
+                continue;
+            }
+            $events[] = [
+                'id' => $event->id,
+                'type' => $event->type,
+                'at' => $event->at,
+                'actorId' => $event->actorId,
+                'actorName' => $event->actorName,
+                'visibility' => $event->visibility,
+                'message' => $event->message,
+                'meta' => $event->meta,
+            ];
+            if ($event->type !== 'comment_added') {
+                $timeline[] = [
+                    'id' => $event->id,
+                    'kind' => 'event',
+                    'type' => $event->type,
+                    'at' => $event->at,
+                    'actorId' => $event->actorId,
+                    'actorName' => $event->actorName,
+                    'actorInitials' => $event->actorName !== null ? Html::initials($event->actorName) : null,
+                    'visibility' => $event->visibility,
+                    'message' => $event->message,
+                    'body' => null,
+                    'meta' => $event->meta,
+                    '_order' => $order++,
+                ];
+            }
+        }
+        foreach ($comments as $comment) {
+            $timeline[] = [
+                'id' => $comment['id'],
+                'kind' => 'comment',
+                'type' => 'comment_' . $comment['visibility'],
+                'at' => $comment['createdAt'],
+                'actorId' => $comment['authorId'],
+                'actorName' => $comment['authorName'],
+                'actorInitials' => $comment['authorInitials'],
+                'actorRole' => $comment['authorRole'],
+                'actorRoleLabel' => $comment['authorRoleLabel'],
+                'visibility' => $comment['visibility'],
+                'message' => null,
+                'body' => $comment['body'],
+                'meta' => [],
+                '_order' => 1_000_000 + $order++,
+            ];
+        }
+        usort($timeline, static function (array $a, array $b): int {
+            return [$a['at'], $a['_order']] <=> [$b['at'], $b['_order']];
+        });
+        foreach ($timeline as &$item) {
+            unset($item['_order']);
+        }
+        unset($item);
+
+        $data['description'] = $ticket->description;
+        $data['requester'] = [
+            'name' => $ticket->requester->name,
+            'email' => $ticket->requester->email,
+            'notifyRequester' => $ticket->requester->notifyRequester,
+            'emailPreferenceUpdatedAt' => $ticket->requester->emailPreferenceUpdatedAt,
+            'emailPreferenceSource' => $ticket->requester->emailPreferenceSource,
+        ];
+        $data['assigneeEmail'] = $assignee?->email;
+        $data['resolutionCode'] = $ticket->resolutionCode;
+        $data['resolutionCodeLabel'] = $this->config->resolutionCodeLabel($ticket->resolutionCode);
+        // Resolution notes are an internal record and are never sent to requesters.
+        $data['resolutionNotes'] = $canInternal ? $ticket->resolutionNotes : null;
+        $data['allowedTransitions'] = $transitions;
+        $data['statusOptions'] = $statusOptions;
+        $data['permissions'] = [
+            'canUpdate' => $actor->can('tickets.update') && $transitions !== [],
+            'canComment' => $notCancelled,
+            'canCommentInternal' => $canInternal && $notCancelled,
+            'canAssign' => $actor->can('tickets.assign') && $notCancelled,
+        ];
+        $data['comments'] = $comments;
+        $data['events'] = $events;
+        $data['timeline'] = $timeline;
+
+        return $data;
+    }
+}

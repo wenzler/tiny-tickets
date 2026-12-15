@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Controllers;
+
+use TinyTickets\Core\HttpException;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Core\Session;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\AuthService;
+use TinyTickets\Services\MetaService;
+use TinyTickets\Services\SetupService;
+use TinyTickets\Services\TenantService;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Input;
+use TinyTickets\Transformers\TenantTransformer;
+use TinyTickets\Transformers\UserTransformer;
+
+final class AuthController
+{
+    public function __construct(
+        private readonly AuthService $auth,
+        private readonly SetupService $setup,
+        private readonly TenantService $tenantService,
+        private readonly MetaService $meta,
+        private readonly UserTransformer $userTransformer,
+        private readonly TenantTransformer $tenantTransformer,
+        private readonly Session $session,
+    ) {
+    }
+
+    public function session(Request $request): Response
+    {
+        $ctx = $this->auth->currentContext();
+        return Response::json([
+            'data' => [
+                'initialized' => $this->setup->isInitialized(),
+                'authenticated' => $ctx !== null,
+                'csrfToken' => $this->session->get('csrf_token'),
+            ],
+        ]);
+    }
+
+    public function login(Request $request): Response
+    {
+        $input = $request->json();
+        $email = Input::str($input, 'email', '') ?? '';
+        $password = is_string($input['password'] ?? null) ? $input['password'] : '';
+        $ctx = $this->auth->login($email, $password, $request->ip);
+        return Response::json(['data' => $this->contextData($ctx)]);
+    }
+
+    public function logout(Request $request): Response
+    {
+        $this->auth->logout();
+        return Response::json(['data' => ['authenticated' => false]]);
+    }
+
+    public function context(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->contextData($ctx)]);
+    }
+
+    public function switchTenant(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $tenantId = Input::str($request->json(), 'tenantId', '') ?? '';
+        if ($tenantId === '') {
+            throw HttpException::validation(['tenantId' => 'Select a tenant.']);
+        }
+        $next = $this->auth->switchTenant($ctx, $tenantId);
+        return Response::json(['data' => $this->contextData($next)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function contextData(AuthContextDTO $ctx): array
+    {
+        $tenants = [];
+        if ($ctx->isMasterAdmin()) {
+            foreach ($this->tenantService->all() as $tenant) {
+                $tenants[] = $this->tenantTransformer->toApi($tenant, $tenant->id === $ctx->tenant->id);
+            }
+        }
+
+        return [
+            'user' => $this->userTransformer->toApi($ctx->user),
+            'tenant' => $this->tenantTransformer->toApi($ctx->tenant, true),
+            'tenants' => $tenants,
+            'permissions' => $ctx->permissions,
+            'meta' => $this->meta->build($ctx),
+            'serverTime' => Dates::now(),
+            'csrfToken' => $this->session->get('csrf_token'),
+        ];
+    }
+}

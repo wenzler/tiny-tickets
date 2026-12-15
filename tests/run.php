@@ -1,0 +1,777 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Dependency-free domain test suite. Run with:
+ *
+ *   php tests/run.php
+ *
+ * It exercises services through the same public methods controllers use, with
+ * a temporary data directory so your real data/ folder is never touched.
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\OutboxMessageDTO;
+use TinyTickets\Dto\RoutingRuleDTO;
+use TinyTickets\Support\Input;
+use TinyTickets\Transformers\UserTransformer;
+
+$tmp = sys_get_temp_dir() . '/tiny-tickets-tests-' . getmypid() . '-' . bin2hex(random_bytes(4));
+mkdir($tmp, 0770, true);
+
+$config = require $root . '/config/config.php';
+$config['data_dir'] = $tmp;
+$config['app_url'] = 'http://tickets.test';
+$config['debug'] = true;
+
+$app = new App($config);
+
+$passed = 0;
+$failed = 0;
+$failures = [];
+
+function test(string $name, callable $fn): void
+{
+    global $passed, $failed, $failures;
+    try {
+        $fn();
+        $passed++;
+        echo "  ✓ {$name}\n";
+    } catch (Throwable $e) {
+        $failed++;
+        $failures[] = $name . ': ' . $e->getMessage();
+        echo "  ✗ {$name}\n      " . $e->getMessage() . "\n";
+    }
+}
+
+function ok(bool $condition, string $message = 'Assertion failed'): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function same(mixed $expected, mixed $actual, string $message = ''): void
+{
+    if ($expected !== $actual) {
+        throw new RuntimeException(($message !== '' ? $message . ' — ' : '') . 'expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
+    }
+}
+
+function expectHttp(callable $fn, int $status, ?string $code = null): HttpException
+{
+    try {
+        $fn();
+    } catch (HttpException $e) {
+        if ($e->status !== $status) {
+            throw new RuntimeException("Expected HTTP {$status}, got {$e->status} ({$e->errorCode}: {$e->getMessage()})");
+        }
+        if ($code !== null && $e->errorCode !== $code) {
+            throw new RuntimeException("Expected error code {$code}, got {$e->errorCode}");
+        }
+        return $e;
+    }
+    throw new RuntimeException("Expected HTTP {$status} exception, but none was thrown");
+}
+
+$adminCtx = null;
+$setupResult = null;
+$networkGroup = null;
+$serviceDeskGroup = null;
+$agent1 = null;
+$agent2 = null;
+$tenantAdmin = null;
+$requester = null;
+$requesterCtx = null;
+
+echo "\nSetup wizard\n";
+
+test('installation starts uninitialised', function () use ($app): void {
+    same(false, $app->setup->isInitialized());
+    same(false, file_exists($app->store->directory() . '/secrets.json'));
+});
+
+test('invalid setup input returns field errors', function () use ($app): void {
+    $e = expectHttp(fn () => $app->setup->complete(['tenantName' => 'A', 'adminEmail' => 'nope', 'adminPassword' => 'short']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['tenantName']), 'tenantName error expected');
+    ok(isset($e->details['fields']['adminEmail']), 'adminEmail error expected');
+    ok(isset($e->details['fields']['adminPassword']), 'adminPassword error expected');
+    same(false, $app->setup->isInitialized());
+});
+
+test('setup creates tenant, group, master admin and secrets.json', function () use ($app, &$adminCtx, &$setupResult, &$serviceDeskGroup, &$networkGroup): void {
+    $setupResult = $app->setup->complete([
+        'tenantName' => 'Northwind Traders',
+        'tenantSlug' => 'northwind',
+        'supportEmail' => 'servicedesk@northwind.example',
+        'timezone' => 'Europe/London',
+        'adminName' => 'Alex Morgan',
+        'adminEmail' => 'Alex.Morgan@Northwind.example',
+        'adminPassword' => 'Str0ngPassword!123',
+        'adminPasswordConfirm' => 'Str0ngPassword!123',
+        'groupName' => 'Service Desk',
+        'groupDescription' => 'First-line support',
+    ]);
+    same(true, $app->setup->isInitialized());
+    same('northwind', $setupResult['tenant']->slug);
+    same('alex.morgan@northwind.example', $setupResult['user']->email);
+    same(['master_admin'], $setupResult['user']->roles);
+    same([$setupResult['group']->id], $setupResult['user']->groupIds);
+    same('SERVICE-DESK', $setupResult['group']->code);
+
+    $secretsPath = $app->store->directory() . '/secrets.json';
+    ok(is_file($secretsPath), 'secrets.json exists');
+    $raw = (string) file_get_contents($secretsPath);
+    ok(!str_contains($raw, 'Str0ngPassword!123'), 'plaintext password must not be stored');
+    ok(str_contains($raw, 'passwordHash'), 'password hash expected');
+    ok(!str_contains($raw, 'Alex.Morgan@Northwind.example'), 'email should be normalised to lowercase');
+    $doc = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    same(true, $doc['app']['initialized']);
+    ok(strlen((string) $doc['app']['appSecret']) === 64, 'app secret should be 64 hex chars');
+    clearstatcache(true, $secretsPath);
+    same('0600', substr(sprintf('%o', fileperms($secretsPath)), -4));
+
+    $adminCtx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
+    ok($adminCtx->can('admin.tenants'), 'master has wildcard permission');
+    ok($adminCtx->isMasterAdmin());
+    $serviceDeskGroup = $setupResult['group'];
+});
+
+test('setup cannot run twice', function () use ($app): void {
+    expectHttp(fn () => $app->setup->complete([
+        'tenantName' => 'Another', 'adminName' => 'Another Admin', 'adminEmail' => 'another@example.com',
+        'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Another Group',
+    ]), 409, 'already_initialized');
+});
+
+echo "\nUsers, roles and support groups\n";
+
+test('master can create additional support groups with unique codes', function () use ($app, &$adminCtx, &$networkGroup): void {
+    $networkGroup = $app->groupService->create($adminCtx, [
+        'name' => 'Network Team',
+        'description' => 'Connectivity and VPN',
+        'routingStrategy' => 'round_robin',
+        'email' => 'network@northwind.example',
+    ]);
+    same('NETWORK-TEAM', $networkGroup->code);
+    $e = expectHttp(fn () => $app->groupService->create($adminCtx, ['name' => 'Network Team']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['name']));
+});
+
+test('master creates tenant admin, agents and a requester', function () use ($app, &$adminCtx, &$networkGroup, &$serviceDeskGroup, &$tenantAdmin, &$agent1, &$agent2, &$requester): void {
+    $tenantAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Tessa Admin', 'email' => 'tessa@northwind.example', 'title' => 'IT Manager',
+        'role' => 'tenant_admin', 'password' => 'Str0ngPassword!123', 'groupIds' => [$serviceDeskGroup->id],
+    ]);
+    $agent1 = $app->userService->create($adminCtx, [
+        'name' => 'Aaron Agent', 'email' => 'aaron@northwind.example', 'title' => 'Network Analyst',
+        'role' => 'agent', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+    ]);
+    $agent2 = $app->userService->create($adminCtx, [
+        'name' => 'Bianca Agent', 'email' => 'bianca@northwind.example', 'title' => 'Network Analyst',
+        'role' => 'agent', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+    ]);
+    $requester = $app->userService->create($adminCtx, [
+        'name' => 'Rita Requester', 'email' => 'rita@northwind.example', 'role' => 'requester',
+        'password' => 'Str0ngPassword!123', 'groupIds' => [],
+    ]);
+    same('tenant_admin', $tenantAdmin->primaryRole());
+    same([$networkGroup->id], $agent1->groupIds);
+    same('requester', $requester->primaryRole());
+    ok(password_verify('Str0ngPassword!123', $agent1->passwordHash));
+});
+
+test('duplicate email and weak password are rejected', function () use ($app, &$adminCtx): void {
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'Duplicate', 'email' => 'AARON@northwind.example', 'role' => 'agent', 'password' => 'Str0ngPassword!123',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['email']));
+    $e2 = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'Weak', 'email' => 'weak@northwind.example', 'role' => 'agent', 'password' => 'password',
+    ]), 422, 'validation_failed');
+    ok(isset($e2->details['fields']['password']));
+});
+
+test('tenant admin cannot create or edit master administrators', function () use ($app, &$tenantAdmin): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $e = expectHttp(fn () => $app->userService->create($ctx, [
+        'name' => 'Evil Master', 'email' => 'evil@northwind.example', 'role' => 'master_admin', 'password' => 'Str0ngPassword!123',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['role']));
+});
+
+test('user transformer never exposes passwordHash', function () use ($app, &$adminCtx, &$agent1): void {
+    $transformer = new UserTransformer($app->itsm);
+    $data = $transformer->toApi($agent1);
+    ok(!array_key_exists('passwordHash', $data), 'passwordHash must not be transformed into API output');
+    same('agent', $data['role']);
+    same('Aaron Agent', $data['name']);
+});
+
+test('agent cannot manage users or groups', function () use ($app, &$agent1): void {
+    $ctx = $app->auth->contextForUser($agent1);
+    expectHttp(fn () => $app->userService->list($ctx), 403, 'forbidden');
+    expectHttp(fn () => $app->groupService->create($ctx, ['name' => 'Rogue Group']), 403, 'forbidden');
+});
+
+test('last master admin cannot be demoted or deactivated', function () use ($app, &$setupResult): void {
+    $ctx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
+    expectHttp(fn () => $app->userService->update($ctx, $setupResult['user']->id, ['role' => 'agent']), 422, 'validation_failed');
+    expectHttp(fn () => $app->userService->deactivate($ctx, $setupResult['user']->id), 422, 'validation_failed');
+});
+
+echo "\nRouting rules\n";
+
+$ruleNetwork = null;
+$ruleCatchAll = null;
+
+test('routing rules are validated and ordered', function () use ($app, &$adminCtx, &$networkGroup, &$serviceDeskGroup, &$ruleNetwork, &$ruleCatchAll): void {
+    $ruleNetwork = $app->routingRuleService->create($adminCtx, [
+        'name' => 'Network incidents to Network Team',
+        'order' => 10,
+        'match' => 'all',
+        'category' => 'network',
+        'keywords' => 'vpn, wifi, wi-fi, router',
+        'groupId' => $networkGroup->id,
+        'strategy' => 'round_robin',
+    ]);
+    $ruleCatchAll = $app->routingRuleService->create($adminCtx, [
+        'name' => 'Everything else to Service Desk',
+        'order' => 100,
+        'match' => 'all',
+        'groupId' => $serviceDeskGroup->id,
+        'strategy' => 'queue',
+    ]);
+    same([$ruleNetwork->id, $ruleCatchAll->id], array_map(fn (RoutingRuleDTO $r) => $r->id, $app->routingRuleService->list($adminCtx)));
+    $e = expectHttp(fn () => $app->routingRuleService->create($adminCtx, ['name' => 'Bad', 'order' => 1, 'groupId' => 'grp_missing', 'strategy' => 'round_robin']), 422);
+    ok(isset($e->details['fields']['groupId']));
+});
+
+test('routing preview does not mutate group cursor', function () use ($app, &$adminCtx): void {
+    $preview = $app->routingRuleService->test($adminCtx, ['category' => 'network', 'title' => 'VPN is down', 'priority' => 'high']);
+    same(true, $preview['matched']);
+    same('Network incidents to Network Team', $preview['ruleName']);
+    same(2, $preview['eligibleMembers']);
+    $preview2 = $app->routingRuleService->test($adminCtx, ['category' => 'hardware', 'title' => 'Laptop broken']);
+    same('Everything else to Service Desk', $preview2['ruleName']);
+});
+
+echo "\nIncident creation, priority matrix, routing and notifications\n";
+
+$requesterCtx = null;
+$firstTicket = null;
+
+test('requester context and self-service incident creation', function () use ($app, &$adminCtx, &$requester, &$requesterCtx, &$firstTicket, &$networkGroup, &$agent1, &$agent2): void {
+    $requesterCtx = $app->auth->contextForUser($requester);
+    ok(!$requesterCtx->can('tickets.update'));
+    ok($requesterCtx->can('tickets.create'));
+
+    $firstTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'VPN client keeps disconnecting',
+        'description' => 'Since this morning the VPN client drops every few minutes on Wi-Fi.',
+        'category' => 'network',
+        'subcategory' => 'vpn',
+        'impact' => 'high',
+        'urgency' => 'medium',
+        'channel' => 'phone', // ignored for requesters, forced to portal
+        'requesterName' => 'Somebody Else', // ignored for requesters
+        'requesterEmail' => 'somebody@example.com',
+    ]);
+
+    same('INC-000001', $firstTicket['number']);
+    same('portal', $firstTicket['channel']);
+    same('Rita Requester', $firstTicket['requester']['name']);
+    same('rita@northwind.example', $firstTicket['requester']['email']);
+    same('high', $firstTicket['priority']); // high impact + medium urgency
+    same('assigned', $firstTicket['status']);
+    same($networkGroup->id, $firstTicket['groupId']);
+    ok(in_array($firstTicket['assigneeId'], [$agent1->id, $agent2->id], true), 'should be auto-assigned to a network agent');
+    ok($firstTicket['sla']['responseState'] === 'pending');
+    ok($firstTicket['sla']['resolutionState'] === 'pending');
+    ok($firstTicket['permissions']['canUpdate'] === false);
+    ok($firstTicket['permissions']['canComment'] === true);
+
+    // Staff-facing detail includes routing, assignment and notification audit events.
+    $staffView = $app->ticketService->show($adminCtx, $firstTicket['id']);
+    $types = array_column($staffView['events'], 'type');
+    ok(in_array('created', $types, true));
+    ok(in_array('routed', $types, true));
+    ok(in_array('assigned', $types, true));
+    ok(in_array('notification_sent', $types, true));
+
+    // Requester-facing detail hides internal events and internal comments.
+    $requesterTypes = array_column($firstTicket['events'], 'type');
+    same(['created'], $requesterTypes);
+    $requesterTimeline = array_column($firstTicket['timeline'], 'type');
+    ok(!in_array('routed', $requesterTimeline, true), 'routing details should not be shown to requester');
+    ok(!in_array('notification_sent', $requesterTimeline, true), 'email transport events should not be shown to requester');
+});
+
+test('SLA targets and due dates follow the derived priority', function () use ($app, &$firstTicket): void {
+    // High priority = 30 min response, 480 min resolution.
+    same(30, $firstTicket['sla']['responseTargetMinutes']);
+    same(480, $firstTicket['sla']['resolutionTargetMinutes']);
+    $created = strtotime($firstTicket['createdAt']);
+    same(30 * 60, strtotime($firstTicket['sla']['responseDueAt']) - $created);
+    same(480 * 60, strtotime($firstTicket['sla']['resolutionDueAt']) - $created);
+});
+
+test('round robin picks the other group member on the next incident', function () use ($app, &$requesterCtx, &$firstTicket, &$agent1, &$agent2): void {
+    $second = $app->ticketService->create($requesterCtx, [
+        'title' => 'Wi-Fi drops in meeting room',
+        'description' => 'The Wi-Fi access point in room 3 keeps rebooting.',
+        'category' => 'network', 'subcategory' => 'wifi', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    same('INC-000002', $second['number']);
+    ok($second['assigneeId'] !== $firstTicket['assigneeId'], 'second incident should go to the other network agent');
+    ok(in_array($second['assigneeId'], [$agent1->id, $agent2->id], true));
+});
+
+test('catch-all queue rule routes without auto-assignment', function () use ($app, &$requesterCtx, &$serviceDeskGroup): void {
+    $third = $app->ticketService->create($requesterCtx, [
+        'title' => 'Need help with a spreadsheet',
+        'description' => 'A formula in the monthly report returns an error.',
+        'category' => 'software', 'subcategory' => 'business-app', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    same('assigned', $third['status']);
+    same($serviceDeskGroup->id, $third['groupId']);
+    same(null, $third['assigneeId']);
+    same('low', $third['priority']);
+});
+
+test('major incident forces P1 Critical and P1 SLA targets', function () use ($app, &$requesterCtx): void {
+    $major = $app->ticketService->create($requesterCtx, [
+        'title' => 'Email is down for the whole company',
+        'description' => 'Nobody can send or receive email since 09:00.',
+        'category' => 'email', 'subcategory' => 'delivery', 'impact' => 'low', 'urgency' => 'low',
+        'majorIncident' => true,
+    ]);
+    same('critical', $major['priority']);
+    same(true, $major['majorIncident']);
+    same(15, $major['sla']['responseTargetMinutes']);
+    same(240, $major['sla']['resolutionTargetMinutes']);
+});
+
+test('validation catches bad category/subcategory combination and short text', function () use ($app, &$requesterCtx): void {
+    $e = expectHttp(fn () => $app->ticketService->create($requesterCtx, [
+        'title' => 'Bad', 'description' => 'short', 'category' => 'network', 'subcategory' => 'password', 'impact' => 'medium', 'urgency' => 'medium',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['title'], $e->details['fields']['description'], $e->details['fields']['subcategory']));
+});
+
+test('requester acknowledgement email is logged with privacy footer and unsubscribe link', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $outbox = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100);
+    ok($outbox['total'] >= 4, 'one acknowledgement per created incident');
+    $matching = array_values(array_filter($outbox['items'], fn ($m): bool => str_contains($m->subject, '[' . $firstTicket['number'] . ']')));
+    ok(count($matching) === 1, 'exactly one email for the first incident');
+    $message = $matching[0];
+    same(OutboxMessageDTO::STATUS_SENT, $message->status);
+    same('log', $message->transport);
+    same('rita@northwind.example', $message->toEmail);
+    ok(str_contains($message->subject, '[' . $firstTicket['number'] . ']'));
+    ok(str_contains($message->textBody, '#/unsubscribe?token='), 'unsubscribe link expected');
+    ok(str_contains($message->textBody, '#/privacy'), 'privacy link expected');
+    ok(str_contains($message->htmlBody, 'Why did you receive this email?'));
+    ok(!str_contains($message->textBody, 'routed'), 'email must not reveal routing details');
+    ok(is_file($app->store->directory() . '/mail.log'), 'log transport writes mail.log');
+});
+
+test('requester only sees their own incidents; agents are scoped to their groups and assignments', function () use ($app, &$requesterCtx, &$requester, &$agent1, &$agent2): void {
+    $own = $app->ticketService->list($requesterCtx, ['limit' => 50]);
+    same(4, $own['total']);
+
+    // A different requester sees nothing.
+    $other = clone $requester;
+    $other->id = 'usr_other';
+    $other->email = 'other@northwind.example';
+    $otherCtx = $app->auth->contextForUser($other);
+    same(0, $app->ticketService->list($otherCtx, ['limit' => 50])['total']);
+
+    // Aaron belongs to Network Team, so he sees neither Service Desk queue tickets.
+    $aaronCtx = $app->auth->contextForUser($agent1);
+    $aaronList = $app->ticketService->list($aaronCtx, ['limit' => 50, 'category' => 'software']);
+    same(0, $aaronList['total']);
+    $networkList = $app->ticketService->list($aaronCtx, ['limit' => 50, 'category' => 'network']);
+    same(2, $networkList['total']);
+});
+
+test('manager and tenant admin see every incident in their tenant', function () use ($app, &$adminCtx, &$tenantAdmin, &$firstTicket): void {
+    same(4, $app->ticketService->list($adminCtx, ['limit' => 50])['total']);
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    same(4, $app->ticketService->list($tessaCtx, ['limit' => 50])['total']);
+    same($firstTicket['id'], $app->ticketService->show($tessaCtx, $firstTicket['id'])['id']);
+});
+
+test('search, filters and pagination work through the repository', function () use ($app, &$adminCtx): void {
+    $search = $app->ticketService->list($adminCtx, ['search' => 'meeting room', 'limit' => 50]);
+    same(1, $search['total']);
+    same('INC-000002', $search['rows'][0]['number']);
+    $critical = $app->ticketService->list($adminCtx, ['priority' => 'critical', 'limit' => 50]);
+    same(1, $critical['total']);
+    $page = $app->ticketService->list($adminCtx, ['limit' => 2, 'offset' => 2, 'sort' => 'number', 'order' => 'asc']);
+    same(4, $page['total']);
+    same(2, count($page['rows']));
+    same('INC-000003', $page['rows'][0]['number']);
+});
+
+test('agent who reports an incident keeps access even if routed to another group', function () use ($app, &$agent1, &$serviceDeskGroup): void {
+    $aaronCtx = $app->auth->contextForUser($agent1);
+    $walkin = $app->ticketService->create($aaronCtx, [
+        'title' => 'Walk-in user cannot open the finance spreadsheet',
+        'description' => 'Logged at the service desk counter on behalf of a colleague without email access.',
+        'category' => 'software', 'subcategory' => 'business-app', 'impact' => 'low', 'urgency' => 'low',
+        'requesterName' => 'Walk-in User', 'requesterEmail' => 'walkin@northwind.example', 'channel' => 'walk_in',
+    ]);
+    same($serviceDeskGroup->id, $walkin['groupId']);
+    same(null, $walkin['assigneeId']);
+    same('INC-000005', $walkin['number']);
+    // GET access is retained through reportedById even though the ticket is in a group Aaron does not belong to.
+    $shown = $app->ticketService->show($aaronCtx, $walkin['id']);
+    same($walkin['id'], $shown['id']);
+    $list = $app->ticketService->list($aaronCtx, ['search' => 'finance spreadsheet', 'limit' => 20]);
+    same(1, $list['total']);
+});
+
+test('group default strategy and least-load routing balance new incidents', function () use ($app, &$adminCtx, &$networkGroup, &$requesterCtx, &$agent1, &$agent2): void {
+    // Change the Network Team default strategy, then add a rule that defers to it.
+    $updatedGroup = $app->groupService->update($adminCtx, $networkGroup->id, ['routingStrategy' => 'least_load']);
+    same('least_load', $updatedGroup->routingStrategy);
+    $rule = $app->routingRuleService->create($adminCtx, [
+        'name' => 'Email incidents via group default',
+        'order' => 5,
+        'match' => 'all',
+        'category' => 'email',
+        'groupId' => $networkGroup->id,
+        // strategy omitted -> defaults to group_default
+    ]);
+    same('group_default', $rule->strategy);
+    $preview = $app->routingRuleService->test($adminCtx, ['category' => 'email', 'title' => 'Mailbox cannot receive mail']);
+    same('Email incidents via group default', $preview['ruleName']);
+    same('least_load', $preview['strategy'], 'preview resolves the group default');
+
+    // Aaron and Bianca each already own one open network incident, so least-load
+    // should pick one for the first email incident and the other for the second.
+    $first = $app->ticketService->create($requesterCtx, [
+        'title' => 'Mailbox cannot receive external mail',
+        'description' => 'Messages sent from outside the company are bouncing since this morning.',
+        'category' => 'email', 'subcategory' => 'delivery', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    $second = $app->ticketService->create($requesterCtx, [
+        'title' => 'Shared mailbox is not visible in Outlook',
+        'description' => 'The finance shared mailbox disappeared from the folder list after the update.',
+        'category' => 'email', 'subcategory' => 'mailbox', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    same($networkGroup->id, $first['groupId']);
+    same($networkGroup->id, $second['groupId']);
+    ok(in_array($first['assigneeId'], [$agent1->id, $agent2->id], true));
+    ok(in_array($second['assigneeId'], [$agent1->id, $agent2->id], true));
+    ok($first['assigneeId'] !== $second['assigneeId'], 'least-load should balance across the two equally loaded members');
+});
+
+echo "\nWorkflow, comments, SLA and email updates\n";
+
+test('invalid workflow transition is rejected', function () use ($app, &$requesterCtx, &$adminCtx): void {
+    $ticket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Workflow validation incident',
+        'description' => 'This incident is used to test invalid status transitions.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $e = expectHttp(fn () => $app->ticketService->update($adminCtx, $ticket['id'], ['status' => 'closed']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['status']));
+});
+
+test('requester cannot update incident fields', function () use ($app, &$requesterCtx, &$firstTicket): void {
+    expectHttp(fn () => $app->ticketService->update($requesterCtx, $firstTicket['id'], ['status' => 'in_progress']), 403, 'forbidden');
+});
+
+test('agent starts work, adds internal note (no email) and public reply (email)', function () use ($app, &$firstTicket, &$adminCtx, &$requesterCtx): void {
+    $tenantId = $adminCtx->tenant->id;
+    $before = $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['total'];
+    $start = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'in_progress', 'version' => $firstTicket['version']]);
+    same('in_progress', $start['status']);
+    $afterStart = $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['total'];
+    same($before + 1, $afterStart, 'status change should send one email');
+    $latest = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 1)['items'][0];
+    same('status_changed', $latest->kind);
+    ok(str_contains($latest->textBody, 'A support agent is now working on your incident.'));
+
+    // Internal note: never emailed, invisible to requester.
+    $internal = $app->ticketService->addComment($adminCtx, $firstTicket['id'], [
+        'visibility' => 'internal', 'body' => 'INTERNAL-SECRET: customer router firmware is outdated.',
+    ]);
+    same($afterStart, $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['total'], 'internal note must not email');
+    $requesterView = $app->ticketService->show($requesterCtx, $firstTicket['id']);
+    $requesterJson = json_encode($requesterView, JSON_THROW_ON_ERROR);
+    ok(!str_contains($requesterJson, 'INTERNAL-SECRET'), 'requester must not receive internal notes');
+
+    // Public reply: emailed and visible.
+    $agentCtx = $app->auth->contextForUser($app->usersRepo->findById($internal['assigneeId']));
+    $public = $app->ticketService->addComment($agentCtx, $firstTicket['id'], [
+        'visibility' => 'public', 'body' => 'Could you please reconnect the VPN client and confirm?',
+    ]);
+    $afterPublic = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 10);
+    same($afterStart + 1, $afterPublic['total']);
+    same('comment', $afterPublic['items'][0]->kind);
+    ok(str_contains($afterPublic['items'][0]->textBody, 'Could you please reconnect the VPN client'));
+    ok(!str_contains($afterPublic['items'][0]->textBody, 'INTERNAL-SECRET'));
+    ok($public['sla']['firstResponseAt'] !== null, 'public reply should record first response');
+});
+
+test('resolving requires code and notes; emails omit internal resolution notes', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $e = expectHttp(fn () => $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'resolved']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['resolutionCode'], $e->details['fields']['resolutionNotes']));
+
+    $before = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 1)['total'];
+    $resolved = $app->ticketService->update($adminCtx, $firstTicket['id'], [
+        'status' => 'resolved',
+        'resolutionCode' => 'fixed',
+        'resolutionNotes' => 'RESOLUTION-DETAIL: replaced the flaky network card driver.',
+    ]);
+    same('resolved', $resolved['status']);
+    ok($resolved['resolvedAt'] !== null, 'resolvedAt should be set');
+    ok($resolved['sla']['resolutionState'] === 'met', 'resolution SLA should be met, got ' . json_encode($resolved['sla']));
+    ok($resolved['sla']['firstResponseAt'] !== null, 'firstResponseAt should be set');
+    $after = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 20);
+    same($before + 1, $after['total'], 'one resolution email should be queued');
+    $resolvedMessages = array_values(array_filter($after['items'], fn ($m): bool => $m->kind === 'status_changed' && str_contains($m->textBody, 'Current status: Resolved')));
+    ok(count($resolvedMessages) === 1, 'a Resolved status email should exist');
+    ok(!str_contains($resolvedMessages[0]->textBody, 'RESOLUTION-DETAIL'), 'resolution notes must not be emailed');
+    ok(!str_contains($resolvedMessages[0]->htmlBody, 'RESOLUTION-DETAIL'));
+});
+
+test('closed incident can be reopened; resolution is cleared and SLA clock resumes', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $closed = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'closed']);
+    same('closed', $closed['status']);
+    ok($closed['closedAt'] !== null);
+    $oldDue = $closed['sla']['resolutionDueAt'];
+
+    usleep(30000);
+    $reopened = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'in_progress']);
+    same('in_progress', $reopened['status']);
+    same(null, $reopened['resolvedAt']);
+    same(null, $reopened['closedAt']);
+    same(null, $reopened['resolutionCode']);
+    same(null, $reopened['resolutionNotes']);
+    ok(\TinyTickets\Support\Dates::diffMs($oldDue, $reopened['sla']['resolutionDueAt']) >= 0, 'resolution due date should be extended by waiting time');
+    $types = array_column($reopened['events'], 'type');
+    ok(in_array('reopened', $types, true));
+});
+
+test('on hold pauses the resolution clock and resuming extends the due date', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $onHold = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'on_hold']);
+    same('on_hold', $onHold['status']);
+    ok($onHold['sla']['paused'] === true);
+    $dueBefore = $onHold['sla']['resolutionDueAt'];
+    usleep(40000);
+    $resumed = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'in_progress']);
+    same('in_progress', $resumed['status']);
+    ok($resumed['sla']['paused'] === false);
+    ok($resumed['sla']['pausedMs'] >= 30, 'paused time should accumulate');
+    ok(\TinyTickets\Support\Dates::diffMs($dueBefore, $resumed['sla']['resolutionDueAt']) > 0, 'due date should move by paused duration');
+});
+
+test('version conflicts return 409', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $current = $app->ticketService->show($adminCtx, $firstTicket['id']);
+    expectHttp(fn () => $app->ticketService->update($adminCtx, $firstTicket['id'], ['title' => 'Stale update attempt', 'version' => $current['version'] - 1]), 409, 'version_conflict');
+});
+
+test('priority change recalculates SLA and records an event', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $before = $app->ticketService->show($adminCtx, $firstTicket['id']);
+    $updated = $app->ticketService->update($adminCtx, $firstTicket['id'], ['impact' => 'high', 'urgency' => 'high']);
+    same('critical', $updated['priority']);
+    same(15, $updated['sla']['responseTargetMinutes']);
+    same(240, $updated['sla']['resolutionTargetMinutes']);
+    ok(strtotime($updated['sla']['resolutionDueAt']) < strtotime($before['sla']['resolutionDueAt']), 'higher priority shortens resolution due date');
+    $types = array_column($updated['events'], 'type');
+    ok(in_array('priority_changed', $types, true));
+});
+
+test('requester public reply automatically reopens a resolved incident', function () use ($app, &$adminCtx, &$requesterCtx, &$firstTicket): void {
+    $resolved = $app->ticketService->update($adminCtx, $firstTicket['id'], [
+        'status' => 'resolved', 'resolutionCode' => 'workaround', 'resolutionNotes' => 'Provided a temporary workaround.',
+    ]);
+    same('resolved', $resolved['status']);
+    $beforeCount = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'];
+    $after = $app->ticketService->addComment($requesterCtx, $firstTicket['id'], [
+        'visibility' => 'public', 'body' => 'The problem came back this afternoon.',
+    ]);
+    same('in_progress', $after['status']);
+    same(null, $after['resolvedAt']);
+    same(null, $after['resolutionNotes']);
+    ok(in_array('reopened', array_column($after['timeline'], 'type'), true), 'requester should see the reopen event');
+    same($beforeCount, $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'], 'requester is not emailed about their own reply');
+    $last = end($after['timeline']);
+    same('comment_public', $last['type']);
+});
+
+test('unsubscribe withdraws email updates and suppresses later emails', function () use ($app, &$adminCtx, &$firstTicket): void {
+    $token = $app->privacy->unsubscribeToken($adminCtx->tenant->id, $firstTicket['id']);
+    $result = $app->privacy->unsubscribe($token);
+    same(false, $result['alreadyUnsubscribed']);
+    same('INC-000001', $result['ticketNumber']);
+    $again = $app->privacy->unsubscribe($token);
+    same(true, $again['alreadyUnsubscribed']);
+    expectHttp(fn () => $app->privacy->unsubscribe('not-a-token'), 404, 'invalid_unsubscribe_token');
+
+    $ticket = $app->ticketService->show($adminCtx, $firstTicket['id']);
+    same(false, $ticket['requester']['notifyRequester']);
+    same('unsubscribe', $ticket['requester']['emailPreferenceSource']);
+
+    $before = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'];
+    $updated = $app->ticketService->addComment($adminCtx, $firstTicket['id'], [
+        'visibility' => 'public', 'body' => 'This reply must not be emailed because the requester opted out.',
+    ]);
+    same($before, $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total']);
+    $types = array_column($updated['events'], 'type');
+    ok(in_array('notification_skipped', $types, true));
+});
+
+test('GDPR preference event is visible to requester timeline but email events are not', function () use ($app, &$requesterCtx, &$firstTicket): void {
+    $view = $app->ticketService->show($requesterCtx, $firstTicket['id']);
+    $types = array_column($view['timeline'], 'type');
+    ok(in_array('email_unsubscribed', $types, true));
+    ok(!in_array('notification_sent', $types, true));
+    ok(!in_array('priority_changed', $types, true));
+    $json = json_encode($view, JSON_THROW_ON_ERROR);
+    ok(!str_contains($json, 'RESOLUTION-DETAIL'));
+    ok(!str_contains($json, 'INTERNAL-SECRET'));
+});
+
+echo "\nTenant isolation and master administration\n";
+
+$tenantB = null;
+$ticketB = null;
+
+test('master creates a second tenant with its own group, admin and incidents', function () use ($app, &$adminCtx, &$tenantB, &$ticketB): void {
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Contoso Manufacturing', 'slug' => 'contoso', 'supportEmail' => 'help@contoso.example', 'timezone' => 'America/New_York',
+    ]);
+    same('contoso', $tenantB->slug);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $groupB = $app->groupService->create($ctxB, ['name' => 'IT Helpdesk']);
+    $adminB = $app->userService->create($ctxB, [
+        'name' => 'Carla Contoso', 'email' => 'carla@contoso.example', 'role' => 'tenant_admin', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupB->id],
+    ]);
+    $adminBCtx = $app->auth->contextForUser($adminB);
+    $ticketB = $app->ticketService->create($adminBCtx, [
+        'title' => 'Contoso warehouse scanner offline',
+        'description' => 'The barcode scanner in warehouse B is not connecting.',
+        'category' => 'hardware', 'impact' => 'medium', 'urgency' => 'medium',
+        'requesterName' => 'Carla Contoso', 'requesterEmail' => 'carla@contoso.example', 'channel' => 'phone',
+    ]);
+    same('INC-000001', $ticketB['number'], 'numbering is per tenant');
+    $stored = $app->ticketsRepo->find($tenantB->id, $ticketB['id']);
+    same($tenantB->id, $stored?->tenantId);
+    same(null, $app->ticketsRepo->find($adminCtx->tenant->id, $ticketB['id']), 'tenant A repository must not see tenant B incident');
+});
+
+test('tenant admins cannot read another tenant incident', function () use ($app, &$ticketB): void {
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    $carlaCtx = $app->auth->contextForUser($carla);
+    expectHttp(fn () => $app->ticketService->show($carlaCtx, 'tkt_does_not_matter' ), 404, 'ticket_not_found');
+    // Tessa (tenant A admin) cannot fetch Contoso's incident id.
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    $tessaCtx = $app->auth->contextForUser($tessa);
+    expectHttp(fn () => $app->ticketService->show($tessaCtx, $ticketB['id']), 404, 'ticket_not_found');
+    same(0, $app->ticketService->list($tessaCtx, ['search' => 'warehouse scanner'])['total']);
+});
+
+test('master admin can switch tenant context and access that tenant', function () use ($app, &$adminCtx, &$tenantB, &$ticketB): void {
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $shown = $app->ticketService->show($ctxB, $ticketB['id']);
+    same('Contoso warehouse scanner offline', $shown['title']);
+    expectHttp(fn () => $app->ticketService->show($adminCtx, $ticketB['id']), 404, 'ticket_not_found');
+});
+
+test('tenant admin may edit own organisation but not another tenant', function () use ($app, &$tenantAdmin, &$tenantB): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    // Updating another tenant must be forbidden.
+    expectHttp(fn () => $app->tenantService->update($ctx, $tenantB->id, ['name' => 'Hijacked']), 403, 'forbidden');
+    $own = $app->tenantService->update($ctx, $ctx->tenant->id, ['brandColor' => '#22c55e']);
+    same('#22c55e', $own->brandColor);
+});
+
+echo "\nDashboard and email outbox\n";
+
+test('dashboard returns scoped statistics', function () use ($app, &$adminCtx): void {
+    $dash = $app->ticketService->dashboard($adminCtx);
+    ok($dash['stats']['open'] >= 4);
+    ok(isset($dash['stats']['byStatus']['new'], $dash['stats']['byPriority']['critical']));
+    ok(count($dash['recent']) <= 5);
+    ok(count($dash['attention']) <= 5);
+});
+
+test('outbox search, masking and retry rules', function () use ($app, &$adminCtx): void {
+    $outbox = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 10);
+    ok($outbox['total'] > 0);
+    $transformer = new \TinyTickets\Transformers\OutboxTransformer();
+    $row = $transformer->toApi($outbox['items'][0]);
+    ok(str_contains($row['recipient'], '***@'), 'recipient must be masked');
+    ok(!array_key_exists('textBody', $row), 'list view must not include email body');
+    expectHttp(fn () => $app->notifications->retry($adminCtx->tenant->id, $outbox['items'][0]->id), 409, 'already_sent');
+});
+
+echo "\nHelpers\n";
+
+test('priority change during On hold does not double-count paused time', function () use ($app): void {
+    $created = '2026-01-01T00:00:00.000Z';
+    $ticket = new \TinyTickets\Dto\TicketDTO(
+        id: 'tkt_sla_test', tenantId: 'ten_test', number: 'INC-TEST', type: 'incident',
+        title: 'SLA test', description: 'SLA test', status: 'on_hold', priority: 'low', impact: 'low', urgency: 'low', majorIncident: false,
+        category: 'other', subcategory: null, channel: 'portal', reportedById: null,
+        requester: new \TinyTickets\Dto\RequesterDTO(), groupId: null, assigneeId: null,
+        resolutionCode: null, resolutionNotes: null,
+        sla: $app->sla->initial('low', $created), comments: [], events: [], version: 1,
+        createdAt: $created, updatedAt: $created, resolvedAt: null, closedAt: null,
+    );
+    $app->sla->onTransition($ticket, 'new', 'on_hold', '2026-01-01T01:00:00.000Z');
+    // One hour paused, then priority rises while still On hold.
+    $app->sla->onPriorityChanged($ticket, 'high', '2026-01-01T02:00:00.000Z');
+    same('2026-01-01T09:00:00.000Z', $ticket->sla->resolutionDueAt, 'stored due while still paused = 08:00 base + 1h elapsed pause');
+    same('2026-01-01T02:00:00.000Z', $ticket->sla->pausedAt, 'pause window restarts after recalculation');
+    // Another hour paused, then resume. High priority resolution target is 8h.
+    $app->sla->onTransition($ticket, 'on_hold', 'in_progress', '2026-01-01T03:00:00.000Z');
+    same('2026-01-01T10:00:00.000Z', $ticket->sla->resolutionDueAt, 'due = 08:00 base + 2h total paused');
+    same(7_200_000, $ticket->sla->pausedMs, 'exactly two hours of paused time');
+    $state = $app->sla->describe($ticket->sla, $ticket, '2026-01-01T03:00:00.000Z');
+    same(7 * 3600 * 1000, $state['resolutionRemainingMs']);
+    same(false, $state['paused']);
+});
+
+test('input helpers normalise slugs, booleans and passwords', function (): void {
+    same('service-desk-2', Input::slugify('Service Desk #2'));
+    same(true, Input::bool('true'));
+    same(false, Input::bool('0'));
+    ok(Input::isSlug('northwind'));
+    ok(!Input::isSlug('Northwind'));
+    ok(Input::passwordProblem('short') !== null);
+    ok(Input::passwordProblem('Str0ngPassword!123') === null);
+});
+
+echo "\n----------------------------------------\n";
+echo "Passed: {$passed}  Failed: {$failed}\n";
+
+// Clean up the temporary data directory.
+$iterator = new RecursiveIteratorIterator(
+    new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS),
+    RecursiveIteratorIterator::CHILD_FIRST
+);
+foreach ($iterator as $file) {
+    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+}
+@rmdir($tmp);
+
+if ($failed > 0) {
+    echo "\nFailures:\n";
+    foreach ($failures as $failure) {
+        echo " - {$failure}\n";
+    }
+    exit(1);
+}
+exit(0);

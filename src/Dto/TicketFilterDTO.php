@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+/**
+ * Backend-neutral query object for listing or aggregating incidents. The
+ * service layer translates the caller's permissions into `scope`,
+ * `userId`, `userEmail` and `groupIds`; the repository only applies them.
+ */
+final class TicketFilterDTO
+{
+    /**
+     * @param string[] $groupIds
+     */
+    public function __construct(
+        public string $tenantId,
+        public string $scope = 'all', // all | agent | own
+        public ?string $userId = null,
+        public ?string $userEmail = null,
+        public array $groupIds = [],
+        public ?string $status = null,
+        public ?string $priority = null,
+        public ?string $category = null,
+        public ?string $groupId = null,
+        public ?string $assigneeId = null,
+        public bool $unassigned = false,
+        public bool $majorIncident = false,
+        public ?string $search = null,
+        public string $sort = 'updatedAt',
+        public string $order = 'desc',
+    ) {
+    }
+}

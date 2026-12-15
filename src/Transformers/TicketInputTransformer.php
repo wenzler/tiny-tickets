@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Transformers;
+
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RequesterDTO;
+use TinyTickets\Dto\SlaDTO;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
+
+/**
+ * Transforms untrusted request payloads into ticket DTOs / whitelisted change
+ * sets. It performs coercion and whitelisting only; business validation and
+ * workflow rules are enforced by TicketService.
+ */
+final class TicketInputTransformer
+{
+    private const PATCH_STRING_FIELDS = [
+        'title', 'description', 'category', 'subcategory', 'impact', 'urgency',
+        'channel', 'status', 'groupId', 'assigneeId', 'resolutionCode', 'resolutionNotes',
+    ];
+
+    public function __construct(private readonly ItsmConfig $config)
+    {
+    }
+
+    public function fromCreate(array $input, AuthContextDTO $ctx, string $id, string $now): TicketDTO
+    {
+        $canOnBehalf = $ctx->can('tickets.createOnBehalf');
+        $title = Input::str($input, 'title', '') ?? '';
+        $description = Input::str($input, 'description', '') ?? '';
+
+        $requesterName = $ctx->user->name;
+        $requesterEmail = $ctx->user->email;
+        if ($canOnBehalf) {
+            $inputName = Input::str($input, 'requesterName', '') ?? '';
+            $inputEmail = strtolower(Input::str($input, 'requesterEmail', '') ?? '');
+            if ($inputName !== '' || $inputEmail !== '') {
+                $requesterName = $inputName;
+                $requesterEmail = $inputEmail;
+            }
+        }
+
+        $notify = array_key_exists('notifyRequester', $input) ? Input::bool($input['notifyRequester'], true) : true;
+        $requester = new RequesterDTO(
+            name: $requesterName,
+            email: $requesterEmail,
+            notifyRequester: $notify,
+            emailPreferenceUpdatedAt: $now,
+            emailPreferenceSource: $requesterEmail === $ctx->user->email ? 'self_service' : 'agent',
+        );
+
+        $channel = 'portal';
+        if ($canOnBehalf) {
+            $candidate = Input::str($input, 'channel', 'portal') ?? 'portal';
+            $channel = $candidate !== '' ? $candidate : 'portal';
+        }
+
+        $category = Input::str($input, 'category', 'other') ?? 'other';
+        $subcategory = Input::str($input, 'subcategory', '') ?? '';
+        $impact = Input::str($input, 'impact', 'medium') ?? 'medium';
+        $urgency = Input::str($input, 'urgency', 'medium') ?? 'medium';
+        $major = Input::bool($input['majorIncident'] ?? false, false);
+
+        return new TicketDTO(
+            id: $id,
+            tenantId: $ctx->tenant->id,
+            number: '',
+            type: 'incident',
+            title: $title,
+            description: $description,
+            status: 'new',
+            priority: $this->config->derivePriority($impact, $urgency, $major),
+            impact: $impact,
+            urgency: $urgency,
+            majorIncident: $major,
+            category: $category !== '' ? $category : 'other',
+            subcategory: $subcategory !== '' ? $subcategory : null,
+            channel: $channel,
+            reportedById: $ctx->user->id,
+            requester: $requester,
+            groupId: null,
+            assigneeId: null,
+            resolutionCode: null,
+            resolutionNotes: null,
+            sla: new SlaDTO(),
+            comments: [],
+            events: [],
+            version: 1,
+            createdAt: $now,
+            updatedAt: $now,
+            resolvedAt: null,
+            closedAt: null,
+        );
+    }
+
+    /**
+     * Whitelist and lightly normalise a PATCH payload. Unknown keys are dropped.
+     *
+     * @return array<string, mixed>
+     */
+    public function normalizePatch(array $input): array
+    {
+        $changes = [];
+        foreach (self::PATCH_STRING_FIELDS as $key) {
+            if (!array_key_exists($key, $input)) {
+                continue;
+            }
+            $value = $input[$key];
+            if ($value === null) {
+                $changes[$key] = null;
+            } elseif (is_string($value) || is_int($value) || is_float($value)) {
+                $changes[$key] = trim((string) $value);
+            } else {
+                $changes[$key] = $value; // Invalid type; validation reports it.
+            }
+        }
+        if (array_key_exists('majorIncident', $input)) {
+            $changes['majorIncident'] = Input::bool($input['majorIncident'], false);
+        }
+        return $changes;
+    }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "comment",
+  "title": "Add update",
+  "description": "Public replies are visible to the requester and emailed if they have not opted out. Internal notes stay in the service desk and are never emailed.",
+  "submitLabel": "Add update",
+  "fields": [
+    {
+      "name": "visibility",
+      "label": "Visibility",
+      "type": "select",
+      "col": 12,
+      "required": true,
+      "optionsSource": "commentVisibilities",
+      "default": "public"
+    },
+    {
+      "name": "body",
+      "label": "Message",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 1,
+      "maxLength": 5000,
+      "rows": 5,
+      "placeholder": "Write an update or reply…",
+      "requiredMessage": "Enter a message."
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "routing_test",
+  "title": "Test routing rules",
+  "description": "Enter values for a hypothetical incident to see which active rule would win. Nothing is saved and no round-robin slot is consumed.",
+  "submitLabel": "Test routing",
+  "fields": [
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "categories",
+      "emptyOption": "Other (default for a blank incident)"
+    },
+    {
+      "name": "priority",
+      "label": "Priority",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "priorities",
+      "emptyOption": "Medium (default)"
+    },
+    {
+      "name": "channel",
+      "label": "Channel",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "channels",
+      "emptyOption": "Self-service portal (default)"
+    },
+    {
+      "name": "keywords",
+      "label": "Words in title or description",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 300,
+      "placeholder": "vpn, wifi, router",
+      "help": "Comma-separated sample text. Leave blank for no keyword condition."
+    }
+  ]
+}

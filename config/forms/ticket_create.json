@@ -1,0 +1,143 @@
+{
+  "id": "ticket_create",
+  "title": "Report an incident",
+  "description": "Describe what is not working. Priority is calculated from impact, urgency and the major-incident flag.",
+  "submitLabel": "Submit incident",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Short summary",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160,
+      "placeholder": "e.g. Finance laptops cannot connect to the VPN",
+      "icon": "bi-card-heading",
+      "requiredMessage": "Enter a short summary."
+    },
+    {
+      "name": "description",
+      "label": "What happened?",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 5,
+      "placeholder": "Include what you were doing, any error messages, who is affected and when it started.",
+      "icon": "bi-text-paragraph",
+      "requiredMessage": "Describe what happened."
+    },
+    {
+      "name": "requesterName",
+      "label": "Requester name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Who is affected?",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
+      "name": "requesterEmail",
+      "label": "Requester email",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "placeholder": "requester@example.com",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "categories",
+      "default": "other",
+      "icon": "bi-tags"
+    },
+    {
+      "name": "subcategory",
+      "label": "Subcategory",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "subcategories",
+      "parentField": "category",
+      "emptyOption": "Not sure / none",
+      "icon": "bi-tag"
+    },
+    {
+      "name": "impact",
+      "label": "Impact",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "impacts",
+      "default": "medium",
+      "help": "How much of the business is affected?",
+      "icon": "bi-broadcast",
+      "labelKey": "shortLabel"
+    },
+    {
+      "name": "urgency",
+      "label": "Urgency",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "urgencies",
+      "default": "medium",
+      "help": "How quickly does this need to be resolved?",
+      "icon": "bi-stopwatch",
+      "labelKey": "shortLabel"
+    },
+    {
+      "name": "channel",
+      "label": "Channel",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "channels",
+      "default": "portal",
+      "icon": "bi-chat-square-text",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
+      "name": "majorIncident",
+      "label": "Major incident",
+      "type": "checkbox",
+      "col": 4,
+      "default": false,
+      "switch": true,
+      "help": "Escalates the priority to P1 Critical and marks the ticket for special attention.",
+      "icon": "bi-exclamation-octagon"
+    },
+    {
+      "name": "notifyRequester",
+      "label": "Email the requester about updates",
+      "type": "checkbox",
+      "col": 4,
+      "default": true,
+      "switch": true,
+      "help": "Transactional updates only. Internal notes are never sent, and every email includes an unsubscribe link.",
+      "icon": "bi-envelope-check"
+    },
+    {
+      "name": "priorityPreview",
+      "label": "Calculated priority",
+      "type": "computed",
+      "compute": "priority",
+      "col": 12
+    }
+  ]
+}

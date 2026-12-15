@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Data\Json;
+
+use TinyTickets\Contracts\OutboxRepositoryInterface;
+use TinyTickets\Dto\OutboxMessageDTO;
+
+final class JsonOutboxRepository implements OutboxRepositoryInterface
+{
+    private const FILE = 'outbox.json';
+    private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+    private const SORTABLE = ['createdAt', 'updatedAt', 'status', 'ticketNumber', 'subject'];
+
+    public function __construct(private readonly JsonFileStore $store)
+    {
+    }
+
+    public function search(
+        string $tenantId,
+        ?string $search,
+        string $sort,
+        string $order,
+        int $offset,
+        int $limit,
+    ): array {
+        $needle = $search !== null ? mb_strtolower(trim($search)) : '';
+        $items = [];
+        foreach ($this->rawItems() as $raw) {
+            if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
+                continue;
+            }
+            if ($needle !== '') {
+                $haystack = mb_strtolower(implode(' ', [
+                    (string) ($raw['ticketNumber'] ?? ''),
+                    (string) ($raw['toEmail'] ?? ''),
+                    (string) ($raw['subject'] ?? ''),
+                    (string) ($raw['status'] ?? ''),
+                    (string) ($raw['kind'] ?? ''),
+                ]));
+                if (!str_contains($haystack, $needle)) {
+                    continue;
+                }
+            }
+            $items[] = OutboxMessageDTO::fromArray($raw);
+        }
+
+        $sort = in_array($sort, self::SORTABLE, true) ? $sort : 'createdAt';
+        $direction = strtolower($order) === 'asc' ? 1 : -1;
+        usort($items, static function (OutboxMessageDTO $a, OutboxMessageDTO $b) use ($sort, $direction): int {
+            $result = match ($sort) {
+                'updatedAt' => strcmp($a->updatedAt, $b->updatedAt),
+                'status' => strcmp($a->status, $b->status),
+                'ticketNumber' => strnatcasecmp($a->ticketNumber, $b->ticketNumber),
+                'subject' => strnatcasecmp($a->subject, $b->subject),
+                default => strcmp($a->createdAt, $b->createdAt),
+            };
+            if ($result !== 0) {
+                return $result * $direction;
+            }
+            return strcmp($b->id, $a->id);
+        });
+
+        $total = count($items);
+        $page = array_slice($items, max(0, $offset), max(0, $limit));
+
+        return ['items' => $page, 'total' => $total];
+    }
+
+    public function find(string $tenantId, string $id): ?OutboxMessageDTO
+    {
+        foreach ($this->rawItems() as $raw) {
+            if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
+                return OutboxMessageDTO::fromArray($raw);
+            }
+        }
+        return null;
+    }
+
+    public function save(OutboxMessageDTO $message): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($message): void {
+            $doc['items'] = $doc['items'] ?? [];
+            $found = false;
+            foreach ($doc['items'] as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $message->id) {
+                    $doc['items'][$index] = $message->toArray();
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $doc['items'][] = $message->toArray();
+            }
+        }, self::DEFAULT_DOC);
+    }
+
+    /** @return array<int, mixed> */
+    private function rawItems(): array
+    {
+        $items = $this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? [];
+        return is_array($items) ? $items : [];
+    }
+}

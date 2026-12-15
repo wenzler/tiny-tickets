@@ -1,0 +1,98 @@
+{
+  "id": "user",
+  "title": "User",
+  "description": "Users are stored in secrets.json with hashed passwords, roles and support-group memberships.",
+  "submitLabel": "Save user",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Full name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "autocomplete": "off"
+    },
+    {
+      "name": "email",
+      "label": "Email (sign-in name)",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "autocomplete": "off",
+      "help": "Must be unique across the installation.",
+      "requiredMessage": "Enter an email address."
+    },
+    {
+      "name": "title",
+      "label": "Job title",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 100,
+      "placeholder": "e.g. Service Desk Analyst",
+      "autocomplete": "off"
+    },
+    {
+      "name": "role",
+      "label": "Role",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "roles",
+      "default": "agent",
+      "help": "The role determines what the user can see and change.",
+      "requiredMessage": "Select a role."
+    },
+    {
+      "name": "groupIds",
+      "label": "Support group membership",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "groups",
+      "help": "Agents can see unassigned incidents routed to their groups. Requester membership is optional and never grants agent access."
+    },
+    {
+      "name": "password",
+      "label": "Password",
+      "type": "password",
+      "col": 6,
+      "requiredIf": {
+        "context": "isCreate",
+        "equals": true
+      },
+      "minLength": 12,
+      "maxLength": 200,
+      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password.",
+      "autocomplete": "new-password"
+    },
+    {
+      "name": "passwordConfirm",
+      "label": "Confirm password",
+      "type": "password",
+      "col": 6,
+      "requiredIf": {
+        "context": "isCreate",
+        "equals": true
+      },
+      "matchField": "password",
+      "matchMessage": "Passwords do not match.",
+      "autocomplete": "new-password"
+    },
+    {
+      "name": "active",
+      "label": "Account is active",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true,
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": false
+      },
+      "help": "Inactive users cannot sign in and are skipped by routing. Their incident history is kept."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+# Runtime data (secrets, JSON databases, logs) — never commit
+/data/*
+!/data/.gitkeep
+!/data/.htaccess
+
+# Local overrides / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+/tests/tmp/

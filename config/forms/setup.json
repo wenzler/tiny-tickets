@@ -1,0 +1,154 @@
+{
+  "id": "setup",
+  "title": "Set up your workspace",
+  "description": "Create the first tenant, its master administrator and a first support group. Everything else can be configured later from the admin pages.",
+  "submitLabel": "Create workspace",
+  "sections": [
+    {
+      "id": "organisation",
+      "title": "Organisation",
+      "description": "This becomes your first tenant. Each tenant has its own tickets, users, groups and routing rules."
+    },
+    {
+      "id": "administrator",
+      "title": "Master administrator",
+      "description": "The master administrator can manage every tenant and grants administrative roles to others."
+    },
+    {
+      "id": "group",
+      "title": "First support group",
+      "description": "Incidents are routed to support groups. You can add more groups and members later."
+    }
+  ],
+  "fields": [
+    {
+      "name": "tenantName",
+      "label": "Organisation name",
+      "type": "text",
+      "section": "organisation",
+      "col": 7,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Northwind Traders",
+      "icon": "bi-building",
+      "autocomplete": "organization",
+      "requiredMessage": "Enter an organisation name."
+    },
+    {
+      "name": "tenantSlug",
+      "label": "Workspace slug",
+      "type": "text",
+      "section": "organisation",
+      "col": 5,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
+      "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+      "placeholder": "northwind",
+      "help": "Generated from the organisation name. Lowercase letters, numbers and hyphens only.",
+      "icon": "bi-link-45deg"
+    },
+    {
+      "name": "supportEmail",
+      "label": "Service desk email",
+      "type": "email",
+      "section": "organisation",
+      "col": 6,
+      "required": false,
+      "maxLength": 190,
+      "placeholder": "servicedesk@northwind.example",
+      "help": "Used as Reply-To on notification emails and shown as the privacy contact.",
+      "icon": "bi-envelope-at"
+    },
+    {
+      "name": "timezone",
+      "label": "Timezone",
+      "type": "select",
+      "section": "organisation",
+      "col": 6,
+      "required": true,
+      "optionsSource": "timezones",
+      "default": "UTC",
+      "help": "Used for displaying dates and for future reporting.",
+      "icon": "bi-globe2"
+    },
+    {
+      "name": "adminName",
+      "label": "Full name",
+      "type": "text",
+      "section": "administrator",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Alex Morgan",
+      "icon": "bi-person",
+      "autocomplete": "name",
+      "requiredMessage": "Enter the administrator’s full name."
+    },
+    {
+      "name": "adminEmail",
+      "label": "Work email",
+      "type": "email",
+      "section": "administrator",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "placeholder": "alex.morgan@northwind.example",
+      "icon": "bi-envelope",
+      "autocomplete": "username"
+    },
+    {
+      "name": "adminPassword",
+      "label": "Password",
+      "type": "password",
+      "section": "administrator",
+      "col": 6,
+      "required": true,
+      "minLength": 12,
+      "maxLength": 200,
+      "help": "At least 12 characters, including a letter and a number.",
+      "icon": "bi-key",
+      "autocomplete": "new-password"
+    },
+    {
+      "name": "adminPasswordConfirm",
+      "label": "Confirm password",
+      "type": "password",
+      "section": "administrator",
+      "col": 6,
+      "required": true,
+      "matchField": "adminPassword",
+      "matchMessage": "Passwords do not match.",
+      "icon": "bi-key",
+      "autocomplete": "new-password"
+    },
+    {
+      "name": "groupName",
+      "label": "Support group name",
+      "type": "text",
+      "section": "group",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 80,
+      "placeholder": "Service Desk",
+      "icon": "bi-people",
+      "requiredMessage": "Enter a support group name."
+    },
+    {
+      "name": "groupDescription",
+      "label": "What does this group handle?",
+      "type": "textarea",
+      "section": "group",
+      "col": 6,
+      "required": false,
+      "maxLength": 300,
+      "rows": 2,
+      "placeholder": "First-line support for all incidents",
+      "icon": "bi-chat-left-text"
+    }
+  ]
+}

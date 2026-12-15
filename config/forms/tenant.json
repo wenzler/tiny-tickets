@@ -1,0 +1,58 @@
+{
+  "id": "tenant",
+  "title": "Tenant",
+  "description": "A tenant is an isolated workspace with its own incidents, users, support groups, routing rules and email preferences.",
+  "submitLabel": "Save tenant",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Tenant name",
+      "type": "text",
+      "col": 7,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "requiredMessage": "Enter a tenant name."
+    },
+    {
+      "name": "slug",
+      "label": "Slug",
+      "type": "text",
+      "col": 5,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 32,
+      "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
+      "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+      "help": "Unique workspace identifier.",
+      "requiredMessage": "Enter a slug."
+    },
+    {
+      "name": "supportEmail",
+      "label": "Service desk / privacy contact email",
+      "type": "email",
+      "col": 7,
+      "required": false,
+      "maxLength": 190,
+      "placeholder": "servicedesk@example.com",
+      "help": "Used as Reply-To on notification emails and shown on the privacy page."
+    },
+    {
+      "name": "timezone",
+      "label": "Timezone",
+      "type": "select",
+      "col": 5,
+      "required": true,
+      "optionsSource": "timezones",
+      "default": "UTC"
+    },
+    {
+      "name": "brandColor",
+      "label": "Accent colour",
+      "type": "color",
+      "col": 4,
+      "default": "#4f8cff",
+      "help": "Used for buttons, links and highlights in this tenant's workspace."
+    }
+  ]
+}

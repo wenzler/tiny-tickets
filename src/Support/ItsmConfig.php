@@ -1,0 +1,421 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Support;
+
+use RuntimeException;
+
+/**
+ * Read-only access to config/itsm.json: statuses, priorities, impact/urgency
+ * matrix, categories, workflow, roles and permissions. Treat this file as the
+ * data-driven definition of the ITSM process.
+ */
+final class ItsmConfig
+{
+    private array $data;
+    private array $byId = [];
+
+    public function __construct(array $data)
+    {
+        $this->data = $data;
+    }
+
+    public static function fromFile(string $path): self
+    {
+        if (!is_file($path)) {
+            throw new RuntimeException('ITSM configuration not found: ' . $path);
+        }
+        $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($data)) {
+            throw new RuntimeException('ITSM configuration is invalid.');
+        }
+        return new self($data);
+    }
+
+    public function all(): array
+    {
+        return $this->data;
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->data[$key] ?? $default;
+    }
+
+    public function appName(): string
+    {
+        return (string) ($this->data['app']['name'] ?? 'Tiny Tickets');
+    }
+
+    public function appVersion(): string
+    {
+        return (string) ($this->data['app']['version'] ?? '1.0.0');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function roles(): array
+    {
+        return $this->data['roles'] ?? [];
+    }
+
+    public function role(string $id): ?array
+    {
+        return $this->find($this->roles(), $id);
+    }
+
+    public function roleLabel(string $id): string
+    {
+        return (string) ($this->role($id)['label'] ?? $id);
+    }
+
+    public function roleColor(string $id): string
+    {
+        return (string) ($this->role($id)['color'] ?? 'secondary');
+    }
+
+    public function roleRank(string $id): int
+    {
+        return (int) ($this->role($id)['rank'] ?? 0);
+    }
+
+    /** @return string[] */
+    public function roleIds(): array
+    {
+        return array_map(static fn (array $r): string => (string) $r['id'], $this->roles());
+    }
+
+    /** @return string[] */
+    public function permissionsForRole(string $role): array
+    {
+        return $this->data['permissions'][$role] ?? [];
+    }
+
+    /** @return string[] */
+    public function permissionsForRoles(array $roles): array
+    {
+        $out = [];
+        foreach ($roles as $role) {
+            foreach ($this->permissionsForRole((string) $role) as $permission) {
+                if (!in_array($permission, $out, true)) {
+                    $out[] = $permission;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function statuses(): array
+    {
+        return $this->data['statuses'] ?? [];
+    }
+
+    public function status(string $id): ?array
+    {
+        return $this->find($this->statuses(), $id);
+    }
+
+    public function statusLabel(string $id): string
+    {
+        return (string) ($this->status($id)['label'] ?? $id);
+    }
+
+    public function statusColor(string $id): string
+    {
+        return (string) ($this->status($id)['color'] ?? 'secondary');
+    }
+
+    public function statusIcon(string $id): string
+    {
+        return (string) ($this->status($id)['icon'] ?? 'bi-circle');
+    }
+
+    public function statusRank(string $id): int
+    {
+        foreach ($this->statuses() as $index => $status) {
+            if ($status['id'] === $id) {
+                return $index;
+            }
+        }
+        return 999;
+    }
+
+    /** @return string[] */
+    public function statusIds(): array
+    {
+        return array_map(static fn (array $s): string => (string) $s['id'], $this->statuses());
+    }
+
+    public function isKnownStatus(string $id): bool
+    {
+        return $this->status($id) !== null;
+    }
+
+    /** @return string[] */
+    public function activeStatuses(): array
+    {
+        return $this->data['activeStatuses'] ?? ['new', 'assigned', 'in_progress', 'on_hold'];
+    }
+
+    /** @return array<string, string[]> */
+    public function workflow(): array
+    {
+        return $this->data['workflow'] ?? [];
+    }
+
+    /** @return string[] */
+    public function allowedTransitions(string $from): array
+    {
+        return $this->workflow()[$from] ?? [];
+    }
+
+    public function canTransition(string $from, string $to): bool
+    {
+        return in_array($to, $this->allowedTransitions($from), true);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function priorities(): array
+    {
+        $priorities = $this->data['priorities'] ?? [];
+        usort($priorities, static fn (array $a, array $b): int => ((int) ($a['rank'] ?? 99)) <=> ((int) ($b['rank'] ?? 99)));
+        return $priorities;
+    }
+
+    public function priority(string $id): ?array
+    {
+        return $this->find($this->data['priorities'] ?? [], $id);
+    }
+
+    public function priorityLabel(string $id): string
+    {
+        return (string) ($this->priority($id)['label'] ?? $id);
+    }
+
+    public function priorityShortLabel(string $id): string
+    {
+        return (string) ($this->priority($id)['shortLabel'] ?? $id);
+    }
+
+    public function priorityColor(string $id): string
+    {
+        return (string) ($this->priority($id)['color'] ?? 'secondary');
+    }
+
+    public function priorityIcon(string $id): string
+    {
+        return (string) ($this->priority($id)['icon'] ?? 'bi-flag');
+    }
+
+    public function priorityRank(string $id): int
+    {
+        return (int) ($this->priority($id)['rank'] ?? 999);
+    }
+
+    /** @return string[] */
+    public function priorityIds(): array
+    {
+        return array_map(static fn (array $p): string => (string) $p['id'], $this->priorities());
+    }
+
+    /** @return array{responseMinutes:int, resolutionMinutes:int} */
+    public function slaTargets(string $priority): array
+    {
+        $p = $this->priority($priority);
+        return [
+            'responseMinutes' => (int) ($p['responseMinutes'] ?? 240),
+            'resolutionMinutes' => (int) ($p['resolutionMinutes'] ?? 2880),
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function impacts(): array
+    {
+        return $this->data['impacts'] ?? [];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function urgencies(): array
+    {
+        return $this->data['urgencies'] ?? [];
+    }
+
+    public function isKnownImpact(string $id): bool
+    {
+        return $this->find($this->impacts(), $id) !== null;
+    }
+
+    public function isKnownUrgency(string $id): bool
+    {
+        return $this->find($this->urgencies(), $id) !== null;
+    }
+
+    public function impactLabel(string $id): string
+    {
+        return (string) ($this->find($this->impacts(), $id)['shortLabel'] ?? ucfirst($id));
+    }
+
+    public function urgencyLabel(string $id): string
+    {
+        return (string) ($this->find($this->urgencies(), $id)['shortLabel'] ?? ucfirst($id));
+    }
+
+    /**
+     * ITIL-style 3x3 priority matrix. A major incident is always P1 Critical.
+     */
+    public function derivePriority(string $impact, string $urgency, bool $majorIncident = false): string
+    {
+        if ($majorIncident) {
+            $forced = (string) ($this->data['app']['majorIncidentPriority'] ?? 'critical');
+            if ($this->priority($forced) !== null) {
+                return $forced;
+            }
+        }
+        $matrix = $this->data['priorityMatrix'] ?? [];
+        $candidate = $matrix[$impact][$urgency] ?? 'medium';
+        return $this->priority((string) $candidate) !== null ? (string) $candidate : 'medium';
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function categories(): array
+    {
+        return $this->data['categories'] ?? [];
+    }
+
+    public function category(string $id): ?array
+    {
+        return $this->find($this->categories(), $id);
+    }
+
+    public function categoryLabel(string $id): string
+    {
+        return (string) ($this->category($id)['label'] ?? $id);
+    }
+
+    /** @return string[] */
+    public function categoryIds(): array
+    {
+        return array_map(static fn (array $c): string => (string) $c['id'], $this->categories());
+    }
+
+    public function subcategory(string $categoryId, string $subcategoryId): ?array
+    {
+        $category = $this->category($categoryId);
+        if ($category === null) {
+            return null;
+        }
+        return $this->find($category['subcategories'] ?? [], $subcategoryId);
+    }
+
+    public function subcategoryLabel(string $categoryId, ?string $subcategoryId): ?string
+    {
+        if ($subcategoryId === null || $subcategoryId === '') {
+            return null;
+        }
+        $sub = $this->subcategory($categoryId, $subcategoryId);
+        return $sub !== null ? (string) $sub['label'] : $subcategoryId;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function channels(): array
+    {
+        return $this->data['channels'] ?? [];
+    }
+
+    public function channel(string $id): ?array
+    {
+        return $this->find($this->channels(), $id);
+    }
+
+    public function channelLabel(string $id): string
+    {
+        return (string) ($this->channel($id)['label'] ?? $id);
+    }
+
+    public function channelIcon(string $id): string
+    {
+        return (string) ($this->channel($id)['icon'] ?? 'bi-chat');
+    }
+
+    /** @return string[] */
+    public function channelIds(): array
+    {
+        return array_map(static fn (array $c): string => (string) $c['id'], $this->channels());
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function resolutionCodes(): array
+    {
+        return $this->data['resolutionCodes'] ?? [];
+    }
+
+    public function resolutionCode(string $id): ?array
+    {
+        return $this->find($this->resolutionCodes(), $id);
+    }
+
+    public function resolutionCodeLabel(?string $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+        return (string) ($this->resolutionCode($id)['label'] ?? $id);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function routingStrategies(): array
+    {
+        return $this->data['routingStrategies'] ?? [];
+    }
+
+    public function routingStrategy(string $id): ?array
+    {
+        return $this->find($this->routingStrategies(), $id);
+    }
+
+    public function routingStrategyLabel(string $id): string
+    {
+        return (string) ($this->routingStrategy($id)['label'] ?? $id);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function ruleMatchModes(): array
+    {
+        return $this->data['ruleMatchModes'] ?? [];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function commentVisibilities(): array
+    {
+        return $this->data['commentVisibilities'] ?? [];
+    }
+
+    /** @return string[] */
+    public function timezones(): array
+    {
+        return $this->data['timezones'] ?? ['UTC'];
+    }
+
+    /** Convert any config list with `id` + `label` keys into id => label. */
+    public function labelMap(string $key): array
+    {
+        $map = [];
+        foreach (($this->data[$key] ?? []) as $item) {
+            if (isset($item['id'])) {
+                $map[(string) $item['id']] = (string) ($item['label'] ?? $item['id']);
+            }
+        }
+        return $map;
+    }
+
+    private function find(array $items, string $id): ?array
+    {
+        foreach ($items as $item) {
+            if (isset($item['id']) && (string) $item['id'] === $id) {
+                return $item;
+            }
+        }
+        return null;
+    }
+}

@@ -1,0 +1,358 @@
+{
+  "app": {
+    "name": "Tiny Tickets",
+    "version": "1.0.0",
+    "ticketPrefix": "INC-",
+    "majorIncidentPriority": "critical"
+  },
+  "roles": [
+    {
+      "id": "master_admin",
+      "label": "Master administrator",
+      "description": "Owns the installation and can manage every tenant. Only master administrators can create tenants or grant this role.",
+      "rank": 50,
+      "color": "danger",
+      "permission": "admin.tenants"
+    },
+    {
+      "id": "tenant_admin",
+      "label": "Tenant administrator",
+      "description": "Administers users, support groups, routing rules and organisation settings for one tenant.",
+      "rank": 40,
+      "color": "primary",
+      "permission": "admin.users"
+    },
+    {
+      "id": "manager",
+      "label": "Service manager",
+      "description": "Sees every incident in the tenant, manages routing rules and groups, and can review the email outbox.",
+      "rank": 30,
+      "color": "info"
+    },
+    {
+      "id": "agent",
+      "label": "Support agent",
+      "description": "Works on incidents assigned to them or routed to their support groups.",
+      "rank": 20,
+      "color": "success"
+    },
+    {
+      "id": "requester",
+      "label": "Requester",
+      "description": "Self-service user who can report incidents and follow up on their own tickets.",
+      "rank": 10,
+      "color": "secondary"
+    }
+  ],
+  "permissions": {
+    "master_admin": ["*"],
+    "tenant_admin": [
+      "tickets.viewAll",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.commentInternal",
+      "tickets.assign",
+      "admin.users",
+      "admin.groups",
+      "admin.routing",
+      "admin.notifications",
+      "admin.tenant"
+    ],
+    "manager": [
+      "tickets.viewAll",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.commentInternal",
+      "tickets.assign",
+      "admin.groups",
+      "admin.routing",
+      "admin.notifications"
+    ],
+    "agent": [
+      "tickets.viewGroup",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.commentInternal",
+      "tickets.assign"
+    ],
+    "requester": ["tickets.create"]
+  },
+  "statuses": [
+    {
+      "id": "new",
+      "label": "New",
+      "description": "Logged but not yet routed or assigned.",
+      "color": "info",
+      "icon": "bi-inbox"
+    },
+    {
+      "id": "assigned",
+      "label": "Assigned",
+      "description": "Routed to a support group or assigned to an agent.",
+      "color": "primary",
+      "icon": "bi-person-check"
+    },
+    {
+      "id": "in_progress",
+      "label": "In progress",
+      "description": "An agent is actively working on the incident.",
+      "color": "warning",
+      "icon": "bi-lightning-charge"
+    },
+    {
+      "id": "on_hold",
+      "label": "On hold",
+      "description": "Waiting for information or a third party. The resolution SLA clock is paused.",
+      "color": "secondary",
+      "icon": "bi-pause-circle"
+    },
+    {
+      "id": "resolved",
+      "label": "Resolved",
+      "description": "A resolution has been applied and recorded.",
+      "color": "success",
+      "icon": "bi-check-circle"
+    },
+    {
+      "id": "closed",
+      "label": "Closed",
+      "description": "The requester's issue is confirmed as finished.",
+      "color": "neutral",
+      "icon": "bi-archive"
+    },
+    {
+      "id": "cancelled",
+      "label": "Cancelled",
+      "description": "The incident was withdrawn or rejected as invalid.",
+      "color": "danger",
+      "icon": "bi-x-circle"
+    }
+  ],
+  "workflow": {
+    "new": ["assigned", "in_progress", "cancelled"],
+    "assigned": ["in_progress", "on_hold", "cancelled"],
+    "in_progress": ["on_hold", "resolved", "cancelled"],
+    "on_hold": ["in_progress", "resolved", "cancelled"],
+    "resolved": ["closed", "in_progress"],
+    "closed": ["in_progress"],
+    "cancelled": []
+  },
+  "activeStatuses": ["new", "assigned", "in_progress", "on_hold"],
+  "priorities": [
+    {
+      "id": "critical",
+      "label": "P1 · Critical",
+      "shortLabel": "Critical",
+      "description": "Widespread outage, security emergency or major incident.",
+      "color": "danger",
+      "icon": "bi-fire",
+      "rank": 1,
+      "responseMinutes": 15,
+      "resolutionMinutes": 240
+    },
+    {
+      "id": "high",
+      "label": "P2 · High",
+      "shortLabel": "High",
+      "description": "Significant disruption for an individual, team or business service.",
+      "color": "warning",
+      "icon": "bi-exclamation-triangle",
+      "rank": 2,
+      "responseMinutes": 30,
+      "resolutionMinutes": 480
+    },
+    {
+      "id": "medium",
+      "label": "P3 · Medium",
+      "shortLabel": "Medium",
+      "description": "Limited disruption with a reasonable workaround.",
+      "color": "info",
+      "icon": "bi-dash-circle",
+      "rank": 3,
+      "responseMinutes": 120,
+      "resolutionMinutes": 1440
+    },
+    {
+      "id": "low",
+      "label": "P4 · Low",
+      "shortLabel": "Low",
+      "description": "Minor inconvenience or question with low business impact.",
+      "color": "secondary",
+      "icon": "bi-arrow-down-circle",
+      "rank": 4,
+      "responseMinutes": 480,
+      "resolutionMinutes": 2880
+    }
+  ],
+  "impacts": [
+    { "id": "high", "label": "High — one or more business services are down or at severe risk", "shortLabel": "High" },
+    { "id": "medium", "label": "Medium — a team or individual is significantly impeded", "shortLabel": "Medium" },
+    { "id": "low", "label": "Low — minor inconvenience, workaround available", "shortLabel": "Low" }
+  ],
+  "urgencies": [
+    { "id": "high", "label": "High — needs attention now", "shortLabel": "High" },
+    { "id": "medium", "label": "Medium — should be handled soon", "shortLabel": "Medium" },
+    { "id": "low", "label": "Low — can wait for normal working hours", "shortLabel": "Low" }
+  ],
+  "priorityMatrix": {
+    "high": { "high": "critical", "medium": "high", "low": "medium" },
+    "medium": { "high": "high", "medium": "medium", "low": "low" },
+    "low": { "high": "medium", "medium": "low", "low": "low" }
+  },
+  "categories": [
+    {
+      "id": "hardware",
+      "label": "Hardware",
+      "subcategories": [
+        { "id": "laptop-desktop", "label": "Laptop / desktop" },
+        { "id": "printer", "label": "Printer / scanner" },
+        { "id": "mobile-device", "label": "Mobile device" },
+        { "id": "peripherals", "label": "Monitor / keyboard / dock" }
+      ]
+    },
+    {
+      "id": "software",
+      "label": "Software & applications",
+      "subcategories": [
+        { "id": "business-app", "label": "Business application" },
+        { "id": "operating-system", "label": "Operating system" },
+        { "id": "collaboration", "label": "Email & collaboration" },
+        { "id": "license", "label": "Licensing" }
+      ]
+    },
+    {
+      "id": "network",
+      "label": "Network & connectivity",
+      "subcategories": [
+        { "id": "wifi", "label": "Wi-Fi" },
+        { "id": "vpn", "label": "VPN / remote access" },
+        { "id": "wired", "label": "Wired network" },
+        { "id": "internet", "label": "Internet / WAN" }
+      ]
+    },
+    {
+      "id": "access",
+      "label": "Accounts & access",
+      "subcategories": [
+        { "id": "password", "label": "Password / sign-in" },
+        { "id": "mfa", "label": "Multi-factor authentication" },
+        { "id": "permissions", "label": "Permissions / roles" },
+        { "id": "new-starter", "label": "New starter / leaver" }
+      ]
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "subcategories": [
+        { "id": "mailbox", "label": "Mailbox access" },
+        { "id": "delivery", "label": "Delivery / spam" },
+        { "id": "mobile-mail", "label": "Mobile mail" }
+      ]
+    },
+    {
+      "id": "security",
+      "label": "Security",
+      "subcategories": [
+        { "id": "phishing", "label": "Suspicious email / phishing" },
+        { "id": "malware", "label": "Malware / virus" },
+        { "id": "lost-device", "label": "Lost or stolen device" },
+        { "id": "unauthorised-access", "label": "Unauthorised access" }
+      ]
+    },
+    {
+      "id": "facilities",
+      "label": "Facilities",
+      "subcategories": [
+        { "id": "desk", "label": "Desk / room" },
+        { "id": "power", "label": "Power" },
+        { "id": "telephony", "label": "Telephony" }
+      ]
+    },
+    {
+      "id": "other",
+      "label": "Other / not sure",
+      "subcategories": [{ "id": "general", "label": "General enquiry" }]
+    }
+  ],
+  "channels": [
+    { "id": "portal", "label": "Self-service portal", "icon": "bi-window" },
+    { "id": "email", "label": "Email", "icon": "bi-envelope" },
+    { "id": "phone", "label": "Phone", "icon": "bi-telephone" },
+    { "id": "chat", "label": "Chat", "icon": "bi-chat-dots" },
+    { "id": "walk_in", "label": "Walk-in", "icon": "bi-person-walking" }
+  ],
+  "resolutionCodes": [
+    { "id": "fixed", "label": "Permanently fixed" },
+    { "id": "workaround", "label": "Workaround provided" },
+    { "id": "guidance", "label": "Guidance or training provided" },
+    { "id": "duplicate", "label": "Duplicate incident" },
+    { "id": "no_fault", "label": "No fault found" },
+    { "id": "withdrawn", "label": "Withdrawn by requester" }
+  ],
+  "routingStrategies": [
+    {
+      "id": "group_default",
+      "label": "Use the group's default strategy",
+      "description": "Defers to the default assignment strategy configured on the target support group."
+    },
+    {
+      "id": "round_robin",
+      "label": "Round robin across group members",
+      "description": "Assigns the next active group member in rotation."
+    },
+    {
+      "id": "least_load",
+      "label": "Least busy group member",
+      "description": "Assigns the active group member with the fewest open incidents."
+    },
+    {
+      "id": "queue",
+      "label": "Group queue (no auto-assignment)",
+      "description": "Routes to the group inbox and leaves the incident unassigned for triage."
+    }
+  ],
+  "commentVisibilities": [
+    {
+      "id": "public",
+      "label": "Public reply (visible to requester; emailed if they have not opted out)",
+      "icon": "bi-globe2"
+    },
+    {
+      "id": "internal",
+      "label": "Internal note (never visible to requester and never emailed)",
+      "icon": "bi-lock",
+      "permission": "tickets.commentInternal"
+    }
+  ],
+  "ruleMatchModes": [
+    { "id": "all", "label": "All selected conditions must match" },
+    { "id": "any", "label": "Any selected condition may match" }
+  ],
+  "timezones": [
+    "UTC",
+    "Europe/London",
+    "Europe/Dublin",
+    "Europe/Amsterdam",
+    "Europe/Berlin",
+    "Europe/Paris",
+    "Europe/Madrid",
+    "Europe/Rome",
+    "Europe/Stockholm",
+    "Europe/Warsaw",
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Los_Angeles",
+    "America/Toronto",
+    "America/Sao_Paulo",
+    "Asia/Dubai",
+    "Asia/Kolkata",
+    "Asia/Singapore",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "Pacific/Auckland"
+  ]
+}

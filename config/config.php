@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Runtime configuration for Tiny Tickets.
+ *
+ * Every value can be overridden with an environment variable so the same
+ * code base works for local development and production without edits.
+ */
+
+$root = dirname(__DIR__);
+$dataDir = getenv('TINY_TICKETS_DATA_DIR');
+if ($dataDir === false || $dataDir === '') {
+    $dataDir = $root . '/data';
+}
+
+$bool = static function (string $name, bool $default = false): bool {
+    $value = getenv($name);
+    if ($value === false || $value === '') {
+        return $default;
+    }
+    return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+};
+
+$str = static function (string $name, string $default = ''): string {
+    $value = getenv($name);
+    return ($value === false || $value === '') ? $default : (string) $value;
+};
+
+$mailTransport = strtolower($str('TINY_TICKETS_MAIL_TRANSPORT', 'log'));
+
+return [
+    'root_dir' => $root,
+    'config_dir' => __DIR__,
+    'data_dir' => rtrim($dataDir, '/'),
+    'debug' => $bool('TINY_TICKETS_DEBUG', false),
+    'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
+    'session' => [
+        'name' => 'tiny_tickets_sid',
+        'lifetime' => 60 * 60 * 12,
+    ],
+    'mail' => [
+        // log: write messages to data/mail.log (great for development)
+        // mail: hand off to PHP's mail() function
+        // smtp: deliver through the SMTP server configured below
+        'transport' => in_array($mailTransport, ['log', 'mail', 'smtp'], true) ? $mailTransport : 'log',
+        'from_email' => $str('TINY_TICKETS_MAIL_FROM', 'no-reply@tiny-tickets.local'),
+        'from_name' => $str('TINY_TICKETS_MAIL_FROM_NAME', 'Tiny Tickets'),
+        'log_file' => rtrim($dataDir, '/') . '/mail.log',
+        'smtp' => [
+            'host' => $str('TINY_TICKETS_SMTP_HOST', '127.0.0.1'),
+            'port' => (int) $str('TINY_TICKETS_SMTP_PORT', '587'),
+            'encryption' => strtolower($str('TINY_TICKETS_SMTP_ENCRYPTION', 'tls')), // tls, ssl or none
+            'username' => $str('TINY_TICKETS_SMTP_USERNAME', ''),
+            'password' => $str('TINY_TICKETS_SMTP_PASSWORD', ''),
+            'timeout' => (int) $str('TINY_TICKETS_SMTP_TIMEOUT', '10'),
+        ],
+    ],
+];

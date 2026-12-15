@@ -1,0 +1,116 @@
+{
+  "id": "routing_rule",
+  "title": "Routing rule",
+  "description": "Rules are evaluated in ascending order. The first active rule whose conditions match the new incident wins. Blank conditions match anything.",
+  "submitLabel": "Save rule",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Rule name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Network incidents to Network Team",
+      "requiredMessage": "Enter a rule name."
+    },
+    {
+      "name": "order",
+      "label": "Evaluation order",
+      "type": "number",
+      "col": 2,
+      "required": true,
+      "min": 0,
+      "max": 9999,
+      "default": 100,
+      "help": "Lower first.",
+      "requiredMessage": "Enter an evaluation order."
+    },
+    {
+      "name": "active",
+      "label": "Active",
+      "type": "checkbox",
+      "col": 2,
+      "default": true,
+      "switch": true
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "rows": 2,
+      "placeholder": "Why does this rule exist?"
+    },
+    {
+      "name": "match",
+      "label": "Condition matching",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "ruleMatchModes",
+      "default": "all"
+    },
+    {
+      "name": "category",
+      "label": "Category is",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "categories",
+      "emptyOption": "Any category"
+    },
+    {
+      "name": "priority",
+      "label": "Priority is",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "priorities",
+      "emptyOption": "Any priority"
+    },
+    {
+      "name": "channel",
+      "label": "Channel is",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "channels",
+      "emptyOption": "Any channel"
+    },
+    {
+      "name": "keywords",
+      "label": "Keywords",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 300,
+      "placeholder": "vpn, wifi, router",
+      "help": "Comma-separated; matched in title and description."
+    },
+    {
+      "name": "groupId",
+      "label": "Route to support group",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "groups",
+      "activeOnly": true,
+      "requiredMessage": "Select a support group."
+    },
+    {
+      "name": "strategy",
+      "label": "Assignment strategy",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "routingStrategies",
+      "default": "group_default",
+      "help": "Use the group's own default, or override it for this rule. Group queue leaves the incident unassigned in the group inbox.",
+      "requiredMessage": "Select an assignment strategy."
+    }
+  ]
+}

@@ -1,0 +1,439 @@
+/**
+ * Incident detail page: summary, description, resolution, full timeline and
+ * side panels for people, classification, SLA clocks and audit details.
+ * Edit and comment dialogs use the data-driven ticket_update/comment forms.
+ */
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { renderShell } from '../ui/shell.js';
+import { openFormModal } from '../ui/modal.js';
+import { toTicketDetailView } from '../transformers/view-models.js';
+import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast } from '../core/dom.js';
+import { statusBadge, priorityBadge, majorBadge, timelineHtml } from '../ui/ticket-widgets.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+
+function formatTarget(minutes) {
+  const m = Number(minutes) || 0;
+  if (m >= 60) {
+    const hours = Math.floor(m / 60);
+    const mins = m % 60;
+    return mins ? `${hours} h ${mins} min` : `${hours} h`;
+  }
+  return `${m} min`;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function slaCardHtml(vm) {
+  const sla = vm.sla;
+  if (!sla) return '';
+
+  const buildBlock = (kind) => {
+    const isResponse = kind === 'response';
+    const targetMs = Math.max(1, (isResponse ? sla.responseTargetMinutes : sla.resolutionTargetMinutes) * 60000);
+    let percent = 0;
+    let tone = 'info';
+    let detail = '';
+    let stateLabel = '';
+    if (isResponse) {
+      stateLabel = sla.responseState;
+      if (sla.responseState === 'met') {
+        percent = 100;
+        tone = 'success';
+        detail = `Met with ${formatDuration(Math.abs(sla.responseRemainingMs))} to spare`;
+      } else if (sla.responseState === 'breached') {
+        percent = 0;
+        tone = 'danger';
+        detail = `Missed by ${formatDuration(Math.abs(sla.responseRemainingMs))}`;
+      } else {
+        percent = clamp((sla.responseRemainingMs / targetMs) * 100, 0, 100);
+        detail = sla.responseBreached ? `Missed by ${formatDuration(Math.abs(sla.responseRemainingMs))}` : `${formatDuration(sla.responseRemainingMs)} remaining`;
+        tone = sla.responseBreached ? 'danger' : 'info';
+      }
+    } else {
+      stateLabel = sla.resolutionState;
+      if (sla.resolutionState === 'cancelled') {
+        percent = 0;
+        tone = 'secondary';
+        detail = 'Not applicable — the incident was cancelled';
+      } else if (sla.resolutionState === 'met') {
+        percent = 100;
+        tone = 'success';
+        detail = `Met with ${formatDuration(Math.abs(sla.resolutionRemainingMs))} to spare`;
+      } else if (sla.resolutionState === 'breached') {
+        percent = 0;
+        tone = 'danger';
+        detail = `Missed by ${formatDuration(Math.abs(sla.resolutionRemainingMs))}`;
+      } else if (sla.paused) {
+        percent = clamp((sla.resolutionRemainingMs / targetMs) * 100, 0, 100);
+        tone = 'secondary';
+        detail = `Clock paused — ${formatDuration(sla.resolutionRemainingMs)} remaining when resumed`;
+      } else {
+        percent = clamp((sla.resolutionRemainingMs / targetMs) * 100, 0, 100);
+        tone = sla.atRisk ? 'warning' : 'info';
+        detail = `${formatDuration(sla.resolutionRemainingMs)} remaining`;
+      }
+    }
+
+    const title = isResponse ? 'Response' : 'Resolution';
+    const target = formatTarget(isResponse ? sla.responseTargetMinutes : sla.resolutionTargetMinutes);
+    const due = isResponse ? sla.responseDueLabel : sla.resolutionDueLabel;
+    const doneAt = isResponse ? sla.firstResponseAt : sla.resolvedAt;
+    const doneLabel = doneAt ? formatDateTime(doneAt, store.timezone()) : null;
+
+    return `
+      <div class="tt-sla-block">
+        <div class="tt-sla-head">
+          <strong>${title} <span class="fw-normal text-body-secondary">· target ${escapeHtml(target)}</span></strong>
+          <span class="small ${tone === 'danger' ? 'tt-sla-danger' : tone === 'warning' ? 'tt-sla-warning' : tone === 'success' ? 'tt-sla-success' : 'text-body-secondary'}">${escapeHtml(stateLabel === 'pending' ? 'Running' : stateLabel === 'met' ? 'Met' : stateLabel === 'breached' ? 'Breached' : 'Cancelled')}</span>
+        </div>
+        <div class="tt-sla-progress" role="progressbar" aria-label="${title} service level remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(percent)}">
+          <div class="progress-bar bg-${tone}" style="width: ${percent.toFixed(1)}%"></div>
+        </div>
+        <div class="tt-sla-note d-flex flex-wrap justify-content-between gap-1">
+          <span>${escapeHtml(detail)}</span>
+          <span>${doneLabel ? 'Completed ' + escapeHtml(doneLabel) : 'Due ' + escapeHtml(due)}</span>
+        </div>
+      </div>`;
+  };
+
+  const pausedNote = sla.paused && sla.pausedAt
+    ? `<div class="alert alert-warning small mt-3 mb-0 py-2" role="note"><i class="bi bi-pause-circle me-1" aria-hidden="true"></i>Resolution clock paused at ${escapeHtml(formatDateTime(sla.pausedAt, store.timezone()))} · ${escapeHtml(formatDuration(sla.pausedMs))} paused so far.</div>`
+    : '';
+
+  return `
+    <section class="tt-card mb-4" aria-labelledby="sla-title">
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title" id="sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Service levels</h2>
+          <p class="tt-card-subtitle">${escapeHtml(vm.priorityLabel)} policy, snapshotted when the incident was created.</p>
+        </div>
+        ${badge(sla.badgeLabel, sla.tone, sla.badgeIcon)}
+      </div>
+      <div class="tt-card-body pt-1">
+        ${buildBlock('response')}
+        ${buildBlock('resolution')}
+        ${pausedNote}
+        <div class="tt-sla-note mt-3">
+          ${sla.resolutionState === 'met'
+            ? 'Resolved incidents are measured against the resolution due date. Reopening extends the due date by the time spent Resolved or Closed.'
+            : sla.paused
+              ? 'On hold pauses only the resolution clock. The paused duration is added back when work resumes.'
+              : 'Bars show the share of the SLA window still remaining. The first public agent reply stops the response clock.'}
+        </div>
+      </div>
+    </section>`;
+}
+
+function resolutionHtml(vm) {
+  if (!vm.resolutionCode && !vm.resolutionNotes) return '';
+  const canSeeInternal = store.can('tickets.commentInternal');
+  const notes = vm.resolutionNotes
+    ? `<div class="tt-prose">${escapeHtml(vm.resolutionNotes)}</div>`
+    : `<p class="small text-body-secondary mb-0">This incident was marked as resolved. If the issue returns, add a public reply and it will be reopened automatically.</p>`;
+  return `
+    <div class="mt-4 pt-4 border-top" style="border-color: var(--tt-border) !important;">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h2 class="tt-card-title mb-0"><i class="bi bi-patch-check" aria-hidden="true"></i>Resolution</h2>
+        ${vm.resolutionCodeLabel ? `<span class="tt-chip"><i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(vm.resolutionCodeLabel)}</span>` : ''}
+        ${vm.resolvedAt ? `<span class="tt-chip"><i class="bi bi-calendar-check" aria-hidden="true"></i>Resolved ${escapeHtml(vm.resolvedLabel)}</span>` : ''}
+      </div>
+      ${notes}
+      ${canSeeInternal && vm.resolutionNotes ? '<div class="small text-body-secondary mt-2"><i class="bi bi-lock me-1" aria-hidden="true"></i>Internal record — resolution notes are never included in requester emails.</div>' : ''}
+    </div>`;
+}
+
+function detailHtml(vm) {
+  const canSeeInternal = Boolean(vm.permissions && vm.permissions.canCommentInternal);
+  const requesterNotify = Boolean(vm.requester && vm.requester.notifyRequester);
+  const tz = store.timezone();
+  const sla = vm.sla;
+
+  const timelineComposer = vm.permissions && vm.permissions.canComment
+    ? `<div class="tt-comment-composer">
+         <span><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>${canSeeInternal
+           ? 'Add a public reply (emailed to the requester unless opted out) or an internal note (never emailed).'
+           : 'Reply to the service desk. Replying to a resolved or closed incident reopens it automatically.'}</span>
+         <button type="button" class="btn btn-primary btn-sm" data-action="comment"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${canSeeInternal ? 'Add update' : 'Reply'}</button>
+       </div>`
+    : `<div class="alert alert-secondary small mb-3" role="note"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>This incident is cancelled and can no longer receive comments.</div>`;
+
+  const resolution = resolutionHtml(vm);
+  const clarificationRows = [
+    ['Category', escapeHtml(vm.categoryLabel)],
+    ['Subcategory', escapeHtml(vm.subcategoryLabel || '—')],
+    ['Channel', escapeHtml(vm.channelLabel)],
+    ['Impact', escapeHtml(vm.impactLabel)],
+    ['Urgency', escapeHtml(vm.urgencyLabel)],
+    ['Priority', priorityBadge(vm)],
+    ['Major incident', vm.isMajor ? '<span class="text-danger fw-semibold">Yes</span>' : 'No'],
+  ];
+
+  const auditRows = [
+    ['Created', escapeHtml(vm.createdLabel)],
+    ['Last updated', escapeHtml(vm.updatedFull)],
+    ['Resolved', escapeHtml(vm.resolvedLabel)],
+    ['Closed', escapeHtml(vm.closedLabel)],
+    ['Resolution code', escapeHtml(vm.resolutionCodeLabel || '—')],
+    ['Version', `v${escapeHtml(String(vm.version))}`],
+    ['Incident ID', `<span class="tt-mono small">${escapeHtml(vm.id)}</span>`],
+  ];
+
+  return `
+    <div class="tt-breadcrumb"><a href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Incidents</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.number)}</span></div>
+    <div class="row g-4">
+      <div class="col-xl-8">
+        <section class="tt-card mb-4" aria-labelledby="summary-title">
+          <div class="tt-card-body">
+            <div class="tt-detail-badges mb-3">
+              ${statusBadge(vm)}
+              ${priorityBadge(vm)}
+              ${vm.isMajor ? majorBadge() : ''}
+              ${sla ? badge(sla.badgeLabel, sla.tone, sla.badgeIcon) : ''}
+              ${!vm.requester.notifyRequester ? badge('Requester emails off', 'secondary', 'bi-envelope-slash') : ''}
+            </div>
+            <div class="tt-detail-meta">
+              <span><i class="bi bi-hash" aria-hidden="true"></i><span class="tt-mono">${escapeHtml(vm.number)}</span></span>
+              <span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.requesterName)}</span>
+              <span><i class="bi bi-clock" aria-hidden="true"></i>Created ${escapeHtml(vm.createdLabel)}</span>
+              <span><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Updated ${escapeHtml(vm.updatedFull)}</span>
+            </div>
+            <hr class="my-3" style="border-color: var(--tt-border); opacity: 1;">
+            <h2 class="tt-card-title mb-2" id="summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>Description</h2>
+            <div class="tt-prose">${escapeHtml(vm.description || '')}</div>
+            ${resolution}
+          </div>
+        </section>
+
+        <section class="tt-card" aria-labelledby="timeline-title">
+          <div class="tt-card-head">
+            <div>
+              <h2 class="tt-card-title" id="timeline-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Timeline</h2>
+              <p class="tt-card-subtitle">Public replies, internal notes and audit events in chronological order.</p>
+            </div>
+          </div>
+          <div class="tt-card-body pt-2">
+            ${timelineComposer}
+            ${timelineHtml(vm.timeline)}
+          </div>
+        </section>
+      </div>
+
+      <div class="col-xl-4">
+        <section class="tt-card mb-4" aria-labelledby="people-title">
+          <div class="tt-card-head">
+            <h2 class="tt-card-title" id="people-title"><i class="bi bi-people" aria-hidden="true"></i>People</h2>
+          </div>
+          <div class="tt-card-body pt-1">
+            <div class="tt-person mb-3">
+              ${avatar(vm.requesterName, 'accent', 'lg')}
+              <div class="min-w-0">
+                <div class="tt-person-name">${escapeHtml(vm.requesterName)}</div>
+                <div class="tt-person-sub">${escapeHtml(vm.requesterEmail)}</div>
+                <div class="mt-1">${badge(requesterNotify ? 'Update emails on' : 'Update emails off', requesterNotify ? 'success' : 'secondary', requesterNotify ? 'bi-envelope-check' : 'bi-envelope-slash')}</div>
+              </div>
+            </div>
+            <div class="mb-3">
+              <div class="small text-body-secondary mb-1">Assignee</div>
+              ${vm.assigneeId
+                ? `<div class="tt-person">${avatar(vm.assigneeName || '?', 'accent')}<div class="min-w-0"><div class="tt-person-name">${escapeHtml(vm.assigneeName || 'Unknown')}</div>${vm.assigneeEmail ? `<div class="tt-person-sub">${escapeHtml(vm.assigneeEmail)}</div>` : ''}</div></div>`
+                : '<div class="text-body-secondary small"><i class="bi bi-person-dash me-1" aria-hidden="true"></i>Unassigned — waiting for an agent</div>'}
+            </div>
+            <div class="tt-info-list">
+              <div class="tt-info-row">
+                <dt>Support group</dt>
+                <dd>${vm.groupId ? escapeHtml(vm.groupLabel) : '<span class="text-body-secondary fw-normal">Unrouted</span>'}</dd>
+              </div>
+              <div class="tt-info-row">
+                <dt>Email preference</dt>
+                <dd class="fw-normal small text-body-secondary">${escapeHtml(vm.requester.emailPreferenceUpdatedAt ? formatDateTime(vm.requester.emailPreferenceUpdatedAt, tz, { dateOnly: true }) : '—')}${vm.requester.emailPreferenceSource ? ` · ${escapeHtml(vm.requester.emailPreferenceSource.replace(/_/g, ' '))}` : ''}</dd>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tt-card mb-4" aria-labelledby="classification-title">
+          <div class="tt-card-head">
+            <h2 class="tt-card-title" id="classification-title"><i class="bi bi-tags" aria-hidden="true"></i>Classification</h2>
+          </div>
+          <div class="tt-card-body pt-1">
+            <dl class="tt-info-list mb-0">
+              ${clarificationRows.map(([label, value]) => `<div class="tt-info-row"><dt>${label}</dt><dd>${value}</dd></div>`).join('')}
+            </dl>
+          </div>
+        </section>
+
+        ${slaCardHtml(vm)}
+
+        <section class="tt-card" aria-labelledby="audit-title">
+          <div class="tt-card-head">
+            <h2 class="tt-card-title" id="audit-title"><i class="bi bi-fingerprint" aria-hidden="true"></i>Audit details</h2>
+          </div>
+          <div class="tt-card-body pt-1">
+            <dl class="tt-info-list mb-0">
+              ${auditRows.map(([label, value]) => `<div class="tt-info-row"><dt>${label}</dt><dd>${value}</dd></div>`).join('')}
+            </dl>
+          </div>
+        </section>
+      </div>
+    </div>`;
+}
+
+function headerActions(vm) {
+  const parts = [];
+  if (vm.permissions && vm.permissions.canUpdate) {
+    parts.push('<button type="button" class="btn btn-primary" data-action="edit"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit incident</button>');
+  }
+  if (vm.permissions && vm.permissions.canComment) {
+    parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="comment"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>${vm.permissions.canCommentInternal ? 'Add update' : 'Reply'}</button>`);
+  }
+  if (vm.permissions && vm.permissions.canAssign && vm.isOpen && vm.assigneeId !== store.state.user.id) {
+    parts.push('<button type="button" class="btn btn-outline-secondary" data-action="assign-me"><i class="bi bi-person-check me-1" aria-hidden="true"></i>Assign to me</button>');
+  }
+  return parts.join('');
+}
+
+export async function renderTicketDetailPage(navCtx) {
+  const id = navCtx.params.id;
+  const shell = renderShell({
+    path: '/tickets',
+    title: 'Incident',
+    subtitle: 'Loading incident details…',
+    actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Incidents</a>',
+    contentHtml: `
+      <div class="row g-4">
+        <div class="col-xl-8"><div class="tt-card tt-card-body mb-4"><div class="tt-skeleton tt-skeleton-lg mb-3" style="width:38%"></div><div class="tt-skeleton mb-2" style="width:70%"></div><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:82%"></div></div></div>
+        <div class="col-xl-4"><div class="tt-card tt-card-body"><div class="tt-skeleton mb-3" style="width:45%"></div><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:70%"></div></div></div>
+      </div>`,
+  });
+
+  let current = null;
+
+  function renderTicket(ticket) {
+    current = ticket;
+    const vm = toTicketDetailView(ticket);
+    shell.setHeader({
+      title: vm.title,
+      subtitle: `${vm.number} · Reported by ${vm.requesterName} · Updated ${vm.updatedLabel}`,
+      actionsHtml: headerActions(vm),
+    });
+    shell.contentEl.innerHTML = detailHtml(vm);
+  }
+
+  async function refresh({ silent = false } = {}) {
+    try {
+      const ticket = await dataSource.getTicket(id);
+      if (navCtx.isCurrent()) renderTicket(ticket);
+    } catch (error) {
+      if (!navCtx.isCurrent()) return;
+      if (silent) toast(error.message || 'Unable to refresh the incident.', { type: 'danger' });
+      else {
+        shell.setHeader({ title: 'Incident not found', subtitle: 'It may have been moved or you may not have access to it.', actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to incidents</a>' });
+        shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to open this incident');
+      }
+    }
+  }
+
+  await refresh();
+  if (!navCtx.isCurrent()) return;
+
+  shell.app.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-action]');
+    if (!button || !current) return;
+    const action = button.dataset.action;
+    if (!['edit', 'comment', 'assign-me'].includes(action)) return;
+    if (!shell.actionsEl.contains(button) && !shell.contentEl.contains(button)) return;
+    event.preventDefault();
+
+    if (action === 'edit') {
+      const ticket = current;
+      const values = {
+        title: ticket.title,
+        description: ticket.description,
+        status: ticket.status,
+        groupId: ticket.groupId || '',
+        assigneeId: ticket.assigneeId || '',
+        category: ticket.category,
+        subcategory: ticket.subcategory || '',
+        impact: ticket.impact,
+        urgency: ticket.urgency,
+        majorIncident: Boolean(ticket.majorIncident),
+        resolutionCode: ticket.resolutionCode || '',
+        resolutionNotes: ticket.resolutionNotes || '',
+      };
+      try {
+        const updated = await openFormModal({
+          title: `Edit ${ticket.number}`,
+          formName: 'ticket_update',
+          values,
+          context: {
+            isCreate: false,
+            statusOptions: Array.isArray(ticket.statusOptions) && ticket.statusOptions.length ? ticket.statusOptions : [ticket.status, ...(ticket.allowedTransitions || [])],
+          },
+          busyLabel: 'Saving changes…',
+          onSubmit: async (payload) => {
+            payload.version = ticket.version;
+            return dataSource.updateTicket(ticket.id, payload);
+          },
+        });
+        if (updated) {
+          toast(`${updated.number} was updated. Any requester-visible status change was emailed according to their preference.`, { type: 'success', title: 'Incident saved' });
+          await refresh({ silent: true });
+        }
+      } catch (error) {
+        toast(error.message || 'Unable to update the incident.', { type: 'danger', title: 'Update failed' });
+      }
+      return;
+    }
+
+    if (action === 'comment') {
+      const ticket = current;
+      let submittedVisibility = 'public';
+      try {
+        const updated = await openFormModal({
+          title: `Add update to ${ticket.number}`,
+          formName: 'comment',
+          values: { visibility: 'public' },
+          busyLabel: 'Adding update…',
+          submitLabel: ticket.permissions && ticket.permissions.canCommentInternal ? 'Add update' : 'Send reply',
+          onSubmit: async (payload) => {
+            submittedVisibility = payload.visibility;
+            return dataSource.addComment(ticket.id, payload);
+          },
+        });
+        if (updated) {
+          const reopened = ['resolved', 'closed'].includes(ticket.status) && updated.status === 'in_progress';
+          if (submittedVisibility === 'internal') {
+            toast('Internal note added. It was not emailed and is hidden from the requester.', { type: 'success', title: 'Internal note saved' });
+          } else if (reopened) {
+            toast('Your reply was added and the incident was reopened automatically.', { type: 'success', title: 'Incident reopened' });
+          } else if (ticket.permissions && ticket.permissions.canCommentInternal) {
+            toast('Public reply added. It is now visible to the requester and emailed according to their preference.', { type: 'success', title: 'Reply posted' });
+          } else {
+            toast('Your reply was added to the incident timeline.', { type: 'success', title: 'Reply posted' });
+          }
+          await refresh({ silent: true });
+        }
+      } catch (error) {
+        toast(error.message || 'Unable to add the update.', { type: 'danger', title: 'Update failed' });
+      }
+      return;
+    }
+
+    if (action === 'assign-me') {
+      const ticket = current;
+      button.disabled = true;
+      try {
+        const updated = await dataSource.updateTicket(ticket.id, { assigneeId: store.state.user.id, version: ticket.version });
+        toast(updated.status === 'assigned' && ticket.status === 'new' ? `${updated.number} is now assigned to you.` : `${updated.number} is now assigned to you.`, { type: 'success', title: 'Assigned' });
+        await refresh({ silent: true });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || 'Unable to assign the incident.', { type: 'danger', title: 'Assignment failed' });
+        if (error && error.code === 'version_conflict') await refresh({ silent: true });
+      }
+    }
+  });
+}

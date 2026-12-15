@@ -1,0 +1,9 @@
+# Deny all web access to data files. The data directory should also live
+# outside the web root; this is defence in depth for misconfigured hosts.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

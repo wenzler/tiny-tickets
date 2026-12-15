@@ -1,0 +1,167 @@
+/**
+ * Backend boundary for the browser application.
+ *
+ * Pages and UI components only call `dataSource.*`; they never call fetch()
+ * directly. To replace the JSON/PHP backend, implement another class with the
+ * same method signatures and export it as `dataSource` from data/index.js.
+ *
+ * Every method returns plain DTO objects (see dto/definitions.js). List
+ * endpoints resolve to `{ total: number, rows: DTO[] }` so they can feed
+ * bootstrap-table directly; single resources resolve to the DTO itself.
+ */
+export class HttpDataSource {
+  constructor(http) {
+    this.http = http;
+    this.formCache = new Map();
+  }
+
+  clearFormCache() {
+    this.formCache.clear();
+  }
+
+  // --- Setup & authentication -------------------------------------------
+  async setupStatus() {
+    return (await this.http.get('/setup/status')).data;
+  }
+
+  async completeSetup(payload) {
+    return (await this.http.post('/setup/complete', payload)).data;
+  }
+
+  async session() {
+    return (await this.http.get('/auth/session')).data;
+  }
+
+  async login(email, password) {
+    return (await this.http.post('/auth/login', { email, password })).data;
+  }
+
+  async logout() {
+    return (await this.http.post('/auth/logout', {})).data;
+  }
+
+  async getContext() {
+    return (await this.http.get('/auth/context')).data;
+  }
+
+  async switchTenant(tenantId) {
+    return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
+  }
+
+  // --- Data-driven form templates ----------------------------------------
+  async getForm(name, { fresh = false } = {}) {
+    if (!fresh && this.formCache.has(name)) {
+      return this.formCache.get(name);
+    }
+    const template = (await this.http.get(`/meta/forms/${encodeURIComponent(name)}`)).data;
+    this.formCache.set(name, template);
+    return template;
+  }
+
+  // --- Incidents ----------------------------------------------------------
+  async listTickets(params = {}) {
+    return this.http.get('/tickets', params);
+  }
+
+  async getTicket(id) {
+    return (await this.http.get(`/tickets/${encodeURIComponent(id)}`)).data;
+  }
+
+  async createTicket(payload) {
+    return (await this.http.post('/tickets', payload)).data;
+  }
+
+  async updateTicket(id, payload) {
+    return (await this.http.patch(`/tickets/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async addComment(id, payload) {
+    return (await this.http.post(`/tickets/${encodeURIComponent(id)}/comments`, payload)).data;
+  }
+
+  async getDashboard() {
+    return (await this.http.get('/tickets/dashboard')).data;
+  }
+
+  // --- Support groups -----------------------------------------------------
+  async listGroups() {
+    return this.http.get('/groups');
+  }
+
+  async createGroup(payload) {
+    return (await this.http.post('/groups', payload)).data;
+  }
+
+  async updateGroup(id, payload) {
+    return (await this.http.patch(`/groups/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async deactivateGroup(id) {
+    return (await this.http.delete(`/groups/${encodeURIComponent(id)}`)).data;
+  }
+
+  // --- Users ---------------------------------------------------------------
+  async listUsers() {
+    return this.http.get('/users');
+  }
+
+  async createUser(payload) {
+    return (await this.http.post('/users', payload)).data;
+  }
+
+  async updateUser(id, payload) {
+    return (await this.http.patch(`/users/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async deactivateUser(id) {
+    return (await this.http.delete(`/users/${encodeURIComponent(id)}`)).data;
+  }
+
+  // --- Routing rules -------------------------------------------------------
+  async listRoutingRules() {
+    return this.http.get('/routing-rules');
+  }
+
+  async createRoutingRule(payload) {
+    return (await this.http.post('/routing-rules', payload)).data;
+  }
+
+  async updateRoutingRule(id, payload) {
+    return (await this.http.patch(`/routing-rules/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async deleteRoutingRule(id) {
+    return (await this.http.delete(`/routing-rules/${encodeURIComponent(id)}`)).data;
+  }
+
+  async testRouting(payload) {
+    return (await this.http.post('/routing-rules/test', payload)).data;
+  }
+
+  // --- Tenants -------------------------------------------------------------
+  async listTenants() {
+    return this.http.get('/tenants');
+  }
+
+  async createTenant(payload) {
+    return (await this.http.post('/tenants', payload)).data;
+  }
+
+  async updateTenant(id, payload) {
+    return (await this.http.patch(`/tenants/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  // --- Email outbox --------------------------------------------------------
+  async listNotifications(params = {}) {
+    return this.http.get('/notifications', params);
+  }
+
+  async retryNotification(id) {
+    return (await this.http.post(`/notifications/${encodeURIComponent(id)}/retry`, {})).data;
+  }
+
+  // --- Privacy (public) ----------------------------------------------------
+  async unsubscribe(token) {
+    return (await this.http.post('/privacy/unsubscribe', { token })).data;
+  }
+}

@@ -1,0 +1,161 @@
+{
+  "id": "ticket_update",
+  "title": "Update incident",
+  "description": "Changes are checked against the incident workflow and recorded in the audit timeline.",
+  "submitLabel": "Save changes",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Short summary",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160,
+      "requiredMessage": "Enter a short summary."
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 4,
+      "requiredMessage": "Enter a description."
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "statuses",
+      "optionFilter": "statusOptions",
+      "help": "Moving a Resolved or Closed incident back to In progress reopens it. On hold pauses the resolution SLA clock.",
+      "requiredMessage": "Select a status."
+    },
+    {
+      "name": "groupId",
+      "label": "Support group",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "groups",
+      "emptyOption": "No group / general queue"
+    },
+    {
+      "name": "assigneeId",
+      "label": "Assignee",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "assignableUsers",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "categories",
+      "requiredMessage": "Select a category."
+    },
+    {
+      "name": "subcategory",
+      "label": "Subcategory",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "subcategories",
+      "parentField": "category",
+      "emptyOption": "None"
+    },
+    {
+      "name": "impact",
+      "label": "Impact",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "impacts",
+      "labelKey": "shortLabel",
+      "requiredMessage": "Select an impact."
+    },
+    {
+      "name": "urgency",
+      "label": "Urgency",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "urgencies",
+      "labelKey": "shortLabel",
+      "requiredMessage": "Select an urgency."
+    },
+    {
+      "name": "majorIncident",
+      "label": "Major incident",
+      "type": "checkbox",
+      "col": 6,
+      "switch": true,
+      "help": "Major incidents are always prioritised as P1 Critical."
+    },
+    {
+      "name": "priorityPreview",
+      "label": "Calculated priority",
+      "type": "computed",
+      "compute": "priority",
+      "col": 6
+    },
+    {
+      "name": "resolutionCode",
+      "label": "Resolution code",
+      "type": "select",
+      "col": 4,
+      "requiredIf": {
+        "field": "status",
+        "in": [
+          "resolved",
+          "closed"
+        ]
+      },
+      "optionsSource": "resolutionCodes",
+      "emptyOption": "Select a resolution code",
+      "visibleIf": {
+        "field": "status",
+        "in": [
+          "resolved",
+          "closed"
+        ]
+      },
+      "requiredMessage": "Select a resolution code."
+    },
+    {
+      "name": "resolutionNotes",
+      "label": "Resolution notes",
+      "type": "textarea",
+      "col": 8,
+      "requiredIf": {
+        "field": "status",
+        "in": [
+          "resolved",
+          "closed"
+        ]
+      },
+      "minLength": 5,
+      "maxLength": 4000,
+      "rows": 2,
+      "placeholder": "What fixed the incident?",
+      "help": "Internal record of the fix. Resolution notes are not included in requester emails.",
+      "visibleIf": {
+        "field": "status",
+        "in": [
+          "resolved",
+          "closed"
+        ]
+      },
+      "requiredMessage": "Enter resolution notes."
+    }
+  ]
+}

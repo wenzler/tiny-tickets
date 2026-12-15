@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Core;
+
+/**
+ * Thin wrapper around PHP's native session storage. Sessions hold only the
+ * authenticated user id, the active tenant id and the CSRF token.
+ */
+final class Session
+{
+    private bool $started = false;
+
+    public function __construct(private readonly array $config)
+    {
+    }
+
+    public function start(Request $request): void
+    {
+        if ($this->started || session_status() === PHP_SESSION_ACTIVE) {
+            $this->started = true;
+            return;
+        }
+
+        $https = $this->isHttps($request);
+        session_name((string) ($this->config['name'] ?? 'tiny_tickets_sid'));
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/',
+            'secure' => $https,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+        ini_set('session.use_strict_mode', '1');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.cookie_httponly', '1');
+        ini_set('session.gc_maxlifetime', (string) max(60, (int) ($this->config['lifetime'] ?? 43200)));
+        session_start();
+        $this->started = true;
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $_SESSION[$key] ?? $default;
+    }
+
+    public function set(string $key, mixed $value): void
+    {
+        $_SESSION[$key] = $value;
+    }
+
+    public function forget(string $key): void
+    {
+        unset($_SESSION[$key]);
+    }
+
+    public function regenerate(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+    }
+
+    public function destroy(): void
+    {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', [
+                'expires' => time() - 42000,
+                'path' => $params['path'] ?: '/',
+                'domain' => $params['domain'] ?? '',
+                'secure' => (bool) ($params['secure'] ?? false),
+                'httponly' => (bool) ($params['httponly'] ?? true),
+                'samesite' => $params['samesite'] ?? 'Lax',
+            ]);
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+    }
+
+    private function isHttps(Request $request): bool
+    {
+        $https = $request->header('x-forwarded-proto');
+        if ($https !== null) {
+            return strtolower(trim(explode(',', $https)[0])) === 'https';
+        }
+        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    }
+}

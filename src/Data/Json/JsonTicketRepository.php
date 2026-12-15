@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Data\Json;
+
+use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Dto\TicketFilterDTO;
+use TinyTickets\Dto\TicketSearchResultDTO;
+use TinyTickets\Support\ItsmConfig;
+
+/**
+ * JSON-file implementation of the ticket repository. Filtering, searching,
+ * sorting and pagination happen here so that services and controllers work
+ * with the same query object regardless of the storage backend.
+ */
+final class JsonTicketRepository implements TicketRepositoryInterface
+{
+    private const FILE = 'tickets.json';
+    private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+    private const SORTABLE = ['number', 'title', 'status', 'priority', 'category', 'createdAt', 'updatedAt', 'requesterName', 'assigneeId', 'groupId'];
+
+    public function __construct(
+        private readonly JsonFileStore $store,
+        private readonly ItsmConfig $config,
+    ) {
+    }
+
+    public function search(TicketFilterDTO $filter, int $offset = 0, int $limit = 25): TicketSearchResultDTO
+    {
+        $items = [];
+        foreach ($this->rawItems() as $raw) {
+            if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $filter->tenantId) {
+                continue;
+            }
+            $ticket = TicketDTO::fromArray($raw);
+            if ($this->matches($ticket, $filter)) {
+                $items[] = $ticket;
+            }
+        }
+
+        usort($items, fn (TicketDTO $a, TicketDTO $b): int => $this->compare($a, $b, $filter->sort, $filter->order));
+
+        $total = count($items);
+        $offset = max(0, $offset);
+        $limit = max(0, $limit);
+        $page = $limit > 0 ? array_slice($items, $offset, $limit) : [];
+
+        return new TicketSearchResultDTO($page, $total);
+    }
+
+    public function find(string $tenantId, string $id): ?TicketDTO
+    {
+        foreach ($this->rawItems() as $raw) {
+            if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
+                return TicketDTO::fromArray($raw);
+            }
+        }
+        return null;
+    }
+
+    public function save(TicketDTO $ticket): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($ticket): void {
+            $doc['items'] = $doc['items'] ?? [];
+            $found = false;
+            foreach ($doc['items'] as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $ticket->id) {
+                    $doc['items'][$index] = $ticket->toArray();
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $doc['items'][] = $ticket->toArray();
+            }
+        }, self::DEFAULT_DOC);
+    }
+
+    public function countOpenAssignedByUser(string $tenantId): array
+    {
+        $active = $this->config->activeStatuses();
+        $counts = [];
+        foreach ($this->rawItems() as $raw) {
+            if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
+                continue;
+            }
+            $assigneeId = $raw['assigneeId'] ?? null;
+            if (!is_string($assigneeId) || $assigneeId === '') {
+                continue;
+            }
+            if (!in_array($raw['status'] ?? '', $active, true)) {
+                continue;
+            }
+            $counts[$assigneeId] = ($counts[$assigneeId] ?? 0) + 1;
+        }
+        return $counts;
+    }
+
+    /** @return array<int, mixed> */
+    private function rawItems(): array
+    {
+        $items = $this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? [];
+        return is_array($items) ? $items : [];
+    }
+
+    private function matches(TicketDTO $ticket, TicketFilterDTO $filter): bool
+    {
+        $email = strtolower((string) $filter->userEmail);
+        $requesterEmail = strtolower($ticket->requester->email);
+
+        if ($filter->scope === 'own') {
+            if ($requesterEmail !== $email) {
+                return false;
+            }
+        } elseif ($filter->scope === 'agent') {
+            $byAssignee = $filter->userId !== null && $ticket->assigneeId === $filter->userId;
+            $byGroup = $ticket->groupId !== null && in_array($ticket->groupId, $filter->groupIds, true);
+            $byReporter = $filter->userId !== null && $ticket->reportedById === $filter->userId;
+            $byRequester = $email !== '' && $requesterEmail === $email;
+            if (!$byAssignee && !$byGroup && !$byReporter && !$byRequester) {
+                return false;
+            }
+        }
+
+        if ($filter->status !== null && $filter->status !== '' && $ticket->status !== $filter->status) {
+            return false;
+        }
+        if ($filter->priority !== null && $filter->priority !== '' && $ticket->priority !== $filter->priority) {
+            return false;
+        }
+        if ($filter->category !== null && $filter->category !== '' && $ticket->category !== $filter->category) {
+            return false;
+        }
+        if ($filter->groupId !== null && $filter->groupId !== '' && $ticket->groupId !== $filter->groupId) {
+            return false;
+        }
+        if ($filter->assigneeId !== null && $filter->assigneeId !== '' && $ticket->assigneeId !== $filter->assigneeId) {
+            return false;
+        }
+        if ($filter->unassigned && $ticket->assigneeId !== null) {
+            return false;
+        }
+        if ($filter->majorIncident && !$ticket->majorIncident) {
+            return false;
+        }
+
+        $search = $filter->search !== null ? mb_strtolower(trim($filter->search)) : '';
+        if ($search !== '') {
+            $haystack = mb_strtolower(implode(' ', [
+                $ticket->number,
+                $ticket->title,
+                $ticket->description,
+                $ticket->requester->name,
+                $ticket->requester->email,
+                $ticket->category,
+                $this->config->categoryLabel($ticket->category),
+                (string) $this->config->subcategoryLabel($ticket->category, $ticket->subcategory),
+                $ticket->resolutionNotes ?? '',
+            ]));
+            if (!str_contains($haystack, $search)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function compare(TicketDTO $a, TicketDTO $b, string $sort, string $order): int
+    {
+        $sort = in_array($sort, self::SORTABLE, true) ? $sort : 'updatedAt';
+        $direction = strtolower($order) === 'asc' ? 1 : -1;
+
+        $result = match ($sort) {
+            'number' => strnatcasecmp($a->number, $b->number),
+            'title' => strnatcasecmp($a->title, $b->title),
+            'status' => $this->config->statusRank($a->status) <=> $this->config->statusRank($b->status),
+            'priority' => $this->config->priorityRank($a->priority) <=> $this->config->priorityRank($b->priority),
+            'category' => strnatcasecmp($this->config->categoryLabel($a->category), $this->config->categoryLabel($b->category)),
+            'requesterName' => strnatcasecmp($a->requester->name, $b->requester->name),
+            'assigneeId' => strcmp((string) $a->assigneeId, (string) $b->assigneeId),
+            'groupId' => strcmp((string) $a->groupId, (string) $b->groupId),
+            'createdAt' => strcmp($a->createdAt, $b->createdAt),
+            default => strcmp($a->updatedAt, $b->updatedAt),
+        };
+
+        if ($result !== 0) {
+            return $result * $direction;
+        }
+
+        // Deterministic tie-breakers keep pagination stable across pages.
+        $updated = strcmp($b->updatedAt, $a->updatedAt);
+        return $updated !== 0 ? $updated : strcmp($a->id, $b->id);
+    }
+}

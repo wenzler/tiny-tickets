@@ -1,0 +1,662 @@
+/**
+ * Data-driven form renderer.
+ *
+ * Forms are described by JSON templates from /api/meta/forms/{name}:
+ * field types, layout columns, validation hints, conditional visibility and
+ * option sources all come from the template and the metadata bundle. No page
+ * hard-codes the inputs for tickets, users, groups, routing rules or setup.
+ */
+import { ApiError } from '../core/http.js';
+import { store } from '../core/store.js';
+import { badge, escapeHtml, icon } from '../core/dom.js';
+
+let formCounter = 0;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export class FormRenderer {
+  /**
+   * @param {Object} options
+   * @param {Object} options.form       form template JSON
+   * @param {Object} [options.meta]     metadata bundle (defaults to store.state.meta)
+   * @param {string[]} [options.permissions]
+   * @param {Object} [options.values]   initial values
+   * @param {Object} [options.context]  extra conditions, e.g. { isCreate: true, statusOptions: [...] }
+   * @param {Function} options.onSubmit async (values, renderer) => any
+   * @param {string} [options.section]  render only fields belonging to this section
+   * @param {boolean} [options.showSubmit=true]
+   * @param {string} [options.formId]
+   */
+  constructor(options = {}) {
+    this.options = options;
+    this.form = options.form || { fields: [] };
+    this.uid = ++formCounter;
+    this.meta = options.meta || store.state.meta || {};
+    this.permissions = options.permissions || store.state.permissions || [];
+    this.context = options.context || {};
+    this.onSubmit = options.onSubmit || (async () => {});
+    this.formId = options.formId || `tt-form-${this.uid}`;
+    this.submitLabel = options.submitLabel || this.form.submitLabel || 'Save';
+    this.fields = this.selectFields();
+    this.wrappers = {};
+    this.values = {};
+    this.requiredState = {};
+    this.errors = {};
+    this.busy = false;
+    this.initValues();
+    this.formEl = this.buildForm();
+    this.bindEvents();
+    this.applyConditions();
+    this.updateComputed();
+  }
+
+  selectFields() {
+    const all = Array.isArray(this.form.fields) ? this.form.fields : [];
+    if (this.options.section) {
+      return all.filter((field) => (field.section || '') === this.options.section);
+    }
+    return all;
+  }
+
+  initValues() {
+    this.fields.forEach((field) => {
+      this.values[field.name] = this.initialValue(field);
+    });
+  }
+
+  initialValue(field) {
+    const provided = this.options.values && Object.prototype.hasOwnProperty.call(this.options.values, field.name)
+      ? this.options.values[field.name]
+      : undefined;
+    let value = provided;
+    if (value === undefined || value === null) {
+      if (field.default !== undefined) value = field.default;
+      else if (field.type === 'checkbox') value = false;
+      else if (field.type === 'checkbox-group') value = [];
+      else value = '';
+    }
+    if (field.type === 'checkbox') return Boolean(value);
+    if (field.type === 'checkbox-group') return Array.isArray(value) ? value.map(String) : [];
+    if (field.type === 'computed') return '';
+    if (field.type === 'select') {
+      let current = String(value);
+      // Make the current value available to optionsFor(field) so that an
+      // existing inactive target (e.g. a routing rule pointing at a paused
+      // group) stays selectable while editing other fields.
+      this.values[field.name] = current;
+      const options = this.optionsFor(field);
+      const exists = options.some((option) => String(option.value) === current);
+      if (!exists) {
+        current = field.emptyOption !== undefined ? '' : (options.length ? String(options[0].value) : '');
+      }
+      return current;
+    }
+    return value === null || value === undefined ? '' : String(value);
+  }
+
+  hasPermission(permission) {
+    return this.permissions.includes('*') || this.permissions.includes(permission);
+  }
+
+  /** Resolve select/checkbox-group options from static lists or the metadata bundle. */
+  optionsFor(field) {
+    let raw = [];
+    if (Array.isArray(field.options)) {
+      raw = field.options.map((option) => (
+        option && typeof option === 'object'
+          ? { value: option.value ?? option.id, label: option.label ?? option.name ?? String(option.value ?? option.id), ...option }
+          : { value: String(option), label: String(option) }
+      ));
+    } else if (field.optionsSource === 'subcategories') {
+      const parent = this.meta.categories && this.meta.categories.find((category) => category.id === this.values[field.parentField]);
+      raw = (parent && Array.isArray(parent.subcategories) ? parent.subcategories : []).map((sub) => ({ value: sub.id, label: sub.label }));
+    } else if (field.optionsSource === 'groups') {
+      raw = (this.meta.groups || []).map((group) => ({
+        value: group.id,
+        label: `${group.name}${group.active === false ? ' (inactive)' : ''}`,
+        active: group.active,
+        raw: group,
+      }));
+    } else if (field.optionsSource === 'assignableUsers') {
+      raw = (this.meta.assignableUsers || []).map((user) => ({
+        value: user.id,
+        label: `${user.name}${user.active === false ? ' (inactive)' : ''}`,
+        active: user.active,
+        raw: user,
+      }));
+    } else if (field.optionsSource === 'roles') {
+      raw = (this.meta.roles || []).map((role) => ({
+        value: role.id,
+        label: role.label,
+        permission: role.permission || null,
+        raw: role,
+      }));
+    } else if (field.optionsSource) {
+      const list = this.meta[field.optionsSource];
+      if (Array.isArray(list)) {
+        raw = list.map((item) => {
+          if (item && typeof item === 'object') {
+            return {
+              value: item.id ?? item.value,
+              label: item.label ?? item.name ?? String(item.id ?? item.value),
+              permission: item.permission || null,
+              icon: item.icon || null,
+              color: item.color || null,
+              shortLabel: item.shortLabel || null,
+              raw: item,
+            };
+          }
+          return { value: String(item), label: String(item) };
+        });
+      }
+    }
+
+    let options = raw.map((option) => ({ ...option, value: String(option.value) }));
+    if (field.labelKey) {
+      options = options.map((option) => ({
+        ...option,
+        label: (option.raw && option.raw[field.labelKey]) || option[field.labelKey] || option.label,
+      }));
+    }
+    if (field.activeOnly) {
+      const currentValue = this.values[field.name] !== undefined ? String(this.values[field.name]) : '';
+      options = options.filter((option) => option.active !== false || String(option.value) === currentValue);
+    }
+    options = options.filter((option) => !option.permission || this.hasPermission(option.permission));
+
+    if (field.optionFilter) {
+      const allowed = this.context[field.optionFilter];
+      if (Array.isArray(allowed)) {
+        const lookup = new Map(options.map((option) => [String(option.value), option]));
+        options = allowed.map((id) => lookup.get(String(id))).filter(Boolean);
+      }
+    }
+    return options;
+  }
+
+  selectOptionsHtml(field, options, selectedValue) {
+    const parts = [];
+    if (field.emptyOption !== undefined) {
+      parts.push(`<option value="">${escapeHtml(field.emptyOption)}</option>`);
+    }
+    if (!options.length && field.emptyOption === undefined) {
+      parts.push('<option value="">No options available</option>');
+    }
+    options.forEach((option) => {
+      const selected = String(option.value) === String(selectedValue) ? ' selected' : '';
+      parts.push(`<option value="${escapeHtml(option.value)}"${selected}>${escapeHtml(option.label)}</option>`);
+    });
+    return parts.join('');
+  }
+
+  controlId(field, suffix = '') {
+    return `f_${field.name}_${this.uid}${suffix ? '_' + suffix : ''}`;
+  }
+
+  requiredMark() {
+    return '<span class="text-danger tt-required" data-required hidden aria-hidden="true">*</span>';
+  }
+
+  renderField(field) {
+    const wrapper = document.createElement('div');
+    const col = Number(field.col) || 12;
+    wrapper.className = `col-12 col-md-${col} tt-field tt-field-${escapeHtml(field.type || 'text')}`;
+    wrapper.dataset.field = field.name;
+
+    if (field.type === 'computed') {
+      wrapper.innerHTML = `<span class="form-label tt-label d-block">${escapeHtml(field.label || '')}</span><div class="tt-computed" data-computed></div>`;
+      return wrapper;
+    }
+
+    const controlId = this.controlId(field);
+    const helpId = `${controlId}_help`;
+    const errorId = `${controlId}_error`;
+    const describedBy = field.help ? `${helpId} ${errorId}` : errorId;
+    const helpHtml = field.help ? `<div class="form-text" id="${helpId}">${escapeHtml(field.help)}</div>` : '';
+
+    if (field.type === 'checkbox') {
+      wrapper.innerHTML = `
+        <div class="form-check ${field.switch ? 'form-switch' : ''} tt-check-single">
+          <input class="form-check-input" type="checkbox" role="${field.switch ? 'switch' : 'checkbox'}" id="${controlId}" name="${escapeHtml(field.name)}" ${this.values[field.name] ? 'checked' : ''} aria-describedby="${describedBy}">
+          <label class="form-check-label" for="${controlId}">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</label>
+        </div>
+        ${helpHtml}
+        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+      return wrapper;
+    }
+
+    if (field.type === 'checkbox-group') {
+      const options = this.optionsFor(field);
+      const selected = this.values[field.name] || [];
+      const items = options.map((option) => {
+        const id = this.controlId(field, option.value);
+        const checked = selected.includes(String(option.value)) ? ' checked' : '';
+        return `<div class="form-check">
+          <input class="form-check-input" type="checkbox" id="${escapeHtml(id)}" name="${escapeHtml(field.name)}" value="${escapeHtml(option.value)}"${checked}>
+          <label class="form-check-label" for="${escapeHtml(id)}">${escapeHtml(option.label)}</label>
+        </div>`;
+      }).join('');
+      wrapper.innerHTML = `
+        <span class="form-label tt-label d-block">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</span>
+        <div class="tt-check-grid" role="group" aria-label="${escapeHtml(field.label || field.name)}" aria-describedby="${describedBy}">
+          ${items || '<span class="text-body-secondary small">No options available yet.</span>'}
+        </div>
+        ${helpHtml}
+        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+      return wrapper;
+    }
+
+    const labelHtml = `<label class="form-label tt-label" for="${controlId}">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</label>`;
+    const placeholder = field.placeholder !== undefined ? ` placeholder="${escapeHtml(field.placeholder)}"` : '';
+    const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
+    const value = this.values[field.name] ?? '';
+
+    if (field.type === 'select') {
+      const options = this.optionsFor(field);
+      wrapper.innerHTML = `
+        ${labelHtml}
+        <select class="form-select" id="${controlId}" name="${escapeHtml(field.name)}" aria-describedby="${describedBy}">
+          ${this.selectOptionsHtml(field, options, value)}
+        </select>
+        ${helpHtml}
+        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+      return wrapper;
+    }
+
+    if (field.type === 'textarea') {
+      const rows = Number(field.rows) || 3;
+      const min = field.minLength ? ` minlength="${Number(field.minLength)}"` : '';
+      const max = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
+      wrapper.innerHTML = `
+        ${labelHtml}
+        <textarea class="form-control" id="${controlId}" name="${escapeHtml(field.name)}" rows="${rows}"${placeholder}${min}${max} aria-describedby="${describedBy}">${escapeHtml(value)}</textarea>
+        ${helpHtml}
+        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+      return wrapper;
+    }
+
+    const inputType = ['text', 'email', 'password', 'number', 'color', 'tel', 'url'].includes(field.type) ? field.type : 'text';
+    const min = field.minLength ? ` minlength="${Number(field.minLength)}"` : '';
+    const max = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
+    const numMin = inputType === 'number' && field.min !== undefined ? ` min="${escapeHtml(field.min)}"` : '';
+    const numMax = inputType === 'number' && field.max !== undefined ? ` max="${escapeHtml(field.max)}"` : '';
+    const step = inputType === 'number' ? ` step="${field.step !== undefined ? escapeHtml(field.step) : '1'}"` : '';
+    const pattern = field.pattern ? ` pattern="${escapeHtml(field.pattern)}"` : '';
+    const extraClass = inputType === 'color' ? ' form-control-color' : '';
+    const maxAttr = inputType === 'color' ? '' : max;
+
+    wrapper.innerHTML = `
+      ${labelHtml}
+      <input class="form-control${extraClass}" type="${inputType}" id="${controlId}" name="${escapeHtml(field.name)}" value="${escapeHtml(value)}"${placeholder}${autocomplete}${inputType === 'color' ? '' : min}${maxAttr}${numMin}${numMax}${step}${pattern} aria-describedby="${describedBy}">
+      ${helpHtml}
+      <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+    return wrapper;
+  }
+
+  buildForm() {
+    const form = document.createElement('form');
+    form.id = this.formId;
+    form.className = 'tt-form';
+    form.noValidate = true;
+    form.autocomplete = 'off';
+    form.innerHTML = '<div class="alert alert-danger d-none tt-form-summary" data-form-summary role="alert"></div>';
+
+    const sections = Array.isArray(this.form.sections) ? this.form.sections : [];
+    const appendRow = (fields, parent, extraClass = '') => {
+      const row = document.createElement('div');
+      row.className = `row g-3 ${extraClass}`.trim();
+      fields.forEach((field) => {
+        const wrapper = this.renderField(field);
+        this.wrappers[field.name] = wrapper;
+        row.appendChild(wrapper);
+      });
+      parent.appendChild(row);
+    };
+
+    if (!this.options.section && sections.length) {
+      const used = new Set();
+      sections.forEach((section) => {
+        const fields = this.fields.filter((field) => (field.section || '') === section.id);
+        if (!fields.length) return;
+        fields.forEach((field) => used.add(field.name));
+        const fieldset = document.createElement('fieldset');
+        fieldset.className = 'tt-form-section';
+        fieldset.innerHTML = `
+          <legend class="tt-form-section-title">${escapeHtml(section.title || '')}</legend>
+          ${section.description ? `<p class="tt-form-section-desc">${escapeHtml(section.description)}</p>` : ''}`;
+        appendRow(fields, fieldset);
+        form.appendChild(fieldset);
+      });
+      const rest = this.fields.filter((field) => !used.has(field.name));
+      if (rest.length) appendRow(rest, form);
+    } else {
+      appendRow(this.fields, form);
+    }
+
+    if (this.options.showSubmit !== false) {
+      const actions = document.createElement('div');
+      actions.className = 'tt-form-actions d-flex justify-content-end gap-2 mt-4';
+      actions.innerHTML = `<button type="submit" class="btn btn-primary" data-submit-button>${escapeHtml(this.submitLabel)}</button>`;
+      form.appendChild(actions);
+    }
+    return form;
+  }
+
+  bindEvents() {
+    this.formEl.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (this.busy) return;
+      if (!this.validate()) return;
+      this.setBusy(true);
+      try {
+        await this.onSubmit(this.getValues(), this);
+      } catch (error) {
+        this.handleError(error);
+      } finally {
+        this.setBusy(false);
+      }
+    });
+
+    this.formEl.addEventListener('change', (event) => {
+      this.syncFromDom();
+      const changed = event.target;
+      if (changed && changed.name) {
+        this.fields.forEach((field) => {
+          if (field.parentField === changed.name) {
+            this.refreshDependentOptions(field);
+          }
+        });
+      }
+      this.applyConditions();
+      this.updateComputed();
+      if (typeof this.options.onValuesChange === 'function') {
+        this.options.onValuesChange(this.values);
+      }
+    });
+  }
+
+  mount(container) {
+    container.replaceChildren(this.formEl);
+    return this.formEl;
+  }
+
+  syncFromDom() {
+    this.fields.forEach((field) => {
+      if (field.type === 'computed') return;
+      const wrapper = this.wrappers[field.name];
+      if (!wrapper) return;
+      if (field.type === 'checkbox') {
+        const input = wrapper.querySelector('input[type="checkbox"]');
+        this.values[field.name] = Boolean(input && input.checked);
+      } else if (field.type === 'checkbox-group') {
+        this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
+      } else {
+        const control = wrapper.querySelector('select, textarea, input');
+        if (control) this.values[field.name] = control.value;
+      }
+    });
+  }
+
+  refreshDependentOptions(field) {
+    const wrapper = this.wrappers[field.name];
+    if (!wrapper) return;
+    const select = wrapper.querySelector('select');
+    if (!select) return;
+    const options = this.optionsFor(field);
+    let selected = String(this.values[field.name] ?? '');
+    if (!options.some((option) => String(option.value) === selected)) {
+      selected = field.emptyOption !== undefined ? '' : (options.length ? String(options[0].value) : '');
+    }
+    this.values[field.name] = selected;
+    select.innerHTML = this.selectOptionsHtml(field, options, selected);
+  }
+
+  evalCondition(condition) {
+    if (!condition) return true;
+    if (Array.isArray(condition)) return condition.every((part) => this.evalCondition(part));
+    if (Array.isArray(condition.all)) return condition.all.every((part) => this.evalCondition(part));
+    if (Array.isArray(condition.any)) return condition.any.some((part) => this.evalCondition(part));
+    if (condition.permission) return this.hasPermission(condition.permission);
+    if (Object.prototype.hasOwnProperty.call(condition, 'context')) {
+      const value = this.context[condition.context];
+      if (Object.prototype.hasOwnProperty.call(condition, 'equals')) return value === condition.equals;
+      if (Array.isArray(condition.in)) return condition.in.includes(value);
+      return Boolean(value);
+    }
+    if (condition.field) {
+      const value = this.values[condition.field];
+      if (Array.isArray(condition.in)) return condition.in.includes(value);
+      if (Object.prototype.hasOwnProperty.call(condition, 'equals')) return value === condition.equals;
+      if (Object.prototype.hasOwnProperty.call(condition, 'notEquals')) return value !== condition.notEquals;
+      return Boolean(value);
+    }
+    return true;
+  }
+
+  applyConditions() {
+    this.fields.forEach((field) => {
+      const wrapper = this.wrappers[field.name];
+      if (!wrapper) return;
+      const visible = this.evalCondition(field.visibleIf);
+      wrapper.hidden = !visible;
+      wrapper.classList.toggle('d-none', !visible);
+      wrapper.querySelectorAll('input, select, textarea').forEach((control) => {
+        control.disabled = !visible;
+      });
+      const required = Boolean(field.required) || (field.requiredIf ? this.evalCondition(field.requiredIf) : false);
+      this.requiredState[field.name] = required;
+      wrapper.querySelectorAll('[data-required]').forEach((mark) => {
+        mark.hidden = !required;
+        mark.classList.toggle('d-none', !required);
+      });
+      const mainControl = wrapper.querySelector('select, textarea, input:not([type="checkbox"])');
+      if (mainControl) mainControl.setAttribute('aria-required', required ? 'true' : 'false');
+    });
+  }
+
+  computePriority() {
+    let id = 'medium';
+    if (this.values.majorIncident) {
+      id = (this.meta.app && this.meta.app.majorIncidentPriority) || 'critical';
+    } else {
+      const matrix = this.meta.priorityMatrix || {};
+      const row = matrix[this.values.impact] || {};
+      id = row[this.values.urgency] || 'medium';
+    }
+    return (this.meta.priorities || []).find((priority) => priority.id === id)
+      || { id, label: id, color: 'secondary', icon: 'bi-flag' };
+  }
+
+  updateComputed() {
+    this.fields.forEach((field) => {
+      if (field.type !== 'computed') return;
+      const wrapper = this.wrappers[field.name];
+      if (!wrapper) return;
+      const target = wrapper.querySelector('[data-computed]');
+      if (!target) return;
+      if (field.compute === 'priority') {
+        const priority = this.computePriority();
+        const help = field.help || 'Derived automatically from impact, urgency and the major-incident flag.';
+        target.innerHTML = `${badge(priority.label, priority.color, priority.icon)}<div class="form-text">${escapeHtml(help)}</div>`;
+      } else {
+        target.textContent = '';
+      }
+    });
+  }
+
+  getValues() {
+    this.syncFromDom();
+    const out = {};
+    this.fields.forEach((field) => {
+      if (field.type === 'computed') return;
+      const wrapper = this.wrappers[field.name];
+      if (!wrapper || wrapper.hidden) return;
+      const value = this.values[field.name];
+      if (field.type === 'checkbox') {
+        out[field.name] = Boolean(value);
+      } else if (field.type === 'checkbox-group') {
+        out[field.name] = Array.isArray(value) ? [...value] : [];
+      } else if (field.type === 'number') {
+        out[field.name] = value === '' || value === null || value === undefined ? null : Number(value);
+      } else {
+        out[field.name] = value === undefined || value === null ? '' : String(value);
+      }
+    });
+    return out;
+  }
+
+  validate() {
+    this.syncFromDom();
+    this.applyConditions();
+    const errors = {};
+    this.fields.forEach((field) => {
+      if (field.type === 'computed') return;
+      const wrapper = this.wrappers[field.name];
+      if (!wrapper || wrapper.hidden || wrapper.classList.contains('d-none')) return;
+      const value = this.values[field.name];
+      const required = Boolean(this.requiredState[field.name]);
+      const isEmpty = field.type === 'checkbox'
+        ? !value
+        : Array.isArray(value)
+          ? value.length === 0
+          : value === '' || value === null || value === undefined;
+
+      if (required && isEmpty) {
+        errors[field.name] = this.requiredMessage(field);
+        return;
+      }
+      if (isEmpty || field.type === 'checkbox' || field.type === 'checkbox-group') return;
+
+      const text = String(value);
+      if (field.minLength && text.length < Number(field.minLength)) {
+        errors[field.name] = `${field.label} must be at least ${Number(field.minLength)} characters.`;
+        return;
+      }
+      if (field.maxLength && text.length > Number(field.maxLength)) {
+        errors[field.name] = `${field.label} must be ${Number(field.maxLength)} characters or fewer.`;
+        return;
+      }
+      if (field.pattern) {
+        let pattern = null;
+        try {
+          pattern = new RegExp(field.pattern);
+        } catch (error) {
+          pattern = null;
+        }
+        if (pattern && !pattern.test(text)) {
+          errors[field.name] = field.patternMessage || `${field.label} has an invalid format.`;
+          return;
+        }
+      }
+      if (field.type === 'email' && !EMAIL_RE.test(text)) {
+        errors[field.name] = 'Enter a valid email address.';
+        return;
+      }
+      if (field.type === 'number') {
+        const numeric = Number(text);
+        if (!Number.isFinite(numeric)) {
+          errors[field.name] = `${field.label} must be a number.`;
+          return;
+        }
+        if (field.min !== undefined && numeric < Number(field.min)) {
+          errors[field.name] = `${field.label} must be ${field.min} or more.`;
+          return;
+        }
+        if (field.max !== undefined && numeric > Number(field.max)) {
+          errors[field.name] = `${field.label} must be ${field.max} or less.`;
+          return;
+        }
+      }
+      if (field.matchField && text !== String(this.values[field.matchField] ?? '')) {
+        errors[field.name] = field.matchMessage || 'Values do not match.';
+      }
+    });
+
+    if (Object.keys(errors).length) {
+      this.errors = errors;
+      this.displayErrors();
+      return false;
+    }
+    return true;
+  }
+
+  requiredMessage(field) {
+    if (field.requiredMessage) return field.requiredMessage;
+    if (field.type === 'select') return `Select ${String(field.label || 'an option').toLowerCase()}.`;
+    if (field.type === 'checkbox-group') return 'Select at least one option.';
+    return `${field.label || 'This field'} is required.`;
+  }
+
+  setErrors(errors) {
+    this.errors = { ...(errors || {}) };
+    this.displayErrors();
+  }
+
+  handleError(error) {
+    if (error && error.fields && typeof error.fields === 'object') {
+      this.errors = { ...error.fields };
+      this.displayErrors('Please correct the highlighted fields.');
+      return;
+    }
+    this.errors = {};
+    this.displayErrors(error && error.message ? error.message : 'Something went wrong. Please try again.');
+  }
+
+  displayErrors(summaryMessage = null) {
+    Object.keys(this.wrappers).forEach((name) => {
+      const wrapper = this.wrappers[name];
+      const message = this.errors[name];
+      const errorEl = wrapper.querySelector('[data-error]');
+      const controls = wrapper.querySelectorAll('select, textarea, input');
+      controls.forEach((control) => control.classList.remove('is-invalid'));
+      wrapper.querySelectorAll('.tt-invalid').forEach((el) => el.classList.remove('tt-invalid'));
+      if (errorEl) {
+        errorEl.textContent = message || '';
+        errorEl.classList.toggle('d-block', Boolean(message));
+      }
+      if (message) {
+        controls.forEach((control) => control.classList.add('is-invalid'));
+        wrapper.querySelectorAll('.tt-check-grid').forEach((grid) => grid.classList.add('tt-invalid'));
+      }
+    });
+
+    const count = Object.keys(this.errors).length;
+    const summary = this.formEl.querySelector('[data-form-summary]');
+    if (summary) {
+      if (count > 0 || summaryMessage) {
+        summary.textContent = summaryMessage || 'Please correct the highlighted fields.';
+        summary.classList.remove('d-none');
+      } else {
+        summary.textContent = '';
+        summary.classList.add('d-none');
+      }
+    }
+
+    if (count > 0) {
+      const first = this.fields.find((field) => this.errors[field.name] && this.wrappers[field.name] && !this.wrappers[field.name].hidden);
+      if (first) {
+        const control = this.wrappers[first.name].querySelector('select, textarea, input:not([disabled])');
+        if (control && typeof control.focus === 'function') control.focus({ preventScroll: false });
+      }
+    }
+  }
+
+  setBusy(busy) {
+    this.busy = Boolean(busy);
+    const button = this.formEl.querySelector('[data-submit-button]');
+    if (button) {
+      button.disabled = this.busy;
+      button.innerHTML = this.busy
+        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(this.options.busyLabel || 'Working…')}`
+        : escapeHtml(this.submitLabel);
+    }
+    this.formEl.dispatchEvent(new CustomEvent('tt:busy', { detail: { busy: this.busy }, bubbles: true }));
+  }
+
+  /** Focus the first visible control (used when a modal opens). */
+  focusFirst() {
+    const control = this.formEl.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+    if (control) control.focus();
+  }
+}
+
+export { ApiError };

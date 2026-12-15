@@ -1,0 +1,75 @@
+{
+  "id": "group",
+  "title": "Support group",
+  "description": "Support groups are routing targets and define which unassigned incidents an agent can see.",
+  "submitLabel": "Save group",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Group name",
+      "type": "text",
+      "col": 7,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 80,
+      "placeholder": "Network Team",
+      "requiredMessage": "Enter a group name."
+    },
+    {
+      "name": "code",
+      "label": "Short code",
+      "type": "text",
+      "col": 5,
+      "required": false,
+      "maxLength": 20,
+      "pattern": "^[A-Za-z0-9\\-]*$",
+      "patternMessage": "Use letters, numbers and hyphens only.",
+      "placeholder": "NETWORK",
+      "help": "Generated from the name if left blank."
+    },
+    {
+      "name": "routingStrategy",
+      "label": "Default assignment strategy",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "routingStrategies",
+      "default": "round_robin",
+      "help": "Used when a routing rule targets this group. A rule can override it.",
+      "requiredMessage": "Select an assignment strategy."
+    },
+    {
+      "name": "email",
+      "label": "Shared mailbox (optional)",
+      "type": "email",
+      "col": 6,
+      "required": false,
+      "maxLength": 190,
+      "placeholder": "network-team@example.com",
+      "help": "Informational only. Tiny Tickets does not send email to groups."
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "rows": 2,
+      "placeholder": "What should be routed to this group?"
+    },
+    {
+      "name": "active",
+      "label": "Group is active",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true,
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": false
+      },
+      "help": "Inactive groups are skipped by routing and cannot be selected for new assignments. Existing incidents keep their group."
+    }
+  ]
+}

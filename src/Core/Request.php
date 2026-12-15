@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Core;
+
+final class Request
+{
+    private ?array $jsonCache = null;
+    private bool $jsonParsed = false;
+
+    /**
+     * @param array<string, mixed> $query
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     */
+    public function __construct(
+        public readonly string $method,
+        public readonly string $path,
+        public readonly array $query = [],
+        public readonly array $headers = [],
+        public readonly string $rawBody = '',
+        public readonly array $cookies = [],
+        public readonly string $ip = '0.0.0.0',
+    ) {
+    }
+
+    public static function capture(): self
+    {
+        $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+        $path = parse_url($uri, PHP_URL_PATH);
+        $path = is_string($path) ? rawurldecode($path) : '/';
+        $path = '/' . trim($path, '/');
+        if ($path === '/') {
+            $path = '/';
+        }
+
+        $headers = [];
+        if (function_exists('getallheaders')) {
+            $rawHeaders = getallheaders();
+            if (is_array($rawHeaders)) {
+                foreach ($rawHeaders as $name => $value) {
+                    $headers[strtolower((string) $name)] = (string) $value;
+                }
+            }
+        }
+        foreach ($_SERVER as $key => $value) {
+            if (str_starts_with((string) $key, 'HTTP_')) {
+                $name = strtolower(str_replace('_', '-', substr((string) $key, 5)));
+                if (!isset($headers[$name])) {
+                    $headers[$name] = (string) $value;
+                }
+            }
+        }
+        if (isset($_SERVER['CONTENT_TYPE'])) {
+            $headers['content-type'] = (string) $_SERVER['CONTENT_TYPE'];
+        }
+        if (isset($_SERVER['CONTENT_LENGTH'])) {
+            $headers['content-length'] = (string) $_SERVER['CONTENT_LENGTH'];
+        }
+
+        $cookies = [];
+        foreach ($_COOKIE as $name => $value) {
+            if (is_string($value)) {
+                $cookies[(string) $name] = $value;
+            }
+        }
+
+        $rawBody = (string) file_get_contents('php://input');
+
+        return new self(
+            $method,
+            $path,
+            $_GET,
+            $headers,
+            $rawBody,
+            $cookies,
+            (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'),
+        );
+    }
+
+    public function header(string $name, ?string $default = null): ?string
+    {
+        return $this->headers[strtolower($name)] ?? $default;
+    }
+
+    public function query(string $key, mixed $default = null): mixed
+    {
+        return $this->query[$key] ?? $default;
+    }
+
+    public function queryString(string $key, ?string $default = null): ?string
+    {
+        $value = $this->query[$key] ?? null;
+        return is_scalar($value) ? trim((string) $value) : $default;
+    }
+
+    public function queryInt(string $key, int $default, int $min = 0, int $max = PHP_INT_MAX): int
+    {
+        $value = $this->query[$key] ?? null;
+        if (!is_scalar($value) || preg_match('/^-?\d+$/', trim((string) $value)) !== 1) {
+            return $default;
+        }
+        return max($min, min($max, (int) $value));
+    }
+
+    /**
+     * Decode the JSON request body. Empty bodies become an empty array.
+     *
+     * @return array<string, mixed>
+     */
+    public function json(): array
+    {
+        if ($this->jsonParsed) {
+            return $this->jsonCache ?? [];
+        }
+        $this->jsonParsed = true;
+        $raw = trim($this->rawBody);
+        if ($raw === '') {
+            $this->jsonCache = [];
+            return [];
+        }
+        try {
+            $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw HttpException::badRequest('The request body is not valid JSON.', 'invalid_json');
+        }
+        if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+            throw HttpException::badRequest('The request body must be a JSON object.', 'invalid_json');
+        }
+        $this->jsonCache = $decoded;
+        return $decoded;
+    }
+}

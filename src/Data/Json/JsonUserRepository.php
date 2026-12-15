@@ -1,0 +1,150 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Data\Json;
+
+use RuntimeException;
+use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Dto\UserDTO;
+
+/**
+ * User directory and system secret stored in data/secrets.json.
+ *
+ * The file holds bcrypt/argon password hashes, roles and support-group
+ * membership. It lives outside the web root and is chmod 0600 on POSIX hosts.
+ */
+final class JsonUserRepository implements UserRepositoryInterface
+{
+    private const FILE = 'secrets.json';
+
+    private const DEFAULT_DOC = [
+        'version' => 1,
+        'app' => [
+            'initialized' => false,
+            'appSecret' => null,
+            'setupCompletedAt' => null,
+        ],
+        'users' => [],
+    ];
+
+    public function __construct(private readonly JsonFileStore $store)
+    {
+    }
+
+    public function isInitialized(): bool
+    {
+        $doc = $this->read();
+        return ($doc['app']['initialized'] ?? false) === true && count($doc['users'] ?? []) > 0;
+    }
+
+    public function initialize(UserDTO $masterAdmin, string $appSecret, string $timestamp): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($masterAdmin, $appSecret, $timestamp): void {
+            $doc['version'] = 1;
+            $doc['app'] = $doc['app'] ?? self::DEFAULT_DOC['app'];
+            $doc['users'] = $doc['users'] ?? [];
+            if (($doc['app']['initialized'] ?? false) === true || $doc['users'] !== []) {
+                throw new RuntimeException('already_initialized');
+            }
+            $doc['app']['initialized'] = true;
+            $doc['app']['appSecret'] = $appSecret;
+            $doc['app']['setupCompletedAt'] = $timestamp;
+            $doc['users'][] = $masterAdmin->toArray();
+        }, self::DEFAULT_DOC);
+        $this->store->restrict(self::FILE, 0600);
+    }
+
+    public function appSecret(): string
+    {
+        $doc = $this->read();
+        $secret = $doc['app']['appSecret'] ?? null;
+        if (!is_string($secret) || $secret === '') {
+            throw new RuntimeException('Application secret is not initialised.');
+        }
+        return $secret;
+    }
+
+    public function findById(string $id): ?UserDTO
+    {
+        foreach ($this->rawUsers() as $user) {
+            if (is_array($user) && ($user['id'] ?? null) === $id) {
+                return UserDTO::fromArray($user);
+            }
+        }
+        return null;
+    }
+
+    public function findByEmail(string $email): ?UserDTO
+    {
+        $email = strtolower(trim($email));
+        foreach ($this->rawUsers() as $user) {
+            if (is_array($user) && strtolower((string) ($user['email'] ?? '')) === $email) {
+                return UserDTO::fromArray($user);
+            }
+        }
+        return null;
+    }
+
+    public function all(): array
+    {
+        $out = [];
+        foreach ($this->rawUsers() as $user) {
+            if (is_array($user)) {
+                $out[] = UserDTO::fromArray($user);
+            }
+        }
+        return $out;
+    }
+
+    public function forTenant(string $tenantId): array
+    {
+        return array_values(array_filter(
+            $this->all(),
+            static fn (UserDTO $user): bool => $user->tenantId === $tenantId
+        ));
+    }
+
+    public function save(UserDTO $user): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($user): void {
+            $doc['users'] = $doc['users'] ?? [];
+            $found = false;
+            foreach ($doc['users'] as $index => $existing) {
+                if (is_array($existing) && ($existing['id'] ?? null) === $user->id) {
+                    $doc['users'][$index] = $user->toArray();
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $doc['users'][] = $user->toArray();
+            }
+        }, self::DEFAULT_DOC);
+        $this->store->restrict(self::FILE, 0600);
+    }
+
+    public function countActiveWithRole(string $role): int
+    {
+        $count = 0;
+        foreach ($this->all() as $user) {
+            if ($user->active && $user->hasRole($role)) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /** @return array<string, mixed> */
+    private function read(): array
+    {
+        return $this->store->read(self::FILE, self::DEFAULT_DOC);
+    }
+
+    /** @return array<int, mixed> */
+    private function rawUsers(): array
+    {
+        $users = $this->read()['users'] ?? [];
+        return is_array($users) ? $users : [];
+    }
+}

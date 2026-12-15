@@ -1,0 +1,142 @@
+/**
+ * Bootstrap modal helpers. `openFormModal` combines a modal with the
+ * data-driven FormRenderer so every admin dialog shares the same behaviour:
+ * template loading, validation errors, busy state, escape and backdrop close.
+ */
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { escapeHtml } from '../core/dom.js';
+import { FormRenderer } from './form-renderer.js';
+
+export function openModal({
+  title,
+  bodyHtml = '',
+  footerHtml = '',
+  size = '',
+  scrollable = false,
+  onShown = null,
+} = {}) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'modal fade';
+  wrapper.tabIndex = -1;
+  wrapper.setAttribute('aria-hidden', 'true');
+  const dialogClass = ['modal-dialog', 'modal-dialog-centered', size, scrollable ? 'modal-dialog-scrollable' : ''].filter(Boolean).join(' ');
+  wrapper.innerHTML = `
+    <div class="${dialogClass}">
+      <div class="modal-content tt-modal">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" data-modal-title></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" data-modal-body></div>
+        ${footerHtml ? `<div class="modal-footer" data-modal-footer>${footerHtml}</div>` : ''}
+      </div>
+    </div>`;
+  wrapper.querySelector('[data-modal-title]').textContent = title || '';
+  const body = wrapper.querySelector('[data-modal-body]');
+  body.innerHTML = bodyHtml;
+  document.body.appendChild(wrapper);
+  const modal = new window.bootstrap.Modal(wrapper, { backdrop: true, keyboard: true, focus: true });
+  let shownHandler = null;
+  if (typeof onShown === 'function') {
+    shownHandler = () => onShown(api);
+    wrapper.addEventListener('shown.bs.modal', shownHandler, { once: true });
+  }
+  wrapper.addEventListener('hidden.bs.modal', () => {
+    wrapper.remove();
+    modal.dispose();
+  });
+  const api = {
+    el: wrapper,
+    modal,
+    body,
+    show() {
+      modal.show();
+    },
+    hide() {
+      modal.hide();
+    },
+    setTitle(nextTitle) {
+      wrapper.querySelector('[data-modal-title]').textContent = nextTitle || '';
+    },
+  };
+  return api;
+}
+
+/**
+ * Open a data-driven form inside a modal.
+ * @returns {Promise<any>} resolves with the value returned by onSubmit after success.
+ */
+export async function openFormModal({
+  title,
+  formName,
+  values = {},
+  context = {},
+  size = 'modal-lg',
+  submitLabel = null,
+  busyLabel = 'Saving…',
+  onSubmit,
+  intro = null,
+}) {
+  const template = await dataSource.getForm(formName);
+  const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+  const label = submitLabel || template.submitLabel || 'Save';
+  const introHtml = intro === null ? (template.description ? `<p class="text-body-secondary small mb-3">${escapeHtml(template.description)}</p>` : '') : intro;
+  const controller = openModal({
+    title,
+    size,
+    scrollable: true,
+    bodyHtml: `<div class="tt-modal-form">${introHtml}<div data-form-host></div></div>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      <button type="submit" form="${formId}" class="btn btn-primary" data-modal-submit>${escapeHtml(label)}</button>`,
+  });
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const submitButton = controller.el.querySelector('[data-modal-submit]');
+    const host = controller.el.querySelector('[data-form-host]');
+
+    const renderer = new FormRenderer({
+      form: template,
+      meta: store.state.meta,
+      permissions: store.state.permissions,
+      values,
+      context,
+      formId,
+      showSubmit: false,
+      onSubmit: async (payload, instance) => {
+        const result = await onSubmit(payload, instance);
+        if (!settled) {
+          settled = true;
+          controller.hide();
+          resolve(result);
+        }
+      },
+      onError: (error) => {
+        if (!settled && !error.fields) {
+          reject(error);
+        }
+      },
+    });
+
+    renderer.mount(host);
+    controller.el.addEventListener('tt:busy', (event) => {
+      const busy = Boolean(event.detail && event.detail.busy);
+      submitButton.disabled = busy;
+      submitButton.innerHTML = busy
+        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(busyLabel)}`
+        : escapeHtml(label);
+    });
+
+    controller.el.addEventListener('hidden.bs.modal', () => {
+      if (!settled) {
+        settled = true;
+        resolve(null); // dismissed by the user
+      }
+    });
+
+    controller.show();
+    controller.el.addEventListener('shown.bs.modal', () => renderer.focusFirst(), { once: true });
+  });
+}

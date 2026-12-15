@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Controllers;
+
+use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\AuthService;
+use TinyTickets\Services\UserService;
+use TinyTickets\Transformers\UserTransformer;
+
+final class UserController
+{
+    public function __construct(
+        private readonly UserService $users,
+        private readonly GroupRepositoryInterface $groups,
+        private readonly UserTransformer $transformer,
+        private readonly AuthService $auth,
+    ) {
+    }
+
+    public function index(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $rows = [];
+        $groups = $this->groupsById($ctx->tenant->id);
+        foreach ($this->users->list($ctx) as $user) {
+            $rows[] = $this->transformer->toApi($user, $groups);
+        }
+        return Response::json(['total' => count($rows), 'rows' => $rows]);
+    }
+
+    public function create(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $user = $this->users->create($ctx, $request->json());
+        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))], 201);
+    }
+
+    public function update(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $user = $this->users->update($ctx, (string) $params['id'], $request->json());
+        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+    }
+
+    public function deactivate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $user = $this->users->deactivate($ctx, (string) $params['id']);
+        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+    }
+
+    /** @return array<string, GroupDTO> */
+    private function groupsById(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->groups->forTenant($tenantId) as $group) {
+            $out[$group->id] = $group;
+        }
+        return $out;
+    }
+}
