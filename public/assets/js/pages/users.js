@@ -21,7 +21,7 @@ export async function renderUsersPage(navCtx) {
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-        <div>User records are kept in <code>secrets.json</code> with hashed passwords. Roles are enforced on every API request; group membership decides which unassigned incidents an agent can see.</div>
+        <div>User records are kept in <code>secrets.json</code> with hashed passwords. A user can hold several roles at once (for example <strong>Support agent</strong> + <strong>Change agent</strong>); permissions are combined and enforced on every API request. Group membership decides which unassigned incidents an agent can see.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
         <div class="tt-card-head">
@@ -70,10 +70,17 @@ export async function renderUsersPage(navCtx) {
           formatter: (value) => `<span class="tt-cell-main fw-normal">${escapeHtml(value)}</span>`,
         },
         {
-          field: 'role',
-          title: 'Role',
+          field: 'roleLabel',
+          title: 'Roles',
           sortable: true,
-          formatter: (value, row) => badge(row.roleLabel, row.roleColor, 'bi-person-badge'),
+          formatter: (value, row) => {
+            const roles = Array.isArray(row.roles) && row.roles.length ? row.roles : [row.role];
+            const labels = Array.isArray(row.roleLabels) && row.roleLabels.length ? row.roleLabels : [row.roleLabel];
+            return `<span class="d-inline-flex flex-wrap gap-1">${roles.map((roleId, index) => {
+              const metaRole = store.role(roleId);
+              return badge(labels[index] || roleId, metaRole?.color || (index === 0 ? row.roleColor : 'secondary'), 'bi-person-badge');
+            }).join('')}</span>`;
+          },
         },
         {
           field: 'groupNames',
@@ -138,7 +145,7 @@ export async function renderUsersPage(navCtx) {
       const created = await openFormModal({
         title: 'Add user',
         formName: 'user',
-        values: { role: 'agent', groupIds: [], active: true },
+        values: { roles: ['agent'], groupIds: [], active: true },
         context: { isCreate: true },
         submitLabel: 'Create user',
         busyLabel: 'Creating user…',
@@ -166,7 +173,7 @@ export async function renderUsersPage(navCtx) {
           name: user.name,
           email: user.email,
           title: user.title || '',
-          role: user.role,
+          roles: Array.isArray(user.roles) && user.roles.length ? [...user.roles] : [user.role],
           groupIds: user.groupIds || [],
           active: Boolean(user.active),
           password: '',

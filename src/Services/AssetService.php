@@ -42,18 +42,29 @@ final class AssetService
     ) {
     }
 
-    /** @return AssetDTO[] */
+    /**
+     * Staff with assets.view see the whole register; every other user sees
+     * only the configuration items they own (for the "My CIs" owner view).
+     *
+     * @return AssetDTO[]
+     */
     public function list(AuthContextDTO $ctx): array
     {
-        $this->requireView($ctx);
-        return $this->assets->forTenant($ctx->tenant->id);
+        $all = $this->assets->forTenant($ctx->tenant->id);
+        if ($ctx->can('assets.view')) {
+            return $all;
+        }
+        return array_values(array_filter($all, static fn (AssetDTO $asset): bool => $asset->ownerId === $ctx->user->id));
     }
 
+    /**
+     * Detailed view of one CI. Users without assets.view may open a CI only
+     * when they are recorded as its owner.
+     */
     public function get(AuthContextDTO $ctx, string $id): AssetDTO
     {
-        $this->requireView($ctx);
         $asset = $this->assets->find($ctx->tenant->id, $id);
-        if ($asset === null) {
+        if ($asset === null || (!$ctx->can('assets.view') && $asset->ownerId !== $ctx->user->id)) {
             throw HttpException::notFound('Configuration item not found.', 'asset_not_found');
         }
         return $asset;
@@ -62,7 +73,6 @@ final class AssetService
     /** @return array<string, array{total:int, open:int}> */
     public function stats(AuthContextDTO $ctx): array
     {
-        $this->requireView($ctx);
         return $this->tickets->assetLinkStats($ctx->tenant->id);
     }
 
@@ -241,13 +251,6 @@ final class AssetService
             throw HttpException::notFound('Configuration item not found.', 'asset_not_found');
         }
         return $asset;
-    }
-
-    private function requireView(AuthContextDTO $ctx): void
-    {
-        if (!$ctx->can('assets.view')) {
-            throw HttpException::forbidden('You do not have permission to view configuration items.');
-        }
     }
 
     private function requireManage(AuthContextDTO $ctx): void

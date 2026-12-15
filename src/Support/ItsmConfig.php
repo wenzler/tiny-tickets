@@ -397,6 +397,147 @@ final class ItsmConfig
         return $this->data['timezones'] ?? ['UTC'];
     }
 
+    // -----------------------------------------------------------------
+    // Change management
+    // -----------------------------------------------------------------
+
+    /** @return array<int, array<string, mixed>> */
+    public function changeTypes(): array
+    {
+        return $this->data['changeTypes'] ?? [];
+    }
+
+    public function changeType(string $id): ?array
+    {
+        return $this->find($this->changeTypes(), $id);
+    }
+
+    /** @return string[] */
+    public function changeTypeIds(): array
+    {
+        return array_map(static fn (array $t): string => (string) $t['id'], $this->changeTypes());
+    }
+
+    public function changeTypeLabel(string $id): string
+    {
+        return (string) ($this->changeType($id)['label'] ?? $id);
+    }
+
+    public function changeTypeColor(string $id): string
+    {
+        return (string) ($this->changeType($id)['color'] ?? 'secondary');
+    }
+
+    public function changeTypeIcon(string $id): string
+    {
+        return (string) ($this->changeType($id)['icon'] ?? 'bi-arrow-left-right');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function changeRisks(): array
+    {
+        return $this->data['changeRisks'] ?? [];
+    }
+
+    /** @return string[] */
+    public function changeRiskIds(): array
+    {
+        return array_map(static fn (array $r): string => (string) $r['id'], $this->changeRisks());
+    }
+
+    public function changeRiskLabel(string $id): string
+    {
+        return (string) ($this->find($this->changeRisks(), $id)['label'] ?? $id);
+    }
+
+    public function changeRiskColor(string $id): string
+    {
+        return (string) ($this->find($this->changeRisks(), $id)['color'] ?? 'secondary');
+    }
+
+    public function changeRiskIcon(string $id): string
+    {
+        return (string) ($this->find($this->changeRisks(), $id)['icon'] ?? 'bi-shield');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function changeImpacts(): array
+    {
+        return $this->data['changeImpacts'] ?? [];
+    }
+
+    /** @return string[] */
+    public function changeImpactIds(): array
+    {
+        return array_map(static fn (array $i): string => (string) $i['id'], $this->changeImpacts());
+    }
+
+    public function changeImpactLabel(string $id): string
+    {
+        return (string) ($this->find($this->changeImpacts(), $id)['label'] ?? $id);
+    }
+
+    public function changeImpactShortLabel(string $id): string
+    {
+        return (string) ($this->find($this->changeImpacts(), $id)['shortLabel'] ?? ucfirst($id));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function changeCategories(): array
+    {
+        return $this->data['changeCategories'] ?? [];
+    }
+
+    /** @return string[] */
+    public function changeCategoryIds(): array
+    {
+        return array_map(static fn (array $c): string => (string) $c['id'], $this->changeCategories());
+    }
+
+    public function changeCategoryLabel(string $id): string
+    {
+        return (string) ($this->find($this->changeCategories(), $id)['label'] ?? $id);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function changeStatuses(): array
+    {
+        return $this->data['changeStatuses'] ?? [];
+    }
+
+    public function changeStatus(string $id): ?array
+    {
+        return $this->find($this->changeStatuses(), $id);
+    }
+
+    /** @return string[] */
+    public function changeStatusIds(): array
+    {
+        return array_map(static fn (array $s): string => (string) $s['id'], $this->changeStatuses());
+    }
+
+    public function changeStatusLabel(string $id): string
+    {
+        return (string) ($this->changeStatus($id)['label'] ?? $id);
+    }
+
+    public function changeStatusColor(string $id): string
+    {
+        return (string) ($this->changeStatus($id)['color'] ?? 'secondary');
+    }
+
+    public function changeStatusIcon(string $id): string
+    {
+        return (string) ($this->changeStatus($id)['icon'] ?? 'bi-circle');
+    }
+
+    /** The overview bucket for a status: current, upcoming or past. */
+    public function changeStatusGroup(string $id): string
+    {
+        $group = (string) ($this->changeStatus($id)['group'] ?? 'upcoming');
+        return in_array($group, ['current', 'upcoming', 'past'], true) ? $group : 'upcoming';
+    }
+
     /** Convert any config list with `id` + `label` keys into id => label. */
     public function labelMap(string $key): array
     {

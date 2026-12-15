@@ -36,15 +36,17 @@
       "autocomplete": "off"
     },
     {
-      "name": "role",
-      "label": "Role",
-      "type": "select",
-      "col": 6,
+      "name": "roles",
+      "label": "Roles",
+      "type": "checkbox-group",
+      "col": 12,
       "required": true,
       "optionsSource": "roles",
-      "default": "agent",
-      "help": "The role determines what the user can see and change.",
-      "requiredMessage": "Select a role."
+      "default": [
+        "agent"
+      ],
+      "requiredMessage": "Select at least one role.",
+      "help": "Select one or more roles. Only master administrators can grant the master administrator role. Changing roles changes permissions immediately."
     },
     {
       "name": "groupIds",

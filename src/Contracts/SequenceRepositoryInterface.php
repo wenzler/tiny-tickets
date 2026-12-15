@@ -11,4 +11,7 @@ interface SequenceRepositoryInterface
 
     /** Atomically allocate the next human-readable configuration item number for a tenant. */
     public function nextAssetNumber(string $tenantId): string;
+
+    /** Atomically allocate the next human-readable change reference for a tenant. */
+    public function nextChangeNumber(string $tenantId): string;
 }

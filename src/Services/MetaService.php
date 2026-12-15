@@ -37,7 +37,9 @@ final class MetaService
         $tenantId = $ctx->tenant->id;
         $canSeeGroups = $ctx->can('tickets.update') || $ctx->can('admin.groups');
         $canAssign = $ctx->can('tickets.assign') || $ctx->can('tickets.update');
-        $canSeeAssets = $ctx->can('assets.view') || $ctx->can('tickets.update');
+        // Change roles need CI options for the change form even if they are not
+        // incident agents; owners always get a small ownedAssets list for "My CIs".
+        $canSeeAssets = $ctx->can('assets.view') || $ctx->can('tickets.update') || $ctx->can('changes.viewAll');
 
         $tenantUsers = $this->users->forTenant($tenantId);
 
@@ -86,12 +88,17 @@ final class MetaService
         // Configuration items are exposed to staff (for linking incidents and
         // the asset register), never to requesters.
         $assetOptions = [];
-        if ($canSeeAssets) {
-            foreach ($this->assets->forTenant($tenantId) as $asset) {
+        $ownedAssetOptions = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            if ($canSeeAssets) {
                 $assetOptions[] = $this->assetTransformer->toOption($asset);
+            }
+            if ($asset->ownerId === $ctx->user->id) {
+                $ownedAssetOptions[] = $this->assetTransformer->toOption($asset);
             }
         }
         $meta['assets'] = $assetOptions;
+        $meta['ownedAssets'] = $ownedAssetOptions;
 
         // Owners available for asset records: all tenant users, with inactive
         // users marked so existing assignments stay visible and selectable.

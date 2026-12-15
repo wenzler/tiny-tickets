@@ -22,6 +22,11 @@ final class Request
         public readonly string $rawBody = '',
         public readonly array $cookies = [],
         public readonly string $ip = '0.0.0.0',
+        /** Server-asserted identity from Apache Basic Auth / SSO, if present. */
+        public readonly ?string $remoteUser = null,
+        /** PHP_AUTH_USER / PHP_AUTH_PW fallbacks for environments that strip the Authorization header. */
+        public readonly ?string $phpAuthUser = null,
+        public readonly ?string $phpAuthPassword = null,
     ) {
     }
 
@@ -69,6 +74,10 @@ final class Request
 
         $rawBody = (string) file_get_contents('php://input');
 
+        $remoteUser = $_SERVER['REMOTE_USER'] ?? $_SERVER['REDIRECT_REMOTE_USER'] ?? null;
+        $phpAuthUser = $_SERVER['PHP_AUTH_USER'] ?? null;
+        $phpAuthPassword = $_SERVER['PHP_AUTH_PW'] ?? null;
+
         return new self(
             $method,
             $path,
@@ -77,6 +86,9 @@ final class Request
             $rawBody,
             $cookies,
             (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'),
+            is_string($remoteUser) && $remoteUser !== '' ? $remoteUser : null,
+            is_string($phpAuthUser) && $phpAuthUser !== '' ? $phpAuthUser : null,
+            is_string($phpAuthPassword) ? $phpAuthPassword : null,
         );
     }
 

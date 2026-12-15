@@ -17,6 +17,9 @@ import { renderDashboardPage } from './pages/dashboard.js';
 import { renderTicketsPage } from './pages/tickets.js';
 import { renderTicketNewPage } from './pages/ticket-new.js';
 import { renderTicketDetailPage } from './pages/ticket-detail.js';
+import { renderChangesPage } from './pages/changes.js';
+import { renderChangeNewPage } from './pages/change-new.js';
+import { renderChangeDetailPage } from './pages/change-detail.js';
 import { renderUsersPage } from './pages/users.js';
 import { renderGroupsPage } from './pages/groups.js';
 import { renderAssetsPage } from './pages/assets.js';
@@ -115,9 +118,13 @@ router
   .add('/tickets', guard(renderTicketsPage))
   .add('/tickets/new', guard(renderTicketNewPage, ['tickets.create']))
   .add('/tickets/:id', guard(renderTicketDetailPage))
+  .add('/changes', guard(renderChangesPage, ['changes.viewBasic', 'changes.viewAll']))
+  .add('/changes/new', guard(renderChangeNewPage, ['changes.manage']))
+  .add('/changes/:id', guard(renderChangeDetailPage, ['changes.viewBasic', 'changes.viewAll']))
   .add('/admin/users', guard(renderUsersPage, ['admin.users']))
   .add('/admin/groups', guard(renderGroupsPage, ['admin.groups']))
   .add('/admin/assets', guard(renderAssetsPage, ['assets.view']))
+  .add('/my-cis', guard(renderAssetsPage))
   .add('/admin/routing', guard(renderRoutingPage, ['admin.routing']))
   .add('/admin/tenants', guard(renderTenantsPage, ['admin.tenants', 'admin.tenant']))
   .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']));

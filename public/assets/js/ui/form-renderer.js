@@ -77,6 +77,10 @@ export class FormRenderer {
     if (field.type === 'checkbox') return Boolean(value);
     if (field.type === 'checkbox-group') return Array.isArray(value) ? value.map(String) : [];
     if (field.type === 'computed') return '';
+    if (field.type === 'datetime-local') {
+      const text = value === null || value === undefined ? '' : String(value);
+      return text ? text.slice(0, 16) : '';
+    }
     if (field.type === 'select') {
       let current = String(value);
       // Make the current value available to optionsFor(field) so that an
@@ -278,7 +282,7 @@ export class FormRenderer {
       return wrapper;
     }
 
-    const inputType = ['text', 'email', 'password', 'number', 'color', 'tel', 'url', 'date'].includes(field.type) ? field.type : 'text';
+    const inputType = ['text', 'email', 'password', 'number', 'color', 'tel', 'url', 'date', 'datetime-local'].includes(field.type) ? field.type : 'text';
     const min = field.minLength ? ` minlength="${Number(field.minLength)}"` : '';
     const max = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
     const numMin = inputType === 'number' && field.min !== undefined ? ` min="${escapeHtml(field.min)}"` : '';
@@ -510,6 +514,10 @@ export class FormRenderer {
         out[field.name] = Array.isArray(value) ? [...value] : [];
       } else if (field.type === 'number') {
         out[field.name] = value === '' || value === null || value === undefined ? null : Number(value);
+      } else if (field.type === 'datetime-local') {
+        const raw = value === undefined || value === null ? '' : String(value);
+        // The change/asset APIs store UTC. Treat the zone-less input value as UTC.
+        out[field.name] = raw === '' ? '' : (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00.000Z` : raw);
       } else {
         out[field.name] = value === undefined || value === null ? '' : String(value);
       }

@@ -12,36 +12,40 @@ use TinyTickets\Contracts\SequenceRepositoryInterface;
 final class JsonSequenceRepository implements SequenceRepositoryInterface
 {
     private const FILE = 'counters.json';
-    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => []];
+    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => []];
 
     public function __construct(
         private readonly JsonFileStore $store,
         private readonly string $prefix = 'INC-',
         private readonly string $assetPrefix = 'CI-',
+        private readonly string $changePrefix = 'CHG-',
     ) {
     }
 
     public function nextTicketNumber(string $tenantId): string
     {
-        $number = (int) $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId): int {
-            $doc['ticketCounters'] = $doc['ticketCounters'] ?? [];
-            $next = (int) ($doc['ticketCounters'][$tenantId] ?? 0) + 1;
-            $doc['ticketCounters'][$tenantId] = $next;
-            return $next;
-        }, self::DEFAULT_DOC);
-
-        return $this->prefix . str_pad((string) $number, 6, '0', STR_PAD_LEFT);
+        return $this->next('ticketCounters', $tenantId, $this->prefix);
     }
 
     public function nextAssetNumber(string $tenantId): string
     {
-        $number = (int) $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId): int {
-            $doc['assetCounters'] = $doc['assetCounters'] ?? [];
-            $next = (int) ($doc['assetCounters'][$tenantId] ?? 0) + 1;
-            $doc['assetCounters'][$tenantId] = $next;
+        return $this->next('assetCounters', $tenantId, $this->assetPrefix);
+    }
+
+    public function nextChangeNumber(string $tenantId): string
+    {
+        return $this->next('changeCounters', $tenantId, $this->changePrefix);
+    }
+
+    private function next(string $bucket, string $tenantId, string $prefix): string
+    {
+        $number = (int) $this->store->mutate(self::FILE, static function (array &$doc) use ($bucket, $tenantId): int {
+            $doc[$bucket] = is_array($doc[$bucket] ?? null) ? $doc[$bucket] : [];
+            $next = (int) ($doc[$bucket][$tenantId] ?? 0) + 1;
+            $doc[$bucket][$tenantId] = $next;
             return $next;
         }, self::DEFAULT_DOC);
 
-        return $this->assetPrefix . str_pad((string) $number, 6, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) $number, 6, '0', STR_PAD_LEFT);
     }
 }

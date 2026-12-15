@@ -1,0 +1,751 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Contracts\SequenceRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AssetDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\ChangeDTO;
+use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Dto\UserDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Ids;
+use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Transformers\ChangeInputTransformer;
+use TinyTickets\Transformers\ChangeTransformer;
+
+/**
+ * ITIL-style change management.
+ *
+ * Workflow:
+ *   draft -> submitted -> approved -> in_progress -> completed | failed
+ *                      \-> rejected (editable -> draft, resubmittable)
+ *   draft | submitted | approved -> cancelled
+ *
+ * Approval is a four-eyes procedure: only a user with `changes.approve`
+ * (change_manager or master_admin) can approve or reject, and the creator of
+ * a change can never approve or reject their own change.
+ *
+ * Collision handling: an approved or in-progress change blocks approval and
+ * start of another change that shares an affected CI when the planned windows
+ * overlap; an in-progress change blocks any other change on the same CI
+ * regardless of its planned window. Drafts, submitted and approved changes
+ * surface collisions so coordinators can adjust the plan before approval.
+ *
+ * Visibility:
+ *   - changes.viewAll (change_agent, change_manager, master_admin): full
+ *     overview and full detail, including plans, approvals, audit events and
+ *     collisions.
+ *   - everyone else: basic information only for approved/in-progress/completed/
+ *     failed changes that affect CIs they own, limited to their own CIs.
+ */
+final class ChangeService
+{
+    private const EDITABLE_STATUSES = ['draft', 'submitted', 'rejected'];
+    private const OWNER_VISIBLE_STATUSES = ['approved', 'in_progress', 'completed', 'failed'];
+    private const COLLIDING_STATUSES = ['approved', 'in_progress'];
+    private const CANCELABLE_STATUSES = ['draft', 'submitted', 'approved'];
+    private const ACTIVE_FOR_COLLISION_STATUSES = ['draft', 'submitted', 'approved', 'in_progress'];
+
+    public function __construct(
+        private readonly ChangeRepositoryInterface $changes,
+        private readonly SequenceRepositoryInterface $sequences,
+        private readonly AssetRepositoryInterface $assets,
+        private readonly UserRepositoryInterface $users,
+        private readonly ItsmConfig $config,
+        private readonly ChangeInputTransformer $input,
+        private readonly ChangeTransformer $transformer,
+    ) {
+    }
+
+    /**
+     * Grouped change overview (current / upcoming / past).
+     *
+     * @return array<string, mixed>
+     */
+    public function overview(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $refs = $this->refs($tenantId);
+        $all = $this->changes->forTenant($tenantId);
+        $buckets = ['current' => [], 'upcoming' => [], 'past' => []];
+        $scope = 'basic';
+        $ownedCiCount = 0;
+
+        if ($ctx->can('changes.viewAll')) {
+            $scope = 'full';
+            foreach ($all as $change) {
+                $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                    ? $this->collisions($change, $refs['assetsById'])
+                    : [];
+                $buckets[$this->config->changeStatusGroup($change->status)][] = [
+                    'sort' => $change->plannedStart,
+                    'item' => $this->transformer->toSummary($change, $refs, $collisions),
+                ];
+            }
+        } else {
+            $ownedIds = [];
+            foreach ($refs['assetsById'] as $asset) {
+                if ($asset->ownerId === $ctx->user->id) {
+                    $ownedIds[] = $asset->id;
+                }
+            }
+            $ownedCiCount = count($ownedIds);
+            foreach ($all as $change) {
+                if (!in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
+                    continue;
+                }
+                if (array_intersect($change->assetIds, $ownedIds) === []) {
+                    continue;
+                }
+                $buckets[$this->config->changeStatusGroup($change->status)][] = [
+                    'sort' => $change->plannedStart,
+                    'item' => $this->transformer->toBasic($change, $ctx, $refs['assetsById']),
+                ];
+            }
+        }
+
+        $result = [];
+        foreach (['current', 'upcoming', 'past'] as $bucket) {
+            $rows = $buckets[$bucket];
+            usort($rows, static function (array $a, array $b) use ($bucket): int {
+                return $bucket === 'past'
+                    ? [$b['sort'], $a['item']['id']] <=> [$a['sort'], $b['item']['id']]
+                    : [$a['sort'], $a['item']['id']] <=> [$b['sort'], $b['item']['id']];
+            });
+            $result[$bucket] = array_map(static fn (array $row): array => $row['item'], $rows);
+        }
+
+        return [
+            'scope' => $scope,
+            'ownedCiCount' => $ownedCiCount,
+            'current' => $result['current'],
+            'upcoming' => $result['upcoming'],
+            'past' => $result['past'],
+            'counts' => [
+                'current' => count($result['current']),
+                'upcoming' => count($result['upcoming']),
+                'past' => count($result['past']),
+            ],
+        ];
+    }
+
+    /**
+     * Full detail for change roles; basic detail for CI owners; 404 otherwise.
+     *
+     * @return array<string, mixed>
+     */
+    public function show(AuthContextDTO $ctx, string $id): array
+    {
+        $change = $this->findOrFail($ctx, $id);
+        $refs = $this->refs($ctx->tenant->id);
+
+        if ($ctx->can('changes.viewAll')) {
+            $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                ? $this->collisions($change, $refs['assetsById'])
+                : [];
+            return $this->transformer->toApi($change, $ctx, $refs, $collisions);
+        }
+
+        if (in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
+            $ownedIds = [];
+            foreach ($refs['assetsById'] as $asset) {
+                if ($asset->ownerId === $ctx->user->id) {
+                    $ownedIds[] = $asset->id;
+                }
+            }
+            if (array_intersect($change->assetIds, $ownedIds) !== []) {
+                return $this->transformer->toBasic($change, $ctx, $refs['assetsById']);
+            }
+        }
+
+        throw HttpException::notFound('Change not found.', 'change_not_found');
+    }
+
+    public function create(AuthContextDTO $ctx, array $input): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $now = Dates::now();
+        $errors = [];
+        $clean = $this->cleanAndValidate($this->input->createRaw($input), $ctx->tenant->id, null, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $change = new ChangeDTO(
+            id: Ids::new('chg'),
+            tenantId: $ctx->tenant->id,
+            reference: $this->sequences->nextChangeNumber($ctx->tenant->id),
+            title: $clean['title'],
+            description: $clean['description'],
+            reason: $clean['reason'],
+            type: $clean['type'],
+            risk: $clean['risk'],
+            impact: $clean['impact'],
+            category: $clean['category'],
+            plannedStart: $clean['plannedStart'],
+            plannedEnd: $clean['plannedEnd'],
+            assetIds: $clean['assetIds'],
+            implementationPlan: $clean['implementationPlan'],
+            rollbackPlan: $clean['rollbackPlan'],
+            testPlan: $clean['testPlan'],
+            status: 'draft',
+            createdById: $ctx->user->id,
+            submittedAt: null,
+            submittedById: null,
+            decidedAt: null,
+            decidedById: null,
+            decisionNote: null,
+            startedAt: null,
+            startedById: null,
+            actualEndAt: null,
+            outcome: null,
+            implementationNotes: null,
+            cancelledAt: null,
+            cancelledById: null,
+            cancelReason: null,
+            events: [],
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->addEvent($change, 'change_created', $ctx, 'Change created as draft.', [], $now);
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function update(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $existing = $this->findOrFail($ctx, $id);
+        if (!in_array($existing->status, self::EDITABLE_STATUSES, true)) {
+            throw HttpException::conflict(
+                'Only draft, submitted or rejected changes can be edited. Approved, in-progress and past changes are read-only.',
+                'change_not_editable'
+            );
+        }
+
+        $changes = $this->input->patchRaw($input);
+        if ($changes === []) {
+            return $existing;
+        }
+
+        $errors = [];
+        $raw = array_merge($existing->toArray(), $changes);
+        $clean = $this->cleanAndValidate($raw, $ctx->tenant->id, $existing, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $now = Dates::now();
+        $backToDraft = $existing->status === 'rejected';
+        $change = new ChangeDTO(
+            id: $existing->id,
+            tenantId: $existing->tenantId,
+            reference: $existing->reference,
+            title: $clean['title'],
+            description: $clean['description'],
+            reason: $clean['reason'],
+            type: $clean['type'],
+            risk: $clean['risk'],
+            impact: $clean['impact'],
+            category: $clean['category'],
+            plannedStart: $clean['plannedStart'],
+            plannedEnd: $clean['plannedEnd'],
+            assetIds: $clean['assetIds'],
+            implementationPlan: $clean['implementationPlan'],
+            rollbackPlan: $clean['rollbackPlan'],
+            testPlan: $clean['testPlan'],
+            status: $backToDraft ? 'draft' : $existing->status,
+            createdById: $existing->createdById,
+            submittedAt: $backToDraft ? null : $existing->submittedAt,
+            submittedById: $backToDraft ? null : $existing->submittedById,
+            decidedAt: $backToDraft ? null : $existing->decidedAt,
+            decidedById: $backToDraft ? null : $existing->decidedById,
+            decisionNote: $backToDraft ? null : $existing->decisionNote,
+            startedAt: $existing->startedAt,
+            startedById: $existing->startedById,
+            actualEndAt: $existing->actualEndAt,
+            outcome: $existing->outcome,
+            implementationNotes: $existing->implementationNotes,
+            cancelledAt: $existing->cancelledAt,
+            cancelledById: $existing->cancelledById,
+            cancelReason: $existing->cancelReason,
+            events: $existing->events,
+            createdAt: $existing->createdAt,
+            updatedAt: $now,
+        );
+        $this->addEvent(
+            $change,
+            'change_updated',
+            $ctx,
+            $backToDraft ? 'Change edited after rejection and returned to draft.' : 'Change details updated.',
+            [],
+            $now
+        );
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function submit(AuthContextDTO $ctx, string $id): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if (!in_array($change->status, ['draft', 'rejected'], true)) {
+            throw HttpException::conflict('Only draft or rejected changes can be submitted for approval.', 'change_not_submittable');
+        }
+        $errors = [];
+        $this->cleanAndValidate($change->toArray(), $ctx->tenant->id, $change, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $now = Dates::now();
+        $change->status = 'submitted';
+        $change->submittedAt = $now;
+        $change->submittedById = $ctx->user->id;
+        $change->decidedAt = null;
+        $change->decidedById = null;
+        $change->decisionNote = null;
+        $change->updatedAt = $now;
+        $this->addEvent($change, 'change_submitted', $ctx, 'Change submitted for approval.', [], $now);
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function approve(AuthContextDTO $ctx, string $id, array $input = []): ChangeDTO
+    {
+        $this->requireApprove($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if ($change->status !== 'submitted') {
+            throw HttpException::conflict('Only changes awaiting approval can be approved.', 'change_not_pending_approval');
+        }
+        $this->assertCanDecide($ctx, $change);
+
+        $note = Input::str($input, 'note', '') ?? '';
+        if (mb_strlen($note) > 500) {
+            throw HttpException::validation(['note' => 'Approval note must be 500 characters or fewer.']);
+        }
+
+        $collisions = $this->collisions($change);
+        if ($collisions !== []) {
+            throw HttpException::conflict(
+                sprintf(
+                    'This change collides with %d other scheduled change%s affecting the same configuration item(s). Resolve the schedule or CI overlap before approval.',
+                    count($collisions),
+                    count($collisions) === 1 ? '' : 's'
+                ),
+                'change_collision',
+                ['collisions' => $collisions]
+            );
+        }
+
+        $now = Dates::now();
+        $change->status = 'approved';
+        $change->decidedAt = $now;
+        $change->decidedById = $ctx->user->id;
+        $change->decisionNote = $note !== '' ? $note : null;
+        $change->updatedAt = $now;
+        $this->addEvent(
+            $change,
+            'change_approved',
+            $ctx,
+            'Change approved.' . ($note !== '' ? ' Note: ' . $note : ''),
+            ['note' => $note !== '' ? $note : null],
+            $now
+        );
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function reject(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
+    {
+        $this->requireApprove($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if ($change->status !== 'submitted') {
+            throw HttpException::conflict('Only changes awaiting approval can be rejected.', 'change_not_pending_approval');
+        }
+        $this->assertCanDecide($ctx, $change);
+
+        $reason = Input::str($input, 'reason', '') ?? '';
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+            throw HttpException::validation(['reason' => 'Enter a rejection reason between 3 and 500 characters.']);
+        }
+
+        $now = Dates::now();
+        $change->status = 'rejected';
+        $change->decidedAt = $now;
+        $change->decidedById = $ctx->user->id;
+        $change->decisionNote = $reason;
+        $change->updatedAt = $now;
+        $this->addEvent($change, 'change_rejected', $ctx, 'Change rejected. Reason: ' . $reason, ['reason' => $reason], $now);
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function start(AuthContextDTO $ctx, string $id): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if ($change->status !== 'approved') {
+            throw HttpException::conflict('Only approved changes can be started.', 'change_not_approved');
+        }
+        $collisions = $this->collisions($change);
+        if ($collisions !== []) {
+            throw HttpException::conflict(
+                sprintf(
+                    'This change cannot start because it collides with %d other scheduled or in-progress change%s on the same configuration item(s).',
+                    count($collisions),
+                    count($collisions) === 1 ? '' : 's'
+                ),
+                'change_collision',
+                ['collisions' => $collisions]
+            );
+        }
+
+        $now = Dates::now();
+        $change->status = 'in_progress';
+        $change->startedAt = $now;
+        $change->startedById = $ctx->user->id;
+        $change->updatedAt = $now;
+        $this->addEvent($change, 'change_started', $ctx, 'Change implementation started.', [], $now);
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function complete(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if ($change->status !== 'in_progress') {
+            throw HttpException::conflict('Only changes in progress can be completed.', 'change_not_in_progress');
+        }
+
+        $errors = [];
+        $outcome = Input::str($input, 'outcome', '') ?? '';
+        if (!in_array($outcome, ['completed', 'failed'], true)) {
+            $errors['outcome'] = 'Select whether the change was completed or failed / rolled back.';
+        }
+        $notes = Input::str($input, 'implementationNotes', '') ?? '';
+        if (mb_strlen($notes) > 2000) {
+            $errors['implementationNotes'] = 'Implementation notes must be 2000 characters or fewer.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
+        $now = Dates::now();
+        $change->status = $outcome;
+        $change->outcome = $outcome;
+        $change->actualEndAt = $now;
+        $change->implementationNotes = $notes !== '' ? $notes : null;
+        $change->updatedAt = $now;
+        $this->addEvent(
+            $change,
+            $outcome === 'completed' ? 'change_completed' : 'change_failed',
+            $ctx,
+            $outcome === 'completed'
+                ? 'Change implementation completed.' . ($notes !== '' ? ' Notes: ' . $notes : '')
+                : 'Change implementation failed or was rolled back.' . ($notes !== '' ? ' Notes: ' . $notes : ''),
+            ['outcome' => $outcome],
+            $now
+        );
+        $this->changes->save($change);
+        return $change;
+    }
+
+    public function cancel(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
+    {
+        $this->requireManage($ctx);
+        $change = $this->findOrFail($ctx, $id);
+        if (!in_array($change->status, self::CANCELABLE_STATUSES, true)) {
+            throw HttpException::conflict('This change can no longer be cancelled.', 'change_not_cancellable');
+        }
+        $reason = Input::str($input, 'reason', '') ?? '';
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+            throw HttpException::validation(['reason' => 'Enter a cancellation reason between 3 and 500 characters.']);
+        }
+
+        $now = Dates::now();
+        $change->status = 'cancelled';
+        $change->cancelledAt = $now;
+        $change->cancelledById = $ctx->user->id;
+        $change->cancelReason = $reason;
+        $change->updatedAt = $now;
+        $this->addEvent($change, 'change_cancelled', $ctx, 'Change cancelled. Reason: ' . $reason, ['reason' => $reason], $now);
+        $this->changes->save($change);
+        return $change;
+    }
+
+    /**
+     * Detect collisions for a candidate change against other approved or
+     * in-progress changes in the same tenant. Drafts and submitted/approved
+     * changes see pending collisions so coordinators can resolve them before
+     * approval; approval and start are blocked while any collision remains.
+     *
+     * @param array<string,AssetDTO>|null $assetsById optional preloaded asset map
+     * @return array<int, array<string, mixed>>
+     */
+    public function collisions(ChangeDTO $candidate, ?array $assetsById = null): array
+    {
+        $tenantId = $candidate->tenantId;
+        if ($assetsById === null) {
+            $assetsById = [];
+            foreach ($this->assets->forTenant($tenantId) as $asset) {
+                $assetsById[$asset->id] = $asset;
+            }
+        }
+
+        $collisions = [];
+        foreach ($this->changes->forTenant($tenantId) as $other) {
+            if ($other->id === $candidate->id || !in_array($other->status, self::COLLIDING_STATUSES, true)) {
+                continue;
+            }
+            $sharedIds = array_values(array_intersect($candidate->assetIds, $other->assetIds));
+            if ($sharedIds === []) {
+                continue;
+            }
+
+            $overlap = $candidate->plannedStart < $other->plannedEnd && $other->plannedStart < $candidate->plannedEnd;
+            if ($other->status === 'in_progress') {
+                $reason = 'in_progress';
+            } elseif ($overlap) {
+                $reason = 'overlap';
+            } else {
+                continue;
+            }
+
+            $sharedAssets = [];
+            foreach ($sharedIds as $assetId) {
+                $asset = $assetsById[$assetId] ?? null;
+                if ($asset !== null) {
+                    $sharedAssets[] = ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name];
+                }
+            }
+
+            $collisions[] = [
+                'changeId' => $other->id,
+                'reference' => $other->reference,
+                'title' => $other->title,
+                'status' => $other->status,
+                'statusLabel' => $this->config->changeStatusLabel($other->status),
+                'statusColor' => $this->config->changeStatusColor($other->status),
+                'plannedStart' => $other->plannedStart,
+                'plannedEnd' => $other->plannedEnd,
+                'sharedAssetIds' => $sharedIds,
+                'sharedAssets' => $sharedAssets,
+                'reason' => $reason,
+                'reasonLabel' => $reason === 'in_progress'
+                    ? 'Another change is already in progress on this CI'
+                    : 'Planned windows overlap on this CI',
+            ];
+        }
+
+        usort($collisions, static function (array $a, array $b): int {
+            $aRank = $a['status'] === 'in_progress' ? 0 : 1;
+            $bRank = $b['status'] === 'in_progress' ? 0 : 1;
+            return [$aRank, $a['plannedStart'], $a['reference']] <=> [$bRank, $b['plannedStart'], $b['reference']];
+        });
+        return $collisions;
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    private function findOrFail(AuthContextDTO $ctx, string $id): ChangeDTO
+    {
+        $change = $this->changes->find($ctx->tenant->id, $id);
+        if ($change === null) {
+            throw HttpException::notFound('Change not found.', 'change_not_found');
+        }
+        return $change;
+    }
+
+    private function requireManage(AuthContextDTO $ctx): void
+    {
+        if (!$ctx->can('changes.manage')) {
+            throw HttpException::forbidden('You do not have permission to manage changes.');
+        }
+    }
+
+    private function requireApprove(AuthContextDTO $ctx): void
+    {
+        if (!$ctx->can('changes.approve')) {
+            throw HttpException::forbidden('Only change managers can approve or reject changes.');
+        }
+    }
+
+    private function assertCanDecide(AuthContextDTO $ctx, ChangeDTO $change): void
+    {
+        if ($change->createdById === $ctx->user->id) {
+            throw HttpException::forbidden(
+                'You cannot approve or reject your own change. Another change manager must review it.',
+                'cannot_approve_own_change'
+            );
+        }
+    }
+
+    /**
+     * @return array{usersById:array<string,UserDTO>, assetsById:array<string,AssetDTO>}
+     */
+    private function refs(string $tenantId): array
+    {
+        $usersById = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $usersById[$user->id] = $user;
+        }
+        $assetsById = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+        return ['usersById' => $usersById, 'assetsById' => $assetsById];
+    }
+
+    /**
+     * Validate a raw change payload and return clean typed values.
+     *
+     * @return array<string, mixed>
+     */
+    private function cleanAndValidate(array $raw, string $tenantId, ?ChangeDTO $existing, array &$errors): array
+    {
+        $string = function (string $key, string $label, int $min, int $max, ?string $requiredMessage = null) use (&$raw, &$errors): string {
+            $value = $raw[$key] ?? null;
+            if (!is_string($value)) {
+                $errors[$key] = $requiredMessage ?? ($label . ' is required.');
+                return '';
+            }
+            $value = trim($value);
+            if ($value === '') {
+                $errors[$key] = $requiredMessage ?? ($label . ' is required.');
+            } elseif (mb_strlen($value) < $min) {
+                $errors[$key] = sprintf('%s must be at least %d characters.', $label, $min);
+            } elseif (mb_strlen($value) > $max) {
+                $errors[$key] = sprintf('%s must be %d characters or fewer.', $label, $max);
+            }
+            return $value;
+        };
+
+        $title = $string('title', 'Title', 5, 160, 'Enter a change title.');
+        $description = $string('description', 'Description', 10, 5000, 'Describe what is changing.');
+        $reason = $string('reason', 'Reason for change', 5, 2000, 'Explain why this change is needed.');
+        $implementationPlan = $string('implementationPlan', 'Implementation plan', 10, 5000, 'Enter the implementation plan.');
+        $rollbackPlan = $string('rollbackPlan', 'Rollback plan', 10, 5000, 'Enter the rollback plan.');
+        $testPlan = $string('testPlan', 'Test plan', 10, 5000, 'Enter the test plan.');
+
+        $type = is_string($raw['type'] ?? null) ? trim($raw['type']) : '';
+        if (!in_array($type, $this->config->changeTypeIds(), true)) {
+            $errors['type'] = 'Select a valid change type.';
+        }
+        $risk = is_string($raw['risk'] ?? null) ? trim($raw['risk']) : '';
+        if (!in_array($risk, $this->config->changeRiskIds(), true)) {
+            $errors['risk'] = 'Select a valid risk level.';
+        }
+        $impact = is_string($raw['impact'] ?? null) ? trim($raw['impact']) : '';
+        if (!in_array($impact, $this->config->changeImpactIds(), true)) {
+            $errors['impact'] = 'Select a valid impact level.';
+        }
+        $category = is_string($raw['category'] ?? null) ? trim($raw['category']) : '';
+        if (!in_array($category, $this->config->changeCategoryIds(), true)) {
+            $errors['category'] = 'Select a valid change category.';
+        }
+
+        $plannedStart = $this->normalizeDateTime($raw['plannedStart'] ?? null);
+        if ($plannedStart === null) {
+            $errors['plannedStart'] = 'Enter a valid planned start date and time.';
+        }
+        $plannedEnd = $this->normalizeDateTime($raw['plannedEnd'] ?? null);
+        if ($plannedEnd === null) {
+            $errors['plannedEnd'] = 'Enter a valid planned end date and time.';
+        }
+        if ($plannedStart !== null && $plannedEnd !== null && !isset($errors['plannedStart']) && !isset($errors['plannedEnd']) && $plannedEnd <= $plannedStart) {
+            $errors['plannedEnd'] = 'Planned end must be after planned start.';
+        }
+
+        $assetIds = Input::stringList($raw['assetIds'] ?? []);
+        if ($assetIds === []) {
+            $errors['assetIds'] = 'Select at least one affected configuration item.';
+        } else {
+            $existingAssetIds = $existing?->assetIds ?? [];
+            foreach ($assetIds as $assetId) {
+                $asset = $this->assets->find($tenantId, $assetId);
+                if ($asset === null) {
+                    $errors['assetIds'] = 'One or more selected configuration items do not exist in this tenant.';
+                    break;
+                }
+                if ($asset->isDecommissioned() && !in_array($assetId, $existingAssetIds, true)) {
+                    $errors['assetIds'] = 'Decommissioned configuration items cannot be affected by a new change.';
+                    break;
+                }
+            }
+        }
+
+        return [
+            'title' => $title,
+            'description' => $description,
+            'reason' => $reason,
+            'type' => $type,
+            'risk' => $risk,
+            'impact' => $impact,
+            'category' => $category,
+            'plannedStart' => $plannedStart ?? '',
+            'plannedEnd' => $plannedEnd ?? '',
+            'assetIds' => $assetIds,
+            'implementationPlan' => $implementationPlan,
+            'rollbackPlan' => $rollbackPlan,
+            'testPlan' => $testPlan,
+        ];
+    }
+
+    private function normalizeDateTime(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        // HTML datetime-local inputs submit without a zone; treat them as UTC.
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value) === 1) {
+            $value .= ':00Z';
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/', $value) !== 1) {
+            return null;
+        }
+        try {
+            $date = new DateTimeImmutable($value);
+        } catch (\Exception) {
+            return null;
+        }
+        return $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    }
+
+    private function addEvent(
+        ChangeDTO $change,
+        string $type,
+        AuthContextDTO $actor,
+        string $message,
+        array $meta = [],
+        ?string $at = null,
+    ): void {
+        $change->events[] = new TimelineEventDTO(
+            id: Ids::new('evt'),
+            type: $type,
+            at: $at ?? Dates::now(),
+            actorId: $actor->user->id,
+            actorName: $actor->user->name,
+            visibility: TimelineEventDTO::VISIBILITY_INTERNAL,
+            message: $message,
+            meta: $meta,
+        );
+    }
+}

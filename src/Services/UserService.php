@@ -54,11 +54,10 @@ final class UserService
             $errors['title'] = 'Job title must be 100 characters or fewer.';
         }
 
-        $role = Input::str($input, 'role', '') ?? '';
-        if (!in_array($role, $this->config->roleIds(), true)) {
-            $errors['role'] = 'Select a valid role.';
-        } elseif ($role === 'master_admin' && !$ctx->isMasterAdmin()) {
-            $errors['role'] = 'Only master administrators can grant the master administrator role.';
+        $roleField = 'roles';
+        $roles = $this->resolveRoles($input, null, $errors, $roleField);
+        if ($roles !== [] && in_array('master_admin', $roles, true) && !$ctx->isMasterAdmin()) {
+            $errors[$roleField] = 'Only master administrators can grant the master administrator role.';
         }
 
         $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
@@ -81,7 +80,7 @@ final class UserService
             email: $email,
             title: $title,
             passwordHash: password_hash($password, PASSWORD_DEFAULT),
-            roles: [$role],
+            roles: $roles,
             groupIds: $groupIds,
             active: $active,
             createdAt: $now,
@@ -114,25 +113,23 @@ final class UserService
             $errors['title'] = 'Job title must be 100 characters or fewer.';
         }
 
-        $role = $user->primaryRole();
-        if (Input::has($input, 'role')) {
-            $candidate = Input::str($input, 'role', '') ?? '';
-            if (!in_array($candidate, $this->config->roleIds(), true)) {
-                $errors['role'] = 'Select a valid role.';
-            } elseif ($candidate !== $role) {
-                if ($isSelf) {
-                    $errors['role'] = 'You cannot change your own role.';
-                } elseif ($candidate === 'master_admin' || $targetIsMaster) {
-                    if (!$ctx->isMasterAdmin()) {
-                        $errors['role'] = 'Only master administrators can grant or revoke the master administrator role.';
-                    } elseif ($targetIsMaster && $user->active && $this->users->countActiveWithRole('master_admin') <= 1) {
-                        $errors['role'] = 'At least one active master administrator is required.';
-                    } else {
-                        $role = $candidate;
-                    }
-                } else {
-                    $role = $candidate;
-                }
+        $roleField = 'role';
+        $roles = $this->resolveRoles($input, $user, $errors, $roleField);
+        $roleErrorKey = $roleField ?? 'roles';
+        if (isset($errors[$roleErrorKey])) {
+            $roles = $user->roles;
+        } elseif (!$this->rolesEqual($roles, $user->roles)) {
+            $hadMaster = $user->hasRole('master_admin');
+            $hasMaster = in_array('master_admin', $roles, true);
+            if ($isSelf) {
+                $errors[$roleErrorKey] = 'You cannot change your own roles.';
+                $roles = $user->roles;
+            } elseif ($hadMaster !== $hasMaster && !$ctx->isMasterAdmin()) {
+                $errors[$roleErrorKey] = 'Only master administrators can grant or revoke the master administrator role.';
+                $roles = $user->roles;
+            } elseif ($hadMaster && !$hasMaster && $user->active && $this->users->countActiveWithRole('master_admin') <= 1) {
+                $errors[$roleErrorKey] = 'At least one active master administrator is required.';
+                $roles = $user->roles;
             }
         }
 
@@ -140,9 +137,10 @@ final class UserService
         if (Input::has($input, 'active')) {
             $candidate = Input::bool($input['active'], $user->active);
             if ($candidate !== $active) {
+                $remainsMaster = in_array('master_admin', $roles, true);
                 if ($isSelf && !$candidate) {
                     $errors['active'] = 'You cannot deactivate your own account.';
-                } elseif (!$candidate && $targetIsMaster && $role === 'master_admin' && $this->users->countActiveWithRole('master_admin') <= 1) {
+                } elseif (!$candidate && $targetIsMaster && $remainsMaster && $this->users->countActiveWithRole('master_admin') <= 1) {
                     $errors['active'] = 'At least one active master administrator is required.';
                 } else {
                     $active = $candidate;
@@ -172,7 +170,7 @@ final class UserService
         $user->name = $name;
         $user->email = $email;
         $user->title = $title;
-        $user->roles = [$role];
+        $user->roles = $roles;
         $user->groupIds = $groupIds;
         $user->active = $active;
         $user->passwordHash = $passwordHash;
@@ -192,6 +190,58 @@ final class UserService
         if (!$ctx->can('admin.users')) {
             throw HttpException::forbidden('You do not have permission to manage users.');
         }
+    }
+
+    /**
+     * Resolve one or more roles from either the modern `roles` array or the
+     * legacy single `role` field. Keeps error keys compatible with both forms.
+     *
+     * @return string[]
+     */
+    private function resolveRoles(array $input, ?UserDTO $existing, array &$errors, ?string &$field = null): array
+    {
+        if (array_key_exists('roles', $input)) {
+            $field = 'roles';
+            $raw = Input::stringList($input['roles']);
+        } elseif (array_key_exists('role', $input)) {
+            $field = 'role';
+            $raw = Input::stringList([$input['role']]);
+        } else {
+            if ($existing !== null) {
+                return array_values($existing->roles);
+            }
+            $field = 'roles';
+            $errors['roles'] = 'Select at least one role.';
+            return [];
+        }
+
+        if ($raw === []) {
+            $errors[$field] = $field === 'roles' ? 'Select at least one role.' : 'Select a valid role.';
+            return [];
+        }
+
+        $valid = $this->config->roleIds();
+        $roles = [];
+        foreach ($raw as $role) {
+            if (!in_array($role, $valid, true)) {
+                $errors[$field] = $field === 'roles' ? 'One or more selected roles are invalid.' : 'Select a valid role.';
+                return [];
+            }
+            if (!in_array($role, $roles, true)) {
+                $roles[] = $role;
+            }
+        }
+        return $roles;
+    }
+
+    /** @param string[] $a @param string[] $b */
+    private function rolesEqual(array $a, array $b): bool
+    {
+        $left = array_values(array_unique($a));
+        $right = array_values(array_unique($b));
+        sort($left);
+        sort($right);
+        return $left === $right;
     }
 
     private function validName(array $input, ?UserDTO $existing, array &$errors): string

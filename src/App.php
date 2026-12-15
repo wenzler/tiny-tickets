@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace TinyTickets;
 
+use TinyTickets\Auth\AuthManager;
+use TinyTickets\Auth\BasicAuthProvider;
+use TinyTickets\Auth\LocalPasswordVerifier;
 use TinyTickets\Contracts\MailTransportInterface;
 use TinyTickets\Controllers\AssetController;
 use TinyTickets\Controllers\AuthController;
+use TinyTickets\Controllers\ChangeController;
 use TinyTickets\Controllers\GroupController;
 use TinyTickets\Controllers\MetaController;
 use TinyTickets\Controllers\NotificationController;
@@ -22,6 +26,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
 use TinyTickets\Core\Session;
 use TinyTickets\Data\Json\JsonAssetRepository;
+use TinyTickets\Data\Json\JsonChangeRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonOutboxRepository;
@@ -37,6 +42,7 @@ use TinyTickets\Mail\SmtpMailTransport;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\ChangeService;
 use TinyTickets\Services\GroupService;
 use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Services\MetaService;
@@ -53,6 +59,8 @@ use TinyTickets\Support\Ids;
 use TinyTickets\Support\ItsmConfig;
 use TinyTickets\Transformers\AssetInputTransformer;
 use TinyTickets\Transformers\AssetTransformer;
+use TinyTickets\Transformers\ChangeInputTransformer;
+use TinyTickets\Transformers\ChangeTransformer;
 use TinyTickets\Transformers\GroupTransformer;
 use TinyTickets\Transformers\OutboxTransformer;
 use TinyTickets\Transformers\RoutingRuleTransformer;
@@ -74,6 +82,7 @@ final class App
 
     public readonly JsonUserRepository $usersRepo;
     public readonly JsonAssetRepository $assetsRepo;
+    public readonly JsonChangeRepository $changesRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
@@ -82,7 +91,10 @@ final class App
     public readonly JsonSequenceRepository $sequenceRepo;
 
     public readonly SlaService $sla;
+    public readonly LocalPasswordVerifier $passwordVerifier;
+    public readonly AuthManager $authManager;
     public readonly AssetService $assetService;
+    public readonly ChangeService $changeService;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
@@ -115,10 +127,12 @@ final class App
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm);
+        $this->changesRepo = new JsonChangeRepository($this->store);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $prefix = (string) ($this->itsm->get('app')['ticketPrefix'] ?? 'INC-');
         $assetPrefix = (string) ($this->itsm->get('app')['assetPrefix'] ?? 'CI-');
-        $this->sequenceRepo = new JsonSequenceRepository($this->store, $prefix, $assetPrefix);
+        $changePrefix = (string) ($this->itsm->get('app')['changePrefix'] ?? 'CHG-');
+        $this->sequenceRepo = new JsonSequenceRepository($this->store, $prefix, $assetPrefix, $changePrefix);
 
         // --- Domain services -------------------------------------------------
         $this->sla = new SlaService($this->itsm);
@@ -153,8 +167,18 @@ final class App
         );
 
         $throttle = new LoginThrottle($this->store);
+        $this->passwordVerifier = new LocalPasswordVerifier($this->usersRepo);
+        $this->authManager = $this->makeAuthManager($throttle, is_array($config['auth'] ?? null) ? $config['auth'] : []);
         $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir);
-        $this->auth = new AuthService($this->usersRepo, $this->tenantsRepo, $this->itsm, $this->session, $throttle);
+        $this->auth = new AuthService(
+            $this->usersRepo,
+            $this->tenantsRepo,
+            $this->itsm,
+            $this->session,
+            $throttle,
+            $this->authManager,
+            $this->passwordVerifier
+        );
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm);
         $this->assetService = new AssetService(
             $this->assetsRepo,
@@ -164,6 +188,16 @@ final class App
             $this->ticketsRepo,
             new AssetInputTransformer(),
             $this->itsm
+        );
+        $changeTransformer = new ChangeTransformer($this->itsm);
+        $this->changeService = new ChangeService(
+            $this->changesRepo,
+            $this->sequenceRepo,
+            $this->assetsRepo,
+            $this->usersRepo,
+            $this->itsm,
+            new ChangeInputTransformer(),
+            $changeTransformer
         );
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm);
@@ -181,6 +215,7 @@ final class App
             $this->notifications,
             $this->itsm
         );
+        $changeController = new ChangeController($this->changeService, $this->auth);
         $assetTransformer = new AssetTransformer($this->itsm);
         $this->metaService = new MetaService(
             $this->itsm,
@@ -249,6 +284,17 @@ final class App
         $router->patch('/api/tickets/{id}', fn (Request $r, array $p) => $ticketController->update($r, $p));
         $router->post('/api/tickets/{id}/comments', fn (Request $r, array $p) => $ticketController->addComment($r, $p));
 
+        $router->get('/api/changes', fn (Request $r, array $p = []) => $changeController->index($r));
+        $router->post('/api/changes', fn (Request $r, array $p = []) => $changeController->create($r));
+        $router->get('/api/changes/{id}', fn (Request $r, array $p) => $changeController->show($r, $p));
+        $router->patch('/api/changes/{id}', fn (Request $r, array $p) => $changeController->update($r, $p));
+        $router->post('/api/changes/{id}/submit', fn (Request $r, array $p) => $changeController->submit($r, $p));
+        $router->post('/api/changes/{id}/approve', fn (Request $r, array $p) => $changeController->approve($r, $p));
+        $router->post('/api/changes/{id}/reject', fn (Request $r, array $p) => $changeController->reject($r, $p));
+        $router->post('/api/changes/{id}/start', fn (Request $r, array $p) => $changeController->start($r, $p));
+        $router->post('/api/changes/{id}/complete', fn (Request $r, array $p) => $changeController->complete($r, $p));
+        $router->post('/api/changes/{id}/cancel', fn (Request $r, array $p) => $changeController->cancel($r, $p));
+
         $router->get('/api/assets', fn (Request $r, array $p = []) => $assetController->index($r));
         $router->post('/api/assets', fn (Request $r, array $p = []) => $assetController->create($r));
         $router->get('/api/assets/{id}', fn (Request $r, array $p) => $assetController->show($r, $p));
@@ -288,6 +334,7 @@ final class App
     {
         try {
             $this->session->start($request);
+            $this->auth->setRequest($request);
             if (!is_string($this->session->get('csrf_token')) || $this->session->get('csrf_token') === '') {
                 $this->session->set('csrf_token', Ids::token(32));
             }
@@ -313,7 +360,7 @@ final class App
                     'message' => $e->getMessage(),
                     'details' => $e->details,
                 ],
-            ], $e->status));
+            ], $e->status, $e->headers));
         } catch (\Throwable $e) {
             error_log(sprintf(
                 '[tiny-tickets] %s %s failed: %s in %s:%d',
@@ -340,6 +387,38 @@ final class App
     public function baseUrl(): string
     {
         return $this->baseUrl;
+    }
+
+    /**
+     * Build the ordered list of request-based authentication providers.
+     * Add future providers here (for example LDAP after BasicAuthProvider or
+     * before it when Basic should only be a fallback) without changing
+     * controllers, services or the UI.
+     *
+     * @param array<string, mixed> $authConfig
+     */
+    private function makeAuthManager(LoginThrottle $throttle, array $authConfig): AuthManager
+    {
+        $manager = new AuthManager();
+
+        // HTTP Basic / Apache Basic Auth (REMOTE_USER + forwarded password).
+        $basicConfig = is_array($authConfig['basic'] ?? null) ? $authConfig['basic'] : [];
+        $basicEnabled = (bool) ($basicConfig['enabled'] ?? true);
+        if ($basicEnabled) {
+            $manager->add(new BasicAuthProvider(
+                $this->passwordVerifier,
+                $throttle,
+                true,
+                (string) ($basicConfig['realm'] ?? 'Tiny Tickets')
+            ));
+        }
+
+        // Future LDAP / Active Directory provider example:
+        // if (!empty($authConfig['ldap']['enabled'])) {
+        //     $manager->add(new \TinyTickets\Auth\LdapAuthProvider(...));
+        // }
+
+        return $manager;
     }
 
     private function allowedBeforeSetup(Request $request): bool

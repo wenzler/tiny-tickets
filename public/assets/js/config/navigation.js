@@ -9,6 +9,14 @@ export const NAV_SECTIONS = [
     items: [
       { route: '/dashboard', label: 'Dashboard', icon: 'bi-grid-1x2-fill', match: '/dashboard' },
       { route: '/tickets', label: 'Incidents', icon: 'bi-ticket-perforated-fill', match: '/tickets' },
+      {
+        route: '/changes',
+        label: 'Changes',
+        ownerLabel: 'My CI changes',
+        icon: 'bi-arrow-left-right',
+        match: '/changes',
+        anyPermission: ['changes.viewAll', 'changes.viewBasic'],
+      },
     ],
   },
   {
@@ -18,6 +26,7 @@ export const NAV_SECTIONS = [
       { route: '/admin/users', label: 'Users & roles', icon: 'bi-people-fill', match: '/admin/users', permission: 'admin.users' },
       { route: '/admin/groups', label: 'Support groups', icon: 'bi-diagram-3-fill', match: '/admin/groups', permission: 'admin.groups' },
       { route: '/admin/assets', label: 'Assets & CIs', icon: 'bi-hdd-stack-fill', match: '/admin/assets', permission: 'assets.view' },
+      { route: '/my-cis', label: 'My CIs', icon: 'bi-hdd-stack', match: '/my-cis', ownerOnly: true },
       { route: '/admin/routing', label: 'Routing rules', icon: 'bi-signpost-split-fill', match: '/admin/routing', permission: 'admin.routing' },
       {
         route: '/admin/tenants',
@@ -40,6 +49,9 @@ export const NAV_SECTIONS = [
 export function isNavItemActive(item, path) {
   if (item.match === '/tickets') {
     return path === '/tickets' || path.startsWith('/tickets/');
+  }
+  if (item.match === '/changes') {
+    return path === '/changes' || path.startsWith('/changes/');
   }
   return path === item.match || path.startsWith(item.match + '/');
 }

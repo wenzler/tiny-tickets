@@ -1,0 +1,180 @@
+{
+  "id": "change",
+  "title": "Change request",
+  "description": "Changes are assessed, scheduled against affected configuration items, submitted for change manager approval and then implemented. Times are entered in UTC.",
+  "submitLabel": "Save change",
+  "sections": [
+    {
+      "id": "what",
+      "title": "What & why",
+      "description": "Classify the change and explain what will change and why it is needed."
+    },
+    {
+      "id": "schedule",
+      "title": "Schedule & affected CIs",
+      "description": "When the change will be implemented and which services, software or servers it touches."
+    },
+    {
+      "id": "plans",
+      "title": "Implementation, rollback & test plans",
+      "description": "How the change will be implemented, how it will be backed out if needed and how success will be verified."
+    }
+  ],
+  "fields": [
+    {
+      "name": "title",
+      "label": "Change title",
+      "type": "text",
+      "section": "what",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160,
+      "requiredMessage": "Enter a change title.",
+      "placeholder": "e.g. Upgrade payroll database to PostgreSQL 17"
+    },
+    {
+      "name": "type",
+      "label": "Change type",
+      "type": "select",
+      "section": "what",
+      "col": 6,
+      "required": true,
+      "optionsSource": "changeTypes",
+      "default": "normal",
+      "requiredMessage": "Select a change type.",
+      "help": "Standard, normal or emergency."
+    },
+    {
+      "name": "risk",
+      "label": "Risk level",
+      "type": "select",
+      "section": "what",
+      "col": 6,
+      "required": true,
+      "optionsSource": "changeRisks",
+      "default": "medium",
+      "requiredMessage": "Select a risk level."
+    },
+    {
+      "name": "impact",
+      "label": "Business impact",
+      "type": "select",
+      "section": "what",
+      "col": 6,
+      "required": true,
+      "optionsSource": "changeImpacts",
+      "labelKey": "shortLabel",
+      "default": "medium",
+      "requiredMessage": "Select an impact level."
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "section": "what",
+      "col": 6,
+      "required": true,
+      "optionsSource": "changeCategories",
+      "default": "other",
+      "requiredMessage": "Select a category."
+    },
+    {
+      "name": "description",
+      "label": "What is changing?",
+      "type": "textarea",
+      "section": "what",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 2,
+      "requiredMessage": "Describe what is changing.",
+      "placeholder": "Describe the technical or service change in plain language."
+    },
+    {
+      "name": "reason",
+      "label": "Reason for change",
+      "type": "textarea",
+      "section": "what",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 2000,
+      "rows": 2,
+      "requiredMessage": "Explain why this change is needed.",
+      "placeholder": "Why is this change needed now? What risk or problem does it address?"
+    },
+    {
+      "name": "plannedStart",
+      "label": "Planned start (UTC)",
+      "type": "datetime-local",
+      "section": "schedule",
+      "col": 6,
+      "required": true,
+      "requiredMessage": "Enter the planned start date and time.",
+      "help": "Entered and displayed in UTC."
+    },
+    {
+      "name": "plannedEnd",
+      "label": "Planned end (UTC)",
+      "type": "datetime-local",
+      "section": "schedule",
+      "col": 6,
+      "required": true,
+      "requiredMessage": "Enter the planned end date and time.",
+      "help": "Must be after the planned start."
+    },
+    {
+      "name": "assetIds",
+      "label": "Affected configuration items (CIs)",
+      "type": "checkbox-group",
+      "section": "schedule",
+      "col": 12,
+      "required": true,
+      "optionsSource": "assets",
+      "activeOnly": true,
+      "requiredMessage": "Select at least one affected configuration item.",
+      "help": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links."
+    },
+    {
+      "name": "implementationPlan",
+      "label": "Implementation plan",
+      "type": "textarea",
+      "section": "plans",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the implementation plan.",
+      "placeholder": "Step-by-step plan, including maintenance window and communications."
+    },
+    {
+      "name": "rollbackPlan",
+      "label": "Rollback / back-out plan",
+      "type": "textarea",
+      "section": "plans",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the rollback plan.",
+      "placeholder": "How will the change be reversed if it fails or causes an incident?"
+    },
+    {
+      "name": "testPlan",
+      "label": "Test / verification plan",
+      "type": "textarea",
+      "section": "plans",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the test plan.",
+      "placeholder": "How will success be verified after implementation?"
+    }
+  ]
+}

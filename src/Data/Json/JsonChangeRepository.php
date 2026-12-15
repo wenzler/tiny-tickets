@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Data\Json;
+
+use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Dto\ChangeDTO;
+
+final class JsonChangeRepository implements ChangeRepositoryInterface
+{
+    private const FILE = 'changes.json';
+    private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+
+    public function __construct(private readonly JsonFileStore $store)
+    {
+    }
+
+    public function forTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+            if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
+                $out[] = ChangeDTO::fromArray($item);
+            }
+        }
+        return $out;
+    }
+
+    public function find(string $tenantId, string $id): ?ChangeDTO
+    {
+        foreach ($this->forTenant($tenantId) as $change) {
+            if ($change->id === $id) {
+                return $change;
+            }
+        }
+        return null;
+    }
+
+    public function save(ChangeDTO $change): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($change): void {
+            $doc['items'] = $doc['items'] ?? [];
+            $found = false;
+            foreach ($doc['items'] as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $change->id) {
+                    $doc['items'][$index] = $change->toArray();
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $doc['items'][] = $change->toArray();
+            }
+        }, self::DEFAULT_DOC);
+    }
+}

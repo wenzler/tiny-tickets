@@ -11,12 +11,19 @@ import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 
 function canSeeItem(item) {
+  if (item.ownerOnly) {
+    const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
+    return !store.can('assets.view') && ownedAssets.length > 0;
+  }
   if (item.permission && !store.can(item.permission)) return false;
   if (Array.isArray(item.anyPermission) && !item.anyPermission.some((permission) => store.can(permission))) return false;
   return true;
 }
 
 function navItemLabel(item) {
+  if (item.ownerLabel && !store.can('changes.viewAll')) {
+    return item.ownerLabel;
+  }
   if (item.tenantAdminLabel && !store.isMasterAdmin() && store.can('admin.tenant')) {
     return item.tenantAdminLabel;
   }

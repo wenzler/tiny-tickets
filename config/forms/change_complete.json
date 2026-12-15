@@ -1,0 +1,30 @@
+{
+  "id": "change_complete",
+  "title": "Record implementation outcome",
+  "description": "Record whether the approved change was implemented successfully or failed / was rolled back. The change moves to the past overview.",
+  "submitLabel": "Record outcome",
+  "fields": [
+    {
+      "name": "outcome",
+      "label": "Outcome",
+      "type": "select",
+      "col": 12,
+      "required": true,
+      "requiredMessage": "Select the implementation outcome.",
+      "options": [
+        { "value": "completed", "label": "Completed successfully" },
+        { "value": "failed", "label": "Failed / rolled back" }
+      ]
+    },
+    {
+      "name": "implementationNotes",
+      "label": "Implementation notes",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 2000,
+      "rows": 3,
+      "placeholder": "What happened during implementation? Note any deviations, issues or follow-up actions."
+    }
+  ]
+}

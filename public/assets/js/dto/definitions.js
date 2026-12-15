@@ -164,6 +164,47 @@
  * @property {Array<Object>} [sections]
  * @property {Array<Object>} fields
  *
+ * @typedef {Object} ChangeDTO
+ * @property {string} id
+ * @property {string} reference
+ * @property {string} title
+ * @property {string} description
+ * @property {string} reason
+ * @property {'standard'|'normal'|'emergency'} type
+ * @property {string} typeLabel
+ * @property {string} typeColor
+ * @property {string} typeIcon
+ * @property {'draft'|'submitted'|'approved'|'rejected'|'in_progress'|'completed'|'failed'|'cancelled'} status
+ * @property {string} statusLabel
+ * @property {string} statusColor
+ * @property {string} statusIcon
+ * @property {'current'|'upcoming'|'past'} statusGroup
+ * @property {string} risk
+ * @property {string} riskLabel
+ * @property {string} riskColor
+ * @property {string} riskIcon
+ * @property {string} impact
+ * @property {string} impactLabel
+ * @property {string} impactShortLabel
+ * @property {string} category
+ * @property {string} categoryLabel
+ * @property {string} plannedStart
+ * @property {string} plannedEnd
+ * @property {string[]} assetIds
+ * @property {Array<Object>} assets
+ * @property {number} assetCount
+ * @property {string} [descriptionLabel]
+ * @property {string} [reasonLabel]
+ * @property {string} [implementationPlan]
+ * @property {string} [rollbackPlan]
+ * @property {string} [testPlan]
+ * @property {string} [decisionNote]
+ * @property {string} [implementationNotes]
+ * @property {Array<Object>} [collisions]
+ * @property {Array<Object>} [events]
+ * @property {{canEdit:boolean,canSubmit:boolean,canApprove:boolean,canReject:boolean,canStart:boolean,canComplete:boolean,canCancel:boolean}} [permissions]
+ * @property {'full'|'basic'} [scope]
+ *
  * @typedef {Object} AssetDTO
  * @property {string} id
  * @property {string} tenantId

@@ -100,6 +100,15 @@ const EVENT_META = {
   notification_failed: { icon: 'bi-envelope-exclamation', label: 'Email failed' },
   notification_skipped: { icon: 'bi-envelope-slash', label: 'Email skipped' },
   email_unsubscribed: { icon: 'bi-envelope-slash', label: 'Email updates turned off' },
+  change_created: { icon: 'bi-plus-circle', label: 'Change created' },
+  change_updated: { icon: 'bi-pencil', label: 'Change updated' },
+  change_submitted: { icon: 'bi-send', label: 'Submitted for approval' },
+  change_approved: { icon: 'bi-check-circle', label: 'Change approved' },
+  change_rejected: { icon: 'bi-x-circle', label: 'Change rejected' },
+  change_started: { icon: 'bi-lightning-charge', label: 'Implementation started' },
+  change_completed: { icon: 'bi-check2-all', label: 'Implementation completed' },
+  change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed' },
+  change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled' },
 };
 
 export function toTimelineItem(item) {
@@ -207,6 +216,42 @@ export function toAssetView(asset) {
       : `${asset.incidentCount} total`,
     typeClass: `tt-type-${asset.type}`,
     ciLabel: `${asset.ciNumber} · ${asset.name}`,
+  };
+}
+
+/**
+ * View model for a change summary/detail (full projection or CI-owner basic
+ * projection). Missing optional fields (plans, approvals, events) simply stay
+ * undefined for the basic projection.
+ *
+ * @param {import('../dto/definitions.js').ChangeDTO} change
+ */
+export function toChangeView(change) {
+  const tz = store.timezone();
+  const now = store.nowMs();
+  const dateLabel = (iso) => formatDateTime(iso, tz);
+  const shortDateLabel = (iso) => (iso ? formatDateTime(iso, tz) : '—');
+  // Planned change windows are entered and shown in UTC everywhere (forms,
+  // overview, detail, collision checks and approvals).
+  const utcLabel = (iso) => formatDateTime(iso, 'UTC');
+  return {
+    ...change,
+    scope: change.scope || 'full',
+    plannedStartLabel: utcLabel(change.plannedStart),
+    plannedEndLabel: utcLabel(change.plannedEnd),
+    windowLabel: `${utcLabel(change.plannedStart)} → ${utcLabel(change.plannedEnd)}`,
+    createdLabel: dateLabel(change.createdAt),
+    updatedLabel: relativeTime(change.updatedAt, now, tz),
+    submittedLabel: shortDateLabel(change.submittedAt),
+    decidedLabel: shortDateLabel(change.decidedAt),
+    startedLabel: shortDateLabel(change.startedAt),
+    actualEndLabel: shortDateLabel(change.actualEndAt),
+    cancelledLabel: shortDateLabel(change.cancelledAt),
+    assetNames: (change.assets || []).map((asset) => `${asset.ciNumber} · ${asset.name}`),
+    timeline: Array.isArray(change.events) ? change.events.map(toTimelineItem) : [],
+    isCurrent: change.statusGroup === 'current',
+    isUpcoming: change.statusGroup === 'upcoming',
+    isPast: change.statusGroup === 'past',
   };
 }
 

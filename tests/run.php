@@ -64,6 +64,26 @@ function same(mixed $expected, mixed $actual, string $message = ''): void
     }
 }
 
+/** Minimal valid change payload with overridable fields. */
+function changePayload(array $assetIds, string $start, string $end, array $overrides = []): array
+{
+    return array_merge([
+        'title' => 'Upgrade payroll database engine',
+        'description' => 'Upgrade the payroll database engine to the new supported major version.',
+        'reason' => 'The current database version leaves vendor support next quarter.',
+        'type' => 'normal',
+        'risk' => 'medium',
+        'impact' => 'medium',
+        'category' => 'database',
+        'plannedStart' => $start,
+        'plannedEnd' => $end,
+        'assetIds' => $assetIds,
+        'implementationPlan' => 'Take a verified backup, fail over to the standby node, upgrade packages and fail back.',
+        'rollbackPlan' => 'Fail back to the original node and restore the pre-change snapshot if health checks fail.',
+        'testPlan' => 'Run the payroll smoke suite, verify batch posting and confirm monitoring shows healthy replication.',
+    ], $overrides);
+}
+
 /** Find the first array item whose `id` matches, or null. */
 function firstById(array $items, string $id): ?array
 {
@@ -977,12 +997,23 @@ test('decommission is refused with open incidents, recorded, irreversible withou
     same([$serviceAsset->id], $newLink['assetIds']);
 });
 
-test('asset permissions and tenant isolation are enforced', function () use ($app, &$adminCtx, &$agent1, &$requesterCtx, &$tenantAdmin, &$tenantB): void {
+test('asset permissions, CI owner access and tenant isolation are enforced', function () use ($app, &$adminCtx, &$agent1, &$requesterCtx, &$tenantAdmin, &$tenantB, &$serviceAsset): void {
     $agentCtx = $app->auth->contextForUser($agent1);
     ok(count($app->assetService->list($agentCtx)) > 0, 'agents can view CIs to relate them to incidents');
     expectHttp(fn () => $app->assetService->create($agentCtx, ['name' => 'Agent-created CI', 'type' => 'service']), 403, 'forbidden');
     expectHttp(fn () => $app->assetService->decommission($agentCtx, 'ast_whatever', ['reason' => 'test']), 403, 'forbidden');
-    expectHttp(fn () => $app->assetService->list($requesterCtx), 403, 'forbidden');
+
+    // Requesters without assets.view only see CIs they personally own.
+    same([], $app->assetService->list($requesterCtx), 'non-owner requesters see no CI inventory');
+    expectHttp(fn () => $app->assetService->get($requesterCtx, $serviceAsset->id), 404, 'asset_not_found');
+    $rita = $app->usersRepo->findByEmail('rita@northwind.example');
+    $ritaOwned = $app->assetService->create($adminCtx, ['name' => 'Rita Owned Service', 'type' => 'service', 'ownerId' => $rita->id]);
+    $ownedList = $app->assetService->list($requesterCtx);
+    same(1, count($ownedList));
+    same($ritaOwned->id, $ownedList[0]->id);
+    same('Rita Owned Service', $app->assetService->get($requesterCtx, $ritaOwned->id)->name, 'owners get detailed CI access');
+    expectHttp(fn () => $app->assetService->get($requesterCtx, $serviceAsset->id), 404, 'asset_not_found');
+    expectHttp(fn () => $app->assetService->update($requesterCtx, $ritaOwned->id, ['name' => 'Owner cannot edit']), 403, 'forbidden');
 
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $managed = $app->assetService->create($tessaCtx, ['name' => 'Tessa Managed Service', 'type' => 'service']);
@@ -1002,6 +1033,357 @@ test('asset permissions and tenant isolation are enforced', function () use ($ap
     $requesterMeta = $app->metaService->build($requesterCtx);
     same([], $requesterMeta['assets']);
     same([], $requesterMeta['assetOwners']);
+});
+
+echo "\nAuthentication providers (Basic / Apache Basic / future LDAP)\n";
+
+test('basic auth provider verifies secrets.json passwords and honours REMOTE_USER', function () use ($app): void {
+    $provider = $app->authManager->providers()[0] ?? null;
+    ok($provider instanceof \TinyTickets\Auth\BasicAuthProvider, 'Basic provider is registered by default');
+
+    $makeRequest = static function (string $email, string $password, ?string $remoteUser = null, string $ip = '10.9.9.1', bool $withHeader = true): \TinyTickets\Core\Request {
+        $headers = $withHeader ? ['authorization' => 'Basic ' . base64_encode($email . ':' . $password)] : [];
+        return new \TinyTickets\Core\Request('GET', '/api/auth/session', [], $headers, '', [], $ip, $remoteUser);
+    };
+
+    $user = $provider->authenticate($makeRequest('alex.morgan@northwind.example', 'Str0ngPassword!123'));
+    ok($user !== null);
+    same('alex.morgan@northwind.example', $user->email);
+
+    $fpGood = $provider->credentialsFingerprint($makeRequest('alex.morgan@northwind.example', 'Str0ngPassword!123'));
+    $fpBad = $provider->credentialsFingerprint($makeRequest('alex.morgan@northwind.example', 'WrongPassword!456'));
+    ok($fpGood !== null && $fpBad !== null && $fpGood !== $fpBad, 'credential fingerprints are non-secret and differ by password');
+    ok(!str_contains((string) $fpGood, 'Str0ngPassword'), 'fingerprint never contains the plaintext password');
+
+    $e = expectHttp(fn () => $provider->authenticate($makeRequest('alex.morgan@northwind.example', 'WrongPassword!456', null, '10.9.9.2')), 401, 'invalid_basic_credentials');
+    ok(isset($e->headers['WWW-Authenticate']), '401 Basic challenges carry WWW-Authenticate');
+    expectHttp(fn () => $provider->authenticate($makeRequest('nobody@northwind.example', 'Str0ngPassword!123', null, '10.9.9.3')), 401, 'invalid_basic_credentials');
+    expectHttp(fn () => $provider->authenticate($makeRequest('alex.morgan@northwind.example', '', null, '10.9.9.30')), 401, 'invalid_basic_credentials');
+
+    // Apache REMOTE_USER must match the Basic username, and the password is still checked against secrets.json.
+    $apacheUser = $provider->authenticate($makeRequest('rita@northwind.example', 'Str0ngPassword!123', 'rita@northwind.example', '10.9.9.4'));
+    ok($apacheUser !== null);
+    same('rita@northwind.example', $apacheUser->email);
+    expectHttp(fn () => $provider->authenticate($makeRequest('rita@northwind.example', 'Str0ngPassword!123', 'alex.morgan@northwind.example', '10.9.9.5')), 401, 'invalid_basic_credentials');
+    expectHttp(fn () => $provider->authenticate($makeRequest('rita@northwind.example', 'WrongPassword!456', 'rita@northwind.example', '10.9.9.6')), 401, 'invalid_basic_credentials');
+    expectHttp(fn () => $provider->authenticate(new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [], '', [], '10.9.9.7', 'rita@northwind.example')), 401, 'basic_credentials_missing');
+
+    // Inactive users cannot authenticate with Basic.
+    $deactivated = $app->usersRepo->findByEmail('bianca@northwind.example');
+    $deactivated->active = false;
+    $app->usersRepo->save($deactivated);
+    expectHttp(fn () => $provider->authenticate($makeRequest('bianca@northwind.example', 'Str0ngPassword!123', null, '10.9.9.8')), 401, 'invalid_basic_credentials');
+    $deactivated->active = true;
+    $app->usersRepo->save($deactivated);
+
+    // No credentials at all: provider stays out of the way and returns null.
+    $anonymous = new \TinyTickets\Core\Request('GET', '/api/auth/health');
+    same(null, $provider->credentialsFingerprint($anonymous));
+    same(null, $provider->authenticate($anonymous));
+
+    // End-to-end request-based session: provider auth establishes the normal session and CSRF flow.
+    $_SESSION = [];
+    $app->auth->setRequest($makeRequest('rita@northwind.example', 'Str0ngPassword!123', 'rita@northwind.example', '10.9.9.9'));
+    $ctx = $app->auth->currentContext();
+    ok($ctx !== null);
+    same('rita@northwind.example', $ctx->user->email);
+    same('basic', $_SESSION['auth_provider'] ?? null);
+    ok(!empty($_SESSION['csrf_token']));
+    // A session does not bypass password matching: changed/wrong Basic credentials fail.
+    $app->auth->setRequest($makeRequest('rita@northwind.example', 'WrongPassword!456', 'rita@northwind.example', '10.9.9.10'));
+    expectHttp(fn () => $app->auth->currentContext(), 401, 'invalid_basic_credentials');
+    $_SESSION = [];
+    $app->auth->setRequest(null);
+});
+
+echo "\nChange management (ITIL)\n";
+
+$changeAgentUser = null;
+$changeManagerUser = null;
+$changeAgentCtx = null;
+$changeManagerCtx = null;
+$changeCiA = null;
+$changeCiB = null;
+$chgA = null;
+$chgB = null;
+$chgC = null;
+$chgD = null;
+$chgE = null;
+$chgF = null;
+
+test('change roles, validation and full vs owner-basic visibility', function () use ($app, &$adminCtx, &$requester, &$requesterCtx, &$tenantAdmin, &$legacyAsset, &$changeAgentUser, &$changeManagerUser, &$changeAgentCtx, &$changeManagerCtx, &$changeCiA, &$changeCiB, &$chgA): void {
+    // Multi-role support: an agent can also be a change agent.
+    $hybrid = $app->userService->create($adminCtx, [
+        'name' => 'Hybrid Agent', 'email' => 'hybrid@northwind.example', 'title' => 'Service & Change Analyst',
+        'roles' => ['agent', 'change_agent'], 'password' => 'Str0ngPassword!123',
+    ]);
+    same(['agent', 'change_agent'], $hybrid->roles);
+    $hybridCtx = $app->auth->contextForUser($hybrid);
+    ok($hybridCtx->can('tickets.update') && $hybridCtx->can('assets.view'));
+    ok($hybridCtx->can('changes.manage') && $hybridCtx->can('changes.viewAll') && !$hybridCtx->can('changes.approve'));
+
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $e = expectHttp(fn () => $app->userService->create($tessaCtx, [
+        'name' => 'Bad Master', 'email' => 'badmaster@northwind.example', 'roles' => ['master_admin'], 'password' => 'Str0ngPassword!123',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['roles']), 'tenant admin cannot grant master_admin through multi-role input');
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'No Roles', 'email' => 'noroles@northwind.example', 'roles' => [], 'password' => 'Str0ngPassword!123',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['roles']));
+
+    $changeAgentUser = $app->userService->create($adminCtx, [
+        'name' => 'Cara Change Agent', 'email' => 'cara@northwind.example', 'title' => 'Change Coordinator',
+        'role' => 'change_agent', 'password' => 'Str0ngPassword!123',
+    ]);
+    $changeManagerUser = $app->userService->create($adminCtx, [
+        'name' => 'Miles Change Manager', 'email' => 'miles@northwind.example', 'title' => 'Change Manager',
+        'role' => 'change_manager', 'password' => 'Str0ngPassword!123',
+    ]);
+    $changeAgentCtx = $app->auth->contextForUser($changeAgentUser);
+    $changeManagerCtx = $app->auth->contextForUser($changeManagerUser);
+    ok($changeAgentCtx->can('changes.manage') && $changeAgentCtx->can('changes.viewAll') && !$changeAgentCtx->can('changes.approve'));
+    ok($changeManagerCtx->can('changes.manage') && $changeManagerCtx->can('changes.approve') && $changeManagerCtx->can('changes.viewAll'));
+    ok(!$changeAgentCtx->can('tickets.update') && !$changeAgentCtx->can('assets.manage'));
+
+    // Two CIs owned by different non-change users (Rita: requester, Tessa: tenant admin).
+    $changeCiA = $app->assetService->create($adminCtx, ['name' => 'Change Target Service A', 'type' => 'service', 'ownerId' => $requester->id, 'criticality' => 'high']);
+    $changeCiB = $app->assetService->create($adminCtx, ['name' => 'Change Target Server B', 'type' => 'server', 'ownerId' => $tenantAdmin->id, 'hostname' => 'chg-b.corp.example']);
+
+    // Validation
+    $e = expectHttp(fn () => $app->changeService->create($changeAgentCtx, ['title' => 'Short']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['description'], $e->details['fields']['reason'], $e->details['fields']['plannedStart'], $e->details['fields']['assetIds'], $e->details['fields']['implementationPlan'], $e->details['fields']['rollbackPlan'], $e->details['fields']['testPlan']));
+    $e = expectHttp(fn () => $app->changeService->create($changeAgentCtx, changePayload([$changeCiA->id], '2027-01-10T12:00:00Z', '2027-01-10T10:00:00Z')), 422, 'validation_failed');
+    ok(isset($e->details['fields']['plannedEnd']));
+    $e = expectHttp(fn () => $app->changeService->create($changeAgentCtx, changePayload([], '2027-01-10T10:00:00Z', '2027-01-10T12:00:00Z')), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetIds']));
+    $e = expectHttp(fn () => $app->changeService->create($changeAgentCtx, changePayload([$legacyAsset->id], '2027-01-10T10:00:00Z', '2027-01-10T12:00:00Z')), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetIds']), 'decommissioned CIs cannot be affected by a new change');
+    $e = expectHttp(fn () => $app->changeService->create($changeAgentCtx, changePayload(['ast_missing'], '2027-01-10T10:00:00Z', '2027-01-10T12:00:00Z')), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetIds']));
+    expectHttp(fn () => $app->changeService->create($requesterCtx, changePayload([$changeCiA->id], '2027-01-10T10:00:00Z', '2027-01-10T12:00:00Z')), 403, 'forbidden');
+
+    // Create change A (draft)
+    $chgA = $app->changeService->create($changeAgentCtx, changePayload([$changeCiA->id, $changeCiB->id], '2027-01-10T10:00:00Z', '2027-01-10T12:00:00Z', ['title' => 'Upgrade payroll database to v17']));
+    same('CHG-000001', $chgA->reference);
+    same('draft', $chgA->status);
+    same($changeAgentUser->id, $chgA->createdById);
+    same('2027-01-10T10:00:00.000Z', $chgA->plannedStart);
+    $detailA = $app->changeService->show($changeAgentCtx, $chgA->id);
+    same('full', $detailA['scope'] ?? 'full');
+    same(2, count($detailA['assets']));
+    same(0, $detailA['collisionCount']);
+    ok(in_array('change_created', array_column($detailA['events'], 'type'), true));
+    ok($detailA['permissions']['canEdit'] && $detailA['permissions']['canSubmit'] && !$detailA['permissions']['canApprove'] && !$detailA['permissions']['canStart']);
+
+    // Full overview
+    $overview = $app->changeService->overview($changeAgentCtx);
+    same('full', $overview['scope']);
+    same(1, $overview['counts']['upcoming']);
+    same($chgA->reference, $overview['upcoming'][0]['reference']);
+
+    // CI owners do not see drafts or submitted changes.
+    $reqOverview = $app->changeService->overview($requesterCtx);
+    same('basic', $reqOverview['scope']);
+    same(0, $reqOverview['counts']['upcoming']);
+    ok($reqOverview['ownedCiCount'] >= 1);
+    expectHttp(fn () => $app->changeService->show($requesterCtx, $chgA->id), 404, 'change_not_found');
+
+    // Submit and approval permission checks
+    $chgA = $app->changeService->submit($changeAgentCtx, $chgA->id);
+    same('submitted', $chgA->status);
+    ok($chgA->submittedAt !== null && $chgA->submittedById === $changeAgentUser->id);
+    expectHttp(fn () => $app->changeService->approve($changeAgentCtx, $chgA->id), 403, 'forbidden');
+    expectHttp(fn () => $app->changeService->approve($changeManagerCtx, 'chg_missing'), 404, 'change_not_found');
+    same(0, $app->changeService->overview($requesterCtx)['counts']['upcoming'], 'submitted changes stay hidden from owners');
+
+    // Change manager approves
+    $chgA = $app->changeService->approve($changeManagerCtx, $chgA->id, ['note' => 'Approved for the Sunday window.']);
+    same('approved', $chgA->status);
+    same($changeManagerUser->id, $chgA->decidedById);
+    same('Approved for the Sunday window.', $chgA->decisionNote);
+    $detailA = $app->changeService->show($changeManagerCtx, $chgA->id);
+    ok($detailA['permissions']['canStart']);
+    same(0, count($detailA['collisions']));
+
+    // Owner basic overview for Rita: only her own CI (A), no unowned CI B leakage.
+    $reqOverview = $app->changeService->overview($requesterCtx);
+    same('basic', $reqOverview['scope']);
+    same(1, $reqOverview['counts']['upcoming']);
+    $basicA = $reqOverview['upcoming'][0];
+    same($chgA->reference, $basicA['reference']);
+    same('basic', $basicA['scope']);
+    same(1, count($basicA['assets']));
+    same($changeCiA->id, $basicA['assets'][0]['id']);
+    ok(!array_key_exists('implementationPlan', $basicA) && !array_key_exists('rollbackPlan', $basicA) && !array_key_exists('events', $basicA) && !array_key_exists('collisions', $basicA) && !array_key_exists('permissions', $basicA) && !array_key_exists('decisionNote', $basicA));
+    $reqView = $app->changeService->show($requesterCtx, $chgA->id);
+    same('basic', $reqView['scope']);
+    same(1, count($reqView['assets']));
+    ok(!array_key_exists('implementationPlan', $reqView) && !array_key_exists('decisionNote', $reqView));
+
+    // Owner basic overview for Tessa: only her own CI (B).
+    $tessaOverview = $app->changeService->overview($app->auth->contextForUser($tenantAdmin));
+    same('basic', $tessaOverview['scope']);
+    same(1, $tessaOverview['counts']['upcoming']);
+    same($changeCiB->id, $tessaOverview['upcoming'][0]['assets'][0]['id']);
+    same(1, count($tessaOverview['upcoming'][0]['assets']));
+});
+
+test('change collisions block approval and start until resolved or past', function () use ($app, &$changeAgentCtx, &$changeManagerCtx, &$requesterCtx, &$changeCiA, &$chgA, &$chgB, &$chgC): void {
+    // B overlaps approved A on changeCiA (A: 10:00-12:00, B: 11:00-13:00).
+    $chgB = $app->changeService->create($changeAgentCtx, changePayload([$changeCiA->id], '2027-01-10T11:00:00Z', '2027-01-10T13:00:00Z', ['title' => 'Renew payroll TLS certificates']));
+    $detail = $app->changeService->show($changeAgentCtx, $chgB->id);
+    same(1, $detail['collisionCount']);
+    same('overlap', $detail['collisions'][0]['reason']);
+    same($chgA->reference, $detail['collisions'][0]['reference']);
+    same('2027-01-10T11:00:00.000Z', $detail['plannedStart']);
+
+    $chgB = $app->changeService->submit($changeAgentCtx, $chgB->id);
+    same('submitted', $chgB->status);
+    $e = expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgB->id, []), 409, 'change_collision');
+    ok(isset($e->details['collisions'][0]['reference']) && $e->details['collisions'][0]['reference'] === $chgA->reference);
+    same('submitted', $app->changeService->show($changeManagerCtx, $chgB->id)['status'], 'blocked approval leaves the change submitted');
+
+    // Editing a submitted change keeps it submitted and lets the coordinator move the window out of overlap.
+    $editedB = $app->changeService->update($changeAgentCtx, $chgB->id, ['plannedStart' => '2027-01-10T12:30:00Z', 'plannedEnd' => '2027-01-10T13:30:00Z']);
+    same('submitted', $editedB->status);
+    same('2027-01-10T12:30:00.000Z', $editedB->plannedStart);
+    $detail = $app->changeService->show($changeAgentCtx, $chgB->id);
+    same(0, $detail['collisionCount']);
+
+    $chgB = $app->changeService->approve($changeManagerCtx, $chgB->id, []);
+    same('approved', $chgB->status);
+    $chgB = $app->changeService->start($changeAgentCtx, $chgB->id);
+    same('in_progress', $chgB->status);
+    ok($chgB->startedAt !== null);
+
+    // Overview buckets: B is current, A is still upcoming.
+    $overview = $app->changeService->overview($changeAgentCtx);
+    same(1, $overview['counts']['current']);
+    same($chgB->reference, $overview['current'][0]['reference']);
+    same(1, $overview['counts']['upcoming']);
+    same($chgA->reference, $overview['upcoming'][0]['reference']);
+
+    // C is on a completely different day but shares the CI with the in-progress change B.
+    $chgC = $app->changeService->create($changeAgentCtx, changePayload([$changeCiA->id], '2027-01-11T09:00:00Z', '2027-01-11T10:00:00Z', ['title' => 'Rebuild payroll reporting index']));
+    $detail = $app->changeService->show($changeAgentCtx, $chgC->id);
+    same(1, $detail['collisionCount']);
+    same('in_progress', $detail['collisions'][0]['reason']);
+    same($chgB->reference, $detail['collisions'][0]['reference']);
+    $chgC = $app->changeService->submit($changeAgentCtx, $chgC->id);
+    $e = expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgC->id, []), 409, 'change_collision');
+    same('in_progress', $e->details['collisions'][0]['reason']);
+
+    // Completing B moves it to Past and removes the in-progress collision for C.
+    $chgB = $app->changeService->complete($changeAgentCtx, $chgB->id, ['outcome' => 'completed', 'implementationNotes' => 'Certificates rotated; payroll service healthy.']);
+    same('completed', $chgB->status);
+    same('completed', $chgB->outcome);
+    ok($chgB->actualEndAt !== null);
+    $detailC = $app->changeService->show($changeAgentCtx, $chgC->id);
+    same(0, $detailC['collisionCount']);
+
+    $chgC = $app->changeService->approve($changeManagerCtx, $chgC->id, []);
+    $chgC = $app->changeService->start($changeAgentCtx, $chgC->id);
+    same('in_progress', $chgC->status);
+    $chgC = $app->changeService->complete($changeAgentCtx, $chgC->id, ['outcome' => 'failed', 'implementationNotes' => 'Index rebuild failed checksum validation; rolled back.']);
+    same('failed', $chgC->status);
+    same('failed', $chgC->outcome);
+
+    $overview = $app->changeService->overview($changeAgentCtx);
+    same(0, $overview['counts']['current']);
+    same(1, $overview['counts']['upcoming']);
+    same(2, $overview['counts']['past']);
+
+    // CI owner Rita sees B and C in her past basic overview, and A still upcoming.
+    $ownerOverview = $app->changeService->overview($requesterCtx);
+    same(0, $ownerOverview['counts']['current']);
+    same(1, $ownerOverview['counts']['upcoming']);
+    same(2, $ownerOverview['counts']['past']);
+    same($changeCiA->id, $ownerOverview['past'][0]['assets'][0]['id']);
+
+    // Workflow guards for past / approved states.
+    expectHttp(fn () => $app->changeService->complete($changeAgentCtx, $chgA->id, ['outcome' => 'completed']), 409, 'change_not_in_progress');
+    expectHttp(fn () => $app->changeService->update($changeAgentCtx, $chgA->id, ['title' => 'Edit approved change']), 409, 'change_not_editable');
+    expectHttp(fn () => $app->changeService->start($changeAgentCtx, $chgC->id), 409, 'change_not_approved');
+    expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgA->id, []), 409, 'change_not_pending_approval');
+});
+
+test('change rejection, resubmission, cancellation, self-approval and overview history', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$changeAgentCtx, &$changeManagerCtx, &$changeAgentUser, &$changeManagerUser, &$changeCiB, &$tenantB, &$chgA, &$chgB, &$chgC, &$chgD, &$chgE, &$chgF): void {
+    // D: approved then cancelled with a reason.
+    $chgD = $app->changeService->create($changeAgentCtx, changePayload([$changeCiB->id], '2027-02-01T10:00:00Z', '2027-02-01T11:00:00Z', ['title' => 'Patch load balancer firmware']));
+    $chgD = $app->changeService->submit($changeAgentCtx, $chgD->id);
+    $chgD = $app->changeService->approve($changeManagerCtx, $chgD->id, []);
+    same('approved', $chgD->status);
+    $e = expectHttp(fn () => $app->changeService->cancel($changeAgentCtx, $chgD->id, ['reason' => 'x']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['reason']));
+    $chgD = $app->changeService->cancel($changeAgentCtx, $chgD->id, ['reason' => 'Vendor withdrew the firmware release.']);
+    same('cancelled', $chgD->status);
+    same('Vendor withdrew the firmware release.', $chgD->cancelReason);
+    same($changeAgentUser->id, $chgD->cancelledById);
+    expectHttp(fn () => $app->changeService->cancel($changeAgentCtx, $chgD->id, ['reason' => 'Again please']), 409, 'change_not_cancellable');
+
+    // E: rejected with a reason, hidden from the CI owner, edited back to draft, resubmitted and approved.
+    $chgE = $app->changeService->create($changeAgentCtx, changePayload([$changeCiB->id], '2027-03-01T10:00:00Z', '2027-03-01T11:00:00Z', ['title' => 'Rotate payroll SFTP keys']));
+    $chgE = $app->changeService->submit($changeAgentCtx, $chgE->id);
+    $e = expectHttp(fn () => $app->changeService->reject($changeManagerCtx, $chgE->id, ['reason' => '']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['reason']));
+    $chgE = $app->changeService->reject($changeManagerCtx, $chgE->id, ['reason' => 'Missing rollback verification step.']);
+    same('rejected', $chgE->status);
+    same($changeManagerUser->id, $chgE->decidedById);
+    same('Missing rollback verification step.', $chgE->decisionNote);
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    expectHttp(fn () => $app->changeService->show($tessaCtx, $chgE->id), 404, 'change_not_found');
+
+    $chgE = $app->changeService->update($changeAgentCtx, $chgE->id, ['rollbackPlan' => 'Restore the previous SFTP keys from the sealed backup and re-run the connectivity test.']);
+    same('draft', $chgE->status, 'editing a rejected change returns it to draft');
+    same(null, $chgE->decidedAt);
+    same(null, $chgE->decisionNote);
+    $chgE = $app->changeService->submit($changeAgentCtx, $chgE->id);
+    same('submitted', $chgE->status);
+    $chgE = $app->changeService->approve($changeManagerCtx, $chgE->id, []);
+    same('approved', $chgE->status);
+
+    $tessaOverview = $app->changeService->overview($tessaCtx);
+    $upcomingRefs = array_column($tessaOverview['upcoming'], 'reference');
+    ok(in_array($chgE->reference, $upcomingRefs, true), 'owner sees the newly approved change');
+    ok(in_array($chgA->reference, $upcomingRefs, true), 'owner sees A via her own CI B');
+    ok(!in_array($chgD->reference, $upcomingRefs, true), 'cancelled changes are hidden from the basic overview');
+
+    // F: a change manager cannot approve or reject their own change; a master admin can.
+    $chgF = $app->changeService->create($changeManagerCtx, changePayload([$changeCiB->id], '2027-04-01T10:00:00Z', '2027-04-01T11:00:00Z', ['title' => 'Database backup retention change', 'type' => 'standard', 'risk' => 'low']));
+    $chgF = $app->changeService->submit($changeManagerCtx, $chgF->id);
+    expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgF->id, []), 403, 'cannot_approve_own_change');
+    expectHttp(fn () => $app->changeService->reject($changeManagerCtx, $chgF->id, ['reason' => 'Trying to reject own change']), 403, 'cannot_approve_own_change');
+    $chgF = $app->changeService->approve($adminCtx, $chgF->id, []);
+    same('approved', $chgF->status);
+    same($adminCtx->user->id, $chgF->decidedById);
+    expectHttp(fn () => $app->changeService->reject($changeManagerCtx, $chgF->id, ['reason' => 'Too late now']), 409, 'change_not_pending_approval');
+
+    // A starts now and completes; it moves from upcoming to past.
+    $chgA = $app->changeService->start($changeAgentCtx, $chgA->id);
+    same('in_progress', $chgA->status);
+    $chgA = $app->changeService->complete($changeAgentCtx, $chgA->id, ['outcome' => 'completed', 'implementationNotes' => 'Upgrade completed and verified.']);
+    same('completed', $chgA->status);
+
+    $overview = $app->changeService->overview($changeAgentCtx);
+    same('full', $overview['scope']);
+    same(0, $overview['counts']['current']);
+    same(2, $overview['counts']['upcoming']);
+    same(4, $overview['counts']['past']);
+    $upcomingRefs = array_column($overview['upcoming'], 'reference');
+    $pastRefs = array_column($overview['past'], 'reference');
+    ok(in_array($chgE->reference, $upcomingRefs, true) && in_array($chgF->reference, $upcomingRefs, true));
+    foreach ([$chgA, $chgB, $chgC, $chgD] as $pastChange) {
+        ok(in_array($pastChange->reference, $pastRefs, true), 'past overview should contain ' . $pastChange->reference);
+    }
+
+    // Tenant isolation: a master administrator working in tenant B sees no Contoso changes.
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->changeService->show($ctxB, $chgA->id), 404, 'change_not_found');
+    $overviewB = $app->changeService->overview($ctxB);
+    same('full', $overviewB['scope']);
+    same(0, $overviewB['counts']['current'] + $overviewB['counts']['upcoming'] + $overviewB['counts']['past']);
+    ok(!in_array($chgA->reference, array_column($overviewB['past'], 'reference'), true));
 });
 
 echo "\nHelpers\n";

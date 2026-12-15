@@ -1,0 +1,19 @@
+{
+  "id": "change_reason",
+  "title": "Provide a reason",
+  "submitLabel": "Confirm",
+  "fields": [
+    {
+      "name": "reason",
+      "label": "Reason",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 500,
+      "rows": 3,
+      "requiredMessage": "Enter a reason.",
+      "help": "Recorded with your name and the time in the change audit timeline."
+    }
+  ]
+}

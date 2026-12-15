@@ -108,6 +108,47 @@ export class HttpDataSource {
     return (await this.http.post(`/assets/${encodeURIComponent(id)}/reactivate`, {})).data;
   }
 
+  // --- Change management --------------------------------------------------
+  async listChanges() {
+    return (await this.http.get('/changes')).data;
+  }
+
+  async getChange(id) {
+    return (await this.http.get(`/changes/${encodeURIComponent(id)}`)).data;
+  }
+
+  async createChange(payload) {
+    return (await this.http.post('/changes', payload)).data;
+  }
+
+  async updateChange(id, payload) {
+    return (await this.http.patch(`/changes/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async submitChange(id) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/submit`, {})).data;
+  }
+
+  async approveChange(id, payload = {}) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/approve`, payload)).data;
+  }
+
+  async rejectChange(id, payload) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/reject`, payload)).data;
+  }
+
+  async startChange(id) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/start`, {})).data;
+  }
+
+  async completeChange(id, payload) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/complete`, payload)).data;
+  }
+
+  async cancelChange(id, payload) {
+    return (await this.http.post(`/changes/${encodeURIComponent(id)}/cancel`, payload)).data;
+  }
+
   // --- Support groups -----------------------------------------------------
   async listGroups() {
     return this.http.get('/groups');

@@ -169,25 +169,39 @@ function assetDetailHtml(asset) {
 }
 
 export async function renderAssetsPage(navCtx) {
+  const canViewAllAssets = store.can('assets.view');
   const canManage = store.can('assets.manage');
   const meta = store.state.meta;
+  const actionButtons = [];
+  if (!canViewAllAssets) {
+    actionButtons.push('<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Impacting changes</a>');
+  }
+  if (canManage) {
+    actionButtons.push('<button type="button" class="btn btn-primary" data-action="add-asset"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add CI</button>');
+  }
   const assetTypes = meta.assetTypes || [];
   const lifecycleStatuses = meta.assetLifecycleStatuses || [];
   const criticalities = meta.criticalities || [];
   const environments = meta.environments || [];
 
   const shell = renderShell({
-    path: '/admin/assets',
-    title: 'Assets & CIs',
-    subtitle: 'Configuration items — services, software and servers — that incidents can be related to.',
-    actionsHtml: canManage ? '<button type="button" class="btn btn-primary" data-action="add-asset"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add CI</button>' : '',
+    path: canViewAllAssets ? '/admin/assets' : '/my-cis',
+    title: canViewAllAssets ? 'Assets & CIs' : 'My configuration items',
+    subtitle: canViewAllAssets
+      ? 'Configuration items — services, software and servers — that incidents can be related to.'
+      : 'Detailed information about the configuration items you own, and the changes that may affect them.',
+    actionsHtml: actionButtons.join(''),
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-hdd-stack mt-1" aria-hidden="true"></i>
         <div>
-          Configuration items follow a simple ITIL lifecycle: <strong>Planned → Active ↔ In maintenance → Decommissioned</strong>.
-          Staff can relate incidents to one or more CIs in the incident form. Decommissioning records a reason and timestamp, keeps historical incident links,
-          and is refused while open incidents are still linked. ${canManage ? '' : 'Your role can view CIs and link them to incidents, but not register, edit or decommission them.'}
+          ${canViewAllAssets
+            ? `Configuration items follow a simple ITIL lifecycle: <strong>Planned → Active ↔ In maintenance → Decommissioned</strong>.
+               Staff can relate incidents to one or more CIs in the incident form. Decommissioning records a reason and timestamp, keeps historical incident links,
+               and is refused while open incidents are still linked. ${canManage ? '' : 'Your role can view CIs and link them to incidents, but not register, edit or decommission them.'}`
+            : `You are recorded as the owner of these configuration items, so you can see their details and lifecycle state here.
+               Approved, in-progress and past changes affecting your CIs are summarised (basic information only) under <a href="#/changes" class="fw-semibold">My CI changes</a>.
+               Only asset managers can edit or decommission a CI.`}
         </div>
       </div>
       <div class="tt-filter-bar" role="search" aria-label="Filter configuration items">

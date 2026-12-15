@@ -9,7 +9,9 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **SLA clocks.** Response and resolution due dates are snapshotted from the priority policy. The first public staff reply (or resolving the incident) stops the response clock. `on_hold` pauses only the resolution clock; reopening a resolved or closed incident adds back the time spent waiting. Cancelled incidents never count as breached.
 - **Routing rules.** Ordered, first-match-wins rules match on category, priority, channel and title/description keywords (`all` or `any`). A matched rule targets a support group using `group_default` (defer to the group's configured default), `round_robin`, `least_load` or `queue` (no auto-assignment). Missing or inactive target groups are skipped. A non-mutating routing preview is available in the admin UI.
 - **Multi-tenancy.** One installation can host multiple tenants. Every query and mutation is scoped to the signed-in user's active tenant; only master administrators can create tenants or switch tenant context.
-- **Users, roles and groups.** Users live in `data/secrets.json` with roles `master_admin`, `tenant_admin`, `manager`, `agent` and `requester`, plus support-group membership. Roles and permissions are defined in `config/itsm.json`.
+- **Users, roles and groups.** Users live in `data/secrets.json` with one or more roles — `master_admin`, `tenant_admin`, `change_manager`, `manager`, `change_agent`, `agent`, `requester` — plus support-group membership. A user can combine roles (for example `agent` + `change_agent`); permissions are merged and enforced on every API request.
+- **Pluggable authentication (Basic, Apache Basic, future LDAP).** Interactive login verifies passwords against the hashes in `secrets.json`. The same password verifier backs HTTP Basic authentication (`Authorization: Basic …`), which also supports Apache Basic Auth when Apache sets `REMOTE_USER` and forwards the password (`CGIPassAuth On`): the Basic password must match the Tiny Tickets password in `secrets.json`. Providers implement `Auth\AuthProviderInterface` and are registered in `App::makeAuthManager()`, so LDAP/AD can be added without touching controllers or the UI.
+- **ITIL change management.** Change requests with type, risk, impact, category, schedule window, affected CIs, implementation/rollback/test plans and an audit timeline. Workflow: draft → submitted → approved/rejected (four-eyes approval by a `change_manager`, creators cannot approve/reject their own changes) → in_progress → completed/failed; draft/submitted/approved can be cancelled. **Collision handling** blocks approval and start of overlapping or concurrent changes on shared CIs. The overview groups changes into **Current / Upcoming / Past**. Change roles (`change_agent`, `change_manager`) and master admins see everything in full; CI owners get detailed CI data in **My CIs** and basic information about approved/past changes affecting only their own CIs.
 - **GDPR-conscious email.** Requester notifications are queued in an outbox and delivered via a pluggable transport. Emails are minimal, never include internal notes, resolution notes, assignee names, priority, SLA data or routing details, and every message carries an unsubscribe link and a link to the privacy page.
 - **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
 - **Dark mode by default** with a persistent light-mode toggle.
@@ -48,6 +50,8 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 | `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. |
 | `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails (for example `https://tickets.example.org`). |
 | `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
+| `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against `secrets.json` passwords. Set to `0` to disable it. |
+| `TINY_TICKETS_AUTH_BASIC_REALM` | `Tiny Tickets` | Realm name used in the `WWW-Authenticate: Basic` challenge on invalid Basic credentials. |
 | `TINY_TICKETS_MAIL_TRANSPORT` | `log` | `log`, `mail` or `smtp`. Unknown values fall back to `log`. |
 | `TINY_TICKETS_MAIL_FROM` | `no-reply@tiny-tickets.local` | Sender address. |
 | `TINY_TICKETS_MAIL_FROM_NAME` | `Tiny Tickets` | Sender display name. |
@@ -66,13 +70,40 @@ Mail transports:
 
 If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from the request (`Host` header and HTTPS / `X-Forwarded-Proto`). Set `TINY_TICKETS_URL` explicitly in production so email links are always correct.
 
+## Authentication providers (Basic, Apache, future LDAP)
+
+All authentication paths end in `secrets.json`:
+
+- **Interactive login:** `POST /api/auth/login` verifies the email/password with `LocalPasswordVerifier` (`password_verify` against `secrets.json`) and establishes a session + CSRF token.
+- **HTTP Basic:** send `Authorization: Basic base64(email:password)` (for example `curl -u user@example.org:password`). `BasicAuthProvider` resolves the user by email, verifies the password against `secrets.json` and establishes the same session/CSRF flow as the login form. Invalid credentials return `401 invalid_basic_credentials` with a `WWW-Authenticate: Basic` challenge. Basic attempts share the same login throttling as the form.
+- **Apache Basic Auth:** when Apache performs Basic authentication it sets `REMOTE_USER`. Tiny Tickets accepts that request only when Apache also forwards the Basic credentials (`CGIPassAuth On` or an equivalent rule so `Authorization` / `PHP_AUTH_USER` reaches PHP), `REMOTE_USER` equals the Basic username, and the Basic password still matches `secrets.json`. This guarantees that an Apache htpasswd password that differs from the Tiny Tickets password is rejected. Use the user's email address as the Apache username.
+
+Example Apache virtual host fragment:
+
+```apache
+<Directory /var/www/tiny-tickets/public>
+    AuthType Basic
+    AuthName "Tiny Tickets"
+    AuthBasicProvider file
+    AuthUserFile /etc/apache2/tiny-tickets.htpasswd
+    Require valid-user
+    CGIPassAuth On
+</Directory>
+```
+
+The htpasswd file is only Apache's first gate; Tiny Tickets re-verifies the forwarded Basic password against `secrets.json`, so both must contain the same password. For the SPA to complete the CSRF-protected flow after Apache authentication, the browser's Basic credentials are sent with the API requests (`fetch` on the same origin) and the app establishes its normal session cookie. Direct non-browser API clients using Basic should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests.
+
+**Architecture / adding LDAP later:** `src/Auth/AuthProviderInterface.php` defines `name()`, `credentialsFingerprint(Request)` (a non-secret fingerprint used to avoid re-hashing the password on every request inside the same session) and `authenticate(Request): ?UserDTO`. `AuthManager` holds providers in order; `BasicAuthProvider` is registered in `App::makeAuthManager()`. A future `LdapAuthProvider` only needs to implement that interface, map the LDAP identity to a `secrets.json` user (or provision one) and be added in `makeAuthManager()`; sessions, CSRF, throttling, roles and the UI remain unchanged. The provider architecture is deliberately request-based so reverse-proxy/SSO headers and Basic credentials use the same pipeline.
+
+Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve Basic authentication over HTTPS.
+
 ## Architecture
 
 ```text
 config/
   config.php            runtime configuration and environment variables
   itsm.json             data-driven ITSM definitions (statuses, matrix, roles, permissions, SLA)
-  forms/*.json          data-driven form templates (tickets, assets, decommission, users, groups, routing, tenant, setup)
+  forms/*.json          data-driven form templates (tickets, assets, decommission, changes, users, groups, routing, tenant, setup)
 public/                 web root
   index.php             front controller: security headers, HTML shell, /api dispatch
   router.php            router script for the PHP built-in server
@@ -87,33 +118,35 @@ public/                 web root
       dto/definitions.js  JSDoc DTO shapes
       transformers/     view-models.js (DTOs -> view models)
       ui/               form-renderer, table, modal, shell, page-error, ticket-widgets
-      pages/            one module per page (includes assets.js for the CI register)
+      pages/            one module per page (includes assets.js, changes.js, change-new.js, change-detail.js)
       config/navigation.js  permission-filtered sidebar definition
     vendor/             locally bundled Bootstrap, Bootstrap Table, Bootstrap Icons, jQuery
 src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
-  App.php               composition root: wires repositories, services, controllers and routes
+  App.php               composition root: wires repositories, services, controllers, routes and auth providers
+  Auth/                 AuthProviderInterface, AuthManager, BasicAuthProvider, LocalPasswordVerifier
   Contracts/            repository and mail transport interfaces
   Data/Json/            JsonFileStore and JSON repositories
   Dto/                  typed data transfer objects
-  Transformers/         output transformers and ticket input normalisation
+  Transformers/         output/input transformers (tickets, assets, changes, users, groups, ...)
   Services/             Auth, Setup, Ticket, Sla, Group, User, Tenant, RoutingRule,
-                        Asset, Notification, Privacy, Meta, LoginThrottle
+                        Asset, Change, Notification, Privacy, Meta, LoginThrottle
   Routing/RoutingEngine.php
   Mail/                 Mailer, MimeMessage and Log/Php/Smtp transports + templates
   Controllers/          thin HTTP controllers
   Core/                 Request, Response, Router, Session, HttpException
   Support/              Dates, Html, Ids, Input, ItsmConfig
 tests/run.php           dependency-free test suite
+docs/                   roadmap / design notes (problem management for next release)
 data/                   runtime JSON documents, locks, mail log (not web-served)
 ```
 
 **Backend layering**
 
-1. **Contracts** (`src/Contracts`) define persistence and mail interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `AssetRepositoryInterface`, `TicketRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `SequenceRepositoryInterface`, `MailTransportInterface`.
+1. **Contracts** (`src/Contracts`) define persistence and mail interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `AssetRepositoryInterface`, `TicketRepositoryInterface`, `ChangeRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `SequenceRepositoryInterface`, `MailTransportInterface`.
 2. **Data/Json repositories** implement those interfaces over `JsonFileStore`. The store guards every file with a sibling `.lock` file (`flock` shared for reads, exclusive for mutations), writes to a temporary file and replaces the target atomically with `rename()`.
 3. **DTOs** (`src/Dto`) carry typed aggregates between layers.
-4. **Transformers** (`src/Transformers`) convert DTOs to API view models (output) and normalise raw create/update input (`TicketInputTransformer`, input). Presentation labels, SLA state, capability flags and visibility filtering are computed here.
-5. **Services** (`src/Services`) hold business rules: workflow, SLA, routing (`Routing/RoutingEngine`), access scopes, setup, authentication, notifications and privacy. Mail transports live in `src/Mail`.
+4. **Transformers** (`src/Transformers`) convert DTOs to API view models (output) and normalise raw create/update input (`TicketInputTransformer`, `AssetInputTransformer`, `ChangeInputTransformer`). Presentation labels, SLA state, capability flags and full/basic visibility filtering are computed here.
+5. **Services** (`src/Services`) hold business rules: workflow, SLA, routing (`Routing/RoutingEngine`), access scopes, setup, authentication and providers (`Auth/`), asset/CMDB lifecycle, change approval and collision handling, notifications and privacy. Mail transports live in `src/Mail`.
 6. **Controllers** are thin: they authenticate, read the request, call a service/transformer and return `Response::json()`.
 
 **Browser layering**
@@ -139,10 +172,11 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `tenants.json` | Tenant records: id, name, slug, support email, timezone, brand colour, timestamps. |
 | `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
 | `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
+| `changes.json` | Change requests: classification, plans, schedule window, affected `assetIds`, workflow status, approval/implementation/cancellation fields and audit events. |
 | `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
 | `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
 | `outbox.json` | Queued, sent and failed email records with recipient, subject, bodies, attempts, transport and error. |
-| `counters.json` | Per-tenant ticket and configuration item counters (numbers look like `INC-000001` and `CI-000001`). |
+| `counters.json` | Per-tenant ticket, configuration item and change counters (references look like `INC-000001`, `CI-000001` and `CHG-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
 | `mail.log` | JSON-line output of the `log` mail transport, including full recipient address, subject and text body. |
 
@@ -234,6 +268,49 @@ Incident links and decommission rules:
 - The asset register page (`#/admin/assets`) supports type/lifecycle/criticality/environment filters, a detail view with linked incidents (scoped to the viewer's incident access), and decommission/reactivate actions.
 - Incident email notifications do not include linked CIs.
 
+### Change management
+
+Changes live in `changes.json` and get per-tenant references (`CHG-000001`, …). Fields: title, description (what is changing), reason for change, type (`standard`, `normal`, `emergency`), risk (`low`, `medium`, `high`, `critical`), impact (`low`, `medium`, `high`), category, planned start/end (stored in UTC), affected CIs (`assetIds`, at least one), implementation plan, rollback/back-out plan, test plan. Implementation, rollback and test plans are required (10–5,000 characters each). Draft/submitted/rejected changes can be edited; approved, in-progress and past changes are read-only. Editing a rejected change returns it to draft for resubmission.
+
+**Workflow and approval**
+
+| From | Action | To | Who / notes |
+| --- | --- | --- | --- |
+| — | Create | `draft` | `changes.manage` (change_agent, change_manager, master_admin). |
+| `draft` / `rejected` | Submit (`POST /api/changes/{id}/submit`) | `submitted` | `changes.manage`. Clears any previous decision. |
+| `submitted` | Approve (`POST /api/changes/{id}/approve`) | `approved` | `changes.approve` (change_manager, master_admin), **not the creator**, and only when there are no collisions. Optional note up to 500 chars. |
+| `submitted` | Reject (`POST /api/changes/{id}/reject`, `{reason}`) | `rejected` | `changes.approve`, **not the creator**. Reason 3–500 chars required. |
+| `submitted` | Edit (`PATCH`) | `submitted` | `changes.manage`; useful to resolve collisions before approval. |
+| `approved` | Start (`POST /api/changes/{id}/start`) | `in_progress` | `changes.manage`; blocked while collisions exist. |
+| `in_progress` | Complete (`POST /api/changes/{id}/complete`, `{outcome, implementationNotes?}`) | `completed` or `failed` | `changes.manage`; `outcome` is `completed` or `failed` (failed/rolled back). Notes up to 2,000 chars. |
+| `draft` / `submitted` / `approved` | Cancel (`POST /api/changes/{id}/cancel`, `{reason}`) | `cancelled` | `changes.manage`; reason 3–500 chars required. |
+
+`changes.manage` is granted to `change_agent`, `change_manager` and (by wildcard) `master_admin`. `changes.approve` is granted to `change_manager` and `master_admin`. Change requests can be created by change roles without giving those users incident or asset-management permissions; existing agents can simply be given an additional `change_agent` role.
+
+**Collision handling**
+
+- Every active change is checked against other changes in `approved` or `in_progress` status that share at least one affected CI, excluding itself.
+- If the other change is `in_progress`, it collides regardless of planned windows (`reason: in_progress`).
+- If the other change is `approved` and the planned windows overlap (`startA < endB && startB < endA`), it collides (`reason: overlap`).
+- Drafts, submitted, approved and in-progress changes show a live collision list/count on the overview and detail pages. **Approval and start return `409 change_collision`** with the collision list in `error.details.collisions` while any collision remains. Editing a submitted change (for example moving its window or changing CIs) updates the collision check immediately. Once the conflicting change is cancelled or moves to a past status, the block clears.
+- Collisions are scoped per tenant and use the stored UTC timestamps.
+
+**Overview: Current / Upcoming / Past**
+
+`GET /api/changes` returns `{scope, ownedCiCount, current, upcoming, past, counts}`:
+
+- **Current:** `in_progress`.
+- **Upcoming:** `draft`, `submitted`, `approved` (sorted by planned start ascending).
+- **Past:** `completed`, `failed`, `rejected`, `cancelled` (sorted by planned start descending).
+
+Full-scope users (`changes.viewAll`) see every change with creator, type, status, risk, impact, schedule window, affected CIs, collision count and links to the detail page. The overview includes Current / Upcoming / Past / Collisions counters.
+
+**Who sees what**
+
+- **Full (`changes.viewAll`):** `change_agent`, `change_manager`, `master_admin` — all changes, full detail: description, reason, plans, schedule, affected CIs, approval/implementation/cancellation info, collision list, capability flags and audit timeline (`change_created`, `change_updated`, `change_submitted`, `change_approved`, `change_rejected`, `change_started`, `change_completed`, `change_failed`, `change_cancelled`).
+- **Basic for CI owners (everyone else, based on ownership rather than role):** a user who is recorded as `ownerId` on an affected CI sees `approved`, `in_progress`, `completed` and `failed` changes affecting **their own CIs only**. The basic projection exposes reference, title, description, reason, type, status, risk, impact label, planned start/end and only the owned affected CIs. It never includes implementation/rollback/test plans, approvals, decisions, collision data, audit events or other CIs. Draft, submitted, rejected and cancelled changes are hidden from CI owners. The **My CI changes** overview uses the same Current / Upcoming / Past grouping.
+- **My CIs:** users without `assets.view` who own CIs get a read-only **My CIs** page with detailed CI information (lifecycle, classification, environment, location, linked incidents within their scope) and no edit/decommission actions. Staff with `assets.view` use the full Assets & CIs page. CI owners can be any tenant user, including requesters.
+
 ### Priority matrix
 
 Priority is derived from impact (rows) and urgency (columns):
@@ -269,26 +346,32 @@ SLA clocks use calendar time, 24/7, with no business-hours calendar.
 
 Permissions from `config/itsm.json`:
 
-| Permission | master_admin | tenant_admin | manager | agent | requester |
-| --- | --- | --- | --- | --- | --- |
-| Wildcard `*` | yes | | | | |
-| `tickets.viewAll` | yes | yes | yes | | |
-| `tickets.viewGroup` | yes | yes | yes | yes | |
-| `tickets.create` | yes | yes | yes | yes | yes |
-| `tickets.createOnBehalf` | yes | yes | yes | yes | |
-| `tickets.update` | yes | yes | yes | yes | |
-| `tickets.assign` | yes | yes | yes | yes | |
-| `tickets.commentInternal` | yes | yes | yes | yes | |
-| `admin.users` | yes | yes | | | |
-| `admin.groups` | yes | yes | yes | | |
-| `admin.routing` | yes | yes | yes | | |
-| `admin.notifications` | yes | yes | yes | | |
-| `admin.tenant` | yes | yes | | | |
-| `admin.tenants` | yes | | | | |
-| `assets.view` | yes | yes | yes | yes | |
-| `assets.manage` | yes | yes | yes | | |
+| Permission | master_admin | tenant_admin | change_manager | manager | change_agent | agent | requester |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Wildcard `*` | yes | | | | | | |
+| `tickets.viewAll` | yes | yes | | yes | | | |
+| `tickets.viewGroup` | yes | yes | | yes | | yes | |
+| `tickets.create` | yes | yes | | yes | | yes | yes |
+| `tickets.createOnBehalf` | yes | yes | | yes | | yes | |
+| `tickets.update` | yes | yes | | yes | | yes | |
+| `tickets.assign` | yes | yes | | yes | | yes | |
+| `tickets.commentInternal` | yes | yes | | yes | | yes | |
+| `admin.users` | yes | yes | | | | | |
+| `admin.groups` | yes | yes | | yes | | | |
+| `admin.routing` | yes | yes | | yes | | | |
+| `admin.notifications` | yes | yes | | yes | | | |
+| `admin.tenant` | yes | yes | | | | | |
+| `admin.tenants` | yes | | | | | | |
+| `assets.view` | yes | yes | | yes | | yes | |
+| `assets.manage` | yes | yes | | yes | | | |
+| `changes.viewBasic` | yes | yes | | yes | | yes | yes |
+| `changes.viewAll` | yes | | yes | | yes | | |
+| `changes.manage` | yes | | yes | | yes | | |
+| `changes.approve` | yes | | yes | | | | |
 
-The master administrator has wildcard permission and is the only role that can create tenants, switch tenant context, or create/edit master administrators. The last active master administrator cannot be demoted or deactivated. Any authenticated user can add a public reply to an incident they can access; only staff roles with `tickets.commentInternal` can add internal notes.
+Users may hold **multiple roles** at once (`roles` array in `secrets.json`); effective permissions are the union of each role's permissions. For example, assigning `agent` + `change_agent` gives normal incident/asset access plus full change management, and assigning `agent` + `change_manager` additionally grants approval rights. Only master administrators can grant or revoke `master_admin`; nobody can change their own roles or deactivate themselves; the last active master administrator cannot be demoted or deactivated. Tenant admins (and other non-master users) cannot assign `master_admin`. The UI Users & roles form uses a role checkbox group and displays all role badges.
+
+The master administrator has wildcard permission and is the only role that can create tenants, switch tenant context, or create/edit master administrators. Change roles have no incident or asset-management permissions unless combined with `agent`/`manager`/etc.; CI-owner access (My CIs and basic affecting-change information) is ownership-based and available to any role, including requesters. Any authenticated user can add a public reply to an incident they can access; only staff roles with `tickets.commentInternal` can add internal notes.
 
 Visibility scope:
 
@@ -296,7 +379,8 @@ Visibility scope:
 - **Agent scope** (`tickets.viewGroup` or `tickets.update` without `viewAll`): incidents assigned to them, routed to one of their support groups, logged by them (`reportedById`, e.g. an agent reporting on behalf of a walk-in requester), or whose requester email matches their own.
 - **Everyone else** (requesters): only incidents whose requester email matches their own login email.
 - Comments and timeline events marked internal are stripped from responses for users without `tickets.commentInternal`.
-- **Configuration items:** `assets.view` (all staff roles) can open the asset register and link CIs to incidents; `assets.manage` (master_admin, tenant_admin, manager) can register, edit, decommission and reactivate CIs. Requesters receive no asset inventory metadata or asset pages, but can see the CI summaries linked to their own incidents.
+- **Configuration items:** `assets.view` (master_admin, tenant_admin, manager, agent) can open the full asset register and link CIs to incidents; `assets.manage` (master_admin, tenant_admin, manager) can register, edit, decommission and reactivate CIs. Users without `assets.view` only see CIs they own (`GET /api/assets` is filtered to owned CIs; `GET /api/assets/{id}` is 404 for unowned CIs); if they own at least one CI, the **My CIs** page gives them detailed read-only CI information. Requesters receive no full asset inventory metadata, but can see CI summaries linked to their own incidents and basic change information for CIs they own.
+- **Changes:** full visibility requires `changes.viewAll`; without it, only approved/in-progress/completed/failed changes affecting CIs the user owns are returned, and only in the basic projection. Change management actions require `changes.manage`; approval/rejection requires `changes.approve` and a different user from the creator.
 - **Tenant isolation:** all repository lookups and list filters are keyed by the active tenant id. Tenant admins cannot read or modify another tenant's incidents or settings.
 
 ## Email and GDPR
@@ -367,6 +451,16 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/tickets/{id}` | Full incident detail with visible comments, timeline, SLA state, allowed transitions and capability flags. |
 | PATCH | `/api/tickets/{id}` | Partial update (requires `tickets.update`); optional `version` for optimistic concurrency; staff may change `assetIds` (existing links to decommissioned CIs may be kept, new ones are rejected). |
 | POST | `/api/tickets/{id}/comments` | Add public reply or internal note (`tickets.commentInternal` required for internal). |
+| GET | `/api/changes` | Grouped change overview `{scope, ownedCiCount, current, upcoming, past, counts}`. Full for `changes.viewAll`; basic owner-limited projection otherwise. |
+| POST | `/api/changes` | Create a draft change (`changes.manage`). Required: title, description, reason, type, risk, impact, category, plannedStart/End (UTC ISO), at least one affected `assetIds`, implementationPlan, rollbackPlan, testPlan. |
+| GET | `/api/changes/{id}` | Full change detail incl. plans, approvals, collisions, events and permissions (`changes.viewAll`), or basic owner projection for approved/past changes affecting owned CIs; otherwise `404 change_not_found`. |
+| PATCH | `/api/changes/{id}` | Edit a draft, submitted or rejected change (`changes.manage`); editing a rejected change returns it to draft. Past/approved/in-progress changes return `409 change_not_editable`. |
+| POST | `/api/changes/{id}/submit` | Submit draft/rejected change for approval (`changes.manage`). |
+| POST | `/api/changes/{id}/approve` | Approve a submitted change (`changes.approve`, not the creator, no collisions); optional `{note}` up to 500 chars. Returns `409 change_collision` with `details.collisions` when blocked. |
+| POST | `/api/changes/{id}/reject` | Reject a submitted change (`changes.approve`, not the creator) with `{reason}` (3–500 chars). |
+| POST | `/api/changes/{id}/start` | Move an approved change to `in_progress` (`changes.manage`); blocked with `409 change_collision` while collisions remain. |
+| POST | `/api/changes/{id}/complete` | Record implementation outcome (`changes.manage`, status `in_progress`): `{outcome: "completed"|"failed", implementationNotes?}`. |
+| POST | `/api/changes/{id}/cancel` | Cancel a draft/submitted/approved change (`changes.manage`) with `{reason}` (3–500 chars). |
 | GET | `/api/assets` | List tenant configuration items with owner/group names, capability flags and linked incident counts (`assets.view`). |
 | POST | `/api/assets` | Register a service, software or server CI (`assets.manage`); allocates a per-tenant `CI-000001` number. |
 | GET | `/api/assets/{id}` | CI detail plus `linkedIncidents` (resolved with the caller's incident scope) and `linkedTotal` (`assets.view`). |
@@ -393,7 +487,7 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/notifications/{id}/retry` | Retry a non-sent message (`admin.notifications`). |
 | POST | `/api/privacy/unsubscribe` | Public (session + CSRF still required); body `{token}`; withdraws email updates for the incident. |
 
-Successful creates return `201`. Common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` (401), `forbidden` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` (409), `ticket_not_found` / `asset_not_found` (404) and `server_error` (500).
+Successful creates return `201`. Common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` (404) and `server_error` (500).
 
 ## Testing
 
@@ -401,7 +495,7 @@ Successful creates return `201`. Common error codes include `setup_required` (42
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 49 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 53 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -410,14 +504,18 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Internal notes vs public replies, email content privacy (no internal or resolution notes), on-hold pause, priority changes while on hold (no double-counted pause), reopen extension, requester reply auto-reopen, SLA recalculation, version conflicts.
 - Unsubscribe suppression and timeline visibility.
 - Multi-tenant isolation and tenant context switching, dashboard scoping, outbox masking and retry rules, input helper normalisation.
-- Asset management: CI numbering, service/software/server fields, validation (asset tag uniqueness, IP, dates, licence counts, forbidden direct `decommissioned` status), type-change field cleanup, incident linking/filtering and requester restrictions, staff-only CI audit events, decommission blocking with open incidents, required reason, read-only decommissioned state, historical links, reactivation, asset permissions and tenant isolation.
+- Asset management: CI numbering, service/software/server fields, validation (asset tag uniqueness, IP, dates, licence counts, forbidden direct `decommissioned` status), type-change field cleanup, incident linking/filtering and requester restrictions, staff-only CI audit events, decommission blocking with open incidents, required reason, read-only decommissioned state, historical links, reactivation, asset permissions, owner-scoped CI access (My CIs) and tenant isolation.
+- Authentication providers: Basic auth against `secrets.json` password hashes, credential fingerprints, `WWW-Authenticate` challenges, Apache `REMOTE_USER` matching and password re-verification, missing forwarded password rejection, inactive users, and the provider-to-session/CSRF flow.
+- Multi-role users and change management: role union (`agent` + `change_agent`), tenant-admin restrictions on `master_admin`, change validation (plans, schedule order, CI existence/decommissioned CIs), change roles, full overview/detail vs owner-basic projection (only approved/past changes and only owned CIs), approval by `change_manager`, creator self-approval rejection, rejection/edit-to-draft/resubmit, cancellation, start/complete/fail, collision detection (`overlap` and `in_progress`) blocking approval and start until resolved, Current/Upcoming/Past buckets, and tenant isolation.
 
 ## Extending
 
-- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `textarea`, `select`, `checkbox`, `checkbox-group` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
+- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
 - **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit `config/itsm.json`. Workflow transitions live under `workflow`; SLA targets and matrix under `priorities` and `priorityMatrix`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
 - **Add or change a CI type, lifecycle status, criticality, environment or licence type:** edit `assetTypes`, `assetLifecycleStatuses`, `criticalities`, `environments` or `licenseTypes` in `config/itsm.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle.
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
+- **Add or change a change type, risk, impact, category or status:** edit `changeTypes`, `changeRisks`, `changeImpacts`, `changeCategories` or `changeStatuses` in `config/itsm.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
+- **Add an authentication provider (LDAP/AD, OIDC, SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. `LDAP` settings would be read in `config/config.php` and passed to the new provider.
 - **Add an email trigger:** extend `NotificationService::queue()`/`compose()` in `src/Services/NotificationService.php` and update the templates in `src/Mail/templates/`.
 - **Add a page:** add a module under `public/assets/js/pages/`, register the route in `app.js` with an optional permission guard, and add a navigation entry in `config/navigation.js`.
 
@@ -429,14 +527,20 @@ Known limitations:
 - JSON files are suitable for small teams. Every mutation rewrites a whole document under a lock; there is no high-concurrency clustering, external database or cache.
 - No automatic email retry worker, no automatic data retention purge, and no self-service password reset.
 - Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`.
+- Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
+
+## Foreseeing problem management (next release)
+
+Problem management is **not implemented yet**. The architecture and integration plan for the next release — problem records, known errors, root-cause analysis, workarounds, linking incidents and changes to problems, `problem_manager`/`problem_agent` roles, permissions, lifecycle, API endpoints, UI pages and how it plugs into the existing repository/service/transformer and event patterns — is documented in [`docs/problem-management-next-release.md`](docs/problem-management-next-release.md). The existing incident/change event style, CI ownership model and role union already provide the hooks that design relies on.
 
 ## Security notes
 
 - **Local assets only.** All JavaScript, CSS, fonts and icons are bundled under `public/assets/vendor`. The Content-Security-Policy sent by `public/index.php` restricts scripts, connections, fonts and frames to the same origin (`style-src` also allows inline styles); there are no third-party requests. The app also sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` and `Cache-Control: no-store` on API responses.
-- **Sessions.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected (including via `X-Forwarded-Proto`), uses strict mode and cookie-only sessions, and the session ID and CSRF token are regenerated at sign-in. The session stores only user id, active tenant id and CSRF token; the user is reloaded from `secrets.json` on every request so deactivation and role changes apply immediately.
-- **CSRF.** Every `POST`, `PATCH`, `PUT` and `DELETE` request requires `X-CSRF-Token` matching the session token, checked with `hash_equals`.
-- **Login throttling.** After 5 failed attempts within 15 minutes for the same IP + email pair, sign-in is blocked for 15 minutes (`login_throttled`, HTTP 429). Buckets are stored hashed in `data/rate_limits.json`; success clears the bucket.
+- **Sessions.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected (including via `X-Forwarded-Proto`), uses strict mode and cookie-only sessions, and the session ID and CSRF token are regenerated at authentication. The session stores only user id, active tenant id, CSRF token and (for request-based providers) the provider name plus a non-secret credential fingerprint; the user is reloaded from `secrets.json` on every request so deactivation and role changes apply immediately.
+- **CSRF.** Every `POST`, `PATCH`, `PUT` and `DELETE` request requires `X-CSRF-Token` matching the session token, checked with `hash_equals`. This applies to Basic-authenticated browser sessions too; a non-browser Basic API client must first obtain a session cookie and CSRF token from `/api/auth/session` or `/api/auth/context`.
+- **Basic / Apache authentication.** HTTP Basic credentials are verified against the same `secrets.json` password hashes as the login form; there is no second password store. When Apache sends `REMOTE_USER`, the Basic password must still be forwarded and verified, and the Basic username must equal `REMOTE_USER`. Always use HTTPS; set `TINY_TICKETS_AUTH_BASIC=0` to disable Basic auth when it is not used. Logout cannot revoke browser-cached Basic credentials — that is controlled by the browser/Apache session.
+- **Login throttling.** After 5 failed attempts within 15 minutes for the same IP + email pair, authentication is blocked for 15 minutes (`login_throttled`, HTTP 429). Both the login form and Basic auth provider share the throttle. Buckets are stored hashed in `data/rate_limits.json`; success clears the bucket.
 - **Optimistic concurrency.** `PATCH /api/tickets/{id}` checks `version` when supplied and returns `409 version_conflict` if another update won.
 - **Secrets.** `passwordHash` is never included in API responses by any transformer. Passwords are **hashed** with `password_hash()` (not encrypted). The `appSecret` is stored as plaintext in `secrets.json` and protected by file permissions (`0600`) and by keeping `data/` outside the web root. `secrets.json` and the rest of `data/` are never served by the web server.
 - **Production basics.** Serve over HTTPS, set `TINY_TICKETS_URL` so email links use the correct public URL, keep `TINY_TICKETS_DEBUG=false`, leave the web root pointed at `public/`, and make sure `data/` is writable only by the PHP process user. Note that link detection falls back to the `Host` header if `TINY_TICKETS_URL` is unset.
