@@ -409,6 +409,158 @@ final class ItsmConfig
         return $map;
     }
 
+    // -----------------------------------------------------------------
+    // Configuration items (assets) — ITIL CMDB basics
+    // -----------------------------------------------------------------
+
+    /** @return array<int, array<string, mixed>> */
+    public function assetTypes(): array
+    {
+        return $this->data['assetTypes'] ?? [];
+    }
+
+    public function assetType(string $id): ?array
+    {
+        return $this->find($this->assetTypes(), $id);
+    }
+
+    /** @return string[] */
+    public function assetTypeIds(): array
+    {
+        return array_map(static fn (array $t): string => (string) $t['id'], $this->assetTypes());
+    }
+
+    public function assetTypeLabel(string $id): string
+    {
+        return (string) ($this->assetType($id)['label'] ?? $id);
+    }
+
+    public function assetTypeColor(string $id): string
+    {
+        return (string) ($this->assetType($id)['color'] ?? 'secondary');
+    }
+
+    public function assetTypeIcon(string $id): string
+    {
+        return (string) ($this->assetType($id)['icon'] ?? 'bi-hdd-stack');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function assetLifecycleStatuses(): array
+    {
+        return $this->data['assetLifecycleStatuses'] ?? [];
+    }
+
+    public function assetLifecycleStatus(string $id): ?array
+    {
+        return $this->find($this->assetLifecycleStatuses(), $id);
+    }
+
+    /** @return string[] */
+    public function assetLifecycleIds(): array
+    {
+        return array_map(static fn (array $s): string => (string) $s['id'], $this->assetLifecycleStatuses());
+    }
+
+    /** Statuses an administrator may choose on the asset form (everything except decommissioned). @return string[] */
+    public function editableAssetLifecycleIds(): array
+    {
+        return array_values(array_filter($this->assetLifecycleIds(), static fn (string $id): bool => $id !== 'decommissioned'));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function editableAssetLifecycleStatuses(): array
+    {
+        return array_values(array_filter(
+            $this->assetLifecycleStatuses(),
+            static fn (array $status): bool => ($status['id'] ?? '') !== 'decommissioned'
+        ));
+    }
+
+    public function assetLifecycleLabel(string $id): string
+    {
+        return (string) ($this->assetLifecycleStatus($id)['label'] ?? $id);
+    }
+
+    public function assetLifecycleColor(string $id): string
+    {
+        return (string) ($this->assetLifecycleStatus($id)['color'] ?? 'secondary');
+    }
+
+    public function assetLifecycleIcon(string $id): string
+    {
+        return (string) ($this->assetLifecycleStatus($id)['icon'] ?? 'bi-circle');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function criticalities(): array
+    {
+        return $this->data['criticalities'] ?? [];
+    }
+
+    public function criticality(string $id): ?array
+    {
+        return $this->find($this->criticalities(), $id);
+    }
+
+    /** @return string[] */
+    public function criticalityIds(): array
+    {
+        return array_map(static fn (array $c): string => (string) $c['id'], $this->criticalities());
+    }
+
+    public function criticalityLabel(string $id): string
+    {
+        return (string) ($this->criticality($id)['label'] ?? $id);
+    }
+
+    public function criticalityColor(string $id): string
+    {
+        return (string) ($this->criticality($id)['color'] ?? 'secondary');
+    }
+
+    public function criticalityIcon(string $id): string
+    {
+        return (string) ($this->criticality($id)['icon'] ?? 'bi-flag');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function environments(): array
+    {
+        return $this->data['environments'] ?? [];
+    }
+
+    /** @return string[] */
+    public function environmentIds(): array
+    {
+        return array_map(static fn (array $e): string => (string) $e['id'], $this->environments());
+    }
+
+    public function environmentLabel(string $id): string
+    {
+        return (string) ($this->find($this->environments(), $id)['label'] ?? $id);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function licenseTypes(): array
+    {
+        return $this->data['licenseTypes'] ?? [];
+    }
+
+    /** @return string[] */
+    public function licenseTypeIds(): array
+    {
+        return array_map(static fn (array $t): string => (string) $t['id'], $this->licenseTypes());
+    }
+
+    public function licenseTypeLabel(?string $id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+        return (string) ($this->find($this->licenseTypes(), $id)['label'] ?? $id);
+    }
+
     private function find(array $items, string $id): ?array
     {
         foreach ($items as $item) {

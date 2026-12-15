@@ -83,6 +83,31 @@ export class HttpDataSource {
     return (await this.http.get('/tickets/dashboard')).data;
   }
 
+  // --- Configuration items (assets / CMDB) --------------------------------
+  async listAssets() {
+    return this.http.get('/assets');
+  }
+
+  async getAsset(id) {
+    return (await this.http.get(`/assets/${encodeURIComponent(id)}`)).data;
+  }
+
+  async createAsset(payload) {
+    return (await this.http.post('/assets', payload)).data;
+  }
+
+  async updateAsset(id, payload) {
+    return (await this.http.patch(`/assets/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async decommissionAsset(id, payload) {
+    return (await this.http.post(`/assets/${encodeURIComponent(id)}/decommission`, payload)).data;
+  }
+
+  async reactivateAsset(id) {
+    return (await this.http.post(`/assets/${encodeURIComponent(id)}/reactivate`, {})).data;
+  }
+
   // --- Support groups -----------------------------------------------------
   async listGroups() {
     return this.http.get('/groups');

@@ -45,6 +45,9 @@ final class TicketInputTransformer
             }
         }
 
+        // Only staff (anyone who can work incidents) may link configuration items.
+        $assetIds = $ctx->can('tickets.update') ? Input::stringList($input['assetIds'] ?? []) : [];
+
         $notify = array_key_exists('notifyRequester', $input) ? Input::bool($input['notifyRequester'], true) : true;
         $requester = new RequesterDTO(
             name: $requesterName,
@@ -82,6 +85,7 @@ final class TicketInputTransformer
             subcategory: $subcategory !== '' ? $subcategory : null,
             channel: $channel,
             reportedById: $ctx->user->id,
+            assetIds: $assetIds,
             requester: $requester,
             groupId: null,
             assigneeId: null,
@@ -121,6 +125,9 @@ final class TicketInputTransformer
         }
         if (array_key_exists('majorIncident', $input)) {
             $changes['majorIncident'] = Input::bool($input['majorIncident'], false);
+        }
+        if (array_key_exists('assetIds', $input)) {
+            $changes['assetIds'] = Input::stringList($input['assetIds']);
         }
         return $changes;
     }

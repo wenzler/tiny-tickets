@@ -11,6 +11,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Multi-tenancy.** One installation can host multiple tenants. Every query and mutation is scoped to the signed-in user's active tenant; only master administrators can create tenants or switch tenant context.
 - **Users, roles and groups.** Users live in `data/secrets.json` with roles `master_admin`, `tenant_admin`, `manager`, `agent` and `requester`, plus support-group membership. Roles and permissions are defined in `config/itsm.json`.
 - **GDPR-conscious email.** Requester notifications are queued in an outbox and delivered via a pluggable transport. Emails are minimal, never include internal notes, resolution notes, assignee names, priority, SLA data or routing details, and every message carries an unsubscribe link and a link to the privacy page.
+- **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`.
 - **JavaScript-assembled UI.** The server returns only a minimal HTML shell; navigation, pages, tables, modals and the shell are assembled in the browser from ES modules.
@@ -71,7 +72,7 @@ If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from th
 config/
   config.php            runtime configuration and environment variables
   itsm.json             data-driven ITSM definitions (statuses, matrix, roles, permissions, SLA)
-  forms/*.json          data-driven form templates
+  forms/*.json          data-driven form templates (tickets, assets, decommission, users, groups, routing, tenant, setup)
 public/                 web root
   index.php             front controller: security headers, HTML shell, /api dispatch
   router.php            router script for the PHP built-in server
@@ -86,7 +87,7 @@ public/                 web root
       dto/definitions.js  JSDoc DTO shapes
       transformers/     view-models.js (DTOs -> view models)
       ui/               form-renderer, table, modal, shell, page-error, ticket-widgets
-      pages/            one module per page
+      pages/            one module per page (includes assets.js for the CI register)
       config/navigation.js  permission-filtered sidebar definition
     vendor/             locally bundled Bootstrap, Bootstrap Table, Bootstrap Icons, jQuery
 src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
@@ -96,7 +97,7 @@ src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
   Dto/                  typed data transfer objects
   Transformers/         output transformers and ticket input normalisation
   Services/             Auth, Setup, Ticket, Sla, Group, User, Tenant, RoutingRule,
-                        Notification, Privacy, Meta, LoginThrottle
+                        Asset, Notification, Privacy, Meta, LoginThrottle
   Routing/RoutingEngine.php
   Mail/                 Mailer, MimeMessage and Log/Php/Smtp transports + templates
   Controllers/          thin HTTP controllers
@@ -108,7 +109,7 @@ data/                   runtime JSON documents, locks, mail log (not web-served)
 
 **Backend layering**
 
-1. **Contracts** (`src/Contracts`) define persistence and mail interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `TicketRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `SequenceRepositoryInterface`, `MailTransportInterface`.
+1. **Contracts** (`src/Contracts`) define persistence and mail interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `AssetRepositoryInterface`, `TicketRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `SequenceRepositoryInterface`, `MailTransportInterface`.
 2. **Data/Json repositories** implement those interfaces over `JsonFileStore`. The store guards every file with a sibling `.lock` file (`flock` shared for reads, exclusive for mutations), writes to a temporary file and replaces the target atomically with `rename()`.
 3. **DTOs** (`src/Dto`) carry typed aggregates between layers.
 4. **Transformers** (`src/Transformers`) convert DTOs to API view models (output) and normalise raw create/update input (`TicketInputTransformer`, input). Presentation labels, SLA state, capability flags and visibility filtering are computed here.
@@ -137,10 +138,11 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `secrets.json` | Application secret and user database (not web-served). |
 | `tenants.json` | Tenant records: id, name, slug, support email, timezone, brand colour, timestamps. |
 | `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
-| `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, SLA state, comments and timeline events. |
+| `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
+| `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
 | `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
 | `outbox.json` | Queued, sent and failed email records with recipient, subject, bodies, attempts, transport and error. |
-| `counters.json` | Per-tenant ticket number counters (ticket numbers look like `INC-000001`). |
+| `counters.json` | Per-tenant ticket and configuration item counters (numbers look like `INC-000001` and `CI-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
 | `mail.log` | JSON-line output of the `log` mail transport, including full recipient address, subject and text body. |
 
@@ -201,6 +203,37 @@ Additional rules:
 - A requester's public reply on a `resolved` or `closed` incident automatically reopens it to `in_progress` (internal notes and staff replies do not).
 - Updates may include `version`; if it does not match the stored ticket version the API returns `409 version_conflict`.
 
+### Configuration items (asset management)
+
+Basic CMDB records are stored in `assets.json`. Every CI has a per-tenant human number (`CI-000001`, …), a stable `ciNumber`, a tenant id and these common ITIL-style attributes:
+
+| Attribute | Notes |
+| --- | --- |
+| CI name and description | Required name (2–120 chars) and optional description. |
+| CI type | `service`, `software` or `server` (from `assetTypes` in `config/itsm.json`). |
+| Lifecycle status | `planned`, `active`, `maintenance` or `decommissioned` (from `assetLifecycleStatuses`). New CIs default to `active`. `decommissioned` can only be set through the decommission action. |
+| Business criticality | `critical`, `high`, `medium` or `low`. |
+| Environment | `production`, `staging`, `test`, `development` or `disaster_recovery`. |
+| Ownership & support | Optional CI owner (a user in the tenant) and support group. |
+| Location | Optional physical or logical location. |
+| Governance dates | Optional `goLiveDate`, `endOfSupportDate` (cannot precede go-live) and `reviewDate` (`YYYY-MM-DD`). |
+| Notes | Optional free-text notes (2,000 chars). |
+
+Type-specific fields (fields that do not apply to a CI's type are cleared when its type changes):
+
+- **Service:** service hours, availability target.
+- **Software:** vendor, version, licence type (`commercial`, `open_source`, `saas`, `freeware`, `internal`, `other`), licence count (0–1,000,000) and licence expiry.
+- **Server:** hostname/FQDN, IPv4/IPv6 address, operating system, vendor/manufacturer, model, serial number and a tenant-unique asset tag.
+
+Incident links and decommission rules:
+
+- Staff roles with `tickets.update` can relate an incident to zero, one or more CIs in the incident create/edit form. Requesters cannot link CIs through the API. Linked CIs are shown in the incident sidebar as summaries (name, CI number, type, lifecycle and criticality) and `ci_links_changed` audit events (staff-only) record added/removed links.
+- Decommissioned CIs are hidden from new incident links, cannot be linked to new incidents, cannot be edited and cannot be decommissioned again. Existing links to them are kept and labelled “Decommissioned”.
+- `POST /api/assets/{id}/decommission` requires a reason (3–500 chars), records `decommissionedAt`, `decommissionReason` and `decommissionedById`, and is refused with `409 asset_in_use` while any incident in an active status (`new`, `assigned`, `in_progress`, `on_hold`) is linked to the CI. Resolved, closed and cancelled incidents do not block decommissioning.
+- `POST /api/assets/{id}/reactivate` returns a decommissioned CI to `active` and clears the decommission record (the previous reason is not retained).
+- The asset register page (`#/admin/assets`) supports type/lifecycle/criticality/environment filters, a detail view with linked incidents (scoped to the viewer's incident access), and decommission/reactivate actions.
+- Incident email notifications do not include linked CIs.
+
 ### Priority matrix
 
 Priority is derived from impact (rows) and urgency (columns):
@@ -252,6 +285,8 @@ Permissions from `config/itsm.json`:
 | `admin.notifications` | yes | yes | yes | | |
 | `admin.tenant` | yes | yes | | | |
 | `admin.tenants` | yes | | | | |
+| `assets.view` | yes | yes | yes | yes | |
+| `assets.manage` | yes | yes | yes | | |
 
 The master administrator has wildcard permission and is the only role that can create tenants, switch tenant context, or create/edit master administrators. The last active master administrator cannot be demoted or deactivated. Any authenticated user can add a public reply to an incident they can access; only staff roles with `tickets.commentInternal` can add internal notes.
 
@@ -261,6 +296,7 @@ Visibility scope:
 - **Agent scope** (`tickets.viewGroup` or `tickets.update` without `viewAll`): incidents assigned to them, routed to one of their support groups, logged by them (`reportedById`, e.g. an agent reporting on behalf of a walk-in requester), or whose requester email matches their own.
 - **Everyone else** (requesters): only incidents whose requester email matches their own login email.
 - Comments and timeline events marked internal are stripped from responses for users without `tickets.commentInternal`.
+- **Configuration items:** `assets.view` (all staff roles) can open the asset register and link CIs to incidents; `assets.manage` (master_admin, tenant_admin, manager) can register, edit, decommission and reactivate CIs. Requesters receive no asset inventory metadata or asset pages, but can see the CI summaries linked to their own incidents.
 - **Tenant isolation:** all repository lookups and list filters are keyed by the active tenant id. Tenant admins cannot read or modify another tenant's incidents or settings.
 
 ## Email and GDPR
@@ -276,7 +312,7 @@ Email is sent only to the incident requester (no CC/BCC), only when the ticket's
 **What emails never include**
 
 - Internal notes or internal resolution notes.
-- Assignee names, priority, SLA data, routing rule names or decisions, or other incidents.
+- Assignee names, priority, SLA data, routing rule names or decisions, linked configuration items, or other incidents.
 - Tracking pixels, remote images, rewritten links or marketing content. The HTML and plain-text templates use only inline content and local links.
 
 Each email contains the tenant/service-desk identity, ticket number and title, current status, a link to the portal, a link to the privacy page (`#/privacy`) and a personal unsubscribe link. Outbox list responses and timeline entries show masked recipient addresses; the full address remains in `outbox.json` and, for the `log` transport, `data/mail.log`.
@@ -325,12 +361,18 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/auth/context` | Current user, active tenant, permissions, accessible tenants (master only) and `meta` bundle. |
 | POST | `/api/auth/switch-tenant` | Master administrator only; sets active tenant. |
 | GET | `/api/meta/forms/{name}` | Form template JSON. Setup template is public only before setup; all others need a session. |
-| GET | `/api/tickets` | Scoped, paginated list. Query: `offset`, `limit` (max 100), `sort`, `order`, `search`, `status`, `priority`, `category`, `groupId`, `assigneeId` (`me` allowed), `unassigned`, `majorIncident`. |
-| POST | `/api/tickets` | Create incident (requires `tickets.create`). Derives priority, applies routing, starts SLA clocks, queues acknowledgement email. |
+| GET | `/api/tickets` | Scoped, paginated list. Query: `offset`, `limit` (max 100), `sort`, `order`, `search`, `status`, `priority`, `category`, `groupId`, `assetId`, `assigneeId` (`me` allowed), `unassigned`, `majorIncident`. |
+| POST | `/api/tickets` | Create incident (requires `tickets.create`). Derives priority, applies routing, starts SLA clocks, queues acknowledgement email. Staff may pass `assetIds` (CI ids) to relate services/software/servers; decommissioned CIs are rejected. |
 | GET | `/api/tickets/dashboard` | Scoped statistics, recent incidents, SLA attention list and the caller's open incidents. |
 | GET | `/api/tickets/{id}` | Full incident detail with visible comments, timeline, SLA state, allowed transitions and capability flags. |
-| PATCH | `/api/tickets/{id}` | Partial update (requires `tickets.update`); optional `version` for optimistic concurrency. |
+| PATCH | `/api/tickets/{id}` | Partial update (requires `tickets.update`); optional `version` for optimistic concurrency; staff may change `assetIds` (existing links to decommissioned CIs may be kept, new ones are rejected). |
 | POST | `/api/tickets/{id}/comments` | Add public reply or internal note (`tickets.commentInternal` required for internal). |
+| GET | `/api/assets` | List tenant configuration items with owner/group names, capability flags and linked incident counts (`assets.view`). |
+| POST | `/api/assets` | Register a service, software or server CI (`assets.manage`); allocates a per-tenant `CI-000001` number. |
+| GET | `/api/assets/{id}` | CI detail plus `linkedIncidents` (resolved with the caller's incident scope) and `linkedTotal` (`assets.view`). |
+| PATCH | `/api/assets/{id}` | Partial update of a non-decommissioned CI (`assets.manage`); changing type clears non-applicable fields. |
+| POST | `/api/assets/{id}/decommission` | Retire a CI with `{reason}`; `409 asset_in_use` while open incidents are linked, `409 asset_decommissioned` for edits (`assets.manage`). |
+| POST | `/api/assets/{id}/reactivate` | Return a decommissioned CI to `active` and clear the decommission record (`assets.manage`). |
 | GET | `/api/groups` | List tenant support groups (`tickets.update` or `admin.groups`). |
 | POST | `/api/groups` | Create group (`admin.groups`). |
 | PATCH | `/api/groups/{id}` | Update group (`admin.groups`). |
@@ -351,7 +393,7 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/notifications/{id}/retry` | Retry a non-sent message (`admin.notifications`). |
 | POST | `/api/privacy/unsubscribe` | Public (session + CSRF still required); body `{token}`; withdraws email updates for the incident. |
 
-Successful creates return `201`. Common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` (401), `forbidden` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `ticket_not_found` (404) and `server_error` (500).
+Successful creates return `201`. Common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` (401), `forbidden` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` (409), `ticket_not_found` / `asset_not_found` (404) and `server_error` (500).
 
 ## Testing
 
@@ -359,7 +401,7 @@ Successful creates return `201`. Common error codes include `setup_required` (42
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 44 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 49 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -368,11 +410,13 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Internal notes vs public replies, email content privacy (no internal or resolution notes), on-hold pause, priority changes while on hold (no double-counted pause), reopen extension, requester reply auto-reopen, SLA recalculation, version conflicts.
 - Unsubscribe suppression and timeline visibility.
 - Multi-tenant isolation and tenant context switching, dashboard scoping, outbox masking and retry rules, input helper normalisation.
+- Asset management: CI numbering, service/software/server fields, validation (asset tag uniqueness, IP, dates, licence counts, forbidden direct `decommissioned` status), type-change field cleanup, incident linking/filtering and requester restrictions, staff-only CI audit events, decommission blocking with open incidents, required reason, read-only decommissioned state, historical links, reactivation, asset permissions and tenant isolation.
 
 ## Extending
 
-- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `textarea`, `select`, `checkbox`, `checkbox-group` and `computed`.
+- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `textarea`, `select`, `checkbox`, `checkbox-group` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
 - **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit `config/itsm.json`. Workflow transitions live under `workflow`; SLA targets and matrix under `priorities` and `priorityMatrix`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
+- **Add or change a CI type, lifecycle status, criticality, environment or licence type:** edit `assetTypes`, `assetLifecycleStatuses`, `criticalities`, `environments` or `licenseTypes` in `config/itsm.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle.
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
 - **Add an email trigger:** extend `NotificationService::queue()`/`compose()` in `src/Services/NotificationService.php` and update the templates in `src/Mail/templates/`.
 - **Add a page:** add a module under `public/assets/js/pages/`, register the route in `app.js` with an optional permission guard, and add a navigation entry in `config/navigation.js`.
@@ -384,6 +428,7 @@ Known limitations:
 - SLA clocks run on 24/7 calendar time; there are no business hours, holidays or per-tenant calendars.
 - JSON files are suitable for small teams. Every mutation rewrites a whole document under a lock; there is no high-concurrency clustering, external database or cache.
 - No automatic email retry worker, no automatic data retention purge, and no self-service password reset.
+- Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
 
 ## Security notes

@@ -18,7 +18,7 @@ function privacyContentHtml({ supportEmail = null, publicView = false }) {
       title: 'What we store for an incident',
       items: [
         '<strong>Requester details:</strong> name and email address, plus whether update emails are enabled.',
-        '<strong>Incident content:</strong> summary, description, category, impact, urgency, priority, status, SLA timestamps and assignment to a group or agent.',
+        '<strong>Incident content:</strong> summary, description, category, impact, urgency, priority, status, SLA timestamps, linked configuration items (services, software, servers) and assignment to a group or agent.',
         '<strong>Conversation:</strong> public replies, internal notes and an audit timeline of changes.',
         '<strong>Email record:</strong> queued update emails, delivery status and attempts.',
       ],
@@ -40,7 +40,7 @@ function privacyContentHtml({ supportEmail = null, publicView = false }) {
       items: [
         '<strong>Lawful basis:</strong> handling your incident request and keeping you informed is necessary to respond to you (steps prior to a contract / the organisation’s legitimate interest in resolving IT incidents). These are transactional service updates, never marketing.',
         'Emails go only to the requester’s address — never CC, BCC, marketing lists or other requesters.',
-        '<strong>Never included:</strong> internal notes, resolution notes, assignee names, priority, SLA data, routing rules or other incidents.',
+        '<strong>Never included:</strong> internal notes, resolution notes, assignee names, priority, SLA data, routing rules, linked configuration items or other incidents.',
         'No tracking pixels, remote images or rewritten links. Messages are plain, minimal and state why they were sent.',
         'Every email links to this page and includes a personal unsubscribe link. Using it stops future incident emails immediately; the preference change is recorded in the incident timeline.',
         'Internal notes and internal resolution notes are never emailed, whatever the preference.',

@@ -109,6 +109,19 @@
       "col": 6
     },
     {
+      "name": "assetIds",
+      "label": "Affected configuration items (CIs)",
+      "type": "checkbox-group",
+      "col": 12,
+      "required": false,
+      "optionsSource": "assets",
+      "activeOnly": true,
+      "visibleIf": {
+        "permission": "tickets.update"
+      },
+      "help": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links."
+    },
+    {
       "name": "resolutionCode",
       "label": "Resolution code",
       "type": "select",

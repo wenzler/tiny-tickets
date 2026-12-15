@@ -129,6 +129,7 @@ final class RoutingEngine
             subcategory: null,
             channel: (string) ($sample['channel'] ?? 'portal'),
             reportedById: $actor->user->id,
+            assetIds: [],
             requester: new \TinyTickets\Dto\RequesterDTO(),
             groupId: null,
             assigneeId: null,

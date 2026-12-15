@@ -19,6 +19,7 @@ import { renderTicketNewPage } from './pages/ticket-new.js';
 import { renderTicketDetailPage } from './pages/ticket-detail.js';
 import { renderUsersPage } from './pages/users.js';
 import { renderGroupsPage } from './pages/groups.js';
+import { renderAssetsPage } from './pages/assets.js';
 import { renderRoutingPage } from './pages/routing.js';
 import { renderTenantsPage } from './pages/tenants.js';
 import { renderNotificationsPage } from './pages/notifications.js';
@@ -116,6 +117,7 @@ router
   .add('/tickets/:id', guard(renderTicketDetailPage))
   .add('/admin/users', guard(renderUsersPage, ['admin.users']))
   .add('/admin/groups', guard(renderGroupsPage, ['admin.groups']))
+  .add('/admin/assets', guard(renderAssetsPage, ['assets.view']))
   .add('/admin/routing', guard(renderRoutingPage, ['admin.routing']))
   .add('/admin/tenants', guard(renderTenantsPage, ['admin.tenants', 'admin.tenant']))
   .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']));

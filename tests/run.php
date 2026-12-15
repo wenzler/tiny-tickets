@@ -64,6 +64,17 @@ function same(mixed $expected, mixed $actual, string $message = ''): void
     }
 }
 
+/** Find the first array item whose `id` matches, or null. */
+function firstById(array $items, string $id): ?array
+{
+    foreach ($items as $item) {
+        if (is_array($item) && ($item['id'] ?? null) === $id) {
+            return $item;
+        }
+    }
+    return null;
+}
+
 function expectHttp(callable $fn, int $status, ?string $code = null): HttpException
 {
     try {
@@ -717,6 +728,282 @@ test('outbox search, masking and retry rules', function () use ($app, &$adminCtx
     expectHttp(fn () => $app->notifications->retry($adminCtx->tenant->id, $outbox['items'][0]->id), 409, 'already_sent');
 });
 
+echo "\nAsset management (CMDB)\n";
+
+$serviceAsset = null;
+$softwareAsset = null;
+$serverAsset = null;
+$legacyAsset = null;
+$linkedAssetTicket = null;
+
+test('asset register creates service, software and server CIs with ITIL fields', function () use ($app, &$adminCtx, &$serviceAsset, &$softwareAsset, &$serverAsset, &$legacyAsset): void {
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    $serviceAsset = $app->assetService->create($adminCtx, [
+        'name' => 'Payroll Service',
+        'type' => 'service',
+        'description' => 'Monthly payroll processing for all staff.',
+        'criticality' => 'critical',
+        'environment' => 'production',
+        'ownerId' => $tessa->id,
+        'supportGroupId' => $adminCtx->user->groupIds[0],
+        'location' => 'HQ / Finance',
+        'serviceHours' => 'Mon–Fri 08:00–18:00',
+        'availabilityTarget' => '99.9% monthly',
+        'goLiveDate' => '2024-01-15',
+        'reviewDate' => '2027-01-15',
+        'notes' => 'Annual review with Finance before the new tax year.',
+    ]);
+    same('CI-000001', $serviceAsset->ciNumber);
+    same('active', $serviceAsset->lifecycleStatus, 'new CIs default to active');
+    same('critical', $serviceAsset->criticality);
+    same($tessa->id, $serviceAsset->ownerId);
+    same(null, $serviceAsset->decommissionedAt);
+
+    $softwareAsset = $app->assetService->create($adminCtx, [
+        'name' => 'Payroll SaaS',
+        'type' => 'software',
+        'description' => 'Cloud payroll application.',
+        'criticality' => 'high',
+        'environment' => 'production',
+        'vendor' => 'Acme Cloud Ltd',
+        'version' => '2026.1',
+        'licenseType' => 'saas',
+        'licenseCount' => 120,
+        'licenseExpiry' => '2027-03-31',
+        'hostname' => 'ignored.example', // server-only field must be discarded
+    ]);
+    same('CI-000002', $softwareAsset->ciNumber);
+    same('2026.1', $softwareAsset->version);
+    same(120, $softwareAsset->licenseCount);
+    same(null, $softwareAsset->hostname, 'server fields are not stored on software CIs');
+
+    $serverAsset = $app->assetService->create($adminCtx, [
+        'name' => 'srv-payroll-01',
+        'type' => 'server',
+        'description' => 'Primary payroll application server.',
+        'criticality' => 'high',
+        'environment' => 'production',
+        'vendor' => 'Dell',
+        'model' => 'PowerEdge R660',
+        'serialNumber' => 'DL-ABC-12345',
+        'assetTag' => 'SRV-001',
+        'hostname' => 'srv-payroll-01.corp.example',
+        'ipAddress' => '10.20.0.15',
+        'operatingSystem' => 'Ubuntu 24.04 LTS',
+        'goLiveDate' => '2025-06-01',
+        'endOfSupportDate' => '2030-05-31',
+    ]);
+    same('CI-000003', $serverAsset->ciNumber);
+    same('10.20.0.15', $serverAsset->ipAddress);
+    same('SRV-001', $serverAsset->assetTag);
+
+    $legacyAsset = $app->assetService->create($adminCtx, [
+        'name' => 'Legacy Print Service',
+        'type' => 'server',
+        'description' => 'Old print server to be retired.',
+        'criticality' => 'low',
+        'environment' => 'production',
+        'vendor' => 'HP',
+        'hostname' => 'print-old.corp.example',
+        'ipAddress' => '10.20.0.99',
+        'operatingSystem' => 'Windows Server 2012 R2',
+        'model' => 'ProLiant DL380',
+        'serialNumber' => 'HP-999',
+        'assetTag' => 'SRV-099',
+    ]);
+    same('CI-000004', $legacyAsset->ciNumber);
+
+    // Common validation checks
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Duplicate tag server', 'type' => 'server', 'assetTag' => 'srv-001']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetTag']), 'asset tag uniqueness is case-insensitive');
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad IP server', 'type' => 'server', 'ipAddress' => '999.10.10.10']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ipAddress']));
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad status CI', 'type' => 'service', 'lifecycleStatus' => 'decommissioned']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['lifecycleStatus']), 'decommission must use the dedicated action');
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad dates', 'type' => 'service', 'goLiveDate' => '2027-01-01', 'endOfSupportDate' => '2026-01-01']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['endOfSupportDate']));
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'X', 'type' => 'service']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['name']));
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Unknown class', 'type' => 'database', 'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['type']));
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad licence count', 'type' => 'software', 'licenseCount' => -5]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['licenseCount']));
+
+    same(4, count($app->assetService->list($adminCtx)));
+});
+
+test('changing CI type clears fields that no longer apply', function () use ($app, &$adminCtx, &$legacyAsset): void {
+    $updated = $app->assetService->update($adminCtx, $legacyAsset->id, [
+        'type' => 'service',
+        'name' => 'Legacy Print Service (retired capability)',
+        'serviceHours' => 'Best effort',
+        'availabilityTarget' => '95%',
+    ]);
+    same('service', $updated->type);
+    same('Legacy Print Service (retired capability)', $updated->name);
+    same('Best effort', $updated->serviceHours);
+    same(null, $updated->hostname, 'server hostname cleared after type change');
+    same(null, $updated->ipAddress);
+    same(null, $updated->operatingSystem);
+    same(null, $updated->vendor);
+    same(null, $updated->assetTag);
+    same($legacyAsset->ciNumber, $updated->ciNumber, 'CI number is stable across edits');
+});
+
+test('incidents link to CIs, filter by CI and enforce link rules', function () use ($app, &$adminCtx, &$requesterCtx, &$serviceAsset, &$softwareAsset, &$serverAsset, &$linkedAssetTicket): void {
+    // Requesters cannot forge CI links through the API.
+    $forged = $app->ticketService->create($requesterCtx, [
+        'title' => 'Requester incident with ignored CI payload',
+        'description' => 'A requester tries to attach a server CI directly in the API payload.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low',
+        'assetIds' => [$serviceAsset->id],
+    ]);
+    same([], $forged['assetIds']);
+    same([], $forged['assets']);
+
+    // Staff can relate incidents to several CIs when logging/updating.
+    $linkedAssetTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Payroll run fails for hourly staff',
+        'description' => 'The monthly payroll run aborts for hourly staff after the latest update.',
+        'category' => 'software', 'subcategory' => 'business-app', 'impact' => 'high', 'urgency' => 'medium',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example', 'channel' => 'phone',
+        'assetIds' => [$serviceAsset->id, $serverAsset->id],
+    ]);
+    same([$serviceAsset->id, $serverAsset->id], $linkedAssetTicket['assetIds']);
+    same(2, count($linkedAssetTicket['assets']));
+    same('CI-000001', $linkedAssetTicket['assets'][0]['ciNumber']);
+    same('Payroll Service', $linkedAssetTicket['assets'][0]['name']);
+    $ciEvents = array_values(array_filter($linkedAssetTicket['events'], fn (array $e): bool => $e['type'] === 'ci_links_changed'));
+    same(1, count($ciEvents));
+    ok(str_contains($ciEvents[0]['message'], 'CI-000001 Payroll Service'));
+    ok(str_contains($ciEvents[0]['message'], 'CI-000003 srv-payroll-01'));
+
+    // The requester sees linked CIs in the ticket but not the internal audit event.
+    $requesterView = $app->ticketService->show($requesterCtx, $linkedAssetTicket['id']);
+    same(2, count($requesterView['assets']));
+    ok(!in_array('ci_links_changed', array_column($requesterView['timeline'], 'type'), true));
+
+    // Filtering the queue by asset works through the repository query.
+    $byAsset = $app->ticketService->list($adminCtx, ['assetId' => $serviceAsset->id, 'limit' => 20]);
+    same(1, $byAsset['total']);
+    same($linkedAssetTicket['id'], $byAsset['rows'][0]['id']);
+
+    // Update links: swap the server CI for the software CI.
+    $updated = $app->ticketService->update($adminCtx, $linkedAssetTicket['id'], [
+        'assetIds' => [$serviceAsset->id, $softwareAsset->id],
+    ]);
+    same([$serviceAsset->id, $softwareAsset->id], $updated['assetIds']);
+    same(2, count($updated['assets']));
+    $ciEvents = array_values(array_filter($updated['events'], fn (array $e): bool => $e['type'] === 'ci_links_changed'));
+    same(2, count($ciEvents));
+    $lastMessage = end($ciEvents)['message'];
+    ok(str_contains($lastMessage, 'linked CI-000002 Payroll SaaS'), 'added CI named in event');
+    ok(str_contains($lastMessage, 'unlinked CI-000003 srv-payroll-01'), 'removed CI named in event');
+
+    // Unknown CIs are rejected.
+    $e = expectHttp(fn () => $app->ticketService->update($adminCtx, $linkedAssetTicket['id'], ['assetIds' => ['ast_missing']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetIds']));
+});
+
+test('decommission is refused with open incidents, recorded, irreversible without reactivation and keeps history', function () use ($app, &$adminCtx, &$requesterCtx, &$serviceAsset, &$softwareAsset, &$legacyAsset, &$linkedAssetTicket): void {
+    // Linked ticket is open -> service CI cannot be decommissioned.
+    $e = expectHttp(fn () => $app->assetService->decommission($adminCtx, $serviceAsset->id, ['reason' => 'Replaced by new platform']), 409, 'asset_in_use');
+    ok(($e->details['openIncidents'] ?? 0) >= 1);
+    same('active', $app->assetService->get($adminCtx, $serviceAsset->id)->lifecycleStatus);
+
+    // Reason validation and successful decommission on a CI with no open incidents.
+    $e = expectHttp(fn () => $app->assetService->decommission($adminCtx, $legacyAsset->id, ['reason' => 'x']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['reason']));
+    $retired = $app->assetService->decommission($adminCtx, $legacyAsset->id, ['reason' => 'Replaced by managed print service']);
+    same('decommissioned', $retired->lifecycleStatus);
+    ok($retired->decommissionedAt !== null);
+    same('Replaced by managed print service', $retired->decommissionReason);
+    same($adminCtx->user->id, $retired->decommissionedById);
+    expectHttp(fn () => $app->assetService->decommission($adminCtx, $legacyAsset->id, ['reason' => 'Try again']), 409, 'already_decommissioned');
+    expectHttp(fn () => $app->assetService->update($adminCtx, $legacyAsset->id, ['name' => 'Should fail']), 409, 'asset_decommissioned');
+
+    // Resolve the linked incident, then the service CI can be decommissioned.
+    $app->ticketService->update($adminCtx, $linkedAssetTicket['id'], ['status' => 'in_progress']);
+    $resolved = $app->ticketService->update($adminCtx, $linkedAssetTicket['id'], [
+        'status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Patched the payroll calculation job.',
+    ]);
+    same('resolved', $resolved['status']);
+    $retiredService = $app->assetService->decommission($adminCtx, $serviceAsset->id, ['reason' => 'Moved to the new payroll platform']);
+    same('decommissioned', $retiredService->lifecycleStatus);
+
+    // Decommissioned CIs cannot be linked to new incidents...
+    $e = expectHttp(fn () => $app->ticketService->create($adminCtx, [
+        'title' => 'New incident trying to use retired payroll CI',
+        'description' => 'This incident should be rejected because it links a decommissioned CI.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example', 'channel' => 'phone',
+        'assetIds' => [$serviceAsset->id],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assetIds']));
+
+    // ...but existing links are kept and can be displayed to staff and requester.
+    $afterRetire = $app->ticketService->update($adminCtx, $linkedAssetTicket['id'], [
+        'title' => 'Payroll run fails for hourly staff (post-retirement review)',
+        'assetIds' => [$serviceAsset->id, $softwareAsset->id],
+    ]);
+    $serviceSummary = firstById($afterRetire['assets'], $serviceAsset->id);
+    ok($serviceSummary !== null && $serviceSummary['isDecommissioned'] === true);
+    same('Decommissioned', $serviceSummary['lifecycleLabel']);
+    $requesterView = $app->ticketService->show($requesterCtx, $linkedAssetTicket['id']);
+    $requesterService = firstById($requesterView['assets'], $serviceAsset->id);
+    ok($requesterService !== null && $requesterService['isDecommissioned'] === true);
+
+    // Asset detail returns the CI's linked incidents using the caller's scope.
+    $detail = $app->assetService->get($adminCtx, $softwareAsset->id);
+    same('Payroll SaaS', $detail->name);
+    $stats = $app->assetService->stats($adminCtx);
+    ok(($stats[$softwareAsset->id]['total'] ?? 0) >= 1);
+    ok(($stats[$softwareAsset->id]['open'] ?? 0) === 0, 'linked incident is resolved, so no open count');
+
+    // Reactivation clears the decommission record and allows linking again.
+    $reactivated = $app->assetService->reactivate($adminCtx, $serviceAsset->id);
+    same('active', $reactivated->lifecycleStatus);
+    same(null, $reactivated->decommissionedAt);
+    same(null, $reactivated->decommissionReason);
+    same(null, $reactivated->decommissionedById);
+    expectHttp(fn () => $app->assetService->reactivate($adminCtx, $serviceAsset->id), 409, 'asset_not_decommissioned');
+    $newLink = $app->ticketService->create($adminCtx, [
+        'title' => 'Check payroll service after reactivation',
+        'description' => 'Verification incident linked to the reactivated payroll service CI.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example', 'channel' => 'phone',
+        'assetIds' => [$serviceAsset->id],
+    ]);
+    same([$serviceAsset->id], $newLink['assetIds']);
+});
+
+test('asset permissions and tenant isolation are enforced', function () use ($app, &$adminCtx, &$agent1, &$requesterCtx, &$tenantAdmin, &$tenantB): void {
+    $agentCtx = $app->auth->contextForUser($agent1);
+    ok(count($app->assetService->list($agentCtx)) > 0, 'agents can view CIs to relate them to incidents');
+    expectHttp(fn () => $app->assetService->create($agentCtx, ['name' => 'Agent-created CI', 'type' => 'service']), 403, 'forbidden');
+    expectHttp(fn () => $app->assetService->decommission($agentCtx, 'ast_whatever', ['reason' => 'test']), 403, 'forbidden');
+    expectHttp(fn () => $app->assetService->list($requesterCtx), 403, 'forbidden');
+
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $managed = $app->assetService->create($tessaCtx, ['name' => 'Tessa Managed Service', 'type' => 'service']);
+    ok(str_starts_with($managed->ciNumber, 'CI-'));
+
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $contoso = $app->assetService->create($ctxB, ['name' => 'Contoso ERP Service', 'type' => 'service', 'criticality' => 'critical']);
+    same('CI-000001', $contoso->ciNumber, 'CI numbering is per tenant');
+    expectHttp(fn () => $app->assetService->get($adminCtx, $contoso->id), 404, 'asset_not_found');
+    same(1, count($app->assetService->list($ctxB)));
+    $tenantAIds = array_map(fn ($a) => $a->id, $app->assetService->list($adminCtx));
+    ok(!in_array($contoso->id, $tenantAIds, true), 'tenant A must not list tenant B assets');
+
+    // Metadata exposes CIs to staff (for incident linking) but not to requesters.
+    $staffMeta = $app->metaService->build($agentCtx);
+    ok(count($staffMeta['assets']) >= 1);
+    $requesterMeta = $app->metaService->build($requesterCtx);
+    same([], $requesterMeta['assets']);
+    same([], $requesterMeta['assetOwners']);
+});
+
 echo "\nHelpers\n";
 
 test('priority change during On hold does not double-count paused time', function () use ($app): void {
@@ -724,7 +1011,7 @@ test('priority change during On hold does not double-count paused time', functio
     $ticket = new \TinyTickets\Dto\TicketDTO(
         id: 'tkt_sla_test', tenantId: 'ten_test', number: 'INC-TEST', type: 'incident',
         title: 'SLA test', description: 'SLA test', status: 'on_hold', priority: 'low', impact: 'low', urgency: 'low', majorIncident: false,
-        category: 'other', subcategory: null, channel: 'portal', reportedById: null,
+        category: 'other', subcategory: null, channel: 'portal', reportedById: null, assetIds: [],
         requester: new \TinyTickets\Dto\RequesterDTO(), groupId: null, assigneeId: null,
         resolutionCode: null, resolutionNotes: null,
         sla: $app->sla->initial('low', $created), comments: [], events: [], version: 1,

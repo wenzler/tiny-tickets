@@ -98,6 +98,32 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         return $counts;
     }
 
+    public function assetLinkStats(string $tenantId): array
+    {
+        $active = $this->config->activeStatuses();
+        $stats = [];
+        foreach ($this->rawItems() as $raw) {
+            if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
+                continue;
+            }
+            $assetIds = is_array($raw['assetIds'] ?? null) ? $raw['assetIds'] : [];
+            $open = in_array($raw['status'] ?? '', $active, true);
+            foreach ($assetIds as $assetId) {
+                if (!is_string($assetId) || $assetId === '') {
+                    continue;
+                }
+                if (!isset($stats[$assetId])) {
+                    $stats[$assetId] = ['total' => 0, 'open' => 0];
+                }
+                $stats[$assetId]['total']++;
+                if ($open) {
+                    $stats[$assetId]['open']++;
+                }
+            }
+        }
+        return $stats;
+    }
+
     /** @return array<int, mixed> */
     private function rawItems(): array
     {
@@ -134,6 +160,9 @@ final class JsonTicketRepository implements TicketRepositoryInterface
             return false;
         }
         if ($filter->groupId !== null && $filter->groupId !== '' && $ticket->groupId !== $filter->groupId) {
+            return false;
+        }
+        if ($filter->assetId !== null && $filter->assetId !== '' && !in_array($filter->assetId, $ticket->assetIds, true)) {
             return false;
         }
         if ($filter->assigneeId !== null && $filter->assigneeId !== '' && $ticket->assigneeId !== $filter->assigneeId) {

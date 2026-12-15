@@ -9,7 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { toTicketDetailView } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast } from '../core/dom.js';
-import { statusBadge, priorityBadge, majorBadge, timelineHtml } from '../ui/ticket-widgets.js';
+import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 function formatTarget(minutes) {
@@ -145,6 +145,45 @@ function resolutionHtml(vm) {
     </div>`;
 }
 
+function assetLinksHtml(vm) {
+  const assets = Array.isArray(vm.assets) ? vm.assets : [];
+  const canViewAssets = store.can('assets.view');
+  const empty = canViewAssets
+    ? emptyState('bi-hdd-stack', 'No CIs linked', 'Use Edit incident to relate affected services, software or servers.')
+    : emptyState('bi-hdd-stack', 'No CIs linked', 'No configuration items are currently related to this incident.');
+
+  return `
+    <section class="tt-card mb-4" aria-labelledby="cis-title">
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title" id="cis-title"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Configuration items</h2>
+          <p class="tt-card-subtitle">Services, software or servers affected by this incident.</p>
+        </div>
+        ${assets.length ? `<span class="tt-chip"><i class="bi bi-link-45deg" aria-hidden="true"></i>${escapeHtml(String(assets.length))} linked</span>` : ''}
+      </div>
+      <div class="tt-card-body pt-1">
+        ${assets.length ? `<div class="tt-list-tight">${assets.map((asset) => {
+          const inner = `
+            <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(asset.typeIcon || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
+            <span class="tt-asset-linked-main">
+              <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
+              <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(asset.typeLabel)}${asset.isDecommissioned ? ' · decommissioned' : ''}</span>
+              <span class="tt-asset-linked-meta">
+                ${badge(asset.lifecycleLabel, asset.lifecycleColor, asset.lifecycleIcon)}
+                ${badge(asset.criticalityLabel, asset.criticalityColor, asset.criticalityIcon)}
+              </span>
+            </span>
+            ${canViewAssets ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
+          const classes = `tt-asset-linked${asset.isDecommissioned ? ' is-decommissioned' : ''}`;
+          return canViewAssets
+            ? `<a class="${classes}" href="#/admin/assets?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
+            : `<div class="${classes}">${inner}</div>`;
+        }).join('')}</div>` : empty}
+        ${assets.some((asset) => asset.isDecommissioned) ? '<div class="tt-sla-note mt-2"><i class="bi bi-archive me-1" aria-hidden="true"></i>Decommissioned CIs stay linked for history but cannot be selected for new incidents.</div>' : ''}
+      </div>
+    </section>`;
+}
+
 function detailHtml(vm) {
   const canSeeInternal = Boolean(vm.permissions && vm.permissions.canCommentInternal);
   const requesterNotify = Boolean(vm.requester && vm.requester.notifyRequester);
@@ -265,6 +304,8 @@ function detailHtml(vm) {
           </div>
         </section>
 
+        ${assetLinksHtml(vm)}
+
         ${slaCardHtml(vm)}
 
         <section class="tt-card" aria-labelledby="audit-title">
@@ -360,6 +401,7 @@ export async function renderTicketDetailPage(navCtx) {
         impact: ticket.impact,
         urgency: ticket.urgency,
         majorIncident: Boolean(ticket.majorIncident),
+        assetIds: Array.isArray(ticket.assetIds) ? [...ticket.assetIds] : [],
         resolutionCode: ticket.resolutionCode || '',
         resolutionNotes: ticket.resolutionNotes || '',
       };

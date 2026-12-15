@@ -1137,6 +1137,12 @@ a:hover {
   justify-content: flex-end;
 }
 
+.tt-row-actions .btn.tt-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
 /* ---------- Filter bars ---------------------------------------------------- */
 .tt-filter-bar {
   display: flex;
@@ -2182,6 +2188,110 @@ a:hover {
 
 .tt-matrix-table .badge .bi {
   display: none;
+}
+
+.tt-link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.tt-link-button.tt-ticket-number,
+.tt-link-button.tt-ticket-link {
+  color: var(--link, var(--tt-accent));
+}
+
+.tt-link-button.tt-ticket-link {
+  color: var(--tt-text);
+}
+
+.tt-link-button.tt-ticket-link:hover {
+  color: var(--link, var(--tt-accent));
+  text-decoration: underline;
+}
+
+.tt-link-button:focus-visible {
+  outline: 2px solid var(--tt-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.tt-field-checkbox-group .tt-check-grid {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tt-asset-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tt-asset-linked {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--tt-surface-2);
+  border: 1px solid var(--tt-border);
+  color: var(--tt-text);
+  text-decoration: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+a.tt-asset-linked:hover {
+  border-color: color-mix(in srgb, var(--tt-accent) 45%, var(--tt-border));
+  background: color-mix(in srgb, var(--tt-accent) 6%, var(--tt-surface-2));
+  color: var(--tt-text);
+  text-decoration: none;
+}
+
+.tt-asset-linked-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: color-mix(in srgb, var(--tt-accent) 14%, transparent);
+  color: var(--tt-accent);
+  border: 1px solid color-mix(in srgb, var(--tt-accent) 24%, transparent);
+}
+
+.tt-asset-linked.is-decommissioned {
+  opacity: 0.82;
+  border-style: dashed;
+}
+
+.tt-asset-linked.is-decommissioned .tt-asset-linked-icon {
+  background: var(--tt-surface-3);
+  color: var(--tt-muted);
+  border-color: var(--tt-border);
+}
+
+.tt-asset-linked-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tt-asset-linked-name {
+  font-size: 0.86rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.tt-asset-linked-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
 }
 
 .tt-role-desc {

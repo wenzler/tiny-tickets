@@ -23,4 +23,12 @@ interface TicketRepositoryInterface
      * @return array<string, int> userId => open incident count
      */
     public function countOpenAssignedByUser(string $tenantId): array;
+
+    /**
+     * Link counts for every configuration item referenced by incidents in a
+     * tenant. Used by the asset register and by the decommission guard.
+     *
+     * @return array<string, array{total:int, open:int}> asset id => counts
+     */
+    public function assetLinkStats(string $tenantId): array;
 }

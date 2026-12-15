@@ -142,6 +142,7 @@ export class FormRenderer {
               icon: item.icon || null,
               color: item.color || null,
               shortLabel: item.shortLabel || null,
+              active: item.active !== undefined ? item.active : null,
               raw: item,
             };
           }
@@ -158,8 +159,11 @@ export class FormRenderer {
       }));
     }
     if (field.activeOnly) {
-      const currentValue = this.values[field.name] !== undefined ? String(this.values[field.name]) : '';
-      options = options.filter((option) => option.active !== false || String(option.value) === currentValue);
+      const currentRaw = this.values[field.name];
+      const selectedValues = Array.isArray(currentRaw)
+        ? currentRaw.map(String)
+        : [String(currentRaw ?? '')];
+      options = options.filter((option) => option.active !== false || selectedValues.includes(String(option.value)));
     }
     options = options.filter((option) => !option.permission || this.hasPermission(option.permission));
 
@@ -274,7 +278,7 @@ export class FormRenderer {
       return wrapper;
     }
 
-    const inputType = ['text', 'email', 'password', 'number', 'color', 'tel', 'url'].includes(field.type) ? field.type : 'text';
+    const inputType = ['text', 'email', 'password', 'number', 'color', 'tel', 'url', 'date'].includes(field.type) ? field.type : 'text';
     const min = field.minLength ? ` minlength="${Number(field.minLength)}"` : '';
     const max = field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : '';
     const numMin = inputType === 'number' && field.min !== undefined ? ` min="${escapeHtml(field.min)}"` : '';
@@ -450,6 +454,15 @@ export class FormRenderer {
       });
       const mainControl = wrapper.querySelector('select, textarea, input:not([type="checkbox"])');
       if (mainControl) mainControl.setAttribute('aria-required', required ? 'true' : 'false');
+    });
+
+    // Hide whole sections (e.g. "Server details") when none of their fields apply.
+    this.formEl.querySelectorAll('.tt-form-section').forEach((section) => {
+      const fields = Array.from(section.querySelectorAll('.tt-field'));
+      if (!fields.length) return;
+      const anyVisible = fields.some((field) => !field.hidden);
+      section.hidden = !anyVisible;
+      section.classList.toggle('d-none', !anyVisible);
     });
   }
 

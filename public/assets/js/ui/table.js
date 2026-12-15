@@ -115,12 +115,14 @@ export function initDataTable(selector, {
   sortName = null,
   sortOrder = 'asc',
   entityLabel = 'records',
+  tableClass = '',
   onLoadSuccess = null,
   onError = null,
 } = {}) {
   const $table = destroyExisting(selector);
   const options = {
     ...baseOptions(selector),
+    classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     columns,
     onLoadSuccess: (loaded) => {
       toggleEmptyPagination($table, loaded);

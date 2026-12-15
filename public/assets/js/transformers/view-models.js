@@ -83,6 +83,7 @@ export function toTicketView(ticket) {
 
 const EVENT_META = {
   created: { icon: 'bi-plus-circle', label: 'Incident created' },
+  ci_links_changed: { icon: 'bi-hdd-stack', label: 'Configuration items updated' },
   routed: { icon: 'bi-signpost-split', label: 'Routed' },
   routing_skipped: { icon: 'bi-shuffle', label: 'No routing rule matched' },
   assigned: { icon: 'bi-person-check', label: 'Assignment updated' },
@@ -175,6 +176,37 @@ export function toTenantRow(tenant) {
     ...tenant,
     createdLabel: formatDateTime(tenant.createdAt, tz, { dateOnly: true }),
     timezoneLabel: tenant.timezone || 'UTC',
+  };
+}
+
+/**
+ * View model for a configuration item (AssetDTO) from /api/assets.
+ * API labels and badges are preserved; dates are formatted for display.
+ *
+ * @param {import('../dto/definitions.js').AssetDTO} asset
+ */
+export function toAssetView(asset) {
+  const tz = store.timezone();
+  const now = store.nowMs();
+  return {
+    ...asset,
+    ownerLabel: asset.ownerName || 'Unassigned',
+    supportGroupLabel: asset.supportGroupName || 'No support group',
+    descriptionLabel: asset.description || 'No description',
+    goLiveLabel: asset.goLiveDate ? formatDateTime(`${asset.goLiveDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
+    endOfSupportLabel: asset.endOfSupportDate ? formatDateTime(`${asset.endOfSupportDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
+    reviewLabel: asset.reviewDate ? formatDateTime(`${asset.reviewDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
+    licenseExpiryLabel: asset.licenseExpiry ? formatDateTime(`${asset.licenseExpiry}T00:00:00Z`, tz, { dateOnly: true }) : '—',
+    decommissionedLabel: asset.decommissionedAt ? formatDateTime(asset.decommissionedAt, tz) : '—',
+    decommissionedRelative: asset.decommissionedAt ? relativeTime(asset.decommissionedAt, now, tz) : '—',
+    createdLabel: formatDateTime(asset.createdAt, tz, { dateOnly: true }),
+    updatedLabel: relativeTime(asset.updatedAt, now, tz),
+    updatedFull: formatDateTime(asset.updatedAt, tz),
+    incidentSummary: asset.openIncidentCount > 0
+      ? `${asset.openIncidentCount} open · ${asset.incidentCount} total`
+      : `${asset.incidentCount} total`,
+    typeClass: `tt-type-${asset.type}`,
+    ciLabel: `${asset.ciNumber} · ${asset.name}`,
   };
 }
 

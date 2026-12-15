@@ -1,9 +1,10 @@
 {
   "app": {
     "name": "Tiny Tickets",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "ticketPrefix": "INC-",
-    "majorIncidentPriority": "critical"
+    "majorIncidentPriority": "critical",
+    "assetPrefix": "CI-"
   },
   "roles": [
     {
@@ -17,7 +18,7 @@
     {
       "id": "tenant_admin",
       "label": "Tenant administrator",
-      "description": "Administers users, support groups, routing rules and organisation settings for one tenant.",
+      "description": "Administers users, support groups, configuration items (assets), routing rules and organisation settings for one tenant.",
       "rank": 40,
       "color": "primary",
       "permission": "admin.users"
@@ -25,14 +26,14 @@
     {
       "id": "manager",
       "label": "Service manager",
-      "description": "Sees every incident in the tenant, manages routing rules and groups, and can review the email outbox.",
+      "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox.",
       "rank": 30,
       "color": "info"
     },
     {
       "id": "agent",
       "label": "Support agent",
-      "description": "Works on incidents assigned to them or routed to their support groups.",
+      "description": "Works on incidents assigned to them or routed to their support groups and can view configuration items to relate them to incidents.",
       "rank": 20,
       "color": "success"
     },
@@ -45,7 +46,9 @@
     }
   ],
   "permissions": {
-    "master_admin": ["*"],
+    "master_admin": [
+      "*"
+    ],
     "tenant_admin": [
       "tickets.viewAll",
       "tickets.create",
@@ -57,7 +60,9 @@
       "admin.groups",
       "admin.routing",
       "admin.notifications",
-      "admin.tenant"
+      "admin.tenant",
+      "assets.view",
+      "assets.manage"
     ],
     "manager": [
       "tickets.viewAll",
@@ -68,7 +73,9 @@
       "tickets.assign",
       "admin.groups",
       "admin.routing",
-      "admin.notifications"
+      "admin.notifications",
+      "assets.view",
+      "assets.manage"
     ],
     "agent": [
       "tickets.viewGroup",
@@ -76,9 +83,12 @@
       "tickets.createOnBehalf",
       "tickets.update",
       "tickets.commentInternal",
-      "tickets.assign"
+      "tickets.assign",
+      "assets.view"
     ],
-    "requester": ["tickets.create"]
+    "requester": [
+      "tickets.create"
+    ]
   },
   "statuses": [
     {
@@ -132,15 +142,41 @@
     }
   ],
   "workflow": {
-    "new": ["assigned", "in_progress", "cancelled"],
-    "assigned": ["in_progress", "on_hold", "cancelled"],
-    "in_progress": ["on_hold", "resolved", "cancelled"],
-    "on_hold": ["in_progress", "resolved", "cancelled"],
-    "resolved": ["closed", "in_progress"],
-    "closed": ["in_progress"],
+    "new": [
+      "assigned",
+      "in_progress",
+      "cancelled"
+    ],
+    "assigned": [
+      "in_progress",
+      "on_hold",
+      "cancelled"
+    ],
+    "in_progress": [
+      "on_hold",
+      "resolved",
+      "cancelled"
+    ],
+    "on_hold": [
+      "in_progress",
+      "resolved",
+      "cancelled"
+    ],
+    "resolved": [
+      "closed",
+      "in_progress"
+    ],
+    "closed": [
+      "in_progress"
+    ],
     "cancelled": []
   },
-  "activeStatuses": ["new", "assigned", "in_progress", "on_hold"],
+  "activeStatuses": [
+    "new",
+    "assigned",
+    "in_progress",
+    "on_hold"
+  ],
   "priorities": [
     {
       "id": "critical",
@@ -188,109 +224,393 @@
     }
   ],
   "impacts": [
-    { "id": "high", "label": "High — one or more business services are down or at severe risk", "shortLabel": "High" },
-    { "id": "medium", "label": "Medium — a team or individual is significantly impeded", "shortLabel": "Medium" },
-    { "id": "low", "label": "Low — minor inconvenience, workaround available", "shortLabel": "Low" }
+    {
+      "id": "high",
+      "label": "High — one or more business services are down or at severe risk",
+      "shortLabel": "High"
+    },
+    {
+      "id": "medium",
+      "label": "Medium — a team or individual is significantly impeded",
+      "shortLabel": "Medium"
+    },
+    {
+      "id": "low",
+      "label": "Low — minor inconvenience, workaround available",
+      "shortLabel": "Low"
+    }
   ],
   "urgencies": [
-    { "id": "high", "label": "High — needs attention now", "shortLabel": "High" },
-    { "id": "medium", "label": "Medium — should be handled soon", "shortLabel": "Medium" },
-    { "id": "low", "label": "Low — can wait for normal working hours", "shortLabel": "Low" }
+    {
+      "id": "high",
+      "label": "High — needs attention now",
+      "shortLabel": "High"
+    },
+    {
+      "id": "medium",
+      "label": "Medium — should be handled soon",
+      "shortLabel": "Medium"
+    },
+    {
+      "id": "low",
+      "label": "Low — can wait for normal working hours",
+      "shortLabel": "Low"
+    }
   ],
   "priorityMatrix": {
-    "high": { "high": "critical", "medium": "high", "low": "medium" },
-    "medium": { "high": "high", "medium": "medium", "low": "low" },
-    "low": { "high": "medium", "medium": "low", "low": "low" }
+    "high": {
+      "high": "critical",
+      "medium": "high",
+      "low": "medium"
+    },
+    "medium": {
+      "high": "high",
+      "medium": "medium",
+      "low": "low"
+    },
+    "low": {
+      "high": "medium",
+      "medium": "low",
+      "low": "low"
+    }
   },
   "categories": [
     {
       "id": "hardware",
       "label": "Hardware",
       "subcategories": [
-        { "id": "laptop-desktop", "label": "Laptop / desktop" },
-        { "id": "printer", "label": "Printer / scanner" },
-        { "id": "mobile-device", "label": "Mobile device" },
-        { "id": "peripherals", "label": "Monitor / keyboard / dock" }
+        {
+          "id": "laptop-desktop",
+          "label": "Laptop / desktop"
+        },
+        {
+          "id": "printer",
+          "label": "Printer / scanner"
+        },
+        {
+          "id": "mobile-device",
+          "label": "Mobile device"
+        },
+        {
+          "id": "peripherals",
+          "label": "Monitor / keyboard / dock"
+        }
       ]
     },
     {
       "id": "software",
       "label": "Software & applications",
       "subcategories": [
-        { "id": "business-app", "label": "Business application" },
-        { "id": "operating-system", "label": "Operating system" },
-        { "id": "collaboration", "label": "Email & collaboration" },
-        { "id": "license", "label": "Licensing" }
+        {
+          "id": "business-app",
+          "label": "Business application"
+        },
+        {
+          "id": "operating-system",
+          "label": "Operating system"
+        },
+        {
+          "id": "collaboration",
+          "label": "Email & collaboration"
+        },
+        {
+          "id": "license",
+          "label": "Licensing"
+        }
       ]
     },
     {
       "id": "network",
       "label": "Network & connectivity",
       "subcategories": [
-        { "id": "wifi", "label": "Wi-Fi" },
-        { "id": "vpn", "label": "VPN / remote access" },
-        { "id": "wired", "label": "Wired network" },
-        { "id": "internet", "label": "Internet / WAN" }
+        {
+          "id": "wifi",
+          "label": "Wi-Fi"
+        },
+        {
+          "id": "vpn",
+          "label": "VPN / remote access"
+        },
+        {
+          "id": "wired",
+          "label": "Wired network"
+        },
+        {
+          "id": "internet",
+          "label": "Internet / WAN"
+        }
       ]
     },
     {
       "id": "access",
       "label": "Accounts & access",
       "subcategories": [
-        { "id": "password", "label": "Password / sign-in" },
-        { "id": "mfa", "label": "Multi-factor authentication" },
-        { "id": "permissions", "label": "Permissions / roles" },
-        { "id": "new-starter", "label": "New starter / leaver" }
+        {
+          "id": "password",
+          "label": "Password / sign-in"
+        },
+        {
+          "id": "mfa",
+          "label": "Multi-factor authentication"
+        },
+        {
+          "id": "permissions",
+          "label": "Permissions / roles"
+        },
+        {
+          "id": "new-starter",
+          "label": "New starter / leaver"
+        }
       ]
     },
     {
       "id": "email",
       "label": "Email",
       "subcategories": [
-        { "id": "mailbox", "label": "Mailbox access" },
-        { "id": "delivery", "label": "Delivery / spam" },
-        { "id": "mobile-mail", "label": "Mobile mail" }
+        {
+          "id": "mailbox",
+          "label": "Mailbox access"
+        },
+        {
+          "id": "delivery",
+          "label": "Delivery / spam"
+        },
+        {
+          "id": "mobile-mail",
+          "label": "Mobile mail"
+        }
       ]
     },
     {
       "id": "security",
       "label": "Security",
       "subcategories": [
-        { "id": "phishing", "label": "Suspicious email / phishing" },
-        { "id": "malware", "label": "Malware / virus" },
-        { "id": "lost-device", "label": "Lost or stolen device" },
-        { "id": "unauthorised-access", "label": "Unauthorised access" }
+        {
+          "id": "phishing",
+          "label": "Suspicious email / phishing"
+        },
+        {
+          "id": "malware",
+          "label": "Malware / virus"
+        },
+        {
+          "id": "lost-device",
+          "label": "Lost or stolen device"
+        },
+        {
+          "id": "unauthorised-access",
+          "label": "Unauthorised access"
+        }
       ]
     },
     {
       "id": "facilities",
       "label": "Facilities",
       "subcategories": [
-        { "id": "desk", "label": "Desk / room" },
-        { "id": "power", "label": "Power" },
-        { "id": "telephony", "label": "Telephony" }
+        {
+          "id": "desk",
+          "label": "Desk / room"
+        },
+        {
+          "id": "power",
+          "label": "Power"
+        },
+        {
+          "id": "telephony",
+          "label": "Telephony"
+        }
       ]
     },
     {
       "id": "other",
       "label": "Other / not sure",
-      "subcategories": [{ "id": "general", "label": "General enquiry" }]
+      "subcategories": [
+        {
+          "id": "general",
+          "label": "General enquiry"
+        }
+      ]
     }
   ],
   "channels": [
-    { "id": "portal", "label": "Self-service portal", "icon": "bi-window" },
-    { "id": "email", "label": "Email", "icon": "bi-envelope" },
-    { "id": "phone", "label": "Phone", "icon": "bi-telephone" },
-    { "id": "chat", "label": "Chat", "icon": "bi-chat-dots" },
-    { "id": "walk_in", "label": "Walk-in", "icon": "bi-person-walking" }
+    {
+      "id": "portal",
+      "label": "Self-service portal",
+      "icon": "bi-window"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "icon": "bi-envelope"
+    },
+    {
+      "id": "phone",
+      "label": "Phone",
+      "icon": "bi-telephone"
+    },
+    {
+      "id": "chat",
+      "label": "Chat",
+      "icon": "bi-chat-dots"
+    },
+    {
+      "id": "walk_in",
+      "label": "Walk-in",
+      "icon": "bi-person-walking"
+    }
+  ],
+  "assetTypes": [
+    {
+      "id": "service",
+      "label": "Service",
+      "description": "A business or IT service delivered to users or other services.",
+      "color": "info",
+      "icon": "bi-diagram-3"
+    },
+    {
+      "id": "software",
+      "label": "Software / application",
+      "description": "An application, platform or licensed software product.",
+      "color": "primary",
+      "icon": "bi-window-stack"
+    },
+    {
+      "id": "server",
+      "label": "Server / infrastructure",
+      "description": "A physical or virtual server, appliance or hosted compute instance.",
+      "color": "warning",
+      "icon": "bi-hdd-rack"
+    }
+  ],
+  "assetLifecycleStatuses": [
+    {
+      "id": "planned",
+      "label": "Planned",
+      "description": "Designed or being built; not yet in production.",
+      "color": "info",
+      "icon": "bi-calendar-plus"
+    },
+    {
+      "id": "active",
+      "label": "Active",
+      "description": "In production and available for use.",
+      "color": "success",
+      "icon": "bi-check-circle-fill"
+    },
+    {
+      "id": "maintenance",
+      "label": "In maintenance",
+      "description": "Temporarily under maintenance or change.",
+      "color": "warning",
+      "icon": "bi-tools"
+    },
+    {
+      "id": "decommissioned",
+      "label": "Decommissioned",
+      "description": "Retired from service. History and incident links are kept, but it cannot be selected for new links.",
+      "color": "secondary",
+      "icon": "bi-archive-fill"
+    }
+  ],
+  "criticalities": [
+    {
+      "id": "critical",
+      "label": "Critical",
+      "color": "danger",
+      "icon": "bi-fire"
+    },
+    {
+      "id": "high",
+      "label": "High",
+      "color": "warning",
+      "icon": "bi-exclamation-triangle"
+    },
+    {
+      "id": "medium",
+      "label": "Medium",
+      "color": "info",
+      "icon": "bi-dash-circle"
+    },
+    {
+      "id": "low",
+      "label": "Low",
+      "color": "secondary",
+      "icon": "bi-arrow-down-circle"
+    }
+  ],
+  "environments": [
+    {
+      "id": "production",
+      "label": "Production"
+    },
+    {
+      "id": "staging",
+      "label": "Staging"
+    },
+    {
+      "id": "test",
+      "label": "Test / QA"
+    },
+    {
+      "id": "development",
+      "label": "Development"
+    },
+    {
+      "id": "disaster_recovery",
+      "label": "Disaster recovery"
+    }
+  ],
+  "licenseTypes": [
+    {
+      "id": "commercial",
+      "label": "Commercial licence"
+    },
+    {
+      "id": "open_source",
+      "label": "Open source"
+    },
+    {
+      "id": "saas",
+      "label": "SaaS / subscription"
+    },
+    {
+      "id": "freeware",
+      "label": "Freeware"
+    },
+    {
+      "id": "internal",
+      "label": "Internal / in-house"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
   ],
   "resolutionCodes": [
-    { "id": "fixed", "label": "Permanently fixed" },
-    { "id": "workaround", "label": "Workaround provided" },
-    { "id": "guidance", "label": "Guidance or training provided" },
-    { "id": "duplicate", "label": "Duplicate incident" },
-    { "id": "no_fault", "label": "No fault found" },
-    { "id": "withdrawn", "label": "Withdrawn by requester" }
+    {
+      "id": "fixed",
+      "label": "Permanently fixed"
+    },
+    {
+      "id": "workaround",
+      "label": "Workaround provided"
+    },
+    {
+      "id": "guidance",
+      "label": "Guidance or training provided"
+    },
+    {
+      "id": "duplicate",
+      "label": "Duplicate incident"
+    },
+    {
+      "id": "no_fault",
+      "label": "No fault found"
+    },
+    {
+      "id": "withdrawn",
+      "label": "Withdrawn by requester"
+    }
   ],
   "routingStrategies": [
     {
@@ -328,8 +648,14 @@
     }
   ],
   "ruleMatchModes": [
-    { "id": "all", "label": "All selected conditions must match" },
-    { "id": "any", "label": "Any selected condition may match" }
+    {
+      "id": "all",
+      "label": "All selected conditions must match"
+    },
+    {
+      "id": "any",
+      "label": "Any selected condition may match"
+    }
   ],
   "timezones": [
     "UTC",

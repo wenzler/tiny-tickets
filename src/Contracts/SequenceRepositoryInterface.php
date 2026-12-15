@@ -8,4 +8,7 @@ interface SequenceRepositoryInterface
 {
     /** Atomically allocate the next human-readable incident number for a tenant. */
     public function nextTicketNumber(string $tenantId): string;
+
+    /** Atomically allocate the next human-readable configuration item number for a tenant. */
+    public function nextAssetNumber(string $tenantId): string;
 }

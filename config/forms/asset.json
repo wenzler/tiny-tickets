@@ -1,0 +1,315 @@
+{
+  "id": "asset",
+  "title": "Configuration item",
+  "description": "Configuration items (CIs) are the services, software and servers that incidents can be related to. Common fields follow ITIL-style CMDB attributes.",
+  "submitLabel": "Save configuration item",
+  "sections": [
+    {
+      "id": "identity",
+      "title": "Identity & classification",
+      "description": "Common attributes that identify and classify the configuration item."
+    },
+    {
+      "id": "ownership",
+      "title": "Ownership, support & governance",
+      "description": "Who owns and supports the CI, where it runs and key lifecycle dates."
+    },
+    {
+      "id": "service",
+      "title": "Service details",
+      "description": "Attributes for a business or IT service."
+    },
+    {
+      "id": "software",
+      "title": "Software details",
+      "description": "Product, version and licensing attributes for software or applications."
+    },
+    {
+      "id": "server",
+      "title": "Server details",
+      "description": "Host, network and hardware attributes for physical or virtual servers."
+    }
+  ],
+  "fields": [
+    {
+      "name": "name",
+      "label": "CI name",
+      "type": "text",
+      "section": "identity",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a configuration item name.",
+      "placeholder": "e.g. Payroll Service, Microsoft 365, srv-payroll-01"
+    },
+    {
+      "name": "type",
+      "label": "CI type",
+      "type": "select",
+      "section": "identity",
+      "col": 4,
+      "required": true,
+      "optionsSource": "assetTypes",
+      "default": "service",
+      "requiredMessage": "Select a CI type.",
+      "help": "Changing the type clears fields that do not apply to the new type."
+    },
+    {
+      "name": "lifecycleStatus",
+      "label": "Lifecycle status",
+      "type": "select",
+      "section": "identity",
+      "col": 4,
+      "required": true,
+      "optionsSource": "assetEditStatuses",
+      "default": "active",
+      "requiredMessage": "Select a lifecycle status.",
+      "help": "Retiring a CI is done with the Decommission action on the asset register."
+    },
+    {
+      "name": "criticality",
+      "label": "Business criticality",
+      "type": "select",
+      "section": "identity",
+      "col": 4,
+      "required": true,
+      "optionsSource": "criticalities",
+      "default": "medium",
+      "requiredMessage": "Select a criticality."
+    },
+    {
+      "name": "environment",
+      "label": "Environment",
+      "type": "select",
+      "section": "identity",
+      "col": 4,
+      "required": true,
+      "optionsSource": "environments",
+      "default": "production",
+      "requiredMessage": "Select an environment."
+    },
+    {
+      "name": "vendor",
+      "label": "Vendor / manufacturer",
+      "type": "text",
+      "section": "identity",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. Microsoft, Dell, in-house",
+      "help": "Vendor, supplier or manufacturer (software and servers).",
+      "visibleIf": { "any": [{ "field": "type", "equals": "software" }, { "field": "type", "equals": "server" }] }
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "section": "identity",
+      "col": 12,
+      "required": false,
+      "maxLength": 2000,
+      "rows": 2,
+      "placeholder": "What does this CI provide, and who relies on it?"
+    },
+    {
+      "name": "ownerId",
+      "label": "CI owner",
+      "type": "select",
+      "section": "ownership",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetOwners",
+      "emptyOption": "Unassigned / no owner",
+      "help": "Accountable person for the configuration item."
+    },
+    {
+      "name": "supportGroupId",
+      "label": "Support group",
+      "type": "select",
+      "section": "ownership",
+      "col": 6,
+      "required": false,
+      "optionsSource": "groups",
+      "emptyOption": "No support group",
+      "help": "Team that supports this CI."
+    },
+    {
+      "name": "location",
+      "label": "Location",
+      "type": "text",
+      "section": "ownership",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. London data centre / Finance department"
+    },
+    {
+      "name": "goLiveDate",
+      "label": "Go-live date",
+      "type": "date",
+      "section": "ownership",
+      "col": 6,
+      "required": false
+    },
+    {
+      "name": "endOfSupportDate",
+      "label": "End-of-support date",
+      "type": "date",
+      "section": "ownership",
+      "col": 6,
+      "required": false,
+      "help": "Cannot be earlier than the go-live date."
+    },
+    {
+      "name": "reviewDate",
+      "label": "Next review date",
+      "type": "date",
+      "section": "ownership",
+      "col": 6,
+      "required": false
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "section": "ownership",
+      "col": 12,
+      "required": false,
+      "maxLength": 2000,
+      "rows": 2,
+      "placeholder": "Maintenance windows, dependencies, contracts…"
+    },
+    {
+      "name": "serviceHours",
+      "label": "Service hours",
+      "type": "text",
+      "section": "service",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. 24×7 or Mon–Fri 08:00–18:00",
+      "visibleIf": { "field": "type", "equals": "service" }
+    },
+    {
+      "name": "availabilityTarget",
+      "label": "Availability target",
+      "type": "text",
+      "section": "service",
+      "col": 6,
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "e.g. 99.9% monthly",
+      "visibleIf": { "field": "type", "equals": "service" }
+    },
+    {
+      "name": "version",
+      "label": "Version",
+      "type": "text",
+      "section": "software",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "e.g. 2026.1",
+      "visibleIf": { "field": "type", "equals": "software" }
+    },
+    {
+      "name": "licenseType",
+      "label": "Licence type",
+      "type": "select",
+      "section": "software",
+      "col": 4,
+      "required": false,
+      "optionsSource": "licenseTypes",
+      "emptyOption": "Not applicable / unknown",
+      "visibleIf": { "field": "type", "equals": "software" }
+    },
+    {
+      "name": "licenseCount",
+      "label": "Licence count",
+      "type": "number",
+      "section": "software",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 1000000,
+      "help": "Users, devices or cores covered.",
+      "visibleIf": { "field": "type", "equals": "software" }
+    },
+    {
+      "name": "licenseExpiry",
+      "label": "Licence expiry",
+      "type": "date",
+      "section": "software",
+      "col": 4,
+      "required": false,
+      "visibleIf": { "field": "type", "equals": "software" }
+    },
+    {
+      "name": "hostname",
+      "label": "Hostname / FQDN",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 255,
+      "placeholder": "e.g. srv-payroll-01.corp.example",
+      "visibleIf": { "field": "type", "equals": "server" }
+    },
+    {
+      "name": "ipAddress",
+      "label": "IP address",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 45,
+      "placeholder": "e.g. 10.20.0.15 or 2001:db8::1",
+      "visibleIf": { "field": "type", "equals": "server" }
+    },
+    {
+      "name": "operatingSystem",
+      "label": "Operating system",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. Ubuntu 24.04 LTS",
+      "visibleIf": { "field": "type", "equals": "server" }
+    },
+    {
+      "name": "model",
+      "label": "Model",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. PowerEdge R660",
+      "visibleIf": { "field": "type", "equals": "server" }
+    },
+    {
+      "name": "serialNumber",
+      "label": "Serial number",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "visibleIf": { "field": "type", "equals": "server" }
+    },
+    {
+      "name": "assetTag",
+      "label": "Asset tag",
+      "type": "text",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. SRV-0042",
+      "help": "Optional unique tag within this tenant.",
+      "visibleIf": { "field": "type", "equals": "server" }
+    }
+  ]
+}

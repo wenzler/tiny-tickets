@@ -24,6 +24,7 @@ final class TicketFilterDTO
         public ?string $priority = null,
         public ?string $category = null,
         public ?string $groupId = null,
+        public ?string $assetId = null,
         public ?string $assigneeId = null,
         public bool $unassigned = false,
         public bool $majorIncident = false,

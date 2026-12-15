@@ -55,6 +55,9 @@
  * @property {string} channelLabel
  * @property {string} requesterName
  * @property {string} requesterEmail
+ * @property {string[]} assetIds linked configuration item ids
+ * @property {Array<Object>} assets linked CI summaries
+ * @property {number} assetCount
  * @property {string|null} groupId
  * @property {string|null} groupName
  * @property {string|null} assigneeId
@@ -160,6 +163,64 @@
  * @property {string} [submitLabel]
  * @property {Array<Object>} [sections]
  * @property {Array<Object>} fields
+ *
+ * @typedef {Object} AssetDTO
+ * @property {string} id
+ * @property {string} tenantId
+ * @property {string} ciNumber
+ * @property {string} name
+ * @property {'service'|'software'|'server'} type
+ * @property {string} typeLabel
+ * @property {string} typeColor
+ * @property {string} typeIcon
+ * @property {string} description
+ * @property {'planned'|'active'|'maintenance'|'decommissioned'} lifecycleStatus
+ * @property {string} lifecycleLabel
+ * @property {string} lifecycleColor
+ * @property {string} lifecycleIcon
+ * @property {string} criticality
+ * @property {string} criticalityLabel
+ * @property {string} criticalityColor
+ * @property {string} criticalityIcon
+ * @property {string} environment
+ * @property {string} environmentLabel
+ * @property {string|null} ownerId
+ * @property {string|null} ownerName
+ * @property {string|null} supportGroupId
+ * @property {string|null} supportGroupName
+ * @property {string|null} location
+ * @property {string|null} serviceHours
+ * @property {string|null} availabilityTarget
+ * @property {string|null} vendor
+ * @property {string|null} version
+ * @property {string|null} licenseType
+ * @property {string|null} licenseTypeLabel
+ * @property {number|null} licenseCount
+ * @property {string|null} licenseExpiry
+ * @property {string|null} hostname
+ * @property {string|null} ipAddress
+ * @property {string|null} operatingSystem
+ * @property {string|null} model
+ * @property {string|null} serialNumber
+ * @property {string|null} assetTag
+ * @property {string|null} goLiveDate
+ * @property {string|null} endOfSupportDate
+ * @property {string|null} reviewDate
+ * @property {string|null} notes
+ * @property {string|null} decommissionedAt
+ * @property {string|null} decommissionReason
+ * @property {string|null} decommissionedById
+ * @property {string|null} decommissionedByName
+ * @property {boolean} isDecommissioned
+ * @property {boolean} canEdit
+ * @property {boolean} canDecommission
+ * @property {boolean} canReactivate
+ * @property {number} incidentCount
+ * @property {number} openIncidentCount
+ * @property {Array<Object>} [linkedIncidents] present on GET /api/assets/{id}
+ * @property {number} [linkedTotal]
+ * @property {string} createdAt
+ * @property {string} updatedAt
  *
  * @typedef {Object} AuthContextDTO
  * @property {UserDTO} user

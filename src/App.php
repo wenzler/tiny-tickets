@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets;
 
 use TinyTickets\Contracts\MailTransportInterface;
+use TinyTickets\Controllers\AssetController;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\GroupController;
 use TinyTickets\Controllers\MetaController;
@@ -20,6 +21,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
 use TinyTickets\Core\Session;
+use TinyTickets\Data\Json\JsonAssetRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonOutboxRepository;
@@ -33,6 +35,7 @@ use TinyTickets\Mail\Mailer;
 use TinyTickets\Mail\PhpMailTransport;
 use TinyTickets\Mail\SmtpMailTransport;
 use TinyTickets\Routing\RoutingEngine;
+use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\GroupService;
 use TinyTickets\Services\LoginThrottle;
@@ -48,6 +51,8 @@ use TinyTickets\Services\UserService;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Transformers\AssetInputTransformer;
+use TinyTickets\Transformers\AssetTransformer;
 use TinyTickets\Transformers\GroupTransformer;
 use TinyTickets\Transformers\OutboxTransformer;
 use TinyTickets\Transformers\RoutingRuleTransformer;
@@ -68,6 +73,7 @@ final class App
     public readonly JsonFileStore $store;
 
     public readonly JsonUserRepository $usersRepo;
+    public readonly JsonAssetRepository $assetsRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
@@ -76,6 +82,7 @@ final class App
     public readonly JsonSequenceRepository $sequenceRepo;
 
     public readonly SlaService $sla;
+    public readonly AssetService $assetService;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
@@ -103,13 +110,15 @@ final class App
 
         // --- Data layer (replace these implementations for another backend) ---
         $this->usersRepo = new JsonUserRepository($this->store);
+        $this->assetsRepo = new JsonAssetRepository($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $prefix = (string) ($this->itsm->get('app')['ticketPrefix'] ?? 'INC-');
-        $this->sequenceRepo = new JsonSequenceRepository($this->store, $prefix);
+        $assetPrefix = (string) ($this->itsm->get('app')['assetPrefix'] ?? 'CI-');
+        $this->sequenceRepo = new JsonSequenceRepository($this->store, $prefix, $assetPrefix);
 
         // --- Domain services -------------------------------------------------
         $this->sla = new SlaService($this->itsm);
@@ -147,6 +156,15 @@ final class App
         $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir);
         $this->auth = new AuthService($this->usersRepo, $this->tenantsRepo, $this->itsm, $this->session, $throttle);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm);
+        $this->assetService = new AssetService(
+            $this->assetsRepo,
+            $this->sequenceRepo,
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->ticketsRepo,
+            new AssetInputTransformer(),
+            $this->itsm
+        );
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
@@ -154,6 +172,7 @@ final class App
             $this->ticketsRepo,
             $this->groupsRepo,
             $this->usersRepo,
+            $this->assetsRepo,
             $this->sequenceRepo,
             $this->routingEngine,
             new TicketInputTransformer($this->itsm),
@@ -162,11 +181,14 @@ final class App
             $this->notifications,
             $this->itsm
         );
+        $assetTransformer = new AssetTransformer($this->itsm);
         $this->metaService = new MetaService(
             $this->itsm,
             $this->groupsRepo,
             $this->usersRepo,
-            new GroupTransformer($this->itsm)
+            $this->assetsRepo,
+            new GroupTransformer($this->itsm),
+            $assetTransformer
         );
 
         // --- Controllers / transformers --------------------------------------
@@ -188,6 +210,14 @@ final class App
         );
         $metaController = new MetaController($this->auth, $this->setup, $configDir . '/forms');
         $ticketController = new TicketController($this->ticketService, $this->auth);
+        $assetController = new AssetController(
+            $this->assetService,
+            $this->ticketService,
+            $this->usersRepo,
+            $this->groupsRepo,
+            $assetTransformer,
+            $this->auth
+        );
         $groupController = new GroupController($this->groupService, $this->usersRepo, $groupTransformer, $this->auth);
         $userController = new UserController($this->userService, $this->groupsRepo, $userTransformer, $this->auth);
         $ruleController = new RoutingRuleController($this->routingRuleService, $this->groupsRepo, $ruleTransformer, $this->auth);
@@ -218,6 +248,13 @@ final class App
         $router->get('/api/tickets/{id}', fn (Request $r, array $p) => $ticketController->show($r, $p));
         $router->patch('/api/tickets/{id}', fn (Request $r, array $p) => $ticketController->update($r, $p));
         $router->post('/api/tickets/{id}/comments', fn (Request $r, array $p) => $ticketController->addComment($r, $p));
+
+        $router->get('/api/assets', fn (Request $r, array $p = []) => $assetController->index($r));
+        $router->post('/api/assets', fn (Request $r, array $p = []) => $assetController->create($r));
+        $router->get('/api/assets/{id}', fn (Request $r, array $p) => $assetController->show($r, $p));
+        $router->patch('/api/assets/{id}', fn (Request $r, array $p) => $assetController->update($r, $p));
+        $router->post('/api/assets/{id}/decommission', fn (Request $r, array $p) => $assetController->decommission($r, $p));
+        $router->post('/api/assets/{id}/reactivate', fn (Request $r, array $p) => $assetController->reactivate($r, $p));
 
         $router->get('/api/groups', fn (Request $r, array $p = []) => $groupController->index($r));
         $router->post('/api/groups', fn (Request $r, array $p = []) => $groupController->create($r));

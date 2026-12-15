@@ -1,0 +1,21 @@
+{
+  "id": "decommission_asset",
+  "title": "Decommission configuration item",
+  "description": "Decommissioning retires a configuration item from service. It remains in the register with its history and incident links, but can no longer be edited, decommissioned again or selected for new incidents until it is reactivated.",
+  "submitLabel": "Decommission CI",
+  "fields": [
+    {
+      "name": "reason",
+      "label": "Decommission reason",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 500,
+      "rows": 3,
+      "requiredMessage": "Enter a decommission reason.",
+      "placeholder": "e.g. Replaced by the new payroll platform (CI-000012)",
+      "help": "Recorded with the date and your name for audit purposes. Decommissioning is refused while open incidents are linked to this CI."
+    }
+  ]
+}

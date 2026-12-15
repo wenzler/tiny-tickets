@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Transformers\AssetTransformer;
 use TinyTickets\Transformers\GroupTransformer;
 
 /**
  * Builds the metadata document the single-page UI needs after sign-in:
- * the data-driven ITSM definitions plus the support groups and assignable
- * users visible to the current actor. Requesters receive no staff directory.
+ * the data-driven ITSM definitions plus the support groups, assignable
+ * users and (for staff) configuration items visible to the current actor.
+ * Requesters receive no staff directory or asset inventory.
  */
 final class MetaService
 {
@@ -21,7 +24,9 @@ final class MetaService
         private readonly ItsmConfig $config,
         private readonly GroupRepositoryInterface $groups,
         private readonly UserRepositoryInterface $users,
+        private readonly AssetRepositoryInterface $assets,
         private readonly GroupTransformer $groupTransformer,
+        private readonly AssetTransformer $assetTransformer,
     ) {
     }
 
@@ -32,9 +37,11 @@ final class MetaService
         $tenantId = $ctx->tenant->id;
         $canSeeGroups = $ctx->can('tickets.update') || $ctx->can('admin.groups');
         $canAssign = $ctx->can('tickets.assign') || $ctx->can('tickets.update');
+        $canSeeAssets = $ctx->can('assets.view') || $ctx->can('tickets.update');
+
+        $tenantUsers = $this->users->forTenant($tenantId);
 
         $groups = [];
-        $tenantUsers = $this->users->forTenant($tenantId);
         if ($canSeeGroups) {
             foreach ($this->groups->forTenant($tenantId) as $group) {
                 $count = 0;
@@ -72,6 +79,38 @@ final class MetaService
             usort($assignable, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
         }
         $meta['assignableUsers'] = $assignable;
+
+        // Asset form: only the non-decommissioned lifecycle statuses are selectable.
+        $meta['assetEditStatuses'] = $this->config->editableAssetLifecycleStatuses();
+
+        // Configuration items are exposed to staff (for linking incidents and
+        // the asset register), never to requesters.
+        $assetOptions = [];
+        if ($canSeeAssets) {
+            foreach ($this->assets->forTenant($tenantId) as $asset) {
+                $assetOptions[] = $this->assetTransformer->toOption($asset);
+            }
+        }
+        $meta['assets'] = $assetOptions;
+
+        // Owners available for asset records: all tenant users, with inactive
+        // users marked so existing assignments stay visible and selectable.
+        $assetOwners = [];
+        if ($ctx->can('assets.view') || $ctx->can('assets.manage')) {
+            foreach ($tenantUsers as $user) {
+                $role = $user->primaryRole();
+                $assetOwners[] = [
+                    'id' => $user->id,
+                    'name' => $user->name . ($user->active ? '' : ' (inactive)'),
+                    'email' => $user->email,
+                    'active' => $user->active,
+                    'role' => $role,
+                    'roleLabel' => $this->config->roleLabel($role),
+                ];
+            }
+            usort($assetOwners, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        }
+        $meta['assetOwners'] = $assetOwners;
 
         return $meta;
     }

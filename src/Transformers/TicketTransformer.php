@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Transformers;
 
+use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\CommentDTO;
 use TinyTickets\Dto\GroupDTO;
@@ -29,7 +30,11 @@ final class TicketTransformer
     }
 
     /**
-     * @param array{groupsById?:array<string,GroupDTO>, usersById?:array<string,UserDTO>} $refs
+     * @param array{
+     *   groupsById?:array<string,GroupDTO>,
+     *   usersById?:array<string,UserDTO>,
+     *   assetsById?:array<string,AssetDTO>
+     * } $refs
      * @return array<string, mixed>
      */
     public function toListItem(TicketDTO $ticket, array $refs = [], ?string $now = null): array
@@ -37,6 +42,7 @@ final class TicketTransformer
         $now ??= Dates::now();
         $group = $ticket->groupId !== null ? ($refs['groupsById'][$ticket->groupId] ?? null) : null;
         $assignee = $ticket->assigneeId !== null ? ($refs['usersById'][$ticket->assigneeId] ?? null) : null;
+        $assets = $this->assetsSummary($ticket->assetIds, $refs['assetsById'] ?? []);
         $slaState = $this->sla->describe($ticket->sla, $ticket, $now);
 
         return [
@@ -67,6 +73,9 @@ final class TicketTransformer
             'channelIcon' => $this->config->channelIcon($ticket->channel),
             'requesterName' => $ticket->requester->name,
             'requesterEmail' => $ticket->requester->email,
+            'assetIds' => array_values($ticket->assetIds),
+            'assets' => $assets,
+            'assetCount' => count($assets),
             'groupId' => $ticket->groupId,
             'groupName' => $group?->name,
             'assigneeId' => $ticket->assigneeId,
@@ -84,7 +93,11 @@ final class TicketTransformer
      * Full detail view for the ticket page, including permission-aware
      * comments, events and merged timeline.
      *
-     * @param array{groupsById?:array<string,GroupDTO>, usersById?:array<string,UserDTO>} $refs
+     * @param array{
+     *   groupsById?:array<string,GroupDTO>,
+     *   usersById?:array<string,UserDTO>,
+     *   assetsById?:array<string,AssetDTO>
+     * } $refs
      * @return array<string, mixed>
      */
     public function toApi(TicketDTO $ticket, AuthContextDTO $actor, array $refs = [], ?string $now = null): array
@@ -203,5 +216,42 @@ final class TicketTransformer
         $data['timeline'] = $timeline;
 
         return $data;
+    }
+
+    /**
+     * Compact summaries of linked configuration items, resolved from the CMDB
+     * snapshot passed in via refs. Unknown ids are ignored.
+     *
+     * @param string[] $assetIds
+     * @param array<string,AssetDTO> $assetsById
+     * @return array<int, array<string, mixed>>
+     */
+    private function assetsSummary(array $assetIds, array $assetsById): array
+    {
+        $out = [];
+        foreach ($assetIds as $assetId) {
+            $asset = $assetsById[$assetId] ?? null;
+            if ($asset === null) {
+                continue;
+            }
+            $out[] = [
+                'id' => $asset->id,
+                'ciNumber' => $asset->ciNumber,
+                'name' => $asset->name,
+                'type' => $asset->type,
+                'typeLabel' => $this->config->assetTypeLabel($asset->type),
+                'typeIcon' => $this->config->assetTypeIcon($asset->type),
+                'typeColor' => $this->config->assetTypeColor($asset->type),
+                'lifecycleStatus' => $asset->lifecycleStatus,
+                'lifecycleLabel' => $this->config->assetLifecycleLabel($asset->lifecycleStatus),
+                'lifecycleColor' => $this->config->assetLifecycleColor($asset->lifecycleStatus),
+                'lifecycleIcon' => $this->config->assetLifecycleIcon($asset->lifecycleStatus),
+                'criticality' => $asset->criticality,
+                'criticalityLabel' => $this->config->criticalityLabel($asset->criticality),
+                'criticalityColor' => $this->config->criticalityColor($asset->criticality),
+                'isDecommissioned' => $asset->isDecommissioned(),
+            ];
+        }
+        return $out;
     }
 }

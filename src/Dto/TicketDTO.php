@@ -32,6 +32,8 @@ final class TicketDTO
         public string $channel,
         /** The signed-in user who logged the incident (agent reporting on behalf, or the requester). */
         public ?string $reportedById,
+        /** Linked configuration item ids (services, software or servers from the CMDB). @var string[] */
+        public array $assetIds,
         public RequesterDTO $requester,
         public ?string $groupId,
         public ?string $assigneeId,
@@ -62,6 +64,12 @@ final class TicketDTO
                 $events[] = TimelineEventDTO::fromArray($event);
             }
         }
+        $assetIds = [];
+        foreach (($data['assetIds'] ?? []) as $assetId) {
+            if (is_string($assetId) && $assetId !== '' && !in_array($assetId, $assetIds, true)) {
+                $assetIds[] = $assetId;
+            }
+        }
 
         return new self(
             (string) ($data['id'] ?? ''),
@@ -79,6 +87,7 @@ final class TicketDTO
             isset($data['subcategory']) && $data['subcategory'] !== '' ? (string) $data['subcategory'] : null,
             (string) ($data['channel'] ?? 'portal'),
             isset($data['reportedById']) && $data['reportedById'] !== '' ? (string) $data['reportedById'] : null,
+            $assetIds,
             is_array($data['requester'] ?? null) ? RequesterDTO::fromArray($data['requester']) : new RequesterDTO(),
             isset($data['groupId']) && $data['groupId'] !== '' ? (string) $data['groupId'] : null,
             isset($data['assigneeId']) && $data['assigneeId'] !== '' ? (string) $data['assigneeId'] : null,
@@ -113,6 +122,7 @@ final class TicketDTO
             'subcategory' => $this->subcategory,
             'channel' => $this->channel,
             'reportedById' => $this->reportedById,
+            'assetIds' => array_values($this->assetIds),
             'requester' => $this->requester->toArray(),
             'groupId' => $this->groupId,
             'assigneeId' => $this->assigneeId,

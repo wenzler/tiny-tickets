@@ -148,8 +148,12 @@ export async function renderTicketsPage(navCtx) {
       width: 150,
       formatter: (value, row) => {
         const vm = toTicketView(row);
+        const assets = Array.isArray(vm.assets) ? vm.assets : [];
+        const ciLine = assets.length
+          ? `<span class="tt-cell-sub" title="${escapeHtml(assets.map((a) => `${a.ciNumber} ${a.name}`).join(', '))}"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${escapeHtml(assets[0].ciNumber)}${assets.length > 1 ? ` +${assets.length - 1}` : ''}</span>`
+          : '';
         return `<span class="tt-cell-main">${vm.groupId ? escapeHtml(vm.groupName) : '<span class="text-body-secondary fw-normal">Unrouted</span>'}</span>
-          <span class="tt-cell-sub">${vm.assigneeId ? escapeHtml(vm.assigneeName) : '<i class="bi bi-person-dash me-1" aria-hidden="true"></i>Unassigned'}</span>`;
+          <span class="tt-cell-sub">${vm.assigneeId ? escapeHtml(vm.assigneeName) : '<i class="bi bi-person-dash me-1" aria-hidden="true"></i>Unassigned'}</span>${ciLine}`;
       },
     });
   }

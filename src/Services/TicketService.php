@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
@@ -41,6 +42,7 @@ final class TicketService
         private readonly TicketRepositoryInterface $tickets,
         private readonly GroupRepositoryInterface $groups,
         private readonly UserRepositoryInterface $users,
+        private readonly AssetRepositoryInterface $assets,
         private readonly SequenceRepositoryInterface $sequences,
         private readonly RoutingEngine $routing,
         private readonly TicketInputTransformer $input,
@@ -179,8 +181,9 @@ final class TicketService
         $ticket = $this->input->fromCreate($input, $ctx, $id, $now);
 
         $errors = $this->validateNewTicket($ticket);
-        if ($errors !== []) {
-            throw HttpException::validation($errors);
+        $assetErrors = $this->validateAssetIds($ticket->assetIds, [], $ctx->tenant->id);
+        if ($errors !== [] || $assetErrors !== []) {
+            throw HttpException::validation(array_merge($errors, $assetErrors));
         }
 
         $ticket->priority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
@@ -205,6 +208,9 @@ final class TicketService
             ['priority' => $ticket->priority],
             $now
         );
+        if ($ticket->assetIds !== []) {
+            $this->addAssetLinkEvent($ticket, $ctx, $ticket->assetIds, [], $now);
+        }
 
         $decision = $this->routing->route($ticket, $ctx);
         if ($decision !== null) {
@@ -458,6 +464,20 @@ final class TicketService
                 ['from' => $old->priority, 'to' => $derivedPriority],
                 $now
             );
+        }
+
+        // --- Linked configuration items (CMDB) ---------------------------
+        if (array_key_exists('assetIds', $changes)) {
+            $proposed = is_array($changes['assetIds']) ? array_values($changes['assetIds']) : [];
+            $assetErrors = $this->validateAssetIds($proposed, $old->assetIds, $ctx->tenant->id);
+            if (isset($assetErrors['assetIds'])) {
+                $errors['assetIds'] = $assetErrors['assetIds'];
+            } elseif ($this->assetIdListsDiffer($proposed, $old->assetIds)) {
+                $added = array_values(array_diff($proposed, $old->assetIds));
+                $removed = array_values(array_diff($old->assetIds, $proposed));
+                $ticket->assetIds = $proposed;
+                $this->addAssetLinkEvent($ticket, $ctx, $added, $removed, $now);
+            }
         }
 
         // --- Group and assignee ------------------------------------------
@@ -913,6 +933,7 @@ final class TicketService
         if ($assigneeId === 'me') {
             $assigneeId = $ctx->user->id;
         }
+        $assetId = is_string($params['assetId'] ?? null) ? trim((string) $params['assetId']) : '';
         $search = is_string($params['search'] ?? null) ? trim((string) $params['search']) : '';
         $sort = is_string($params['sort'] ?? null) && $params['sort'] !== '' ? (string) $params['sort'] : 'updatedAt';
         $order = is_string($params['order'] ?? null) && strtolower((string) $params['order']) === 'asc' ? 'asc' : 'desc';
@@ -927,6 +948,7 @@ final class TicketService
             priority: $priority !== '' ? $priority : null,
             category: $category !== '' ? $category : null,
             groupId: $groupId !== '' ? $groupId : null,
+            assetId: $assetId !== '' ? $assetId : null,
             assigneeId: $assigneeId !== '' ? $assigneeId : null,
             unassigned: Input::bool($params['unassigned'] ?? false, false),
             majorIncident: Input::bool($params['majorIncident'] ?? false, false),
@@ -937,7 +959,11 @@ final class TicketService
     }
 
     /**
-     * @return array{groupsById:array<string,\TinyTickets\Dto\GroupDTO>, usersById:array<string,\TinyTickets\Dto\UserDTO>}
+     * @return array{
+     *   groupsById:array<string,\TinyTickets\Dto\GroupDTO>,
+     *   usersById:array<string,\TinyTickets\Dto\UserDTO>,
+     *   assetsById:array<string,\TinyTickets\Dto\AssetDTO>
+     * }
      */
     private function buildRefs(string $tenantId): array
     {
@@ -949,7 +975,86 @@ final class TicketService
         foreach ($this->users->forTenant($tenantId) as $user) {
             $usersById[$user->id] = $user;
         }
-        return ['groupsById' => $groupsById, 'usersById' => $usersById];
+        $assetsById = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+        return ['groupsById' => $groupsById, 'usersById' => $usersById, 'assetsById' => $assetsById];
+    }
+
+    /**
+     * Validate linked configuration items. All ids must exist in the tenant;
+     * decommissioned CIs cannot be newly linked (existing links may be kept).
+     *
+     * @param string[] $proposedIds
+     * @param string[] $existingIds
+     * @return array<string, string>
+     */
+    private function validateAssetIds(array $proposedIds, array $existingIds, string $tenantId): array
+    {
+        foreach ($proposedIds as $assetId) {
+            $asset = $this->assets->find($tenantId, $assetId);
+            if ($asset === null) {
+                return ['assetIds' => 'One or more selected configuration items do not exist in this tenant.'];
+            }
+            if ($asset->isDecommissioned() && !in_array($assetId, $existingIds, true)) {
+                return ['assetIds' => 'Decommissioned configuration items cannot be linked to an incident.'];
+            }
+        }
+        return [];
+    }
+
+    /** @param string[] $a @param string[] $b */
+    private function assetIdListsDiffer(array $a, array $b): bool
+    {
+        $left = array_values(array_unique($a));
+        $right = array_values(array_unique($b));
+        sort($left);
+        sort($right);
+        return $left !== $right;
+    }
+
+    /**
+     * Record a staff-visible audit event when CI links change.
+     *
+     * @param string[] $added
+     * @param string[] $removed
+     */
+    private function addAssetLinkEvent(TicketDTO $ticket, AuthContextDTO $ctx, array $added, array $removed, string $at): void
+    {
+        $parts = [];
+        if ($added !== []) {
+            $parts[] = 'linked ' . implode(', ', $this->describeAssets($added, $ticket->tenantId));
+        }
+        if ($removed !== []) {
+            $parts[] = 'unlinked ' . implode(', ', $this->describeAssets($removed, $ticket->tenantId));
+        }
+        if ($parts === []) {
+            return;
+        }
+        $this->addEvent(
+            $ticket,
+            'ci_links_changed',
+            $ctx,
+            TimelineEventDTO::VISIBILITY_INTERNAL,
+            'Configuration items updated: ' . implode('; ', $parts) . '.',
+            ['assetIds' => array_values($ticket->assetIds), 'added' => array_values($added), 'removed' => array_values($removed)],
+            $at
+        );
+    }
+
+    /**
+     * @param string[] $assetIds
+     * @return string[] e.g. ["CI-000001 Payroll Service"]
+     */
+    private function describeAssets(array $assetIds, string $tenantId): array
+    {
+        $names = [];
+        foreach ($assetIds as $assetId) {
+            $asset = $this->assets->find($tenantId, $assetId);
+            $names[] = $asset !== null ? sprintf('%s %s', $asset->ciNumber, $asset->name) : $assetId;
+        }
+        return $names;
     }
 
     /** @return array<string, string> */

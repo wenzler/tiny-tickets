@@ -17,6 +17,7 @@ export const NAV_SECTIONS = [
     items: [
       { route: '/admin/users', label: 'Users & roles', icon: 'bi-people-fill', match: '/admin/users', permission: 'admin.users' },
       { route: '/admin/groups', label: 'Support groups', icon: 'bi-diagram-3-fill', match: '/admin/groups', permission: 'admin.groups' },
+      { route: '/admin/assets', label: 'Assets & CIs', icon: 'bi-hdd-stack-fill', match: '/admin/assets', permission: 'assets.view' },
       { route: '/admin/routing', label: 'Routing rules', icon: 'bi-signpost-split-fill', match: '/admin/routing', permission: 'admin.routing' },
       {
         route: '/admin/tenants',
