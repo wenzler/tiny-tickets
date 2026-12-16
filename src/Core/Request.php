@@ -27,18 +27,41 @@ final class Request
         /** PHP_AUTH_USER / PHP_AUTH_PW fallbacks for environments that strip the Authorization header. */
         public readonly ?string $phpAuthUser = null,
         public readonly ?string $phpAuthPassword = null,
+        /** URL path prefix when installed in a subdirectory, e.g. `/tickets` ('' at the web root). */
+        public readonly string $basePath = '',
     ) {
     }
 
-    public static function capture(): self
+    /**
+     * Resolve the request URI path to an application-relative path, removing
+     * the installation prefix when Tiny Tickets is served from a subdirectory.
+     */
+    public static function resolvePath(string $uriPath, string $basePath = ''): string
+    {
+        $path = rawurldecode($uriPath);
+        $basePath = '/' . trim(str_replace('\\', '/', $basePath), '/');
+        if ($basePath === '/') {
+            $basePath = '';
+        }
+        if ($basePath !== '') {
+            if ($path === $basePath) {
+                $path = '/';
+            } elseif (str_starts_with($path, $basePath . '/')) {
+                $path = substr($path, strlen($basePath));
+            }
+        }
+        return '/' . trim($path, '/');
+    }
+
+    public static function capture(string $basePath = ''): self
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
-        $path = parse_url($uri, PHP_URL_PATH);
-        $path = is_string($path) ? rawurldecode($path) : '/';
-        $path = '/' . trim($path, '/');
-        if ($path === '/') {
-            $path = '/';
+        $uriPath = parse_url($uri, PHP_URL_PATH);
+        $path = self::resolvePath(is_string($uriPath) ? $uriPath : '/', $basePath);
+        $basePath = '/' . trim(str_replace('\\', '/', $basePath), '/');
+        if ($basePath === '/') {
+            $basePath = '';
         }
 
         $headers = [];
@@ -89,6 +112,7 @@ final class Request
             is_string($remoteUser) && $remoteUser !== '' ? $remoteUser : null,
             is_string($phpAuthUser) && $phpAuthUser !== '' ? $phpAuthUser : null,
             is_string($phpAuthPassword) ? $phpAuthPassword : null,
+            $basePath,
         );
     }
 

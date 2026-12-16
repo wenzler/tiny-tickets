@@ -38,8 +38,24 @@ Notes:
 
 - `data/` is created automatically if missing and must be writable by the PHP process. By default it is `<project>/data`; override it with `TINY_TICKETS_DATA_DIR`.
 - `data/` sits **outside** the public web root (`public/`). Keep it that way.
-- On Apache, set the document root to `public/`. `public/.htaccess` serves existing files directly and rewrites everything else to `public/index.php`. `public/router.php` does the equivalent for PHP's built-in server.
+- On Apache, set the document root to `public/`, or alias/map `public/` under a subdirectory. `public/.htaccess` has no hard-coded `RewriteBase`: it serves existing files directly and rewrites everything else to `index.php` relative to the install directory. `public/router.php` does the equivalent for PHP's built-in server.
 - `data/.htaccess` denies web access to the data directory as defence in depth for misconfigured hosts, but the primary protection is keeping `data/` out of the web root.
+
+### Installing in a subdirectory
+
+Tiny Tickets supports being served from a URL prefix such as `https://example.org/tickets/` without rebuilding the frontend. The front controller detects the prefix from `SCRIPT_NAME` (for example `/tickets/index.php` → `/tickets`), strips it before API routing, emits it in the HTML shell so the SPA calls `/tickets/api/...`, and uses it for `/tickets/assets/...` and auto-detected email links. Override detection with `TINY_TICKETS_BASE_PATH=/tickets` if a reverse proxy rewrites paths in an unusual way.
+
+Typical Apache alias setup:
+
+```apache
+Alias /tickets /var/www/tiny-tickets/public
+<Directory /var/www/tiny-tickets/public>
+    AllowOverride All
+    Require all granted
+</Directory>
+```
+
+If your Apache setup requires an explicit rewrite prefix, set `RewriteBase /tickets/` in `public/.htaccess` (or the equivalent virtual-host configuration). When `TINY_TICKETS_URL` is used for email links, include the prefix too: `https://example.org/tickets`.
 
 ## Configuration
 
@@ -48,7 +64,8 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. |
-| `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails (for example `https://tickets.example.org`). |
+| `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails, including any subdirectory prefix (for example `https://tickets.example.org/tickets`). |
+| `TINY_TICKETS_BASE_PATH` | auto-detected | URL path prefix when installed in a subdirectory (for example `/tickets`). Detected from `SCRIPT_NAME`; set explicitly if routing is rewritten unusually. |
 | `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
 | `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against `secrets.json` passwords. Set to `0` to disable it. |
 | `TINY_TICKETS_AUTH_BASIC_REALM` | `Tiny Tickets` | Realm name used in the `WWW-Authenticate: Basic` challenge on invalid Basic credentials. |
@@ -68,7 +85,7 @@ Mail transports:
 - **`mail`:** hands the message to PHP's `mail()` function.
 - **`smtp`:** dependency-free SMTP client supporting `ssl://` (implicit TLS), STARTTLS (`tls`), unencrypted relays (`none`) and `AUTH LOGIN` when a username is configured.
 
-If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from the request (`Host` header and HTTPS / `X-Forwarded-Proto`). Set `TINY_TICKETS_URL` explicitly in production so email links are always correct.
+If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from the request (`Host` header, HTTPS / `X-Forwarded-Proto` and the detected subdirectory base path). Set `TINY_TICKETS_URL` explicitly in production so email links are always correct.
 
 ## Authentication providers (Basic, Apache, future LDAP)
 
@@ -91,7 +108,7 @@ Example Apache virtual host fragment:
 </Directory>
 ```
 
-The htpasswd file is only Apache's first gate; Tiny Tickets re-verifies the forwarded Basic password against `secrets.json`, so both must contain the same password. For the SPA to complete the CSRF-protected flow after Apache authentication, the browser's Basic credentials are sent with the API requests (`fetch` on the same origin) and the app establishes its normal session cookie. Direct non-browser API clients using Basic should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests.
+The htpasswd file is only Apache's first gate; Tiny Tickets re-verifies the forwarded Basic password against `secrets.json`, so both must contain the same password. Add `Alias /tickets /var/www/tiny-tickets/public` above the `<Directory>` block to serve the same install under a subdirectory. For the SPA to complete the CSRF-protected flow after Apache authentication, the browser's Basic credentials are sent with the API requests (`fetch` on the same origin) and the app establishes its normal session cookie. Direct non-browser API clients using Basic should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests.
 
 **Architecture / adding LDAP later:** `src/Auth/AuthProviderInterface.php` defines `name()`, `credentialsFingerprint(Request)` (a non-secret fingerprint used to avoid re-hashing the password on every request inside the same session) and `authenticate(Request): ?UserDTO`. `AuthManager` holds providers in order; `BasicAuthProvider` is registered in `App::makeAuthManager()`. A future `LdapAuthProvider` only needs to implement that interface, map the LDAP identity to a `secrets.json` user (or provision one) and be added in `makeAuthManager()`; sessions, CSRF, throttling, roles and the UI remain unchanged. The provider architecture is deliberately request-based so reverse-proxy/SSO headers and Basic credentials use the same pipeline.
 
@@ -495,7 +512,7 @@ Successful creates return `201`. Common error codes include `setup_required` (42
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 53 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 54 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -507,6 +524,7 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Asset management: CI numbering, service/software/server fields, validation (asset tag uniqueness, IP, dates, licence counts, forbidden direct `decommissioned` status), type-change field cleanup, incident linking/filtering and requester restrictions, staff-only CI audit events, decommission blocking with open incidents, required reason, read-only decommissioned state, historical links, reactivation, asset permissions, owner-scoped CI access (My CIs) and tenant isolation.
 - Authentication providers: Basic auth against `secrets.json` password hashes, credential fingerprints, `WWW-Authenticate` challenges, Apache `REMOTE_USER` matching and password re-verification, missing forwarded password rejection, inactive users, and the provider-to-session/CSRF flow.
 - Multi-role users and change management: role union (`agent` + `change_agent`), tenant-admin restrictions on `master_admin`, change validation (plans, schedule order, CI existence/decommissioned CIs), change roles, full overview/detail vs owner-basic projection (only approved/past changes and only owned CIs), approval by `change_manager`, creator self-approval rejection, rejection/edit-to-draft/resubmit, cancellation, start/complete/fail, collision detection (`overlap` and `in_progress`) blocking approval and start until resolved, Current/Upcoming/Past buckets, and tenant isolation.
+- Subdirectory installs: base-path stripping for request routing (whole-segment matching), root vs prefixed base paths, and auto-detected email base URLs including the prefix.
 
 ## Extending
 
@@ -543,7 +561,7 @@ Problem management is **not implemented yet**. The architecture and integration 
 - **Login throttling.** After 5 failed attempts within 15 minutes for the same IP + email pair, authentication is blocked for 15 minutes (`login_throttled`, HTTP 429). Both the login form and Basic auth provider share the throttle. Buckets are stored hashed in `data/rate_limits.json`; success clears the bucket.
 - **Optimistic concurrency.** `PATCH /api/tickets/{id}` checks `version` when supplied and returns `409 version_conflict` if another update won.
 - **Secrets.** `passwordHash` is never included in API responses by any transformer. Passwords are **hashed** with `password_hash()` (not encrypted). The `appSecret` is stored as plaintext in `secrets.json` and protected by file permissions (`0600`) and by keeping `data/` outside the web root. `secrets.json` and the rest of `data/` are never served by the web server.
-- **Production basics.** Serve over HTTPS, set `TINY_TICKETS_URL` so email links use the correct public URL, keep `TINY_TICKETS_DEBUG=false`, leave the web root pointed at `public/`, and make sure `data/` is writable only by the PHP process user. Note that link detection falls back to the `Host` header if `TINY_TICKETS_URL` is unset.
+- **Production basics.** Serve over HTTPS, set `TINY_TICKETS_URL` (including any subdirectory prefix) so email links use the correct public URL, keep `TINY_TICKETS_DEBUG=false`, point the web root (or alias) at `public/`, and make sure `data/` is writable only by the PHP process user. Note that link detection falls back to the `Host` header if `TINY_TICKETS_URL` is unset.
 
 ## License
 

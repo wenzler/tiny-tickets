@@ -30,10 +30,29 @@ $str = static function (string $name, string $default = ''): string {
 
 $mailTransport = strtolower($str('TINY_TICKETS_MAIL_TRANSPORT', 'log'));
 
+// URL path prefix when Tiny Tickets is served from a subdirectory (for example
+// https://example.org/tickets). TINY_TICKETS_BASE_PATH overrides detection.
+// Otherwise Apache/FPM tells us the front controller location through
+// SCRIPT_NAME (`/tickets/index.php` -> `/tickets`). The built-in dev server
+// reports `/index.php`, which yields the web root (`''`).
+$basePath = trim($str('TINY_TICKETS_BASE_PATH', ''));
+if ($basePath === '') {
+    $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (basename($scriptName) === 'index.php') {
+        $scriptDir = rtrim(dirname($scriptName), '/');
+        $basePath = ($scriptDir === '.' || $scriptDir === '/') ? '' : $scriptDir;
+    }
+}
+$basePath = '/' . trim(preg_replace('#/+#', '/', '/' . $basePath) ?? '', '/');
+if ($basePath === '/') {
+    $basePath = '';
+}
+
 return [
     'root_dir' => $root,
     'config_dir' => __DIR__,
     'data_dir' => rtrim($dataDir, '/'),
+    'base_path' => $basePath,
     'debug' => $bool('TINY_TICKETS_DEBUG', false),
     'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
     'session' => [

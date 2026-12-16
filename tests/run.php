@@ -1413,6 +1413,32 @@ test('priority change during On hold does not double-count paused time', functio
     same(false, $state['paused']);
 });
 
+test('subdirectory installs strip the base path in requests and include it in app URLs', function () use ($config): void {
+    same('/api/auth/session', \TinyTickets\Core\Request::resolvePath('/tickets/api/auth/session', '/tickets'));
+    same('/', \TinyTickets\Core\Request::resolvePath('/tickets', '/tickets'));
+    same('/', \TinyTickets\Core\Request::resolvePath('/tickets/', '/tickets/'));
+    same('/tickets2/api/x', \TinyTickets\Core\Request::resolvePath('/tickets2/api/x', '/tickets'), 'prefix must match a whole path segment');
+    same('/api/health', \TinyTickets\Core\Request::resolvePath('/api/health', ''));
+    same('/api/health', \TinyTickets\Core\Request::resolvePath('/api/health', '/'));
+
+    $request = new \TinyTickets\Core\Request('GET', '/api/health', [], [], '', [], '127.0.0.1', null, null, null, '/tickets');
+    same('/tickets', $request->basePath);
+
+    $oldServer = $_SERVER;
+    try {
+        $_SERVER['HTTP_HOST'] = 'tickets.example.test';
+        $_SERVER['HTTPS'] = 'on';
+        $subConfig = $config;
+        $subConfig['base_path'] = '/tickets';
+        $subConfig['app_url'] = '';
+        $subApp = new App($subConfig);
+        same('/tickets', $subApp->basePath);
+        same('https://tickets.example.test/tickets', $subApp->baseUrl(), 'detected email links include the subdirectory');
+    } finally {
+        $_SERVER = $oldServer;
+    }
+});
+
 test('input helpers normalise slugs, booleans and passwords', function (): void {
     same('service-desk-2', Input::slugify('Service Desk #2'));
     same(true, Input::bool('true'));

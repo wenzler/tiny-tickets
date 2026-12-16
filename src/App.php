@@ -108,6 +108,7 @@ final class App
     public readonly MetaService $metaService;
 
     public readonly string $baseUrl;
+    public readonly string $basePath;
     private Router $router;
     private array $config;
 
@@ -116,6 +117,7 @@ final class App
         $this->config = $config;
         $configDir = (string) $config['config_dir'];
         $dataDir = (string) $config['data_dir'];
+        $this->basePath = self::normalizeBasePath((string) ($config['base_path'] ?? ''));
         $this->itsm = ItsmConfig::fromFile($configDir . '/itsm.json');
         $this->session = new Session($config['session'] ?? []);
         $this->store = new JsonFileStore($dataDir);
@@ -140,7 +142,7 @@ final class App
 
         $baseUrl = (string) ($config['app_url'] ?? '');
         if ($baseUrl === '') {
-            $baseUrl = self::detectBaseUrl();
+            $baseUrl = self::detectBaseUrl($this->basePath);
         }
         $this->baseUrl = $baseUrl;
 
@@ -458,11 +460,17 @@ final class App
         return new LogMailTransport($this->store, $logFile !== '' ? $logFile : 'mail.log');
     }
 
-    private static function detectBaseUrl(): string
+    private static function normalizeBasePath(string $basePath): string
+    {
+        $basePath = '/' . trim(str_replace('\\', '/', $basePath), '/');
+        return $basePath === '/' ? '' : $basePath;
+    }
+
+    private static function detectBaseUrl(string $basePath = ''): string
     {
         $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
         $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-        return ($https ? 'https' : 'http') . '://' . $host;
+        return ($https ? 'https' : 'http') . '://' . $host . $basePath;
     }
 }

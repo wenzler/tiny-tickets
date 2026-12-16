@@ -3,7 +3,9 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
+    # No RewriteBase: Apache derives the URL prefix from the directory (or
+    # Alias), so the same file works at / and in a subdirectory such as
+    # /tickets/. If your host needs an explicit base, set RewriteBase /tickets/.
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
