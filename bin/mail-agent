@@ -1,0 +1,90 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/Autoload.php';
+
+use TinyTickets\MailAgent\AgentRunner;
+use TinyTickets\MailAgent\ApiClient;
+
+function usage(): void
+{
+    fwrite(STDERR, <<<TXT
+Tiny Tickets mail agent — pulls queued mail from core and delivers it via SMTP
+
+Usage:
+  bin/mail-agent --config /etc/tiny-tickets/mail-agent.json [run|once|test|queues]
+
+Commands:
+  run      Poll continuously (default; systemd-friendly foreground process)
+  once     Run one poll cycle (outbound delivery + DSN/bounce checks)
+  test     Validate config and authenticate against the core API
+  queues   Print the mail queues visible to this agent token
+
+Config (JSON): apiUrl or baseUrl/basePath, token, agentName, pollInterval,
+leaseSeconds, maxAttempts, retryDelaySeconds, stateFile, logFile, accounts[].
+Each account has email, fromName, smtp {host,port,encryption,username,password,
+timeout,tlsVerify}, optional imap {host,port,encryption,username,password,
+folder,tlsVerify}, and optional filters[] {command,args,timeout,onError}.
+Keep the config file readable only by the agent user (chmod 600).
+
+TXT);
+}
+
+$configPath = '';
+$command = 'run';
+$args = array_slice($argv, 1);
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    if ($arg === '--config' || $arg === '-c') {
+        $configPath = (string) ($args[++$i] ?? '');
+    } elseif ($arg === '--help' || $arg === '-h') {
+        usage();
+        exit(0);
+    } elseif (!in_array($arg, ['run', 'once', 'test', 'queues'], true) && $arg !== '') {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        usage();
+        exit(2);
+    } else {
+        $command = $arg !== '' ? $arg : $command;
+    }
+}
+if ($configPath === '') {
+    $configPath = (string) (getenv('TINY_TICKETS_MAIL_AGENT_CONFIG') ?: '/etc/tiny-tickets/mail-agent.json');
+}
+if (!is_file($configPath)) {
+    fwrite(STDERR, "Config file not found: {$configPath}\n");
+    exit(2);
+}
+$config = json_decode((string) file_get_contents($configPath), true);
+if (!is_array($config)) {
+    fwrite(STDERR, "Config file is not valid JSON: {$configPath}\n");
+    exit(2);
+}
+try {
+    if ($command === 'queues') {
+        $api = new ApiClient($config);
+        $queues = $api->queues();
+        echo json_encode($queues, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        exit(0);
+    }
+    if ($command === 'test') {
+        $api = new ApiClient($config);
+        $queues = $api->queues();
+        $runner = new AgentRunner($config);
+        $runner->validate();
+        echo sprintf("Config valid. API reachable; %d queue(s) visible. Agent accounts: %s\n", count($queues), implode(', ', array_column($config['accounts'] ?? [], 'email')));
+        exit(0);
+    }
+    $runner = new AgentRunner($config);
+    if ($command === 'once') {
+        $result = $runner->runOnce();
+        echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        exit(($result['errors'] ?? []) === [] ? 0 : 1);
+    }
+    $runner->run();
+} catch (\Throwable $e) {
+    fwrite(STDERR, 'mail-agent: ' . $e->getMessage() . "\n");
+    exit(1);
+}

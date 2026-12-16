@@ -51,23 +51,54 @@ final class AssetService
     public function list(AuthContextDTO $ctx): array
     {
         $all = $this->assets->forTenant($ctx->tenant->id);
-        if ($ctx->can('assets.view')) {
+        if ($ctx->tenantCan('assets.view') || $ctx->tenantCan('assets.manage') || $ctx->tenantCan('ci.updateAny')) {
             return $all;
         }
-        return array_values(array_filter($all, static fn (AssetDTO $asset): bool => $asset->ownerId === $ctx->user->id));
+        return array_values(array_filter($all, fn (AssetDTO $asset): bool => $this->canSeeAsset($ctx, $asset)));
     }
 
     /**
-     * Detailed view of one CI. Users without assets.view may open a CI only
-     * when they are recorded as its owner.
+     * Detailed view of one CI. Users without tenant-wide asset access may open
+     * CIs they own, manage or are scoped to (CI / support queue).
      */
     public function get(AuthContextDTO $ctx, string $id): AssetDTO
     {
         $asset = $this->assets->find($ctx->tenant->id, $id);
-        if ($asset === null || (!$ctx->can('assets.view') && $asset->ownerId !== $ctx->user->id)) {
+        if ($asset === null || !$this->canSeeAsset($ctx, $asset)) {
             throw HttpException::notFound('Configuration item not found.', 'asset_not_found');
         }
         return $asset;
+    }
+
+    private function canSeeAsset(AuthContextDTO $ctx, AssetDTO $asset): bool
+    {
+        if ($ctx->tenantCan('assets.view') || $ctx->tenantCan('assets.manage') || $ctx->tenantCan('ci.updateAny')) {
+            return true;
+        }
+        if ($asset->ownerId === $ctx->user->id) {
+            return true;
+        }
+        $ciIds = [$asset->id];
+        $queueIds = $asset->supportGroupId !== null ? [$asset->supportGroupId] : [];
+        return $ctx->allowsScoped('assets.view', 'ci', $ciIds)
+            || $ctx->allowsScoped('assets.manage', 'ci', $ciIds)
+            || $ctx->allowsScoped('assets.view', 'queue', $queueIds)
+            || $ctx->allowsScoped('assets.manage', 'queue', $queueIds);
+    }
+
+    private function canManageAsset(AuthContextDTO $ctx, AssetDTO $asset, bool $allowDiscoveryUpdate = false): bool
+    {
+        if ($ctx->tenantCan('assets.manage')) {
+            return true;
+        }
+        if ($ctx->can('assets.manage')) {
+            $ciIds = [$asset->id];
+            $queueIds = $asset->supportGroupId !== null ? [$asset->supportGroupId] : [];
+            if ($ctx->allowsScoped('assets.manage', 'ci', $ciIds) || $ctx->allowsScoped('assets.manage', 'queue', $queueIds)) {
+                return true;
+            }
+        }
+        return $allowDiscoveryUpdate && $ctx->can('ci.updateAny') && $ctx->tenantCan('ci.updateAny');
     }
 
     /** @return array<string, array{total:int, open:int}> */
@@ -78,7 +109,9 @@ final class AssetService
 
     public function create(AuthContextDTO $ctx, array $input): AssetDTO
     {
-        $this->requireManage($ctx);
+        if (!$ctx->can('assets.manage') && !$ctx->can('ci.register')) {
+            throw HttpException::forbidden('You do not have permission to register configuration items.');
+        }
         $now = Dates::now();
         $errors = [];
         $raw = $this->input->createRaw($input);
@@ -129,8 +162,13 @@ final class AssetService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): AssetDTO
     {
-        $this->requireManage($ctx);
+        if (!$ctx->can('assets.manage') && !$ctx->can('ci.updateAny')) {
+            throw HttpException::forbidden('You do not have permission to manage configuration items.');
+        }
         $existing = $this->findOrFail($ctx, $id);
+        if (!$this->canManageAsset($ctx, $existing, true)) {
+            throw HttpException::forbidden('You do not have permission to manage this configuration item.');
+        }
         if ($existing->isDecommissioned()) {
             throw HttpException::conflict('Reactivate this configuration item before editing it.', 'asset_decommissioned');
         }
@@ -189,8 +227,13 @@ final class AssetService
 
     public function decommission(AuthContextDTO $ctx, string $id, array $input): AssetDTO
     {
-        $this->requireManage($ctx);
+        if (!$ctx->can('assets.manage')) {
+            throw HttpException::forbidden('You do not have permission to manage configuration items.');
+        }
         $existing = $this->findOrFail($ctx, $id);
+        if (!$this->canManageAsset($ctx, $existing, false)) {
+            throw HttpException::forbidden('You do not have permission to manage this configuration item.');
+        }
         if ($existing->isDecommissioned()) {
             throw HttpException::conflict('This configuration item is already decommissioned.', 'already_decommissioned');
         }
@@ -229,8 +272,13 @@ final class AssetService
 
     public function reactivate(AuthContextDTO $ctx, string $id): AssetDTO
     {
-        $this->requireManage($ctx);
+        if (!$ctx->can('assets.manage')) {
+            throw HttpException::forbidden('You do not have permission to manage configuration items.');
+        }
         $existing = $this->findOrFail($ctx, $id);
+        if (!$this->canManageAsset($ctx, $existing, false)) {
+            throw HttpException::forbidden('You do not have permission to manage this configuration item.');
+        }
         if (!$existing->isDecommissioned()) {
             throw HttpException::conflict('This configuration item is not decommissioned.', 'asset_not_decommissioned');
         }
@@ -356,7 +404,7 @@ final class AssetService
         $vendor = $string('vendor', 'Vendor / manufacturer', 120);
         $version = $string('version', 'Version', 60);
         $hostname = $string('hostname', 'Hostname', 255);
-        $operatingSystem = $string('operating system', 'Operating system', 120);
+        $operatingSystem = $string('operatingSystem', 'Operating system', 120);
         $model = $string('model', 'Model', 120);
         $serialNumber = $string('serial number', 'Serial number', 120);
         $assetTag = $string('assetTag', 'Asset tag', 120);

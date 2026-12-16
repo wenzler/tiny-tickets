@@ -30,7 +30,7 @@ use TinyTickets\Transformers\TicketTransformer;
  * routing, comments, notifications and dashboard statistics.
  *
  * Access scopes:
- *  - tickets.viewAll (tenant_admin, manager, master_admin): every incident in
+ *  - tickets.viewAll at tenant scope (tenant_administrator, incident_manager, master_administrator / scoped): every incident in
  *    the active tenant.
  *  - tickets.viewGroup / tickets.update (agent): incidents assigned to them,
  *    routed to one of their support groups, or requested by them.
@@ -276,6 +276,15 @@ final class TicketService
             );
         }
 
+        // Staff notification for new incidents (assignee and support queue members).
+        $this->queueAgentNotification(
+            $ticket,
+            $ctx,
+            'agent_created',
+            'A new incident was logged and routed to your support queue.',
+            $ctx->user->id
+        );
+
         $this->tickets->save($ticket);
         return $this->detailFor($ctx, $ticket->id);
     }
@@ -291,6 +300,9 @@ final class TicketService
             throw HttpException::forbidden('You do not have permission to update incidents.');
         }
         $ticket = $this->findAccessible($ctx, $id);
+        if (!$this->canWorkTicket($ctx, $ticket, 'tickets.update')) {
+            throw HttpException::forbidden('You do not have permission to update this incident.');
+        }
 
         if (array_key_exists('version', $input) && $input['version'] !== null) {
             $expected = Input::int($input['version']);
@@ -721,6 +733,31 @@ final class TicketService
             }
         }
 
+        // Staff notification for status / assignment / support group changes.
+        $agentEventParts = [];
+        if ($statusChanged) {
+            $agentEventParts[] = sprintf(
+                'Status changed from %s to %s.',
+                $this->config->statusLabel($oldStatus),
+                $this->config->statusLabel($targetStatus)
+            );
+        }
+        if ($assigneeChanged) {
+            $agentEventParts[] = 'Incident assignment changed.';
+        }
+        if ($groupChanged) {
+            $agentEventParts[] = 'Support group changed.';
+        }
+        if ($agentEventParts !== []) {
+            $this->queueAgentNotification(
+                $ticket,
+                $ctx,
+                'agent_update',
+                implode(' ', $agentEventParts),
+                $ctx->user->id
+            );
+        }
+
         $ticket->version = $old->version + 1;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
@@ -764,7 +801,11 @@ final class TicketService
 
         $now = Dates::now();
         $oldStatus = $ticket->status;
-        $staff = $ctx->can('tickets.update');
+        $staff = $ctx->can('tickets.update') && $this->canWorkTicket($ctx, $ticket, 'tickets.update');
+        if ($isInternal && !$staff) {
+            throw HttpException::forbidden('You do not have permission to add internal notes to this incident.');
+        }
+        $viaEmail = !$isInternal && $staff && Input::bool($input['viaEmail'] ?? false, false);
         $autoReopened = false;
 
         if (!$staff && !$isInternal && $ticket->isReopenable()) {
@@ -798,6 +839,7 @@ final class TicketService
             body: $body,
             visibility: $visibility,
             createdAt: $now,
+            viaEmail: $viaEmail,
         );
         $ticket->comments[] = $comment;
 
@@ -811,10 +853,21 @@ final class TicketService
             $now
         );
 
-        // Never email internal notes. Never email requesters about their own replies.
+        // Never email internal notes. Customer replies are only emailed when a
+        // staff public reply is explicitly marked as via email.
         $isOwnReply = strtolower($ctx->user->email) === strtolower($ticket->requester->email);
-        if (!$isInternal && !$isOwnReply) {
-            if ($ticket->requester->notifyRequester) {
+        if (!$isInternal && !$isOwnReply && $staff) {
+            if (!$viaEmail) {
+                $this->addEvent(
+                    $ticket,
+                    'notification_skipped',
+                    null,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    'No customer email sent: the reply was not marked as via email.',
+                    ['kind' => 'comment', 'viaEmail' => false],
+                    $now
+                );
+            } elseif ($ticket->requester->notifyRequester) {
                 $message = $this->notifications->queue($ticket, $ctx->tenant, 'comment', ['commentBody' => $body]);
                 if ($message !== null) {
                     $ticket->events[] = $this->notificationEvent($message, 'comment');
@@ -840,6 +893,18 @@ final class TicketService
                     $now
                 );
             }
+        }
+
+        // Staff notification for new public replies (generic pointer only).
+        // Internal notes are never emailed, even as a pointer notification.
+        if (!$isInternal) {
+            $this->queueAgentNotification(
+                $ticket,
+                $ctx,
+                'agent_update',
+                'A new public reply was added to the incident.',
+                $ctx->user->id
+            );
         }
 
         $ticket->version++;
@@ -884,21 +949,50 @@ final class TicketService
         if ($ticket->tenantId !== $ctx->tenant->id) {
             return false;
         }
-        if ($ctx->can('tickets.viewAll')) {
+        if ($ctx->tenantCan('tickets.viewAll')) {
             return true;
         }
         if ($this->isRequesterEmail($ctx, $ticket)) {
             return true;
         }
-        if ($ctx->can('tickets.viewGroup') || $ctx->can('tickets.update')) {
+        if ($ctx->canAny(['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'])) {
             if ($ticket->assigneeId === $ctx->user->id || $ticket->reportedById === $ctx->user->id) {
                 return true;
             }
-            if ($ticket->groupId !== null && in_array($ticket->groupId, $ctx->user->groupIds, true)) {
-                return true;
+            if ($ticket->groupId !== null) {
+                if (in_array($ticket->groupId, $ctx->user->groupIds, true)) {
+                    return true;
+                }
+                foreach (['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'] as $permission) {
+                    if ($ctx->allowsScoped($permission, 'queue', [$ticket->groupId])) {
+                        return true;
+                    }
+                }
+            }
+            foreach (['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'] as $permission) {
+                if ($ctx->allowsScoped($permission, 'ci', $ticket->assetIds)) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    private function canWorkTicket(AuthContextDTO $ctx, TicketDTO $ticket, string $permission): bool
+    {
+        if ($ctx->tenantCan($permission)) {
+            return true;
+        }
+        if (!$ctx->can($permission)) {
+            return false;
+        }
+        if ($ticket->groupId !== null && $ctx->allowsScoped($permission, 'queue', [$ticket->groupId])) {
+            return true;
+        }
+        if ($ticket->assetIds !== [] && $ctx->allowsScoped($permission, 'ci', $ticket->assetIds)) {
+            return true;
+        }
+        return $ticket->assigneeId === $ctx->user->id || $ticket->reportedById === $ctx->user->id;
     }
 
     private function isRequesterEmail(AuthContextDTO $ctx, TicketDTO $ticket): bool
@@ -910,10 +1004,15 @@ final class TicketService
     private function buildFilter(AuthContextDTO $ctx, array $params): TicketFilterDTO
     {
         $scope = 'own';
-        if ($ctx->can('tickets.viewAll')) {
+        $groupIds = $ctx->user->groupIds;
+        $assetScopeIds = [];
+        if ($ctx->tenantCan('tickets.viewAll')) {
             $scope = 'all';
-        } elseif ($ctx->can('tickets.viewGroup') || $ctx->can('tickets.update')) {
+        } elseif ($ctx->canAny(['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'])) {
             $scope = 'agent';
+            $groupScopePermissions = ['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'];
+            $groupIds = array_values(array_unique(array_merge($groupIds, $ctx->scopedQueueIds($groupScopePermissions))));
+            $assetScopeIds = $ctx->scopedCiIds($groupScopePermissions);
         }
 
         $status = is_string($params['status'] ?? null) ? trim((string) $params['status']) : '';
@@ -943,7 +1042,7 @@ final class TicketService
             scope: $scope,
             userId: $ctx->user->id,
             userEmail: $ctx->user->email,
-            groupIds: $ctx->user->groupIds,
+            groupIds: $groupIds,
             status: $status !== '' ? $status : null,
             priority: $priority !== '' ? $priority : null,
             category: $category !== '' ? $category : null,
@@ -955,6 +1054,7 @@ final class TicketService
             search: $search !== '' ? $search : null,
             sort: $sort,
             order: $order,
+            assetScopeIds: $assetScopeIds,
         );
     }
 
@@ -1128,15 +1228,21 @@ final class TicketService
 
     private function notificationEvent(OutboxMessageDTO $message, string $kind): TimelineEventDTO
     {
-        $sent = $message->status === OutboxMessageDTO::STATUS_SENT;
         $recipient = Html::maskEmail($message->toEmail);
-        $messageText = $sent
-            ? sprintf('Update email sent to %s via %s.', $recipient, $message->transport ?? 'mail')
-            : sprintf('Update email to %s failed via %s: %s', $recipient, $message->transport ?? 'mail', $message->error ?? 'delivery failed');
+        if ($message->status === OutboxMessageDTO::STATUS_SENT) {
+            $type = 'notification_sent';
+            $messageText = sprintf('Update email sent to %s via %s.', $recipient, $message->transport ?? 'agent');
+        } elseif (in_array($message->status, [OutboxMessageDTO::STATUS_QUEUED, OutboxMessageDTO::STATUS_LEASED], true)) {
+            $type = 'notification_queued';
+            $messageText = sprintf('Update email queued for %s.', $recipient);
+        } else {
+            $type = 'notification_failed';
+            $messageText = sprintf('Update email to %s failed via %s: %s', $recipient, $message->transport ?? 'agent', $message->error ?? 'delivery failed');
+        }
 
         return new TimelineEventDTO(
             id: Ids::new('evt'),
-            type: $sent ? 'notification_sent' : 'notification_failed',
+            type: $type,
             at: Dates::now(),
             actorId: null,
             actorName: 'System',
@@ -1149,5 +1255,48 @@ final class TicketService
                 'transport' => $message->transport,
             ],
         );
+    }
+
+    /**
+     * Queue one generic pointer email to the current assignee and active
+     * members of the incident's support group, excluding the acting user and
+     * the requester. Never includes note bodies or resolution details.
+     */
+    private function queueAgentNotification(TicketDTO $ticket, AuthContextDTO $ctx, string $kind, string $eventText, ?string $excludeUserId = null): void
+    {
+        if ($ticket->groupId === null && $ticket->assigneeId === null) {
+            return;
+        }
+        $recipients = [];
+        foreach ($this->users->forTenant($ticket->tenantId) as $user) {
+            if (!$user->active || !Input::isEmail($user->email)) {
+                continue;
+            }
+            if ($excludeUserId !== null && $user->id === $excludeUserId) {
+                continue;
+            }
+            if (strtolower($user->email) === strtolower($ticket->requester->email)) {
+                continue;
+            }
+            if (!$this->userCanBeAssigned($user)) {
+                continue;
+            }
+            $isAssignee = $ticket->assigneeId !== null && $user->id === $ticket->assigneeId;
+            $isMember = $ticket->groupId !== null && $user->isMemberOf($ticket->groupId);
+            if (!$isAssignee && !$isMember) {
+                continue;
+            }
+            $recipients[strtolower($user->email)] = $user;
+        }
+        foreach ($recipients as $user) {
+            $message = $this->notifications->queue($ticket, $ctx->tenant, $kind, [
+                'recipientEmail' => $user->email,
+                'recipientName' => $user->name,
+                'eventText' => $eventText,
+            ]);
+            if ($message !== null) {
+                $ticket->events[] = $this->notificationEvent($message, $kind);
+            }
+        }
     }
 }

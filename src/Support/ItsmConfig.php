@@ -61,7 +61,7 @@ final class ItsmConfig
 
     public function role(string $id): ?array
     {
-        return $this->find($this->roles(), $id);
+        return $this->find($this->roles(), Roles::canonical($id));
     }
 
     public function roleLabel(string $id): string
@@ -88,7 +88,7 @@ final class ItsmConfig
     /** @return string[] */
     public function permissionsForRole(string $role): array
     {
-        return $this->data['permissions'][$role] ?? [];
+        return $this->data['permissions'][Roles::canonical($role)] ?? [];
     }
 
     /** @return string[] */

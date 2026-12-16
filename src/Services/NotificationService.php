@@ -4,79 +4,118 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\OutboxRepositoryInterface;
+use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
-use TinyTickets\Mail\Mailer;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
 
 /**
- * Builds and delivers GDPR-conscious transactional email notifications for
- * requester-visible updates.
+ * Builds and queues transactional email notifications for requester-visible
+ * updates and internal staff notifications. Core never talks SMTP/IMAP: it
+ * renders a message, selects the tenant mail queue and stores it in the
+ * outbox for a mail agent to lease and deliver.
  *
- * Privacy rules enforced here:
- *  - Only the requester receives incident email; no CC/BCC lists are used.
- *  - Internal notes, internal resolution notes, assignee names, priority,
- *    SLA data and other tickets are never included.
- *  - Emails state why they were sent, link to the privacy page and include an
- *    authenticated unsubscribe link for the specific incident.
- *  - No tracking pixels, link rewriting, remote images or marketing content.
- *  - Delivery happens through the outbox so failures are visible and retryable.
+ * Privacy rules for customer mail:
+ *  - only the requester receives incident email; no CC/BCC lists are used;
+ *  - internal notes, resolution notes, assignee names, priority/SLA data and
+ *    other incidents are never included;
+ *  - customer messages are only emailed when explicitly marked as via email;
+ *  - all mail is no-reply and contains a generic pointer to the incident.
  */
 final class NotificationService
 {
     public function __construct(
         private readonly OutboxRepositoryInterface $outbox,
         private readonly PrivacyService $privacy,
-        private readonly Mailer $mailer,
+        private readonly TicketRepositoryInterface $tickets,
+        private readonly MailQueueRepositoryInterface $queues,
         private readonly ItsmConfig $config,
         private readonly string $baseUrl,
     ) {
     }
 
     /**
-     * Queue and immediately attempt delivery. Returns null when no message was
-     * created (requester opted out or the address is missing/invalid).
+     * Queue a notification. Returns null when no message should be created
+     * (requester opted out, missing/invalid recipient, or no queue).
      *
      * @param array<string, mixed> $context
      */
     public function queue(TicketDTO $ticket, TenantDTO $tenant, string $kind, array $context = []): ?OutboxMessageDTO
     {
-        if (!$ticket->requester->notifyRequester) {
-            return null;
+        $isAgent = str_starts_with($kind, 'agent_');
+        if ($isAgent) {
+            $toEmail = strtolower(trim((string) ($context['recipientEmail'] ?? '')));
+            $toName = trim((string) ($context['recipientName'] ?? ''));
+            if (!Input::isEmail($toEmail) || $toEmail === '') {
+                return null;
+            }
+        } else {
+            if (!$ticket->requester->notifyRequester) {
+                return null;
+            }
+            $toEmail = strtolower(trim($ticket->requester->email));
+            $toName = $ticket->requester->name;
+            if (!Input::isEmail($toEmail)) {
+                return null;
+            }
         }
-        if (!Input::isEmail($ticket->requester->email)) {
+
+        $queue = $this->resolveQueue($tenant);
+        if (!$queue->enabled || !Input::isEmail($queue->email)) {
             return null;
         }
 
-        $composed = $this->compose($ticket, $tenant, $kind, $context);
         $base = rtrim($this->baseUrl, '/');
         if ($base === '') {
             $base = 'http://localhost';
         }
-        $token = $this->privacy->unsubscribeToken($ticket->tenantId, $ticket->id);
         $supportEmail = $tenant->supportEmail ?? 'the service desk';
+        $composed = $this->compose($ticket, $tenant, $kind, $context);
 
-        $templateVars = [
-            'tenantName' => $tenant->name,
-            'requesterName' => $this->firstName($ticket->requester->name),
-            'headline' => $composed['headline'],
-            'intro' => $composed['intro'],
-            'ticketNumber' => $ticket->number,
-            'ticketTitle' => $ticket->title,
-            'statusLabel' => $this->config->statusLabel($ticket->status),
-            'comment' => $composed['comment'],
-            'supportEmail' => $supportEmail,
-            'portalUrl' => $base . '/',
-            'privacyUrl' => $base . '/#/privacy',
-            'unsubscribeUrl' => $base . '/#/unsubscribe?token=' . rawurlencode($token),
-        ];
+        if ($isAgent) {
+            $templateVars = [
+                'tenantName' => $tenant->name,
+                'headline' => $composed['headline'],
+                'intro' => $composed['intro'],
+                'ticketNumber' => $ticket->number,
+                'ticketTitle' => $ticket->title,
+                'statusLabel' => $this->config->statusLabel($ticket->status),
+                'priorityLabel' => $this->config->priorityLabel($ticket->priority),
+                'portalUrl' => $base . '/#/tickets/' . rawurlencode($ticket->id),
+                'privacyUrl' => $base . '/#/privacy',
+            ];
+            $textBody = $this->render('agent.text.php', $templateVars);
+            $htmlBody = $this->render('agent.html.php', $templateVars);
+        } else {
+            $token = $this->privacy->unsubscribeToken($ticket->tenantId, $ticket->id);
+            $templateVars = [
+                'tenantName' => $tenant->name,
+                'requesterName' => $this->firstName($ticket->requester->name),
+                'headline' => $composed['headline'],
+                'intro' => $composed['intro'],
+                'ticketNumber' => $ticket->number,
+                'ticketTitle' => $ticket->title,
+                'statusLabel' => $this->config->statusLabel($ticket->status),
+                'comment' => $composed['comment'],
+                'supportEmail' => $supportEmail,
+                'portalUrl' => $base . '/',
+                'privacyUrl' => $base . '/#/privacy',
+                'unsubscribeUrl' => $base . '/#/unsubscribe?token=' . rawurlencode($token),
+            ];
+            $textBody = $this->render('update.text.php', $templateVars);
+            $htmlBody = $this->render('update.html.php', $templateVars);
+        }
 
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $messageId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
         $now = Dates::now();
         $message = new OutboxMessageDTO(
             id: Ids::new('msg'),
@@ -84,12 +123,12 @@ final class NotificationService
             ticketId: $ticket->id,
             ticketNumber: $ticket->number,
             kind: $kind,
-            toEmail: $ticket->requester->email,
-            toName: $ticket->requester->name,
-            replyTo: $tenant->supportEmail,
+            toEmail: $toEmail,
+            toName: $toName,
+            replyTo: null,
             subject: $this->sanitizeSubject($composed['subject']),
-            textBody: $this->render('update.text.php', $templateVars),
-            htmlBody: $this->render('update.html.php', $templateVars),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
             status: OutboxMessageDTO::STATUS_QUEUED,
             transport: null,
             error: null,
@@ -97,31 +136,18 @@ final class NotificationService
             createdAt: $now,
             updatedAt: $now,
             sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: $messageId,
+            leaseToken: null,
+            leaseExpiresAt: null,
         );
 
-        $this->outbox->save($message);
-        return $this->dispatch($message);
-    }
-
-    /** Attempt (or re-attempt) delivery of an outbox message. */
-    public function dispatch(OutboxMessageDTO $message): OutboxMessageDTO
-    {
-        $message->attempts++;
-        $message->updatedAt = Dates::now();
-        $result = $this->mailer->send($message);
-        $message->transport = $result['transport'];
-        if ($result['ok']) {
-            $message->status = OutboxMessageDTO::STATUS_SENT;
-            $message->sentAt = $message->updatedAt;
-            $message->error = null;
-        } else {
-            $message->status = OutboxMessageDTO::STATUS_FAILED;
-            $message->error = mb_substr((string) ($result['error'] ?? 'Delivery failed.'), 0, 300);
-        }
         $this->outbox->save($message);
         return $message;
     }
 
+    /** Requeue a failed or queued message for agent delivery. */
     public function retry(string $tenantId, string $id): OutboxMessageDTO
     {
         $message = $this->outbox->find($tenantId, $id);
@@ -131,7 +157,32 @@ final class NotificationService
         if ($message->status === OutboxMessageDTO::STATUS_SENT) {
             throw HttpException::conflict('This email has already been delivered.', 'already_sent');
         }
-        return $this->dispatch($message);
+        $message->status = OutboxMessageDTO::STATUS_QUEUED;
+        $message->leaseToken = null;
+        $message->leaseExpiresAt = null;
+        $message->error = null;
+        $message->transport = null;
+        $message->updatedAt = Dates::now();
+        $this->outbox->save($message);
+        return $message;
+    }
+
+    private function resolveQueue(TenantDTO $tenant): MailQueueDTO
+    {
+        $existing = $this->queues->forTenant($tenant->id);
+        foreach ($existing as $queue) {
+            if ($queue->enabled) {
+                return $queue;
+            }
+        }
+        if ($existing !== []) {
+            return $existing[0];
+        }
+        $email = 'no-reply@' . ($tenant->slug !== '' ? $tenant->slug : 'tenant') . '.example';
+        $now = Dates::now();
+        $queue = new MailQueueDTO(Ids::new('mq'), $tenant->id, $tenant->name . ' notifications', $email, true, $now, $now);
+        $this->queues->save($queue);
+        return $queue;
     }
 
     /**
@@ -141,6 +192,27 @@ final class NotificationService
     private function compose(TicketDTO $ticket, TenantDTO $tenant, string $kind, array $context): array
     {
         $title = $this->shorten($ticket->title, 90);
+
+        if ($kind === 'agent_created') {
+            return [
+                'subject' => sprintf('[%s] New incident: %s', $ticket->number, $title),
+                'headline' => 'New incident in your support queue',
+                'intro' => sprintf(
+                    'A new incident has been logged for %s and routed to your team. Open Tiny Tickets to review and pick it up.',
+                    $tenant->name
+                ),
+                'comment' => null,
+            ];
+        }
+        if (str_starts_with($kind, 'agent_')) {
+            $event = (string) ($context['eventText'] ?? 'The incident was updated.');
+            return [
+                'subject' => sprintf('[%s] Update: %s', $ticket->number, $this->shorten($event, 70)),
+                'headline' => 'Incident updated',
+                'intro' => $event . ' Open Tiny Tickets for the full timeline.',
+                'comment' => null,
+            ];
+        }
 
         if ($kind === 'created') {
             return [

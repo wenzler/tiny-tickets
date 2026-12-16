@@ -4,38 +4,181 @@ declare(strict_types=1);
 
 namespace TinyTickets\Dto;
 
+use TinyTickets\Support\Roles;
+
 /**
  * The authenticated actor for a request: the user, the tenant they are acting
- * in and the flattened permissions derived from their roles.
+ * in, flattened role permissions and scoped role assignments. API tokens may
+ * further restrict the actor to a subset of permissions.
  */
 final class AuthContextDTO
 {
-    /** @param string[] $permissions */
+    /**
+     * @param string[] $permissions effective capabilities (role permissions, filtered by token abilities)
+     * @param string[]|null $tokenAbilities null for interactive/API full access; list of abilities for restricted API tokens
+     * @param array<string, string[]> $rolePermissionsByRole role id => permission list
+     */
     public function __construct(
         public UserDTO $user,
         public TenantDTO $tenant,
         public array $permissions,
+        public ?array $tokenAbilities = null,
+        public ?string $tokenId = null,
+        public array $rolePermissionsByRole = [],
     ) {
     }
 
     public function can(string $permission): bool
     {
+        if (!$this->tokenAllows($permission)) {
+            return false;
+        }
         return in_array('*', $this->permissions, true) || in_array($permission, $this->permissions, true);
+    }
+
+    /** @param string[] $permissions */
+    public function canAny(array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->can($permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when the actor has this permission on the whole active tenant. */
+    public function tenantCan(string $permission): bool
+    {
+        if (!$this->tokenAllows($permission)) {
+            return false;
+        }
+        foreach ($this->user->assignments as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_TENANT) {
+                continue;
+            }
+            if ($this->roleAllows($assignment->role, $permission)) {
+                return true;
+            }
+        }
+        // A master administrator is global; grant tenant-wide access on the active tenant.
+        if ($this->isMasterAdmin() && $this->tokenAllows($permission)) {
+            return true;
+        }
+        return false;
+    }
+
+    public function roleAllows(string $role, string $permission): bool
+    {
+        $perms = $this->rolePermissionsByRole[$role] ?? [];
+        return in_array('*', $perms, true) || in_array($permission, $perms, true);
+    }
+
+    public function tokenAllows(string $permission): bool
+    {
+        if ($this->tokenAbilities === null) {
+            return true;
+        }
+        return in_array('*', $this->tokenAbilities, true) || in_array($permission, $this->tokenAbilities, true);
+    }
+
+    /**
+     * Does any scoped assignment grant the permission on one of the supplie
+     * scope ids (or the specific scope id)?
+     *
+     * @param string[] $scopeIds
+     */
+    public function allowsScoped(string $permission, string $scopeType, array $scopeIds): bool
+    {
+        if (!$this->tokenAllows($permission)) {
+            return false;
+        }
+        if ($this->tenantCan($permission)) {
+            return true;
+        }
+        $scopeIds = array_values(array_filter(array_map('strval', $scopeIds), static fn (string $id): bool => $id !== ''));
+        if ($scopeIds === []) {
+            return false;
+        }
+        foreach ($this->user->assignments as $assignment) {
+            if ($assignment->scopeType !== $scopeType || $assignment->scopeId === null) {
+                continue;
+            }
+            if (in_array($assignment->scopeId, $scopeIds, true) && $this->roleAllows($assignment->role, $permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Queue (support group) ids explicitly scoped for any of the permissions.
+     *
+     * @param string[] $permissions
+     * @return string[]
+     */
+    public function scopedQueueIds(array $permissions): array
+    {
+        $out = [];
+        foreach ($this->user->assignments as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_QUEUE || $assignment->scopeId === null) {
+                continue;
+            }
+            foreach ($permissions as $permission) {
+                if ($this->tokenAllows($permission) && $this->roleAllows($assignment->role, $permission)) {
+                    if (!in_array($assignment->scopeId, $out, true)) {
+                        $out[] = $assignment->scopeId;
+                    }
+                    break;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * CI (asset) ids explicitly scoped for any of the permissions.
+     *
+     * @param string[] $permissions
+     * @return string[]
+     */
+    public function scopedCiIds(array $permissions): array
+    {
+        $out = [];
+        foreach ($this->user->assignments as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_CI || $assignment->scopeId === null) {
+                continue;
+            }
+            foreach ($permissions as $permission) {
+                if ($this->tokenAllows($permission) && $this->roleAllows($assignment->role, $permission)) {
+                    if (!in_array($assignment->scopeId, $out, true)) {
+                        $out[] = $assignment->scopeId;
+                    }
+                    break;
+                }
+            }
+        }
+        return $out;
     }
 
     public function hasRole(string $role): bool
     {
-        return $this->user->hasRole($role);
+        return $this->user->hasRole(Roles::canonical($role));
     }
 
     public function isMasterAdmin(): bool
     {
-        return $this->hasRole('master_admin');
+        return $this->hasRole(Roles::MASTER);
     }
 
-    /** True for agents, managers and administrators (anyone who can work incidents). */
+    /** True for agents, coordinators, managers and administrators (anyone who can work incidents). */
     public function isStaff(): bool
     {
         return $this->can('tickets.update') || $this->can('tickets.viewAll') || $this->can('tickets.viewGroup');
+    }
+
+    public function isTokenAuth(): bool
+    {
+        return $this->tokenId !== null;
     }
 }

@@ -1,7 +1,7 @@
 {
   "id": "comment",
   "title": "Add update",
-  "description": "Public replies are visible to the requester and emailed if they have not opted out. Internal notes stay in the service desk and are never emailed.",
+  "description": "Public replies are visible to the requester; tick the via-email option to send a generic no-reply notification with the reply text. Internal notes stay in the service desk and are never emailed.",
   "submitLabel": "Add update",
   "fields": [
     {
@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "optionsSource": "commentVisibilities",
-      "default": "public"
+      "default": "public",
+      "help": "Internal notes require incident coordinator permissions and are never emailed."
     },
     {
       "name": "body",
@@ -24,6 +25,19 @@
       "rows": 5,
       "placeholder": "Write an update or reply…",
       "requiredMessage": "Enter a message."
+    },
+    {
+      "name": "viaEmail",
+      "label": "Email this reply to the customer",
+      "type": "checkbox",
+      "col": 12,
+      "default": false,
+      "switch": true,
+      "visibleIf": {
+        "field": "visibility",
+        "equals": "public"
+      },
+      "help": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back."
     }
   ]
 }

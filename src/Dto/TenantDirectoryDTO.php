@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+/**
+ * Per-tenant LDAP / Active Directory connection configuration. The bind
+ * password is stored encrypted at rest and never returned by the API.
+ */
+final class TenantDirectoryDTO
+{
+    public function __construct(
+        public string $id,
+        public string $tenantId,
+        public bool $enabled,
+        public string $host,
+        public int $port,
+        public string $encryption,
+        public bool $tlsVerify,
+        public string $baseDn,
+        public string $bindDn,
+        public string $bindPasswordEncrypted,
+        public string $userFilter,
+        public string $nameAttribute,
+        public string $emailAttribute,
+        public string $idAttribute,
+        public string $createdAt,
+        public string $updatedAt,
+    ) {
+    }
+
+    public static function fromArray(array $data): self
+    {
+        return new self(
+            (string) ($data['id'] ?? ''),
+            (string) ($data['tenantId'] ?? ''),
+            (bool) ($data['enabled'] ?? true),
+            (string) ($data['host'] ?? ''),
+            (int) ($data['port'] ?? 389),
+            (string) ($data['encryption'] ?? 'starttls'),
+            (bool) ($data['tlsVerify'] ?? true),
+            (string) ($data['baseDn'] ?? ''),
+            (string) ($data['bindDn'] ?? ''),
+            (string) ($data['bindPasswordEncrypted'] ?? ''),
+            (string) ($data['userFilter'] ?? '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))'),
+            (string) ($data['nameAttribute'] ?? 'displayName'),
+            (string) ($data['emailAttribute'] ?? 'mail'),
+            (string) ($data['idAttribute'] ?? 'entryUUID'),
+            (string) ($data['createdAt'] ?? ''),
+            (string) ($data['updatedAt'] ?? ''),
+        );
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'tenantId' => $this->tenantId,
+            'enabled' => $this->enabled,
+            'host' => $this->host,
+            'port' => $this->port,
+            'encryption' => $this->encryption,
+            'tlsVerify' => $this->tlsVerify,
+            'baseDn' => $this->baseDn,
+            'bindDn' => $this->bindDn,
+            'bindPasswordEncrypted' => $this->bindPasswordEncrypted,
+            'userFilter' => $this->userFilter,
+            'nameAttribute' => $this->nameAttribute,
+            'emailAttribute' => $this->emailAttribute,
+            'idAttribute' => $this->idAttribute,
+            'createdAt' => $this->createdAt,
+            'updatedAt' => $this->updatedAt,
+        ];
+    }
+}

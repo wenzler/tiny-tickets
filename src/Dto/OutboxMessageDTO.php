@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace TinyTickets\Dto;
 
 /**
- * A transactional email queued by the notification service. The outbox keeps
- * the rendered bodies so that delivery can be retried without re-reading the
- * incident. Bodies contain only the minimum information needed for the update.
+ * A transactional email queued by the notification service. Core only renders
+ * and queues messages; a mail agent leases them, delivers them via an account
+ * and reports the result. The outbox keeps rendered bodies so delivery can be
+ * retried without re-reading the incident.
  */
 final class OutboxMessageDTO
 {
     public const STATUS_QUEUED = 'queued';
+    public const STATUS_LEASED = 'leased';
     public const STATUS_SENT = 'sent';
     public const STATUS_FAILED = 'failed';
 
@@ -34,6 +36,11 @@ final class OutboxMessageDTO
         public string $createdAt,
         public string $updatedAt,
         public ?string $sentAt,
+        public ?string $queueId = null,
+        public ?string $queueEmail = null,
+        public string $messageId = '',
+        public ?string $leaseToken = null,
+        public ?string $leaseExpiresAt = null,
     ) {
     }
 
@@ -58,6 +65,11 @@ final class OutboxMessageDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             isset($data['sentAt']) && $data['sentAt'] !== '' ? (string) $data['sentAt'] : null,
+            isset($data['queueId']) && $data['queueId'] !== '' ? (string) $data['queueId'] : null,
+            isset($data['queueEmail']) && $data['queueEmail'] !== '' ? (string) $data['queueEmail'] : null,
+            (string) ($data['messageId'] ?? ''),
+            isset($data['leaseToken']) && $data['leaseToken'] !== '' ? (string) $data['leaseToken'] : null,
+            isset($data['leaseExpiresAt']) && $data['leaseExpiresAt'] !== '' ? (string) $data['leaseExpiresAt'] : null,
         );
     }
 
@@ -82,6 +94,11 @@ final class OutboxMessageDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'sentAt' => $this->sentAt,
+            'queueId' => $this->queueId,
+            'queueEmail' => $this->queueEmail,
+            'messageId' => $this->messageId,
+            'leaseToken' => $this->leaseToken,
+            'leaseExpiresAt' => $this->leaseExpiresAt,
         ];
     }
 }

@@ -14,7 +14,7 @@ use TinyTickets\Support\ItsmConfig;
  * Transforms ChangeDTO aggregates into three API projections:
  *  - toSummary(): full overview cards/lists for change roles;
  *  - toApi(): full change detail including plans, approvals, events, collisions
- *    and capability flags for change_agent / change_manager / master_admin;
+ *    and capability flags for change_coordinator / change_manager / master_administrator;
  *  - toBasic(): minimal information for CI owners about approved or past
  *    changes affecting only the CIs they own (no plans, approvals, collision
  *    details, actors or audit timeline).

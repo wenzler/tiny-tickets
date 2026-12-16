@@ -57,7 +57,7 @@ export async function renderChangeNewPage(navCtx) {
               <h2 class="tt-card-title"><i class="bi bi-eye" aria-hidden="true"></i>Who sees what</h2>
             </div>
             <div class="tt-card-body pt-0">
-              <p class="small text-body-secondary mb-0">Change roles (<strong>change_agent</strong>, <strong>change_manager</strong>) and master administrators see all changes in full. CI owners see basic information once a change is approved — limited to their own CIs, without implementation plans, approvals or audit data.</p>
+              <p class="small text-body-secondary mb-0">Change roles (<strong>change_coordinator</strong>, <strong>change_manager</strong>) and master administrators see all changes in full. CI owners see basic information once a change is approved — limited to their own CIs, without implementation plans, approvals or audit data.</p>
             </div>
           </div>
         </div>

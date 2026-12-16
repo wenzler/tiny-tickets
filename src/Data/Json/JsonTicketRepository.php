@@ -143,9 +143,10 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         } elseif ($filter->scope === 'agent') {
             $byAssignee = $filter->userId !== null && $ticket->assigneeId === $filter->userId;
             $byGroup = $ticket->groupId !== null && in_array($ticket->groupId, $filter->groupIds, true);
+            $byAsset = $ticket->assetIds !== [] && array_intersect($ticket->assetIds, $filter->assetScopeIds) !== [];
             $byReporter = $filter->userId !== null && $ticket->reportedById === $filter->userId;
             $byRequester = $email !== '' && $requesterEmail === $email;
-            if (!$byAssignee && !$byGroup && !$byReporter && !$byRequester) {
+            if (!$byAssignee && !$byGroup && !$byAsset && !$byReporter && !$byRequester) {
                 return false;
             }
         }

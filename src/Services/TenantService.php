@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -18,6 +20,7 @@ final class TenantService
     public function __construct(
         private readonly TenantRepositoryInterface $tenants,
         private readonly ItsmConfig $config,
+        private readonly ?MailQueueRepositoryInterface $mailQueues = null,
     ) {
     }
 
@@ -40,6 +43,17 @@ final class TenantService
         $now = Dates::now();
         $tenant = $this->persist($input, null, $now);
         $this->tenants->save($tenant);
+        if ($this->mailQueues !== null && $this->mailQueues->forTenant($tenant->id) === []) {
+            $this->mailQueues->save(new MailQueueDTO(
+                id: Ids::new('mq'),
+                tenantId: $tenant->id,
+                name: $tenant->name . ' notifications',
+                email: 'no-reply@' . $tenant->slug . '.example',
+                enabled: true,
+                createdAt: $now,
+                updatedAt: $now,
+            ));
+        }
         return $tenant;
     }
 

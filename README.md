@@ -9,10 +9,13 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **SLA clocks.** Response and resolution due dates are snapshotted from the priority policy. The first public staff reply (or resolving the incident) stops the response clock. `on_hold` pauses only the resolution clock; reopening a resolved or closed incident adds back the time spent waiting. Cancelled incidents never count as breached.
 - **Routing rules.** Ordered, first-match-wins rules match on category, priority, channel and title/description keywords (`all` or `any`). A matched rule targets a support group using `group_default` (defer to the group's configured default), `round_robin`, `least_load` or `queue` (no auto-assignment). Missing or inactive target groups are skipped. A non-mutating routing preview is available in the admin UI.
 - **Multi-tenancy.** One installation can host multiple tenants. Every query and mutation is scoped to the signed-in user's active tenant; only master administrators can create tenants or switch tenant context.
-- **Users, roles and groups.** Users live in `data/secrets.json` with one or more roles — `master_admin`, `tenant_admin`, `change_manager`, `manager`, `change_agent`, `agent`, `requester` — plus support-group membership. A user can combine roles (for example `agent` + `change_agent`); permissions are merged and enforced on every API request.
-- **Pluggable authentication (Basic, Apache Basic, future LDAP).** Interactive login verifies passwords against the hashes in `secrets.json`. The same password verifier backs HTTP Basic authentication (`Authorization: Basic …`), which also supports Apache Basic Auth when Apache sets `REMOTE_USER` and forwards the password (`CGIPassAuth On`): the Basic password must match the Tiny Tickets password in `secrets.json`. Providers implement `Auth\AuthProviderInterface` and are registered in `App::makeAuthManager()`, so LDAP/AD can be added without touching controllers or the UI.
-- **ITIL change management.** Change requests with type, risk, impact, category, schedule window, affected CIs, implementation/rollback/test plans and an audit timeline. Workflow: draft → submitted → approved/rejected (four-eyes approval by a `change_manager`, creators cannot approve/reject their own changes) → in_progress → completed/failed; draft/submitted/approved can be cancelled. **Collision handling** blocks approval and start of overlapping or concurrent changes on shared CIs. The overview groups changes into **Current / Upcoming / Past**. Change roles (`change_agent`, `change_manager`) and master admins see everything in full; CI owners get detailed CI data in **My CIs** and basic information about approved/past changes affecting only their own CIs.
-- **GDPR-conscious email.** Requester notifications are queued in an outbox and delivered via a pluggable transport. Emails are minimal, never include internal notes, resolution notes, assignee names, priority, SLA data or routing details, and every message carries an unsubscribe link and a link to the privacy page.
+- **Users, roles and scoped assignments.** Users are tenant-bound and can hold multiple **scoped role assignments** (`{role, scopeType, scopeId}` with scope `tenant`, `queue` (support group) or `ci`) using BMC Helix-style role names — `master_administrator`, `tenant_administrator`, `incident_manager`, `incident_coordinator`, `change_manager`, `change_coordinator`, `asset_manager`, `message_gateway`, `ci_discovery`, `service_requester`. Effective permissions are additive and enforced with object-level scope checks on API lists and actions. Legacy role keys are canonicalised on input. See [`docs/roles-and-directory.md`](docs/roles-and-directory.md).
+- **Local accounts and per-tenant LDAP/AD.** The setup wizard chooses **Local accounts** or **LDAP / Active Directory** for the first tenant. Local accounts use hashed passwords in `secrets.json`; directory connections are stored per tenant, configured only by master administrators (bind password encrypted with AES-256-GCM), and LDAP/AD users are provisioned with an external DN and authenticate by directory simple bind (LDAPS/StartTLS via a dependency-free PHP LDAP client). Master administrators create tenants, configure directories and appoint `tenant_administrator`s; tenant administrators manage local users/roles/passwords and tenant data.
+- **Authentication providers (Basic, Apache Basic) and API tokens.** HTTP Basic (`Authorization: Basic …`) and Apache Basic Auth (`REMOTE_USER` + forwarded Basic password with `CGIPassAuth On`) verify against the user's backend via `CredentialVerifier` (local password hash or LDAP bind). `AuthProviderInterface`/`AuthManager` remain pluggable. Application/CLI access uses hashed per-user API tokens (`Authorization: Bearer tt_…`) restricted by token type (`full`, `mail_gateway`, `ci_register`, `ci_register_update`). Bearer requests bypass CSRF because they are not ambient cookies.
+- **ITIL change management.** Change requests with type, risk, impact, category, schedule window, affected CIs, implementation/rollback/test plans and an audit timeline. Workflow: draft → submitted → approved/rejected (four-eyes approval by a `change_manager`, creators cannot approve/reject their own changes) → in_progress → completed/failed; draft/submitted/approved can be cancelled. **Collision handling** blocks approval and start of overlapping or concurrent changes on shared CIs. The overview groups changes into **Current / Upcoming / Past**. Change roles (`change_coordinator`, `change_manager`), within assignment scope, see full change detail; CI owners get detailed CI data in **My CIs** and basic information about approved/past changes affecting only their own CIs.
+- **Mail agent + message gateway queues.** Core renders and queues email notifications against tenant **mail queues** (1:1 queue ↔ mailbox email) and never talks SMTP/IMAP. A separate CLI `bin/mail-agent` (configured on the command line with API token, SMTP/IMAP account credentials, SASL/TLS and optional filter plugins) leases queued messages, delivers them, retries transient failures, reports sent/failed states and checks IMAP only for mail-daemon DSN/bounce messages. A separate **not-recommended skeleton** `bin/mail-inbound-agent` isolates optional whitelisted-domain inbound handling. See [`docs/mail-agent.md`](docs/mail-agent.md).
+- **GDPR-conscious email.** All outbound mail is no-reply and points generically to the incident. Customer email is sent only to the requester for notifications/status changes and for staff public replies **explicitly marked as via email**; internal notes, resolution notes and sensitive details are never emailed. Customers also receive staff new-incident/update notifications (generic pointers, never note bodies). Every customer mail carries an unsubscribe link and a link to the privacy page.
+- **CI discovery / autoregistration CLI.** `bin/ci-discovery` accepts IP ranges, location, owner, tenant hints and CI defaults, runs a plugin (example `plugins/nmap_discover.py` using nmap OS/service fingerprinting) or reads JSON/stdin for host self-registration (Puppet/post-install), and submits full CI JSON definitions with a least-privilege API token (`ci_register` for new only, `ci_register_update` for register/update). See [`docs/ci-discovery.md`](docs/ci-discovery.md).
 - **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`.
@@ -32,7 +35,7 @@ From the project root:
 php -S 127.0.0.1:8080 -t public public/router.php
 ```
 
-Open <http://127.0.0.1:8080>. The setup wizard creates the first tenant, the first support group and the master administrator account, and generates the application secret. There is no default login and no seeded data.
+Open <http://127.0.0.1:8080>. The setup wizard creates the first tenant, its authentication source (local accounts or LDAP/Active Directory), the first support group, the master administrator local account and a default mail queue, and generates the application secret. There is no default login and no seeded data.
 
 Notes:
 
@@ -67,35 +70,21 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 | `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails, including any subdirectory prefix (for example `https://tickets.example.org/tickets`). |
 | `TINY_TICKETS_BASE_PATH` | auto-detected | URL path prefix when installed in a subdirectory (for example `/tickets`). Detected from `SCRIPT_NAME`; set explicitly if routing is rewritten unusually. |
 | `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
-| `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against `secrets.json` passwords. Set to `0` to disable it. |
+| `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against the user's configured backend (local password hash or LDAP bind). Set to `0` to disable it. |
 | `TINY_TICKETS_AUTH_BASIC_REALM` | `Tiny Tickets` | Realm name used in the `WWW-Authenticate: Basic` challenge on invalid Basic credentials. |
-| `TINY_TICKETS_MAIL_TRANSPORT` | `log` | `log`, `mail` or `smtp`. Unknown values fall back to `log`. |
-| `TINY_TICKETS_MAIL_FROM` | `no-reply@tiny-tickets.local` | Sender address. |
-| `TINY_TICKETS_MAIL_FROM_NAME` | `Tiny Tickets` | Sender display name. |
-| `TINY_TICKETS_SMTP_HOST` | `127.0.0.1` | SMTP server hostname. |
-| `TINY_TICKETS_SMTP_PORT` | `587` | SMTP server port. |
-| `TINY_TICKETS_SMTP_ENCRYPTION` | `tls` | `ssl` (implicit TLS), `tls` (STARTTLS) or `none`. |
-| `TINY_TICKETS_SMTP_USERNAME` | empty | Enables `AUTH LOGIN` when non-empty. |
-| `TINY_TICKETS_SMTP_PASSWORD` | empty | Password for `AUTH LOGIN`. |
-| `TINY_TICKETS_SMTP_TIMEOUT` | `10` | Socket timeout in seconds. |
 
-Mail transports:
 
-- **`log` (default, for development):** writes each message as one JSON line to `data/mail.log` and marks it sent with transport `log`. It never contacts a network service.
-- **`mail`:** hands the message to PHP's `mail()` function.
-- **`smtp`:** dependency-free SMTP client supporting `ssl://` (implicit TLS), STARTTLS (`tls`), unencrypted relays (`none`) and `AUTH LOGIN` when a username is configured.
+SMTP/IMAP credentials, SASL/TLS settings, retries and filter plugins live in the separate mail agent configuration ([`docs/mail-agent.md`](docs/mail-agent.md)); core only stores tenant mail queues and the outbox.
 
 If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from the request (`Host` header, HTTPS / `X-Forwarded-Proto` and the detected subdirectory base path). Set `TINY_TICKETS_URL` explicitly in production so email links are always correct.
 
-## Authentication providers (Basic, Apache, future LDAP)
+## Authentication providers (Basic, Apache, LDAP/AD, API tokens)
 
-All authentication paths end in `secrets.json`:
+**Interactive login:** `POST /api/auth/login` finds the tenant-bound local user by email and verifies credentials with `CredentialVerifier`. Local accounts (`authSource: local`) use `password_verify` against the hash in `secrets.json`; LDAP/AD accounts (`authSource: ldap`) authenticate by simple bind against their tenant's configured directory connection (`DirectoryService` → `LdapClient`, supporting LDAPS or StartTLS with TLS verification). A successful login establishes a session + CSRF token.
 
-- **Interactive login:** `POST /api/auth/login` verifies the email/password with `LocalPasswordVerifier` (`password_verify` against `secrets.json`) and establishes a session + CSRF token.
-- **HTTP Basic:** send `Authorization: Basic base64(email:password)` (for example `curl -u user@example.org:password`). `BasicAuthProvider` resolves the user by email, verifies the password against `secrets.json` and establishes the same session/CSRF flow as the login form. Invalid credentials return `401 invalid_basic_credentials` with a `WWW-Authenticate: Basic` challenge. Basic attempts share the same login throttling as the form.
-- **Apache Basic Auth:** when Apache performs Basic authentication it sets `REMOTE_USER`. Tiny Tickets accepts that request only when Apache also forwards the Basic credentials (`CGIPassAuth On` or an equivalent rule so `Authorization` / `PHP_AUTH_USER` reaches PHP), `REMOTE_USER` equals the Basic username, and the Basic password still matches `secrets.json`. This guarantees that an Apache htpasswd password that differs from the Tiny Tickets password is rejected. Use the user's email address as the Apache username.
+**HTTP Basic:** send `Authorization: Basic base64(email:password)` (for example `curl -u user@example.org:password`). `BasicAuthProvider` uses the same `CredentialVerifier`, so both local and LDAP users work and Basic attempts share the login throttle. Invalid credentials return `401 invalid_basic_credentials` with a `WWW-Authenticate: Basic` challenge.
 
-Example Apache virtual host fragment:
+**Apache Basic Auth:** when Apache authenticates and sets `REMOTE_USER`, Tiny Tickets accepts the request only when Apache also forwards the Basic credentials (`CGIPassAuth On` or equivalent), `REMOTE_USER` equals the Basic username (use the user's email address), and the forwarded password verifies against the user's backend. An Apache htpasswd/LDAP front gate with a different password is rejected. Apache LDAP can be used as an outer fence; Tiny Tickets still verifies the user backend unless Basic is disabled.
 
 ```apache
 <Directory /var/www/tiny-tickets/public>
@@ -108,9 +97,13 @@ Example Apache virtual host fragment:
 </Directory>
 ```
 
-The htpasswd file is only Apache's first gate; Tiny Tickets re-verifies the forwarded Basic password against `secrets.json`, so both must contain the same password. Add `Alias /tickets /var/www/tiny-tickets/public` above the `<Directory>` block to serve the same install under a subdirectory. For the SPA to complete the CSRF-protected flow after Apache authentication, the browser's Basic credentials are sent with the API requests (`fetch` on the same origin) and the app establishes its normal session cookie. Direct non-browser API clients using Basic should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests.
+Add `Alias /tickets /var/www/tiny-tickets/public` above the `<Directory>` block to serve the same install under a subdirectory. The SPA completes the CSRF-protected flow with the browser's Basic credentials and its normal session cookie. Direct non-browser Basic API clients should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests, or use a Bearer API token instead.
 
-**Architecture / adding LDAP later:** `src/Auth/AuthProviderInterface.php` defines `name()`, `credentialsFingerprint(Request)` (a non-secret fingerprint used to avoid re-hashing the password on every request inside the same session) and `authenticate(Request): ?UserDTO`. `AuthManager` holds providers in order; `BasicAuthProvider` is registered in `App::makeAuthManager()`. A future `LdapAuthProvider` only needs to implement that interface, map the LDAP identity to a `secrets.json` user (or provision one) and be added in `makeAuthManager()`; sessions, CSRF, throttling, roles and the UI remain unchanged. The provider architecture is deliberately request-based so reverse-proxy/SSO headers and Basic credentials use the same pipeline.
+**Per-tenant LDAP/AD:** master administrators configure the directory connection per tenant (setup wizard step or **Tenants → directory** button/API), look up directory users and provision them as `authSource: ldap` users with an `externalId` DN. Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API. Tenant administrators manage local users/roles/passwords, but only master administrators can grant `tenant_administrator`/`master_administrator` or change directory settings. The built-in LDAP client is a dependency-free BER implementation for simple bind + subtree search (no PHP ldap extension); directory configs are stored in `tenant_directories.json`.
+
+**API tokens (application/Bearer auth):** users can have hashed personal API tokens managed under **Users & roles → API tokens** (plaintext `tt_…` shown once, SHA-256 hash stored). Requests with `Authorization: Bearer tt_…` authenticate without a session/CSRF token, are bound to the owning user's tenant, inherit the user's roles and are restricted by token type: `full` (inherit roles), `mail_gateway` (`mail.agent`, requires `message_gateway` role), `ci_register` (`ci.register` only) and `ci_register_update` (`ci.register` + `ci.updateAny`). Invalid bearer requests do not fall back to a session.
+
+**Pluggable provider architecture:** `src/Auth/AuthProviderInterface.php` defines `name()`, `credentialsFingerprint(Request)` and `authenticate(Request): ?UserDTO`; `AuthManager` holds ordered providers registered in `App::makeAuthManager()`. Additional SSO/OIDC providers can be added without touching controllers or the UI.
 
 Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve Basic authentication over HTTPS.
 
@@ -120,7 +113,13 @@ Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve 
 config/
   config.php            runtime configuration and environment variables
   itsm.json             data-driven ITSM definitions (statuses, matrix, roles, permissions, SLA)
-  forms/*.json          data-driven form templates (tickets, assets, decommission, changes, users, groups, routing, tenant, setup)
+  forms/*.json          data-driven form templates (tickets, assets, changes, users, groups, routing, tenant, setup, mail queue, directory)
+bin/
+  mail-agent            outbound SMTP agent + IMAP DSN/bounce checker (CLI)
+  mail-inbound-agent    optional NOT RECOMMENDED skeleton inbound agent
+  ci-discovery          CI discovery / autoregistration CLI
+plugins/
+  nmap_discover.py      example discovery plugin using nmap OS/service fingerprinting
 public/                 web root
   index.php             front controller: security headers, HTML shell, /api dispatch
   router.php            router script for the PHP built-in server
@@ -135,35 +134,40 @@ public/                 web root
       dto/definitions.js  JSDoc DTO shapes
       transformers/     view-models.js (DTOs -> view models)
       ui/               form-renderer, table, modal, shell, page-error, ticket-widgets
-      pages/            one module per page (includes assets.js, changes.js, change-new.js, change-detail.js)
+      pages/            one module per page (includes assets.js, changes*.js, mail.js, users.js)
       config/navigation.js  permission-filtered sidebar definition
     vendor/             locally bundled Bootstrap, Bootstrap Table, Bootstrap Icons, jQuery
 src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
   App.php               composition root: wires repositories, services, controllers, routes and auth providers
-  Auth/                 AuthProviderInterface, AuthManager, BasicAuthProvider, LocalPasswordVerifier
-  Contracts/            repository and mail transport interfaces
+  Auth/                 AuthProviderInterface, AuthManager, BasicAuthProvider, CredentialVerifier,
+                        LdapClient, LdapException
+  MailAgent/            CLI agent runtime: AgentRunner, InboundAgentRunner, SmtpClient, ImapClient,
+                        ApiClient, MimeBuilder, FilterRunner, MessageParser
+  CiDiscovery/          DiscoveryRunner for bin/ci-discovery
+  Contracts/            repository interfaces (including mail queues and tenant directories)
   Data/Json/            JsonFileStore and JSON repositories
   Dto/                  typed data transfer objects
-  Transformers/         output/input transformers (tickets, assets, changes, users, groups, ...)
-  Services/             Auth, Setup, Ticket, Sla, Group, User, Tenant, RoutingRule,
-                        Asset, Change, Notification, Privacy, Meta, LoginThrottle
+  Transformers/         output/input transformers (tickets, assets, changes, users, groups, outbox, ...)
+  Services/             Auth, Directory, Setup, Ticket, Sla, Group, User, Tenant, RoutingRule,
+                        Asset, Change, Notification, MailQueue, MailAgent, Privacy, Meta, LoginThrottle
   Routing/RoutingEngine.php
-  Mail/                 Mailer, MimeMessage and Log/Php/Smtp transports + templates
+  Mail/templates/       notification email templates (customer + staff) rendered by core
   Controllers/          thin HTTP controllers
   Core/                 Request, Response, Router, Session, HttpException
-  Support/              Dates, Html, Ids, Input, ItsmConfig
+  Support/              Dates, Html, Ids, Input, ItsmConfig, Roles, Crypto
 tests/run.php           dependency-free test suite
-docs/                   roadmap / design notes (problem management for next release)
-data/                   runtime JSON documents, locks, mail log (not web-served)
+docs/                   mail-agent.md, ci-discovery.md, roles-and-directory.md,
+                        problem-management-next-release.md
+data/                   runtime JSON documents and locks (not web-served)
 ```
 
 **Backend layering**
 
-1. **Contracts** (`src/Contracts`) define persistence and mail interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `AssetRepositoryInterface`, `TicketRepositoryInterface`, `ChangeRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `SequenceRepositoryInterface`, `MailTransportInterface`.
+1. **Contracts** (`src/Contracts`) define persistence interfaces: `UserRepositoryInterface`, `TenantRepositoryInterface`, `GroupRepositoryInterface`, `AssetRepositoryInterface`, `TicketRepositoryInterface`, `ChangeRepositoryInterface`, `RoutingRuleRepositoryInterface`, `OutboxRepositoryInterface`, `MailQueueRepositoryInterface`, `TenantDirectoryRepositoryInterface`, `SequenceRepositoryInterface`.
 2. **Data/Json repositories** implement those interfaces over `JsonFileStore`. The store guards every file with a sibling `.lock` file (`flock` shared for reads, exclusive for mutations), writes to a temporary file and replaces the target atomically with `rename()`.
 3. **DTOs** (`src/Dto`) carry typed aggregates between layers.
 4. **Transformers** (`src/Transformers`) convert DTOs to API view models (output) and normalise raw create/update input (`TicketInputTransformer`, `AssetInputTransformer`, `ChangeInputTransformer`). Presentation labels, SLA state, capability flags and full/basic visibility filtering are computed here.
-5. **Services** (`src/Services`) hold business rules: workflow, SLA, routing (`Routing/RoutingEngine`), access scopes, setup, authentication and providers (`Auth/`), asset/CMDB lifecycle, change approval and collision handling, notifications and privacy. Mail transports live in `src/Mail`.
+5. **Services** (`src/Services`) hold business rules: workflow, SLA, routing (`Routing/RoutingEngine`), scoped access checks, setup, authentication/LDAP (`Auth/`, `DirectoryService`), asset/CMDB lifecycle, change approval and collision handling, message queues/outbox (`NotificationService`, `MailQueueService`, `MailAgentService`) and privacy. Network mail I/O lives only in `src/MailAgent/` CLI agents.
 6. **Controllers** are thin: they authenticate, read the request, call a service/transformer and return `Response::json()`.
 
 **Browser layering**
@@ -176,7 +180,7 @@ data/                   runtime JSON documents, locks, mail log (not web-served)
 
 **Replacing the backend or frontend**
 
-- **Backend:** implement the `src/Contracts/*` interfaces with another storage or mail backend, then rewire the corresponding lines in the composition root `src/App.php` (repositories and `makeMailTransport`). Services, controllers and the API shape stay unchanged.
+- **Backend:** implement the `src/Contracts/*` interfaces with another storage backend, then rewire the corresponding lines in the composition root `src/App.php` (repositories). Services, controllers and the API shape stay unchanged. Mail transport is externalised to `bin/mail-agent` / the agent API.
 - **Frontend:** implement a class with the same methods as `HttpDataSource` and export it as `dataSource` from `public/assets/js/data/index.js`. Pages and UI components need no changes.
 
 ## Data files
@@ -185,17 +189,19 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 
 | File | Contents |
 | --- | --- |
-| `secrets.json` | Application secret and user database (not web-served). |
+| `secrets.json` | Application secret and user database with role assignments, auth source/external id and hashed API tokens (not web-served). |
 | `tenants.json` | Tenant records: id, name, slug, support email, timezone, brand colour, timestamps. |
 | `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
 | `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
 | `changes.json` | Change requests: classification, plans, schedule window, affected `assetIds`, workflow status, approval/implementation/cancellation fields and audit events. |
 | `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
 | `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
-| `outbox.json` | Queued, sent and failed email records with recipient, subject, bodies, attempts, transport and error. |
+| `outbox.json` | Queued, leased, sent and failed mail records with recipient, subject, rendered bodies, queue/message ids, lease state, attempts, transport and error. |
 | `counters.json` | Per-tenant ticket, configuration item and change counters (references look like `INC-000001`, `CI-000001` and `CHG-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
-| `mail.log` | JSON-line output of the `log` mail transport, including full recipient address, subject and text body. |
+| `mail_queues.json` | Tenant mail queues: name, 1:1 mailbox email address, enabled flag and timestamps. |
+| `tenant_directories.json` | Per-tenant LDAP/AD connection config; bind password encrypted with AES-256-GCM (not plaintext). |
+| `mail_agents.json` | Last heartbeat metadata reported by mail agents (name, version, accounts, last error, last seen). |
 
 `secrets.json` schema:
 
@@ -214,19 +220,29 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
       "name": "Alex Morgan",
       "email": "alex@example.org",
       "title": "",
-      "passwordHash": "<password_hash() digest>",
-      "roles": ["master_admin"],
+      "passwordHash": "<password_hash() digest or empty for LDAP users>",
+      "roles": ["master_administrator"],
+      "assignments": [
+        {"role": "master_administrator", "scopeType": "tenant", "scopeId": null}
+      ],
       "groupIds": ["grp_…"],
+      "authSource": "local",
+      "externalId": null,
+      "directoryId": null,
       "active": true,
       "createdAt": "…",
       "updatedAt": "…",
-      "lastLoginAt": null
+      "lastLoginAt": null,
+      "apiTokens": [
+        {"id": "tok_…", "name": "mail-agent-1", "type": "mail_gateway",
+         "abilities": ["mail.agent"], "tokenHash": "<sha256>", "createdAt": "…", "lastUsedAt": null}
+      ]
     }
   ]
 }
 ```
 
-The file holds password hashes (not plaintext passwords), role assignments and support-group memberships, plus the application secret used to sign unsubscribe tokens. It lives outside `public/` and is never served by the web server. `data/.htaccess` additionally denies all access if a host is misconfigured. Plaintext passwords are never stored, and the API never returns `passwordHash`.
+The file holds password hashes (not plaintext passwords), scoped role assignments, support-group memberships, hashed API tokens, optional LDAP linkage, plus the application secret used to sign unsubscribe tokens and encrypt directory bind passwords. It lives outside `public/` and is never served by the web server. `data/.htaccess` additionally denies all access if a host is misconfigured. Plaintext passwords and plaintext API tokens are never stored, and the API never returns `passwordHash` or token hashes.
 
 ## ITSM rules
 
@@ -293,16 +309,16 @@ Changes live in `changes.json` and get per-tenant references (`CHG-000001`, …)
 
 | From | Action | To | Who / notes |
 | --- | --- | --- | --- |
-| — | Create | `draft` | `changes.manage` (change_agent, change_manager, master_admin). |
+| — | Create | `draft` | `changes.manage` (change_coordinator, change_manager, master_administrator). |
 | `draft` / `rejected` | Submit (`POST /api/changes/{id}/submit`) | `submitted` | `changes.manage`. Clears any previous decision. |
-| `submitted` | Approve (`POST /api/changes/{id}/approve`) | `approved` | `changes.approve` (change_manager, master_admin), **not the creator**, and only when there are no collisions. Optional note up to 500 chars. |
+| `submitted` | Approve (`POST /api/changes/{id}/approve`) | `approved` | `changes.approve` (change_manager, master_administrator), **not the creator**, and only when there are no collisions. Optional note up to 500 chars. |
 | `submitted` | Reject (`POST /api/changes/{id}/reject`, `{reason}`) | `rejected` | `changes.approve`, **not the creator**. Reason 3–500 chars required. |
 | `submitted` | Edit (`PATCH`) | `submitted` | `changes.manage`; useful to resolve collisions before approval. |
 | `approved` | Start (`POST /api/changes/{id}/start`) | `in_progress` | `changes.manage`; blocked while collisions exist. |
 | `in_progress` | Complete (`POST /api/changes/{id}/complete`, `{outcome, implementationNotes?}`) | `completed` or `failed` | `changes.manage`; `outcome` is `completed` or `failed` (failed/rolled back). Notes up to 2,000 chars. |
 | `draft` / `submitted` / `approved` | Cancel (`POST /api/changes/{id}/cancel`, `{reason}`) | `cancelled` | `changes.manage`; reason 3–500 chars required. |
 
-`changes.manage` is granted to `change_agent`, `change_manager` and (by wildcard) `master_admin`. `changes.approve` is granted to `change_manager` and `master_admin`. Change requests can be created by change roles without giving those users incident or asset-management permissions; existing agents can simply be given an additional `change_agent` role.
+`changes.manage` is granted to `change_coordinator`, `change_manager` and (by wildcard) `master_administrator`. `changes.approve` is granted to `change_manager` and `master_administrator`. Scoped assignments (queue/CI) restrict which changes a user can see/manage/approve; change roles have no incident or asset-management permissions unless combined with another role.
 
 **Collision handling**
 
@@ -320,11 +336,11 @@ Changes live in `changes.json` and get per-tenant references (`CHG-000001`, …)
 - **Upcoming:** `draft`, `submitted`, `approved` (sorted by planned start ascending).
 - **Past:** `completed`, `failed`, `rejected`, `cancelled` (sorted by planned start descending).
 
-Full-scope users (`changes.viewAll`) see every change with creator, type, status, risk, impact, schedule window, affected CIs, collision count and links to the detail page. The overview includes Current / Upcoming / Past / Collisions counters.
+Full-scope users (`changes.viewAll`) see changes in scope with creator, type, status, risk, impact, schedule window, affected CIs, collision count and links to the detail page. The overview includes Current / Upcoming / Past / Collisions counters.
 
 **Who sees what**
 
-- **Full (`changes.viewAll`):** `change_agent`, `change_manager`, `master_admin` — all changes, full detail: description, reason, plans, schedule, affected CIs, approval/implementation/cancellation info, collision list, capability flags and audit timeline (`change_created`, `change_updated`, `change_submitted`, `change_approved`, `change_rejected`, `change_started`, `change_completed`, `change_failed`, `change_cancelled`).
+- **Full (`changes.viewAll`):** `change_coordinator`, `change_manager`, `master_administrator` — changes in assignment scope (tenant, support queue or CI) with full detail: description, reason, plans, schedule, affected CIs, approval/implementation/cancellation info, collision list, capability flags and audit timeline (`change_created`, `change_updated`, `change_submitted`, `change_approved`, `change_rejected`, `change_started`, `change_completed`, `change_failed`, `change_cancelled`).
 - **Basic for CI owners (everyone else, based on ownership rather than role):** a user who is recorded as `ownerId` on an affected CI sees `approved`, `in_progress`, `completed` and `failed` changes affecting **their own CIs only**. The basic projection exposes reference, title, description, reason, type, status, risk, impact label, planned start/end and only the owned affected CIs. It never includes implementation/rollback/test plans, approvals, decisions, collision data, audit events or other CIs. Draft, submitted, rejected and cancelled changes are hidden from CI owners. The **My CI changes** overview uses the same Current / Upcoming / Past grouping.
 - **My CIs:** users without `assets.view` who own CIs get a read-only **My CIs** page with detailed CI information (lifecycle, classification, environment, location, linked incidents within their scope) and no edit/decommission actions. Staff with `assets.view` use the full Assets & CIs page. CI owners can be any tenant user, including requesters.
 
@@ -359,85 +375,81 @@ SLA clocks use calendar time, 24/7, with no business-hours calendar.
 - Cancelled incidents are never reported as breached; their resolution state is `cancelled`.
 - A pending resolution is flagged `atRisk` when it is not paused and the remaining time is at most the larger of 15 minutes or 20% of the resolution target.
 
-### Roles and capabilities
+### Roles, scopes and capabilities
 
-Permissions from `config/itsm.json`:
+Role definitions live in `config/itsm.json`; role assignment semantics, BMC Helix-style naming and directory integration are documented in [`docs/roles-and-directory.md`](docs/roles-and-directory.md).
 
-| Permission | master_admin | tenant_admin | change_manager | manager | change_agent | agent | requester |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Wildcard `*` | yes | | | | | | |
-| `tickets.viewAll` | yes | yes | | yes | | | |
-| `tickets.viewGroup` | yes | yes | | yes | | yes | |
-| `tickets.create` | yes | yes | | yes | | yes | yes |
-| `tickets.createOnBehalf` | yes | yes | | yes | | yes | |
-| `tickets.update` | yes | yes | | yes | | yes | |
-| `tickets.assign` | yes | yes | | yes | | yes | |
-| `tickets.commentInternal` | yes | yes | | yes | | yes | |
-| `admin.users` | yes | yes | | | | | |
-| `admin.groups` | yes | yes | | yes | | | |
-| `admin.routing` | yes | yes | | yes | | | |
-| `admin.notifications` | yes | yes | | yes | | | |
-| `admin.tenant` | yes | yes | | | | | |
-| `admin.tenants` | yes | | | | | | |
-| `assets.view` | yes | yes | | yes | | yes | |
-| `assets.manage` | yes | yes | | yes | | | |
-| `changes.viewBasic` | yes | yes | | yes | | yes | yes |
-| `changes.viewAll` | yes | | yes | | yes | | |
-| `changes.manage` | yes | | yes | | yes | | |
-| `changes.approve` | yes | | yes | | | | |
+| Role | Scope | Capabilities |
+| --- | --- | --- |
+| `master_administrator` | Global/active tenant | Wildcard `*`; creates tenants, configures per-tenant LDAP/AD, appoints tenant/master administrators and switches tenant context. |
+| `tenant_administrator` | Tenant | `admin.users`, `admin.groups`, `admin.routing`, `admin.notifications`, `admin.tenant`, `admin.mail`, `assets.view`/`assets.manage`, full incident workflow, `changes.viewBasic`. Manages local users/roles/passwords inside the tenant. |
+| `incident_manager` | Tenant / queue / CI | `tickets.viewAll`, create/update/assign/commentInternal, `admin.groups`/`routing`/`notifications`, `assets.view`/`assets.manage`, `changes.viewBasic`. |
+| `incident_coordinator` | Tenant / queue / CI | `tickets.viewGroup`, create/createOnBehalf/update/assign/commentInternal, `assets.view`, `changes.viewBasic`. |
+| `change_manager` | Tenant / queue / CI | `changes.viewAll`, `changes.manage`, `changes.approve` (four-eyes; never own change). |
+| `change_coordinator` | Tenant / queue / CI | `changes.viewAll`, `changes.manage`. |
+| `asset_manager` | Tenant / queue / CI | `assets.view`, `assets.manage`, `changes.viewBasic`. |
+| `message_gateway` | Tenant | `mail.agent` for message-gateway API tokens / `bin/mail-agent`. |
+| `ci_discovery` | Tenant | `ci.register`, `ci.updateAny` for discovery/autoregistration tokens. |
+| `service_requester` | Tenant | `tickets.create`, `changes.viewBasic` (self-service portal). |
 
-Users may hold **multiple roles** at once (`roles` array in `secrets.json`); effective permissions are the union of each role's permissions. For example, assigning `agent` + `change_agent` gives normal incident/asset access plus full change management, and assigning `agent` + `change_manager` additionally grants approval rights. Only master administrators can grant or revoke `master_admin`; nobody can change their own roles or deactivate themselves; the last active master administrator cannot be demoted or deactivated. Tenant admins (and other non-master users) cannot assign `master_admin`. The UI Users & roles form uses a role checkbox group and displays all role badges.
+**Scoped assignments.** Each user record stores `assignments: [{role, scopeType, scopeId}]` where `scopeType` is `tenant` (`scopeId` null), `queue` (support group id) or `ci` (asset id). `roles` is kept as the derived distinct role list for compatibility. Multiple assignments combine additively; for example `incident_coordinator @ queue:Network Team`, `asset_manager @ ci:CI-000001` and `change_manager @ tenant` on the same user. Legacy single-role/`roles` input creates tenant-scoped assignments; old role keys (`master_admin`, `tenant_admin`, `manager`, `agent`, `change_agent`, `requester`) are canonicalised automatically.
 
-The master administrator has wildcard permission and is the only role that can create tenants, switch tenant context, or create/edit master administrators. Change roles have no incident or asset-management permissions unless combined with `agent`/`manager`/etc.; CI-owner access (My CIs and basic affecting-change information) is ownership-based and available to any role, including requesters. Any authenticated user can add a public reply to an incident they can access; only staff roles with `tickets.commentInternal` can add internal notes.
+**Administration rules:**
 
-Visibility scope:
+- Only `master_administrator` can create tenants, switch tenant context, grant/revoke `master_administrator` or `tenant_administrator`, edit other tenant administrators, or configure `tenant_directories.json`.
+- `tenant_administrator` can manage local users and non-administrative role assignments inside their tenant; nobody can change their own roles/assignments or deactivate themselves; the last active master administrator cannot be demoted or deactivated.
+- Local users need a password meeting the password policy (`password_hash()` stored); LDAP users have `authSource: ldap`, an `externalId` DN, no local password hash and are provisioned by a master administrator after the directory is configured.
+- API tokens are per-user, hashed, shown once and restricted by type (`full`, `mail_gateway`, `ci_register`, `ci_register_update`). `full` inherits the user's role permissions; other types require the corresponding role capabilities.
 
-- **`tickets.viewAll`** (master_admin, tenant_admin, manager): every incident in the active tenant.
-- **Agent scope** (`tickets.viewGroup` or `tickets.update` without `viewAll`): incidents assigned to them, routed to one of their support groups, logged by them (`reportedById`, e.g. an agent reporting on behalf of a walk-in requester), or whose requester email matches their own.
-- **Everyone else** (requesters): only incidents whose requester email matches their own login email.
-- Comments and timeline events marked internal are stripped from responses for users without `tickets.commentInternal`.
-- **Configuration items:** `assets.view` (master_admin, tenant_admin, manager, agent) can open the full asset register and link CIs to incidents; `assets.manage` (master_admin, tenant_admin, manager) can register, edit, decommission and reactivate CIs. Users without `assets.view` only see CIs they own (`GET /api/assets` is filtered to owned CIs; `GET /api/assets/{id}` is 404 for unowned CIs); if they own at least one CI, the **My CIs** page gives them detailed read-only CI information. Requesters receive no full asset inventory metadata, but can see CI summaries linked to their own incidents and basic change information for CIs they own.
-- **Changes:** full visibility requires `changes.viewAll`; without it, only approved/in-progress/completed/failed changes affecting CIs the user owns are returned, and only in the basic projection. Change management actions require `changes.manage`; approval/rejection requires `changes.approve` and a different user from the creator.
-- **Tenant isolation:** all repository lookups and list filters are keyed by the active tenant id. Tenant admins cannot read or modify another tenant's incidents or settings.
+**Visibility and object scopes:**
 
-## Email and GDPR
+- **Incidents:** `tickets.viewAll` at tenant scope sees every incident in the active tenant. Otherwise incidents are visible if the user is the requester, assignee, reporter, member of the routed support group, or has a queue/CI-scoped assignment granting `tickets.viewAll`/`tickets.viewGroup`/`tickets.update` that covers the incident's group or linked CIs. Scoped updates require `tickets.update` on the ticket's queue/CI (or assignee/reporter); requesters see only incidents whose requester email matches theirs.
+- **Configuration items:** `assets.view`/`assets.manage` at tenant scope see/manage all CIs. Scoped assignments see only CIs they own, whose support group matches a scoped queue, or whose id matches a scoped CI; owners still get detailed My CIs/basic change information. `ci.register` tokens can create new CIs; `ci.updateAny` tokens can list/update any CI in the tenant but cannot decommission.
+- **Changes:** full visibility (`changes.viewAll`) is filtered by assignment scope (tenant, affected CIs' support queues, or affected CI ids); CI owners without change roles still see only basic information for approved/past changes affecting owned CIs. Manage/approve actions require `changes.manage`/`changes.approve` in the change's scope and (for approval) a different user from the creator.
+- **Tenant isolation:** every repository query and mutation is keyed by tenant id; tenant users cannot read or modify another tenant's data.
 
-Email is sent only to the incident requester (no CC/BCC), only when the ticket's `notifyRequester` flag is true and the address is a valid email. Emails are queued in `outbox.json` and delivery is attempted immediately; failures are recorded with status `failed` and can be retried manually.
+## Email, mail queues and GDPR
+
+Core renders and queues notifications but **never talks SMTP or IMAP**. Each tenant has one or more **mail queues** (`mail_queues.json`), each associated 1:1 with one mailbox email address (default `no-reply@<slug>.example`). Messages are stored in `outbox.json` with a stable `messageId` and queue email; a message-gateway agent (`bin/mail-agent`, see [`docs/mail-agent.md`](docs/mail-agent.md)) leases queued messages, sends them via its configured SMTP account, retries transient failures locally, reports sent/failed status and polls IMAP only for mail-daemon DSN/bounce notifications. All outbound messages are **no-reply** (`Reply-To` empty) and point generically to the incident in the UI.
 
 **What triggers an email**
 
-- A new incident (when the requester is subscribed).
-- A status change on the incident (including resolved, closed, cancelled, on hold and reopened).
-- A public reply added by someone other than the requester. Internal notes are never emailed, and requesters are never emailed about their own replies.
+- **Customer (requester only, no CC/BCC):**
+  - A new incident acknowledgement, when the requester's `notifyRequester` preference is enabled.
+  - Public status changes (assigned, in progress, on hold, resolved, closed, reopened, cancelled).
+  - A staff public reply **only when explicitly marked as via email** (`viaEmail: true` on the comment); requesters are never emailed their own replies.
+- **Staff notifications (new incident / updates):** active assignee and active members of the incident's support group (who have incident-working permissions), excluding the acting user and requester email. New incidents queue `agent_created` mail; status, assignment/support-group changes and public replies queue generic `agent_update` mail. Internal notes are never emailed, even as staff pointers.
+- Customer emails contain only the incident number/title/status, the generic portal/privacy/unsubscribe links, and the public reply text that was explicitly marked as via email. Staff emails contain only the incident pointer/title/status/priority and a portal link.
 
 **What emails never include**
 
-- Internal notes or internal resolution notes.
-- Assignee names, priority, SLA data, routing rule names or decisions, linked configuration items, or other incidents.
-- Tracking pixels, remote images, rewritten links or marketing content. The HTML and plain-text templates use only inline content and local links.
+- Internal notes, internal resolution notes, assignee names, routing decisions, linked CI details or other incidents (customer mail).
+- Sensitive ticket description/note bodies in staff update mail (it is a generic pointer to sign in).
+- Tracking pixels, remote images, rewritten links or marketing content. Templates use inline content and local links.
 
-Each email contains the tenant/service-desk identity, ticket number and title, current status, a link to the portal, a link to the privacy page (`#/privacy`) and a personal unsubscribe link. Outbox list responses and timeline entries show masked recipient addresses; the full address remains in `outbox.json` and, for the `log` transport, `data/mail.log`.
+**Outbox, delivery and retries**
 
-**Outbox and retry**
-
-Messages are stored as `queued`, `sent` or `failed` with attempt count, transport and error text. There is no automatic background retry in v1. A user with `admin.notifications` can retry a failed (or queued) message from the Email log page via `POST /api/notifications/{id}/retry`; retrying an already-sent message returns `409 already_sent`.
+- Outbox statuses: `queued` → `leased` → `sent` / `failed` (expired leases can be reclaimed). Core attempts no direct delivery and has no background retry worker; the mail agent is responsible for SMTP delivery/retries and reports final failures with error text.
+- Queueing creates an internal `notification_queued` timeline event; agent `ack` appends `notification_sent`, and agent `fail`/DSN bounce appends `notification_failed` with a failed marker on the ticket. Outbox list responses mask recipients and omit bodies; `canRetry` is true for non-sent messages.
+- A user with `admin.notifications` can requeue a failed/queued/leased message from the Email log page via `POST /api/notifications/{id}/retry`; requeuing resets it to `queued` with lease/error cleared. Retrying a sent message returns `409 already_sent`.
+- IMAP is used by the agent only to scan for delivery-status notifications and report bounces by original `Message-ID`; the optional `bin/mail-inbound-agent` skeleton is **not recommended**, requires a sender-domain whitelist and only appends requester public replies whose `In-Reply-To`/`References` match an existing notification.
+- The Email log page (`#/admin/notifications`) shows masked outbox records; **Mail queues & agents** (`#/admin/mail`) manages tenant queue email addresses and shows agent heartbeats.
 
 **Unsubscribe flow**
 
-1. The email links to `/#/unsubscribe?token=…`.
-2. Opening the page only shows a confirmation card; GET never changes anything (safe for link scanners).
-3. Confirming sends `POST /api/privacy/unsubscribe` with the token (CSRF-protected like other POST requests).
-4. On success, `notifyRequester` is set to `false` for that requester on that incident, an `email_unsubscribed` event is added to the ticket timeline, and further emails for the incident are suppressed. Calling it again is safe and reports `alreadyUnsubscribed: true`.
+1. Customer emails link to `/#/unsubscribe?token=…`; opening the page only shows a confirmation card (GET never changes state).
+2. Confirming sends `POST /api/privacy/unsubscribe` with the token (CSRF-protected for browser sessions).
+3. On success, `notifyRequester` is set to `false` for that requester on that incident, an `email_unsubscribed` event is added to the public timeline, and further customer emails for the incident are suppressed. Calling it again is safe and reports `alreadyUnsubscribed: true`.
 
-The token is `base64url(tenantId|ticketId)` followed by `.` and an HMAC-SHA256 signature using the `appSecret` from `secrets.json`. It contains only internal IDs and no personal data, and cannot be forged without the secret.
+The token is `base64url(tenantId|ticketId)` followed by `.` and an HMAC-SHA256 signature using the application secret from `secrets.json`. It contains only internal IDs and no personal data.
 
 **Privacy page and retention**
 
-`/#/privacy` is a public page (also linked from emails) explaining what is stored, where it lives, what emails contain, requester choices and retention. Tiny Tickets does not automatically purge incidents, outbox messages or `mail.log` in v1; retention and deletion are operator-managed. `mail.log` contains full recipient addresses and message bodies, so protect and rotate it accordingly.
+`/#/privacy` is a public page explaining what is stored, where it lives, what emails contain, requester choices and retention. Tiny Tickets does not automatically purge incidents, outbox messages or directory/agent metadata in v1; retention and deletion are operator-managed. Protect `outbox.json`, `secrets.json`, `tenant_directories.json` and mail-agent configuration files (credentials) accordingly; mail-agent logs may contain recipient/mail metadata.
 
 ## API reference
 
-Base path: `/api`. Requests and responses are JSON. Authentication uses the PHP session cookie (`tiny_tickets_sid`; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS). Mutating requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the header `X-CSRF-Token` matching the session's token (returned by `/api/auth/session`, `/api/setup/status` and auth context responses). Requests without a session return `401`; failed CSRF returns `403 csrf_failed`.
+Base path: `/api`. Requests and responses are JSON. Browser authentication uses the PHP session cookie (`tiny_tickets_sid`; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS); mutating requests (`POST`, `PATCH`, `PUT`, `DELETE`) require `X-CSRF-Token` matching the session token (returned by `/api/auth/session`, `/api/setup/status` and auth context responses). HTTP Basic/Apache Basic can establish the same session. Application/agent access uses `Authorization: Bearer tt_…`; bearer requests are tenant-bound, restricted by token type and do not require a CSRF token. Requests without valid credentials return `401`; failed CSRF returns `403 csrf_failed`.
 
 Before setup is complete, every endpoint except `GET /api/health`, `GET /api/setup/status`, `POST /api/setup/complete`, `GET /api/auth/session` and `GET /api/meta/forms/setup` returns `428 setup_required`.
 
@@ -455,19 +467,19 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | --- | --- | --- |
 | GET | `/api/health` | Public status, app name, version and server time. |
 | GET | `/api/setup/status` | Whether initialised, CSRF token, app name, supported timezones. |
-| POST | `/api/setup/complete` | One-time wizard: creates tenant, first group, master admin, app secret; signs the admin in. |
+| POST | `/api/setup/complete` | One-time wizard: creates tenant, first group, master local admin, app secret, optional LDAP/AD directory (`authBackend=ldap` + `ldap*` fields) and default mail queue; signs the admin in. |
 | GET | `/api/auth/session` | `{initialized, authenticated, csrfToken}`. |
 | POST | `/api/auth/login` | Email and password; session regenerated. Throttled. |
 | POST | `/api/auth/logout` | Destroys the session. |
-| GET | `/api/auth/context` | Current user, active tenant, permissions, accessible tenants (master only) and `meta` bundle. |
-| POST | `/api/auth/switch-tenant` | Master administrator only; sets active tenant. |
+| GET | `/api/auth/context` | Current user (incl. scoped `assignments`), active tenant, permissions, accessible tenants (master only) and `meta` bundle. |
+| POST | `/api/auth/switch-tenant` | Master administrator only; sets active tenant (not available to API tokens). |
 | GET | `/api/meta/forms/{name}` | Form template JSON. Setup template is public only before setup; all others need a session. |
 | GET | `/api/tickets` | Scoped, paginated list. Query: `offset`, `limit` (max 100), `sort`, `order`, `search`, `status`, `priority`, `category`, `groupId`, `assetId`, `assigneeId` (`me` allowed), `unassigned`, `majorIncident`. |
 | POST | `/api/tickets` | Create incident (requires `tickets.create`). Derives priority, applies routing, starts SLA clocks, queues acknowledgement email. Staff may pass `assetIds` (CI ids) to relate services/software/servers; decommissioned CIs are rejected. |
 | GET | `/api/tickets/dashboard` | Scoped statistics, recent incidents, SLA attention list and the caller's open incidents. |
 | GET | `/api/tickets/{id}` | Full incident detail with visible comments, timeline, SLA state, allowed transitions and capability flags. |
 | PATCH | `/api/tickets/{id}` | Partial update (requires `tickets.update`); optional `version` for optimistic concurrency; staff may change `assetIds` (existing links to decommissioned CIs may be kept, new ones are rejected). |
-| POST | `/api/tickets/{id}/comments` | Add public reply or internal note (`tickets.commentInternal` required for internal). |
+| POST | `/api/tickets/{id}/comments` | Add public reply or internal note (`tickets.commentInternal` required for internal). Staff public replies only email the customer when `viaEmail: true`; internal notes are never emailed. |
 | GET | `/api/changes` | Grouped change overview `{scope, ownedCiCount, current, upcoming, past, counts}`. Full for `changes.viewAll`; basic owner-limited projection otherwise. |
 | POST | `/api/changes` | Create a draft change (`changes.manage`). Required: title, description, reason, type, risk, impact, category, plannedStart/End (UTC ISO), at least one affected `assetIds`, implementationPlan, rollbackPlan, testPlan. |
 | GET | `/api/changes/{id}` | Full change detail incl. plans, approvals, collisions, events and permissions (`changes.viewAll`), or basic owner projection for approved/past changes affecting owned CIs; otherwise `404 change_not_found`. |
@@ -478,20 +490,23 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/changes/{id}/start` | Move an approved change to `in_progress` (`changes.manage`); blocked with `409 change_collision` while collisions remain. |
 | POST | `/api/changes/{id}/complete` | Record implementation outcome (`changes.manage`, status `in_progress`): `{outcome: "completed"|"failed", implementationNotes?}`. |
 | POST | `/api/changes/{id}/cancel` | Cancel a draft/submitted/approved change (`changes.manage`) with `{reason}` (3–500 chars). |
-| GET | `/api/assets` | List tenant configuration items with owner/group names, capability flags and linked incident counts (`assets.view`). |
-| POST | `/api/assets` | Register a service, software or server CI (`assets.manage`); allocates a per-tenant `CI-000001` number. |
-| GET | `/api/assets/{id}` | CI detail plus `linkedIncidents` (resolved with the caller's incident scope) and `linkedTotal` (`assets.view`). |
-| PATCH | `/api/assets/{id}` | Partial update of a non-decommissioned CI (`assets.manage`); changing type clears non-applicable fields. |
-| POST | `/api/assets/{id}/decommission` | Retire a CI with `{reason}`; `409 asset_in_use` while open incidents are linked, `409 asset_decommissioned` for edits (`assets.manage`). |
-| POST | `/api/assets/{id}/reactivate` | Return a decommissioned CI to `active` and clear the decommission record (`assets.manage`). |
+| GET | `/api/assets` | List CIs with owner/group names, capability flags and linked incident counts (`assets.view` at tenant/queue/CI scope; owner/scoped CIs otherwise; `ci.updateAny` tokens see all). |
+| POST | `/api/assets` | Register a service, software or server CI (`assets.manage` or `ci.register` token); allocates a per-tenant `CI-000001` number. |
+| GET | `/api/assets/{id}` | CI detail plus `linkedIncidents` (resolved with the caller's incident scope) and `linkedTotal` (`assets.view`/`assets.manage` in scope, owner, or `ci.updateAny` token). |
+| PATCH | `/api/assets/{id}` | Partial update of a non-decommissioned CI (`assets.manage` in scope or `ci.updateAny` token); changing type clears non-applicable fields. |
+| POST | `/api/assets/{id}/decommission` | Retire a CI with `{reason}` (`assets.manage` in scope; discovery tokens cannot decommission); `409 asset_in_use` while open incidents are linked, `409 asset_decommissioned` for edits. |
+| POST | `/api/assets/{id}/reactivate` | Return a decommissioned CI to `active` and clear the decommission record (`assets.manage` in scope). |
 | GET | `/api/groups` | List tenant support groups (`tickets.update` or `admin.groups`). |
 | POST | `/api/groups` | Create group (`admin.groups`). |
 | PATCH | `/api/groups/{id}` | Update group (`admin.groups`). |
 | DELETE | `/api/groups/{id}` | Deactivate group (`admin.groups`). |
-| GET | `/api/users` | List tenant users (`admin.users`). |
-| POST | `/api/users` | Create user (`admin.users`). |
-| PATCH | `/api/users/{id}` | Update user (`admin.users`). |
+| GET | `/api/users` | List tenant users (`admin.users`) with scoped assignments and token metadata (never hashes/passwords). |
+| POST | `/api/users` | Create local or (master only) LDAP user (`admin.users`; assignments scoped tenant/queue/ci). |
+| PATCH | `/api/users/{id}` | Update user roles/assignments, groups, profile/password (`admin.users`; privileged role changes master-only; self role/assignment changes forbidden). |
 | DELETE | `/api/users/{id}` | Deactivate user (`admin.users`). |
+| GET | `/api/users/{id}/tokens` | List API token metadata for self or a managed user (`admin.users`). |
+| POST | `/api/users/{id}/tokens` | Create token `{name, type}`: `full`, `mail_gateway`, `ci_register`, `ci_register_update`; returns plaintext token once. |
+| DELETE | `/api/users/{id}/tokens/{tokenId}` | Revoke an API token. |
 | GET | `/api/routing-rules` | List tenant rules (`admin.routing`). |
 | POST | `/api/routing-rules` | Create rule (`admin.routing`). |
 | POST | `/api/routing-rules/test` | Preview matching rule for hypothetical values; mutates nothing (`admin.routing`). |
@@ -500,11 +515,23 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/tenants` | Master admin sees all tenants; a user with `admin.tenant` sees only their own. |
 | POST | `/api/tenants` | Create tenant (master administrator only). |
 | PATCH | `/api/tenants/{id}` | Update tenant (master administrator, or `admin.tenant` for own tenant). |
+| GET/PUT | `/api/tenants/{id}/directory` | Read sanitized / save LDAP-AD connection (`PUT` master administrator only; bind password encrypted at rest). |
+| POST | `/api/tenants/{id}/directory/test` | Test LDAP bind/search with supplied or saved config (`master administrator`). |
+| GET | `/api/directory/users?search=…` | Search the tenant directory for provisioning (`master administrator` or `admin.users` when an enabled directory exists). |
+| GET/POST/PATCH | `/api/mail-queues` / `/api/mail-queues/{id}` | Manage tenant mail queues with 1:1 mailbox email (`admin.mail`; list/create/update). |
+| GET | `/api/mail-agents` | Agent heartbeat records for the active tenant (`admin.mail`/`admin.notifications`). |
+| GET | `/api/agent/mail/queues` | Message-gateway view of tenant mail queues (`mail.agent` bearer token). |
+| POST | `/api/agent/mail/lease` | Atomically lease queued messages for `{accountEmails, limit?, leaseSeconds?}` (`mail.agent`). |
+| POST | `/api/agent/mail/messages/{id}/ack` | Mark leased message sent `{leaseToken, transport?}` (`mail.agent`). |
+| POST | `/api/agent/mail/messages/{id}/fail` | Mark leased message failed `{leaseToken, error, transport?}` (`mail.agent`). |
+| POST | `/api/agent/mail/bounce` | Report DSN bounce by `{messageId, recipient?, diagnostic?}`; marks matching outbox message failed (`mail.agent`). |
+| POST | `/api/agent/mail/heartbeat` | Record agent heartbeat `{agentName, version?, accounts?, lastError?}` (`mail.agent`). |
+| POST | `/api/agent/mail/inbound` | Skeleton inbound reply submission; only appends requester public replies matching notification Message-ID refs (`mail.agent`). |
 | GET | `/api/notifications` | Outbox list with masked recipients; query `offset`, `limit`, `sort`, `order`, `search` (`admin.notifications`). |
-| POST | `/api/notifications/{id}/retry` | Retry a non-sent message (`admin.notifications`). |
+| POST | `/api/notifications/{id}/retry` | Requeue a non-sent outbox message (`queued`) for agent delivery (`admin.notifications`). |
 | POST | `/api/privacy/unsubscribe` | Public (session + CSRF still required); body `{token}`; withdraws email updates for the incident. |
 
-Successful creates return `201`. Common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` (404) and `server_error` (500).
+Successful creates return `201`. Setup must be complete before authenticated endpoints; common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` / `lease_mismatch` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` / `mail_queue_not_found` / `message_not_found` / `directory_not_configured` (404/409 as applicable) and `server_error` (500).
 
 ## Testing
 
@@ -512,7 +539,7 @@ Successful creates return `201`. Common error codes include `setup_required` (42
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 54 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 59 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -523,18 +550,23 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Multi-tenant isolation and tenant context switching, dashboard scoping, outbox masking and retry rules, input helper normalisation.
 - Asset management: CI numbering, service/software/server fields, validation (asset tag uniqueness, IP, dates, licence counts, forbidden direct `decommissioned` status), type-change field cleanup, incident linking/filtering and requester restrictions, staff-only CI audit events, decommission blocking with open incidents, required reason, read-only decommissioned state, historical links, reactivation, asset permissions, owner-scoped CI access (My CIs) and tenant isolation.
 - Authentication providers: Basic auth against `secrets.json` password hashes, credential fingerprints, `WWW-Authenticate` challenges, Apache `REMOTE_USER` matching and password re-verification, missing forwarded password rejection, inactive users, and the provider-to-session/CSRF flow.
-- Multi-role users and change management: role union (`agent` + `change_agent`), tenant-admin restrictions on `master_admin`, change validation (plans, schedule order, CI existence/decommissioned CIs), change roles, full overview/detail vs owner-basic projection (only approved/past changes and only owned CIs), approval by `change_manager`, creator self-approval rejection, rejection/edit-to-draft/resubmit, cancellation, start/complete/fail, collision detection (`overlap` and `in_progress`) blocking approval and start until resolved, Current/Upcoming/Past buckets, and tenant isolation.
+- Multi-role users and change management: scoped assignments (tenant/queue/CI), tenant-admin restrictions on privileged roles, change validation (plans, schedule order, CI existence/decommissioned CIs), change roles and scopes, full overview/detail vs owner-basic projection (only approved/past changes and only owned CIs), approval by `change_manager`, creator self-approval rejection, rejection/edit-to-draft/resubmit, cancellation, start/complete/fail, collision detection (`overlap` and `in_progress`) blocking approval and start until resolved, Current/Upcoming/Past buckets, and tenant isolation.
 - Subdirectory installs: base-path stripping for request routing (whole-segment matching), root vs prefixed base paths, and auto-detected email base URLs including the prefix.
+- Tokens and directory: Bearer API token auth, token types/abilities/revocation, SHA-256 token hash storage and omission from API output, `ci_register` vs `ci_register_update` asset permissions, master-only per-tenant directory config, AES-GCM encryption of bind passwords, LDAP user provisioning rules, setup wizard LDAP directory persistence and default mail queue.
+- Mail agent/message gateway: queue rendering and no-reply payloads, customer acknowledgement + staff new-incident/update notifications, customer `viaEmail` opt-in replies, atomic leases/no double-lease, ack/fail/requeue, timeline delivery/failure markers, DSN bounce matching by Message-ID, skeleton inbound reference/sender matching, filter plugin accept/drop/replace protocol, MIME and DSN parser helpers, and local queue updates. (SMTP/IMAP socket clients are pure PHP; tests cover protocol helpers/config flow rather than live mail servers.)
+- CI discovery: context/default merging and full CI JSON definitions overriding defaults; example nmap plugin is syntax-checked and documented.
 
 ## Extending
 
-- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
+- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group`, `role-assignments` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
 - **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit `config/itsm.json`. Workflow transitions live under `workflow`; SLA targets and matrix under `priorities` and `priorityMatrix`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
 - **Add or change a CI type, lifecycle status, criticality, environment or licence type:** edit `assetTypes`, `assetLifecycleStatuses`, `criticalities`, `environments` or `licenseTypes` in `config/itsm.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle.
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
 - **Add or change a change type, risk, impact, category or status:** edit `changeTypes`, `changeRisks`, `changeImpacts`, `changeCategories` or `changeStatuses` in `config/itsm.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
-- **Add an authentication provider (LDAP/AD, OIDC, SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. `LDAP` settings would be read in `config/config.php` and passed to the new provider.
-- **Add an email trigger:** extend `NotificationService::queue()`/`compose()` in `src/Services/NotificationService.php` and update the templates in `src/Mail/templates/`.
+- **Add an authentication provider (SSO/OIDC/SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, scoped assignments, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. Per-tenant LDAP/AD is already built in via `DirectoryService`/`LdapClient`.
+- **Add an email trigger/template:** extend `NotificationService::queue()`/`compose()` in `src/Services/NotificationService.php` and update/add templates in `src/Mail/templates/`. Core only renders/queues; mail transport and filters live in `src/MailAgent/` / `bin/mail-agent`.
+- **Add a mail filter plugin:** configure a per-account `filters` command in the agent JSON; the executable receives the JSON envelope on stdin and returns `{action, reason?, message?}` — see [`docs/mail-agent.md`](docs/mail-agent.md).
+- **Add a CI discovery plugin:** implement any executable receiving the context JSON on stdin and emitting full CI JSON definitions on stdout (see `plugins/nmap_discover.py` and [`docs/ci-discovery.md`](docs/ci-discovery.md)).
 - **Add a page:** add a module under `public/assets/js/pages/`, register the route in `app.js` with an optional permission guard, and add a navigation entry in `config/navigation.js`.
 
 Known limitations:
@@ -543,9 +575,11 @@ Known limitations:
 - No attachment upload; tickets carry text fields and comments only.
 - SLA clocks run on 24/7 calendar time; there are no business hours, holidays or per-tenant calendars.
 - JSON files are suitable for small teams. Every mutation rewrites a whole document under a lock; there is no high-concurrency clustering, external database or cache.
-- No automatic email retry worker, no automatic data retention purge, and no self-service password reset.
-- Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`.
-- Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes.
+- Core has no direct SMTP/IMAP transports and no background retry worker; mail delivery requires a configured `bin/mail-agent` process. No automatic data retention purge and no self-service password reset. Inbound email ticket creation/parsing is intentionally only the not-recommended skeleton; provider extensions (aliases, custom mail backends) live in agents/plugins.
+- LDAP/AD integration supports one directory connection per tenant using simple bind + subtree search over LDAPS/StartTLS (no SASL/Kerberos/OAuth or live group-sync daemon; users are provisioned explicitly by a master administrator). Apache/AD group mapping is not automatic.
+- API tokens are per-user with a fixed set of token types (`full`, `mail_gateway`, `ci_register`, `ci_register_update`); there is no OAuth/OIDC authorization server.
+- Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`. The example nmap plugin requires nmap and appropriate privileges.
+- Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes. Backlog: SLA alerts to queue owners.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
 
 ## Foreseeing problem management (next release)
@@ -556,11 +590,12 @@ Problem management is **not implemented yet**. The architecture and integration 
 
 - **Local assets only.** All JavaScript, CSS, fonts and icons are bundled under `public/assets/vendor`. The Content-Security-Policy sent by `public/index.php` restricts scripts, connections, fonts and frames to the same origin (`style-src` also allows inline styles); there are no third-party requests. The app also sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` and `Cache-Control: no-store` on API responses.
 - **Sessions.** The session cookie is `HttpOnly`, `SameSite=Lax`, `Secure` when HTTPS is detected (including via `X-Forwarded-Proto`), uses strict mode and cookie-only sessions, and the session ID and CSRF token are regenerated at authentication. The session stores only user id, active tenant id, CSRF token and (for request-based providers) the provider name plus a non-secret credential fingerprint; the user is reloaded from `secrets.json` on every request so deactivation and role changes apply immediately.
-- **CSRF.** Every `POST`, `PATCH`, `PUT` and `DELETE` request requires `X-CSRF-Token` matching the session token, checked with `hash_equals`. This applies to Basic-authenticated browser sessions too; a non-browser Basic API client must first obtain a session cookie and CSRF token from `/api/auth/session` or `/api/auth/context`.
-- **Basic / Apache authentication.** HTTP Basic credentials are verified against the same `secrets.json` password hashes as the login form; there is no second password store. When Apache sends `REMOTE_USER`, the Basic password must still be forwarded and verified, and the Basic username must equal `REMOTE_USER`. Always use HTTPS; set `TINY_TICKETS_AUTH_BASIC=0` to disable Basic auth when it is not used. Logout cannot revoke browser-cached Basic credentials — that is controlled by the browser/Apache session.
+- **CSRF.** Every browser-session `POST`, `PATCH`, `PUT` and `DELETE` request requires `X-CSRF-Token` matching the session token, checked with `hash_equals`. This applies to Basic-authenticated sessions too; a non-browser Basic client must first obtain a session cookie and CSRF token from `/api/auth/session` or `/api/auth/context`. Bearer API tokens are not ambient cookies, are hashed at rest and therefore do not require CSRF.
+- **Basic / Apache authentication.** HTTP Basic credentials are verified via `CredentialVerifier` against the same user backend as login (local password hash in `secrets.json` or tenant LDAP bind); there is no second password store. When Apache sends `REMOTE_USER`, the Basic password must still be forwarded and verified, and the Basic username must equal `REMOTE_USER`. Always use HTTPS; set `TINY_TICKETS_AUTH_BASIC=0` to disable Basic auth when it is not used. Logout cannot revoke browser-cached Basic credentials — that is controlled by the browser/Apache session.
+- **Directory secrets and mail agent.** LDAP bind passwords are encrypted at rest in `tenant_directories.json` with AES-256-GCM derived from the application secret and are never returned by the API. Mail agent SMTP/IMAP credentials exist only in the agent configuration file (protect with `0600`); keep TLS verification enabled. Agents authenticate with a scoped, revocable `message_gateway` bearer token.
 - **Login throttling.** After 5 failed attempts within 15 minutes for the same IP + email pair, authentication is blocked for 15 minutes (`login_throttled`, HTTP 429). Both the login form and Basic auth provider share the throttle. Buckets are stored hashed in `data/rate_limits.json`; success clears the bucket.
 - **Optimistic concurrency.** `PATCH /api/tickets/{id}` checks `version` when supplied and returns `409 version_conflict` if another update won.
-- **Secrets.** `passwordHash` is never included in API responses by any transformer. Passwords are **hashed** with `password_hash()` (not encrypted). The `appSecret` is stored as plaintext in `secrets.json` and protected by file permissions (`0600`) and by keeping `data/` outside the web root. `secrets.json` and the rest of `data/` are never served by the web server.
+- **Secrets.** `passwordHash` is never included in API responses by any transformer. Passwords are **hashed** with `password_hash()` (not encrypted). The `appSecret` is stored as plaintext in `secrets.json` and protected by file permissions (`0600`) and by keeping `data/` outside the web root. `secrets.json` and the rest of `data/` (including `tenant_directories.json`, `mail_queues.json`, `outbox.json` and `mail_agents.json`) are never served by the web server. API token hashes and password hashes are never returned by transformers.
 - **Production basics.** Serve over HTTPS, set `TINY_TICKETS_URL` (including any subdirectory prefix) so email links use the correct public URL, keep `TINY_TICKETS_DEBUG=false`, point the web root (or alias) at `public/`, and make sure `data/` is writable only by the PHP process user. Note that link detection falls back to the `Host` header if `TINY_TICKETS_URL` is unset.
 
 ## License

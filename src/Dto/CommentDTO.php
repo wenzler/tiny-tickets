@@ -6,7 +6,8 @@ namespace TinyTickets\Dto;
 
 /**
  * A public reply or an internal note on an incident. Internal notes are never
- * returned to requesters and are never included in email notifications.
+ * returned to requesters and are never included in email notifications. A
+ * staff public reply is only emailed to the customer when `viaEmail` is true.
  */
 final class CommentDTO
 {
@@ -21,6 +22,7 @@ final class CommentDTO
         public string $body,
         public string $visibility,
         public string $createdAt,
+        public bool $viaEmail = false,
     ) {
     }
 
@@ -34,6 +36,7 @@ final class CommentDTO
             (string) ($data['body'] ?? ''),
             (string) ($data['visibility'] ?? self::VISIBILITY_PUBLIC),
             (string) ($data['createdAt'] ?? ''),
+            (bool) ($data['viaEmail'] ?? false),
         );
     }
 
@@ -47,6 +50,7 @@ final class CommentDTO
             'body' => $this->body,
             'visibility' => $this->visibility,
             'createdAt' => $this->createdAt,
+            'viaEmail' => $this->viaEmail,
         ];
     }
 

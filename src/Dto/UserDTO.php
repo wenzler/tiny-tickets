@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace TinyTickets\Dto;
 
+use TinyTickets\Support\Roles;
+
 /**
- * A user record from secrets.json. `passwordHash` is part of the persistence
- * DTO and must never be passed to UserTransformer::toApi() or logged.
+ * A user record from secrets.json. `passwordHash` and token hashes are part of
+ * the persistence DTO and must never be passed to API transformers or logged.
  */
 final class UserDTO
 {
     /**
-     * @param string[] $roles
+     * @param string[] $roles canonical distinct roles derived from assignments
      * @param string[] $groupIds
+     * @param RoleAssignmentDTO[] $assignments
+     * @param ApiTokenDTO[] $apiTokens
      */
     public function __construct(
         public string $id,
@@ -27,26 +31,62 @@ final class UserDTO
         public string $createdAt,
         public string $updatedAt,
         public ?string $lastLoginAt = null,
+        public array $assignments = [],
+        public string $authSource = 'local',
+        public ?string $externalId = null,
+        public ?string $directoryId = null,
+        public array $apiTokens = [],
     ) {
+        if ($this->assignments === []) {
+            foreach (Roles::canonicalList($this->roles) as $role) {
+                $this->assignments[] = new RoleAssignmentDTO($role, RoleAssignmentDTO::SCOPE_TENANT, null);
+            }
+        }
+        $this->roles = self::rolesFromAssignments($this->assignments);
     }
 
     public static function fromArray(array $data): self
     {
-        $roles = [];
-        if (isset($data['roles']) && is_array($data['roles'])) {
-            foreach ($data['roles'] as $role) {
-                if (is_string($role) && $role !== '' && !in_array($role, $roles, true)) {
-                    $roles[] = $role;
+        $assignments = [];
+        if (isset($data['assignments']) && is_array($data['assignments'])) {
+            foreach ($data['assignments'] as $rawAssignment) {
+                $assignment = RoleAssignmentDTO::fromArray($rawAssignment);
+                if ($assignment !== null) {
+                    $assignments[$assignment->key()] = $assignment;
                 }
             }
-        } elseif (isset($data['role']) && is_string($data['role']) && $data['role'] !== '') {
-            $roles[] = $data['role'];
         }
+        if ($assignments === []) {
+            $roles = [];
+            if (isset($data['roles']) && is_array($data['roles'])) {
+                $roles = $data['roles'];
+            } elseif (isset($data['role']) && is_string($data['role'])) {
+                $roles = [$data['role']];
+            }
+            foreach (Roles::canonicalList($roles) as $role) {
+                $assignments[$role . '|tenant|'] = new RoleAssignmentDTO($role, RoleAssignmentDTO::SCOPE_TENANT, null);
+            }
+        }
+
         $groupIds = [];
         foreach (($data['groupIds'] ?? []) as $groupId) {
             if (is_string($groupId) && $groupId !== '' && !in_array($groupId, $groupIds, true)) {
                 $groupIds[] = $groupId;
             }
+        }
+
+        $apiTokens = [];
+        if (isset($data['apiTokens']) && is_array($data['apiTokens'])) {
+            foreach ($data['apiTokens'] as $rawToken) {
+                if (is_array($rawToken)) {
+                    $apiTokens[] = ApiTokenDTO::fromArray($rawToken);
+                }
+            }
+        }
+
+        $authSource = strtolower((string) ($data['authSource'] ?? 'local'));
+        if (!in_array($authSource, ['local', 'ldap'], true)) {
+            $authSource = 'local';
         }
 
         return new self(
@@ -56,12 +96,17 @@ final class UserDTO
             strtolower((string) ($data['email'] ?? '')),
             (string) ($data['title'] ?? ''),
             (string) ($data['passwordHash'] ?? ''),
-            $roles,
+            [],
             $groupIds,
             (bool) ($data['active'] ?? true),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             isset($data['lastLoginAt']) && $data['lastLoginAt'] !== '' ? (string) $data['lastLoginAt'] : null,
+            array_values($assignments),
+            $authSource,
+            isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null,
+            isset($data['directoryId']) && $data['directoryId'] !== '' ? (string) $data['directoryId'] : null,
+            $apiTokens,
         );
     }
 
@@ -75,26 +120,60 @@ final class UserDTO
             'title' => $this->title,
             'passwordHash' => $this->passwordHash,
             'roles' => array_values($this->roles),
+            'assignments' => array_map(static fn (RoleAssignmentDTO $a): array => $a->toArray(), $this->assignments),
             'groupIds' => array_values($this->groupIds),
+            'authSource' => $this->authSource,
+            'externalId' => $this->externalId,
+            'directoryId' => $this->directoryId,
             'active' => $this->active,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'lastLoginAt' => $this->lastLoginAt,
+            'apiTokens' => array_map(static fn (ApiTokenDTO $t): array => $t->toArray(), $this->apiTokens),
         ];
     }
 
     public function hasRole(string $role): bool
     {
-        return in_array($role, $this->roles, true);
+        return in_array(Roles::canonical($role), $this->roles, true);
     }
 
     public function primaryRole(): string
     {
-        return $this->roles[0] ?? 'requester';
+        return $this->roles[0] ?? Roles::SERVICE_REQUESTER;
     }
 
     public function isMemberOf(string $groupId): bool
     {
         return in_array($groupId, $this->groupIds, true);
+    }
+
+    /** @return RoleAssignmentDTO[] */
+    public function assignmentsForRole(string $role): array
+    {
+        $role = Roles::canonical($role);
+        return array_values(array_filter($this->assignments, static fn (RoleAssignmentDTO $a): bool => $a->role === $role));
+    }
+
+    public function findApiTokenByHash(string $hash): ?ApiTokenDTO
+    {
+        foreach ($this->apiTokens as $token) {
+            if ($token->tokenHash !== '' && hash_equals($token->tokenHash, $hash)) {
+                return $token;
+            }
+        }
+        return null;
+    }
+
+    /** @param RoleAssignmentDTO[] $assignments @return string[] */
+    private static function rolesFromAssignments(array $assignments): array
+    {
+        $roles = [];
+        foreach ($assignments as $assignment) {
+            if ($assignment instanceof RoleAssignmentDTO && !in_array($assignment->role, $roles, true)) {
+                $roles[] = $assignment->role;
+            }
+        }
+        return $roles;
     }
 }

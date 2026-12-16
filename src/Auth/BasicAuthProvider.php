@@ -27,7 +27,7 @@ use TinyTickets\Support\Input;
 final class BasicAuthProvider implements AuthProviderInterface
 {
     public function __construct(
-        private readonly LocalPasswordVerifier $passwords,
+        private readonly CredentialVerifier $passwords,
         private readonly LoginThrottle $throttle,
         private readonly bool $enabled = true,
         private readonly string $realm = 'Tiny Tickets',
@@ -66,7 +66,7 @@ final class BasicAuthProvider implements AuthProviderInterface
         if ($credentials === null) {
             if ($remoteUser !== null) {
                 throw $this->unauthorized(
-                    'Apache authenticated the request with REMOTE_USER but did not forward the Basic password. Enable CGIPassAuth On so Tiny Tickets can verify the password against secrets.json.',
+                    'Apache authenticated the request with REMOTE_USER but did not forward the Basic password. Enable CGIPassAuth On so Tiny Tickets can verify the forwarded password against the configured user backend.',
                     'basic_credentials_missing'
                 );
             }
@@ -89,7 +89,7 @@ final class BasicAuthProvider implements AuthProviderInterface
         if ($user === null) {
             $this->throttle->recordFailure($request->ip, $email);
             throw $this->unauthorized(
-                'Invalid basic authentication credentials. The Basic password must match your Tiny Tickets password.',
+                'Invalid basic authentication credentials. The Basic password must match your configured Tiny Tickets credentials.',
                 'invalid_basic_credentials'
             );
         }

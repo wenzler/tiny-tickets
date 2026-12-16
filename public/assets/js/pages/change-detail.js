@@ -250,7 +250,7 @@ function basicDetailHtml(vm) {
         </section>
         <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
           <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-          <div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>change_agent</strong>, <strong>change_manager</strong>) and master administrators.</div>
+          <div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>change_coordinator</strong>, <strong>change_manager</strong>) and master administrators.</div>
         </div>
       </div>
       <div class="col-xl-4">

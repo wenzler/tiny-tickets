@@ -102,6 +102,10 @@ export class HttpClient {
     return this.request('PATCH', path, { body: body ?? {} });
   }
 
+  put(path, body) {
+    return this.request('PUT', path, { body: body ?? {} });
+  }
+
   delete(path) {
     return this.request('DELETE', path);
   }

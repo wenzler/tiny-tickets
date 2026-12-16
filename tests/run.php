@@ -45,7 +45,7 @@ function test(string $name, callable $fn): void
         echo "  ✓ {$name}\n";
     } catch (Throwable $e) {
         $failed++;
-        $failures[] = $name . ': ' . $e->getMessage();
+        $failures[] = $name . ': ' . $e->getMessage() . (($e instanceof HttpException && $e->details !== []) ? ' ' . json_encode($e->details) : '') . ' @ ' . basename($e->getFile()) . ':' . $e->getLine();
         echo "  ✗ {$name}\n      " . $e->getMessage() . "\n";
     }
 }
@@ -152,7 +152,7 @@ test('setup creates tenant, group, master admin and secrets.json', function () u
     same(true, $app->setup->isInitialized());
     same('northwind', $setupResult['tenant']->slug);
     same('alex.morgan@northwind.example', $setupResult['user']->email);
-    same(['master_admin'], $setupResult['user']->roles);
+    same(['master_administrator'], $setupResult['user']->roles);
     same([$setupResult['group']->id], $setupResult['user']->groupIds);
     same('SERVICE-DESK', $setupResult['group']->code);
 
@@ -198,33 +198,33 @@ test('master can create additional support groups with unique codes', function (
 test('master creates tenant admin, agents and a requester', function () use ($app, &$adminCtx, &$networkGroup, &$serviceDeskGroup, &$tenantAdmin, &$agent1, &$agent2, &$requester): void {
     $tenantAdmin = $app->userService->create($adminCtx, [
         'name' => 'Tessa Admin', 'email' => 'tessa@northwind.example', 'title' => 'IT Manager',
-        'role' => 'tenant_admin', 'password' => 'Str0ngPassword!123', 'groupIds' => [$serviceDeskGroup->id],
+        'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$serviceDeskGroup->id],
     ]);
     $agent1 = $app->userService->create($adminCtx, [
         'name' => 'Aaron Agent', 'email' => 'aaron@northwind.example', 'title' => 'Network Analyst',
-        'role' => 'agent', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+        'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
     ]);
     $agent2 = $app->userService->create($adminCtx, [
         'name' => 'Bianca Agent', 'email' => 'bianca@northwind.example', 'title' => 'Network Analyst',
-        'role' => 'agent', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+        'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
     ]);
     $requester = $app->userService->create($adminCtx, [
-        'name' => 'Rita Requester', 'email' => 'rita@northwind.example', 'role' => 'requester',
+        'name' => 'Rita Requester', 'email' => 'rita@northwind.example', 'role' => 'service_requester',
         'password' => 'Str0ngPassword!123', 'groupIds' => [],
     ]);
-    same('tenant_admin', $tenantAdmin->primaryRole());
+    same('tenant_administrator', $tenantAdmin->primaryRole());
     same([$networkGroup->id], $agent1->groupIds);
-    same('requester', $requester->primaryRole());
+    same('service_requester', $requester->primaryRole());
     ok(password_verify('Str0ngPassword!123', $agent1->passwordHash));
 });
 
 test('duplicate email and weak password are rejected', function () use ($app, &$adminCtx): void {
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
-        'name' => 'Duplicate', 'email' => 'AARON@northwind.example', 'role' => 'agent', 'password' => 'Str0ngPassword!123',
+        'name' => 'Duplicate', 'email' => 'AARON@northwind.example', 'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['email']));
     $e2 = expectHttp(fn () => $app->userService->create($adminCtx, [
-        'name' => 'Weak', 'email' => 'weak@northwind.example', 'role' => 'agent', 'password' => 'password',
+        'name' => 'Weak', 'email' => 'weak@northwind.example', 'role' => 'incident_coordinator', 'password' => 'password',
     ]), 422, 'validation_failed');
     ok(isset($e2->details['fields']['password']));
 });
@@ -232,7 +232,7 @@ test('duplicate email and weak password are rejected', function () use ($app, &$
 test('tenant admin cannot create or edit master administrators', function () use ($app, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $e = expectHttp(fn () => $app->userService->create($ctx, [
-        'name' => 'Evil Master', 'email' => 'evil@northwind.example', 'role' => 'master_admin', 'password' => 'Str0ngPassword!123',
+        'name' => 'Evil Master', 'email' => 'evil@northwind.example', 'role' => 'master_administrator', 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['role']));
 });
@@ -241,7 +241,7 @@ test('user transformer never exposes passwordHash', function () use ($app, &$adm
     $transformer = new UserTransformer($app->itsm);
     $data = $transformer->toApi($agent1);
     ok(!array_key_exists('passwordHash', $data), 'passwordHash must not be transformed into API output');
-    same('agent', $data['role']);
+    same('incident_coordinator', $data['role']);
     same('Aaron Agent', $data['name']);
 });
 
@@ -253,7 +253,7 @@ test('agent cannot manage users or groups', function () use ($app, &$agent1): vo
 
 test('last master admin cannot be demoted or deactivated', function () use ($app, &$setupResult): void {
     $ctx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
-    expectHttp(fn () => $app->userService->update($ctx, $setupResult['user']->id, ['role' => 'agent']), 422, 'validation_failed');
+    expectHttp(fn () => $app->userService->update($ctx, $setupResult['user']->id, ['role' => 'incident_coordinator']), 422, 'validation_failed');
     expectHttp(fn () => $app->userService->deactivate($ctx, $setupResult['user']->id), 422, 'validation_failed');
 });
 
@@ -334,14 +334,14 @@ test('requester context and self-service incident creation', function () use ($a
     ok(in_array('created', $types, true));
     ok(in_array('routed', $types, true));
     ok(in_array('assigned', $types, true));
-    ok(in_array('notification_sent', $types, true));
+    ok(in_array('notification_queued', $types, true));
 
     // Requester-facing detail hides internal events and internal comments.
     $requesterTypes = array_column($firstTicket['events'], 'type');
     same(['created'], $requesterTypes);
     $requesterTimeline = array_column($firstTicket['timeline'], 'type');
     ok(!in_array('routed', $requesterTimeline, true), 'routing details should not be shown to requester');
-    ok(!in_array('notification_sent', $requesterTimeline, true), 'email transport events should not be shown to requester');
+    ok(!in_array('notification_queued', $requesterTimeline, true), 'email transport events should not be shown to requester');
 });
 
 test('SLA targets and due dates follow the derived priority', function () use ($app, &$firstTicket): void {
@@ -399,18 +399,21 @@ test('validation catches bad category/subcategory combination and short text', f
 test('requester acknowledgement email is logged with privacy footer and unsubscribe link', function () use ($app, &$adminCtx, &$firstTicket): void {
     $outbox = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100);
     ok($outbox['total'] >= 4, 'one acknowledgement per created incident');
-    $matching = array_values(array_filter($outbox['items'], fn ($m): bool => str_contains($m->subject, '[' . $firstTicket['number'] . ']')));
-    ok(count($matching) === 1, 'exactly one email for the first incident');
+    $matching = array_values(array_filter($outbox['items'], fn ($m): bool => $m->kind === 'created' && $m->toEmail === 'rita@northwind.example' && str_contains($m->subject, '[' . $firstTicket['number'] . ']')));
+    ok(count($matching) === 1, 'exactly one customer acknowledgement for the first incident');
     $message = $matching[0];
-    same(OutboxMessageDTO::STATUS_SENT, $message->status);
-    same('log', $message->transport);
+    same(OutboxMessageDTO::STATUS_QUEUED, $message->status);
+    same(null, $message->transport);
     same('rita@northwind.example', $message->toEmail);
+    same('no-reply@northwind.example', $message->queueEmail);
+    ok($message->messageId !== '', 'stable Message-ID expected for DSN matching');
+    ok($message->replyTo === null, 'all outbound mail is no-reply');
     ok(str_contains($message->subject, '[' . $firstTicket['number'] . ']'));
     ok(str_contains($message->textBody, '#/unsubscribe?token='), 'unsubscribe link expected');
     ok(str_contains($message->textBody, '#/privacy'), 'privacy link expected');
     ok(str_contains($message->htmlBody, 'Why did you receive this email?'));
     ok(!str_contains($message->textBody, 'routed'), 'email must not reveal routing details');
-    ok(is_file($app->store->directory() . '/mail.log'), 'log transport writes mail.log');
+    ok(!file_exists($app->store->directory() . '/mail.log'), 'core no longer writes mail.log directly');
 });
 
 test('requester only sees their own incidents; agents are scoped to their groups and assignments', function () use ($app, &$requesterCtx, &$requester, &$agent1, &$agent2): void {
@@ -526,11 +529,15 @@ test('agent starts work, adds internal note (no email) and public reply (email)'
     $before = $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['total'];
     $start = $app->ticketService->update($adminCtx, $firstTicket['id'], ['status' => 'in_progress', 'version' => $firstTicket['version']]);
     same('in_progress', $start['status']);
-    $afterStart = $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['total'];
-    same($before + 1, $afterStart, 'status change should send one email');
-    $latest = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 1)['items'][0];
+    $afterStartRows = $app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 100)['items'];
+    $afterStart = count($afterStartRows);
+    ok($afterStart > $before, 'status change should queue emails');
+    $statusMessages = array_values(array_filter($afterStartRows, fn ($m): bool => $m->kind === 'status_changed'));
+    ok(count($statusMessages) >= 1, 'customer status email expected');
+    $latest = end($statusMessages);
     same('status_changed', $latest->kind);
     ok(str_contains($latest->textBody, 'A support agent is now working on your incident.'));
+    ok(count(array_filter($afterStartRows, fn ($m): bool => $m->kind === 'agent_update')) >= 1, 'staff update email expected');
 
     // Internal note: never emailed, invisible to requester.
     $internal = $app->ticketService->addComment($adminCtx, $firstTicket['id'], [
@@ -544,13 +551,15 @@ test('agent starts work, adds internal note (no email) and public reply (email)'
     // Public reply: emailed and visible.
     $agentCtx = $app->auth->contextForUser($app->usersRepo->findById($internal['assigneeId']));
     $public = $app->ticketService->addComment($agentCtx, $firstTicket['id'], [
-        'visibility' => 'public', 'body' => 'Could you please reconnect the VPN client and confirm?',
+        'visibility' => 'public', 'viaEmail' => true, 'body' => 'Could you please reconnect the VPN client and confirm?',
     ]);
-    $afterPublic = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 10);
-    same($afterStart + 1, $afterPublic['total']);
-    same('comment', $afterPublic['items'][0]->kind);
-    ok(str_contains($afterPublic['items'][0]->textBody, 'Could you please reconnect the VPN client'));
-    ok(!str_contains($afterPublic['items'][0]->textBody, 'INTERNAL-SECRET'));
+    $afterPublic = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 20);
+    ok($afterPublic['total'] > $afterStart, 'public reply marked via email should queue customer mail');
+    $commentMessages = array_values(array_filter($afterPublic['items'], fn ($m): bool => $m->kind === 'comment'));
+    ok(count($commentMessages) === 1, 'one customer reply email expected');
+    same('comment', $commentMessages[0]->kind);
+    ok(str_contains($commentMessages[0]->textBody, 'Could you please reconnect the VPN client'));
+    ok(!str_contains($commentMessages[0]->textBody, 'INTERNAL-SECRET'));
     ok($public['sla']['firstResponseAt'] !== null, 'public reply should record first response');
 });
 
@@ -568,8 +577,8 @@ test('resolving requires code and notes; emails omit internal resolution notes',
     ok($resolved['resolvedAt'] !== null, 'resolvedAt should be set');
     ok($resolved['sla']['resolutionState'] === 'met', 'resolution SLA should be met, got ' . json_encode($resolved['sla']));
     ok($resolved['sla']['firstResponseAt'] !== null, 'firstResponseAt should be set');
-    $after = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 20);
-    same($before + 1, $after['total'], 'one resolution email should be queued');
+    $after = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 40);
+    ok($after['total'] > $before, 'resolution notifications should be queued');
     $resolvedMessages = array_values(array_filter($after['items'], fn ($m): bool => $m->kind === 'status_changed' && str_contains($m->textBody, 'Current status: Resolved')));
     ok(count($resolvedMessages) === 1, 'a Resolved status email should exist');
     ok(!str_contains($resolvedMessages[0]->textBody, 'RESOLUTION-DETAIL'), 'resolution notes must not be emailed');
@@ -628,15 +637,16 @@ test('requester public reply automatically reopens a resolved incident', functio
         'status' => 'resolved', 'resolutionCode' => 'workaround', 'resolutionNotes' => 'Provided a temporary workaround.',
     ]);
     same('resolved', $resolved['status']);
-    $beforeCount = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'];
+    $beforeCount = count(array_filter($app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 200)['items'], fn ($m): bool => strtolower($m->toEmail) === 'rita@northwind.example'));
     $after = $app->ticketService->addComment($requesterCtx, $firstTicket['id'], [
-        'visibility' => 'public', 'body' => 'The problem came back this afternoon.',
+        'visibility' => 'public', 'viaEmail' => true, 'body' => 'The problem came back this afternoon.',
     ]);
     same('in_progress', $after['status']);
     same(null, $after['resolvedAt']);
     same(null, $after['resolutionNotes']);
     ok(in_array('reopened', array_column($after['timeline'], 'type'), true), 'requester should see the reopen event');
-    same($beforeCount, $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'], 'requester is not emailed about their own reply');
+    $afterCount = count(array_filter($app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 200)['items'], fn ($m): bool => strtolower($m->toEmail) === 'rita@northwind.example'));
+    same($beforeCount, $afterCount, 'requester is not emailed about their own reply');
     $last = end($after['timeline']);
     same('comment_public', $last['type']);
 });
@@ -654,11 +664,12 @@ test('unsubscribe withdraws email updates and suppresses later emails', function
     same(false, $ticket['requester']['notifyRequester']);
     same('unsubscribe', $ticket['requester']['emailPreferenceSource']);
 
-    $before = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total'];
+    $before = count(array_filter($app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 200)['items'], fn ($m): bool => strtolower($m->toEmail) === 'rita@northwind.example'));
     $updated = $app->ticketService->addComment($adminCtx, $firstTicket['id'], [
-        'visibility' => 'public', 'body' => 'This reply must not be emailed because the requester opted out.',
+        'visibility' => 'public', 'viaEmail' => true, 'body' => 'This reply must not be emailed because the requester opted out.',
     ]);
-    same($before, $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 100)['total']);
+    $after = count(array_filter($app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 200)['items'], fn ($m): bool => strtolower($m->toEmail) === 'rita@northwind.example'));
+    same($before, $after, 'opted-out requester must not receive customer email');
     $types = array_column($updated['events'], 'type');
     ok(in_array('notification_skipped', $types, true));
 });
@@ -687,7 +698,7 @@ test('master creates a second tenant with its own group, admin and incidents', f
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
     $groupB = $app->groupService->create($ctxB, ['name' => 'IT Helpdesk']);
     $adminB = $app->userService->create($ctxB, [
-        'name' => 'Carla Contoso', 'email' => 'carla@contoso.example', 'role' => 'tenant_admin', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupB->id],
+        'name' => 'Carla Contoso', 'email' => 'carla@contoso.example', 'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupB->id],
     ]);
     $adminBCtx = $app->auth->contextForUser($adminB);
     $ticketB = $app->ticketService->create($adminBCtx, [
@@ -745,7 +756,13 @@ test('outbox search, masking and retry rules', function () use ($app, &$adminCtx
     $row = $transformer->toApi($outbox['items'][0]);
     ok(str_contains($row['recipient'], '***@'), 'recipient must be masked');
     ok(!array_key_exists('textBody', $row), 'list view must not include email body');
-    expectHttp(fn () => $app->notifications->retry($adminCtx->tenant->id, $outbox['items'][0]->id), 409, 'already_sent');
+    // Retry requeues a non-sent message; an already-sent message returns 409.
+    $queued = $outbox['items'][0];
+    $requeued = $app->notifications->retry($adminCtx->tenant->id, $queued->id);
+    same(OutboxMessageDTO::STATUS_QUEUED, $requeued->status);
+    $queued->status = OutboxMessageDTO::STATUS_SENT;
+    $app->outboxRepo->save($queued);
+    expectHttp(fn () => $app->notifications->retry($adminCtx->tenant->id, $queued->id), 409, 'already_sent');
 });
 
 echo "\nAsset management (CMDB)\n";
@@ -1115,18 +1132,18 @@ test('change roles, validation and full vs owner-basic visibility', function () 
     // Multi-role support: an agent can also be a change agent.
     $hybrid = $app->userService->create($adminCtx, [
         'name' => 'Hybrid Agent', 'email' => 'hybrid@northwind.example', 'title' => 'Service & Change Analyst',
-        'roles' => ['agent', 'change_agent'], 'password' => 'Str0ngPassword!123',
+        'roles' => ['incident_coordinator', 'change_coordinator'], 'password' => 'Str0ngPassword!123',
     ]);
-    same(['agent', 'change_agent'], $hybrid->roles);
+    same(['incident_coordinator', 'change_coordinator'], $hybrid->roles);
     $hybridCtx = $app->auth->contextForUser($hybrid);
     ok($hybridCtx->can('tickets.update') && $hybridCtx->can('assets.view'));
     ok($hybridCtx->can('changes.manage') && $hybridCtx->can('changes.viewAll') && !$hybridCtx->can('changes.approve'));
 
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $e = expectHttp(fn () => $app->userService->create($tessaCtx, [
-        'name' => 'Bad Master', 'email' => 'badmaster@northwind.example', 'roles' => ['master_admin'], 'password' => 'Str0ngPassword!123',
+        'name' => 'Bad Master', 'email' => 'badmaster@northwind.example', 'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
-    ok(isset($e->details['fields']['roles']), 'tenant admin cannot grant master_admin through multi-role input');
+    ok(isset($e->details['fields']['roles']), 'tenant admin cannot grant master_administrator through multi-role input');
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'No Roles', 'email' => 'noroles@northwind.example', 'roles' => [], 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
@@ -1134,7 +1151,7 @@ test('change roles, validation and full vs owner-basic visibility', function () 
 
     $changeAgentUser = $app->userService->create($adminCtx, [
         'name' => 'Cara Change Agent', 'email' => 'cara@northwind.example', 'title' => 'Change Coordinator',
-        'role' => 'change_agent', 'password' => 'Str0ngPassword!123',
+        'role' => 'change_coordinator', 'password' => 'Str0ngPassword!123',
     ]);
     $changeManagerUser = $app->userService->create($adminCtx, [
         'name' => 'Miles Change Manager', 'email' => 'miles@northwind.example', 'title' => 'Change Manager',
@@ -1447,6 +1464,360 @@ test('input helpers normalise slugs, booleans and passwords', function (): void 
     ok(!Input::isSlug('Northwind'));
     ok(Input::passwordProblem('short') !== null);
     ok(Input::passwordProblem('Str0ngPassword!123') === null);
+});
+
+
+echo "\nScoped roles, token auth, directory, mail agent and CI discovery\n";
+
+test('scoped role assignments filter tickets and CIs; privileged roles are master-only', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$networkGroup, &$serviceDeskGroup, &$serviceAsset): void {
+    $tag = bin2hex(random_bytes(3));
+    $networkTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Scoped queue ticket ' . $tag,
+        'description' => 'A scoped coordinator should be able to work incidents in this support queue.',
+        'category' => 'network', 'subcategory' => 'vpn', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    $networkTicket = $app->ticketService->update($adminCtx, $networkTicket['id'], ['groupId' => $networkGroup->id]);
+    same($networkGroup->id, $networkTicket['groupId']);
+    $serviceDeskTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Other queue ticket ' . $tag,
+        'description' => 'A scoped coordinator for another queue must not see or update this incident.',
+        'category' => 'hardware', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    $serviceDeskTicket = $app->ticketService->update($adminCtx, $serviceDeskTicket['id'], ['groupId' => $serviceDeskGroup->id]);
+    same($serviceDeskGroup->id, $serviceDeskTicket['groupId']);
+    ok($serviceDeskTicket['groupId'] !== $networkGroup->id);
+
+    $coordinator = $app->userService->create($adminCtx, [
+        'name' => 'Scoped Coordinator', 'email' => 'scoped.' . $tag . '@northwind.example',
+        'assignments' => [['role' => 'incident_coordinator', 'scopeType' => 'queue', 'scopeId' => $networkGroup->id]],
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    same(['incident_coordinator'], $coordinator->roles);
+    same('queue', $coordinator->assignments[0]->scopeType);
+    $coordCtx = $app->auth->contextForUser($coordinator);
+    ok($coordCtx->can('tickets.update'));
+    ok(!$coordCtx->tenantCan('tickets.update'));
+    ok($coordCtx->allowsScoped('tickets.update', 'queue', [$networkGroup->id]));
+    ok(!$coordCtx->allowsScoped('tickets.update', 'queue', [$serviceDeskTicket['groupId']]));
+    same('Scoped queue ticket ' . $tag, $app->ticketService->show($coordCtx, $networkTicket['id'])['title']);
+    expectHttp(fn () => $app->ticketService->show($coordCtx, $serviceDeskTicket['id']), 404, 'ticket_not_found');
+    expectHttp(fn () => $app->ticketService->update($coordCtx, $serviceDeskTicket['id'], ['title' => 'Should fail']), 404, 'ticket_not_found');
+    $updated = $app->ticketService->update($coordCtx, $networkTicket['id'], ['title' => 'Scoped queue ticket updated ' . $tag]);
+    same('Scoped queue ticket updated ' . $tag, $updated['title']);
+    // Scoped list includes only the visible queue tickets, never the other queue.
+    $listed = array_column($app->ticketService->list($coordCtx, ['limit' => 100])['rows'], 'id');
+    ok(in_array($networkTicket['id'], $listed, true));
+    ok(!in_array($serviceDeskTicket['id'], $listed, true));
+
+    $assetAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Scoped Asset Manager', 'email' => 'asset.scope.' . $tag . '@northwind.example',
+        'assignments' => [['role' => 'asset_manager', 'scopeType' => 'ci', 'scopeId' => $serviceAsset->id]],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $assetCtx = $app->auth->contextForUser($assetAdmin);
+    ok($assetCtx->can('assets.manage'));
+    ok(!$assetCtx->tenantCan('assets.manage'));
+    same($serviceAsset->id, $app->assetService->get($assetCtx, $serviceAsset->id)->id);
+    $otherCi = $app->assetService->create($adminCtx, ['name' => 'Unscoped CI ' . $tag, 'type' => 'service']);
+    expectHttp(fn () => $app->assetService->get($assetCtx, $otherCi->id), 404, 'asset_not_found');
+    $assetIds = array_map(static fn ($a) => $a->id, $app->assetService->list($assetCtx));
+    ok(in_array($serviceAsset->id, $assetIds, true) && !in_array($otherCi->id, $assetIds, true));
+    $renamed = $app->assetService->update($assetCtx, $serviceAsset->id, ['description' => 'Updated by scoped asset manager']);
+    same('Updated by scoped asset manager', $renamed->description);
+    expectHttp(fn () => $app->assetService->update($assetCtx, $otherCi->id, ['name' => 'Nope']), 403, 'forbidden');
+
+    // Tenant administrators may manage local users and non-admin roles, but only master administrators grant tenant admin.
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    $local = $app->userService->create($tenantCtx, [
+        'name' => 'Local User ' . $tag, 'email' => 'local.user.' . $tag . '@northwind.example',
+        'assignments' => [['role' => 'service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    ok(in_array('service_requester', $local->roles, true));
+    $e = expectHttp(fn () => $app->userService->create($tenantCtx, [
+        'name' => 'Illegal Admin', 'email' => 'illegal.admin.' . $tag . '@northwind.example',
+        'roles' => ['tenant_administrator'], 'password' => 'Str0ngPassword!123',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['roles']));
+});
+
+test('API tokens restrict bearer auth by type and scopes; secrets never expose plaintext or hashes', function () use ($app, &$adminCtx, &$serviceAsset): void {
+    $tag = bin2hex(random_bytes(3));
+    $gateway = $app->userService->create($adminCtx, [
+        'name' => 'Mail Gateway ' . $tag, 'email' => 'gateway.' . $tag . '@northwind.example',
+        'roles' => ['message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Mail agent', 'type' => 'mail_gateway']);
+    ok(str_starts_with($gatewayToken['token'], 'tt_'));
+    $secretsRaw = (string) file_get_contents($app->store->directory() . '/secrets.json');
+    ok(!str_contains($secretsRaw, $gatewayToken['token']), 'plaintext API token must not be stored');
+    ok(str_contains($secretsRaw, hash('sha256', $gatewayToken['token'])), 'SHA-256 token hash expected in secrets.json');
+    $userApi = (new UserTransformer($app->itsm))->toApi($app->usersRepo->findById($gateway->id));
+    ok(!str_contains(json_encode($userApi, JSON_THROW_ON_ERROR), 'tokenHash'), 'token hashes are never returned by the API');
+
+    // Bearer token authentication bypasses sessions and is tenant-bound.
+    $request = new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $gatewayToken['token']]);
+    $_SESSION = [];
+    $app->auth->setRequest($request);
+    $tokenCtx = $app->auth->currentContext();
+    ok($tokenCtx !== null && $tokenCtx->isTokenAuth());
+    ok($tokenCtx->can('mail.agent'));
+    ok(!$tokenCtx->can('admin.users'));
+    same($adminCtx->tenant->id, $tokenCtx->tenant->id);
+    $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer tt_invalid_token_value_1234567890']));
+    same(null, $app->auth->currentContext(), 'invalid bearer token must not fall back to a session');
+    $app->auth->setRequest(null);
+    $_SESSION = [];
+
+    $discovery = $app->userService->create($adminCtx, [
+        'name' => 'CI Discovery ' . $tag, 'email' => 'discovery.' . $tag . '@northwind.example',
+        'roles' => ['ci_discovery'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    // Token type is rejected when the user's roles lack the required capability.
+    $e = expectHttp(fn () => $app->userService->createApiToken($adminCtx, $discovery->id, ['name' => 'Bad type', 'type' => 'mail_gateway']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['type']));
+    $registerToken = $app->userService->createApiToken($adminCtx, $discovery->id, ['name' => 'Register only', 'type' => 'ci_register']);
+    $updateToken = $app->userService->createApiToken($adminCtx, $discovery->id, ['name' => 'Register/update', 'type' => 'ci_register_update']);
+    $registerCtx = $app->auth->contextForUser($discovery, null, $registerToken['apiToken']->abilities, $registerToken['apiToken']->id);
+    $updateCtx = $app->auth->contextForUser($discovery, null, $updateToken['apiToken']->abilities, $updateToken['apiToken']->id);
+    ok($registerCtx->can('ci.register') && !$registerCtx->can('ci.updateAny'));
+    ok($updateCtx->can('ci.register') && $updateCtx->can('ci.updateAny'));
+
+    $created = $app->assetService->create($registerCtx, ['name' => 'Discovered ' . $tag, 'type' => 'server', 'hostname' => 'disc-' . $tag . '.example', 'ipAddress' => '10.50.0.10']);
+    ok(str_starts_with($created->ciNumber, 'CI-'));
+    expectHttp(fn () => $app->assetService->update($registerCtx, $created->id, ['description' => 'Not allowed']), 403, 'forbidden');
+    $updated = $app->assetService->update($updateCtx, $created->id, ['operatingSystem' => 'Linux 6.x']);
+    same('Linux 6.x', $updated->operatingSystem);
+    expectHttp(fn () => $app->assetService->decommission($updateCtx, $serviceAsset->id, ['reason' => 'Should not be allowed']), 403, 'forbidden');
+
+    // Revoking a token invalidates bearer authentication.
+    $app->userService->revokeApiToken($adminCtx, $gateway->id, $gatewayToken['apiToken']->id);
+    $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $gatewayToken['token']]));
+    same(null, $app->auth->currentContext());
+    $app->auth->setRequest(null);
+});
+
+test('per-tenant directory config is master-only, encrypted and supports wizard setup', function () use ($app, $config, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    same(null, $app->directoryService->apiConfig($adminCtx, $tenantB->id));
+    $saved = $app->directoryService->save($adminCtx, $tenantB->id, [
+        'enabled' => true, 'host' => 'ldap.contoso.example', 'port' => 636, 'encryption' => 'ldaps',
+        'tlsVerify' => true, 'baseDn' => 'dc=contoso,dc=example', 'bindDn' => 'cn=svc,dc=contoso,dc=example',
+        'bindPassword' => 'BindSecret123!', 'userFilter' => '(|(mail={login})(uid={login}))',
+        'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
+    ]);
+    same('ldap.contoso.example', $saved->host);
+    $api = $app->directoryService->apiConfig($adminCtx, $tenantB->id);
+    ok($api !== null && $api['hasBindPassword'] === true && !array_key_exists('bindPassword', $api) && !array_key_exists('bindPasswordEncrypted', $api));
+    $raw = (string) file_get_contents($app->store->directory() . '/tenant_directories.json');
+    ok(!str_contains($raw, 'BindSecret123!'), 'directory bind password must be encrypted at rest');
+    ok(str_contains($raw, 'v1:'), 'encrypted payload marker expected');
+    $plain = \TinyTickets\Support\Crypto::decrypt($saved->bindPasswordEncrypted, $app->usersRepo->appSecret());
+    same('BindSecret123!', $plain);
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    expectHttp(fn () => $app->directoryService->save($tenantCtx, $adminCtx->tenant->id, ['host' => 'evil']), 403, 'forbidden');
+    $e = expectHttp(fn () => $app->directoryService->save($adminCtx, $tenantB->id, ['host' => '']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['host']));
+    $filter = \TinyTickets\Auth\LdapClient::encodeFilter('(mail=alice@example.org)');
+    ok($filter !== '' && str_contains($filter, 'mail') && str_contains($filter, 'alice@example.org'));
+    // LDAP users can only be provisioned by master admins and need a directory entry id.
+    $e = expectHttp(fn () => $app->userService->create($tenantCtx, [
+        'name' => 'Dir User', 'email' => 'dir.user@contoso.example', 'roles' => ['service_requester'],
+        'password' => 'Str0ngPassword!123', 'authSource' => 'ldap', 'externalId' => 'uid=dir,dc=contoso,dc=example',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['authSource']));
+    $masterCtxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $ldapUser = $app->userService->create($masterCtxB, [
+        'name' => 'Dir User', 'email' => 'dir.user.' . bin2hex(random_bytes(3)) . '@contoso.example',
+        'roles' => ['service_requester'], 'authSource' => 'ldap', 'externalId' => 'uid=dir,dc=contoso,dc=example',
+    ]);
+    same('ldap', $ldapUser->authSource);
+    same('', $ldapUser->passwordHash);
+    $e = expectHttp(fn () => $app->userService->update($masterCtxB, $ldapUser->id, ['password' => 'NewPassword!123']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['password']));
+
+    // Fresh wizard run choosing LDAP persists the tenant directory config (password encrypted).
+    $tmpLdap = sys_get_temp_dir() . '/tiny-tickets-ldap-setup-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($tmpLdap, 0770, true);
+    try {
+        $ldapConfig = $config;
+        $ldapConfig['data_dir'] = $tmpLdap;
+        $ldapApp = new App($ldapConfig);
+        $result = $ldapApp->setup->complete([
+            'tenantName' => 'Directory Corp', 'tenantSlug' => 'directorycorp',
+            'supportEmail' => 'desk@directorycorp.example', 'mailQueueEmail' => 'no-reply@directorycorp.example',
+            'timezone' => 'UTC',
+            'adminName' => 'Dana Admin', 'adminEmail' => 'dana@directorycorp.example',
+            'adminPassword' => 'Str0ngPassword!123', 'adminPasswordConfirm' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk', 'groupDescription' => 'Desk',
+            'authBackend' => 'ldap', 'ldapHost' => 'ldap.directorycorp.example', 'ldapPort' => 389,
+            'ldapEncryption' => 'starttls', 'ldapTlsVerify' => true,
+            'ldapBaseDn' => 'dc=directorycorp,dc=example', 'ldapBindDn' => 'cn=svc,dc=directorycorp,dc=example',
+            'ldapBindPassword' => 'WizardSecret123!',
+            'ldapUserFilter' => '(|(mail={login})(userPrincipalName={login}))',
+        ]);
+        $directory = $ldapApp->directoriesRepo->find($result['tenant']->id);
+        ok($directory !== null && $directory->host === 'ldap.directorycorp.example');
+        $ldapRaw = (string) file_get_contents($tmpLdap . '/tenant_directories.json');
+        ok(!str_contains($ldapRaw, 'WizardSecret123!'), 'wizard directory password must be encrypted');
+        ok($ldapApp->mailQueuesRepo->forTenant($result['tenant']->id) !== [], 'wizard creates a default mail queue');
+    } finally {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpLdap, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($tmpLdap);
+    }
+});
+
+test('mail agent leases, delivers, retries/fails, processes bounces and uses isolated filter plugins', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $queue = $app->mailQueuesRepo->forTenant($adminCtx->tenant->id)[0];
+    $gateway = $app->userService->create($adminCtx, [
+        'name' => 'Mail Gateway Flow ' . $tag, 'email' => 'gateway.flow.' . $tag . '@northwind.example',
+        'roles' => ['message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Flow', 'type' => 'mail_gateway']);
+    $gwCtx = $app->auth->contextForUser($gateway, null, $gatewayToken['apiToken']->abilities, $gatewayToken['apiToken']->id);
+    same(1, count($app->mailAgentService->queues($gwCtx)) >= 1 ? 1 : 0);
+
+    $ticket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Mail flow incident ' . $tag,
+        'description' => 'An incident used to verify queued notifications, agent leases and bounce handling.',
+        'category' => 'network', 'subcategory' => 'vpn', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    $rows = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 500)['items'];
+    $ticketRows = array_values(array_filter($rows, fn ($m): bool => $m->ticketId === $ticket['id']));
+    $customer = null;
+    $agentNotice = null;
+    foreach ($ticketRows as $row) {
+        if ($row->kind === 'created') { $customer = $row; }
+        if ($row->kind === 'agent_created') { $agentNotice = $row; }
+    }
+    ok($customer !== null, 'requester acknowledgement queued');
+    ok($agentNotice !== null, 'staff new-incident notification queued');
+    same(OutboxMessageDTO::STATUS_QUEUED, $customer->status);
+    same($queue->email, $customer->queueEmail);
+    same(null, $customer->replyTo);
+    ok(!str_contains($agentNotice->textBody, 'INTERNAL-SECRET'));
+
+    $lease = $app->mailAgentService->lease($gwCtx, ['accountEmails' => [$queue->email], 'limit' => 100, 'leaseSeconds' => 300]);
+    $leased = [];
+    foreach ($lease['messages'] as $message) {
+        $leased[$message['id']] = $message;
+    }
+    ok(isset($leased[$customer->id]), 'customer message leased');
+    ok(isset($leased[$agentNotice->id]), 'staff message leased');
+    $payload = $leased[$customer->id];
+    same($queue->email, $payload['fromEmail']);
+    same(null, $payload['replyTo']);
+    same($customer->messageId, $payload['messageId']);
+    ok(str_contains($payload['textBody'], '#/unsubscribe?token='));
+    // A second lease does not hand out the same message while the lease is active.
+    $secondLease = $app->mailAgentService->lease($gwCtx, ['accountEmails' => [$queue->email], 'limit' => 100, 'leaseSeconds' => 300]);
+    ok(!in_array($customer->id, array_column($secondLease['messages'], 'id'), true), 'leased message must not be double-leased');
+
+    $acked = $app->mailAgentService->ack($gwCtx, $customer->id, ['leaseToken' => $payload['leaseToken'], 'transport' => 'smtp']);
+    same('sent', $acked['status']);
+    $sentRow = $app->outboxRepo->find($adminCtx->tenant->id, $customer->id);
+    same(OutboxMessageDTO::STATUS_SENT, $sentRow->status);
+    $afterAck = $app->ticketService->show($adminCtx, $ticket['id']);
+    ok(in_array('notification_sent', array_column($afterAck['events'], 'type'), true), 'ticket timeline marks delivery');
+    $agentPayload = $leased[$agentNotice->id];
+    $failed = $app->mailAgentService->fail($gwCtx, $agentNotice->id, ['leaseToken' => $agentPayload['leaseToken'], 'transport' => 'smtp', 'error' => '550 mailbox unavailable']);
+    same('failed', $failed['status']);
+    $afterFail = $app->ticketService->show($adminCtx, $ticket['id']);
+    ok(in_array('notification_failed', array_column($afterFail['events'], 'type'), true), 'ticket timeline marks failure');
+    $requeued = $app->notifications->retry($adminCtx->tenant->id, $agentNotice->id);
+    same('queued', $requeued->status);
+
+    // DSN bounce matching by original Message-ID.
+    $bounce = $app->mailAgentService->bounce($gwCtx, ['messageId' => $customer->messageId, 'recipient' => 'rita@northwind.example', 'diagnostic' => '550 5.1.1 User unknown']);
+    same(true, $bounce['matched']);
+    $bounced = $app->outboxRepo->find($adminCtx->tenant->id, $customer->id);
+    same(OutboxMessageDTO::STATUS_FAILED, $bounced->status);
+    ok(str_contains((string) $bounced->error, 'Undelivered mail'));
+    $unknown = $app->mailAgentService->bounce($gwCtx, ['messageId' => '<unknown@example.org>']);
+    same(false, $unknown['matched']);
+
+    // Skeleton inbound handler only appends requester replies matched by References/In-Reply-To.
+    $requesterEmail = $app->usersRepo->findById(($app->ticketService->show($adminCtx, $ticket['id'])['requester']['email'] === 'rita@northwind.example') ? $app->usersRepo->findByEmail('rita@northwind.example')->id : '')?->email ?? 'rita@northwind.example';
+    $inbound = $app->mailAgentService->inbound($gwCtx, [
+        'accountEmail' => $queue->email, 'from' => 'rita@northwind.example',
+        'inReplyTo' => '<' . $bounced->messageId . '>', 'references' => '<' . $bounced->messageId . '>',
+        'body' => 'Reply via skeleton inbound agent',
+    ]);
+    same('accepted', $inbound['status']);
+    $withReply = $app->ticketService->show($adminCtx, $ticket['id']);
+    $commentBodies = array_column($withReply['comments'], 'body');
+    ok(in_array('Reply via skeleton inbound agent', $commentBodies, true));
+    $spoofed = $app->mailAgentService->inbound($gwCtx, [
+        'accountEmail' => $queue->email, 'from' => 'attacker@example.org',
+        'inReplyTo' => '<' . $bounced->messageId . '>', 'body' => 'Spoofed',
+    ]);
+    same('ignored', $spoofed['status']);
+    same('sender_mismatch', $spoofed['reason']);
+    $noRef = $app->mailAgentService->inbound($gwCtx, ['accountEmail' => $queue->email, 'from' => 'rita@northwind.example', 'body' => 'No reference']);
+    same('ignored', $noRef['status']);
+
+    // Filter plugin protocol: external command receives JSON and returns a decision.
+    $script = 'echo json_encode(["action" => "drop", "reason" => "milter-test"]);';
+    $decision = \TinyTickets\MailAgent\FilterRunner::run([
+        ['command' => escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script), 'timeout' => 5],
+    ], ['direction' => 'inbound', 'message' => ['subject' => 'x']]);
+    same('drop', $decision['action']);
+    same('milter-test', $decision['reason']);
+    $modify = 'echo json_encode(["action" => "accept", "message" => ["subject" => "rewritten"]]);';
+    $accepted = \TinyTickets\MailAgent\FilterRunner::run([
+        ['command' => escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($modify), 'timeout' => 5],
+    ], ['direction' => 'outbound', 'message' => ['subject' => 'original']]);
+    same('accept', $accepted['action']);
+    same('rewritten', $accepted['payload']['message']['subject']);
+
+    // MIME/DSN helpers.
+    $raw = \TinyTickets\MailAgent\MimeBuilder::build($payload, ['fromEmail' => $queue->email, 'fromName' => 'Northwind']);
+    ok(str_contains($raw, 'Message-ID: ' . $payload['messageId']));
+    ok(str_contains($raw, 'Auto-Submitted: auto-generated'));
+    $bounceRaw = "From: mailer-daemon@example.org\r\nSubject: Undelivered Mail\r\n\r\nFinal-Recipient: rfc822; rita@northwind.example\r\nDiagnostic-Code: smtp; 550 5.1.1 User unknown\r\n\r\nOriginal message: Message-ID: <abc@example.org>\r\n";
+    $parsedBounce = \TinyTickets\MailAgent\MessageParser::parseBounce($bounceRaw);
+    same('rita@northwind.example', $parsedBounce['recipient']);
+    ok(in_array('<abc@example.org>', $parsedBounce['messageIds'], true));
+    ok(str_contains($parsedBounce['diagnostic'], '550'));
+});
+
+test('CI discovery runner merges context defaults and accepts full CI JSON definitions', function () use ($config): void {
+    $tmp = sys_get_temp_dir() . '/tiny-tickets-discovery-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($tmp, 0770, true);
+    try {
+        $inputFile = $tmp . '/hosts.json';
+        file_put_contents($inputFile, json_encode([
+            ['name' => 'srv-one', 'hostname' => 'srv-one.corp.example', 'ipAddress' => '10.20.0.11'],
+            ['name' => 'srv-two', 'hostname' => 'srv-two.corp.example', 'ipAddress' => '10.20.0.12', 'operatingSystem' => 'Windows Server 2022'],
+        ], JSON_THROW_ON_ERROR));
+        $runner = new \TinyTickets\CiDiscovery\DiscoveryRunner([
+            'input' => $inputFile,
+            'location' => 'London DC1',
+            'owner' => 'usr_owner',
+            'tenant' => 'northwind',
+            'ipRanges' => ['10.20.0.0/24'],
+            'params' => ['segment' => 'linux-dell'],
+            'defaults' => ['type' => 'server', 'environment' => 'production', 'criticality' => 'high', 'vendor' => 'Dell', 'operatingSystem' => 'Linux', 'ownerId' => 'usr_owner'],
+        ], 'http://127.0.0.1:1/api', 'tt_test', false);
+        $context = $runner->context();
+        same(['10.20.0.0/24'], $context['ipRanges']);
+        same('London DC1', $context['location']);
+        same('linux-dell', $context['params']['segment']);
+        $definitions = $runner->collect($context);
+        same(2, count($definitions));
+        same('Dell', $definitions[0]['vendor']);
+        same('Linux', $definitions[0]['operatingSystem']);
+        same('Windows Server 2022', $definitions[1]['operatingSystem'], 'plugin/input explicit fields win over defaults');
+        same('London DC1', $definitions[0]['location']);
+        same('server', $definitions[0]['type']);
+        same('high', $definitions[0]['criticality']);
+    } finally {
+        @unlink($tmp . '/hosts.json');
+        @rmdir($tmp);
+    }
 });
 
 echo "\n----------------------------------------\n";

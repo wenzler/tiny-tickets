@@ -1,7 +1,7 @@
 {
   "id": "setup",
   "title": "Set up your workspace",
-  "description": "Create the first tenant, its master administrator and a first support group. Everything else can be configured later from the admin pages.",
+  "description": "Create the first tenant, its master administrator, authentication source and a first support group. Everything else can be configured later from the admin pages.",
   "submitLabel": "Create workspace",
   "sections": [
     {
@@ -13,6 +13,11 @@
       "id": "administrator",
       "title": "Master administrator",
       "description": "The master administrator can manage every tenant and grants administrative roles to others."
+    },
+    {
+      "id": "directory",
+      "title": "User directory",
+      "description": "Choose whether tenant users sign in with local accounts stored in this installation or with an LDAP / Active Directory connection. The master administrator remains a local break-glass account."
     },
     {
       "id": "group",
@@ -59,8 +64,20 @@
       "required": false,
       "maxLength": 190,
       "placeholder": "servicedesk@northwind.example",
-      "help": "Used as Reply-To on notification emails and shown as the privacy contact.",
+      "help": "Shown as the service desk/privacy contact and used as the default reply-to hint.",
       "icon": "bi-envelope-at"
+    },
+    {
+      "name": "mailQueueEmail",
+      "label": "Notification mailbox (no-reply)",
+      "type": "email",
+      "section": "organisation",
+      "col": 6,
+      "required": false,
+      "maxLength": 190,
+      "placeholder": "no-reply@northwind.example",
+      "help": "Mail queue address associated 1:1 with the outbound mailbox handled by a mail agent. Leave blank to create a placeholder no-reply address you can edit later.",
+      "icon": "bi-envelope-arrow-up"
     },
     {
       "name": "timezone",
@@ -124,6 +141,151 @@
       "matchMessage": "Passwords do not match.",
       "icon": "bi-key",
       "autocomplete": "new-password"
+    },
+    {
+      "name": "authBackend",
+      "label": "Authentication source",
+      "type": "select",
+      "section": "directory",
+      "col": 6,
+      "required": true,
+      "default": "local",
+      "options": [
+        {
+          "value": "local",
+          "label": "Local accounts (secrets.json)"
+        },
+        {
+          "value": "ldap",
+          "label": "LDAP / Active Directory"
+        }
+      ],
+      "help": "Local accounts are managed in the application. LDAP / AD uses a per-tenant directory connection configured by a master administrator.",
+      "icon": "bi-shield-lock"
+    },
+    {
+      "name": "ldapHost",
+      "label": "LDAP server host",
+      "type": "text",
+      "section": "directory",
+      "col": 6,
+      "required": false,
+      "placeholder": "ldap.example.org",
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      },
+      "icon": "bi-hdd-network"
+    },
+    {
+      "name": "ldapPort",
+      "label": "Port",
+      "type": "number",
+      "section": "directory",
+      "col": 4,
+      "required": false,
+      "default": 389,
+      "min": 1,
+      "max": 65535,
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      }
+    },
+    {
+      "name": "ldapEncryption",
+      "label": "Encryption",
+      "type": "select",
+      "section": "directory",
+      "col": 4,
+      "required": false,
+      "default": "starttls",
+      "options": [
+        {
+          "value": "starttls",
+          "label": "StartTLS"
+        },
+        {
+          "value": "ldaps",
+          "label": "LDAPS"
+        },
+        {
+          "value": "none",
+          "label": "None"
+        }
+      ],
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      }
+    },
+    {
+      "name": "ldapTlsVerify",
+      "label": "Verify TLS certificate",
+      "type": "checkbox",
+      "section": "directory",
+      "col": 4,
+      "default": true,
+      "switch": true,
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      }
+    },
+    {
+      "name": "ldapBaseDn",
+      "label": "Base DN",
+      "type": "text",
+      "section": "directory",
+      "col": 6,
+      "required": false,
+      "placeholder": "dc=example,dc=org",
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      }
+    },
+    {
+      "name": "ldapBindDn",
+      "label": "Service bind DN",
+      "type": "text",
+      "section": "directory",
+      "col": 6,
+      "required": false,
+      "placeholder": "cn=svc-tiny-tickets,ou=Service Accounts,dc=example,dc=org",
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      },
+      "help": "Optional account used to search users and look up directory entries."
+    },
+    {
+      "name": "ldapBindPassword",
+      "label": "Service bind password",
+      "type": "password",
+      "section": "directory",
+      "col": 6,
+      "required": false,
+      "autocomplete": "new-password",
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      },
+      "help": "Encrypted at rest with the application secret."
+    },
+    {
+      "name": "ldapUserFilter",
+      "label": "User search filter",
+      "type": "text",
+      "section": "directory",
+      "col": 12,
+      "required": false,
+      "default": "(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))",
+      "visibleIf": {
+        "field": "authBackend",
+        "equals": "ldap"
+      },
+      "help": "Use {login} where the sign-in email/username should be substituted."
     },
     {
       "name": "groupName",

@@ -96,6 +96,7 @@ const EVENT_META = {
   closed: { icon: 'bi-archive', label: 'Closed' },
   cancelled: { icon: 'bi-x-circle', label: 'Cancelled' },
   comment_added: { icon: 'bi-chat-dots', label: 'Comment added' },
+  notification_queued: { icon: 'bi-envelope', label: 'Email queued' },
   notification_sent: { icon: 'bi-envelope-check', label: 'Email sent' },
   notification_failed: { icon: 'bi-envelope-exclamation', label: 'Email failed' },
   notification_skipped: { icon: 'bi-envelope-slash', label: 'Email skipped' },

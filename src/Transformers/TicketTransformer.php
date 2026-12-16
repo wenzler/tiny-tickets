@@ -125,6 +125,7 @@ final class TicketTransformer
                 'authorRoleLabel' => $this->config->roleLabel($comment->authorRole),
                 'body' => $comment->body,
                 'visibility' => $comment->visibility,
+                'viaEmail' => $comment->viaEmail,
                 'createdAt' => $comment->createdAt,
             ];
         }

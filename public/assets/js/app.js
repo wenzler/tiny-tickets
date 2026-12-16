@@ -26,6 +26,7 @@ import { renderAssetsPage } from './pages/assets.js';
 import { renderRoutingPage } from './pages/routing.js';
 import { renderTenantsPage } from './pages/tenants.js';
 import { renderNotificationsPage } from './pages/notifications.js';
+import { renderMailPage } from './pages/mail.js';
 import { renderPrivacyPage } from './pages/privacy.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
@@ -127,7 +128,8 @@ router
   .add('/my-cis', guard(renderAssetsPage))
   .add('/admin/routing', guard(renderRoutingPage, ['admin.routing']))
   .add('/admin/tenants', guard(renderTenantsPage, ['admin.tenants', 'admin.tenant']))
-  .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']));
+  .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']))
+  .add('/admin/mail', guard(renderMailPage, ['admin.mail', 'admin.notifications']));
 
 http.setUnauthorizedHandler(() => {
   if (!store.state.authenticated) return;

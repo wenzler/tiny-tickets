@@ -28,8 +28,6 @@ $str = static function (string $name, string $default = ''): string {
     return ($value === false || $value === '') ? $default : (string) $value;
 };
 
-$mailTransport = strtolower($str('TINY_TICKETS_MAIL_TRANSPORT', 'log'));
-
 // URL path prefix when Tiny Tickets is served from a subdirectory (for example
 // https://example.org/tickets). TINY_TICKETS_BASE_PATH overrides detection.
 // Otherwise Apache/FPM tells us the front controller location through
@@ -69,23 +67,6 @@ return [
         'basic' => [
             'enabled' => $bool('TINY_TICKETS_AUTH_BASIC', true),
             'realm' => $str('TINY_TICKETS_AUTH_BASIC_REALM', 'Tiny Tickets'),
-        ],
-    ],
-    'mail' => [
-        // log: write messages to data/mail.log (great for development)
-        // mail: hand off to PHP's mail() function
-        // smtp: deliver through the SMTP server configured below
-        'transport' => in_array($mailTransport, ['log', 'mail', 'smtp'], true) ? $mailTransport : 'log',
-        'from_email' => $str('TINY_TICKETS_MAIL_FROM', 'no-reply@tiny-tickets.local'),
-        'from_name' => $str('TINY_TICKETS_MAIL_FROM_NAME', 'Tiny Tickets'),
-        'log_file' => rtrim($dataDir, '/') . '/mail.log',
-        'smtp' => [
-            'host' => $str('TINY_TICKETS_SMTP_HOST', '127.0.0.1'),
-            'port' => (int) $str('TINY_TICKETS_SMTP_PORT', '587'),
-            'encryption' => strtolower($str('TINY_TICKETS_SMTP_ENCRYPTION', 'tls')), // tls, ssl or none
-            'username' => $str('TINY_TICKETS_SMTP_USERNAME', ''),
-            'password' => $str('TINY_TICKETS_SMTP_PASSWORD', ''),
-            'timeout' => (int) $str('TINY_TICKETS_SMTP_TIMEOUT', '10'),
         ],
     ],
 ];

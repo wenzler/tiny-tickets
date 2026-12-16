@@ -6,12 +6,14 @@ namespace TinyTickets;
 
 use TinyTickets\Auth\AuthManager;
 use TinyTickets\Auth\BasicAuthProvider;
-use TinyTickets\Auth\LocalPasswordVerifier;
-use TinyTickets\Contracts\MailTransportInterface;
+use TinyTickets\Auth\CredentialVerifier;
 use TinyTickets\Controllers\AssetController;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\ChangeController;
 use TinyTickets\Controllers\GroupController;
+use TinyTickets\Controllers\MailAgentController;
+use TinyTickets\Controllers\MailQueueController;
+use TinyTickets\Controllers\TenantDirectoryController;
 use TinyTickets\Controllers\MetaController;
 use TinyTickets\Controllers\NotificationController;
 use TinyTickets\Controllers\PrivacyController;
@@ -29,20 +31,21 @@ use TinyTickets\Data\Json\JsonAssetRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Json\JsonGroupRepository;
+use TinyTickets\Data\Json\JsonMailQueueRepository;
 use TinyTickets\Data\Json\JsonOutboxRepository;
 use TinyTickets\Data\Json\JsonRoutingRuleRepository;
 use TinyTickets\Data\Json\JsonSequenceRepository;
 use TinyTickets\Data\Json\JsonTenantRepository;
+use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
 use TinyTickets\Data\Json\JsonTicketRepository;
 use TinyTickets\Data\Json\JsonUserRepository;
-use TinyTickets\Mail\LogMailTransport;
-use TinyTickets\Mail\Mailer;
-use TinyTickets\Mail\PhpMailTransport;
-use TinyTickets\Mail\SmtpMailTransport;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\ChangeService;
+use TinyTickets\Services\DirectoryService;
+use TinyTickets\Services\MailAgentService;
+use TinyTickets\Services\MailQueueService;
 use TinyTickets\Services\GroupService;
 use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Services\MetaService;
@@ -89,9 +92,11 @@ final class App
     public readonly JsonTicketRepository $ticketsRepo;
     public readonly JsonOutboxRepository $outboxRepo;
     public readonly JsonSequenceRepository $sequenceRepo;
+    public readonly JsonMailQueueRepository $mailQueuesRepo;
+    public readonly JsonTenantDirectoryRepository $directoriesRepo;
 
     public readonly SlaService $sla;
-    public readonly LocalPasswordVerifier $passwordVerifier;
+    public readonly CredentialVerifier $credentialVerifier;
     public readonly AuthManager $authManager;
     public readonly AssetService $assetService;
     public readonly ChangeService $changeService;
@@ -106,6 +111,9 @@ final class App
     public readonly RoutingRuleService $routingRuleService;
     public readonly TicketService $ticketService;
     public readonly MetaService $metaService;
+    public readonly DirectoryService $directoryService;
+    public readonly MailQueueService $mailQueueService;
+    public readonly MailAgentService $mailAgentService;
 
     public readonly string $baseUrl;
     public readonly string $basePath;
@@ -131,6 +139,8 @@ final class App
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm);
         $this->changesRepo = new JsonChangeRepository($this->store);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
+        $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
+        $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
         $prefix = (string) ($this->itsm->get('app')['ticketPrefix'] ?? 'INC-');
         $assetPrefix = (string) ($this->itsm->get('app')['assetPrefix'] ?? 'CI-');
         $changePrefix = (string) ($this->itsm->get('app')['changePrefix'] ?? 'CHG-');
@@ -146,17 +156,11 @@ final class App
         }
         $this->baseUrl = $baseUrl;
 
-        $mailConfig = $config['mail'] ?? [];
-        $transportName = strtolower((string) ($mailConfig['transport'] ?? 'log'));
-        $transport = $this->makeMailTransport($transportName, $mailConfig);
-        $mailer = new Mailer($transport, [
-            'fromEmail' => (string) ($mailConfig['from_email'] ?? 'no-reply@tiny-tickets.local'),
-            'fromName' => (string) ($mailConfig['from_name'] ?? 'Tiny Tickets'),
-        ]);
         $this->notifications = new NotificationService(
             $this->outboxRepo,
             $this->privacy,
-            $mailer,
+            $this->ticketsRepo,
+            $this->mailQueuesRepo,
             $this->itsm,
             $this->baseUrl
         );
@@ -169,9 +173,10 @@ final class App
         );
 
         $throttle = new LoginThrottle($this->store);
-        $this->passwordVerifier = new LocalPasswordVerifier($this->usersRepo);
+        $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo);
+        $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->directoryService);
         $this->authManager = $this->makeAuthManager($throttle, is_array($config['auth'] ?? null) ? $config['auth'] : []);
-        $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir);
+        $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir, $this->mailQueuesRepo, $this->directoryService);
         $this->auth = new AuthService(
             $this->usersRepo,
             $this->tenantsRepo,
@@ -179,9 +184,11 @@ final class App
             $this->session,
             $throttle,
             $this->authManager,
-            $this->passwordVerifier
+            $this->credentialVerifier
         );
-        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm);
+        $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
+        $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
+        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo);
         $this->assetService = new AssetService(
             $this->assetsRepo,
             $this->sequenceRepo,
@@ -202,7 +209,7 @@ final class App
             $changeTransformer
         );
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->directoriesRepo);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -261,6 +268,9 @@ final class App
         $tenantController = new TenantController($this->tenantService, $tenantTransformer, $this->auth);
         $notificationController = new NotificationController($this->outboxRepo, $this->notifications, $outboxTransformer, $this->auth);
         $privacyController = new PrivacyController($this->privacy);
+        $mailQueueController = new MailQueueController($this->mailQueueService, $this->auth);
+        $mailAgentController = new MailAgentController($this->mailAgentService, $this->auth);
+        $tenantDirectoryController = new TenantDirectoryController($this->directoryService, $this->tenantsRepo, $this->auth);
 
         // --- Routes ----------------------------------------------------------
         $router = new Router();
@@ -313,6 +323,9 @@ final class App
         $router->post('/api/users', fn (Request $r, array $p = []) => $userController->create($r));
         $router->patch('/api/users/{id}', fn (Request $r, array $p) => $userController->update($r, $p));
         $router->delete('/api/users/{id}', fn (Request $r, array $p) => $userController->deactivate($r, $p));
+        $router->get('/api/users/{id}/tokens', fn (Request $r, array $p) => $userController->tokens($r, $p));
+        $router->post('/api/users/{id}/tokens', fn (Request $r, array $p) => $userController->createToken($r, $p));
+        $router->delete('/api/users/{id}/tokens/{tokenId}', fn (Request $r, array $p) => $userController->revokeToken($r, $p));
 
         $router->get('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->index($r));
         $router->post('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->create($r));
@@ -326,6 +339,24 @@ final class App
 
         $router->get('/api/notifications', fn (Request $r, array $p = []) => $notificationController->index($r));
         $router->post('/api/notifications/{id}/retry', fn (Request $r, array $p) => $notificationController->retry($r, $p));
+
+        $router->get('/api/mail-queues', fn (Request $r, array $p = []) => $mailQueueController->index($r));
+        $router->post('/api/mail-queues', fn (Request $r, array $p = []) => $mailQueueController->create($r));
+        $router->patch('/api/mail-queues/{id}', fn (Request $r, array $p) => $mailQueueController->update($r, $p));
+        $router->get('/api/mail-agents', fn (Request $r, array $p = []) => $mailAgentController->agents($r));
+
+        $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));
+        $router->put('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->save($r, $p));
+        $router->post('/api/tenants/{id}/directory/test', fn (Request $r, array $p) => $tenantDirectoryController->test($r, $p));
+        $router->get('/api/directory/users', fn (Request $r, array $p = []) => $tenantDirectoryController->lookup($r));
+
+        $router->get('/api/agent/mail/queues', fn (Request $r, array $p = []) => $mailAgentController->queues($r));
+        $router->post('/api/agent/mail/lease', fn (Request $r, array $p = []) => $mailAgentController->lease($r));
+        $router->post('/api/agent/mail/messages/{id}/ack', fn (Request $r, array $p) => $mailAgentController->ack($r, $p));
+        $router->post('/api/agent/mail/messages/{id}/fail', fn (Request $r, array $p) => $mailAgentController->fail($r, $p));
+        $router->post('/api/agent/mail/bounce', fn (Request $r, array $p = []) => $mailAgentController->bounce($r));
+        $router->post('/api/agent/mail/heartbeat', fn (Request $r, array $p = []) => $mailAgentController->heartbeat($r));
+        $router->post('/api/agent/mail/inbound', fn (Request $r, array $p = []) => $mailAgentController->inbound($r));
 
         $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $privacyController->unsubscribe($r));
 
@@ -347,7 +378,7 @@ final class App
                 throw new HttpException(428, 'setup_required', 'Tiny Tickets has not been set up yet. Complete the setup wizard to continue.');
             }
 
-            if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+            if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request)) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {
                     throw new HttpException(403, 'csrf_failed', 'Your session token is missing or has expired. Refresh the page and try again.');
@@ -408,7 +439,7 @@ final class App
         $basicEnabled = (bool) ($basicConfig['enabled'] ?? true);
         if ($basicEnabled) {
             $manager->add(new BasicAuthProvider(
-                $this->passwordVerifier,
+                $this->credentialVerifier,
                 $throttle,
                 true,
                 (string) ($basicConfig['realm'] ?? 'Tiny Tickets')
@@ -446,18 +477,6 @@ final class App
         $response->withHeader('Referrer-Policy', 'no-referrer');
         $response->withHeader('Cache-Control', 'no-store');
         return $response;
-    }
-
-    private function makeMailTransport(string $name, array $mailConfig): MailTransportInterface
-    {
-        if ($name === 'smtp') {
-            return new SmtpMailTransport(is_array($mailConfig['smtp'] ?? null) ? $mailConfig['smtp'] : []);
-        }
-        if ($name === 'mail') {
-            return new PhpMailTransport();
-        }
-        $logFile = basename((string) ($mailConfig['log_file'] ?? 'mail.log'));
-        return new LogMailTransport($this->store, $logFile !== '' ? $logFile : 'mail.log');
     }
 
     private static function normalizeBasePath(string $basePath): string

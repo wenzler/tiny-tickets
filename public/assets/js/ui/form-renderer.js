@@ -76,6 +76,7 @@ export class FormRenderer {
     }
     if (field.type === 'checkbox') return Boolean(value);
     if (field.type === 'checkbox-group') return Array.isArray(value) ? value.map(String) : [];
+    if (field.type === 'role-assignments') return Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [];
     if (field.type === 'computed') return '';
     if (field.type === 'datetime-local') {
       const text = value === null || value === undefined ? '' : String(value);
@@ -215,6 +216,19 @@ export class FormRenderer {
       return wrapper;
     }
 
+    if (field.type === 'role-assignments') {
+      const label = escapeHtml(field.label || field.name);
+      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      wrapper.innerHTML = `
+        <span class="form-label tt-label d-block">${label}</span>
+        <div class="tt-assignment-rows" data-role-assignments></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-assignment-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add scoped assignment</button>
+        ${help}
+        <div class="invalid-feedback" data-error></div>`;
+      this.renderAssignmentRows(wrapper, field);
+      return wrapper;
+    }
+
     const controlId = this.controlId(field);
     const helpId = `${controlId}_help`;
     const errorId = `${controlId}_error`;
@@ -300,6 +314,55 @@ export class FormRenderer {
     return wrapper;
   }
 
+  assignmentScopeOptions(scopeType) {
+    if (scopeType === 'queue') {
+      return (this.meta.groups || []).map((group) => ({ value: String(group.id), label: `${group.name}${group.active === false ? ' (inactive)' : ''}` }));
+    }
+    if (scopeType === 'ci') {
+      const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
+      return assets.map((asset) => ({ value: String(asset.id), label: asset.label || `${asset.ciNumber || asset.id} · ${asset.name || ''}` }));
+    }
+    return [];
+  }
+
+  assignmentRowHtml(item = {}) {
+    const roles = (this.meta.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${String(item.role || '') === String(role.id) ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
+    const scopeType = ['tenant', 'queue', 'ci'].includes(item.scopeType) ? item.scopeType : 'tenant';
+    const scopeOptions = this.assignmentScopeOptions(scopeType);
+    const scopeSelect = scopeType === 'tenant'
+      ? '<select class="form-select form-select-sm" data-assignment-field="scopeId" disabled><option value="">Whole tenant</option></select>'
+      : `<select class="form-select form-select-sm" data-assignment-field="scopeId"><option value="">Select…</option>${scopeOptions.map((opt) => `<option value="${escapeHtml(opt.value)}"${String(item.scopeId || '') === opt.value ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
+    return `<div class="tt-assignment-row" data-assignment-row>
+      <select class="form-select form-select-sm" data-assignment-field="role" aria-label="Role"><option value="">Select role…</option>${roles}</select>
+      <select class="form-select form-select-sm" data-assignment-field="scopeType" aria-label="Scope type">
+        <option value="tenant"${scopeType === 'tenant' ? ' selected' : ''}>Tenant</option>
+        <option value="queue"${scopeType === 'queue' ? ' selected' : ''}>Support queue</option>
+        <option value="ci"${scopeType === 'ci' ? ' selected' : ''}>Configuration item</option>
+      </select>
+      ${scopeSelect}
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-assignment-remove aria-label="Remove assignment" title="Remove assignment"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>`;
+  }
+
+  renderAssignmentRows(wrapper, field) {
+    const host = wrapper.querySelector('[data-role-assignments]');
+    if (!host) return;
+    const rows = Array.isArray(this.values[field.name]) ? this.values[field.name] : [];
+    host.innerHTML = rows.map((item) => this.assignmentRowHtml(item)).join('');
+    host.hidden = rows.length === 0;
+  }
+
+  syncAssignmentsFromDom(field, wrapper) {
+    const rows = [];
+    wrapper.querySelectorAll('[data-assignment-row]').forEach((row) => {
+      const role = row.querySelector('[data-assignment-field="role"]')?.value || '';
+      const scopeType = row.querySelector('[data-assignment-field="scopeType"]')?.value || 'tenant';
+      const scopeId = scopeType === 'tenant' ? null : (row.querySelector('[data-assignment-field="scopeId"]')?.value || null);
+      if (role || scopeId) rows.push({ role, scopeType, scopeId });
+    });
+    this.values[field.name] = rows;
+  }
+
   buildForm() {
     const form = document.createElement('form');
     form.id = this.formId;
@@ -364,7 +427,46 @@ export class FormRenderer {
       }
     });
 
+    this.formEl.addEventListener('click', (event) => {
+      const addButton = event.target.closest('[data-assignment-add]');
+      if (addButton) {
+        const wrapper = addButton.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'role-assignments');
+        if (!field) return;
+        this.syncFromDom();
+        const rows = Array.isArray(this.values[field.name]) ? [...this.values[field.name]] : [];
+        rows.push({ role: '', scopeType: 'tenant', scopeId: null });
+        this.values[field.name] = rows;
+        this.renderAssignmentRows(wrapper, field);
+        return;
+      }
+      const removeButton = event.target.closest('[data-assignment-remove]');
+      if (removeButton) {
+        const row = removeButton.closest('[data-assignment-row]');
+        const wrapper = removeButton.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'role-assignments');
+        if (!row || !wrapper || !field) return;
+        row.remove();
+        this.syncAssignmentsFromDom(field, wrapper);
+      }
+    });
+
     this.formEl.addEventListener('change', (event) => {
+      const assignmentScope = event.target.closest?.('[data-assignment-field="scopeType"]');
+      if (assignmentScope) {
+        const row = assignmentScope.closest('[data-assignment-row]');
+        const wrapper = assignmentScope.closest('.tt-field');
+        const field = wrapper ? this.fields.find((f) => f.name === wrapper.dataset.field && f.type === 'role-assignments') : null;
+        if (row && field) {
+          const current = {
+            role: row.querySelector('[data-assignment-field="role"]')?.value || '',
+            scopeType: assignmentScope.value,
+            scopeId: null,
+          };
+          row.outerHTML = this.assignmentRowHtml(current);
+          this.syncAssignmentsFromDom(field, wrapper);
+        }
+      }
       this.syncFromDom();
       const changed = event.target;
       if (changed && changed.name) {
@@ -392,7 +494,9 @@ export class FormRenderer {
       if (field.type === 'computed') return;
       const wrapper = this.wrappers[field.name];
       if (!wrapper) return;
-      if (field.type === 'checkbox') {
+      if (field.type === 'role-assignments') {
+        this.syncAssignmentsFromDom(field, wrapper);
+      } else if (field.type === 'checkbox') {
         const input = wrapper.querySelector('input[type="checkbox"]');
         this.values[field.name] = Boolean(input && input.checked);
       } else if (field.type === 'checkbox-group') {
@@ -512,6 +616,8 @@ export class FormRenderer {
         out[field.name] = Boolean(value);
       } else if (field.type === 'checkbox-group') {
         out[field.name] = Array.isArray(value) ? [...value] : [];
+      } else if (field.type === 'role-assignments') {
+        out[field.name] = Array.isArray(value) ? value.map((row) => ({ ...row })) : [];
       } else if (field.type === 'number') {
         out[field.name] = value === '' || value === null || value === undefined ? null : Number(value);
       } else if (field.type === 'datetime-local') {
@@ -535,6 +641,13 @@ export class FormRenderer {
       if (!wrapper || wrapper.hidden || wrapper.classList.contains('d-none')) return;
       const value = this.values[field.name];
       const required = Boolean(this.requiredState[field.name]);
+      if (field.type === 'role-assignments') {
+        const rows = Array.isArray(value) ? value : [];
+        if (rows.some((row) => !row.role || !row.scopeType || (row.scopeType !== 'tenant' && !row.scopeId))) {
+          errors[field.name] = 'Complete every role assignment row (role and scope).';
+        }
+        return;
+      }
       const isEmpty = field.type === 'checkbox'
         ? !value
         : Array.isArray(value)

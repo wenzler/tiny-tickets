@@ -32,7 +32,7 @@ use TinyTickets\Transformers\ChangeTransformer;
  *   draft | submitted | approved -> cancelled
  *
  * Approval is a four-eyes procedure: only a user with `changes.approve`
- * (change_manager or master_admin) can approve or reject, and the creator of
+ * (change_manager or master_administrator) can approve or reject, and the creator of
  * a change can never approve or reject their own change.
  *
  * Collision handling: an approved or in-progress change blocks approval and
@@ -42,7 +42,7 @@ use TinyTickets\Transformers\ChangeTransformer;
  * surface collisions so coordinators can adjust the plan before approval.
  *
  * Visibility:
- *   - changes.viewAll (change_agent, change_manager, master_admin): full
+ *   - changes.viewAll (change_coordinator, change_manager, master_administrator): full
  *     overview and full detail, including plans, approvals, audit events and
  *     collisions.
  *   - everyone else: basic information only for approved/in-progress/completed/
@@ -84,6 +84,9 @@ final class ChangeService
         if ($ctx->can('changes.viewAll')) {
             $scope = 'full';
             foreach ($all as $change) {
+                if (!$this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
+                    continue;
+                }
                 $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                     ? $this->collisions($change, $refs['assetsById'])
                     : [];
@@ -149,7 +152,7 @@ final class ChangeService
         $change = $this->findOrFail($ctx, $id);
         $refs = $this->refs($ctx->tenant->id);
 
-        if ($ctx->can('changes.viewAll')) {
+        if ($ctx->can('changes.viewAll') && $this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
             $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->collisions($change, $refs['assetsById'])
                 : [];
@@ -173,13 +176,13 @@ final class ChangeService
 
     public function create(AuthContextDTO $ctx, array $input): ChangeDTO
     {
-        $this->requireManage($ctx);
         $now = Dates::now();
         $errors = [];
         $clean = $this->cleanAndValidate($this->input->createRaw($input), $ctx->tenant->id, null, $errors);
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $this->requireManage($ctx, null, $clean['assetIds']);
 
         $change = new ChangeDTO(
             id: Ids::new('chg'),
@@ -224,8 +227,8 @@ final class ChangeService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
     {
-        $this->requireManage($ctx);
         $existing = $this->findOrFail($ctx, $id);
+        $this->requireManage($ctx, $existing);
         if (!in_array($existing->status, self::EDITABLE_STATUSES, true)) {
             throw HttpException::conflict(
                 'Only draft, submitted or rejected changes can be edited. Approved, in-progress and past changes are read-only.',
@@ -244,6 +247,7 @@ final class ChangeService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $this->requireManage($ctx, null, $clean['assetIds']);
 
         $now = Dates::now();
         $backToDraft = $existing->status === 'rejected';
@@ -297,8 +301,8 @@ final class ChangeService
 
     public function submit(AuthContextDTO $ctx, string $id): ChangeDTO
     {
-        $this->requireManage($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireManage($ctx, $change);
         if (!in_array($change->status, ['draft', 'rejected'], true)) {
             throw HttpException::conflict('Only draft or rejected changes can be submitted for approval.', 'change_not_submittable');
         }
@@ -323,8 +327,8 @@ final class ChangeService
 
     public function approve(AuthContextDTO $ctx, string $id, array $input = []): ChangeDTO
     {
-        $this->requireApprove($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireApprove($ctx, $change);
         if ($change->status !== 'submitted') {
             throw HttpException::conflict('Only changes awaiting approval can be approved.', 'change_not_pending_approval');
         }
@@ -368,8 +372,8 @@ final class ChangeService
 
     public function reject(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
     {
-        $this->requireApprove($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireApprove($ctx, $change);
         if ($change->status !== 'submitted') {
             throw HttpException::conflict('Only changes awaiting approval can be rejected.', 'change_not_pending_approval');
         }
@@ -393,8 +397,8 @@ final class ChangeService
 
     public function start(AuthContextDTO $ctx, string $id): ChangeDTO
     {
-        $this->requireManage($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireManage($ctx, $change);
         if ($change->status !== 'approved') {
             throw HttpException::conflict('Only approved changes can be started.', 'change_not_approved');
         }
@@ -423,8 +427,8 @@ final class ChangeService
 
     public function complete(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
     {
-        $this->requireManage($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireManage($ctx, $change);
         if ($change->status !== 'in_progress') {
             throw HttpException::conflict('Only changes in progress can be completed.', 'change_not_in_progress');
         }
@@ -464,8 +468,8 @@ final class ChangeService
 
     public function cancel(AuthContextDTO $ctx, string $id, array $input): ChangeDTO
     {
-        $this->requireManage($ctx);
         $change = $this->findOrFail($ctx, $id);
+        $this->requireManage($ctx, $change);
         if (!in_array($change->status, self::CANCELABLE_STATUSES, true)) {
             throw HttpException::conflict('This change can no longer be cancelled.', 'change_not_cancellable');
         }
@@ -570,18 +574,68 @@ final class ChangeService
         return $change;
     }
 
-    private function requireManage(AuthContextDTO $ctx): void
+    private function requireManage(AuthContextDTO $ctx, ?ChangeDTO $change = null, ?array $assetIds = null): void
     {
         if (!$ctx->can('changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage changes.');
         }
+        $scopeAssets = $assetIds ?? ($change?->assetIds ?? []);
+        if ($scopeAssets !== [] && !$this->canActOnScope($ctx, 'changes.manage', $scopeAssets)) {
+            throw HttpException::forbidden('You do not have permission to manage changes in this scope.');
+        }
     }
 
-    private function requireApprove(AuthContextDTO $ctx): void
+    private function requireApprove(AuthContextDTO $ctx, ?ChangeDTO $change = null): void
     {
         if (!$ctx->can('changes.approve')) {
             throw HttpException::forbidden('Only change managers can approve or reject changes.');
         }
+        if ($change !== null && !$this->canActOnScope($ctx, 'changes.approve', $change->assetIds)) {
+            throw HttpException::forbidden('You do not have permission to approve changes in this scope.');
+        }
+    }
+
+    /** @param array<string,AssetDTO> $assetsById */
+    private function canViewChangeFull(AuthContextDTO $ctx, ChangeDTO $change, array $assetsById): bool
+    {
+        if ($ctx->tenantCan('changes.viewAll')) {
+            return true;
+        }
+        if (!$ctx->can('changes.viewAll')) {
+            return false;
+        }
+        if ($ctx->allowsScoped('changes.viewAll', 'ci', $change->assetIds)) {
+            return true;
+        }
+        $queueIds = [];
+        foreach ($change->assetIds as $assetId) {
+            $asset = $assetsById[$assetId] ?? null;
+            if ($asset !== null && $asset->supportGroupId !== null) {
+                $queueIds[] = $asset->supportGroupId;
+            }
+        }
+        return $queueIds !== [] && $ctx->allowsScoped('changes.viewAll', 'queue', $queueIds);
+    }
+
+    /** @param string[] $assetIds */
+    private function canActOnScope(AuthContextDTO $ctx, string $permission, array $assetIds): bool
+    {
+        if ($ctx->tenantCan($permission)) {
+            return true;
+        }
+        if ($assetIds === [] || !$ctx->can($permission)) {
+            return false;
+        }
+        if ($ctx->allowsScoped($permission, 'ci', $assetIds)) {
+            return true;
+        }
+        $queueIds = [];
+        foreach ($this->assets->forTenant($ctx->tenant->id) as $asset) {
+            if (in_array($asset->id, $assetIds, true) && $asset->supportGroupId !== null) {
+                $queueIds[] = $asset->supportGroupId;
+            }
+        }
+        return $queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds);
     }
 
     private function assertCanDecide(AuthContextDTO $ctx, ChangeDTO $change): void

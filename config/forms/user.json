@@ -1,7 +1,7 @@
 {
   "id": "user",
   "title": "User",
-  "description": "Users are stored in secrets.json with hashed passwords, roles and support-group memberships.",
+  "description": "Users can hold multiple roles with scopes (tenant, support queue or CI): local accounts use hashed passwords in secrets.json; LDAP/AD accounts are provisioned by a master administrator.",
   "submitLabel": "Save user",
   "fields": [
     {
@@ -22,7 +22,7 @@
       "required": true,
       "maxLength": 190,
       "autocomplete": "off",
-      "help": "Must be unique across the installation.",
+      "help": "Must be unique across the installation. Local and directory users sign in with this address.",
       "requiredMessage": "Enter an email address."
     },
     {
@@ -37,16 +37,23 @@
     },
     {
       "name": "roles",
-      "label": "Roles",
+      "label": "Tenant-wide roles",
       "type": "checkbox-group",
       "col": 12,
-      "required": true,
+      "required": false,
       "optionsSource": "roles",
       "default": [
-        "agent"
+        "incident_coordinator"
       ],
       "requiredMessage": "Select at least one role.",
-      "help": "Select one or more roles. Only master administrators can grant the master administrator role. Changing roles changes permissions immediately."
+      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below to grant roles on specific support queues or CIs; both are combined. Only master administrators can grant tenant administrator or master administrator roles."
+    },
+    {
+      "name": "assignments",
+      "label": "Scoped role assignments",
+      "type": "role-assignments",
+      "col": 12,
+      "help": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles."
     },
     {
       "name": "groupIds",

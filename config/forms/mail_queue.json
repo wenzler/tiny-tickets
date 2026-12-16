@@ -1,0 +1,37 @@
+{
+  "id": "mail_queue",
+  "title": "Mail queue",
+  "description": "Each mail queue is associated 1:1 with one mailbox email address. Core queues rendered messages for this address; a mail agent configured with matching mailbox credentials leases and delivers them.",
+  "submitLabel": "Save queue",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Queue name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Service Desk notifications"
+    },
+    {
+      "name": "email",
+      "label": "Mailbox email (no-reply)",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "placeholder": "no-reply@example.org",
+      "help": "Must be unique within this tenant. Mail agents match this address to their configured account."
+    },
+    {
+      "name": "enabled",
+      "label": "Queue is enabled",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true,
+      "help": "Disabled queues stay in the outbox but are not offered to agents."
+    }
+  ]
+}

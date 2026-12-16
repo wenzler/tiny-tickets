@@ -1,0 +1,113 @@
+{
+  "id": "directory",
+  "title": "LDAP / Active Directory connection",
+  "description": "Per-tenant directory connection used by master administrators to look up users and verify LDAP/AD sign-in. Only master administrators can change these settings.",
+  "submitLabel": "Save directory connection",
+  "fields": [
+    {
+      "name": "enabled",
+      "label": "Directory sign-in enabled",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true
+    },
+    {
+      "name": "host",
+      "label": "LDAP host",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "placeholder": "ldap.example.org"
+    },
+    {
+      "name": "port",
+      "label": "Port",
+      "type": "number",
+      "col": 3,
+      "required": true,
+      "default": 389,
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "name": "encryption",
+      "label": "Encryption",
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "default": "starttls",
+      "options": [
+        { "value": "starttls", "label": "StartTLS" },
+        { "value": "ldaps", "label": "LDAPS" },
+        { "value": "none", "label": "None" }
+      ]
+    },
+    {
+      "name": "tlsVerify",
+      "label": "Verify TLS certificate",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true
+    },
+    {
+      "name": "baseDn",
+      "label": "Base DN",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "placeholder": "dc=example,dc=org"
+    },
+    {
+      "name": "bindDn",
+      "label": "Service bind DN",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org"
+    },
+    {
+      "name": "bindPassword",
+      "label": "Service bind password",
+      "type": "password",
+      "col": 6,
+      "required": false,
+      "autocomplete": "new-password",
+      "help": "Leave blank when editing to keep the stored password."
+    },
+    {
+      "name": "userFilter",
+      "label": "User search filter",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "default": "(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))",
+      "help": "Use {login} where the sign-in email/username is substituted."
+    },
+    {
+      "name": "nameAttribute",
+      "label": "Display name attribute",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "default": "displayName"
+    },
+    {
+      "name": "emailAttribute",
+      "label": "Email attribute",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "default": "mail"
+    },
+    {
+      "name": "idAttribute",
+      "label": "Unique id attribute",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "default": "entryUUID"
+    }
+  ]
+}

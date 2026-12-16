@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace TinyTickets\Transformers;
 
+use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\ItsmConfig;
 
 /**
- * API transformer for users. It deliberately omits passwordHash so secrets
- * never leave the backend.
+ * API transformer for users. It deliberately omits password hashes and API
+ * token hashes so secrets never leave the backend.
  */
 final class UserTransformer
 {
@@ -37,6 +39,36 @@ final class UserTransformer
         }
 
         $role = $user->primaryRole();
+        $assignments = array_map(static function (RoleAssignmentDTO $a) use ($groupsById): array {
+            $scopeLabel = match ($a->scopeType) {
+                RoleAssignmentDTO::SCOPE_TENANT => 'Tenant',
+                RoleAssignmentDTO::SCOPE_QUEUE => $groupsById[$a->scopeId ?? '']->name ?? 'Support queue',
+                RoleAssignmentDTO::SCOPE_CI => $a->scopeId ?? 'CI',
+                default => $a->scopeType,
+            };
+            return [
+                'role' => $a->role,
+                'roleLabel' => '',
+                'scopeType' => $a->scopeType,
+                'scopeId' => $a->scopeId,
+                'scopeLabel' => $scopeLabel,
+            ];
+        }, $user->assignments);
+        foreach ($assignments as &$assignment) {
+            $assignment['roleLabel'] = $this->config->roleLabel($assignment['role']);
+        }
+        unset($assignment);
+
+        $tokens = array_map(static fn (ApiTokenDTO $t): array => [
+            'id' => $t->id,
+            'name' => $t->name,
+            'type' => $t->type,
+            'typeLabel' => ApiTokenDTO::typeLabel($t->type),
+            'abilities' => $t->abilities,
+            'createdAt' => $t->createdAt,
+            'lastUsedAt' => $t->lastUsedAt,
+        ], $user->apiTokens);
+
         return [
             'id' => $user->id,
             'tenantId' => $user->tenantId,
@@ -48,9 +80,13 @@ final class UserTransformer
             'roleColor' => $this->config->roleColor($role),
             'roles' => array_values($user->roles),
             'roleLabels' => array_map(fn (string $r): string => $this->config->roleLabel($r), $user->roles),
+            'assignments' => $assignments,
             'groupIds' => array_values($user->groupIds),
             'groups' => $groups,
+            'authSource' => $user->authSource,
+            'authSourceLabel' => $user->authSource === 'ldap' ? 'LDAP / Active Directory' : 'Local account',
             'active' => $user->active,
+            'apiTokens' => $tokens,
             'createdAt' => $user->createdAt,
             'updatedAt' => $user->updatedAt,
             'lastLoginAt' => $user->lastLoginAt,

@@ -1,0 +1,167 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/Autoload.php';
+
+use TinyTickets\CiDiscovery\DiscoveryRunner;
+
+function usage(): void
+{
+    fwrite(STDERR, <<<TXT
+Tiny Tickets CI discovery / autoregistration tool
+
+Pulls full CI JSON definitions from a plugin (or stdin/JSON), then creates
+and/or updates configuration items through the Tiny Tickets API using a
+scoped API token (ci_register or ci_register_update).
+
+Usage:
+  bin/ci-discovery --api-url URL --token TOKEN --plugin COMMAND [options]
+
+Inventory context options:
+  --ip-range RANGE          IP range/CIDR (repeatable or comma-separated)
+  --location TEXT           Physical/logical location
+  --owner TEXT              Owner hint passed to plugins (also --owner-id for CI ownerId)
+  --tenant TEXT             Tenant name/slug/id hint (must match the token tenant)
+  --param KEY=VALUE         Arbitrary plugin parameter (repeatable)
+
+Default CI fields (applied when the plugin/input omits them):
+  --type TYPE               CI type (server, service, software; default server)
+  --criticality LEVEL       low, medium, high, critical
+  --environment ENV         production, staging, test, development (as configured)
+  --default-os TEXT         Operating system (if the admin knows the segment)
+  --default-vendor TEXT     Vendor / manufacturer
+  --location TEXT
+  --owner-id USER_ID        Tiny Tickets CI owner user id
+  --support-group-id GROUP  Tiny Tickets support group id
+  --asset-tag TEXT
+  --description TEXT
+  --notes TEXT
+
+Sources (choose one):
+  --plugin COMMAND          Executable receiving context JSON on stdin and
+                            returning CI JSON (object, array or {ci:[...]})
+  --plugin-arg ARG          Extra argument for --plugin (repeatable)
+  --input FILE|-            JSON CI definition(s) (use - for stdin)
+  --hostname HOST --ip-address IP --name NAME
+                            Single-host autoregistration from puppet/postinstall
+                            (e.g. --input - with JSON is also supported)
+
+Submission options:
+  --update                  Match existing CIs (assetTag/hostname/IP/name) and PATCH
+  --dry-run                 Print resolved CI definitions without calling the API
+  --api-url URL             Base URL incl. subdirectory, e.g. https://host/tickets
+  --token TOKEN             API token (or env TINY_TICKETS_TOKEN / TINY_TICKETS_API_URL)
+
+TXT);
+}
+
+$options = ['defaults' => [], 'params' => [], 'pluginArgs' => [], 'ipRanges' => [], 'dryRun' => false, 'update' => false];
+$args = array_slice($argv, 1);
+$valueOptions = [
+    '--api-url' => 'apiUrl', '--token' => 'token', '--plugin' => 'plugin', '--plugin-arg' => 'pluginArgs',
+    '--input' => 'input', '--tenant' => 'tenant', '--location' => 'location', '--owner' => 'owner',
+    '--owner-id' => 'ownerId', '--support-group-id' => 'supportGroupId', '--type' => 'type',
+    '--criticality' => 'criticality', '--environment' => 'environment', '--default-os' => 'operatingSystem',
+    '--default-vendor' => 'vendor', '--asset-tag' => 'assetTag', '--description' => 'description',
+    '--notes' => 'notes', '--model' => 'model', '--serial-number' => 'serialNumber',
+    '--name' => 'name', '--hostname' => 'hostname', '--ip-address' => 'ip', '--ip' => 'ip',
+    '--plugin-timeout' => 'pluginTimeout', '--lifecycle' => 'lifecycleStatus', '--lifecycle-status' => 'lifecycleStatus',
+];
+$defaultKeys = ['ownerId', 'supportGroupId', 'type', 'criticality', 'environment', 'operatingSystem', 'vendor', 'assetTag', 'description', 'notes', 'model', 'serialNumber', 'lifecycleStatus'];
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    if ($arg === '--help' || $arg === '-h') {
+        usage();
+        exit(0);
+    }
+    if ($arg === '--update') {
+        $options['update'] = true;
+        continue;
+    }
+    if ($arg === '--dry-run') {
+        $options['dryRun'] = true;
+        continue;
+    }
+    if ($arg === '--ip-range' || $arg === '--ip-ranges') {
+        $options['ipRanges'][] = (string) ($args[++$i] ?? '');
+        continue;
+    }
+    if ($arg === '--param') {
+        $pair = (string) ($args[++$i] ?? '');
+        $eq = strpos($pair, '=');
+        if ($eq !== false) {
+            $options['params'][substr($pair, 0, $eq)] = substr($pair, $eq + 1);
+        }
+        continue;
+    }
+    if (isset($valueOptions[$arg])) {
+        $value = (string) ($args[++$i] ?? '');
+        $key = $valueOptions[$arg];
+        if ($key === 'pluginArgs') {
+            $options['pluginArgs'][] = $value;
+        } elseif (in_array($key, $defaultKeys, true)) {
+            $options['defaults'][$key] = $value;
+        } elseif ($key === 'location' || $key === 'owner') {
+            $options[$key] = $value;
+            if ($key === 'location') {
+                $options['defaults']['location'] = $value;
+            }
+        } else {
+            $options[$key] = $value;
+        }
+        continue;
+    }
+    fwrite(STDERR, "Unknown argument: {$arg}\n");
+    usage();
+    exit(2);
+}
+if ($options['defaults'] !== [] && !isset($options['defaults']['type'])) {
+    $options['defaults']['type'] = 'server';
+}
+
+$apiUrl = trim((string) ($options['apiUrl'] ?? getenv('TINY_TICKETS_API_URL') ?: ''));
+$token = trim((string) ($options['token'] ?? getenv('TINY_TICKETS_TOKEN') ?: ''));
+if (!$options['dryRun'] && ($apiUrl === '' || $token === '')) {
+    fwrite(STDERR, "Provide --api-url and --token (or TINY_TICKETS_API_URL / TINY_TICKETS_TOKEN), or use --dry-run.\n");
+    exit(2);
+}
+if ($apiUrl !== '') {
+    $trimmed = rtrim($apiUrl, '/');
+    $apiUrl = str_ends_with($trimmed, '/api') ? $trimmed : $trimmed . '/api';
+}
+try {
+    $runner = new DiscoveryRunner($options, $apiUrl, $token);
+    $context = $runner->context();
+    if (!$options['dryRun']) {
+        $auth = $runner->fetchAuthContext();
+        $tenant = is_array($auth['tenant'] ?? null) ? $auth['tenant'] : [];
+        $context['tenant'] = $tenant['slug'] ?? $tenant['name'] ?? ($options['tenant'] ?? null);
+        $hint = strtolower(trim((string) ($options['tenant'] ?? '')));
+        if ($hint !== '') {
+            $matches = array_map('strtolower', array_filter([
+                (string) ($tenant['id'] ?? ''),
+                (string) ($tenant['slug'] ?? ''),
+                (string) ($tenant['name'] ?? ''),
+            ]));
+            if (!in_array($hint, $matches, true)) {
+                throw new RuntimeException('The supplied --tenant does not match the API token tenant (' . ($tenant['slug'] ?? $tenant['name'] ?? 'unknown') . ').');
+            }
+        }
+    } elseif (($options['tenant'] ?? '') !== '') {
+        $context['tenant'] = $options['tenant'];
+    }
+    $definitions = $runner->collect($context);
+    if ($options['dryRun']) {
+        echo json_encode(count($definitions) === 1 ? $definitions[0] : $definitions, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+        exit(0);
+    }
+    $results = $runner->submit($definitions);
+    echo json_encode(['results' => $results, 'total' => count($results), 'failed' => count(array_filter($results, static fn (array $r): bool => ($r['status'] ?? '') === 'failed'))], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    $failed = count(array_filter($results, static fn (array $r): bool => ($r['status'] ?? '') === 'failed'));
+    exit($failed > 0 ? 1 : 0);
+} catch (\Throwable $e) {
+    fwrite(STDERR, 'ci-discovery: ' . $e->getMessage() . "\n");
+    exit(1);
+}

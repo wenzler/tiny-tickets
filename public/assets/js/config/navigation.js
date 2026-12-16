@@ -37,6 +37,7 @@ export const NAV_SECTIONS = [
         anyPermission: ['admin.tenants', 'admin.tenant'],
       },
       { route: '/admin/notifications', label: 'Email log', icon: 'bi-envelope-check-fill', match: '/admin/notifications', permission: 'admin.notifications' },
+      { route: '/admin/mail', label: 'Mail queues', icon: 'bi-envelope-arrow-up-fill', match: '/admin/mail', anyPermission: ['admin.mail', 'admin.notifications'] },
     ],
   },
   {

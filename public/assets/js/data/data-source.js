@@ -183,6 +183,49 @@ export class HttpDataSource {
     return (await this.http.delete(`/users/${encodeURIComponent(id)}`)).data;
   }
 
+  // --- API tokens ----------------------------------------------------------
+  async listUserTokens(id) {
+    return this.http.get(`/users/${encodeURIComponent(id)}/tokens`);
+  }
+
+  async createUserToken(id, payload) {
+    return (await this.http.post(`/users/${encodeURIComponent(id)}/tokens`, payload)).data;
+  }
+
+  async revokeUserToken(id, tokenId) {
+    return (await this.http.delete(`/users/${encodeURIComponent(id)}/tokens/${encodeURIComponent(tokenId)}`)).data;
+  }
+
+  // --- Directory (LDAP / AD) ------------------------------------------------
+  async getTenantDirectory(tenantId) {
+    return (await this.http.get(`/tenants/${encodeURIComponent(tenantId)}/directory`)).data;
+  }
+
+  async saveTenantDirectory(tenantId, payload) {
+    return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/directory`, payload)).data;
+  }
+
+  async searchDirectoryUsers(query) {
+    return this.http.get('/directory/users', { search: query });
+  }
+
+  // --- Mail queues & agents -------------------------------------------------
+  async listMailQueues() {
+    return this.http.get('/mail-queues');
+  }
+
+  async createMailQueue(payload) {
+    return (await this.http.post('/mail-queues', payload)).data;
+  }
+
+  async updateMailQueue(id, payload) {
+    return (await this.http.patch(`/mail-queues/${encodeURIComponent(id)}`, payload)).data;
+  }
+
+  async listMailAgents() {
+    return this.http.get('/mail-agents');
+  }
+
   // --- Routing rules -------------------------------------------------------
   async listRoutingRules() {
     return this.http.get('/routing-rules');

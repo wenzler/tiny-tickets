@@ -41,8 +41,8 @@ export async function renderSetupPage() {
       <div class="tt-setup-wrap">
         <div class="tt-setup-head">
           <span class="tt-eyebrow">First-run setup</span>
-          <h1>Launch your incident desk in three short steps</h1>
-          <p>Create the first tenant, its master administrator and a first support group. You can add more groups, people and routing rules straight after.</p>
+          <h1>Launch your incident desk in a few short steps</h1>
+          <p>Create the first tenant, its master administrator, authentication source and a first support group. You can add more groups, people and routing rules straight after.</p>
         </div>
         <div class="tt-steps" data-steps aria-label="Setup progress"></div>
         <div class="tt-setup-grid">
@@ -115,6 +115,7 @@ export async function renderSetupPage() {
       ['Organisation', collected.tenantName],
       ['Workspace slug', collected.tenantSlug],
       ['Master admin', collected.adminEmail],
+      ['Authentication', collected.authBackend === 'ldap' ? 'LDAP / Active Directory' : 'Local accounts'],
       ['First group', collected.groupName],
     ];
     reviewEl.innerHTML = rows.map(([label, value]) => (

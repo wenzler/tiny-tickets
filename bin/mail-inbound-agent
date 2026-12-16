@@ -1,0 +1,74 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * NOT RECOMMENDED skeleton inbound mail agent. Isolated from core: it
+ * polls IMAP, enforces a sender-domain whitelist, runs optional filter plugins
+ * and forwards messages that reference existing outbound Message-IDs.
+ */
+
+require dirname(__DIR__) . '/src/Autoload.php';
+
+use TinyTickets\MailAgent\InboundAgentRunner;
+
+function usage(): void
+{
+    fwrite(STDERR, <<<TXT
+Tiny Tickets inbound mail agent (SKELETON — NOT RECOMMENDED)
+
+Usage:
+  bin/mail-inbound-agent --config /etc/tiny-tickets/mail-inbound-agent.json [run|once]
+
+Email is not the primary channel for reporting incidents. This script only
+forwards whitelisted-domain messages whose In-Reply-To/References header points
+at a notification Message-ID; core appends a public reply only when the sender
+matches the incident requester. It never creates tickets or processes
+attachments, and requires a non-empty domainWhitelist in config.
+
+TXT);
+}
+
+$configPath = '';
+$command = 'run';
+$args = array_slice($argv, 1);
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    if ($arg === '--config' || $arg === '-c') {
+        $configPath = (string) ($args[++$i] ?? '');
+    } elseif ($arg === '--help' || $arg === '-h') {
+        usage();
+        exit(0);
+    } elseif (in_array($arg, ['run', 'once'], true)) {
+        $command = $arg;
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        usage();
+        exit(2);
+    }
+}
+if ($configPath === '') {
+    $configPath = (string) (getenv('TINY_TICKETS_INBOUND_AGENT_CONFIG') ?: '/etc/tiny-tickets/mail-inbound-agent.json');
+}
+if (!is_file($configPath)) {
+    fwrite(STDERR, "Config file not found: {$configPath}\n");
+    exit(2);
+}
+$config = json_decode((string) file_get_contents($configPath), true);
+if (!is_array($config)) {
+    fwrite(STDERR, "Config file is not valid JSON: {$configPath}\n");
+    exit(2);
+}
+try {
+    $runner = new InboundAgentRunner($config);
+    if ($command === 'once') {
+        $result = $runner->runOnce();
+        echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    } else {
+        $runner->run();
+    }
+} catch (\Throwable $e) {
+    fwrite(STDERR, 'mail-inbound-agent: ' . $e->getMessage() . "\n");
+    exit(1);
+}

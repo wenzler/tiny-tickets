@@ -35,7 +35,7 @@
       "required": false,
       "maxLength": 190,
       "placeholder": "servicedesk@example.com",
-      "help": "Used as Reply-To on notification emails and shown on the privacy page."
+      "help": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes."
     },
     {
       "name": "timezone",

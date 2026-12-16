@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+use TinyTickets\Support\Roles;
+
+/**
+ * A role granted to a user within a scope: tenant-wide, a support queue
+ * (support group) or a specific configuration item (CI).
+ */
+final class RoleAssignmentDTO
+{
+    public const SCOPE_TENANT = 'tenant';
+    public const SCOPE_QUEUE = 'queue';
+    public const SCOPE_CI = 'ci';
+    public const SCOPE_TYPES = [self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI];
+
+    public function __construct(
+        public string $role,
+        public string $scopeType = self::SCOPE_TENANT,
+        public ?string $scopeId = null,
+    ) {
+        $this->role = Roles::canonical($this->role);
+    }
+
+    public static function fromArray(mixed $data): ?self
+    {
+        if (is_string($data)) {
+            $role = Roles::canonical($data);
+            return $role !== '' ? new self($role, self::SCOPE_TENANT, null) : null;
+        }
+        if (!is_array($data) || !is_string($data['role'] ?? null) || trim($data['role']) === '') {
+            return null;
+        }
+        $scopeType = is_string($data['scopeType'] ?? null) ? strtolower(trim($data['scopeType'])) : self::SCOPE_TENANT;
+        if (!in_array($scopeType, self::SCOPE_TYPES, true)) {
+            $scopeType = self::SCOPE_TENANT;
+        }
+        $scopeId = isset($data['scopeId']) && is_string($data['scopeId']) && trim($data['scopeId']) !== ''
+            ? trim($data['scopeId'])
+            : null;
+        if ($scopeType === self::SCOPE_TENANT) {
+            $scopeId = null;
+        }
+        return new self(Roles::canonical((string) $data['role']), $scopeType, $scopeId);
+    }
+
+    public function toArray(): array
+    {
+        return [
+            'role' => $this->role,
+            'scopeType' => $this->scopeType,
+            'scopeId' => $this->scopeType === self::SCOPE_TENANT ? null : $this->scopeId,
+        ];
+    }
+
+    public function key(): string
+    {
+        return $this->role . '|' . $this->scopeType . '|' . ($this->scopeId ?? '');
+    }
+}

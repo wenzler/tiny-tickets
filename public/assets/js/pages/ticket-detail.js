@@ -421,7 +421,7 @@ export async function renderTicketDetailPage(navCtx) {
           },
         });
         if (updated) {
-          toast(`${updated.number} was updated. Any requester-visible status change was emailed according to their preference.`, { type: 'success', title: 'Incident saved' });
+          toast(`${updated.number} was updated. Requester status emails are queued for the mail agent according to their preference.`, { type: 'success', title: 'Incident saved' });
           await refresh({ silent: true });
         }
       } catch (error) {
@@ -437,7 +437,7 @@ export async function renderTicketDetailPage(navCtx) {
         const updated = await openFormModal({
           title: `Add update to ${ticket.number}`,
           formName: 'comment',
-          values: { visibility: 'public' },
+          values: { visibility: 'public', viaEmail: false },
           busyLabel: 'Adding update…',
           submitLabel: ticket.permissions && ticket.permissions.canCommentInternal ? 'Add update' : 'Send reply',
           onSubmit: async (payload) => {
@@ -452,7 +452,7 @@ export async function renderTicketDetailPage(navCtx) {
           } else if (reopened) {
             toast('Your reply was added and the incident was reopened automatically.', { type: 'success', title: 'Incident reopened' });
           } else if (ticket.permissions && ticket.permissions.canCommentInternal) {
-            toast('Public reply added. It is now visible to the requester and emailed according to their preference.', { type: 'success', title: 'Reply posted' });
+            toast('Public reply added. It is now visible to the requester; a customer email is queued only when marked as via email.', { type: 'success', title: 'Reply posted' });
           } else {
             toast('Your reply was added to the incident timeline.', { type: 'success', title: 'Reply posted' });
           }

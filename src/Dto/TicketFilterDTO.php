@@ -31,6 +31,8 @@ final class TicketFilterDTO
         public ?string $search = null,
         public string $sort = 'updatedAt',
         public string $order = 'desc',
+        /** @var string[] */
+        public array $assetScopeIds = [],
     ) {
     }
 }

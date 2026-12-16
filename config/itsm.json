@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "Tiny Tickets",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "ticketPrefix": "INC-",
     "majorIncidentPriority": "critical",
     "assetPrefix": "CI-",
@@ -9,64 +9,88 @@
   },
   "roles": [
     {
-      "id": "master_admin",
-      "label": "Master administrator",
-      "description": "Owns the installation and can manage every tenant. Only master administrators can create tenants or grant this role.",
-      "rank": 50,
+      "id": "master_administrator",
+      "label": "Master Administrator",
+      "description": "Owns the installation and can manage every tenant. Only master administrators can create tenants, configure directory connections or grant tenant administrator roles.",
+      "rank": 60,
       "color": "danger",
       "permission": "admin.tenants"
     },
     {
-      "id": "tenant_admin",
-      "label": "Tenant administrator",
-      "description": "Administers users, support groups, configuration items (assets), routing rules and organisation settings for one tenant.",
-      "rank": 40,
+      "id": "tenant_administrator",
+      "label": "Tenant Administrator",
+      "description": "Administers users, roles, support groups, configuration items, routing rules, mail queues and organisation settings for one tenant.",
+      "rank": 50,
       "color": "primary",
       "permission": "admin.users"
     },
     {
       "id": "change_manager",
-      "label": "Change manager",
-      "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with an operating role for day-to-day work.",
-      "rank": 35,
+      "label": "Change Manager",
+      "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",
+      "rank": 42,
       "color": "danger",
       "permission": "changes.approve"
     },
     {
-      "id": "manager",
-      "label": "Service manager",
+      "id": "incident_manager",
+      "label": "Incident Manager",
       "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox.",
-      "rank": 30,
+      "rank": 40,
       "color": "info"
     },
     {
-      "id": "change_agent",
-      "label": "Change agent",
+      "id": "change_coordinator",
+      "label": "Change Coordinator",
       "description": "Creates and coordinates changes, submits them for approval and records implementation. Sees every change in full but cannot approve changes.",
-      "rank": 25,
+      "rank": 36,
       "color": "primary",
       "permission": "changes.manage"
     },
     {
-      "id": "agent",
-      "label": "Support agent",
-      "description": "Works on incidents assigned to them or routed to their support groups and can view configuration items to relate them to incidents.",
-      "rank": 20,
+      "id": "asset_manager",
+      "label": "Asset Manager",
+      "description": "Maintains configuration items in the CMDB: registers, updates, decommissions and reactivates CIs.",
+      "rank": 30,
+      "color": "primary",
+      "permission": "assets.manage"
+    },
+    {
+      "id": "incident_coordinator",
+      "label": "Incident Coordinator",
+      "description": "Works on incidents assigned to them or routed to their support queues and can view configuration items to relate them to incidents.",
+      "rank": 26,
       "color": "success"
     },
     {
-      "id": "requester",
-      "label": "Requester",
+      "id": "message_gateway",
+      "label": "Message Gateway",
+      "description": "Application role for the mail agent. API tokens for this user can pull queued mail and report delivery results.",
+      "rank": 22,
+      "color": "info",
+      "permission": "mail.agent"
+    },
+    {
+      "id": "ci_discovery",
+      "label": "CI Discovery",
+      "description": "Application role for CI discovery/autoregistration tokens. Tokens restrict access to registering new CIs or registering and updating any CI.",
+      "rank": 20,
+      "color": "info",
+      "permission": "ci.updateAny"
+    },
+    {
+      "id": "service_requester",
+      "label": "Service Requester",
       "description": "Self-service user who can report incidents and follow up on their own tickets.",
       "rank": 10,
       "color": "secondary"
     }
   ],
   "permissions": {
-    "master_admin": [
+    "master_administrator": [
       "*"
     ],
-    "tenant_admin": [
+    "tenant_administrator": [
       "tickets.viewAll",
       "tickets.create",
       "tickets.createOnBehalf",
@@ -78,11 +102,12 @@
       "admin.routing",
       "admin.notifications",
       "admin.tenant",
+      "admin.mail",
       "assets.view",
       "assets.manage",
       "changes.viewBasic"
     ],
-    "manager": [
+    "incident_manager": [
       "tickets.viewAll",
       "tickets.create",
       "tickets.createOnBehalf",
@@ -96,7 +121,7 @@
       "assets.manage",
       "changes.viewBasic"
     ],
-    "agent": [
+    "incident_coordinator": [
       "tickets.viewGroup",
       "tickets.create",
       "tickets.createOnBehalf",
@@ -106,7 +131,7 @@
       "assets.view",
       "changes.viewBasic"
     ],
-    "requester": [
+    "service_requester": [
       "tickets.create",
       "changes.viewBasic"
     ],
@@ -115,9 +140,21 @@
       "changes.manage",
       "changes.approve"
     ],
-    "change_agent": [
+    "change_coordinator": [
       "changes.viewAll",
       "changes.manage"
+    ],
+    "asset_manager": [
+      "assets.view",
+      "assets.manage",
+      "changes.viewBasic"
+    ],
+    "message_gateway": [
+      "mail.agent"
+    ],
+    "ci_discovery": [
+      "ci.register",
+      "ci.updateAny"
     ]
   },
   "statuses": [

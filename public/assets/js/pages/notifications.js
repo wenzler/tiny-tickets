@@ -10,7 +10,7 @@ import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
 
 function statusBadge(row) {
-  const iconName = row.status === 'sent' ? 'bi-check2-circle' : row.status === 'failed' ? 'bi-exclamation-octagon' : 'bi-hourglass-split';
+  const iconName = row.status === 'sent' ? 'bi-check2-circle' : row.status === 'failed' ? 'bi-exclamation-octagon' : row.status === 'leased' ? 'bi-send' : 'bi-hourglass-split';
   return badge(row.statusLabel, row.statusColor, iconName);
 }
 
@@ -18,18 +18,18 @@ export async function renderNotificationsPage(navCtx) {
   const shell = renderShell({
     path: '/admin/notifications',
     title: 'Email log',
-    subtitle: 'Every requester-visible update is queued in the outbox and delivered through the configured mail transport.',
+    subtitle: 'Every update email is queued in the outbox and delivered by a message gateway mail agent.',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/privacy"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Privacy &amp; data</a>',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-envelope-check mt-1" aria-hidden="true"></i>
-        <div>Recipients are masked here and stored bodies are never returned by the list endpoint. Emails contain only the incident number, summary, status and public reply text — never internal notes, resolution notes, assignees or SLA data. Failed deliveries can be retried; the default development transport writes to <code>data/mail.log</code>.</div>
+        <div>Recipients are masked here and stored bodies are never returned by the list endpoint. Customer emails contain only the incident pointer, status and reply text explicitly marked as via email — never internal notes, resolution notes or sensitive details. Retry requeues a failed/queued message for a mail agent; delivery attempts, retries and SMTP/IMAP configuration live in the <code>mail-agent</code> process.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="outbox-title">
         <div class="tt-card-head">
           <div>
             <h2 class="tt-card-title" id="outbox-title"><i class="bi bi-envelope-check" aria-hidden="true"></i>Outbox for ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">A message is created only when the requester has update emails enabled and the update is a public status change or public reply.</p>
+            <p class="tt-card-subtitle">Messages are queued when the requester has update emails enabled for status changes, when a staff public reply is marked as via email, and for staff new-incident/update notifications.</p>
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
@@ -98,7 +98,7 @@ export async function renderNotificationsPage(navCtx) {
         sortable: false,
         width: 104,
         formatter: (value, row) => value
-          ? `<span class="tt-chip" title="${escapeHtml(row.transport === 'log' ? 'Development transport: written to data/mail.log' : row.transport)}"><i class="bi ${row.transport === 'log' ? 'bi-terminal' : row.transport === 'smtp' ? 'bi-hdd-network' : 'bi-send'}" aria-hidden="true"></i>${escapeHtml(value)}</span>`
+          ? `<span class="tt-chip" title="${escapeHtml(row.transport)}"><i class="bi ${row.transport === 'smtp' ? 'bi-hdd-network' : row.transport === 'filter-drop' || row.transport === 'filter' ? 'bi-funnel' : 'bi-send'}" aria-hidden="true"></i>${escapeHtml(value)}</span>`
           : '<span class="text-body-secondary">—</span>',
       },
       {
@@ -128,13 +128,13 @@ export async function renderNotificationsPage(navCtx) {
     const button = event.target.closest('[data-action="retry-notification"]');
     if (!button) return;
     const id = button.dataset.notificationId;
-    setButtonLoading(button, true, 'Retrying…');
+    setButtonLoading(button, true, 'Requeuing…');
     try {
       const message = await dataSource.retryNotification(id);
       if (message.status === 'sent') {
-        toast(`Email to ${message.recipient} was delivered via ${message.transport}.`, { type: 'success', title: 'Email delivered' });
+        toast(`Email to ${message.recipient} was requeued for a mail agent.`, { type: 'success', title: 'Queued for delivery' });
       } else {
-        toast(message.error || 'Delivery failed again. Check the mail transport configuration.', { type: 'danger', title: 'Delivery failed', delay: 6000 });
+        toast(message.error || 'Unable to requeue the message.', { type: 'danger', title: 'Retry failed', delay: 6000 });
       }
       refreshServerTable('#notifications-table');
     } catch (error) {

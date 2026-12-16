@@ -5,33 +5,31 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Auth\AuthManager;
-use TinyTickets\Auth\LocalPasswordVerifier;
+use TinyTickets\Auth\CredentialVerifier;
 use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Session;
+use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\Roles;
 
 /**
  * Authentication and tenant context resolution.
  *
- * Two authentication paths share the same password verification and user DB:
- *  - interactive login (email + password form, verified against secrets.json);
- *  - request-based providers registered in AuthManager (HTTP Basic, Apache
- *    Basic Auth via REMOTE_USER, or a future LDAP provider).
- *
- * A successful provider authentication establishes the same hardened PHP
- * session as form login, so the SPA keeps working with cookies + CSRF. The
- * fingerprint of the provider credentials is cached in the session (together
- * with the current password hash) so the password is not re-hashed on every
- * request; if the password or the presented credentials change, they are
- * verified again against secrets.json.
+ * Paths:
+ *  - interactive login (email + password) and request-based providers (HTTP
+ *    Basic / Apache Basic) both use CredentialVerifier, which routes local
+ *    accounts to secrets.json password hashes and LDAP/AD users to their
+ *    tenant's directory connection;
+ *  - user API tokens (Authorization: Bearer tt_...) give CLI/application
+ *    access without a session or CSRF token, restricted by token abilities.
  */
 final class AuthService
 {
@@ -44,7 +42,7 @@ final class AuthService
         private readonly Session $session,
         private readonly LoginThrottle $throttle,
         private readonly AuthManager $authManager,
-        private readonly LocalPasswordVerifier $passwords,
+        private readonly CredentialVerifier $credentials,
     ) {
     }
 
@@ -52,6 +50,16 @@ final class AuthService
     public function setRequest(?Request $request): void
     {
         $this->request = $request;
+    }
+
+    public function isBearerRequest(?Request $request = null): bool
+    {
+        $request ??= $this->request;
+        if ($request === null) {
+            return false;
+        }
+        $header = $request->header('authorization');
+        return is_string($header) && preg_match('/^\s*Bearer\s+\S+/i', $header) === 1;
     }
 
     public function login(string $email, string $password, string $ip): AuthContextDTO
@@ -65,7 +73,7 @@ final class AuthService
         }
 
         $this->throttle->assertAllowed($ip, $email);
-        $user = $this->passwords->verify($email, $password);
+        $user = $this->credentials->verify($email, $password);
         if ($user === null) {
             $this->throttle->recordFailure($ip, $email);
             throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
@@ -108,6 +116,12 @@ final class AuthService
 
     public function currentContext(): ?AuthContextDTO
     {
+        // API tokens take precedence over session cookies; a bad bearer token
+        // must never silently fall back to a browser session.
+        if ($this->request !== null && $this->isBearerRequest($this->request)) {
+            return $this->contextFromBearerToken($this->request);
+        }
+
         $sessionUser = null;
         $userId = $this->session->get('user_id');
         if (is_string($userId) && $userId !== '') {
@@ -150,7 +164,7 @@ final class AuthService
 
         $activeTenantId = $this->session->get('active_tenant_id');
         $activeTenantId = is_string($activeTenantId) && $activeTenantId !== '' ? $activeTenantId : $user->tenantId;
-        if (!$user->hasRole('master_admin') || $this->tenants->find($activeTenantId) === null) {
+        if (!$user->hasRole(Roles::MASTER) || $this->tenants->find($activeTenantId) === null) {
             $activeTenantId = $user->tenantId;
             $this->session->set('active_tenant_id', $activeTenantId);
         }
@@ -169,6 +183,9 @@ final class AuthService
 
     public function switchTenant(AuthContextDTO $ctx, string $tenantId): AuthContextDTO
     {
+        if ($ctx->isTokenAuth()) {
+            throw HttpException::forbidden('API tokens are bound to their user tenant and cannot switch tenants.');
+        }
         if (!$ctx->isMasterAdmin()) {
             throw HttpException::forbidden('Only master administrators can switch tenants.');
         }
@@ -179,18 +196,70 @@ final class AuthService
         return $this->contextForUser($ctx->user, $tenantId);
     }
 
-    public function contextForUser(UserDTO $user, ?string $activeTenantId = null): AuthContextDTO
-    {
-        $tenantId = $user->hasRole('master_admin') && $activeTenantId !== null ? $activeTenantId : $user->tenantId;
+    public function contextForUser(
+        UserDTO $user,
+        ?string $activeTenantId = null,
+        ?array $tokenAbilities = null,
+        ?string $tokenId = null,
+    ): AuthContextDTO {
+        $tenantId = $user->hasRole(Roles::MASTER) && $activeTenantId !== null ? $activeTenantId : $user->tenantId;
         $tenant = $this->tenants->find($tenantId) ?? $this->tenants->find($user->tenantId);
         if ($tenant === null) {
             throw new \RuntimeException('The user is not attached to an existing tenant.');
         }
+        $rolePermissionsByRole = [];
+        foreach ($user->roles as $role) {
+            $rolePermissionsByRole[$role] = $this->config->permissionsForRole($role);
+        }
+        $rolePermissions = $this->config->permissionsForRoles($user->roles);
+        if ($tokenAbilities !== null) {
+            $permissions = [];
+            foreach ($tokenAbilities as $ability) {
+                if (in_array('*', $rolePermissions, true) || in_array($ability, $rolePermissions, true)) {
+                    $permissions[] = $ability;
+                }
+            }
+            $permissions = array_values(array_unique($permissions));
+        } else {
+            $permissions = $rolePermissions;
+        }
         return new AuthContextDTO(
             user: $user,
             tenant: $tenant,
-            permissions: $this->config->permissionsForRoles($user->roles),
+            permissions: $permissions,
+            tokenAbilities: $tokenAbilities,
+            tokenId: $tokenId,
+            rolePermissionsByRole: $rolePermissionsByRole,
         );
+    }
+
+    private function contextFromBearerToken(Request $request): ?AuthContextDTO
+    {
+        $header = $request->header('authorization');
+        if (!is_string($header) || preg_match('/^\s*Bearer\s+(\S+)\s*$/i', $header, $matches) !== 1) {
+            return null;
+        }
+        $plain = $matches[1];
+        if (strlen($plain) < 20) {
+            return null;
+        }
+        $hash = hash('sha256', $plain);
+        foreach ($this->users->all() as $user) {
+            $token = $user->findApiTokenByHash($hash);
+            if ($token === null) {
+                continue;
+            }
+            if (!$user->active) {
+                return null;
+            }
+            // API tokens are tenant-bound to their user (active tenant is their own tenant).
+            if ($token->lastUsedAt === null || strtotime($token->lastUsedAt) < time() - 60) {
+                $token->lastUsedAt = Dates::now();
+                $this->users->save($user);
+            }
+            return $this->contextForUser($user, $user->tenantId, $token->abilities, $token->id);
+        }
+        return null;
     }
 
     private function establishProviderSession(UserDTO $user, string $providerName, string $fingerprint): AuthContextDTO

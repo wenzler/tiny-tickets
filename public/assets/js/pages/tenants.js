@@ -32,7 +32,7 @@ export async function renderTenantsPage(navCtx) {
         <div class="tt-card-head">
           <div>
             <h2 class="tt-card-title" id="tenants-title"><i class="bi bi-buildings" aria-hidden="true"></i>${isMaster ? 'Workspaces' : 'Your workspace'}</h2>
-            <p class="tt-card-subtitle">The service desk email is used as Reply-To on notification emails and shown as the privacy contact.</p>
+            <p class="tt-card-subtitle">The service desk email is shown as the privacy contact. Notification mail is sent no-reply from tenant mail queues and delivered by mail agents.</p>
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
@@ -85,6 +85,7 @@ export async function renderTenantsPage(navCtx) {
         sortable: false,
         formatter: (value, row) => `<span class="tt-row-actions">
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
+          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-directory" data-tenant-id="${escapeHtml(row.id)}" aria-label="Directory settings for ${escapeHtml(row.name)}" title="LDAP / AD directory"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit tenant"><i class="bi bi-pencil" aria-hidden="true"></i></button>
         </span>`,
       },
@@ -171,6 +172,45 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  async function openDirectory(tenant) {
+    try {
+      const current = await dataSource.getTenantDirectory(tenant.id);
+      const values = current ? {
+        enabled: Boolean(current.enabled),
+        host: current.host || '',
+        port: current.port || 389,
+        encryption: current.encryption || 'starttls',
+        tlsVerify: current.tlsVerify !== false,
+        baseDn: current.baseDn || '',
+        bindDn: current.bindDn || '',
+        bindPassword: '',
+        userFilter: current.userFilter || '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
+        nameAttribute: current.nameAttribute || 'displayName',
+        emailAttribute: current.emailAttribute || 'mail',
+        idAttribute: current.idAttribute || 'entryUUID',
+      } : {
+        enabled: true, host: '', port: 389, encryption: 'starttls', tlsVerify: true, baseDn: '', bindDn: '', bindPassword: '',
+        userFilter: '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
+        nameAttribute: 'displayName', emailAttribute: 'mail', idAttribute: 'entryUUID',
+      };
+      const saved = await openFormModal({
+        title: `LDAP / Active Directory — ${tenant.name}`,
+        formName: 'directory',
+        size: 'modal-xl',
+        values,
+        context: { isCreate: !current },
+        submitLabel: 'Save directory connection',
+        busyLabel: 'Saving directory…',
+        onSubmit: async (payload) => dataSource.saveTenantDirectory(tenant.id, payload),
+      });
+      if (saved) {
+        toast(`Directory settings for ${tenant.name} were saved.`, { type: 'success', title: 'Directory saved' });
+      }
+    } catch (error) {
+      toast(error.message || 'Unable to save directory settings.', { type: 'danger', title: 'Directory failed' });
+    }
+  }
+
   async function switchTenant(tenant, button) {
     setButtonLoading(button, true, 'Switching…');
     try {
@@ -193,6 +233,9 @@ export async function renderTenantsPage(navCtx) {
     else if (action === 'edit-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) openEdit(tenant);
+    } else if (action === 'edit-directory') {
+      const tenant = findTenant(button.dataset.tenantId);
+      if (tenant) openDirectory(tenant);
     } else if (action === 'switch-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) switchTenant(tenant, button);

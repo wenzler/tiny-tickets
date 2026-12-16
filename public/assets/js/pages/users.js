@@ -7,21 +7,22 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
-import { openFormModal } from '../ui/modal.js';
+import { openFormModal, openModal } from '../ui/modal.js';
 import { toUserRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderUsersPage(navCtx) {
+  const isMaster = store.isMasterAdmin();
   const shell = renderShell({
     path: '/admin/users',
     title: 'Users & roles',
-    subtitle: 'Control who can sign in, what they can do and which support groups they belong to.',
-    actionsHtml: '<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add user</button>',
+    subtitle: 'Control who can sign in, what they can do, scoped roles and API access.',
+    actionsHtml: `<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add local user</button>${isMaster ? ' <button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Add from directory</button>' : ''}`,
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-        <div>User records are kept in <code>secrets.json</code> with hashed passwords. A user can hold several roles at once (for example <strong>Support agent</strong> + <strong>Change agent</strong>); permissions are combined and enforced on every API request. Group membership decides which unassigned incidents an agent can see.</div>
+        <div>Local users are kept in <code>secrets.json</code> with hashed passwords; LDAP/AD users bind against the master-configured tenant directory. Users can hold multiple roles at once with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong> — and permissions are combined and enforced server-side. Master administrators alone grant <strong>Tenant Administrator</strong> / <strong>Master Administrator</strong> roles and configure directories. API tokens restrict CLI/agent access by type and are shown once.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
         <div class="tt-card-head">
@@ -74,12 +75,17 @@ export async function renderUsersPage(navCtx) {
           title: 'Roles',
           sortable: true,
           formatter: (value, row) => {
+            const assignments = Array.isArray(row.assignments) ? row.assignments : [];
             const roles = Array.isArray(row.roles) && row.roles.length ? row.roles : [row.role];
             const labels = Array.isArray(row.roleLabels) && row.roleLabels.length ? row.roleLabels : [row.roleLabel];
-            return `<span class="d-inline-flex flex-wrap gap-1">${roles.map((roleId, index) => {
+            const scoped = assignments.filter((a) => a.scopeType !== 'tenant');
+            const badges = roles.map((roleId, index) => {
               const metaRole = store.role(roleId);
-              return badge(labels[index] || roleId, metaRole?.color || (index === 0 ? row.roleColor : 'secondary'), 'bi-person-badge');
-            }).join('')}</span>`;
+              const roleScopes = scoped.filter((a) => a.role === roleId).map((a) => a.scopeLabel);
+              const title = roleScopes.length ? `Scoped: ${roleScopes.join(', ')}` : 'Tenant-wide';
+              return `<span title="${escapeHtml(title)}">${badge(labels[index] || roleId, metaRole?.color || (index === 0 ? row.roleColor : 'secondary'), 'bi-person-badge')}</span>`;
+            }).join('');
+            return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${a.roleLabel}: ${a.scopeLabel}`).join(' · '))}</span>` : ''}`;
           },
         },
         {
@@ -113,6 +119,7 @@ export async function renderUsersPage(navCtx) {
           formatter: (value, row) => {
             const self = row.id === store.state.user.id;
             return `<span class="tt-row-actions">
+              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-tokens" data-user-id="${escapeHtml(row.id)}" aria-label="API tokens for ${escapeHtml(row.name)}" title="API tokens"><i class="bi bi-key" aria-hidden="true"></i></button>
               <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-user" data-user-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit user"><i class="bi bi-pencil" aria-hidden="true"></i></button>
               ${self ? '' : row.active
                 ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="deactivate-user" data-user-id="${escapeHtml(row.id)}" aria-label="Deactivate ${escapeHtml(row.name)}" title="Deactivate user"><i class="bi bi-person-slash" aria-hidden="true"></i></button>`
@@ -140,17 +147,51 @@ export async function renderUsersPage(navCtx) {
     return rows.find((row) => row.id === id) || null;
   }
 
+  function combineAssignments(values) {
+    const combined = [];
+    const seen = new Set();
+    const push = (role, scopeType, scopeId) => {
+      if (!role) return;
+      const normalized = { role, scopeType: scopeType || 'tenant', scopeId: scopeType === 'tenant' || !scopeId ? null : scopeId };
+      const key = `${normalized.role}|${normalized.scopeType}|${normalized.scopeId || ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        combined.push(normalized);
+      }
+    };
+    (Array.isArray(values.roles) ? values.roles : []).forEach((role) => push(role, 'tenant', null));
+    (Array.isArray(values.assignments) ? values.assignments : []).forEach((a) => {
+      if (a && a.role) push(a.role, a.scopeType || 'tenant', a.scopeId || null);
+    });
+    return combined;
+  }
+
+  function prepareUserPayload(values) {
+    const payload = { ...values };
+    payload.assignments = combineAssignments(values);
+    delete payload.roles;
+    delete payload.role;
+    if (!payload.password) {
+      delete payload.password;
+      delete payload.passwordConfirm;
+    } else {
+      delete payload.passwordConfirm;
+    }
+    return payload;
+  }
+
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add user',
+        title: 'Add local user',
         formName: 'user',
-        values: { roles: ['agent'], groupIds: [], active: true },
+        values: { roles: ['incident_coordinator'], assignments: [], groupIds: [], active: true },
         context: { isCreate: true },
         submitLabel: 'Create user',
         busyLabel: 'Creating user…',
         onSubmit: async (values) => {
-          const payload = { ...values, active: values.active === undefined ? true : values.active };
+          const payload = prepareUserPayload(values);
+          payload.active = values.active === undefined ? true : values.active;
           return dataSource.createUser(payload);
         },
       });
@@ -166,6 +207,13 @@ export async function renderUsersPage(navCtx) {
 
   async function openEdit(user) {
     try {
+      const assignments = Array.isArray(user.assignments) ? user.assignments : [];
+      const tenantRoles = assignments.filter((a) => a.scopeType === 'tenant').map((a) => a.role);
+      const scopedAssignments = assignments.filter((a) => a.scopeType !== 'tenant').map((a) => ({
+        role: a.role,
+        scopeType: a.scopeType,
+        scopeId: a.scopeId,
+      }));
       const updated = await openFormModal({
         title: `Edit ${user.name}`,
         formName: 'user',
@@ -173,7 +221,8 @@ export async function renderUsersPage(navCtx) {
           name: user.name,
           email: user.email,
           title: user.title || '',
-          roles: Array.isArray(user.roles) && user.roles.length ? [...user.roles] : [user.role],
+          roles: tenantRoles.length ? tenantRoles : (assignments.length ? [] : (Array.isArray(user.roles) ? [...user.roles] : [user.role])),
+          assignments: scopedAssignments,
           groupIds: user.groupIds || [],
           active: Boolean(user.active),
           password: '',
@@ -182,16 +231,7 @@ export async function renderUsersPage(navCtx) {
         context: { isCreate: false },
         submitLabel: 'Save user',
         busyLabel: 'Saving user…',
-        onSubmit: async (values) => {
-          const payload = { ...values };
-          if (!payload.password) {
-            delete payload.password;
-            delete payload.passwordConfirm;
-          } else {
-            delete payload.passwordConfirm;
-          }
-          return dataSource.updateUser(user.id, payload);
-        },
+        onSubmit: async (values) => dataSource.updateUser(user.id, prepareUserPayload(values)),
       });
       if (updated) {
         toast(`${updated.name} was updated.`, { type: 'success', title: 'User saved' });
@@ -201,6 +241,161 @@ export async function renderUsersPage(navCtx) {
     } catch (error) {
       toast(error.message || 'Unable to update the user.', { type: 'danger', title: 'Save failed' });
     }
+  }
+
+  async function openTokens(user) {
+    const typeOptions = [
+      ['full', 'Full API (inherits user roles)'],
+      ['mail_gateway', 'Mail gateway'],
+      ['ci_register', 'CI discovery — register new only'],
+      ['ci_register_update', 'CI discovery — register & update any'],
+    ];
+    const modal = openModal({
+      title: `API tokens — ${user.name}`,
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `
+        <div class="alert alert-info small">Tokens inherit the user’s roles and are restricted by type. The plaintext token is shown once; only its hash is stored. Revoke unused tokens immediately.</div>
+        <div class="alert alert-danger d-none" data-token-error role="alert"></div>
+        <div class="alert alert-warning d-none" data-token-created role="status"></div>
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-md-5"><label class="form-label small" for="tt-token-name">Token name</label><input class="form-control" id="tt-token-name" maxlength="80" placeholder="e.g. mail-agent-1"></div>
+          <div class="col-md-5"><label class="form-label small" for="tt-token-type">Token type</label><select class="form-select" id="tt-token-type">${typeOptions.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join('')}</select></div>
+          <div class="col-md-2"><button type="button" class="btn btn-primary w-100" data-action="token-create"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create</button></div>
+        </div>
+        <div data-token-list><div class="text-body-secondary small">Loading tokens…</div></div>`,
+    });
+    const errorEl = modal.el.querySelector('[data-token-error]');
+    const createdEl = modal.el.querySelector('[data-token-created]');
+    const listEl = modal.el.querySelector('[data-token-list]');
+    const showTokenError = (message) => {
+      if (!message) { errorEl.classList.add('d-none'); return; }
+      errorEl.textContent = message;
+      errorEl.classList.remove('d-none');
+    };
+    async function loadTokens() {
+      try {
+        const result = await dataSource.listUserTokens(user.id);
+        const tokens = result.rows || [];
+        listEl.innerHTML = tokens.length ? `<div class="list-group">${tokens.map((t) => `
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <div><div class="fw-semibold">${escapeHtml(t.name)} <span class="tt-chip ms-1">${escapeHtml(t.typeLabel || t.type)}</span></div>
+              <div class="small text-body-secondary">Created ${escapeHtml(formatDateTime(t.createdAt, store.timezone()))} · Last used ${t.lastUsedAt ? escapeHtml(formatDateTime(t.lastUsedAt, store.timezone())) : 'never'}</div></div>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(t.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Revoke</button>
+          </div>`).join('')}</div>` : '<div class="text-body-secondary small">No API tokens yet.</div>';
+      } catch (error) {
+        showTokenError(error.message || 'Unable to load tokens.');
+      }
+    }
+    modal.el.addEventListener('click', async (event) => {
+      const createBtn = event.target.closest('[data-action="token-create"]');
+      if (createBtn) {
+        showTokenError('');
+        createdEl.classList.add('d-none');
+        const name = modal.el.querySelector('#tt-token-name').value.trim();
+        const type = modal.el.querySelector('#tt-token-type').value;
+        if (!name) { showTokenError('Enter a token name.'); return; }
+        createBtn.disabled = true;
+        try {
+          const result = await dataSource.createUserToken(user.id, { name, type });
+          modal.el.querySelector('#tt-token-name').value = '';
+          createdEl.innerHTML = `<div class="fw-semibold mb-1">Token created — copy it now, it will not be shown again:</div><code class="d-block text-break user-select-all">${escapeHtml(result.token)}</code>`;
+          createdEl.classList.remove('d-none');
+          await loadTokens();
+          await loadUsers();
+        } catch (error) {
+          showTokenError(error.message || 'Unable to create token.');
+        } finally {
+          createBtn.disabled = false;
+        }
+        return;
+      }
+      const revokeBtn = event.target.closest('[data-action="token-revoke"]');
+      if (revokeBtn) {
+        const confirmed = await confirmDialog({ title: 'Revoke API token?', message: 'Requests using this token will immediately fail.', confirmLabel: 'Revoke token', variant: 'danger' });
+        if (!confirmed) return;
+        try {
+          await dataSource.revokeUserToken(user.id, revokeBtn.dataset.tokenId);
+          await loadTokens();
+          await loadUsers();
+        } catch (error) {
+          showTokenError(error.message || 'Unable to revoke token.');
+        }
+      }
+    });
+    modal.show();
+    await loadTokens();
+  }
+
+  async function openDirectoryUser() {
+    const modal = openModal({
+      title: 'Add user from LDAP / Active Directory',
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `
+        <p class="text-body-secondary small">Search the master-configured tenant directory, choose a user, then edit their tenant-wide roles (for example Tenant Administrator) or scoped assignments. Directory users have no local password.</p>
+        <div class="alert alert-danger d-none" data-dir-error role="alert"></div>
+        <div class="input-group mb-3">
+          <input class="form-control" id="tt-dir-query" placeholder="Name, email or username…" autocomplete="off">
+          <button class="btn btn-primary" type="button" data-action="dir-search"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+        </div>
+        <div data-dir-results></div>`,
+    });
+    const errorEl = modal.el.querySelector('[data-dir-error]');
+    const resultsEl = modal.el.querySelector('[data-dir-results]');
+    const queryEl = modal.el.querySelector('#tt-dir-query');
+    const showError = (m) => { if (!m) { errorEl.classList.add('d-none'); return; } errorEl.textContent = m; errorEl.classList.remove('d-none'); };
+    async function search() {
+      showError('');
+      const query = queryEl.value.trim();
+      if (!query) { showError('Enter a search term.'); return; }
+      resultsEl.innerHTML = '<div class="text-body-secondary small">Searching directory…</div>';
+      try {
+        const result = await dataSource.searchDirectoryUsers(query);
+        const rows = result.rows || [];
+        resultsEl.innerHTML = rows.length ? `<div class="list-group">${rows.map((row, index) => `
+          <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <div><div class="fw-semibold">${escapeHtml(row.name || row.email)}</div><div class="small text-body-secondary">${escapeHtml(row.email)} · <span class="tt-mono">${escapeHtml(row.dn)}</span></div></div>
+            <button type="button" class="btn btn-sm btn-primary" data-action="dir-add" data-index="${index}">Add user</button>
+          </div>`).join('')}</div>` : '<div class="text-body-secondary small">No matching directory users.</div>';
+        modal._directoryRows = rows;
+      } catch (error) {
+        resultsEl.innerHTML = '';
+        showError(error.message || 'Directory search failed.');
+      }
+    }
+    modal.el.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-action="dir-search"]')) { search(); return; }
+      const addBtn = event.target.closest('[data-action="dir-add"]');
+      if (addBtn) {
+        const row = (modal._directoryRows || [])[Number(addBtn.dataset.index)];
+        if (!row) return;
+        addBtn.disabled = true;
+        try {
+          const created = await dataSource.createUser({
+            name: row.name || row.email,
+            email: row.email,
+            title: '',
+            assignments: [{ role: 'service_requester', scopeType: 'tenant', scopeId: null }],
+            groupIds: [],
+            active: true,
+            authSource: 'ldap',
+            externalId: row.dn,
+          });
+          modal.hide();
+          toast(`${created.name} was provisioned from the directory. Edit the user to grant Tenant Administrator or other roles.`, { type: 'success', title: 'Directory user added', delay: 7000 });
+          await refreshContext();
+          await loadUsers();
+        } catch (error) {
+          addBtn.disabled = false;
+          showError(error.message || 'Unable to provision directory user.');
+        }
+      }
+    });
+    modal.el.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.target === queryEl) { event.preventDefault(); search(); }
+    });
+    modal.show();
   }
 
   async function toggleUser(user, activate) {
@@ -236,6 +431,15 @@ export async function renderUsersPage(navCtx) {
     if (action === 'edit-user') {
       const user = findUser(button.dataset.userId);
       if (user) openEdit(user);
+      return;
+    }
+    if (action === 'user-tokens') {
+      const user = findUser(button.dataset.userId);
+      if (user) openTokens(user);
+      return;
+    }
+    if (action === 'add-directory-user') {
+      openDirectoryUser();
       return;
     }
     if (action === 'deactivate-user') {

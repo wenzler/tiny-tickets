@@ -6,16 +6,19 @@ namespace TinyTickets\Services;
 
 use RuntimeException;
 use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\Roles;
 
 /**
  * One-time first-run wizard: creates the first tenant, its first support
@@ -31,6 +34,8 @@ final class SetupService
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
         private readonly string $dataDir,
+        private readonly ?MailQueueRepositoryInterface $mailQueues = null,
+        private readonly ?DirectoryService $directories = null,
     ) {
     }
 
@@ -90,6 +95,42 @@ final class SetupService
             $supportEmail = strtolower(Input::str($input, 'supportEmail', '') ?? '');
             if ($supportEmail !== '' && !Input::isEmail($supportEmail)) {
                 $errors['supportEmail'] = 'Enter a valid service desk email address or leave this blank.';
+            }
+
+            $mailQueueEmail = strtolower(Input::str($input, 'mailQueueEmail', '') ?? '');
+            if ($mailQueueEmail !== '' && !Input::isEmail($mailQueueEmail)) {
+                $errors['mailQueueEmail'] = 'Enter a valid notification mailbox address or leave this blank.';
+            }
+
+            $authBackend = strtolower(Input::str($input, 'authBackend', 'local') ?? 'local');
+            if (!in_array($authBackend, ['local', 'ldap'], true)) {
+                $errors['authBackend'] = 'Select local accounts or LDAP / Active Directory.';
+            }
+            $directoryInput = [];
+            if ($authBackend === 'ldap') {
+                $directoryInput = [
+                    'enabled' => true,
+                    'host' => Input::str($input, 'ldapHost', '') ?? '',
+                    'port' => $input['ldapPort'] ?? ((Input::str($input, 'ldapEncryption', 'starttls') ?? 'starttls') === 'ldaps' ? 636 : 389),
+                    'encryption' => Input::str($input, 'ldapEncryption', 'starttls') ?? 'starttls',
+                    'tlsVerify' => array_key_exists('ldapTlsVerify', $input) ? Input::bool($input['ldapTlsVerify'], true) : true,
+                    'baseDn' => Input::str($input, 'ldapBaseDn', '') ?? '',
+                    'bindDn' => Input::str($input, 'ldapBindDn', '') ?? '',
+                    'bindPassword' => (string) ($input['ldapBindPassword'] ?? ''),
+                    'userFilter' => Input::str($input, 'ldapUserFilter', '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))') ?? '',
+                ];
+                if ($this->directories !== null && $errors === []) {
+                    try {
+                        $this->directories->validateForSetup($directoryInput);
+                    } catch (HttpException $e) {
+                        foreach (($e->details['fields'] ?? []) as $key => $message) {
+                            $errors['ldap' . ucfirst($key)] = $message;
+                        }
+                        if (($e->details['fields'] ?? []) === []) {
+                            $errors['authBackend'] = $e->getMessage();
+                        }
+                    }
+                }
             }
 
             $timezone = Input::str($input, 'timezone', 'UTC') ?? 'UTC';
@@ -168,7 +209,7 @@ final class SetupService
                 email: $adminEmail,
                 title: '',
                 passwordHash: password_hash($adminPassword, PASSWORD_DEFAULT),
-                roles: ['master_admin'],
+                roles: [Roles::MASTER],
                 groupIds: [$group->id],
                 active: true,
                 createdAt: $now,
@@ -185,6 +226,21 @@ final class SetupService
                     throw HttpException::conflict('This installation has already been set up.', 'already_initialized');
                 }
                 throw $e;
+            }
+            if ($authBackend === 'ldap' && $this->directories !== null) {
+                $this->directories->createForSetup($tenant->id, $directoryInput);
+            }
+            if ($this->mailQueues !== null) {
+                $queueEmail = $mailQueueEmail !== '' ? $mailQueueEmail : 'no-reply@' . $slug . '.example';
+                $this->mailQueues->save(new MailQueueDTO(
+                    id: Ids::new('mq'),
+                    tenantId: $tenant->id,
+                    name: $tenant->name . ' notifications',
+                    email: $queueEmail,
+                    enabled: true,
+                    createdAt: $now,
+                    updatedAt: $now,
+                ));
             }
 
             return ['user' => $admin, 'tenant' => $tenant, 'group' => $group];

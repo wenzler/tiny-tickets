@@ -7,6 +7,7 @@ namespace TinyTickets\Controllers;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
+use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Services\AuthService;
@@ -52,6 +53,51 @@ final class UserController
     {
         $ctx = $this->auth->requireContext();
         $user = $this->users->deactivate($ctx, (string) $params['id']);
+        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+    }
+
+
+    public function tokens(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $tokens = $this->users->listApiTokens($ctx, (string) $params['id']);
+        $rows = array_map(static fn (ApiTokenDTO $t): array => [
+            'id' => $t->id,
+            'name' => $t->name,
+            'type' => $t->type,
+            'typeLabel' => ApiTokenDTO::typeLabel($t->type),
+            'abilities' => $t->abilities,
+            'createdAt' => $t->createdAt,
+            'lastUsedAt' => $t->lastUsedAt,
+        ], $tokens);
+        return Response::json(['total' => count($rows), 'rows' => $rows]);
+    }
+
+    public function createToken(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $result = $this->users->createApiToken($ctx, (string) $params['id'], $request->json());
+        $token = $result['apiToken'];
+        return Response::json([
+            'data' => [
+                'token' => $result['token'],
+                'apiToken' => [
+                    'id' => $token->id,
+                    'name' => $token->name,
+                    'type' => $token->type,
+                    'typeLabel' => ApiTokenDTO::typeLabel($token->type),
+                    'abilities' => $token->abilities,
+                    'createdAt' => $token->createdAt,
+                    'lastUsedAt' => $token->lastUsedAt,
+                ],
+            ],
+        ], 201);
+    }
+
+    public function revokeToken(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $user = $this->users->revokeApiToken($ctx, (string) $params['id'], (string) $params['tokenId']);
         return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
     }
 
