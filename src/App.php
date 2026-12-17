@@ -19,6 +19,7 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Forms\FormRegistry;
 use TinyTickets\Modules\AdminModule;
 use TinyTickets\Modules\AssetModule;
+use TinyTickets\Modules\AttachmentModule;
 use TinyTickets\Modules\CategoryModule;
 use TinyTickets\Modules\ChangeModule;
 use TinyTickets\Modules\CoreModule;
@@ -29,6 +30,7 @@ use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\SlaModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
+use TinyTickets\Data\Json\JsonAttachmentRepository;
 use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
@@ -55,6 +57,7 @@ use TinyTickets\Transformers\GroupTransformer;
 use TinyTickets\Transformers\TicketInputTransformer;
 use TinyTickets\Transformers\TicketTransformer;
 use TinyTickets\Services\AssetService;
+use TinyTickets\Services\AttachmentService;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
@@ -78,6 +81,7 @@ use TinyTickets\Services\SlaService;
 use TinyTickets\Services\TenantService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\UserService;
+use TinyTickets\Support\AttachmentStorage;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\ItsmConfig;
@@ -97,6 +101,8 @@ final class App
 
     public readonly JsonUserRepository $usersRepo;
     public readonly JsonAssetRepository $assetsRepo;
+    public readonly JsonAttachmentRepository $attachmentsRepo;
+    public readonly AttachmentStorage $attachmentStorage;
     public readonly JsonChangeRepository $changesRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
@@ -118,6 +124,7 @@ final class App
     public readonly UserDirectoryManager $userDirectories;
     public readonly AuthManager $authManager;
     public readonly AssetService $assetService;
+    public readonly AttachmentService $attachmentService;
     public readonly ChangeService $changeService;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
@@ -161,6 +168,8 @@ final class App
         // --- Data layer (replace these implementations for another backend) ---
         $this->usersRepo = new JsonUserRepository($this->store);
         $this->assetsRepo = new JsonAssetRepository($this->store);
+        $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
+        $this->attachmentStorage = new AttachmentStorage($this->store->directory());
         $this->tenantsRepo = new JsonTenantRepository($this->store);
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
@@ -286,6 +295,7 @@ final class App
         $this->modules->register(new AdminModule());
         $this->modules->register(new AssetModule());
         $this->modules->register(new CategoryModule());
+        $this->modules->register(new AttachmentModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -302,6 +312,7 @@ final class App
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();

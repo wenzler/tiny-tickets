@@ -1,0 +1,29 @@
+{
+  "attachments": {
+    "maxBytes": 10485760,
+    "maxPerEntity": 20,
+    "downloadDisposition": "attachment",
+    "allowed": [
+      { "id": "pdf", "label": "PDF document", "extensions": ["pdf"], "mimes": ["application/pdf"], "contentType": "application/pdf", "requiresMagic": "pdf" },
+      { "id": "png", "label": "PNG image", "extensions": ["png"], "mimes": ["image/png"], "contentType": "image/png", "requiresMagic": "image" },
+      { "id": "jpeg", "label": "JPEG image", "extensions": ["jpg", "jpeg"], "mimes": ["image/jpeg"], "contentType": "image/jpeg", "requiresMagic": "image" },
+      { "id": "gif", "label": "GIF image", "extensions": ["gif"], "mimes": ["image/gif"], "contentType": "image/gif", "requiresMagic": "image" },
+      { "id": "webp", "label": "WebP image", "extensions": ["webp"], "mimes": ["image/webp"], "contentType": "image/webp", "requiresMagic": "image" },
+      { "id": "text", "label": "Plain text / log", "extensions": ["txt", "log", "trace"], "mimes": ["text/plain"], "contentType": "text/plain; charset=utf-8" },
+      { "id": "csv", "label": "CSV spreadsheet", "extensions": ["csv"], "mimes": ["text/csv", "text/plain", "application/csv"], "contentType": "text/csv; charset=utf-8", "textOnly": true },
+      { "id": "json", "label": "JSON data", "extensions": ["json"], "mimes": ["application/json", "text/plain"], "contentType": "application/json", "textOnly": true },
+      { "id": "docx", "label": "Word document", "extensions": ["docx"], "mimes": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/zip"], "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      { "id": "xlsx", "label": "Excel workbook", "extensions": ["xlsx"], "mimes": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/zip"], "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      { "id": "pptx", "label": "PowerPoint presentation", "extensions": ["pptx"], "mimes": ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/zip"], "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+      { "id": "zip", "label": "ZIP archive", "extensions": ["zip"], "mimes": ["application/zip", "application/x-zip-compressed"], "contentType": "application/zip" }
+    ],
+    "entities": {
+      "ticket": { "label": "Incident", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "change": { "label": "Change", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "problem": { "label": "Problem", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "service_request": { "label": "Service request", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "knowledge": { "label": "Knowledge article", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "asset": { "label": "Configuration item", "maxBytes": 20971520, "maxPerEntity": 30 }
+    }
+  }
+}

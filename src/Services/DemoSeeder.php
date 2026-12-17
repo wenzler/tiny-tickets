@@ -136,6 +136,7 @@ final class DemoSeeder
         $this->seedChanges();
         $this->seedServiceRequests();
         $this->seedKnowledge();
+        $this->seedAttachments();
 
         return [
             'tenantName' => $tenant->name,
@@ -149,6 +150,7 @@ final class DemoSeeder
             'changes' => count($this->app->changesRepo->forTenant($this->tenantId)),
             'serviceRequests' => count($this->app->serviceRequestsRepo->forTenant($this->tenantId)),
             'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
+            'attachments' => count($this->app->attachmentsRepo->forTenant($this->tenantId)),
         ];
     }
 
@@ -1000,6 +1002,41 @@ final class DemoSeeder
                     $stored->archivedAt = $this->iso(-10, 2);
                 }
                 $this->app->knowledgeRepo->save($stored);
+            }
+        }
+    }
+
+    private function seedAttachments(): void
+    {
+        $firstIncidentId = null;
+        foreach ($this->incidentsByService as $ids) {
+            if (($ids[0] ?? null) !== null) {
+                $firstIncidentId = $ids[0];
+                break;
+            }
+        }
+        $uploads = [];
+        if ($firstIncidentId !== null) {
+            $uploads[] = ['ticket', $firstIncidentId, 'incident-triage-notes.txt', "Triage notes\nObservation: service unavailable for multiple users.\nWorkaround: restart the worker pool and monitor queue depth.\nNext update: service owner to confirm after the next health check.\n"];
+        }
+        if (($this->services[0] ?? null) !== null) {
+            $uploads[] = ['asset', $this->services[0]->id, 'service-review-notes.txt', "Service review checklist\n- Availability target confirmed with the service owner.\n- Disaster recovery test signed off last quarter.\n- Knowledge coverage reviewed; create an article if a gap is found.\n"];
+        }
+        foreach ($uploads as [$entityType, $entityId, $filename, $contents]) {
+            $tmp = tempnam(sys_get_temp_dir(), 'tt-demo-att-');
+            if ($tmp === false) {
+                continue;
+            }
+            file_put_contents($tmp, $contents);
+            try {
+                $this->app->attachmentService->upload($this->ctx, $entityType, $entityId, [
+                    'name' => $filename, 'type' => 'text/plain', 'tmp_name' => $tmp,
+                    'error' => UPLOAD_ERR_OK, 'size' => strlen($contents),
+                ], 'Seeded demo attachment for attachment workflow demonstration.');
+            } catch (\Throwable) {
+                // Attachments are optional for demo content; keep seeding if an edge case fails.
+            } finally {
+                @unlink($tmp);
             }
         }
     }

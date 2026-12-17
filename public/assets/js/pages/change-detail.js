@@ -14,6 +14,7 @@ import { toChangeView } from '../transformers/view-models.js';
 import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { createAttachmentsPanel } from '../ui/attachments.js';
 
 function changeStatusBadge(vm) {
   return badge(vm.statusLabel, vm.statusColor, vm.statusIcon);
@@ -344,6 +345,11 @@ export async function renderChangeDetailPage(navCtx) {
       actionsHtml: headerActions(vm),
     });
     shell.contentEl.innerHTML = vm.scope === 'basic' ? basicDetailHtml(vm) : fullDetailHtml(vm);
+    shell.contentEl.appendChild(createAttachmentsPanel({
+      entityType: 'change',
+      entityId: data.id,
+      canUpload: store.can('changes.manage'),
+    }));
   }
 
   async function refresh({ silent = false } = {}) {

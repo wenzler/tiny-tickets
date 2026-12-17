@@ -2434,6 +2434,127 @@ test('data management option lists are tenant-managed, base-immutable and drive 
     ]), 422, 'validation_failed');
 });
 
+test('attachments support all workspace entities and defend against manipulation, tampering and cross-tenant access', function () use ($app, &$adminCtx, &$requesterCtx, &$serviceAsset, &$firstTicket, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    $mk = static function (string $name, string $bytes): string {
+        $path = sys_get_temp_dir() . '/tt-att-' . bin2hex(random_bytes(6)) . '-' . $name;
+        file_put_contents($path, $bytes);
+        return $path;
+    };
+    $pdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+    $pdfPath = $mk('report.pdf', $pdf);
+    $assetFile = $app->attachmentService->upload($adminCtx, 'asset', $serviceAsset->id, [
+        'name' => '..\\..\\evil "report".pdf', 'type' => 'application/pdf', 'tmp_name' => $pdfPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pdf),
+    ], 'Vendor report <script>alert(1)</script>');
+    ok(!str_contains($assetFile->filename, '/') && !str_contains($assetFile->filename, '\\'), 'stored filename has no path separators');
+    same('evil "report".pdf', $assetFile->filename); // basename kept, no traversal
+    same(hash('sha256', $pdf), $assetFile->sha256);
+    $listed = $app->attachmentService->list($adminCtx, 'asset', $serviceAsset->id);
+    ok(count(array_filter($listed['items'], static fn ($i) => $i['id'] === $assetFile->id)) === 1);
+    ok($listed['items'][0]['canDelete'] === true);
+    $dl = $app->attachmentService->download($adminCtx, $assetFile->id);
+    same($pdf, $dl['bytes']);
+    same('application/pdf', $dl['contentType']);
+    same($assetFile->filename, $dl['filename']);
+
+    // Access control: unrelated requester, another tenant and cross-entity IDs are rejected.
+    expectHttp(fn () => $app->attachmentService->list($requesterCtx, 'asset', $serviceAsset->id), 404, 'attachment_entity_not_found');
+    expectHttp(fn () => $app->attachmentService->download($requesterCtx, $assetFile->id), 404, 'attachment_entity_not_found');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->attachmentService->download($ctxB, $assetFile->id), 404, 'attachment_not_found');
+    expectHttp(fn () => $app->attachmentService->list($ctxB, 'asset', $serviceAsset->id), 404, 'attachment_entity_not_found');
+    expectHttp(fn () => $app->attachmentService->upload($requesterCtx, 'asset', $serviceAsset->id, [
+        'name' => 'x.pdf', 'type' => 'application/pdf', 'tmp_name' => $pdfPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pdf),
+    ]), 404, 'attachment_entity_not_found');
+
+    // MIME/content validation rejects active or spoofed content.
+    foreach ([
+        ['shell.php', '<?php echo "owned"; ?>'],
+        ['page.html', '<html><script>alert(1)</script></html>'],
+        ['vector.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+        ['fake.png', 'this is definitely not a png'],
+        ['fake.pdf', 'not a real pdf document'],
+        ['empty.txt', ''],
+    ] as [$badName, $badBytes]) {
+        $badPath = $mk($badName, $badBytes);
+        expectHttp(fn () => $app->attachmentService->upload($adminCtx, 'asset', $serviceAsset->id, [
+            'name' => $badName, 'type' => 'application/octet-stream', 'tmp_name' => $badPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($badBytes),
+        ]), 422, 'validation_failed');
+        @unlink($badPath);
+    }
+    // Binary disguised as text is rejected as well.
+    $binaryPath = $mk('log.txt', "\x00\x01\x02binary");
+    expectHttp(fn () => $app->attachmentService->upload($adminCtx, 'asset', $serviceAsset->id, [
+        'name' => 'log.txt', 'type' => 'text/plain', 'tmp_name' => $binaryPath, 'error' => UPLOAD_ERR_OK, 'size' => 9,
+    ]), 422, 'validation_failed');
+    @unlink($binaryPath);
+
+    // Tampering with the stored blob fails the integrity check and never serves bytes.
+    $app->attachmentStorage->write($assetFile->id, $pdf . 'tampered');
+    expectHttp(fn () => $app->attachmentService->download($adminCtx, $assetFile->id), 500, 'attachment_integrity_failed');
+    $app->attachmentStorage->write($assetFile->id, $pdf);
+    same($pdf, $app->attachmentService->download($adminCtx, $assetFile->id)['bytes']);
+
+    // All workspace entity types accept attachments (with appropriate permissions).
+    $txt = "Attachment for {$tag}\nline two\n";
+    $txtPath = $mk('note.txt', $txt);
+    $problem = $app->problemService->create($adminCtx, ['title' => 'Attachment problem ' . $tag, 'description' => 'Problem created for attachment coverage testing.', 'category' => 'application', 'priority' => 'medium', 'assetIds' => []]);
+    $request = $app->serviceRequestService->create($adminCtx, ['title' => 'Attachment request ' . $tag, 'description' => 'Service request created for attachment coverage testing.', 'catalogItem' => 'other', 'category' => 'other', 'priority' => 'medium']);
+    $article = $app->knowledgeService->create($adminCtx, ['title' => 'Attachment article ' . $tag, 'summary' => 'Attachment coverage', 'body' => 'Knowledge article body created for attachment coverage testing.', 'category' => 'howto', 'assetIds' => []]);
+    $start = gmdate('Y-m-d\TH:i:s.000\Z', time() + 7 * 86400);
+    $end = gmdate('Y-m-d\TH:i:s.000\Z', time() + 7 * 86400 + 7200);
+    $change = $app->changeService->create($adminCtx, [
+        'title' => 'Attachment change ' . $tag, 'description' => 'Change created for attachment coverage testing.',
+        'reason' => 'Verify attachment support across workspace types.', 'type' => 'standard', 'risk' => 'low', 'impact' => 'low', 'category' => 'other',
+        'plannedStart' => $start, 'plannedEnd' => $end, 'assetIds' => [$serviceAsset->id],
+        'implementationPlan' => 'Implement the standard change and validate attachment coverage.',
+        'rollbackPlan' => 'Roll back the standard change and verify the previous state.',
+        'testPlan' => 'Verify the attachment can be listed and downloaded.',
+    ]);
+    $uploads = [
+        ['ticket', $firstTicket['id']],
+        ['change', $change->id],
+        ['problem', $problem->id],
+        ['service_request', $request->id],
+        ['knowledge', $article->id],
+        ['asset', $serviceAsset->id],
+    ];
+    $createdIds = [];
+    foreach ($uploads as [$type, $entityId]) {
+        $uploaded = $app->attachmentService->upload($adminCtx, $type, $entityId, [
+            'name' => 'evidence-' . $type . '.txt', 'type' => 'text/plain', 'tmp_name' => $txtPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($txt),
+        ], 'Evidence for ' . $type);
+        $createdIds[] = $uploaded->id;
+        $list = $app->attachmentService->list($adminCtx, $type, $entityId);
+        ok(in_array($uploaded->id, array_column($list['items'], 'id'), true), 'attachment listed for ' . $type);
+    }
+
+    // Requester can attach evidence to their own incident and remove their own upload...
+    $own = $app->attachmentService->upload($requesterCtx, 'ticket', $firstTicket['id'], [
+        'name' => 'screenshot-note.txt', 'type' => 'text/plain', 'tmp_name' => $txtPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($txt),
+    ]);
+    ok(in_array($own->id, array_column($app->attachmentService->list($requesterCtx, 'ticket', $firstTicket['id'])['items'], 'id'), true));
+    $app->attachmentService->delete($requesterCtx, $own->id);
+    ok(!in_array($own->id, array_column($app->attachmentService->list($adminCtx, 'ticket', $firstTicket['id'])['items'], 'id'), true));
+    ok($app->attachmentStorage->read($own->id) === null, 'deleted attachment blob removed');
+
+    // ...but a requester cannot remove the admin/agent upload on the same incident.
+    $ticketAdminUpload = null;
+    foreach ($app->attachmentService->list($adminCtx, 'ticket', $firstTicket['id'])['items'] as $item) {
+        if ($item['id'] !== $own->id) { $ticketAdminUpload = $item['id']; break; }
+    }
+    ok($ticketAdminUpload !== null);
+    expectHttp(fn () => $app->attachmentService->delete($requesterCtx, $ticketAdminUpload), 403, 'forbidden');
+
+    // Deleting leaves metadata and blob clean.
+    $app->attachmentService->delete($adminCtx, $assetFile->id);
+    ok($app->attachmentStorage->read($assetFile->id) === null);
+    expectHttp(fn () => $app->attachmentService->download($adminCtx, $assetFile->id), 404, 'attachment_not_found');
+
+    @unlink($pdfPath);
+    @unlink($txtPath);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

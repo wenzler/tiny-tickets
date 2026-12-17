@@ -109,4 +109,68 @@ export class HttpClient {
   delete(path) {
     return this.request('DELETE', path);
   }
+
+  async upload(path, formData) {
+    const headers = { Accept: 'application/json' };
+    const token = this.csrfProvider();
+    if (token) headers['X-CSRF-Token'] = token;
+    let response;
+    try {
+      response = await fetch(this.buildUrl(path), {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: formData,
+      });
+    } catch (networkError) {
+      throw new ApiError(0, 'network_error', 'Unable to reach the server. Check your connection and try again.');
+    }
+    const text = await response.text();
+    let payload = null;
+    if (text) {
+      try { payload = JSON.parse(text); } catch (parseError) { payload = null; }
+    }
+    if (!response.ok) {
+      const error = payload && payload.error ? payload.error : {};
+      const fields = error.details && error.details.fields ? error.details.fields : null;
+      const apiError = new ApiError(response.status, error.code || 'http_error', error.message || `The upload failed (HTTP ${response.status}).`, error.details || null, fields);
+      if (response.status === 401 && typeof this.unauthorizedHandler === 'function') this.unauthorizedHandler(apiError);
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async download(path) {
+    let response;
+    try {
+      response = await fetch(this.buildUrl(path), {
+        method: 'GET',
+        headers: { Accept: '*/*' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+    } catch (networkError) {
+      throw new ApiError(0, 'network_error', 'Unable to reach the server. Check your connection and try again.');
+    }
+    if (!response.ok) {
+      const text = await response.text();
+      let payload = null;
+      if (text) { try { payload = JSON.parse(text); } catch (parseError) { payload = null; } }
+      const error = payload && payload.error ? payload.error : {};
+      const apiError = new ApiError(response.status, error.code || 'http_error', error.message || `The download failed (HTTP ${response.status}).`);
+      if (response.status === 401 && typeof this.unauthorizedHandler === 'function') this.unauthorizedHandler(apiError);
+      throw apiError;
+    }
+    const disposition = response.headers.get('content-disposition') || '';
+    let filename = 'attachment';
+    const star = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    if (star) {
+      try { filename = decodeURIComponent(star[1]); } catch (error) { /* keep fallback */ }
+    } else {
+      const plain = disposition.match(/filename="([^"]+)"/i);
+      if (plain) filename = plain[1];
+    }
+    return { blob: await response.blob(), filename };
+  }
 }

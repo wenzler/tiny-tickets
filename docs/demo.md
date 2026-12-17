@@ -43,6 +43,7 @@ php bin/seed-demo --reset
 | Service requests | 24 catalogue requests across new, approved, in-progress, fulfilled, rejected and cancelled. |
 | Knowledge | 18 KCS articles (published, in review, draft, archived) linked to services. One demo-owned service (E-commerce) deliberately has no published article so the service-owner report shows a KCS coverage gap; other demo-owned services have coverage. |
 | SLM | Tenant SLA matrix seeded by business criticality × environment; demo-owned services have varied criticality/environment/SLA targets and rich service-owner report trends. |
+| Attachments | Two sample text attachments (one incident triage note and one service review checklist), showing the protected attachment panel. |
 
 ## Service-owner report
 

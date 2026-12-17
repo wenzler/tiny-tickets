@@ -2710,3 +2710,15 @@ a.tt-asset-linked:hover {
 .tt-kv-line:last-child { border-bottom: 0; }
 .tt-kv-key { color: var(--tt-text-muted, #94a3b8); font-weight: 600; word-break: break-word; }
 .tt-kv-value { word-break: break-word; }
+
+
+/* Attachments panel */
+.tt-attachment-list { display: flex; flex-direction: column; gap: .5rem; }
+.tt-attachment-row { display: flex; align-items: flex-start; gap: .75rem; padding: .6rem .7rem; border: 1px solid var(--tt-border, rgba(148,163,184,.25)); border-radius: .6rem; background: rgba(148,163,184,.04); }
+.tt-attachment-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: .5rem; background: rgba(79,140,255,.12); color: var(--bs-primary); font-size: 1.05rem; }
+.tt-attachment-main { flex: 1 1 auto; min-width: 0; }
+.tt-attachment-name { font-weight: 600; word-break: break-word; }
+.tt-attachment-meta { font-size: .78rem; color: var(--tt-text-muted, #94a3b8); }
+.tt-attachment-desc { font-size: .82rem; color: var(--tt-text-muted, #94a3b8); margin-top: .15rem; word-break: break-word; }
+.tt-attachment-actions { display: flex; gap: .35rem; flex: 0 0 auto; }
+.tt-attachments-count { font-size: .85rem; color: var(--tt-text-muted, #94a3b8); font-weight: 500; }

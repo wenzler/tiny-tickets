@@ -303,6 +303,19 @@ export class HttpDataSource {
   async deactivateDataListEntry(listKey, id) { return (await this.http.delete(`/lists/${encodeURIComponent(listKey)}/${encodeURIComponent(id)}`)).data; }
   async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
 
+  // --- Attachments ---------------------------------------------------------
+  async listAttachments(entityType, entityId) { return (await this.http.get('/attachments', { entityType, entityId })).data; }
+  async uploadAttachment(entityType, entityId, file, description = '') {
+    const fd = new FormData();
+    fd.append('entityType', entityType);
+    fd.append('entityId', entityId);
+    if (description) fd.append('description', description);
+    fd.append('file', file, file.name || 'attachment');
+    return (await this.http.upload('/attachments', fd)).data;
+  }
+  async deleteAttachment(id) { return (await this.http.delete(`/attachments/${encodeURIComponent(id)}`)).data; }
+  async downloadAttachment(id) { return this.http.download(`/attachments/${encodeURIComponent(id)}/download`); }
+
   // --- Privacy (public) ----------------------------------------------------
   async unsubscribe(token) {
     return (await this.http.post('/privacy/unsubscribe', { token })).data;

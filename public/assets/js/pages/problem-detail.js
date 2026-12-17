@@ -4,6 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { createAttachmentsPanel } from '../ui/attachments.js';
 
 export async function renderProblemDetailPage(navCtx) {
   const id = navCtx.params.id;
@@ -40,6 +41,11 @@ export async function renderProblemDetailPage(navCtx) {
         ${(p.events || []).map((e) => `<div class="small mb-2"><span class="text-body-secondary">${escapeHtml(e.at)}</span> · <strong>${escapeHtml(e.actorName || 'System')}</strong> — ${escapeHtml(e.message)}</div>`).join('') || '<span class="text-body-secondary">No events yet.</span>'}
       </div></div>`,
   });
+  shell.contentEl.appendChild(createAttachmentsPanel({
+    entityType: 'problem',
+    entityId: p.id,
+    canUpload: store.can('problems.manage') || store.can('problems.create'),
+  }));
   shell.app.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]'); if (!btn) return;
     const action = btn.dataset.action;

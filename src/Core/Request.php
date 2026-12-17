@@ -29,6 +29,10 @@ final class Request
         public readonly ?string $phpAuthPassword = null,
         /** URL path prefix when installed in a subdirectory, e.g. `/tickets` ('' at the web root). */
         public readonly string $basePath = '',
+        /** Parsed application/x-www-form-urlencoded or multipart form fields. */
+        public readonly array $form = [],
+        /** Normalised single-file uploads from $_FILES keyed by field name. */
+        public readonly array $files = [],
     ) {
     }
 
@@ -101,6 +105,29 @@ final class Request
         $phpAuthUser = $_SERVER['PHP_AUTH_USER'] ?? null;
         $phpAuthPassword = $_SERVER['PHP_AUTH_PW'] ?? null;
 
+        $form = [];
+        foreach (($_POST ?? []) as $key => $value) {
+            if (is_string($key) && is_scalar($value)) {
+                $form[$key] = (string) $value;
+            }
+        }
+        $files = [];
+        foreach (($_FILES ?? []) as $field => $entry) {
+            if (!is_string($field) || !is_array($entry)) {
+                continue;
+            }
+            if (isset($entry['name']) && is_array($entry['name'])) {
+                continue; // Multiple-file fields are intentionally unsupported.
+            }
+            $files[$field] = [
+                'name' => (string) ($entry['name'] ?? ''),
+                'type' => (string) ($entry['type'] ?? ''),
+                'tmp_name' => (string) ($entry['tmp_name'] ?? ''),
+                'error' => (int) ($entry['error'] ?? UPLOAD_ERR_NO_FILE),
+                'size' => (int) ($entry['size'] ?? 0),
+            ];
+        }
+
         return new self(
             $method,
             $path,
@@ -113,6 +140,8 @@ final class Request
             is_string($phpAuthUser) && $phpAuthUser !== '' ? $phpAuthUser : null,
             is_string($phpAuthPassword) ? $phpAuthPassword : null,
             $basePath,
+            $form,
+            $files,
         );
     }
 
@@ -139,6 +168,19 @@ final class Request
             return $default;
         }
         return max($min, min($max, (int) $value));
+    }
+
+    public function formValue(string $key, string $default = ''): string
+    {
+        $value = $this->form[$key] ?? null;
+        return is_string($value) ? trim($value) : $default;
+    }
+
+    /** @return array{name:string,type:string,tmp_name:string,error:int,size:int}|null */
+    public function file(string $field): ?array
+    {
+        $file = $this->files[$field] ?? null;
+        return is_array($file) ? $file : null;
     }
 
     /**

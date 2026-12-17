@@ -4,6 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { createAttachmentsPanel } from '../ui/attachments.js';
 
 export async function renderKnowledgePage(navCtx) {
   const canCreate = store.can('knowledge.create') || store.can('knowledge.manage');
@@ -38,6 +39,11 @@ export async function renderKnowledgePage(navCtx) {
       if (store.can('knowledge.archive') && a.status !== 'archived') buttons.push('<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">Archive</button>');
       if (store.can('knowledge.archive') && a.status === 'archived') buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">Reopen</button>');
       const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2">${badge(a.status.replace(/_/g,' '), color(a.status), 'bi-journal-bookmark')}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose" style="white-space:pre-wrap">${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>`<span class="tt-chip me-1">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</span>`).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
+      modal.body.appendChild(createAttachmentsPanel({
+        entityType: 'knowledge',
+        entityId: a.id,
+        canUpload: store.can('knowledge.manage') || store.can('knowledge.create'),
+      }));
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-kb-action]'); if (!b) return;
         const action = b.dataset.kbAction;

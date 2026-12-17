@@ -15,6 +15,7 @@ import { toAssetView, toTicketView } from '../transformers/view-models.js';
 import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { emptyState, statusBadge, priorityBadge } from '../ui/ticket-widgets.js';
+import { createAttachmentsPanel } from '../ui/attachments.js';
 
 function infoRow(label, valueHtml, muted = false) {
   return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd${muted ? ' class="fw-normal text-body-secondary"' : ''}>${valueHtml}</dd></div>`;
@@ -505,6 +506,11 @@ export async function renderAssetsPage(navCtx) {
         size: 'modal-xl',
         scrollable: true,
       });
+      modal.body.appendChild(createAttachmentsPanel({
+        entityType: 'asset',
+        entityId: asset.id,
+        canUpload: store.can('assets.manage') || store.can('ci.updateAny'),
+      }));
       modal.show();
     } catch (error) {
       toast(error.message || 'Unable to load the configuration item.', { type: 'danger', title: 'Unable to view CI' });

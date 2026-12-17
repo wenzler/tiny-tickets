@@ -11,6 +11,7 @@ import { toTicketDetailView } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast } from '../core/dom.js';
 import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { createAttachmentsPanel } from '../ui/attachments.js';
 
 function formatTarget(minutes) {
   const m = Number(minutes) || 0;
@@ -361,6 +362,11 @@ export async function renderTicketDetailPage(navCtx) {
       actionsHtml: headerActions(vm),
     });
     shell.contentEl.innerHTML = detailHtml(vm);
+    shell.contentEl.appendChild(createAttachmentsPanel({
+      entityType: 'ticket',
+      entityId: ticket.id,
+      canUpload: store.can('tickets.update') || store.can('tickets.create'),
+    }));
   }
 
   async function refresh({ silent = false } = {}) {

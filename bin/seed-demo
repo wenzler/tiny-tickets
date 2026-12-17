@@ -84,4 +84,5 @@ echo '  Problems:  ' . $summary['problems'] . "\n";
 echo '  Changes:   ' . $summary['changes'] . "\n";
 echo '  Requests:  ' . $summary['serviceRequests'] . "\n";
 echo '  Knowledge: ' . $summary['knowledgeArticles'] . "\n";
+echo '  Attachments: ' . ($summary['attachments'] ?? 0) . "\n";
 echo "  Other staff logins also use password \"demo\".\n";
