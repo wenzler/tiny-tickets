@@ -32,6 +32,7 @@ function pluginEntries(meta = store.state.meta) {
       route: plugin.entryRoute || '/projects',
       description: plugin.description || '',
       sidebarNote: plugin.sidebarNote || 'Workspace plugin',
+      primaryAction: plugin.primaryAction || null,
     });
   }
   return entries;
@@ -61,7 +62,19 @@ export function renderAppRail(path, meta = store.state.meta) {
   </nav>`;
 }
 
-export function pluginSidebarHeadHtml(plugin, tenant) {
+function canUsePrimaryAction(action, meta) {
+  if (!action) return false;
+  if (action.id === 'new-project' && typeof meta?.projectPermissions?.canCreate === 'boolean') {
+    return meta.projectPermissions.canCreate;
+  }
+  return !action.permission || store.can(action.permission);
+}
+
+export function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
+  const action = plugin.primaryAction;
+  const actionHtml = canUsePrimaryAction(action, meta)
+    ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(action.href)}" data-plugin-primary-action="${escapeHtml(action.id)}" title="${escapeHtml(action.label)}"><i class="bi ${escapeHtml(action.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(action.label)}</span></a>`
+    : '';
   return `<div class="tt-sidebar-head tt-plugin-sidebar-head">
     <a class="tt-brand" href="#${escapeHtml(plugin.route)}" aria-label="${escapeHtml(plugin.brand)} overview">
       <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi ${escapeHtml(plugin.icon)}" aria-hidden="true"></i></span>
@@ -70,6 +83,7 @@ export function pluginSidebarHeadHtml(plugin, tenant) {
         <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
       </span>
     </a>
+    ${actionHtml}
   </div>`;
 }
 

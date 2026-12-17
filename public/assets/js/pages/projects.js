@@ -59,7 +59,9 @@ function projectCard(p) {
 }
 
 export async function renderProjectsPage(navCtx) {
-  const canManage = store.can('projects.manage');
+  const canManage = typeof store.state.meta?.projectPermissions?.canCreate === 'boolean'
+    ? store.state.meta.projectPermissions.canCreate
+    : store.can('projects.manage');
   const query = navCtx.query || {};
   const type = query.type || '';
   const status = query.status || '';
@@ -147,8 +149,7 @@ export async function renderProjectsPage(navCtx) {
     searchTimer = setTimeout(() => navigate({ search: value }), 350);
   });
 
-  shell.app.addEventListener('click', async (event) => {
-    if (!event.target.closest('[data-action="new-project"]')) return;
+  const openNewProject = async () => {
     try {
       const created = await openFormModal({
         title: 'New project',
@@ -164,5 +165,15 @@ export async function renderProjectsPage(navCtx) {
     } catch (error) {
       toast(error.message || 'Unable to create project.', { type: 'danger', title: 'Create failed' });
     }
+  };
+
+  shell.app.addEventListener('click', async (event) => {
+    if (!event.target.closest('[data-action="new-project"]')) return;
+    await openNewProject();
   });
+
+  if ((query.new === '1' || query.new === 1 || query.new === 'true') && canManage) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/projects`);
+    openNewProject();
+  }
 }

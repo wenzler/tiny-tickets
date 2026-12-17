@@ -121,7 +121,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         <span>ITSM incident desk<br><span class="text-body-secondary">English (UK) · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
       </div>
     </div>`;
-  const pluginSidebar = pluginMode ? `${pluginSidebarHeadHtml(activePlugin, tenant)}
+  const pluginSidebar = pluginMode ? `${pluginSidebarHeadHtml(activePlugin, tenant, meta)}
     <div class="tt-sidebar-nav tt-plugin-sidebar-nav">
       <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml()}</div>
     </div>

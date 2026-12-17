@@ -16,7 +16,7 @@ Tiny Tickets uses a slim **application rail** plus a context sidebar that swaps 
 - The rail always stays visible when at least one workspace plugin is enabled. It contains the **TT** Tiny Tickets icon and an icon for each enabled plugin (for example **SC** Scope Crepe). Clicking an app switches the whole sidebar; no plugin entries are mixed into the Tiny Tickets nav.
 - On Tiny Tickets routes, the full Tiny Tickets sidebar/nav is shown as before. Tiny Tickets entries are hidden while a plugin route is active and are revealed by clicking the TT rail icon or using the "All projects" / app navigation links.
 - On Scope Crepe routes, the entire sidebar is replaced with the Scope Crepe sidebar:
-  - header with Scope Crepe brand, tenant name and plugin context;
+  - header with Scope Crepe brand, tenant name, plugin context and a primary **New project** button (like Tiny Tickets' **New incident**) that opens the create-project modal from any plugin page;
   - project selector/current project heading;
   - a proper vertical tree: **Project** → Overview · Roadmap · Backlog & Epics · Sprints → **Sprint** → Items · Board → **Ceremonies** → Planning · Standup · Review · Retrospective (Kanban: Standup · Flow review · Retrospective; Waterfall: Standup · Phase gate · Lessons learned);
   - **Ceremony records** link (with record count) and an "Other projects" collapsible list with "All projects";

@@ -42,7 +42,7 @@ function stubDataSource(methods) {
 function baseMeta() {
   return {
     app: { name: 'Tiny Tickets', version: '1.6.0' },
-    workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true } }, enabled: ['scope_crepe'], canManage: true },
+    workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects', sidebarNote: 'Project delivery workspace', primaryAction: { id: 'new-project', label: 'New project', icon: 'bi-plus-lg', href: '/projects?new=1', permission: 'projects.manage' } } }, enabled: ['scope_crepe'], canManage: true },
     roles: [],
     groups: [],
     assignableUsers: [],
@@ -924,6 +924,35 @@ test('Option B sidebar swaps context: TT route shows TT nav, plugin route shows 
   assert.equal(document.querySelector('#tt-sidebar .tt-nav-link'), null);
   assert.ok(document.querySelector('#tt-sidebar [data-plugin-sidebar-body]'));
   assert.match(document.querySelector('.tt-topbar-context').textContent, /Scope Crepe/);
+  const newProject = document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]');
+  assert.ok(newProject, 'Scope Crepe sidebar has a primary New project action like Tiny Tickets New incident');
+  assert.equal(newProject.getAttribute('href'), '#/projects?new=1');
+  assert.match(newProject.textContent, /New project/);
+
+  store.state.meta = { ...baseMeta(), projectPermissions: { canCreate: false } };
+  renderShell({ path: '/projects', title: 'Projects', contentHtml: '' });
+  assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]'), null, 'New project hidden when tenant-wide create permission is absent');
+  store.state.meta = baseMeta();
+});
+
+test('Scope Crepe sidebar New project action opens the project modal via #/projects?new=1', async () => {
+  let createdPayload = null;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listProjects: async () => ({ projects: [], total: 0, counts: {} }),
+    createProject: async (payload) => { createdPayload = payload; return { id: 'prj_side', key: payload.key, name: payload.name }; },
+  });
+  await renderProjectsPage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(window.location.hash, '#/projects', 'query flag is cleared before opening the modal');
+  assert.equal(modal.querySelector('select[name="type"]').value, 'scrum');
+  modal.querySelector('input[name="name"]').value = 'Sidebar Launch';
+  modal.querySelector('input[name="key"]').value = 'SIDE';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdPayload !== null);
+  assert.equal(createdPayload.name, 'Sidebar Launch');
+  assert.equal(createdPayload.key, 'SIDE');
+  await waitFor(() => window.location.hash === '#/projects/prj_side');
 });
 
 test('ceremony records page renders read-only artifacts, filters, sidebar tree and export controls', async () => {

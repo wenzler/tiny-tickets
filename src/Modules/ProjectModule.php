@@ -172,6 +172,7 @@ final class ProjectModule implements ModuleInterface
         ], $projects));
         $meta['projectWorkItems'] = $workItemOptions;
         $meta['projectCeremonyDefinitions'] = $catalog->ceremonyDefinitions();
+        $meta['projectPermissions'] = ['canCreate' => $app->projectAccess->canCreate($ctx)];
 
         return $meta;
     }

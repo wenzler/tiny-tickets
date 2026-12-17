@@ -24,6 +24,13 @@ final class WorkspacePluginService
             'railShortLabel' => 'SC',
             'entryRoute' => '/projects',
             'sidebarNote' => 'Project delivery workspace',
+            'primaryAction' => [
+                'id' => 'new-project',
+                'label' => 'New project',
+                'icon' => 'bi-plus-lg',
+                'href' => '/projects?new=1',
+                'permission' => 'projects.manage',
+            ],
         ],
     ];
 
