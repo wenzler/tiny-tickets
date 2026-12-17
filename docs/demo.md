@@ -76,6 +76,12 @@ php bin/seed-demo --reset
 | Attachments | Two sample text attachments (one incident triage note and one service review checklist), showing the protected attachment panel. |
 | Continual improvement | 26 submitted post-closure CSAT responses across services (85% satisfaction, average 4.31, positive/mixed/negative comments) plus 4 pending invitations; 5 post-incident reviews (published/in-review/closed/draft, linked to incidents and facilitated by staff) and 8 improvement actions from PIRs/problems/feedback/change review/audit including 2 overdue and 2 completed items. |
 | Vulnerabilities / views | 7 sample NIST NVD-shaped CVE definitions (Windows Server 2022, Ubuntu 22.04, Confluence, Splunk, PostgreSQL 16, Cisco Catalyst 9300, VMware ESXi 8) matched to demo CI properties and shown on the service report. No saved views are seeded; create them from **Views**. |
+| Scope Crepe projects | **NSP · Northwind Service Portal** (Scrum project with epics, stories, active sprint, standup and incident/problem pointers) and **VER · Feature verification project** — a standing verification sandbox containing every work item type/status/priority, completed/planned/active sprints, standup preparation/order/active session, completed sprint planning and retrospective ceremony records, an in-progress sprint review, comments/timeline, and its own incident/problem pointers. |
+| Doc Drawer drawers | **OPS · Service Operations Documentation** (tenant-wide drawer with published Core services handover and VPN maintenance pages) and **VER · Feature verification documentation** (restricted drawer with user/support-group/AD-directory-group ACL entries; pages covering draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, and restricted published content; a versioned text file node and an inline image attachment). |
+
+### Standing verification fixtures
+
+The demo tenant keeps a **verification project** (`VER` in Scope Crepe) and **verification drawer** (`VER` in Doc Drawer) as a standing regression/manual-test sandbox. **Whenever a new feature or state is added, update the demo seeder so the verification project/drawer contains a fixture exercising it** (for example folder/page ACL inheritance and directory group sync once those backlog items are implemented). This keeps the demo tenant useful for both showcasing the product and verifying every feature end to end. The demo tenant test asserts the verification fixtures remain populated.
 
 ## Service-owner report
 

@@ -100,7 +100,7 @@ Per tenant under `data/tenants/<tenantId>/`:
 - `config/itsm/drawer.json` — allowed upload types, max bytes, max page bytes.
 - `config/forms/drawer.json` — create/edit drawer modal.
 - `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions` and `drawerLimits` only when the plugin is enabled.
-- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages.
+- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
 - Vendored assets are documented in `public/assets/vendor/doc-drawer/README.md`.
 
 ## Backlog / later slices

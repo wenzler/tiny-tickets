@@ -263,7 +263,509 @@ final class DemoSeeder
         $this->seedAttachments();
         $this->seedContinualImprovement();
         $this->seedProjects();
+        $this->seedVerificationProject();
         $this->seedDocDrawer();
+        $this->seedVerificationDrawer();
+    }
+
+    /**
+     * Standing verification project: every new feature that needs manual
+     * testing should add its fixture/state here so the demo tenant always
+     * contains an end-to-end sandbox for Scope Crepe capabilities.
+     */
+    private function seedVerificationProject(): void
+    {
+        try {
+            $ctx = $this->ctx;
+            $demoId = $this->userId('demo');
+            $mayaId = $this->userId('maya');
+            $oliverId = $this->userId('oliver');
+            $sofiaId = $this->userId('sofia');
+            $project = $this->app->projectService->create($ctx, [
+                'key' => 'VER',
+                'name' => 'Feature verification project',
+                'description' => 'Standing verification sandbox. Seeded with every Scope Crepe feature and state (work item types/statuses/priorities, sprints, standup, ceremonies and records, comments, incident/problem pointers) so new capabilities can be checked end-to-end in the demo tenant.',
+                'type' => 'scrum',
+                'status' => 'active',
+                'leadId' => $mayaId,
+                'memberIds' => array_values(array_filter([$demoId, $mayaId, $oliverId, $sofiaId])),
+                'startDate' => $this->date(-28),
+                'targetDate' => $this->date(60),
+                'sprintLengthDays' => 14,
+            ]);
+
+            $epicActive = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Verification epic — active delivery flow',
+                'type' => 'epic',
+                'status' => 'in_progress',
+                'priority' => 'high',
+                'assigneeId' => $mayaId,
+                'description' => 'Parent epic for in-flight verification work across the board.',
+                'startDate' => $this->date(-14),
+                'dueDate' => $this->date(30),
+                'labels' => ['verification', 'epic'],
+            ]);
+            $epicDone = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Verification epic — completed baseline',
+                'type' => 'epic',
+                'status' => 'done',
+                'priority' => 'low',
+                'assigneeId' => $oliverId,
+                'description' => 'Completed epic used to verify done/archived reporting and forecasts.',
+                'startDate' => $this->date(-40),
+                'dueDate' => $this->date(-15),
+                'labels' => ['verification', 'done'],
+            ]);
+
+            // Completed sprint with review checklist and retrospective text.
+            $completedSprint = $this->app->sprintService->create($ctx, $project->id, [
+                'name' => 'VER Sprint 1 · Completed baseline',
+                'goal' => 'Deliver the baseline verification story and task.',
+                'startDate' => $this->date(-28),
+                'endDate' => $this->date(-15),
+                'capacityPoints' => 16,
+            ]);
+            $this->app->sprintService->start($ctx, $completedSprint->id);
+            $doneStory = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Completed story in a finished sprint',
+                'type' => 'story',
+                'status' => 'done',
+                'priority' => 'high',
+                'epicId' => $epicDone->id,
+                'sprintId' => $completedSprint->id,
+                'assigneeId' => $oliverId,
+                'storyPoints' => 5,
+                'description' => 'Delivered baseline capability used to verify completed sprints.',
+                'acceptanceCriteria' => 'Story is done and appears in the completed sprint and history.',
+                'labels' => ['verification', 'done'],
+            ]);
+            $doneTask = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Completed task in a finished sprint',
+                'type' => 'task',
+                'status' => 'done',
+                'priority' => 'medium',
+                'epicId' => $epicDone->id,
+                'sprintId' => $completedSprint->id,
+                'assigneeId' => $mayaId,
+                'estimateHours' => 4,
+                'remainingHours' => 0,
+                'description' => 'Finished implementation task for baseline verification.',
+            ]);
+            $checklist = [];
+            foreach ((new \TinyTickets\Support\ProjectCatalog($this->app->itsm))->sprintReviewChecklist() as $item) {
+                if (isset($item['id'])) {
+                    $checklist[(string) $item['id']] = ['checked' => true, 'notes' => 'Verified in demo seed'];
+                }
+            }
+            $this->app->sprintService->complete($ctx, $completedSprint->id, [
+                'reviewChecklist' => $checklist,
+                'reviewNotes' => 'Baseline verification increment accepted by the demo team.',
+                'retrospective' => 'Keep fixtures small and update the verification project with every new feature.',
+            ]);
+
+            // Planned and active sprints for planning/board/review checks.
+            $plannedSprint = $this->app->sprintService->create($ctx, $project->id, [
+                'name' => 'VER Sprint 2 · Planned verification',
+                'goal' => 'Exercise planned sprint, backlog refinement and carry-over.',
+                'startDate' => $this->date(15),
+                'endDate' => $this->date(29),
+                'capacityPoints' => 20,
+            ]);
+            $activeSprint = $this->app->sprintService->create($ctx, $project->id, [
+                'name' => 'VER Sprint 3 · Active verification',
+                'goal' => 'Exercise active board columns, WIP and standup.',
+                'startDate' => $this->date(-7),
+                'endDate' => $this->date(7),
+                'capacityPoints' => 18,
+            ]);
+            $this->app->sprintService->start($ctx, $activeSprint->id);
+
+            // Work item matrix: every type, status and priority.
+            $inProgressStory = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Verify in-progress story on the active board',
+                'type' => 'story',
+                'status' => 'in_progress',
+                'priority' => 'critical',
+                'epicId' => $epicActive->id,
+                'sprintId' => $activeSprint->id,
+                'assigneeId' => $mayaId,
+                'storyPoints' => 5,
+                'estimateHours' => 16,
+                'remainingHours' => 8,
+                'startDate' => $this->date(-3),
+                'dueDate' => $this->date(5),
+                'description' => 'In-progress story covering critical priority, epic parentage, points and comments.',
+                'acceptanceCriteria' => 'Board column, epic linkage, comment thread and timeline are populated.',
+                'labels' => ['verification', 'in-progress'],
+            ]);
+            $this->app->workItemService->addComment($ctx, $inProgressStory->id, [
+                'body' => 'Verification comment: confirm timeline and comment count render on the work item page.',
+            ]);
+            $reviewStory = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Verify review-column story with acceptance criteria',
+                'type' => 'story',
+                'status' => 'review',
+                'priority' => 'high',
+                'epicId' => $epicActive->id,
+                'sprintId' => $activeSprint->id,
+                'assigneeId' => $oliverId,
+                'storyPoints' => 3,
+                'description' => 'Review status fixture for board and workflow checks.',
+                'acceptanceCriteria' => 'Review column shows this story and moving it updates the timeline.',
+                'labels' => ['verification', 'review'],
+            ]);
+            $activeDoneTask = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Verify done task in the active sprint',
+                'type' => 'task',
+                'status' => 'done',
+                'priority' => 'medium',
+                'epicId' => $epicActive->id,
+                'sprintId' => $activeSprint->id,
+                'assigneeId' => $demoId,
+                'estimateHours' => 3,
+                'remainingHours' => 0,
+                'description' => 'Done task in the active sprint for burn-down and review checks.',
+            ]);
+            $subtask = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Sub-task under the in-progress verification story',
+                'type' => 'subtask',
+                'status' => 'backlog',
+                'priority' => 'medium',
+                'parentId' => $inProgressStory->id,
+                'epicId' => $epicActive->id,
+                'assigneeId' => $mayaId,
+                'estimateHours' => 2,
+                'description' => 'Sub-task fixture exercising parent/child relationships.',
+            ]);
+            $plannedBug = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Bug in planned sprint — ready for verification',
+                'type' => 'bug',
+                'status' => 'ready',
+                'priority' => 'high',
+                'epicId' => $epicActive->id,
+                'sprintId' => $plannedSprint->id,
+                'assigneeId' => $oliverId,
+                'estimateHours' => 4,
+                'description' => 'Bug fixture for planned sprint, ready status and bug type rendering.',
+                'labels' => ['verification', 'bug'],
+            ]);
+            $backlogStory = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Backlog story one-liner for ceremony refinement',
+                'type' => 'story',
+                'status' => 'backlog',
+                'priority' => 'medium',
+                'epicId' => $epicActive->id,
+                'sprintId' => $plannedSprint->id,
+                'assigneeId' => $sofiaId,
+                'storyPoints' => 2,
+                'description' => 'One-liner intentionally refined during the seeded sprint planning ceremony.',
+                'acceptanceCriteria' => 'Refined title, description, acceptance criteria and points persisted.',
+                'labels' => ['verification', 'refine'],
+            ]);
+            $backlogTask = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Unassigned backlog task for prioritisation checks',
+                'type' => 'task',
+                'status' => 'backlog',
+                'priority' => 'low',
+                'estimateHours' => 6,
+                'description' => 'Unsprinted low-priority task used to verify backlog ordering and filters.',
+                'labels' => ['verification', 'backlog'],
+            ]);
+            // Trigger a move event on the review story for timeline coverage.
+            $this->app->workItemService->move($ctx, $reviewStory->id, ['status' => 'review']);
+            $this->app->workItemService->update($ctx, $doneStory->id, ['remainingHours' => 0]);
+
+            // Private standup preparation, team order and an active shared-screen session.
+            $today = $this->date(0);
+            foreach ([
+                [$demoId, 'Reviewed verification project coverage.', 'Add new feature fixtures to the verification project.', ''],
+                [$mayaId, 'Prepared board and sprint checks.', 'Walk through the active verification sprint and blockers.', 'Waiting on a sample AD group sync for reviewer mapping.'],
+                [$oliverId, 'Checked ceremony records.', 'Demo the completed planning and retrospective artifacts.', ''],
+            ] as [$userId, $yesterday, $todayNote, $blockers]) {
+                if ($userId === null) {
+                    continue;
+                }
+                if ($userId === $demoId) {
+                    $this->app->standupService->save($ctx, $project->id, [
+                        'date' => $today, 'yesterday' => $yesterday, 'today' => $todayNote, 'blockers' => $blockers,
+                    ]);
+                } else {
+                    // Seed other members' private notes directly (same approach as the portal demo project).
+                    $this->app->standupsRepo->save(new \TinyTickets\Dto\StandupDTO(
+                        Ids::new('std'), $this->tenantId, $project->id, $today, $userId,
+                        $yesterday, $todayNote, $blockers, Dates::now(), Dates::now()
+                    ));
+                }
+            }
+            $this->app->standupService->setOrder($ctx, $project->id, [
+                'date' => $today,
+                'speakingOrder' => array_values(array_filter([$mayaId, $oliverId, $demoId])),
+                'timerSeconds' => 120,
+            ]);
+            $this->app->standupService->sessionAction($ctx, $project->id, ['date' => $today, 'action' => 'start']);
+
+            // Completed sprint planning record with refined item, promoted action and decision.
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'start', 'sprintId' => $plannedSprint->id,
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'saveState', 'sprintId' => $plannedSprint->id, 'stepId' => 'goal',
+                'state' => ['notes' => 'Verify every new feature in this project before release.'],
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'saveState', 'sprintId' => $plannedSprint->id, 'stepId' => 'confidence',
+                'state' => ['vote' => 4, 'notes' => 'Team confident in the planned verification scope.'],
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'commitItem', 'sprintId' => $plannedSprint->id, 'stepId' => 'refine',
+                'itemId' => $backlogStory->id,
+                'title' => 'Refined verification story covering ceremony refinement',
+                'description' => 'Refined from one-liner during the seeded sprint planning ceremony.',
+                'acceptanceCriteria' => 'Refined title, description, acceptance criteria and points persisted on the work item.',
+                'storyPoints' => 5,
+            ]);
+            $planningWithAction = $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'addActionItem', 'sprintId' => $plannedSprint->id,
+                'text' => 'Promote ceremony action into a backlog verification task',
+                'ownerId' => $mayaId, 'dueDate' => $this->date(10),
+            ]);
+            $actionItems = $planningWithAction['session']['actionItems'];
+            $lastAction = end($actionItems);
+            if (is_array($lastAction) && isset($lastAction['id'])) {
+                $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                    'action' => 'promoteActionItem', 'sprintId' => $plannedSprint->id,
+                    'actionItemId' => (string) $lastAction['id'],
+                ]);
+            }
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'addDecision', 'sprintId' => $plannedSprint->id,
+                'text' => 'Carry the refined verification story into the planned sprint.',
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_planning', [
+                'action' => 'complete', 'sprintId' => $plannedSprint->id,
+                'summary' => 'Verification sprint goal agreed; one story refined and one action promoted to a work item.',
+            ]);
+
+            // Completed retrospective record for the finished sprint with an open action.
+            $this->app->ceremonyService->action($ctx, $project->id, 'retrospective', [
+                'action' => 'start', 'sprintId' => $completedSprint->id,
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'retrospective', [
+                'action' => 'saveState', 'sprintId' => $completedSprint->id, 'stepId' => 'data',
+                'state' => [
+                    'checklist' => ['items_reviewed' => true, 'blockers_reviewed' => true, 'docs_reviewed' => true],
+                    'notes' => 'Reviewed all baseline verification items.',
+                ],
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'retrospective', [
+                'action' => 'saveState', 'sprintId' => $completedSprint->id, 'stepId' => 'well',
+                'state' => ['notes' => 'Small fixtures made verification quick and repeatable.'],
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'retrospective', [
+                'action' => 'addActionItem', 'sprintId' => $completedSprint->id,
+                'text' => 'Review verification fixtures at each feature slice',
+                'ownerId' => $demoId, 'dueDate' => $this->date(7),
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'retrospective', [
+                'action' => 'complete', 'sprintId' => $completedSprint->id,
+                'summary' => 'Baseline verification retrospective recorded with one open follow-up action.',
+            ]);
+
+            // In-progress sprint review session for the active sprint.
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_review', [
+                'action' => 'start', 'sprintId' => $activeSprint->id,
+            ]);
+            $this->app->ceremonyService->action($ctx, $project->id, 'sprint_review', [
+                'action' => 'saveState', 'sprintId' => $activeSprint->id, 'stepId' => 'increment',
+                'state' => [
+                    'checklist' => ['increment_demo' => true, 'accepted_stories' => false, 'metrics_review' => false],
+                    'notes' => 'Sprint review session left in progress for verification.',
+                ],
+            ]);
+
+            // Point one-way incident/problem pointers at the verification project too.
+            $incidents = $this->app->ticketsRepo->forTenant($this->tenantId);
+            foreach ($incidents as $incident) {
+                if ($incident->projectId === null) {
+                    $incident->projectId = $project->id;
+                    $incident->workItemId = $plannedBug->id;
+                    $this->app->ticketsRepo->save($incident);
+                    break;
+                }
+            }
+            $problems = $this->app->problemsRepo->forTenant($this->tenantId);
+            foreach ($problems as $problem) {
+                if ($problem->projectId === null) {
+                    $problem->projectId = $project->id;
+                    $problem->workItemId = $inProgressStory->id;
+                    $this->app->problemsRepo->save($problem);
+                    break;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional verification project fixtures cannot be created.
+        }
+    }
+
+    /**
+     * Standing verification drawer: covers every Doc Drawer workflow state,
+     * restrictions, drawer ACL principals, versioned files and inline images.
+     * Add fixtures for new Doc Drawer features here when they are introduced.
+     */
+    private function seedVerificationDrawer(): void
+    {
+        try {
+            $ctx = $this->ctx;
+            $drawer = $this->app->drawerService->createDrawer($ctx, [
+                'key' => 'VER',
+                'name' => 'Feature verification documentation',
+                'description' => 'Standing verification drawer covering publishing workflow states, restricted pages, drawer ACL entries, versioned files and inline images. Add fixtures for every new Doc Drawer feature.',
+                'visibility' => 'restricted',
+            ]);
+            $access = [
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'drawer_admin'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'drawer_author'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'drawer_reviewer'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'drawer_publisher'],
+            ];
+            $serviceDeskGroupId = $this->groupId('servicedesk');
+            if ($serviceDeskGroupId !== null) {
+                $access[] = ['principalType' => 'group', 'principalId' => $serviceDeskGroupId, 'role' => 'drawer_reader'];
+            }
+            $access[] = [
+                'principalType' => 'directory_group',
+                'principalId' => 'CN=DocDrawer-Verification,OU=Groups,DC=northwind,DC=example',
+                'role' => 'drawer_reviewer',
+            ];
+            $this->app->drawerService->updateAccess($ctx, $drawer['id'], ['access' => $access]);
+
+            $workflowFolder = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'folder', 'title' => 'Workflow states',
+            ]);
+            $filesFolder = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'folder', 'title' => 'Files and images',
+            ]);
+            $folderId = $workflowFolder['node']['id'];
+
+            $publish = function (string $pageId, bool $approveNote = false) use ($ctx): void {
+                $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'submit', 'note' => 'Verification fixture ready for review']);
+                $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'approve', 'note' => $approveNote ? 'Approved during verification fixture seeding' : '']);
+                $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'publish']);
+            };
+
+            // 1) Published page with a newer unpublished draft.
+            $pendingDraft = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Published page with pending draft', 'parentId' => $folderId,
+                'markdown' => "# Published page with pending draft\n\n## Published baseline\n\nReaders see this published revision.\n",
+                'message' => 'Published baseline for verification',
+            ]);
+            $publish($pendingDraft['node']['id']);
+            $this->app->drawerService->savePage($ctx, $pendingDraft['node']['id'], [
+                'title' => 'Published page with pending draft',
+                'markdown' => "# Published page with pending draft\n\n## Published baseline\n\nReaders see this published revision.\n\n## Pending draft\n\nThis newer draft is not public until it is submitted, approved and published.\n",
+                'message' => 'Pending draft after published baseline',
+            ]);
+
+            // 2) Draft only.
+            $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Draft only page', 'parentId' => $folderId,
+                'markdown' => "# Draft only page\n\nUnsubmitted draft hidden from readers.\n",
+                'message' => 'Unpublished draft fixture',
+            ]);
+
+            // 3) In review.
+            $inReview = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'In review page', 'parentId' => $folderId,
+                'markdown' => "# In review page\n\nAwaiting approval; edits are locked until withdrawn.\n",
+                'message' => 'In-review fixture',
+            ]);
+            $this->app->drawerService->workflow($ctx, $inReview['node']['id'], ['action' => 'submit', 'note' => 'Please review this verification page']);
+
+            // 4) Approved, not yet published.
+            $approved = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Approved awaiting publish page', 'parentId' => $folderId,
+                'markdown' => "# Approved awaiting publish page\n\nApproved revision waiting for publication.\n",
+                'message' => 'Approved fixture',
+            ]);
+            $this->app->drawerService->workflow($ctx, $approved['node']['id'], ['action' => 'submit', 'note' => 'Ready for approval']);
+            $this->app->drawerService->workflow($ctx, $approved['node']['id'], ['action' => 'approve', 'note' => 'Approved by drawer admin (self-approval audit fixture)']);
+
+            // 5) Changes requested.
+            $changes = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Changes requested page', 'parentId' => $folderId,
+                'markdown' => "# Changes requested page\n\nRevision needs updates before approval.\n",
+                'message' => 'Changes requested fixture',
+            ]);
+            $this->app->drawerService->workflow($ctx, $changes['node']['id'], ['action' => 'submit', 'note' => 'Submit for review']);
+            $this->app->drawerService->workflow($ctx, $changes['node']['id'], ['action' => 'reject', 'note' => 'Add verification evidence and resubmit.']);
+
+            // 6) Published with superseded history (two published revisions).
+            $history = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Published with superseded history', 'parentId' => $folderId,
+                'markdown' => "# Published with superseded history\n\n## First published revision\n\nOlder published content.\n",
+                'message' => 'First published revision',
+            ]);
+            $publish($history['node']['id']);
+            $this->app->drawerService->savePage($ctx, $history['node']['id'], [
+                'title' => 'Published with superseded history',
+                'markdown' => "# Published with superseded history\n\n## Second published revision\n\nUpdated content that supersedes the first revision.\n",
+                'message' => 'Second published revision',
+            ]);
+            $publish($history['node']['id']);
+
+            // 7) Restricted published page.
+            $restricted = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Restricted published page', 'parentId' => $folderId,
+                'restricted' => true,
+                'markdown' => "# Restricted published page\n\nOnly drawer-assigned roles can read this restricted page.\n",
+                'message' => 'Restricted page fixture',
+            ]);
+            $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'submit', 'note' => 'Restricted verification page']);
+            $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'approve', 'note' => 'Restricted content approved by drawer admin']);
+            $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'publish']);
+
+            // 8) Versioned text file node.
+            $tmpV1 = tempnam(sys_get_temp_dir(), 'tt-drawer-ver-');
+            $tmpV2 = tempnam(sys_get_temp_dir(), 'tt-drawer-ver-');
+            if ($tmpV1 !== false && $tmpV2 !== false) {
+                $v1 = "Doc Drawer verification checklist v1\n- Check published and draft visibility\n";
+                $v2 = "Doc Drawer verification checklist v2\n- Check published and draft visibility\n- Check ACL enforcement and approval workflow\n";
+                file_put_contents($tmpV1, $v1);
+                file_put_contents($tmpV2, $v2);
+                $fileNode = $this->app->drawerService->uploadFileNode($ctx, $drawer['id'], [
+                    'name' => 'verification-checklist.txt', 'type' => 'text/plain', 'tmp_name' => $tmpV1,
+                    'error' => UPLOAD_ERR_OK, 'size' => strlen($v1),
+                ], ['title' => 'Verification checklist (versioned file)', 'parentId' => $filesFolder['node']['id']]);
+                $this->app->drawerService->uploadFileVersion($ctx, $fileNode['node']['id'], [
+                    'name' => 'verification-checklist.txt', 'type' => 'text/plain', 'tmp_name' => $tmpV2,
+                    'error' => UPLOAD_ERR_OK, 'size' => strlen($v2),
+                ]);
+                @unlink($tmpV1);
+                @unlink($tmpV2);
+            }
+
+            // 9) Inline image attachment referenced by drawer-file:// in a published page.
+            $tmpPng = tempnam(sys_get_temp_dir(), 'tt-drawer-ver-');
+            if ($tmpPng !== false) {
+                $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=', true);
+                if (is_string($png) && $png !== '') {
+                    file_put_contents($tmpPng, $png);
+                    $image = $this->app->drawerService->uploadImage($ctx, $drawer['id'], [
+                        'name' => 'verification-pixel.png', 'type' => 'image/png', 'tmp_name' => $tmpPng,
+                        'error' => UPLOAD_ERR_OK, 'size' => strlen($png),
+                    ]);
+                    $imagePage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                        'type' => 'page', 'title' => 'Page with inline image attachment', 'parentId' => $filesFolder['node']['id'],
+                        'markdown' => "# Page with inline image attachment\n\nThe revision manifest pins this image attachment:\n\n![Verification pixel](" . $image['markdownUrl'] . ")\n",
+                        'message' => 'Inline image fixture',
+                    ]);
+                    $publish($imagePage['node']['id']);
+                }
+                @unlink($tmpPng);
+            }
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
+        }
     }
 
     /** Seed a small Doc Drawer documentation workspace for the demo tenant. */

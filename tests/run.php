@@ -2628,6 +2628,81 @@ test('demo tenant can be added to an existing installation, switched to and perm
     }
     ok($demoOwnedServiceCsat, 'demo per-service CSAT appears in service report');
 
+    // Standing verification fixtures: Scope Crepe project covers every feature/state.
+    $verProject = $app->projectsRepo->findByKey($tenant->id, 'VER');
+    ok($verProject !== null, 'demo verification project seeded');
+    same('Feature verification project', $verProject->name);
+    $verItems = $app->workItemsRepo->forProject($tenant->id, $verProject->id);
+    ok(count($verItems) >= 10, 'verification project has a broad work item matrix');
+    same(['bug', 'epic', 'story', 'subtask', 'task'], (function (array $items): array {
+        $types = array_values(array_unique(array_map(static fn ($i): string => $i->type, $items)));
+        sort($types);
+        return $types;
+    })($verItems), 'verification project covers all work item types');
+    same(['backlog', 'done', 'in_progress', 'ready', 'review'], (function (array $items): array {
+        $statuses = array_values(array_unique(array_map(static fn ($i): string => $i->status, $items)));
+        sort($statuses);
+        return $statuses;
+    })($verItems), 'verification project covers all work item statuses');
+    same(['critical', 'high', 'low', 'medium'], (function (array $items): array {
+        $priorities = array_values(array_unique(array_map(static fn ($i): string => $i->priority, $items)));
+        sort($priorities);
+        return $priorities;
+    })($verItems), 'verification project covers all priorities');
+    $verSprintStatuses = array_values(array_unique(array_map(static fn ($sp): string => $sp->status, $app->sprintsRepo->forProject($tenant->id, $verProject->id))));
+    sort($verSprintStatuses);
+    same(['active', 'completed', 'planned'], $verSprintStatuses, 'verification project covers every sprint status');
+    $verStandup = $app->standupService->board($demoCtx, $verProject->id);
+    same('active', $verStandup['session']['status'] ?? null, 'verification project has an active standup session');
+    ok($verStandup['currentNotes'] !== null, 'verification standup exposes current speaker notes');
+    ok(count($verStandup['own'] ?? []) > 0, 'verification standup includes demo user preparation');
+    $verRecords = $app->ceremonyService->records($demoCtx, $verProject->id, []);
+    ok($verRecords['total'] >= 2, 'verification project has completed ceremony artifacts');
+    $recordCeremonies = array_values(array_unique(array_column($verRecords['records'], 'ceremonyId')));
+    sort($recordCeremonies);
+    same(['retrospective', 'sprint_planning'], $recordCeremonies, 'verification records cover planning and retrospective');
+    $verOverview = $app->projectService->show($demoCtx, $verProject->id);
+    ok($verOverview['ceremonyRecordCount'] >= 2, 'verification project overview surfaces ceremony records');
+    ok(count($verOverview['linkedIncidents']) >= 1 && count($verOverview['linkedProblems']) >= 1, 'verification project has one-way incident/problem pointers');
+
+    // Standing verification drawer: covers workflow states, ACL principals, files and inline images.
+    $verDrawer = $app->drawersRepo->findDrawerByKey($tenant->id, 'VER');
+    ok($verDrawer !== null, 'demo verification drawer seeded');
+    same('restricted', $verDrawer->visibility);
+    $accessTypes = array_values(array_unique(array_column($verDrawer->access, 'principalType')));
+    sort($accessTypes);
+    same(['directory_group', 'group', 'user'], $accessTypes, 'verification drawer ACL covers users, support groups and AD/LDAP groups');
+    $verDrawerDetail = $app->drawerService->showDrawer($demoCtx, $verDrawer->id);
+    ok($verDrawerDetail['permissions']['canManage']);
+    $verNodes = $app->drawersRepo->nodesForDrawer($tenant->id, $verDrawer->id);
+    $verRevisionStatuses = [];
+    $hasPendingDraft = false;
+    $hasRestrictedPublished = false;
+    $hasImageAttachment = false;
+    foreach ($verNodes as $node) {
+        if ($node->type === 'page') {
+            if ($node->restricted && $node->publishedRevisionId !== null) {
+                $hasRestrictedPublished = true;
+            }
+            if ($node->publishedRevisionId !== null && $node->currentRevisionId !== $node->publishedRevisionId) {
+                $hasPendingDraft = true;
+            }
+            foreach ($app->drawersRepo->revisionsForNode($tenant->id, $node->id) as $rev) {
+                $verRevisionStatuses[$rev->status] = true;
+                if ($rev->attachments !== []) {
+                    $hasImageAttachment = true;
+                }
+            }
+        }
+    }
+    foreach (['draft', 'in_review', 'approved', 'changes_requested', 'published', 'superseded'] as $expectedStatus) {
+        ok(isset($verRevisionStatuses[$expectedStatus]), 'verification drawer covers revision status ' . $expectedStatus);
+    }
+    ok($hasPendingDraft, 'verification drawer has a page with a pending draft after publication');
+    ok($hasRestrictedPublished, 'verification drawer has a published restricted page');
+    ok($hasImageAttachment, 'verification drawer page revision pins an inline image attachment');
+    ok(count($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id)) >= 3, 'verification drawer has versioned file and image blobs');
+
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);
     ok(count($demoOrgs) >= 3, 'demo customer organisations seeded');
