@@ -1,0 +1,13 @@
+{
+  "name": "tiny-tickets-dom-tests",
+  "private": true,
+  "scripts": {
+    "test": "php tests/run.php",
+    "test:dom": "node --test tests/dom/*.test.mjs",
+    "test:all": "php tests/run.php && node --test tests/dom/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "24.1.3"
+  },
+  "type": "module"
+}

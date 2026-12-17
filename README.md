@@ -584,10 +584,18 @@ Successful creates return `201`. Setup must be complete before authenticated end
 ## Testing
 
 ```sh
+# Domain/API test suite (dependency-free PHP)
 php tests/run.php
+
+# Browser DOM/UI test suite (jsdom + real Bootstrap bundle)
+npm install
+npm run test:dom
+
+# Both
+npm run test:all
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 75 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 75 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -610,6 +618,15 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Demo tenant lifecycle: adding a separate demo tenant to an existing installation, demo credentials and tenant isolation, duplicate-demo protection, active/last-tenant/confirmation safeguards on deletion, and cascade purge of tenant records, users, counters and attachment blobs.
 - Archiving: yearly archive files for old terminal records, active-search exclusion, include/only scopes, archived detail resolution/read-only conflicts, and report history inclusion.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
+
+The DOM suite (`tests/dom/ui.test.mjs`, **8 tests**) runs the real page/component ES modules in jsdom with the bundled Bootstrap JS and stubs only the data-source boundary. It covers:
+- `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.
+- modal lifecycle: form submit/close and hash-link navigation closing the modal first.
+- regression: knowledge cards open article modals with attachments; service request cards open detail dialogs.
+- attachments panel: escaped filenames/descriptions, upload refresh, empty-file validation.
+- requester autocomplete: debounce lookup, suggestion selection filling name/email/job title/phone/location.
+- contact links: contact card modal with mailto/tel/contact fields.
+- DCIM: country → location → room cascade, explicit rack-unit grid rows, drag-over visual state, confirmation popup before update, and visual move to the new rack/U.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 

@@ -8,3 +8,6 @@
 Thumbs.db
 *.swp
 /tests/tmp/
+
+# Node test dependencies (jsdom)
+node_modules/
