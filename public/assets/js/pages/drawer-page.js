@@ -49,7 +49,7 @@ export async function renderDrawerPagePage(navCtx) {
   const headings = rendered.headings || [];
   const tocHtml = headings.length ? `<section class="tt-card tt-drawer-toc mb-3" aria-labelledby="drawer-toc-title">
       <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-toc-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Section index</h2></div>
-      <div class="tt-card-body"><ul class="tt-drawer-toc-list">${headings.map((h) => `<li class="tt-drawer-toc-level-${escapeHtml(String(h.level))}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join('')}</ul></div>
+      <div class="tt-card-body"><ul class="tt-drawer-toc-list">${headings.map((h) => `<li class="tt-drawer-toc-level-${escapeHtml(String(h.level))}"><a href="#${escapeHtml(h.id)}" data-drawer-anchor="${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join('')}</ul></div>
     </section>` : '';
   const children = (data.node.children || []).filter((c) => !c.archived);
   const childHtml = children.length ? `<section class="tt-card tt-drawer-children-index mb-3" aria-labelledby="drawer-children-title">
@@ -90,7 +90,31 @@ export async function renderDrawerPagePage(navCtx) {
     </div>
   </div>`;
 
+  const scrollToSection = (anchorId) => {
+    if (!anchorId) return false;
+    const target = document.getElementById(anchorId);
+    if (!target) return false;
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    return true;
+  };
+
   shell.app.addEventListener('click', (event) => {
-    if (event.target.closest('[data-action="print-page"]')) window.print();
+    if (event.target.closest('[data-action="print-page"]')) {
+      window.print();
+      return;
+    }
+    // Tiny Tickets uses hash routing; raw href="#summary" links would replace
+    // the route hash and trigger a 404 instead of scrolling to the heading.
+    const anchorLink = event.target.closest('[data-drawer-anchor], .tt-drawer-doc-content a[href^="#"], .tt-drawer-toc a[href^="#"]');
+    if (anchorLink) {
+      const rawId = anchorLink.dataset.drawerAnchor || String(anchorLink.getAttribute('href') || '').slice(1);
+      if (rawId && scrollToSection(decodeURIComponent(rawId))) event.preventDefault();
+    }
   });
+  if (navCtx.query?.section) {
+    const sectionId = String(navCtx.query.section);
+    window.setTimeout(() => { if (navCtx.isCurrent()) scrollToSection(sectionId); }, 0);
+  }
 }

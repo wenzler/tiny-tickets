@@ -79,7 +79,7 @@ function pageDetail(overrides = {}) {
     revision: {
       id: 'drev_2', nodeId: 'drn_page', revisionNumber: 2, hash: 'abcdef1234567890abcdef', parentRevisionId: 'drev_1',
       title: 'VPN maintenance summary', message: 'Added diagram',
-      markdown: '# VPN maintenance\n\n## Summary\n\nUpdated notes.\n\n![Diagram](drawer-file://drf_img1)',
+      markdown: '# VPN maintenance\n\n## Summary\n\nUpdated notes.\n\nLine one\n<br />\nLine two\n\nInline<br />break\n\n![Diagram](drawer-file://drf_img1)',
       authorName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z', status: 'draft',
       attachments: [{ id: 'drf_img1', filename: 'diagram.png', mime: 'image/png', sizeBytes: 70, sha256: 'abc' }],
     },
@@ -177,7 +177,10 @@ test('Doc Drawer space page renders tree, recent pages and creates a folder thro
 
 test('Doc Drawer page view renders safe Markdown, heading TOC, child index, image URL and print action', async () => {
   let printed = false;
+  let scrolledId = null;
   window.print = () => { printed = true; };
+  window.location.hash = '#/drawer/pages/drn_page';
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() { scrolledId = this.id; };
   stubDataSource({
     getDrawerNode: async (id) => { assert.equal(id, 'drn_page'); return pageDetail(); },
     listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
@@ -187,13 +190,21 @@ test('Doc Drawer page view renders safe Markdown, heading TOC, child index, imag
   await waitFor(() => body.querySelector('.tt-drawer-doc-content h1'));
   assert.match(body.querySelector('.tt-drawer-doc-title').textContent, /VPN maintenance summary/);
   assert.match(body.querySelector('.tt-drawer-doc-content').textContent, /Updated notes/);
+  assert.match(body.querySelector('.tt-drawer-doc-content').textContent, /Line one/);
+  assert.doesNotMatch(body.querySelector('.tt-drawer-doc-content').textContent, /<br\s*\/?>/);
+  assert.ok(body.querySelector('.tt-drawer-doc-content br'), 'inline hard break renders as a real br element');
   const img = body.querySelector('.tt-drawer-doc-content img');
   assert.ok(img);
   assert.match(img.getAttribute('src'), /\/api\/drawer\/files\/drf_img1\/content$/);
   const toc = body.querySelector('.tt-drawer-toc');
   assert.ok(toc);
   assert.match(toc.textContent, /Summary/);
-  assert.ok(toc.querySelector('a[href="#summary"]'));
+  const summaryLink = toc.querySelector('a[href="#summary"]');
+  assert.ok(summaryLink);
+  assert.ok(body.querySelector('#summary'), 'heading has matching anchor id');
+  summaryLink.click();
+  assert.equal(scrolledId, 'summary', 'TOC click scrolls to heading instead of navigating hash route');
+  assert.equal(window.location.hash, '#/drawer/pages/drn_page', 'hash router route is preserved');
   assert.match(body.querySelector('.tt-drawer-children-index').textContent, /Child runbook/);
   assert.ok(body.querySelector('.tt-drawer-attachments a[href*="/api/drawer/files/drf_img1/content?download=1"]'));
   assert.ok(document.querySelector('a[href="#/drawer/pages/drn_page/edit"]'));

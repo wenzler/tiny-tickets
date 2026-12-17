@@ -5086,6 +5086,12 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     ok(!isset($disabledMeta['drawers']));
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
 
+    // Empty-paragraph <br /> artifacts are normalized to Markdown paragraphs/hard breaks.
+    $brPage = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Line breaks', 'markdown' => "Line one\n<br />\nLine two\n\nInline<br />break",
+    ]);
+    same("Line one\n\nLine two\n\nInline\\\nbreak", $brPage['revision']['markdown']);
+
     // Delete hides the page subtree.
     $deleted = $app->drawerService->deleteNode($authorCtx, $folder['node']['id']);
     ok($deleted >= 3, 'folder and descendants archived');

@@ -662,6 +662,7 @@ final class DrawerService
 
     private function createRevision(AuthContextDTO $ctx, DrawerDTO $drawer, DrawerNodeDTO $node, string $title, string $markdown, string $message): DrawerRevisionDTO
     {
+        $markdown = $this->normalizeMarkdown($markdown);
         $existing = $this->repo->revisionsForNode($ctx->tenant->id, $node->id);
         $next = 1;
         $parentRevisionId = $node->currentRevisionId;
@@ -790,6 +791,14 @@ final class DrawerService
             $name = $base . ($extension !== '' ? '.' . $extension : '');
         }
         return $name;
+    }
+
+    private function normalizeMarkdown(string $markdown): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $markdown);
+        $text = preg_replace('/^[ \t]*<br\s*\/?>[ \t]*$/im', '', $text) ?? $text;
+        $text = preg_replace('/<br\s*\/?>/i', "\\\n", $text) ?? $text;
+        return $text;
     }
 
     private function requireNodeVisible(AuthContextDTO $ctx, DrawerDTO $drawer, DrawerNodeDTO $node): void
