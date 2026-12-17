@@ -9,7 +9,7 @@ Core does not do the network scanning itself; plugins/scripts do, keeping discov
 
 ## Token types and least privilege
 
-Create a tenant-bound user with the `ci_discovery` role and an API token under **Users & roles → API tokens**:
+Create a tenant-bound service account with the `ci_discovery` role (in an LDAP tenant provisioned from a directory entry; in a local tenant a local service account with no password) and an API token of the appropriate type:
 
 | Token type | Capability | Can do |
 | --- | --- | --- |

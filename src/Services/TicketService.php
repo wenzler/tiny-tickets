@@ -1269,7 +1269,7 @@ final class TicketService
         }
         $recipients = [];
         foreach ($this->users->forTenant($ticket->tenantId) as $user) {
-            if (!$user->active || !Input::isEmail($user->email)) {
+            if (!$user->active || $user->apiOnly || $user->accountType === 'service' || !Input::isEmail($user->email)) {
                 continue;
             }
             if ($excludeUserId !== null && $user->id === $excludeUserId) {

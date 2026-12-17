@@ -9,7 +9,7 @@ Roles are capability bundles defined in `config/itsm.json`. Users can hold sever
 | Role | Typical scope | Summary |
 | --- | --- | --- |
 | `master_administrator` | Global/active tenant | Owns the installation; only this role creates tenants, configures per-tenant LDAP/AD connections, appoints/revokes tenant administrators and manages master administrators. Wildcard permissions. |
-| `tenant_administrator` | Tenant | Fills and administers one tenant: local users/roles/password management, support groups, CIs, routing, mail queues, tenant settings. Cannot create tenants or grant tenant/master administrator. |
+| `tenant_administrator` | Tenant | Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings. Cannot create tenants or grant tenant/master administrator or change directory settings. |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes: creators cannot approve their own), manages change process and full change visibility. |
@@ -38,24 +38,42 @@ Examples:
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
 
-## Local accounts, LDAP/AD and the setup wizard
+## Identity providers and tenant namespace
 
-- The first-run wizard asks for **Authentication source: Local accounts or LDAP / Active Directory**. If LDAP is chosen, host/port/encryption/TLS verification/base DN/bind DN/bind password/user filter are collected and stored for the first tenant. The master administrator account remains a local break-glass account with a hashed password in `secrets.json`.
-- Local accounts are stored in `data/secrets.json` with `password_hash()` digests. Tenant administrators manage local users/roles/passwords inside their tenant (they cannot grant `tenant_administrator` or `master_administrator`).
-- Per-tenant LDAP/AD configuration is stored in `data/tenant_directories.json`; the bind password is encrypted at rest with AES-256-GCM using the application secret. Only master administrators can create/change the directory connection; tenant administrators can read a sanitized view and look up/provision directory users once configured.
-- Directory users are provisioned into `secrets.json` with `authSource: "ldap"`, `externalId` (directory DN), no local password hash, and role assignments. Sign-in and HTTP Basic/Apache Basic verification route LDAP users through the tenant's directory simple-bind authentication (`CredentialVerifier` → `DirectoryService` → `LdapClient`), while local users use their password hash. LDAP transport supports LDAPS/StartTLS (pure PHP BER client; no PHP ldap extension needed) and simple bind/search.
-- Master administrators appoint tenant administrators: when the backend is LDAP the master configures the AD/LDAP connection, looks up the directory user (**Users & roles → Add from directory**), provisions them, and assigns the `tenant_administrator` role. Tenant administrators then fill in tenant data.
-- Basic authentication (`Authorization: Basic` / Apache `REMOTE_USER` + `CGIPassAuth On`) remains an authentication helper: it verifies against the same backend (local hash or LDAP bind). Apache can additionally use LDAP to fence access to the application before Tiny Tickets sees credentials.
+Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterface`:
+
+- `LocalUserDirectoryProvider` — local password hashes in `secrets.json`.
+- `LdapUserDirectoryProvider` — tenant LDAP/AD connection (simple bind + subtree search over LDAPS/StartTLS).
+- `UserDirectoryManager` — selects the provider for a user/tenant, authenticates, looks up directory entries and enforces the namespace rules below.
+
+`CredentialVerifier` (used by form login and HTTP/Apache Basic) delegates to `UserDirectoryManager`; controllers and domain services only see `AuthContextDTO`.
+
+**One namespace per tenant:**
+
+- **Local tenant** (no configured directory): all accounts are local (`authSource: local`).
+- **LDAP tenant** (a directory connection is configured): every non-master account — people and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local non-master accounts are rejected on create/update.
+- **Master administrators** are the only local-only exception and remain break-glass local accounts even in an LDAP tenant.
+- Tenant administrators in an LDAP tenant can provision non-admin directory accounts; only master administrators configure the directory, appoint tenant administrators and manage master administrators.
+- Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
+
+The first-run wizard asks for **Authentication source: Local accounts or LDAP / Active Directory**. If LDAP is chosen, host/port/encryption/TLS verification/base DN/bind DN/bind password/user filter are stored for the first tenant; the first master administrator remains local.
+
+## Service accounts and API-key-only access
+
+Every account has:
+
+- `accountType`: `person` (default) or `service`
+- `apiOnly`: hard switch blocking all interactive authentication
+
+Rules:
+
+- Choosing `accountType: service` forces `apiOnly: true` and clears any password hash; it cannot be switched off while the account is a service account.
+- An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_…` API tokens.
+- In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless record.
+- Service accounts are excluded from assignable agents, routing candidates, CI owner selectors and support-group member counts.
+- Tokens remain hashed in the user record; the plaintext token is shown once. Token types restrict capabilities: `full`, `mail_gateway` (`mail.agent`), `ci_register` (`ci.register`), `ci_register_update` (`ci.register` + `ci.updateAny`).
+- Service accounts can hold the same role assignments/scopes as people (for example `message_gateway @ tenant`, `ci_discovery @ tenant`).
 
 ## API tokens
 
-Any user can have hashed API tokens (managed from **Users & roles → API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_…`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type:
-
-| Token type | Abilities | Notes |
-| --- | --- | --- |
-| `full` | Inherits all user role permissions | For trusted integrations. |
-| `mail_gateway` | `mail.agent` | Requires the user to hold `message_gateway`; used by `bin/mail-agent`. |
-| `ci_register` | `ci.register` | Requires `ci_discovery` (or equivalent) capability; register new CIs only. |
-| `ci_register_update` | `ci.register`, `ci.updateAny` | Requires `ci_discovery`; register and update any CI but not decommission. |
-
-Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, token metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.
+Any account can have hashed API tokens (managed from **Users & roles → API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_…`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type. Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.

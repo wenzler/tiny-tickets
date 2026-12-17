@@ -7,6 +7,9 @@ namespace TinyTickets;
 use TinyTickets\Auth\AuthManager;
 use TinyTickets\Auth\BasicAuthProvider;
 use TinyTickets\Auth\CredentialVerifier;
+use TinyTickets\Auth\LdapUserDirectoryProvider;
+use TinyTickets\Auth\LocalUserDirectoryProvider;
+use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Controllers\AssetController;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\ChangeController;
@@ -97,6 +100,7 @@ final class App
 
     public readonly SlaService $sla;
     public readonly CredentialVerifier $credentialVerifier;
+    public readonly UserDirectoryManager $userDirectories;
     public readonly AuthManager $authManager;
     public readonly AssetService $assetService;
     public readonly ChangeService $changeService;
@@ -174,7 +178,12 @@ final class App
 
         $throttle = new LoginThrottle($this->store);
         $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo);
-        $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->directoryService);
+        $this->userDirectories = new UserDirectoryManager(
+            new LocalUserDirectoryProvider($this->usersRepo),
+            new LdapUserDirectoryProvider($this->directoriesRepo, $this->directoryService),
+            $this->directoriesRepo
+        );
+        $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->userDirectories);
         $this->authManager = $this->makeAuthManager($throttle, is_array($config['auth'] ?? null) ? $config['auth'] : []);
         $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir, $this->mailQueuesRepo, $this->directoryService);
         $this->auth = new AuthService(
@@ -209,7 +218,7 @@ final class App
             $changeTransformer
         );
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->directoriesRepo);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -232,7 +241,8 @@ final class App
             $this->usersRepo,
             $this->assetsRepo,
             new GroupTransformer($this->itsm),
-            $assetTransformer
+            $assetTransformer,
+            $this->directoriesRepo
         );
 
         // --- Controllers / transformers --------------------------------------
@@ -270,7 +280,7 @@ final class App
         $privacyController = new PrivacyController($this->privacy);
         $mailQueueController = new MailQueueController($this->mailQueueService, $this->auth);
         $mailAgentController = new MailAgentController($this->mailAgentService, $this->auth);
-        $tenantDirectoryController = new TenantDirectoryController($this->directoryService, $this->tenantsRepo, $this->auth);
+        $tenantDirectoryController = new TenantDirectoryController($this->directoryService, $this->userDirectories, $this->tenantsRepo, $this->auth);
 
         // --- Routes ----------------------------------------------------------
         $router = new Router();

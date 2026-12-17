@@ -1,7 +1,7 @@
 {
   "id": "user",
   "title": "User",
-  "description": "Users can hold multiple roles with scopes (tenant, support queue or CI): local accounts use hashed passwords in secrets.json; LDAP/AD accounts are provisioned by a master administrator.",
+  "description": "Users can hold scoped roles (tenant, support queue or CI). Every tenant uses one identity namespace: local accounts or LDAP/Active Directory. Service accounts are API-key-only principals; only master administrators may be local accounts in an LDAP-managed tenant.",
   "submitLabel": "Save user",
   "fields": [
     {
@@ -16,13 +16,13 @@
     },
     {
       "name": "email",
-      "label": "Email (sign-in name)",
+      "label": "Email / directory sign-in name",
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
       "autocomplete": "off",
-      "help": "Must be unique across the installation. Local and directory users sign in with this address.",
+      "help": "Must be unique across the installation. Directory accounts sign in with this address or directory login.",
       "requiredMessage": "Enter an email address."
     },
     {
@@ -36,6 +36,34 @@
       "autocomplete": "off"
     },
     {
+      "name": "accountType",
+      "label": "Account type",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "default": "person",
+      "options": [
+        {
+          "value": "person",
+          "label": "Person (interactive account)"
+        },
+        {
+          "value": "service",
+          "label": "Service account (API client)"
+        }
+      ],
+      "help": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind."
+    },
+    {
+      "name": "apiOnly",
+      "label": "API-key-only access (no interactive login)",
+      "type": "checkbox",
+      "col": 6,
+      "default": false,
+      "switch": true,
+      "help": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts."
+    },
+    {
       "name": "roles",
       "label": "Tenant-wide roles",
       "type": "checkbox-group",
@@ -46,7 +74,7 @@
         "incident_coordinator"
       ],
       "requiredMessage": "Select at least one role.",
-      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below to grant roles on specific support queues or CIs; both are combined. Only master administrators can grant tenant administrator or master administrator roles."
+      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles."
     },
     {
       "name": "assignments",
@@ -74,8 +102,20 @@
       },
       "minLength": 12,
       "maxLength": 200,
-      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password.",
-      "autocomplete": "new-password"
+      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
+      "autocomplete": "new-password",
+      "visibleIf": {
+        "all": [
+          {
+            "field": "apiOnly",
+            "equals": false
+          },
+          {
+            "field": "accountType",
+            "notEquals": "service"
+          }
+        ]
+      }
     },
     {
       "name": "passwordConfirm",
@@ -88,7 +128,20 @@
       },
       "matchField": "password",
       "matchMessage": "Passwords do not match.",
-      "autocomplete": "new-password"
+      "autocomplete": "new-password",
+      "visibleIf": {
+        "all": [
+          {
+            "field": "apiOnly",
+            "equals": false
+          },
+          {
+            "field": "accountType",
+            "notEquals": "service"
+          }
+        ]
+      },
+      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts."
     },
     {
       "name": "active",

@@ -95,6 +95,9 @@ final class AuthService
         ?string $providerName = null,
         ?string $providerFingerprint = null,
     ): AuthContextDTO {
+        if ($user->apiOnly || $user->accountType === 'service') {
+            throw HttpException::forbidden('Service / API-key-only accounts can only authenticate with API tokens.');
+        }
         $this->session->regenerate();
         $this->session->set('user_id', $user->id);
         $this->session->set('active_tenant_id', $tenantId);
@@ -132,7 +135,7 @@ final class AuthService
         $userId = $this->session->get('user_id');
         if (is_string($userId) && $userId !== '') {
             $user = $this->users->findById($userId);
-            if ($user === null || !$user->active) {
+            if ($user === null || !$user->active || $user->apiOnly || $user->accountType === 'service') {
                 $this->clearAuth();
             } else {
                 $sessionUser = $user;

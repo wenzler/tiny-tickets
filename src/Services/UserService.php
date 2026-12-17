@@ -6,7 +6,7 @@ namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
-use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
+use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApiTokenDTO;
@@ -34,7 +34,7 @@ final class UserService
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
         private readonly ?AssetRepositoryInterface $assets = null,
-        private readonly ?TenantDirectoryRepositoryInterface $directories = null,
+        private readonly ?UserDirectoryManager $directoryManager = null,
     ) {
     }
 
@@ -70,34 +70,25 @@ final class UserService
 
         $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
 
-        $authSource = strtolower(trim((string) ($input['authSource'] ?? 'local')));
-        if (!in_array($authSource, ['local', 'ldap'], true)) {
-            $errors['authSource'] = 'Select a valid authentication source.';
-            $authSource = 'local';
+        $accountType = strtolower(trim((string) ($input['accountType'] ?? 'person')));
+        if (!in_array($accountType, ['person', 'service'], true)) {
+            $errors['accountType'] = 'Select a valid account type.';
+            $accountType = 'person';
         }
-        $externalId = isset($input['externalId']) && is_string($input['externalId']) ? trim($input['externalId']) : null;
-        if ($externalId === '') {
-            $externalId = null;
-        }
-        $directoryId = null;
-        if ($authSource === 'ldap') {
-            if (!$ctx->isMasterAdmin()) {
-                $errors['authSource'] = 'Only master administrators can provision LDAP / Active Directory users.';
-            }
-            if ($externalId === null) {
-                $errors['externalId'] = 'An LDAP directory entry identifier is required.';
-            }
-            $directory = $this->directories?->find($ctx->tenant->id);
-            if ($directory === null) {
-                $errors['authSource'] = 'Configure the tenant LDAP / Active Directory connection before adding directory users.';
-            } else {
-                $directoryId = $directory->id;
-            }
-        }
+        $apiOnly = $accountType === 'service'
+            ? true
+            : Input::bool($input['apiOnly'] ?? $input['apiKeyOnly'] ?? false, false);
+
+        $source = $this->directoryManager !== null
+            ? $this->directoryManager->resolveSource($ctx, $input, null, $assignments, $errors)
+            : ['authSource' => 'local', 'externalId' => null, 'directoryId' => null];
+        $authSource = $source['authSource'];
+        $externalId = $source['externalId'];
+        $directoryId = $source['directoryId'];
 
         $password = (string) ($input['password'] ?? '');
         $passwordHash = '';
-        if ($authSource === 'local') {
+        if ($authSource === 'local' && !$apiOnly) {
             $problem = Input::passwordProblem($password);
             if ($problem !== null) {
                 $errors['password'] = $problem;
@@ -128,6 +119,8 @@ final class UserService
             authSource: $authSource,
             externalId: $externalId,
             directoryId: $directoryId,
+            accountType: $accountType,
+            apiOnly: $apiOnly,
         );
         $this->users->save($user);
         return $user;
@@ -174,41 +167,31 @@ final class UserService
             }
         }
 
-        $authSource = $user->authSource;
-        if (array_key_exists('authSource', $input)) {
-            $candidate = strtolower(trim((string) $input['authSource']));
-            if ($candidate !== $user->authSource) {
-                if (!$ctx->isMasterAdmin()) {
-                    $errors['authSource'] = 'Only master administrators can change a user authentication source.';
-                } elseif (!in_array($candidate, ['local', 'ldap'], true)) {
-                    $errors['authSource'] = 'Select a valid authentication source.';
-                } else {
-                    $authSource = $candidate;
-                }
-            }
-        }
-        $externalId = $user->externalId;
-        if (array_key_exists('externalId', $input)) {
-            $candidate = is_string($input['externalId']) ? trim($input['externalId']) : '';
-            $externalId = $candidate !== '' ? $candidate : null;
-        }
-        $directoryId = $user->directoryId;
-        if ($authSource === 'ldap') {
-            if (!$ctx->isMasterAdmin()) {
-                $errors['authSource'] = 'Only master administrators can provision LDAP / Active Directory users.';
-            }
-            if ($externalId === null) {
-                $errors['externalId'] = 'An LDAP directory entry identifier is required.';
-            }
-            $directory = $this->directories?->find($ctx->tenant->id);
-            if ($directory === null) {
-                $errors['authSource'] = 'Configure the tenant LDAP / Active Directory connection before using directory users.';
+        $accountType = $user->accountType;
+        if (array_key_exists('accountType', $input)) {
+            $candidateType = strtolower(trim((string) $input['accountType']));
+            if (!in_array($candidateType, ['person', 'service'], true)) {
+                $errors['accountType'] = 'Select a valid account type.';
             } else {
-                $directoryId = $directory->id;
+                $accountType = $candidateType;
             }
-        } else {
-            $directoryId = null;
         }
+        if ($accountType === 'service') {
+            $apiOnly = true;
+        } elseif (array_key_exists('apiOnly', $input) || array_key_exists('apiKeyOnly', $input)) {
+            $apiOnly = Input::bool($input['apiOnly'] ?? $input['apiKeyOnly'], $user->apiOnly);
+        } elseif ($user->accountType === 'service') {
+            $apiOnly = false;
+        } else {
+            $apiOnly = $user->apiOnly;
+        }
+
+        $source = $this->directoryManager !== null
+            ? $this->directoryManager->resolveSource($ctx, $input, $user, $assignments, $errors)
+            : ['authSource' => $user->authSource, 'externalId' => $user->externalId, 'directoryId' => $user->directoryId];
+        $authSource = $source['authSource'];
+        $externalId = $source['externalId'];
+        $directoryId = $source['directoryId'];
 
         $active = $user->active;
         if (Input::has($input, 'active')) {
@@ -231,16 +214,27 @@ final class UserService
         }
 
         $passwordHash = $user->passwordHash;
-        if (array_key_exists('password', $input) && is_string($input['password']) && $input['password'] !== '') {
-            if ($authSource === 'ldap') {
+        $passwordProvided = array_key_exists('password', $input) && is_string($input['password']) && $input['password'] !== '';
+        if ($apiOnly) {
+            if ($passwordProvided) {
+                $errors['password'] = 'API-key-only / service accounts cannot have an interactive password.';
+            }
+            $passwordHash = '';
+        } elseif ($authSource === 'ldap') {
+            if ($passwordProvided) {
                 $errors['password'] = 'LDAP / Active Directory users authenticate against the directory, not a local password.';
-            } else {
+            }
+            $passwordHash = '';
+        } else {
+            if ($passwordProvided) {
                 $problem = Input::passwordProblem($input['password']);
                 if ($problem !== null) {
                     $errors['password'] = $problem;
                 } else {
                     $passwordHash = password_hash($input['password'], PASSWORD_DEFAULT);
                 }
+            } elseif ($passwordHash === '') {
+                $errors['password'] = 'Interactive local accounts require a password.';
             }
         }
 
@@ -259,6 +253,8 @@ final class UserService
         $user->authSource = $authSource;
         $user->externalId = $externalId;
         $user->directoryId = $directoryId;
+        $user->accountType = $accountType;
+        $user->apiOnly = $apiOnly;
         $user->updatedAt = Dates::now();
         $this->users->save($user);
         return $user;

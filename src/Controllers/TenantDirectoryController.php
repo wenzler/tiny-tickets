@@ -8,6 +8,7 @@ use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
+use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\DirectoryService;
 
@@ -15,6 +16,7 @@ final class TenantDirectoryController
 {
     public function __construct(
         private readonly DirectoryService $directories,
+        private readonly UserDirectoryManager $userDirectories,
         private readonly TenantRepositoryInterface $tenants,
         private readonly AuthService $auth,
     ) {
@@ -57,7 +59,7 @@ final class TenantDirectoryController
     {
         $ctx = $this->auth->requireContext();
         $query = $request->queryString('search', '') ?? '';
-        $rows = $this->directories->lookup($ctx, $query);
+        $rows = $this->userDirectories->lookup($ctx, $query);
         return Response::json(['total' => count($rows), 'rows' => $rows]);
     }
 }

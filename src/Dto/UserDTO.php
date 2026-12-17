@@ -36,7 +36,15 @@ final class UserDTO
         public ?string $externalId = null,
         public ?string $directoryId = null,
         public array $apiTokens = [],
+        public string $accountType = 'person',
+        public bool $apiOnly = false,
     ) {
+        if (!in_array($this->accountType, ['person', 'service'], true)) {
+            $this->accountType = 'person';
+        }
+        if ($this->accountType === 'service') {
+            $this->apiOnly = true;
+        }
         if ($this->assignments === []) {
             foreach (Roles::canonicalList($this->roles) as $role) {
                 $this->assignments[] = new RoleAssignmentDTO($role, RoleAssignmentDTO::SCOPE_TENANT, null);
@@ -107,6 +115,8 @@ final class UserDTO
             isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null,
             isset($data['directoryId']) && $data['directoryId'] !== '' ? (string) $data['directoryId'] : null,
             $apiTokens,
+            (string) ($data['accountType'] ?? 'person'),
+            (bool) ($data['apiOnly'] ?? false),
         );
     }
 
@@ -130,6 +140,8 @@ final class UserDTO
             'updatedAt' => $this->updatedAt,
             'lastLoginAt' => $this->lastLoginAt,
             'apiTokens' => array_map(static fn (ApiTokenDTO $t): array => $t->toArray(), $this->apiTokens),
+            'accountType' => $this->accountType,
+            'apiOnly' => $this->apiOnly,
         ];
     }
 

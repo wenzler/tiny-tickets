@@ -14,15 +14,25 @@ import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderUsersPage(navCtx) {
   const isMaster = store.isMasterAdmin();
+  const directory = store.state.meta?.tenantDirectory || { configured: false, enabled: false, authSource: 'local' };
+  const isLdapTenant = Boolean(directory.configured);
+  const localAllowed = !isLdapTenant || isMaster;
+  const localButtonLabel = isLdapTenant ? 'Add local master admin' : 'Add local user';
+  const actions = [];
+  if (localAllowed) actions.push(`<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${localButtonLabel}</button>`);
+  if (directory.configured) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Add from directory</button>');
   const shell = renderShell({
     path: '/admin/users',
     title: 'Users & roles',
-    subtitle: 'Control who can sign in, what they can do, scoped roles and API access.',
-    actionsHtml: `<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Add local user</button>${isMaster ? ' <button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Add from directory</button>' : ''}`,
+    subtitle: 'Control who can sign in, service accounts, scoped roles and API access.',
+    actionsHtml: actions.join(' '),
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-        <div>Local users are kept in <code>secrets.json</code> with hashed passwords; LDAP/AD users bind against the master-configured tenant directory. Users can hold multiple roles at once with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong> — and permissions are combined and enforced server-side. Master administrators alone grant <strong>Tenant Administrator</strong> / <strong>Master Administrator</strong> roles and configure directories. API tokens restrict CLI/agent access by type and are shown once.</div>
+        <div>${isLdapTenant
+          ? 'This tenant uses <strong>LDAP / Active Directory</strong>: all non-master accounts — people and service accounts — must be provisioned from the directory; only <strong>Master Administrators</strong> remain local break-glass accounts. '
+          : 'This tenant uses <strong>local accounts</strong> stored in <code>secrets.json</code> with hashed passwords. '}
+          Users can hold multiple roles with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong>. <strong>Service accounts</strong> are API-key-only principals with no interactive login. Master administrators alone grant Tenant Administrator / Master Administrator roles and configure directories. API tokens are shown once and stored hashed.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
         <div class="tt-card-head">
@@ -62,7 +72,7 @@ export async function renderUsersPage(navCtx) {
           field: 'name',
           title: 'User',
           sortable: true,
-          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ' <span class="tt-chip ms-1">You</span>' : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || 'No job title')}</span></span></span>`,
+          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ' <span class="tt-chip ms-1">You</span>' : ''}${row.accountType === 'service' ? ' <span class="tt-chip ms-1"><i class="bi bi-robot" aria-hidden="true"></i>Service</span>' : ''}${row.apiOnly ? ' <span class="tt-chip ms-1"><i class="bi bi-key" aria-hidden="true"></i>API only</span>' : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
         },
         {
           field: 'email',
@@ -185,7 +195,7 @@ export async function renderUsersPage(navCtx) {
       const created = await openFormModal({
         title: 'Add local user',
         formName: 'user',
-        values: { roles: ['incident_coordinator'], assignments: [], groupIds: [], active: true },
+        values: { accountType: 'person', apiOnly: false, roles: ['incident_coordinator'], assignments: [], groupIds: [], active: true },
         context: { isCreate: true },
         submitLabel: 'Create user',
         busyLabel: 'Creating user…',
@@ -196,9 +206,16 @@ export async function renderUsersPage(navCtx) {
         },
       });
       if (created) {
-        toast(`${created.name} can now sign in as ${created.roleLabel}.`, { type: 'success', title: 'User created' });
-        await refreshContext();
-        await loadUsers();
+        if (created.accountType === 'service' || created.apiOnly) {
+          toast(`${created.name} was created as an API-key-only account. Create its first API token now.`, { type: 'success', title: 'Service account created', delay: 6000 });
+          await refreshContext();
+          await loadUsers();
+          await openTokens(created);
+        } else {
+          toast(`${created.name} can now sign in as ${created.roleLabel}.`, { type: 'success', title: 'User created' });
+          await refreshContext();
+          await loadUsers();
+        }
       }
     } catch (error) {
       toast(error.message || 'Unable to create the user.', { type: 'danger', title: 'Create failed' });
@@ -221,6 +238,8 @@ export async function renderUsersPage(navCtx) {
           name: user.name,
           email: user.email,
           title: user.title || '',
+          accountType: user.accountType || 'person',
+          apiOnly: Boolean(user.apiOnly),
           roles: tenantRoles.length ? tenantRoles : (assignments.length ? [] : (Array.isArray(user.roles) ? [...user.roles] : [user.role])),
           assignments: scopedAssignments,
           groupIds: user.groupIds || [],
@@ -335,6 +354,17 @@ export async function renderUsersPage(navCtx) {
       bodyHtml: `
         <p class="text-body-secondary small">Search the master-configured tenant directory, choose a user, then edit their tenant-wide roles (for example Tenant Administrator) or scoped assignments. Directory users have no local password.</p>
         <div class="alert alert-danger d-none" data-dir-error role="alert"></div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6"><label class="form-label small" for="tt-dir-account-type">Account type</label>
+            <select class="form-select" id="tt-dir-account-type">
+              <option value="person">Person (interactive LDAP account)</option>
+              <option value="service">Service account (API-key-only)</option>
+            </select></div>
+          <div class="col-md-6"><label class="form-label small" for="tt-dir-role">Initial role</label>
+            <select class="form-select" id="tt-dir-role">
+              ${(store.state.meta?.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${role.id === 'service_requester' ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('')}
+            </select></div>
+        </div>
         <div class="input-group mb-3">
           <input class="form-control" id="tt-dir-query" placeholder="Name, email or username…" autocomplete="off">
           <button class="btn btn-primary" type="button" data-action="dir-search"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
@@ -372,20 +402,29 @@ export async function renderUsersPage(navCtx) {
         if (!row) return;
         addBtn.disabled = true;
         try {
+          const accountType = modal.el.querySelector('#tt-dir-account-type').value;
+          const role = modal.el.querySelector('#tt-dir-role').value || 'service_requester';
           const created = await dataSource.createUser({
             name: row.name || row.email,
             email: row.email,
             title: '',
-            assignments: [{ role: 'service_requester', scopeType: 'tenant', scopeId: null }],
+            accountType,
+            apiOnly: accountType === 'service',
+            assignments: [{ role, scopeType: 'tenant', scopeId: null }],
             groupIds: [],
             active: true,
             authSource: 'ldap',
             externalId: row.dn,
           });
           modal.hide();
-          toast(`${created.name} was provisioned from the directory. Edit the user to grant Tenant Administrator or other roles.`, { type: 'success', title: 'Directory user added', delay: 7000 });
           await refreshContext();
           await loadUsers();
+          if (created.accountType === 'service' || created.apiOnly) {
+            toast(`${created.name} was provisioned as an API-key-only service account. Create its token now.`, { type: 'success', title: 'Directory service account added', delay: 7000 });
+            await openTokens(created);
+          } else {
+            toast(`${created.name} was provisioned from the directory. Edit the user to grant Tenant Administrator or other roles.`, { type: 'success', title: 'Directory user added', delay: 7000 });
+          }
         } catch (error) {
           addBtn.disabled = false;
           showError(error.message || 'Unable to provision directory user.');

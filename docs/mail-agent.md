@@ -17,8 +17,8 @@ This keeps mail network access/credentials in a DMZ-friendly process, lets opera
 
 1. **Mail queue**: in **Mail queues & agents** (`#/admin/mail`), create/edit the tenant queue. A queue is associated 1:1 with one mailbox email address (default `no-reply@<slug>.example` is created automatically).
 2. **Gateway user and token**:
-   - Create a tenant-bound user with the `message_gateway` role (for example `mail-agent@example.org`).
-   - Under **Users & roles → API tokens** create a token of type **Mail gateway**. The plaintext token `tt_…` is shown once; only its SHA-256 hash is stored.
+   - Create a tenant-bound service account with the `message_gateway` role (for example `mail-agent@example.org`). In an LDAP tenant provision it from a directory entry and set account type **Service account** (forced API-key-only); in a local tenant create a local service account without a password.
+   - Create a token of type **Mail gateway** when prompted (or under **Users & roles → API tokens**). The plaintext token `tt_…` is shown once; only its SHA-256 hash is stored.
 3. **Agent config** with the API URL/token and account SMTP/IMAP credentials (chmod `600`).
 4. Run `bin/mail-agent` as a service or via cron/systemd. One agent per mailbox is recommended; distributed agents are safe at the queue level via leases, but duplicate agents serving the same mailbox can race leases.
 

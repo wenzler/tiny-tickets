@@ -1897,6 +1897,112 @@ test('Basic auth does not lock out setup or the SPA session endpoint; login form
     $app->auth->setRequest(null);
 });
 
+
+test('user directory provider abstraction and API-key-only service accounts enforce tenant namespace', function () use ($app, &$adminCtx, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    ok($app->userDirectories instanceof \TinyTickets\Auth\UserDirectoryManager);
+    ok($app->userDirectories->providerForUser($adminCtx->user) instanceof \TinyTickets\Contracts\UserDirectoryProviderInterface);
+
+    // Local tenant service account: no password needed, forced API-key-only.
+    $localService = $app->userService->create($adminCtx, [
+        'name' => 'Local CI Bot ' . $tag, 'email' => 'local.svc.' . $tag . '@northwind.example',
+        'accountType' => 'service', 'roles' => ['ci_discovery'], 'active' => true,
+    ]);
+    same('service', $localService->accountType);
+    ok($localService->apiOnly);
+    same('', $localService->passwordHash);
+    same('local', $localService->authSource);
+
+    $verifier = new \TinyTickets\Auth\CredentialVerifier($app->usersRepo, $app->userDirectories);
+    same(null, $verifier->verify($localService->email, 'Str0ngPassword!123'), 'service account cannot use interactive verification');
+    $basicProvider = $app->authManager->providers()[0];
+    $basicRequest = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [
+        'authorization' => 'Basic ' . base64_encode($localService->email . ':Str0ngPassword!123'),
+    ], '', [], '10.9.9.60');
+    expectHttp(fn () => $basicProvider->authenticate($basicRequest), 401, 'invalid_basic_credentials');
+    expectHttp(fn () => $app->auth->establishSession($localService, $adminCtx->tenant->id), 403, 'forbidden');
+    $localToken = $app->userService->createApiToken($adminCtx, $localService->id, ['name' => 'ci', 'type' => 'ci_register']);
+    $localTokenCtx = $app->auth->contextForUser($localService, null, $localToken['apiToken']->abilities, $localToken['apiToken']->id);
+    ok($localTokenCtx->can('ci.register') && $localTokenCtx->isTokenAuth());
+    same('local', $app->userDirectories->providerForUser($localService)->type());
+    expectHttp(fn () => $app->userDirectories->lookup($adminCtx, 'anything'), 409, 'directory_not_configured');
+
+    // Local person accounts still require a password unless explicitly API-key-only.
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'No Password', 'email' => 'nopw.' . $tag . '@northwind.example',
+        'accountType' => 'person', 'roles' => ['service_requester'], 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['password']));
+
+    // LDAP tenant namespace: non-master accounts must come from the directory.
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $e = expectHttp(fn () => $app->userService->create($ctxB, [
+        'name' => 'Mixed Local', 'email' => 'mixed.' . $tag . '@contoso.example',
+        'roles' => ['service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['authSource']) || isset($e->details['fields']['externalId']), 'local non-master blocked in LDAP tenant');
+
+    // Master administrators remain the local-only exception.
+    $localMaster = $app->userService->create($ctxB, [
+        'name' => 'Local Master ' . $tag, 'email' => 'local.master.' . $tag . '@contoso.example',
+        'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    same('local', $localMaster->authSource);
+    same('person', $localMaster->accountType);
+    ok(!$localMaster->apiOnly && $localMaster->passwordHash !== '');
+
+    // LDAP service account: still provisioned from the directory (externalId/directoryId), but forced API-key-only.
+    $ldapService = $app->userService->create($ctxB, [
+        'name' => 'LDAP Mail Bot ' . $tag, 'email' => 'ldap.mail.' . $tag . '@contoso.example',
+        'roles' => ['message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
+        'externalId' => 'cn=svc-mail,ou=Service Accounts,dc=contoso,dc=example', 'active' => true,
+    ]);
+    same('ldap', $ldapService->authSource);
+    same('service', $ldapService->accountType);
+    ok($ldapService->apiOnly);
+    same('', $ldapService->passwordHash);
+    ok($ldapService->directoryId !== null && $ldapService->externalId !== null);
+    same('ldap', $app->userDirectories->providerForUser($ldapService)->type());
+    $ldapToken = $app->userService->createApiToken($ctxB, $ldapService->id, ['name' => 'mail', 'type' => 'mail_gateway']);
+    $ldapTokenCtx = $app->auth->contextForUser($ldapService, null, $ldapToken['apiToken']->abilities, $ldapToken['apiToken']->id);
+    ok($ldapTokenCtx->can('mail.agent') && $ldapTokenCtx->isTokenAuth());
+    $e = expectHttp(fn () => $app->userService->update($ctxB, $ldapService->id, ['password' => 'NewPassword!123']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['password']));
+    // Service account cannot be switched off API-key-only.
+    $stillService = $app->userService->update($ctxB, $ldapService->id, ['apiOnly' => false]);
+    ok($stillService->apiOnly && $stillService->accountType === 'service');
+
+    // Bearer token auth works statelessly for the service account.
+    $req = new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer ' . $ldapToken['token']]);
+    $_SESSION = [];
+    $app->auth->setRequest($req);
+    $ctxToken = $app->auth->currentContext();
+    ok($ctxToken !== null && $ctxToken->user->id === $ldapService->id && $ctxToken->can('mail.agent'));
+    $app->auth->setRequest(null);
+    $_SESSION = [];
+
+    // Service accounts are never exposed as assignees or CI owners.
+    $meta = $app->metaService->build($adminCtx);
+    ok(!in_array($localService->id, array_column($meta['assignableUsers'] ?? [], 'id'), true));
+    ok(!in_array($localService->id, array_column($meta['assetOwners'] ?? [], 'id'), true));
+
+    // Tenant administrators in an LDAP tenant can provision non-admin directory accounts (but still cannot grant tenant administrator).
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    $carlaCtx = $app->auth->contextForUser($carla);
+    $ldapAnalyst = $app->userService->create($carlaCtx, [
+        'name' => 'Contoso Analyst ' . $tag, 'email' => 'analyst.' . $tag . '@contoso.example',
+        'roles' => ['service_requester'], 'authSource' => 'ldap',
+        'externalId' => 'cn=analyst.' . $tag . ',dc=contoso,dc=example', 'active' => true,
+    ]);
+    same('ldap', $ldapAnalyst->authSource);
+    $e = expectHttp(fn () => $app->userService->create($carlaCtx, [
+        'name' => 'Bad Admin ' . $tag, 'email' => 'bad.admin.' . $tag . '@contoso.example',
+        'roles' => ['tenant_administrator'], 'authSource' => 'ldap',
+        'externalId' => 'cn=bad,dc=contoso,dc=example', 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['roles']));
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 
