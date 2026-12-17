@@ -80,7 +80,7 @@ export async function renderImprovementPage(navCtx) {
             <div class="tt-card-head">
               <div>
                 <h2 class="tt-card-title" id="improvement-feedback-title"><i class="bi bi-chat-heart" aria-hidden="true"></i>Post-closure feedback</h2>
-                <p class="tt-card-subtitle">One short survey link is included in closure emails. Scores and comments appear here (visible to improvement roles only).</p>
+                <p class="tt-card-subtitle">Tenant-wide across all post-closure feedback invitations. One short survey link is included in closure emails; per-service satisfaction is shown on the <a href="#/reports">service report</a> (visible to improvement roles only).</p>
               </div>
             </div>
             <div class="tt-card-body pt-1">

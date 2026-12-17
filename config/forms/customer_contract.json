@@ -82,18 +82,24 @@
     {
       "name": "serviceHours",
       "label": "Support hours",
-      "type": "text",
+      "type": "select",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "e.g. 24x7 or Mon\u2013Fri 08:00\u201318:00"
+      "placeholder": "e.g. 24x7 or Mon\u2013Fri 08:00\u201318:00",
+      "optionsSource": "serviceHours",
+      "emptyOption": "Not set",
+      "help": "Managed in Data management \u2192 Service hours (tenant entries can be added there)."
     },
     {
       "name": "availabilityTarget",
       "label": "Availability target",
-      "type": "text",
+      "type": "select",
       "col": 6,
       "maxLength": 100,
-      "placeholder": "e.g. 99.9%"
+      "placeholder": "e.g. 99.9%",
+      "optionsSource": "availabilityTargets",
+      "emptyOption": "Not set",
+      "help": "Managed in Data management \u2192 Availability targets."
     },
     {
       "name": "incidentResponseMinutes",

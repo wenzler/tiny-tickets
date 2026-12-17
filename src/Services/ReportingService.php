@@ -4,6 +4,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Contracts\KnowledgeRepositoryInterface; use TinyTickets\Contracts\ProblemRepositoryInterface;
 use TinyTickets\Contracts\ServiceRequestRepositoryInterface; use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\FeedbackRepositoryInterface;
 use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\TicketFilterDTO;
 use TinyTickets\Support\Dates;
 final class ReportingService
@@ -14,7 +15,19 @@ final class ReportingService
         private readonly ServiceRequestRepositoryInterface $serviceRequests, private readonly KnowledgeRepositoryInterface $knowledge,
         private readonly SlaLevelService $slaLevels,
         private readonly ?VulnerabilityService $vulnerabilities = null,
+        private readonly ?FeedbackRepositoryInterface $feedback = null,
     ) {}
+
+    /** @param array<int,\TinyTickets\Dto\FeedbackDTO> $items */
+    private function summarizeFeedback(array $items): array {
+        $scores=[]; $byScore=[1=>0,2=>0,3=>0,4=>0,5=>0]; $pending=0; $responses=0;
+        foreach($items as $f){
+            if($f->status==='submitted' && $f->score!==null){ $scores[]=$f->score; $byScore[$f->score]=($byScore[$f->score]??0)+1; $responses++; }
+            else { $pending++; }
+        }
+        $count=count($scores);
+        return ['total'=>count($items),'responses'=>$responses,'pending'=>$pending,'averageScore'=>$count>0?round(array_sum($scores)/$count,2):null,'satisfactionPercent'=>$count>0?(int)round((($byScore[4]+$byScore[5])/$count)*100):null,'byScore'=>$byScore];
+    }
     public function serviceOwnerReport(AuthContextDTO $ctx): array {
         $tenantId=$ctx->tenant->id; $userId=$ctx->user->id;
         $allAssets=$this->assets->forTenant($tenantId);
@@ -31,6 +44,8 @@ final class ReportingService
         foreach($health as &$rows){ usort($rows,fn($x,$y)=>strcmp((string)($x['date']??'9999'),(string)($y['date']??'9999'))); } unset($rows);
         $ticketResult=$this->tickets->search(new TicketFilterDTO(tenantId:$tenantId,scope:'all',archiveScope:'include'),0,1_000_000);
         $allTickets=$ticketResult->items;
+        $allFeedback=$this->feedback!==null ? $this->feedback->forTenant($tenantId) : [];
+        $ticketAssetIds=[]; foreach($allTickets as $t) $ticketAssetIds[$t->id]=$t->assetIds;
         $allChanges=$this->changes->forTenant($tenantId); $allProblems=$this->problems->forTenant($tenantId); $allRequests=$this->serviceRequests->forTenant($tenantId); $allKnowledge=$this->knowledge->forTenant($tenantId);
         $currentYear=(int)gmdate('Y',strtotime($now)); $lastYear=$currentYear-1;
         $services=[]; $ownedServiceIds=[]; $backlog=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]]; $backlogSeen=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]];
@@ -65,15 +80,23 @@ final class ReportingService
                 $openIncidents=array_values(array_filter($linked,fn($t)=>in_array($t->status,$openTicketStatuses,true)));
                 $serviceClosure=$dependencyClosure([$asset->id]);
                 $serviceFindings=array_values(array_filter($allFindings,static fn(array $f): bool => isset($serviceClosure[$f['asset']['id']])));
-                $services[]=['id'=>$asset->id,'ciNumber'=>$asset->ciNumber,'name'=>$asset->name,'criticality'=>$asset->criticality,'environment'=>$asset->environment,'slaLevel'=>$sla?->toArray(),'years'=>$stats,'trend'=>['lastYear'=>$lastYear,'currentYear'=>$currentYear,'totalDelta'=>$stats[(string)$currentYear]['total']-$stats[(string)$lastYear]['total'],'resolutionComplianceDelta'=>($stats[(string)$currentYear]['resolutionCompliance']??0)-($stats[(string)$lastYear]['resolutionCompliance']??0)],'kcs'=>['publishedCount'=>count($publishedKb),'published'=>array_map(fn($k)=>['id'=>$k->id,'reference'=>$k->reference,'title'=>$k->title],$publishedKb),'missingCoverage'=>count($publishedKb)===0,'draftCount'=>count($draftKb)],'counts'=>['incidents'=>$linked,'openIncidents'=>count($openIncidents),'activeChanges'=>count($activeChanges),'openProblems'=>count($problemsAffecting),'openServiceRequests'=>count($requestsAffecting)],'vulnerabilities'=>['summary'=>$this->vulnerabilities!==null?$this->vulnerabilities->summarize($serviceFindings):['total'=>0,'bySeverity'=>['critical'=>0,'high'=>0,'medium'=>0,'low'=>0,'unknown'=>0],'affectedCiCount'=>0],'findings'=>$serviceFindings]];
+                $linkedTicketIds=[]; foreach($linked as $t) $linkedTicketIds[$t->id]=true;
+                $serviceFeedback=array_values(array_filter($allFeedback,static fn($f): bool => isset($linkedTicketIds[$f->ticketId])));
+                $services[]=['id'=>$asset->id,'satisfaction'=>$this->summarizeFeedback($serviceFeedback),'ciNumber'=>$asset->ciNumber,'name'=>$asset->name,'criticality'=>$asset->criticality,'environment'=>$asset->environment,'slaLevel'=>$sla?->toArray(),'years'=>$stats,'trend'=>['lastYear'=>$lastYear,'currentYear'=>$currentYear,'totalDelta'=>$stats[(string)$currentYear]['total']-$stats[(string)$lastYear]['total'],'resolutionComplianceDelta'=>($stats[(string)$currentYear]['resolutionCompliance']??0)-($stats[(string)$lastYear]['resolutionCompliance']??0)],'kcs'=>['publishedCount'=>count($publishedKb),'published'=>array_map(fn($k)=>['id'=>$k->id,'reference'=>$k->reference,'title'=>$k->title],$publishedKb),'missingCoverage'=>count($publishedKb)===0,'draftCount'=>count($draftKb)],'counts'=>['incidents'=>$linked,'openIncidents'=>count($openIncidents),'activeChanges'=>count($activeChanges),'openProblems'=>count($problemsAffecting),'openServiceRequests'=>count($requestsAffecting)],'vulnerabilities'=>['summary'=>$this->vulnerabilities!==null?$this->vulnerabilities->summarize($serviceFindings):['total'=>0,'bySeverity'=>['critical'=>0,'high'=>0,'medium'=>0,'low'=>0,'unknown'=>0],'affectedCiCount'=>0],'findings'=>$serviceFindings]];
                 foreach($openIncidents as $t) $addBacklog('incidents',['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status,'service'=>$asset->ciNumber]);
                 foreach($activeChanges as $c) $addBacklog('changes',['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status,'service'=>$asset->ciNumber]);
                 foreach($problemsAffecting as $p) $addBacklog('problems',['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'status'=>$p->status,'service'=>$asset->ciNumber]);
                 foreach($requestsAffecting as $r) $addBacklog('serviceRequests',['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'status'=>$r->status,'service'=>$asset->ciNumber]);
             }
         }
+        $ownedAssetIds=[]; foreach($owned as $a) $ownedAssetIds[$a->id]=true;
+        $ownedFeedback=array_values(array_filter($allFeedback,static function($f) use ($ownedAssetIds,$ticketAssetIds): bool {
+            foreach(($ticketAssetIds[$f->ticketId]??[]) as $aid) if(isset($ownedAssetIds[$aid])) return true;
+            return false;
+        }));
         return [
             'generatedAt'=>$now,'owner'=>['id'=>$ctx->user->id,'name'=>$ctx->user->name],
+            'satisfaction'=>$this->summarizeFeedback($ownedFeedback),
             'ownedCiCount'=>count($owned),'ownedServiceCount'=>count($services),
             'ownedStuff'=>array_map(fn($a)=>['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name,'type'=>$a->type,'criticality'=>$a->criticality,'environment'=>$a->environment,'lifecycleStatus'=>$a->lifecycleStatus],$owned),
             'cmdbHealth'=>$health,

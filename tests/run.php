@@ -2254,6 +2254,12 @@ test('SLA levels are a tenant matrix by criticality and environment; service own
         'channel' => 'phone', 'assetIds' => [$serviceAsset->id],
     ]);
     $app->problemService->create($adminCtx, ['title' => 'Payroll report problem ' . $tag, 'description' => 'Open problem linked to the owned payroll service for reporting.', 'category' => 'application', 'priority' => 'high', 'assetIds' => [$serviceAsset->id]]);
+    // Resolve the linked incident and submit CSAT so the service report shows per-service satisfaction.
+    $app->ticketService->update($adminCtx, $serviceTicket['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($adminCtx, $serviceTicket['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Payroll service fix verified.']);
+    $svcFeedback = $app->feedbackRepo->findForTicket($adminCtx->tenant->id, $serviceTicket['id']);
+    ok($svcFeedback !== null, 'resolution created a feedback invitation for the service incident');
+    $app->feedbackService->submit($app->feedbackService->tokenFor($svcFeedback), ['score' => 5, 'resolved' => true, 'comment' => 'Payroll restored quickly.']);
     $report = $app->reportingService->serviceOwnerReport($tessaCtx);
     ok($report['ownedCiCount'] >= 1 && $report['ownedServiceCount'] >= 1, 'owned counts: '.json_encode([$report['ownedCiCount'],$report['ownedServiceCount']]));
     $serviceReport = null;
@@ -2265,6 +2271,10 @@ test('SLA levels are a tenant matrix by criticality and environment; service own
     ok($serviceReport['counts']['openProblems'] >= 1, 'counts: '.json_encode($serviceReport['counts']));
     ok(count($report['cmdbHealth']['refreshDue']) >= 1 && count($report['cmdbHealth']['eol']) >= 1 && count($report['cmdbHealth']['vendorSupport']) >= 1 && count($report['cmdbHealth']['compliance']) >= 1, 'health: '.json_encode($report['cmdbHealth']));
     ok(isset($report['backlog']['counts']['incidents']) && count($report['backlog']['problems']) >= 1, 'backlog: '.json_encode($report['backlog']));
+    same(1, $serviceReport['satisfaction']['responses'], 'service satisfaction counts linked incident feedback only');
+    same(5.0, $serviceReport['satisfaction']['averageScore']);
+    same(100, $serviceReport['satisfaction']['satisfactionPercent']);
+    ok($report['satisfaction']['responses'] >= 1 && $report['satisfaction']['averageScore'] === 5.0, 'owned-scope satisfaction excludes unrelated feedback');
 });
 
 test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fields and change calendar', function () use ($app, &$adminCtx, &$serviceAsset): void {
@@ -3344,7 +3354,7 @@ test('customer organisations, contacts, sites and contracts support CRUD, valida
         'startDate' => '2020-01-01',
         'endDate' => '2099-12-31',
         'serviceHours' => '24x7',
-        'availabilityTarget' => '99.95%',
+        'availabilityTarget' => '99.95% monthly',
         'incidentResponseMinutes' => 15,
         'incidentResolutionMinutes' => 120,
         'coveredAssetIds' => [],
@@ -3362,6 +3372,35 @@ test('customer organisations, contacts, sites and contracts support CRUD, valida
     expectHttp(fn () => $app->customerService->createContract($adminCtx, [
         'organisationId' => $customerOrg->id, 'name' => 'Duplicate reference', 'reference' => $customerContract->reference,
     ]), 422, 'validation_failed');
+    $e = expectHttp(fn () => $app->customerService->createContract($adminCtx, [
+        'organisationId' => $customerOrg->id, 'name' => 'Invalid hours contract', 'reference' => 'BADHOURS-' . strtoupper($tag),
+        'serviceHours' => 'Whenever we feel like it', 'availabilityTarget' => 'mostly up',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['serviceHours'], $e->details['fields']['availabilityTarget']));
+    // Customer contract/site forms use data-management option lists, not free text.
+    $contractJson = json_decode((string) file_get_contents(__DIR__ . '/../config/forms/customer_contract.json'), true);
+    $contractFields = []; foreach (($contractJson['fields'] ?? []) as $f) { $contractFields[$f['name']] = $f; }
+    same('select', $contractFields['serviceHours']['type']);
+    same('serviceHours', $contractFields['serviceHours']['optionsSource']);
+    same('select', $contractFields['availabilityTarget']['type']);
+    same('availabilityTargets', $contractFields['availabilityTarget']['optionsSource']);
+    $siteJson = json_decode((string) file_get_contents(__DIR__ . '/../config/forms/customer_site.json'), true);
+    $siteFields = []; foreach (($siteJson['fields'] ?? []) as $f) { $siteFields[$f['name']] = $f; }
+    same('select', $siteFields['serviceHours']['type']);
+    same('serviceHours', $siteFields['serviceHours']['optionsSource']);
+    expectHttp(fn () => $app->customerService->createSite($adminCtx, [
+        'organisationId' => $customerOrg->id, 'name' => 'Bad hours site ' . $tag, 'serviceHours' => 'Whenever',
+    ]), 422, 'validation_failed');
+    // Tenant custom data-management entries are accepted alongside immutable base list entries.
+    $customHours = $app->dataListService->create($adminCtx, ['listKey' => 'service_hours', 'label' => 'Event weekends ' . $tag, 'id' => 'event-weekends-' . $tag]);
+    $customTarget = $app->dataListService->create($adminCtx, ['listKey' => 'availability_targets', 'label' => '99.95% event ' . $tag, 'id' => 'event-target-' . $tag]);
+    $customOrg = $app->customerService->createOrganisation($adminCtx, ['name' => 'Custom Lists Customer ' . $tag]);
+    $customContract = $app->customerService->createContract($adminCtx, [
+        'organisationId' => $customOrg->id, 'name' => 'Custom list contract ' . $tag, 'reference' => 'CUSTOM-' . strtoupper($tag),
+        'serviceHours' => $customHours->id, 'availabilityTarget' => $customTarget->id,
+    ]);
+    same($customHours->id, $customContract->serviceHours);
+    same($customTarget->id, $customContract->availabilityTarget);
 
     // Updates and enriched API output.
     $orgUpdated = $app->customerService->updateOrganisation($adminCtx, $customerOrg->id, ['description' => 'Updated description']);

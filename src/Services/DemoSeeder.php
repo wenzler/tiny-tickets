@@ -673,7 +673,7 @@ final class DemoSeeder
                     ['Grace Evans', 'grace.evans@northwind.example', 'HR Operations Partner', '+44 20 7946 0104', 'London HQ', false],
                     ['Ryan Murphy', 'ryan.murphy@northwind.example', 'Sales Operations Lead', '+44 161 496 0105', 'Manchester Office', false],
                 ],
-                'contract' => ['Internal IT Service Agreement', 'NW-IT-2026-' . $tag, '24x7', '99.9%', 60, 480, 'premium'],
+                'contract' => ['Internal IT Service Agreement', 'NW-IT-2026-' . $tag, '24x7', '99.9% monthly', 60, 480, 'premium'],
                 'extraContracts' => [],
             ],
             'contoso' => [
@@ -683,16 +683,16 @@ final class DemoSeeder
                 'manager' => 'alex',
                 'sites' => [
                     ['Contoso London Plant', 'United Kingdom', 'London', '100 Riverside Industrial Estate, London', 'Europe/London', '24x7'],
-                    ['Contoso Leeds Warehouse', 'United Kingdom', 'Leeds', '45 Logistics Park, Leeds', 'Europe/London', 'Mon-Fri 06:00-22:00'],
+                    ['Contoso Leeds Warehouse', 'United Kingdom', 'Leeds', '45 Logistics Park, Leeds', 'Europe/London', 'Mon-Fri 07:00-19:00'],
                 ],
                 'contacts' => [
                     ['James Wilson', 'james.wilson@contoso.example', 'IT Manager', '+44 20 7946 0200', 'Contoso London Plant', true],
                     ['Daniel Okafor', 'daniel.okafor@contoso.example', 'Finance Systems Lead', '+44 20 7946 0201', 'Contoso London Plant', false],
                     ['Mia Foster', 'mia.foster@contoso.example', 'Plant Operations Director', '+44 113 496 0202', 'Contoso Leeds Warehouse', false],
                 ],
-                'contract' => ['Contoso Managed Service Agreement', 'CTR-CONTOSO-2026-' . $tag, '24x7', '99.95%', 30, 240, 'premium'],
+                'contract' => ['Contoso Managed Service Agreement', 'CTR-CONTOSO-2026-' . $tag, '24x7', '99.95% monthly', 30, 240, 'premium'],
                 'extraContracts' => [
-                    ['Project Aurora Transition Plan', 'CTR-CONTOSO-AURORA-' . $tag, 'draft', 'Mon-Fri 08:00-18:00', '99.5%', 120, 960],
+                    ['Project Aurora Transition Plan', 'CTR-CONTOSO-AURORA-' . $tag, 'draft', 'Mon-Fri 08:00-18:00', '99.5% monthly', 120, 960],
                 ],
             ],
             'fabrikam' => [
@@ -707,9 +707,9 @@ final class DemoSeeder
                     ['Chloe Martin', 'chloe.martin@fabrikam.example', 'Store Operations Manager', '+44 117 496 0300', 'Fabrikam Bristol HQ', true],
                     ['Aisha Khan', 'aisha.khan@fabrikam.example', 'Finance Systems Manager', '+44 117 496 0301', 'Fabrikam Bristol HQ', false],
                 ],
-                'contract' => ['Fabrikam Business Hours Support', 'CTR-FABRIKAM-2026-' . $tag, 'Mon-Fri 08:00-18:00', '99.5%', 120, 1440, 'standard'],
+                'contract' => ['Fabrikam Business Hours Support', 'CTR-FABRIKAM-2026-' . $tag, 'Mon-Fri 08:00-18:00', '99.5% monthly', 120, 1440, 'standard'],
                 'extraContracts' => [
-                    ['Fabrikam Legacy Support (expired)', 'CTR-FABRIKAM-2025-' . $tag, 'expired', 'Mon-Fri 09:00-17:00', '99.0%', 240, 2880],
+                    ['Fabrikam Legacy Support (expired)', 'CTR-FABRIKAM-2025-' . $tag, 'expired', 'Mon-Fri 09:00-17:30', '95% business hours', 240, 2880],
                 ],
             ],
         ];

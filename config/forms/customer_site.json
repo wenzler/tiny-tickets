@@ -57,10 +57,11 @@
     {
       "name": "serviceHours",
       "label": "Service hours",
-      "type": "text",
+      "type": "select",
       "col": 12,
-      "maxLength": 200,
-      "placeholder": "e.g. Mon\u2013Fri 08:00\u201318:00"
+      "optionsSource": "serviceHours",
+      "emptyOption": "Not set",
+      "help": "Managed in Data management \u2192 Service hours."
     },
     {
       "name": "active",

@@ -8,6 +8,8 @@ Tiny Tickets models the customers an IT department or managed service provider s
 
 UI: **Customers** (`#/customers`) with Organisations, Contacts, Sites and Contracts tabs and data-driven create/edit modals (`config/forms/customer_*.json`). APIs live under `/api/customers/*` (`organisations`, `contacts`, `sites`, `contracts`; `GET`, `POST`, `PATCH /{id}`).
 
+**Data-managed entitlement fields:** contract **Support hours** (`serviceHours`) and **Availability target** (`availabilityTarget`) and site **Service hours** are select fields backed by the tenant option lists `service_hours` and `availability_targets` (Data management → Option lists; base entries in `config/itsm/lists.json`, tenant-specific entries in `tenant_value_lists.json`). `CustomerService` validates supplied values against the active list entries, so arbitrary free-text values are rejected with `422 validation_failed`; blank means "not set".
+
 ## Data model
 
 | File | Record | Key fields |

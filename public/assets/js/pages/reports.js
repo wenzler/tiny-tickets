@@ -20,6 +20,11 @@ export async function renderReportsPage(navCtx) {
       (c.medium ? ' ' + badge(`Medium ${c.medium}`, 'warning', 'bi-exclamation-triangle') : '') +
       (c.low ? ' ' + badge(`Low ${c.low}`, 'info', 'bi-info-circle') : '');
   };
+  const csatLine = (sat) => {
+    if (!sat || !sat.responses) return '<span class="text-body-secondary">No feedback responses yet' + (sat?.pending ? ` (${escapeHtml(String(sat.pending))} awaiting)` : '') + '</span>';
+    const tone = sat.satisfactionPercent >= 80 ? 'success' : sat.satisfactionPercent >= 60 ? 'warning' : 'danger';
+    return `${badge(`${sat.satisfactionPercent}% satisfied`, tone, 'bi-emoji-smile')} <span class="small text-body-secondary">${escapeHtml(String(sat.averageScore))} / 5 avg · ${escapeHtml(String(sat.responses))} response${sat.responses === 1 ? '' : 's'}${sat.pending ? ` · ${escapeHtml(String(sat.pending))} awaiting` : ''}</span>`;
+  };
   const hRow = (label, rows) => `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${label}</h2></div><div class="tt-card-body">${(rows||[]).length ? `<div class="table-responsive"><table class="table table-sm tt-table"><thead><tr><th>CI</th><th>Name</th><th>Date</th><th>Status</th></tr></thead><tbody>${rows.map(x=>`<tr><td class="tt-mono"><a href="${assetHref(x.id)}">${escapeHtml(x.ciNumber)}</a></td><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.date||'—')}</td><td>${x.status ? badge(x.status.replace(/_/g,' '), 'danger') : x.overdue ? badge('Overdue','danger') : badge('Due within 90 days','warning')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="text-body-secondary small">Nothing due.</div>'}</div></div>`;
   const services = (r.services||[]).map(s => {
     const cur = s.years?.[s.trend?.currentYear] || {}; const last = s.years?.[s.trend?.lastYear] || {};
@@ -32,6 +37,7 @@ export async function renderReportsPage(navCtx) {
         <div class="col-md-3"><div class="tt-rule-test-result"><div class="small text-body-secondary">KCS coverage</div><div class="h4 fw-bold">${s.kcs.publishedCount} <span class="small text-body-secondary">published</span></div>${s.kcs.missingCoverage ? badge('Missing coverage','danger','bi-exclamation-triangle') : badge('Covered','success','bi-check-circle')}</div></div>
       </div>
       <div class="small text-body-secondary">Open incidents ${s.counts.openIncidents} · Active changes ${s.counts.activeChanges} · Open problems ${s.counts.openProblems} · Open service requests ${s.counts.openServiceRequests}</div>
+      <div class="mt-2 small d-flex flex-wrap align-items-center gap-1" data-service-satisfaction><span class="text-body-secondary me-1"><i class="bi bi-emoji-smile me-1" aria-hidden="true"></i>Service satisfaction (linked incidents):</span>${csatLine(s.satisfaction)}</div>
       ${s.vulnerabilities ? `<div class="mt-2 small d-flex flex-wrap align-items-center gap-1"><span class="text-body-secondary me-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Vulnerabilities (service + dependencies):</span>${vulnSummary(s.vulnerabilities.summary)}</div>` : ''}
     </div></div>`;
   }).join('');
@@ -50,6 +56,13 @@ export async function renderReportsPage(navCtx) {
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned services</span><span class="tt-stat-icon"><i class="bi bi-diagram-3"></i></span></div><div class="tt-stat-value">${r.ownedServiceCount}</div></div></div>
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">KCS gaps</span><span class="tt-stat-icon"><i class="bi bi-journal-bookmark"></i></span></div><div class="tt-stat-value">${r.kcsMissingCoverage?.length || 0}</div></div></div>
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Backlog items</span><span class="tt-stat-icon"><i class="bi bi-list-task"></i></span></div><div class="tt-stat-value">${Object.values(backlog.counts||{}).reduce((a,b)=>a+b,0)}</div></div></div>
+    </div>
+    <h2 class="h5 fw-bold mb-3">Customer satisfaction (CSAT) — owned CIs & services</h2>
+    <div class="tt-card mb-4" data-satisfaction-report>
+      <div class="tt-card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${csatLine(r.satisfaction)}</div>
+        ${(r.services || []).length ? `<div class="small text-body-secondary">${(r.services || []).map((s) => `${escapeHtml(s.ciNumber)} · ${escapeHtml(s.name)}: ${s.satisfaction?.responses ? `${escapeHtml(String(s.satisfaction.satisfactionPercent))}% (${escapeHtml(String(s.satisfaction.responses))} response${s.satisfaction.responses === 1 ? '' : 's'})` : 'no feedback yet'}`).join(' · ')}</div>` : '<div class="small text-body-secondary">Feedback is tenant-wide on the improvement page; per-service satisfaction appears here for incidents linked to owned services.</div>'}
+      </div>
     </div>
     <h2 class="h5 fw-bold mb-3">Owned services & SLO trends</h2>
     ${services || '<div class="tt-empty text-center py-4">You do not own any service CIs yet.</div>'}

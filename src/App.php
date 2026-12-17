@@ -290,6 +290,7 @@ final class App
         );
 
         $throttle = new LoginThrottle($this->store, 5, 900, $this->readOnly);
+        $this->dataListService = new DataListService($this->dataListsRepo, $this->itsm);
         $this->customerService = new CustomerService(
             $this->customerOrganisationsRepo,
             $this->customerContactsRepo,
@@ -297,7 +298,8 @@ final class App
             $this->contractsRepo,
             $this->usersRepo,
             $this->assetsRepo,
-            $this->itsm
+            $this->itsm,
+            $this->dataListService
         );
         $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo, $this->itsm);
         $this->userDirectories = new UserDirectoryManager(
@@ -330,7 +332,6 @@ final class App
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
-        $this->dataListService = new DataListService($this->dataListsRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService);
@@ -430,7 +431,7 @@ final class App
             $this->store
         );
         $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo);
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService, $this->vulnerabilityService);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService, $this->vulnerabilityService, $this->feedbackRepo);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);

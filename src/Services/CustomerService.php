@@ -40,6 +40,7 @@ final class CustomerService
         private readonly UserRepositoryInterface $users,
         private readonly AssetRepositoryInterface $assets,
         private readonly ItsmConfig $config,
+        private readonly ?DataListService $dataLists = null,
     ) {
     }
 
@@ -878,13 +879,18 @@ final class CustomerService
             $errors['timezone'] = 'Select a supported timezone or leave blank.';
         }
         $texts = [];
-        foreach (['country' => 100, 'location' => 120, 'address' => 500, 'serviceHours' => 200] as $key => $max) {
+        foreach (['country' => 100, 'location' => 120, 'address' => 500] as $key => $max) {
             $value = trim(Input::str($input, $key, '') ?? '');
             if (mb_strlen($value) > $max) {
                 $errors[$key] = ucfirst($key) . " must be {$max} characters or fewer.";
             }
             $texts[$key] = $value !== '' ? $value : null;
         }
+        $siteHours = trim(Input::str($input, 'serviceHours', '') ?? '');
+        if ($siteHours !== '' && $this->dataLists !== null && !$this->dataLists->isValid($ctx->tenant->id, 'service_hours', $siteHours)) {
+            $errors['serviceHours'] = 'Select a service-hours option from data management, or leave blank.';
+        }
+        $texts['serviceHours'] = $siteHours !== '' ? $siteHours : null;
         return [
             'organisationId' => $orgId,
             'name' => $name,
@@ -967,13 +973,21 @@ final class CustomerService
             }
         }
         $texts = [];
-        foreach (['serviceHours' => 200, 'availabilityTarget' => 100, 'notes' => 3000] as $key => $max) {
-            $value = trim(Input::str($input, $key, '') ?? '');
-            if (mb_strlen($value) > $max) {
-                $errors[$key] = ucfirst($key) . " must be {$max} characters or fewer.";
-            }
-            $texts[$key] = $value !== '' ? $value : null;
+        $serviceHours = trim(Input::str($input, 'serviceHours', '') ?? '');
+        if ($serviceHours !== '' && $this->dataLists !== null && !$this->dataLists->isValid($ctx->tenant->id, 'service_hours', $serviceHours)) {
+            $errors['serviceHours'] = 'Select a support-hours option from data management.';
         }
+        $availabilityTarget = trim(Input::str($input, 'availabilityTarget', '') ?? '');
+        if ($availabilityTarget !== '' && $this->dataLists !== null && !$this->dataLists->isValid($ctx->tenant->id, 'availability_targets', $availabilityTarget)) {
+            $errors['availabilityTarget'] = 'Select an availability-target option from data management.';
+        }
+        $notes = trim(Input::str($input, 'notes', '') ?? '');
+        if (mb_strlen($notes) > 3000) {
+            $errors['notes'] = 'Notes must be 3000 characters or fewer.';
+        }
+        $texts['serviceHours'] = $serviceHours !== '' ? $serviceHours : null;
+        $texts['availabilityTarget'] = $availabilityTarget !== '' ? $availabilityTarget : null;
+        $texts['notes'] = $notes;
         return [
             'organisationId' => $orgId,
             'name' => $name,

@@ -496,6 +496,8 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
     customerContacts: [{ id: 'ctc_1', label: 'Cora Customer · cora@contoso.example' }],
     customerSites: [{ id: 'site_1', label: 'London HQ · London' }],
     contracts: [{ id: 'ctr_1', label: 'CTR-001 · Premium (active)' }],
+    serviceHours: [{ id: '24x7', label: '24×7' }, { id: 'Mon-Fri 08:00-18:00', label: 'Mon–Fri 08:00–18:00' }],
+    availabilityTargets: [{ id: '99.9% monthly', label: '99.9% monthly' }, { id: '99.5% monthly', label: '99.5% monthly' }],
   };
   let organisations = [{
     id: 'org_1', name: 'Contoso Ltd', code: 'CONTOSO', status: 'active', accountManagerId: 'usr_tessa', accountManagerName: 'Tessa Admin',
@@ -509,7 +511,7 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   const sites = [{ id: 'site_1', organisationId: 'org_1', organisationName: 'Contoso Ltd', name: 'London HQ', country: 'United Kingdom', location: 'London', timezone: 'Europe/London', serviceHours: '24x7', active: true, address: '1 Street' }];
   const contracts = [{
     id: 'ctr_1', organisationId: 'org_1', organisationName: 'Contoso Ltd', name: 'Premium Support', reference: 'CTR-001',
-    status: 'active', startDate: '2026-01-01', endDate: '2026-12-31', serviceHours: '24x7', availabilityTarget: '99.9%',
+    status: 'active', startDate: '2026-01-01', endDate: '2026-12-31', serviceHours: '24x7', availabilityTarget: '99.9% monthly',
     incidentResponseMinutes: 15, incidentResolutionMinutes: 120, coveredAssetIds: [], coveredAssetCount: 0,
     ownerId: '', ownerName: 'Unassigned', notes: '',
   }];
@@ -521,6 +523,13 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
     { name: 'status', label: 'Status', type: 'select', col: 4, default: 'active', options: [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }] },
     { name: 'accountManagerId', label: 'Account manager', type: 'select', col: 8, optionsSource: 'assetOwners', emptyOption: 'Unassigned' },
     { name: 'description', label: 'Description', type: 'textarea', col: 12 },
+  ] };
+  const contractForm = { id: 'customer_contract', fields: [
+    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select…' },
+    { name: 'name', label: 'Contract name', type: 'text', col: 6, required: true },
+    { name: 'reference', label: 'Reference', type: 'text', col: 6 },
+    { name: 'serviceHours', label: 'Support hours', type: 'select', col: 6, optionsSource: 'serviceHours', emptyOption: 'Not set' },
+    { name: 'availabilityTarget', label: 'Availability target', type: 'select', col: 6, optionsSource: 'availabilityTargets', emptyOption: 'Not set' },
   ] };
   const contactForm = { id: 'customer_contact', fields: [
     { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select…' },
@@ -541,7 +550,7 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
     listCustomerSites: async () => sites,
     listContracts: async () => contracts,
     getContext: async () => ({ user: store.state.user, tenant: store.state.tenant, permissions: store.state.permissions, meta: store.state.meta, csrfToken: 'csrf-test' }),
-    getForm: async (name) => (name === 'customer_organisation' ? orgForm : contactForm),
+    getForm: async (name) => (name === 'customer_organisation' ? orgForm : name === 'customer_contract' ? contractForm : contactForm),
     createCustomerOrganisation: async (payload) => { created.push(payload); const row = { id: 'org_2', ...payload, status: 'active', accountManagerName: '', contactCount: 0, siteCount: 0, contractCount: 0, source: 'manual' }; organisations = [...organisations, row]; return row; },
     updateCustomerContact: async (id, payload) => { updated.push({ id, payload }); contacts = contacts.map((c) => (c.id === id ? { ...c, ...payload } : c)); return contacts.find((c) => c.id === id); },
   });
@@ -593,6 +602,19 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   assert.match(document.body.textContent, /Premium Support/);
   assert.match(document.body.textContent, /Response: 15 min · Resolution: 120 min/);
   assert.match(document.body.textContent, /Covers all CIs/);
+  // Support hours and availability targets are data-management selects, not free text.
+  document.querySelector('[data-action="edit-contract"][data-id="ctr_1"]').click();
+  const contractModal = await waitFor(() => document.querySelector('.modal.show'));
+  const hoursSelect = contractModal.querySelector('select[name="serviceHours"]');
+  const targetSelect = contractModal.querySelector('select[name="availabilityTarget"]');
+  assert.ok(hoursSelect && targetSelect, 'contract hours/target fields are selects');
+  assert.equal(hoursSelect.value, '24x7');
+  assert.deepEqual(Array.from(hoursSelect.options).map((o) => o.value), ['', '24x7', 'Mon-Fri 08:00-18:00']);
+  assert.deepEqual(Array.from(targetSelect.options).map((o) => o.value), ['', '99.9% monthly', '99.5% monthly']);
+  assert.equal(targetSelect.value, '99.9% monthly');
+  const cancelButtons = contractModal.querySelectorAll('[data-bs-dismiss="modal"]');
+  cancelButtons[cancelButtons.length - 1].click();
+  await waitFor(() => !document.querySelector('.modal.show'));
 });
 
 test('tenants page role-mapping modal edits AD group to role mappings', async () => {
@@ -800,7 +822,8 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
     getServiceOwnerReport: async () => ({
       generatedAt: '2026-12-17T10:00:00.000Z', owner: { id: 'usr_tessa', name: 'Tessa Admin' },
       ownedCiCount: 1, ownedServiceCount: 1, ownedStuff: [], kcsMissingCoverage: [], cmdbHealth: {},
-      services: [{ id: 'ast_svc', ciNumber: 'CI-000001', name: 'Payroll Service', criticality: 'critical', environment: 'production', slaLevel: null, years: {}, trend: { lastYear: 2025, currentYear: 2026 }, kcs: { publishedCount: 1, missingCoverage: false }, counts: { openIncidents: 0, activeChanges: 0, openProblems: 0, openServiceRequests: 0 }, vulnerabilities: { summary: { total: 2, bySeverity: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 1 } } }],
+      services: [{ id: 'ast_svc', ciNumber: 'CI-000001', name: 'Payroll Service', criticality: 'critical', environment: 'production', slaLevel: null, years: {}, trend: { lastYear: 2025, currentYear: 2026 }, kcs: { publishedCount: 1, missingCoverage: false }, counts: { openIncidents: 0, activeChanges: 0, openProblems: 0, openServiceRequests: 0 }, satisfaction: { total: 2, responses: 2, pending: 0, averageScore: 4.5, satisfactionPercent: 100, byScore: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 } }, vulnerabilities: { summary: { total: 2, bySeverity: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 1 } } }],
+      satisfaction: { total: 2, responses: 2, pending: 0, averageScore: 4.5, satisfactionPercent: 100, byScore: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 } },
       backlog: { counts: {}, incidents: [], changes: [], problems: [], serviceRequests: [] },
       vulnerabilities: {
         summary: { total: 2, bySeverity: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 1 },
@@ -825,4 +848,10 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
   assert.match(section.textContent, /matched 2022/);
   assert.ok(section.querySelector('a[href="https://nvd.nist.gov/vuln/detail/CVE-2026-1001"]'));
   assert.match(document.body.textContent, /Vulnerabilities \(service \+ dependencies\)/);
+  const csatSection = document.querySelector('[data-satisfaction-report]');
+  assert.ok(csatSection);
+  assert.match(csatSection.textContent, /100% satisfied/);
+  assert.match(csatSection.textContent, /4.5 \/ 5 avg/);
+  assert.match(csatSection.textContent, /CI-000001 · Payroll Service: 100% \(2 responses\)/);
+  assert.match(document.body.textContent, /Service satisfaction \(linked incidents\)/);
 });
