@@ -37,6 +37,17 @@ export function openModal({
   body.innerHTML = bodyHtml;
   document.body.appendChild(wrapper);
   const modal = new window.bootstrap.Modal(wrapper, { backdrop: true, keyboard: true, focus: true });
+  let shown = false;
+  wrapper.addEventListener('shown.bs.modal', () => { shown = true; });
+  const hideModal = () => {
+    if (shown) {
+      modal.hide();
+      return;
+    }
+    // Bootstrap ignores hide() while the show transition is still running.
+    // Defer the hide until the modal has finished showing, then close it.
+    wrapper.addEventListener('shown.bs.modal', () => modal.hide(), { once: true });
+  };
   let shownHandler = null;
   if (typeof onShown === 'function') {
     shownHandler = () => onShown(api);
@@ -55,7 +66,7 @@ export function openModal({
     const href = link.getAttribute('href');
     if (!href) return;
     event.preventDefault();
-    modal.hide();
+    hideModal();
     window.location.hash = href;
   });
   const api = {
@@ -66,7 +77,7 @@ export function openModal({
       modal.show();
     },
     hide() {
-      modal.hide();
+      hideModal();
     },
     setTitle(nextTitle) {
       wrapper.querySelector('[data-modal-title]').textContent = nextTitle || '';

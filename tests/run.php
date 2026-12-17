@@ -2598,6 +2598,89 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(100, $demoServers);
     $demoAttachments = $app->attachmentsRepo->forTenant($tenant->id);
     ok(count($demoAttachments) >= 2, 'demo attachments seeded');
+
+    // Demo customers: the tenant organisation is its own customer plus external client organisations.
+    $demoOrgs = $app->customerService->organisations($tenant->id);
+    ok(count($demoOrgs) >= 3, 'demo customer organisations seeded');
+    $ownOrg = null;
+    $contosoOrg = null;
+    $fabrikamOrg = null;
+    foreach ($demoOrgs as $org) {
+        if ($org->name === $tenant->name || $org->code === 'NORTHWIND') { $ownOrg = $org; }
+        if ($org->code === 'CONTOSO') { $contosoOrg = $org; }
+        if ($org->code === 'FABRIKAM') { $fabrikamOrg = $org; }
+    }
+    ok($ownOrg !== null, 'tenant organisation is seeded as its own customer');
+    ok($contosoOrg !== null && $fabrikamOrg !== null, 'external demo customers seeded');
+    ok(count($app->customerService->contacts($tenant->id)) >= 8, 'demo customer contacts seeded');
+    ok(count($app->customerService->sites($tenant->id)) >= 4, 'demo customer sites seeded');
+    $demoContracts = $app->customerService->allContracts($tenant->id);
+    ok(count($demoContracts) >= 5, 'active + draft/expired demo contracts seeded');
+    $contractStatuses = array_values(array_unique(array_map(static fn ($c) => $c->status, $demoContracts)));
+    sort($contractStatuses);
+    ok(in_array('active', $contractStatuses, true) && in_array('draft', $contractStatuses, true) && in_array('expired', $contractStatuses, true));
+    $contosoContract = null;
+    foreach ($demoContracts as $c) {
+        if ($c->organisationId === $contosoOrg->id && $c->status === 'active') { $contosoContract = $c; break; }
+    }
+    ok($contosoContract !== null && $contosoContract->incidentResponseMinutes === 30 && $contosoContract->incidentResolutionMinutes === 240);
+    $demoTickets = $app->ticketsRepo->forTenant($tenant->id);
+    $linkedDemoTicket = null;
+    $contosoTicket = null;
+    $internalTicket = null;
+    foreach ($demoTickets as $t) {
+        if ($t->customerOrganisationId !== null && $t->contractId !== null) {
+            $linkedDemoTicket = $linkedDemoTicket ?? $t;
+            if ($t->customerOrganisationId === $contosoOrg->id) { $contosoTicket = $contosoTicket ?? $t; }
+            if ($t->customerOrganisationId === $ownOrg->id) { $internalTicket = $internalTicket ?? $t; }
+        }
+    }
+    ok($linkedDemoTicket !== null, 'demo tickets are linked to customer organisations/contracts');
+    ok($contosoTicket !== null && $contosoTicket->sla->responseTargetMinutes === 30 && $contosoTicket->sla->resolutionTargetMinutes === 240, 'Contoso contract SLA override applied to demo tickets');
+    ok($internalTicket !== null && $internalTicket->sla->responseTargetMinutes === 60 && $internalTicket->sla->resolutionTargetMinutes === 480, 'internal customer contract SLA override applied to demo tickets');
+    $demoServices = array_filter($app->assetsRepo->forTenant($tenant->id), static fn ($a) => $a->type === 'service');
+    $linkedService = null;
+    foreach ($demoServices as $svc) {
+        if ($svc->customerOrganisationId === $ownOrg->id && $svc->siteId !== null && $svc->contractId !== null) { $linkedService = $svc; break; }
+    }
+    ok($linkedService !== null, 'demo business services linked to internal customer/site/contract');
+    $linkedRequests = array_filter($app->serviceRequestsRepo->forTenant($tenant->id), static fn ($r) => $r->customerOrganisationId !== null && $r->contractId !== null);
+    ok(count($linkedRequests) > 0, 'demo service requests linked to customers/contracts');
+
+    // Demo routing rules show conditions (priority/channel/keyword/category), all/any matching and every strategy.
+    $demoRules = $app->rulesRepo->forTenant($tenant->id);
+    ok(count($demoRules) >= 8, 'rich demo routing rules seeded');
+    $orders = array_map(static fn ($r) => $r->order, $demoRules);
+    same($orders, array_values(array_unique($orders)), 'routing rules have distinct ordered priorities');
+    $strategies = array_values(array_unique(array_map(static fn ($r) => $r->strategy, $demoRules)));
+    sort($strategies);
+    ok($strategies === ['group_default', 'least_load', 'queue', 'round_robin'], 'demo shows every routing strategy');
+    $modes = array_values(array_unique(array_map(static fn ($r) => $r->match, $demoRules)));
+    sort($modes);
+    same(['all', 'any'], $modes);
+    $ruleNames = array_map(static fn ($r) => $r->name, $demoRules);
+    ok(in_array('Critical incidents — Service Desk triage queue', $ruleNames, true));
+    ok(in_array('VPN, Wi-Fi and connectivity — Network least-busy', $ruleNames, true));
+    ok(in_array('Walk-in, chat and hardware triage — Service Desk queue', $ruleNames, true));
+    $byName = [];
+    foreach ($demoRules as $r) { $byName[$r->name] = $r; }
+    $criticalRule = $byName['Critical incidents — Service Desk triage queue'];
+    same('critical', $criticalRule->priority);
+    same('queue', $criticalRule->strategy);
+    $vpnRule = $byName['VPN, Wi-Fi and connectivity — Network least-busy'];
+    same('any', $vpnRule->match);
+    same('group_default', $vpnRule->strategy);
+    ok(in_array('vpn', $vpnRule->keywords, true));
+    $walkinRule = $byName['Walk-in, chat and hardware triage — Service Desk queue'];
+    same('walk_in', $walkinRule->channel);
+    $demoNetworkGroup = $app->groupsRepo->forTenant($tenant->id);
+    $groupByCode = [];
+    foreach ($demoNetworkGroup as $g) { $groupByCode[$g->code] = $g; }
+    same('least_load', $groupByCode['NETOPS']->routingStrategy, 'group_default network rule resolves to least_load');
+    same('queue', $groupByCode['SECURITY']->routingStrategy);
+    $preview = $app->routingRuleService->test($demoCtx, ['title' => 'VPN client disconnects', 'description' => 'Remote user VPN drops', 'category' => 'network', 'priority' => 'medium', 'channel' => 'phone']);
+    same('VPN, Wi-Fi and connectivity — Network least-busy', $preview['ruleName']);
+    same('least_load', $preview['strategy']);
     $masterDemoCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
     expectHttp(fn () => $app->demoSeeder->seedAdditionalTenant($adminCtx->user), 409, 'demo_tenant_exists');
     expectHttp(fn () => $app->tenantService->delete($demoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 403, 'forbidden');
@@ -2619,6 +2702,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->changesRepo->forTenant($tenant->id));
     same([], $app->serviceRequestsRepo->forTenant($tenant->id));
     same([], $app->knowledgeRepo->forTenant($tenant->id));
+    same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
+    same([], $app->customerContactsRepo->forTenant($tenant->id));
+    same([], $app->customerSitesRepo->forTenant($tenant->id));
+    same([], $app->contractsRepo->forTenant($tenant->id));
+    same([], $app->rulesRepo->forTenant($tenant->id));
     same([], $app->groupsRepo->forTenant($tenant->id));
     same([], $app->slaLevelsRepo->forTenant($tenant->id));
     ok($app->tenantsRepo->find($adminCtx->tenant->id) !== null, 'other tenant untouched');

@@ -8,6 +8,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
+import { openModal, openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 function roomCountry(room) {
@@ -45,7 +46,7 @@ export async function renderDcimPage(navCtx) {
   const shell = renderShell({
     path: '/dcim',
     title: 'Data centre & racks',
-    subtitle: 'Filter by country, location and room; drag servers/switches to empty rack units with confirmation.',
+    subtitle: 'Filter by country, location and room; move, place or create servers/switches in empty rack units with confirmation.',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/admin/assets"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>Assets &amp; CIs</a>',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading DCIM…</div></div>',
   });
@@ -73,8 +74,9 @@ export async function renderDcimPage(navCtx) {
     const rooms = active.filter((a) => a.type === 'room');
     const racks = active.filter((a) => a.type === 'rack');
     const nodes = active.filter((a) => ['server', 'switch'].includes(a.type));
+    const unracked = nodes.filter((a) => !a.rackId);
     const byId = new Map(active.map((a) => [a.id, a]));
-    return { rooms, racks, nodes, byId };
+    return { rooms, racks, nodes, unracked, byId };
   }
 
   function distinct(values) {
@@ -86,8 +88,8 @@ export async function renderDcimPage(navCtx) {
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
         <div>${canManage
-          ? 'Choose a country, location and room to view its racks, or use the object search. Drag a server/switch block onto an empty rack unit; you will be asked to confirm the move before it is saved. Overlap and capacity checks run on the server.'
-          : 'Read-only DCIM view: choose a country, location and room, or search for an object. Asset managers can drag and move servers/switches between rack units.'}
+          ? 'Choose a country, location and room to view its racks, or use the object search. Drag a racked or unracked server/switch onto an empty rack unit — or click an empty slot to create a new CI there or place any existing server/switch (including one from another location). You will be asked to confirm before it is saved; overlap and capacity checks run on the server.'
+          : 'Read-only DCIM view: choose a country, location and room, or search for an object. Asset managers can drag/move servers/switches and use empty slots to create or place CIs.'}
           The view shows only configuration items your role can access (tenant asset viewers see the whole register; scoped/owner-only roles see their permitted CIs).</div>
       </div>
       <div class="tt-card mb-3">
@@ -180,7 +182,10 @@ export async function renderDcimPage(navCtx) {
           </div>`);
         }
       } else {
-        rows.push(`<div class="tt-rack-slot" data-drop-u="${u}" style="grid-row: ${row} / span 1;" aria-label="Empty rack slot U${u}"><span class="tt-rack-u">U${u}</span></div>`);
+        const actionAttrs = canManage
+          ? ` data-rack-id="${escapeHtml(rack.id)}" role="button" tabindex="0" title="Create or place a CI in ${escapeHtml(rack.ciNumber)} at U${u}" aria-label="Empty rack slot U${u} — click to create or place a configuration item"`
+          : ` aria-label="Empty rack slot U${u}"`;
+        rows.push(`<div class="tt-rack-slot${canManage ? ' tt-rack-slot-action' : ''}" data-drop-u="${u}" ${actionAttrs} style="grid-row: ${row} / span 1;"><span class="tt-rack-u">U${u}</span>${canManage ? '<span class="tt-rack-slot-add" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>' : ''}</div>`);
       }
     }
     const occupiedU = occupants.reduce((sum, n) => sum + Math.max(1, Number(n.heightU) || 1), 0);
@@ -200,6 +205,30 @@ export async function renderDcimPage(navCtx) {
     </section>`;
   }
 
+  function unrackedHtml(d) {
+    if (!canManage || !d.unracked.length) return '';
+    const sorted = [...d.unracked].sort((a, b) => String(a.ciNumber || '').localeCompare(String(b.ciNumber || ''), undefined, { numeric: true }));
+    return `<section class="tt-card mb-3" data-dcim-unracked-panel>
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title"><i class="bi bi-inbox" aria-hidden="true"></i>Unracked servers &amp; switches (${sorted.length})</h2>
+          <p class="tt-card-subtitle">Drag a device onto an empty rack slot, or click a rack slot to create a new CI or place any existing server/switch.</p>
+        </div>
+      </div>
+      <div class="tt-card-body pt-1">
+        <details${sorted.length <= 8 ? ' open' : ''}>
+          <summary class="small text-body-secondary mb-2">Show unracked devices</summary>
+          <div class="tt-unracked-list">
+            ${sorted.map((n) => `<div class="tt-unracked-item" draggable="true" data-dcim-draggable data-asset-id="${escapeHtml(n.id)}" title="Drag to an empty rack slot to place ${escapeHtml(n.ciNumber)} · ${escapeHtml(n.name)}">
+              <span class="tt-unracked-main"><strong>${escapeHtml(n.ciNumber)}</strong> ${escapeHtml(n.name)}</span>
+              <span class="tt-unracked-meta">${escapeHtml(n.type)} · ${Math.max(1, Number(n.heightU) || 1)}U</span>
+            </div>`).join('')}
+          </div>
+        </details>
+      </div>
+    </section>`;
+  }
+
   function renderResults() {
     const d = derived();
     const resultsEl = shell.contentEl.querySelector('[data-dcim-results]');
@@ -207,7 +236,7 @@ export async function renderDcimPage(navCtx) {
     if (!resultsEl) return;
     if (!d.rooms.length || !d.racks.length) {
       if (summaryEl) summaryEl.textContent = 'No rooms or racks visible.';
-      resultsEl.innerHTML = '<div class="tt-empty text-center py-5">Create room, rack and server/switch CIs in <a href="#/admin/assets">Assets &amp; CIs</a> to use the DCIM view.</div>';
+      resultsEl.innerHTML = unrackedHtml(d) + '<div class="tt-empty text-center py-5">Create room, rack and server/switch CIs in <a href="#/admin/assets">Assets &amp; CIs</a> to use the DCIM view.</div>';
       return;
     }
     const query = state.search.trim().toLowerCase();
@@ -228,7 +257,7 @@ export async function renderDcimPage(navCtx) {
         ? 'Select a country, location and room to view racks — or search for a server, switch or rack.'
         : (!state.location ? 'Select a location to continue.' : 'Select a room to show its racks — or use the search box.');
       if (summaryEl) summaryEl.textContent = message;
-      resultsEl.innerHTML = `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(message)}</div></div>`;
+      resultsEl.innerHTML = unrackedHtml(d) + `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(message)}</div></div>`;
       return;
     }
     let visibleRacks = scopeRacks;
@@ -244,14 +273,146 @@ export async function renderDcimPage(navCtx) {
         ? `Search “${state.search.trim()}”: ${visibleRacks.length} rack${visibleRacks.length === 1 ? '' : 's'}, ${nodeMatches} matching device${nodeMatches === 1 ? '' : 's'}.`
         : `${visibleRacks.length} rack${visibleRacks.length === 1 ? '' : 's'} in the selected room.`;
     }
-    resultsEl.innerHTML = visibleRacks.length
+    resultsEl.innerHTML = unrackedHtml(d) + (visibleRacks.length
       ? visibleRacks.map((rack) => renderRack(rack, d, query)).join('')
-      : `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">No racks or devices match the selected filters/search.</div></div>`;
+      : `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">No racks or devices match the selected filters/search.</div></div>`);
   }
 
   function refresh() {
     syncFilters();
     renderResults();
+  }
+
+  async function reloadAssets() {
+    assets = (await dataSource.listAssets()).rows || [];
+  }
+
+  async function moveAssetToSlot(asset, targetRack, targetU) {
+    const d = derived();
+    if (asset.rackId === targetRack.id && Number(asset.rackPositionU || 1) === targetU) {
+      toast(`${asset.ciNumber} is already at U${targetU} in ${targetRack.ciNumber}.`, { type: 'info' });
+      return false;
+    }
+    const oldRack = asset.rackId ? d.byId.get(asset.rackId) : null;
+    const fromLabel = oldRack ? `${oldRack.ciNumber} · ${oldRack.name} ${assetRackLabel(asset)}` : 'not rack-mounted';
+    const height = Math.max(1, Number(asset.heightU) || 1);
+    const confirmed = await confirmDialog({
+      title: `${oldRack ? 'Move' : 'Place'} ${asset.ciNumber}${oldRack ? '?' : ' in rack?'}`,
+      message: `${oldRack ? 'Move' : 'Place'} “${asset.name}” from ${fromLabel} to ${targetRack.ciNumber} · ${targetRack.name} at U${targetU}${height > 1 ? ` (spans ${assetRackLabel({ rackPositionU: targetU, heightU: height })})` : ''}.\n\nRack capacity and slot-overlap checks are enforced by the server.`,
+      confirmLabel: oldRack ? 'Confirm move' : 'Place device',
+      variant: 'primary',
+      iconName: oldRack ? 'bi-arrows-move' : 'bi-box-arrow-in-down',
+    });
+    if (!confirmed) return false;
+    try {
+      await dataSource.updateAsset(asset.id, { rackId: targetRack.id, rackPositionU: targetU });
+      lastMovedId = asset.id;
+      toast(oldRack
+        ? `${asset.ciNumber} was moved to ${targetRack.ciNumber} · ${targetRack.name} at U${targetU}.`
+        : `${asset.ciNumber} was placed in ${targetRack.ciNumber} · ${targetRack.name} at U${targetU}.`, { type: 'success', title: 'Rack updated' });
+      await reloadAssets();
+      refresh();
+      window.setTimeout(() => {
+        lastMovedId = null;
+        shell.contentEl.querySelectorAll('.tt-rack-node-moved').forEach((el) => el.classList.remove('tt-rack-node-moved'));
+      }, 2400);
+      return true;
+    } catch (error) {
+      toast(error.message || 'Unable to update the configuration item rack position.', { type: 'danger', title: 'Rack update blocked' });
+      refresh();
+      return false;
+    }
+  }
+
+  function openSlotModal(rackId, targetU) {
+    const d = derived();
+    const rack = d.byId.get(rackId);
+    if (!rack || !Number.isInteger(targetU) || targetU < 1) return;
+    const room = d.byId.get(rack.roomId);
+    const nodes = [...d.nodes].sort((a, b) => {
+      const au = a.rackId ? 1 : 0;
+      const bu = b.rackId ? 1 : 0;
+      return au - bu || String(a.ciNumber || '').localeCompare(String(b.ciNumber || ''), undefined, { numeric: true });
+    });
+    const optionHtml = nodes.map((n) => {
+      const currRack = n.rackId ? d.byId.get(n.rackId) : null;
+      const where = currRack ? `${currRack.ciNumber} ${assetRackLabel(n)}` : 'Unracked';
+      return `<option value="${escapeHtml(n.id)}">${escapeHtml(`${n.ciNumber} · ${n.name} (${n.type}, ${Math.max(1, Number(n.heightU) || 1)}U) — ${where}`)}</option>`;
+    }).join('');
+    const modal = openModal({
+      title: `${rack.ciNumber} · ${rack.name} — U${targetU}`,
+      size: 'modal-lg',
+      bodyHtml: `
+        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
+          <i class="bi bi-hdd-rack mt-1" aria-hidden="true"></i>
+          <div>${room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · Room: ${escapeHtml(room.name)} · ` : ''}Placing a device here sets its rack to <strong>${escapeHtml(rack.ciNumber)}</strong> at <strong>U${targetU}</strong>. Overlap and rack capacity are validated by the server.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label tt-label" for="dcim-place-asset">Place or move an existing server/switch into this slot</label>
+          <select class="form-select" id="dcim-place-asset"><option value="">Choose a CI…</option>${optionHtml}</select>
+          <div class="form-text">Unracked devices appear first; devices currently in another rack or room can also be moved here.</div>
+          <button type="button" class="btn btn-outline-primary btn-sm mt-2" data-dcim-place-selected><i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>Place selected CI here</button>
+        </div>
+        <hr>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div>
+            <div class="fw-semibold">New server or switch installed in this slot?</div>
+            <div class="small text-body-secondary">Open the CI form prefilled with this rack, U position and height 1U. You can change the height/type before saving.</div>
+          </div>
+          <button type="button" class="btn btn-primary" data-dcim-create-in-slot><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create new CI in this slot</button>
+        </div>`,
+    });
+    modal.el.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-dcim-place-selected]')) {
+        const select = modal.el.querySelector('#dcim-place-asset');
+        const assetId = select ? select.value : '';
+        if (!assetId) {
+          toast('Choose a server or switch to place into this slot.', { type: 'info' });
+          return;
+        }
+        const asset = d.nodes.find((n) => n.id === assetId);
+        if (!asset) return;
+        modal.hide();
+        await moveAssetToSlot(asset, rack, targetU);
+        return;
+      }
+      if (event.target.closest('[data-dcim-create-in-slot]')) {
+        modal.hide();
+        try {
+          const created = await openFormModal({
+            title: `New CI in ${rack.ciNumber} at U${targetU}`,
+            formName: 'asset',
+            size: 'modal-xl',
+            values: {
+              type: 'server',
+              lifecycleStatus: 'active',
+              criticality: 'medium',
+              environment: 'production',
+              rackId: rack.id,
+              rackPositionU: String(targetU),
+              heightU: '1',
+            },
+            intro: `<div class="alert alert-info small"><i class="bi bi-hdd-rack me-1" aria-hidden="true"></i>Creating a CI in <strong>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}</strong> at <strong>U${targetU}</strong>. Fill in the name/hostname and any other details; the rack position is prefilled.</div>`,
+            submitLabel: 'Create CI in slot',
+            busyLabel: 'Creating CI…',
+            onSubmit: async (values) => dataSource.createAsset(values),
+          });
+          if (created) {
+            lastMovedId = created.id;
+            toast(`${created.ciNumber || 'CI'} “${created.name}” was created in ${rack.ciNumber} · ${rack.name} at U${targetU}.`, { type: 'success', title: 'CI created in rack' });
+            await reloadAssets();
+            refresh();
+            window.setTimeout(() => {
+              lastMovedId = null;
+              shell.contentEl.querySelectorAll('.tt-rack-node-moved').forEach((el) => el.classList.remove('tt-rack-node-moved'));
+            }, 2400);
+          }
+        } catch (error) {
+          toast(error.message || 'Unable to create the configuration item.', { type: 'danger', title: 'CI creation failed' });
+        }
+      }
+    });
+    modal.show();
   }
 
   ensureLayout();
@@ -292,7 +453,7 @@ export async function renderDcimPage(navCtx) {
   };
 
   shell.contentEl.addEventListener('dragstart', (event) => {
-    const node = event.target.closest('.tt-rack-node');
+    const node = event.target.closest('.tt-rack-node, .tt-unracked-item');
     if (!node) return;
     draggedId = node.dataset.assetId || null;
     if (!draggedId) return;
@@ -339,34 +500,24 @@ export async function renderDcimPage(navCtx) {
     const asset = d.nodes.find((n) => n.id === assetId);
     const targetRack = d.byId.get(rackId);
     if (!asset || !targetRack || !targetU) return;
-    if (asset.rackId === rackId && Number(asset.rackPositionU || 1) === targetU) {
-      toast(`${asset.ciNumber} is already at U${targetU} in ${targetRack.ciNumber}.`, { type: 'info' });
-      return;
-    }
-    const oldRack = asset.rackId ? d.byId.get(asset.rackId) : null;
-    const fromLabel = oldRack ? `${oldRack.ciNumber} · ${oldRack.name} ${assetRackLabel(asset)}` : 'not rack-mounted';
-    const height = Math.max(1, Number(asset.heightU) || 1);
-    const confirmed = await confirmDialog({
-      title: `Move ${asset.ciNumber}?`,
-      message: `Move “${asset.name}” from ${fromLabel} to ${targetRack.ciNumber} · ${targetRack.name} at U${targetU}${height > 1 ? ` (spans ${assetRackLabel({ rackPositionU: targetU, heightU: height })})` : ''}.\n\nRack capacity and slot-overlap checks are enforced by the server.`,
-      confirmLabel: 'Confirm move',
-      variant: 'primary',
-      iconName: 'bi-arrows-move',
-    });
-    if (!confirmed) return;
-    try {
-      await dataSource.updateAsset(assetId, { rackId, rackPositionU: targetU });
-      lastMovedId = assetId;
-      toast(`${asset.ciNumber} was moved to ${targetRack.ciNumber} · ${targetRack.name} at U${targetU}.`, { type: 'success', title: 'Rack updated' });
-      assets = (await dataSource.listAssets()).rows || [];
-      refresh();
-      window.setTimeout(() => {
-        lastMovedId = null;
-        shell.contentEl.querySelectorAll('.tt-rack-node-moved').forEach((el) => el.classList.remove('tt-rack-node-moved'));
-      }, 2400);
-    } catch (error) {
-      toast(error.message || 'Unable to move the configuration item.', { type: 'danger', title: 'Rack move blocked' });
-      refresh();
-    }
+    await moveAssetToSlot(asset, targetRack, targetU);
+  });
+
+  shell.contentEl.addEventListener('click', (event) => {
+    const slot = event.target.closest('.tt-rack-slot-action');
+    if (!slot) return;
+    const rackId = slot.dataset.rackId || slot.closest('[data-dcim-rack]')?.dataset.dcimRack || '';
+    const targetU = Number(slot.dataset.dropU);
+    if (rackId) openSlotModal(rackId, targetU);
+  });
+
+  shell.contentEl.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const slot = event.target.closest('.tt-rack-slot-action');
+    if (!slot) return;
+    event.preventDefault();
+    const rackId = slot.dataset.rackId || slot.closest('[data-dcim-rack]')?.dataset.dcimRack || '';
+    const targetU = Number(slot.dataset.dropU);
+    if (rackId) openSlotModal(rackId, targetU);
   });
 }

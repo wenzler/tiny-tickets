@@ -7,6 +7,10 @@ namespace TinyTickets\Services;
 use RuntimeException;
 use TinyTickets\App;
 use TinyTickets\Dto\AssetDTO;
+use TinyTickets\Dto\ContractDTO;
+use TinyTickets\Dto\CustomerContactDTO;
+use TinyTickets\Dto\CustomerOrganisationDTO;
+use TinyTickets\Dto\CustomerSiteDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\TimelineEventDTO;
@@ -31,7 +35,10 @@ final class DemoSeeder
     private AuthContextDTO $changeCoordinatorCtx;
     private string $tenantId = '';
     private string $tenantSlug = '';
+    private string $tenantName = '';
     private string $demoEmail = 'demo';
+    /** @var array<string, array{org:CustomerOrganisationDTO,sites:CustomerSiteDTO[],contacts:CustomerContactDTO[],contract:ContractDTO}> */
+    private array $customerProfiles = [];
     private int $nowTs = 0;
     /** @var array<string, UserDTO> */
     private array $users = [];
@@ -87,6 +94,7 @@ final class DemoSeeder
         $tenant = $setup['tenant'];
         $this->tenantId = $tenant->id;
         $this->tenantSlug = $tenant->slug;
+        $this->tenantName = $tenant->name;
         $serviceDesk = $setup['group'];
         $this->groups['servicedesk'] = ['id' => $serviceDesk->id, 'name' => $serviceDesk->name];
 
@@ -138,6 +146,7 @@ final class DemoSeeder
         ]);
         $this->tenantId = $tenant->id;
         $this->tenantSlug = $tenant->slug;
+        $this->tenantName = $tenant->name;
 
         $tenantMasterCtx = $this->app->auth->contextForUser($masterUser, $tenant->id);
         foreach ([
@@ -149,7 +158,8 @@ final class DemoSeeder
             ['workplace', 'Workplace Technology', 'WORKPLACE', 'End-user devices, collaboration and onboarding.'],
         ] as [$key, $name, $code, $description]) {
             $group = $this->app->groupService->create($tenantMasterCtx, [
-                'name' => $name, 'code' => $code, 'description' => $description, 'routingStrategy' => 'round_robin',
+                'name' => $name, 'code' => $code, 'description' => $description,
+                'routingStrategy' => $key === 'security' ? 'queue' : (in_array($key, ['infrastructure', 'network', 'applications'], true) ? 'least_load' : 'round_robin'),
             ]);
             $this->groups[$key] = ['id' => $group->id, 'name' => $group->name];
         }
@@ -165,7 +175,9 @@ final class DemoSeeder
     {
         $this->tenantId = '';
         $this->tenantSlug = '';
+        $this->tenantName = '';
         $this->demoEmail = 'demo';
+        $this->customerProfiles = [];
         $this->users = [];
         $this->groups = [];
         $this->services = [];
@@ -206,7 +218,7 @@ final class DemoSeeder
                 'name' => $name,
                 'code' => $code,
                 'description' => $description,
-                'routingStrategy' => 'round_robin',
+                'routingStrategy' => $key === 'security' ? 'queue' : (in_array($key, ['infrastructure', 'network', 'applications'], true) ? 'least_load' : 'round_robin'),
             ]);
             $this->groups[$key] = ['id' => $group->id, 'name' => $group->name];
         }
@@ -238,6 +250,7 @@ final class DemoSeeder
     {
         $this->app->slaLevelService->listForTenant($this->tenantId);
         $this->seedInfrastructure();
+        $this->seedCustomers();
         $this->seedBusinessServices();
         $this->seedRoutingRules();
         $this->seedIncidents();
@@ -265,6 +278,11 @@ final class DemoSeeder
             'serviceRequests' => count($this->app->serviceRequestsRepo->forTenant($this->tenantId)),
             'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
             'attachments' => count($this->app->attachmentsRepo->forTenant($this->tenantId)),
+            'customerOrganisations' => count($this->app->customerOrganisationsRepo->forTenant($this->tenantId)),
+            'customerContacts' => count($this->app->customerContactsRepo->forTenant($this->tenantId)),
+            'customerSites' => count($this->app->customerSitesRepo->forTenant($this->tenantId)),
+            'customerContracts' => count($this->app->contractsRepo->forTenant($this->tenantId)),
+            'routingRules' => count($this->app->rulesRepo->forTenant($this->tenantId)),
         ];
     }
 
@@ -632,6 +650,170 @@ final class DemoSeeder
         }
     }
 
+    private function seedCustomers(): void
+    {
+        $tag = strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+        $specs = [
+            'internal' => [
+                'name' => $this->tenantName,
+                'code' => 'NORTHWIND',
+                'description' => 'Internal IT and shared services — the tenant organisation is also its own customer.',
+                'manager' => 'demo',
+                'sites' => [
+                    ['London HQ', 'United Kingdom', 'London', '1 Northwind Way, London', 'Europe/London', 'Mon-Fri 08:00-18:00'],
+                    ['Manchester Office', 'United Kingdom', 'Manchester', '20 Deansgate, Manchester', 'Europe/London', 'Mon-Fri 08:00-18:00'],
+                ],
+                'contacts' => [
+                    ['Dana Demo', 'demo', 'IT Service Manager', '+44 20 7946 0100', 'London HQ', false],
+                    ['Sofia Rossi', 'sofia', 'Service Desk Analyst', '+44 20 7946 0101', 'London HQ', false],
+                    ['Emma Clarke', 'emma', 'Workplace Engineer', '+44 161 496 0102', 'Manchester Office', false],
+                    ['Ben Taylor', 'ben.taylor@northwind.example', 'Finance Systems Analyst', '+44 20 7946 0103', 'London HQ', false],
+                    ['Grace Evans', 'grace.evans@northwind.example', 'HR Operations Partner', '+44 20 7946 0104', 'London HQ', false],
+                    ['Ryan Murphy', 'ryan.murphy@northwind.example', 'Sales Operations Lead', '+44 161 496 0105', 'Manchester Office', false],
+                ],
+                'contract' => ['Internal IT Service Agreement', 'NW-IT-2026-' . $tag, '24x7', '99.9%', 60, 480, 'premium'],
+                'extraContracts' => [],
+            ],
+            'contoso' => [
+                'name' => 'Contoso Manufacturing',
+                'code' => 'CONTOSO',
+                'description' => 'Strategic manufacturing customer with a 24x7 managed service agreement.',
+                'manager' => 'alex',
+                'sites' => [
+                    ['Contoso London Plant', 'United Kingdom', 'London', '100 Riverside Industrial Estate, London', 'Europe/London', '24x7'],
+                    ['Contoso Leeds Warehouse', 'United Kingdom', 'Leeds', '45 Logistics Park, Leeds', 'Europe/London', 'Mon-Fri 06:00-22:00'],
+                ],
+                'contacts' => [
+                    ['James Wilson', 'james.wilson@contoso.example', 'IT Manager', '+44 20 7946 0200', 'Contoso London Plant', true],
+                    ['Daniel Okafor', 'daniel.okafor@contoso.example', 'Finance Systems Lead', '+44 20 7946 0201', 'Contoso London Plant', false],
+                    ['Mia Foster', 'mia.foster@contoso.example', 'Plant Operations Director', '+44 113 496 0202', 'Contoso Leeds Warehouse', false],
+                ],
+                'contract' => ['Contoso Managed Service Agreement', 'CTR-CONTOSO-2026-' . $tag, '24x7', '99.95%', 30, 240, 'premium'],
+                'extraContracts' => [
+                    ['Project Aurora Transition Plan', 'CTR-CONTOSO-AURORA-' . $tag, 'draft', 'Mon-Fri 08:00-18:00', '99.5%', 120, 960],
+                ],
+            ],
+            'fabrikam' => [
+                'name' => 'Fabrikam Retail',
+                'code' => 'FABRIKAM',
+                'description' => 'Retail customer on business-hours support with seasonal storefront peaks.',
+                'manager' => 'sofia',
+                'sites' => [
+                    ['Fabrikam Bristol HQ', 'United Kingdom', 'Bristol', '5 Harbourside Retail Park, Bristol', 'Europe/London', 'Mon-Fri 08:00-18:00'],
+                ],
+                'contacts' => [
+                    ['Chloe Martin', 'chloe.martin@fabrikam.example', 'Store Operations Manager', '+44 117 496 0300', 'Fabrikam Bristol HQ', true],
+                    ['Aisha Khan', 'aisha.khan@fabrikam.example', 'Finance Systems Manager', '+44 117 496 0301', 'Fabrikam Bristol HQ', false],
+                ],
+                'contract' => ['Fabrikam Business Hours Support', 'CTR-FABRIKAM-2026-' . $tag, 'Mon-Fri 08:00-18:00', '99.5%', 120, 1440, 'standard'],
+                'extraContracts' => [
+                    ['Fabrikam Legacy Support (expired)', 'CTR-FABRIKAM-2025-' . $tag, 'expired', 'Mon-Fri 09:00-17:00', '99.0%', 240, 2880],
+                ],
+            ],
+        ];
+        foreach ($specs as $key => $spec) {
+            $org = $this->app->customerService->createOrganisation($this->ctx, [
+                'name' => $spec['name'],
+                'code' => $spec['code'],
+                'status' => 'active',
+                'accountManagerId' => $this->userId($spec['manager']),
+                'description' => $spec['description'],
+            ]);
+            $sites = [];
+            foreach ($spec['sites'] as [$name, $country, $location, $address, $timezone, $serviceHours]) {
+                $sites[] = $this->app->customerService->createSite($this->ctx, [
+                    'organisationId' => $org->id,
+                    'name' => $name,
+                    'country' => $country,
+                    'location' => $location,
+                    'address' => $address,
+                    'timezone' => $timezone,
+                    'serviceHours' => $serviceHours,
+                    'active' => true,
+                ]);
+            }
+            $contacts = [];
+            foreach ($spec['contacts'] as [$name, $emailOrUser, $jobTitle, $phone, $location, $vip]) {
+                if (str_contains($emailOrUser, '@')) {
+                    $email = $emailOrUser;
+                } else {
+                    $loginEmail = $this->users[$emailOrUser]->email ?? '';
+                    $email = filter_var($loginEmail, FILTER_VALIDATE_EMAIL) !== false ? $loginEmail : ($emailOrUser === 'demo' ? 'dana.demo@northwind.example' : $this->uniqueEmail($emailOrUser));
+                }
+                $contacts[] = $this->app->customerService->createContact($this->ctx, [
+                    'organisationId' => $org->id,
+                    'userId' => isset($this->users[$emailOrUser]) ? $this->users[$emailOrUser]->id : null,
+                    'name' => $name,
+                    'email' => $email,
+                    'jobTitle' => $jobTitle,
+                    'phone' => $phone,
+                    'location' => $location,
+                    'preferredContactMethod' => $vip ? 'phone' : 'email',
+                    'vip' => $vip,
+                    'active' => true,
+                ]);
+            }
+            [$cName, $cRef, $cHours, $cAvail, $cResp, $cRes, $cTier] = $spec['contract'];
+            $contract = $this->app->customerService->createContract($this->ctx, [
+                'organisationId' => $org->id,
+                'name' => $cName,
+                'reference' => $cRef,
+                'status' => 'active',
+                'startDate' => $this->date(-365),
+                'endDate' => $this->date(365),
+                'serviceHours' => $cHours,
+                'availabilityTarget' => $cAvail,
+                'incidentResponseMinutes' => $cResp,
+                'incidentResolutionMinutes' => $cRes,
+                'coveredAssetIds' => [],
+                'ownerId' => $this->userId('demo'),
+                'notes' => 'Demo ' . $cTier . ' entitlement — incident SLA targets override the priority defaults for linked incidents.',
+            ]);
+            foreach ($spec['extraContracts'] as [$eName, $eRef, $eStatus, $eHours, $eAvail, $eResp, $eRes]) {
+                $this->app->customerService->createContract($this->ctx, [
+                    'organisationId' => $org->id,
+                    'name' => $eName,
+                    'reference' => $eRef,
+                    'status' => $eStatus,
+                    'startDate' => $eStatus === 'expired' ? $this->date(-730) : $this->date(30),
+                    'endDate' => $eStatus === 'expired' ? $this->date(-365) : $this->date(455),
+                    'serviceHours' => $eHours,
+                    'availabilityTarget' => $eAvail,
+                    'incidentResponseMinutes' => $eResp,
+                    'incidentResolutionMinutes' => $eRes,
+                    'coveredAssetIds' => [],
+                    'ownerId' => $this->userId('demo'),
+                    'notes' => $eStatus === 'draft' ? 'Draft transition plan for upcoming project onboarding.' : 'Historical expired agreement retained for reporting.',
+                ]);
+            }
+            $this->customerProfiles[$key] = ['org' => $org, 'sites' => $sites, 'contacts' => $contacts, 'contract' => $contract];
+        }
+    }
+
+    /** @return array{customerOrganisationId:string,customerContactId:string,siteId:string,contractId:string} */
+    private function customerLinksFor(string $profileKey, string $requesterEmail, int $index = 0): array
+    {
+        $profile = $this->customerProfiles[$profileKey] ?? $this->customerProfiles['internal'] ?? null;
+        if ($profile === null) {
+            return [];
+        }
+        $contact = null;
+        foreach ($profile['contacts'] as $candidate) {
+            if (strcasecmp($candidate->email, $requesterEmail) === 0) {
+                $contact = $candidate;
+                break;
+            }
+        }
+        $contact = $contact ?? $profile['contacts'][0];
+        $site = $profile['sites'][$index % max(1, count($profile['sites']))] ?? null;
+        return [
+            'customerOrganisationId' => $profile['org']->id,
+            'customerContactId' => $contact?->id ?? '',
+            'siteId' => $site?->id ?? '',
+            'contractId' => $profile['contract']->id,
+        ];
+    }
+
     private function seedBusinessServices(): void
     {
         $defs = [
@@ -684,22 +866,33 @@ final class DemoSeeder
                 'dependsOnIds' => array_values(array_unique($depends)),
                 'notes' => 'Business service owned by ' . ($isDemoOwned ? 'Dana Demo' : $this->users[$ownerKey]->name) . '. Service review aligned to SLA level matrix.',
                 'customFields' => ['businessOwner' => $this->users[$ownerKey]->name, 'serviceTier' => $crit, 'reviewCadence' => 'Quarterly', 'costCentre' => 'CC' . (300 + $i)],
+                'customerOrganisationId' => $this->customerProfiles['internal']['org']->id ?? null,
+                'siteId' => $this->customerProfiles['internal']['sites'][0]->id ?? null,
+                'contractId' => $this->customerProfiles['internal']['contract']->id ?? null,
             ]);
         }
     }
 
     private function seedRoutingRules(): void
     {
+        // Ordered demo rules showing every condition/strategy capability:
+        // priority/channel/category/keyword conditions, all vs any matching,
+        // group_default, round_robin, least_load and queue strategies.
         $rules = [
-            ['Security incidents', 'Route security category incidents to the Security group.', 'all', 'security', '', '', '', 'security', 'round_robin'],
-            ['Network incidents', 'Route network category incidents to Network Operations.', 'all', 'network', '', '', '', 'network', 'round_robin'],
-            ['Email and collaboration', 'Route email category incidents to Workplace Technology.', 'all', 'email', '', '', '', 'workplace', 'round_robin'],
-            ['Hardware and facilities', 'Route hardware incidents to the Service Desk queue.', 'all', 'hardware', '', '', '', 'servicedesk', 'round_robin'],
+            [5, 'Critical incidents — Service Desk triage queue', 'All critical incidents (including major incidents) go to the Service Desk queue unassigned so the duty manager can triage and appoint a commander.', 'all', '', 'critical', '', '', 'servicedesk', 'queue'],
+            [10, 'Security incidents — Security Operations triage', 'Security category incidents go to Security Operations as a group queue for analyst triage (no automatic assignment).', 'all', 'security', '', '', '', 'security', 'queue'],
+            [20, 'VPN, Wi-Fi and connectivity — Network least-busy', 'Any network category incident OR any title/description mentioning VPN/Wi-Fi/router/switch/firewall/connectivity goes to Network Operations using its default least-load strategy.', 'any', 'network', '', '', 'vpn, wifi, wi-fi, router, switch, firewall, connectivity', 'network', 'group_default'],
+            [30, 'Phishing and malware alerts — Security queue', 'Any incident mentioning phishing, malware, ransomware or suspicious content is queued for Security Operations regardless of category.', 'all', '', '', '', 'phishing, malware, ransomware, suspicious', 'security', 'queue'],
+            [40, 'Email, mailbox and collaboration — Workplace round robin', 'Email category incidents or mailbox/Outlook/Teams/SharePoint keywords route to Workplace Technology and rotate across its analysts.', 'any', 'email', '', '', 'mailbox, outlook, teams, sharepoint, calendar', 'workplace', 'round_robin'],
+            [50, 'Software and business applications — least busy', 'Software category incidents go to Applications & Data and are assigned to the least-loaded active analyst.', 'all', 'software', '', '', '', 'applications', 'least_load'],
+            [60, 'Walk-in, chat and hardware triage — Service Desk queue', 'Any walk-in or chat contact, hardware category, or laptop/dock/printer/monitor keyword goes to the Service Desk group queue for triage.', 'any', 'hardware', '', 'walk_in', 'laptop, dock, printer, monitor, keyboard, chat', 'servicedesk', 'queue'],
+            [70, 'Facilities and other requests — Service Desk round robin', 'Facilities and other/uncategorised incidents rotate across the Service Desk team.', 'any', 'facilities', '', '', '', 'servicedesk', 'round_robin'],
+            [999, 'Everything else — Service Desk round robin', 'Wildcard catch-all rule: any incident not matched above is rotated across active Service Desk analysts.', 'all', '', '', '', '', 'servicedesk', 'round_robin'],
         ];
-        foreach ($rules as [$name, $description, $match, $category, $priority, $channel, $keywords, $groupKey, $strategy]) {
+        foreach ($rules as [$order, $name, $description, $match, $category, $priority, $channel, $keywords, $groupKey, $strategy]) {
             try {
                 $this->app->routingRuleService->create($this->ctx, [
-                    'name' => $name, 'description' => $description, 'match' => $match,
+                    'order' => $order, 'name' => $name, 'description' => $description, 'match' => $match,
                     'category' => $category, 'priority' => $priority, 'channel' => $channel,
                     'keywords' => $keywords, 'groupId' => $this->groupId($groupKey), 'strategy' => $strategy,
                 ]);
@@ -712,10 +905,10 @@ final class DemoSeeder
     private function seedIncidents(): void
     {
         $requesters = [
-            ['Emma Clarke', 'emma.clarke@northwind.example'], ['James Wilson', 'james.wilson@northwind.example'],
-            ['Chloe Martin', 'chloe.martin@northwind.example'], ['Daniel Okafor', 'daniel.okafor@northwind.example'],
-            ['Aisha Khan', 'aisha.khan@northwind.example'], ['Ben Taylor', 'ben.taylor@northwind.example'],
-            ['Grace Evans', 'grace.evans@northwind.example'], ['Ryan Murphy', 'ryan.murphy@northwind.example'],
+            ['Emma Clarke', 'emma.clarke@northwind.example', 'internal'], ['James Wilson', 'james.wilson@contoso.example', 'contoso'],
+            ['Chloe Martin', 'chloe.martin@fabrikam.example', 'fabrikam'], ['Daniel Okafor', 'daniel.okafor@contoso.example', 'contoso'],
+            ['Aisha Khan', 'aisha.khan@fabrikam.example', 'fabrikam'], ['Ben Taylor', 'ben.taylor@northwind.example', 'internal'],
+            ['Grace Evans', 'grace.evans@northwind.example', 'internal'], ['Ryan Murphy', 'ryan.murphy@northwind.example', 'internal'],
         ];
         $categories = ['software', 'network', 'hardware', 'access', 'email', 'security', 'facilities', 'other'];
         $channels = ['portal', 'email', 'phone', 'chat', 'walk_in'];
@@ -763,7 +956,9 @@ final class DemoSeeder
             $title = sprintf('%s: %s %s', $service->name, $subjects[$i % count($subjects)], $issues[$i % count($issues)]);
             $description = sprintf('User report for %s: %s. Observed at %s. Business impact: %s. Steps to reproduce and screenshots captured in the ticket history.', $service->name, $issues[$i % count($issues)], strtolower($requesters[$i % count($requesters)][0]), $impact);
             $channel = $channels[$i % count($channels)];
-            $created = $this->app->ticketService->create($this->ctx, [
+            $profileKey = $requester[2] ?? 'internal';
+            $links = $this->customerLinksFor($profileKey, $requester[1], $i);
+            $created = $this->app->ticketService->create($this->ctx, array_merge([
                 'title' => $title,
                 'description' => $description,
                 'category' => $category,
@@ -775,7 +970,7 @@ final class DemoSeeder
                 'requesterEmail' => $requester[1],
                 'notifyRequester' => false,
                 'assetIds' => $assetIds,
-            ]);
+            ], $links));
             $ticket = $this->app->ticketsRepo->find($this->tenantId, $created['id']);
             if ($ticket === null) {
                 continue;
@@ -789,7 +984,8 @@ final class DemoSeeder
             $ticket->closedAt = null;
             $ticket->resolutionCode = null;
             $ticket->resolutionNotes = null;
-            $ticket->sla = $this->app->sla->initial($ticket->priority, $createdIso);
+            $profile = $this->customerProfiles[$profileKey] ?? $this->customerProfiles['internal'] ?? null;
+            $ticket->sla = $this->app->sla->initial($ticket->priority, $createdIso, $profile['contract']->slaOverride() ?? null);
             if ($status !== 'new') {
                 $ticket->groupId = $service->supportGroupId;
                 $ticket->assigneeId = $assignees[$i % count($assignees)];
@@ -1018,9 +1214,9 @@ final class DemoSeeder
         $catalogIds = ['access-request', 'new-laptop', 'software-install', 'new-starter', 'standard-change', 'other'];
         $categories = ['access', 'hardware', 'software', 'service', 'change', 'information', 'other'];
         $requesters = [
-            ['Emma Clarke', 'emma.clarke@northwind.example'], ['James Wilson', 'james.wilson@northwind.example'],
-            ['Chloe Martin', 'chloe.martin@northwind.example'], ['Daniel Okafor', 'daniel.okafor@northwind.example'],
-            ['Aisha Khan', 'aisha.khan@northwind.example'], ['Ben Taylor', 'ben.taylor@northwind.example'],
+            ['Emma Clarke', 'emma.clarke@northwind.example', 'internal'], ['James Wilson', 'james.wilson@contoso.example', 'contoso'],
+            ['Chloe Martin', 'chloe.martin@fabrikam.example', 'fabrikam'], ['Daniel Okafor', 'daniel.okafor@contoso.example', 'contoso'],
+            ['Aisha Khan', 'aisha.khan@fabrikam.example', 'fabrikam'], ['Ben Taylor', 'ben.taylor@northwind.example', 'internal'],
         ];
         $defs = [
             ['New starter onboarding for finance team', 'Please provision accounts, a laptop and access to the finance systems for a new starter joining Monday.'],
@@ -1052,14 +1248,16 @@ final class DemoSeeder
         foreach ($defs as $i => [$title, $description]) {
             $requester = $requesters[$i % count($requesters)];
             $catalog = $catalogIds[$i % count($catalogIds)];
-            $request = $this->app->serviceRequestService->create($this->ctx, [
+            $profileKey = $requester[2] ?? 'internal';
+            $links = $this->customerLinksFor($profileKey, $requester[1], $i);
+            $request = $this->app->serviceRequestService->create($this->ctx, array_merge([
                 'title' => $title, 'description' => $description,
                 'catalogItem' => $catalog, 'category' => $categories[$i % count($categories)],
                 'priority' => ['low', 'medium', 'medium', 'high'][$i % 4],
                 'supportGroupId' => $this->groupId($i % 2 === 0 ? 'servicedesk' : 'workplace'),
                 'assetIds' => $i % 3 === 0 ? [$this->services[$i % count($this->services)]->id] : [],
                 'requesterName' => $requester[0], 'requesterEmail' => $requester[1],
-            ]);
+            ], $links));
             $desired = $statusPlan[$i % count($statusPlan)];
             try {
                 if ($desired === 'approved') {

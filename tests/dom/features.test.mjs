@@ -14,6 +14,7 @@ const { renderImprovementPage } = await import('../../public/assets/js/pages/imp
 const { renderFeedbackPage } = await import('../../public/assets/js/pages/feedback.js');
 const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
 const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
+const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -38,7 +39,11 @@ function baseMeta() {
     assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll Service', label: 'CI-000001 · Payroll Service', active: true }],
     ownedAssets: [],
     timezones: ['UTC'],
-    assetTypes: [{ id: 'service', label: 'Service' }],
+    assetTypes: [
+      { id: 'service', label: 'Service' }, { id: 'server', label: 'Server' },
+      { id: 'switch', label: 'Switch' }, { id: 'rack', label: 'Rack' }, { id: 'room', label: 'Room' },
+    ],
+    assetRacks: [{ id: 'rack_1', label: 'CI-000002 · LDN-A01' }],
     categories: [],
     complianceStatuses: [],
     changeTypes: [
@@ -605,6 +610,7 @@ test('tenants page role-mapping modal edits AD group to role mappings', async ()
   const button = await waitFor(() => document.querySelector('[data-action="edit-role-mappings"]'));
   button.click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await sleep(350); // let Bootstrap finish its modal show transition before interacting
   assert.match(modal.querySelector('.modal-title').textContent, /AD group → role mappings/);
   assert.match(modal.textContent, /never bulk-imported/i);
   const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
@@ -628,4 +634,115 @@ test('tenants page role-mapping modal edits AD group to role mappings', async ()
     { group: 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example', role: 'change_manager' },
   ]);
   await waitFor(() => !document.querySelector('.modal.show'));
+});
+
+
+test('DCIM empty slots create a new CI or place an existing/unracked CI from outside the rack', async () => {
+  const assets = [
+    { id: 'room_1', ciNumber: 'CI-000001', name: 'London DC1', type: 'room', country: 'United Kingdom', location: 'London DC1', isDecommissioned: false },
+    { id: 'rack_1', ciNumber: 'CI-000002', name: 'LDN-A01', type: 'rack', roomId: 'room_1', rackCapacityU: 10, isDecommissioned: false },
+    { id: 'sw_1', ciNumber: 'CI-000003', name: 'sw-a01', type: 'switch', rackId: 'rack_1', rackPositionU: 10, heightU: 1, isDecommissioned: false },
+    { id: 'srv_unracked', ciNumber: 'CI-000050', name: 'new-spare-01', type: 'server', rackId: null, heightU: 1, hostname: 'spare-01.example', isDecommissioned: false },
+    { id: 'srv_remote', ciNumber: 'CI-000051', name: 'remote-02', type: 'server', rackId: 'rack_other', rackPositionU: 2, heightU: 1, hostname: 'remote-02.example', isDecommissioned: false },
+    { id: 'rack_other', ciNumber: 'CI-000004', name: 'MAN-B01', type: 'rack', roomId: 'room_2', rackCapacityU: 10, isDecommissioned: false },
+  ];
+  const createdPayloads = [];
+  const updatePayloads = [];
+  const assetForm = { id: 'asset', fields: [
+    { name: 'name', label: 'Name', type: 'text', col: 6, required: true },
+    { name: 'type', label: 'Type', type: 'select', col: 6, optionsSource: 'assetTypes', default: 'service' },
+    { name: 'lifecycleStatus', label: 'Lifecycle', type: 'select', col: 4, default: 'active', options: [{ value: 'active', label: 'Active' }] },
+    { name: 'criticality', label: 'Criticality', type: 'select', col: 4, default: 'medium', options: [{ value: 'medium', label: 'Medium' }] },
+    { name: 'environment', label: 'Environment', type: 'select', col: 4, default: 'production', options: [{ value: 'production', label: 'Production' }] },
+    { name: 'rackId', label: 'Rack', type: 'select', col: 6, optionsSource: 'assetRacks', emptyOption: 'Not racked' },
+    { name: 'rackPositionU', label: 'Rack position U', type: 'number', col: 3, min: 1, max: 100 },
+    { name: 'heightU', label: 'Height U', type: 'number', col: 3, min: 1, max: 100 },
+  ] };
+  stubDataSource({
+    listAssets: async () => ({ rows: assets.map((a) => ({ ...a })) }),
+    getForm: async (name) => { assert.equal(name, 'asset'); return assetForm; },
+    createAsset: async (payload) => {
+      createdPayloads.push(payload);
+      const created = {
+        id: 'srv_new', ciNumber: 'CI-000099', name: payload.name, type: payload.type,
+        rackId: payload.rackId, rackPositionU: Number(payload.rackPositionU), heightU: Number(payload.heightU || 1), isDecommissioned: false,
+      };
+      assets.push(created);
+      return created;
+    },
+    updateAsset: async (id, payload) => {
+      updatePayloads.push({ id, payload });
+      const target = assets.find((a) => a.id === id);
+      if (target) Object.assign(target, payload);
+      return { ...target };
+    },
+  });
+  await renderDcimPage({ query: { country: 'United Kingdom', location: 'London DC1', room: 'room_1' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelectorAll('[data-dcim-rack]').length === 1);
+  // Unracked devices are offered as a draggable pool; devices in other racks/rooms can also be placed.
+  const unrackedPanel = document.querySelector('[data-dcim-unracked-panel]');
+  assert.ok(unrackedPanel);
+  assert.match(unrackedPanel.textContent, /new-spare-01/);
+  assert.equal(unrackedPanel.querySelector('[data-asset-id="srv_unracked"]').getAttribute('draggable'), 'true');
+
+  // Click an empty slot -> chooser modal with existing CI select + create action.
+  const slotU5 = [...document.querySelectorAll('[data-dcim-rack="rack_1"] .tt-rack-slot')].find((s) => s.dataset.dropU === '5');
+  assert.ok(slotU5.classList.contains('tt-rack-slot-action'));
+  assert.equal(slotU5.querySelector('.tt-rack-slot-add') !== null, true);
+  slotU5.click();
+  const slotModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(slotModal.querySelector('.modal-title').textContent, /LDN-A01 — U5/);
+  assert.match(slotModal.textContent, /Create new CI in this slot/);
+  assert.match(slotModal.textContent, /Unracked/);
+  const placeOptions = Array.from(slotModal.querySelectorAll('#dcim-place-asset option')).map((o) => o.value);
+  assert.ok(placeOptions.includes('srv_unracked'), 'unracked CI selectable');
+  assert.ok(placeOptions.includes('srv_remote'), 'CI from another room/rack can be moved into the slot');
+
+  // Create a new CI directly in the slot with prefilled rack/U values.
+  slotModal.querySelector('[data-dcim-create-in-slot]').click();
+  const formModal = await waitFor(() => {
+    const nameInput = document.querySelector('.modal.show input[name="name"]');
+    return nameInput ? nameInput.closest('.modal') : null;
+  });
+  assert.match(formModal.querySelector('.modal-title').textContent, /New CI in CI-000002 at U5/);
+  assert.equal(formModal.querySelector('input[name="name"]').value, '');
+  assert.equal(formModal.querySelector('select[name="type"]').value, 'server');
+  assert.equal(formModal.querySelector('select[name="rackId"]').value, 'rack_1');
+  assert.equal(formModal.querySelector('input[name="rackPositionU"]').value, '5');
+  assert.equal(formModal.querySelector('input[name="heightU"]').value, '1');
+  formModal.querySelector('input[name="name"]').value = 'new-srv-01';
+  formModal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdPayloads.length === 1);
+  assert.equal(createdPayloads[0].name, 'new-srv-01');
+  assert.equal(createdPayloads[0].type, 'server');
+  assert.equal(createdPayloads[0].rackId, 'rack_1');
+  assert.equal(createdPayloads[0].rackPositionU, 5);
+  assert.equal(createdPayloads[0].heightU, 1);
+  await waitFor(() => document.querySelector('[data-dcim-rack="rack_1"] .tt-rack-node[data-asset-id="srv_new"]'));
+  const newNode = document.querySelector('[data-dcim-rack="rack_1"] .tt-rack-node[data-asset-id="srv_new"]');
+  assert.equal(newNode.style.gridRow, '6 / span 1'); // 10U rack: U5 is row 6
+  assert.ok(newNode.classList.contains('tt-rack-node-moved'));
+
+  // Place the unracked server in U3 through the same slot chooser with confirmation.
+  const slotU3 = [...document.querySelectorAll('[data-dcim-rack="rack_1"] .tt-rack-slot')].find((s) => s.dataset.dropU === '3');
+  slotU3.click();
+  const slotModal2 = await waitFor(() => document.querySelector('.modal.show'));
+  slotModal2.querySelector('#dcim-place-asset').value = 'srv_unracked';
+  slotModal2.querySelector('[data-dcim-place-selected]').click();
+  const confirm = await waitFor(() => {
+    const button = document.querySelector('[data-confirm]');
+    const parentModal = button?.closest('.modal');
+    return parentModal && parentModal.classList.contains('show') ? button : null;
+  });
+  const confirmModal = confirm.closest('.modal');
+  assert.match(confirmModal.querySelector('.modal-title').textContent, /Place CI-000050 in rack\?/);
+  assert.match(confirmModal.querySelector('.tt-confirm-message').textContent, /not rack-mounted.*LDN-A01.*U3/s);
+  confirm.click();
+  await waitFor(() => updatePayloads.length === 1);
+  assert.deepEqual(updatePayloads[0], { id: 'srv_unracked', payload: { rackId: 'rack_1', rackPositionU: 3 } });
+  await waitFor(() => document.querySelector('[data-dcim-rack="rack_1"] .tt-rack-node[data-asset-id="srv_unracked"]'));
+  const placedNode = document.querySelector('[data-dcim-rack="rack_1"] .tt-rack-node[data-asset-id="srv_unracked"]');
+  assert.equal(placedNode.style.gridRow, '8 / span 1'); // 10U rack: U3 is row 8
+  // Unracked pool refreshed (no longer contains the placed server).
+  assert.equal(document.querySelector('[data-dcim-unracked-panel] [data-asset-id="srv_unracked"]'), null);
 });

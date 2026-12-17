@@ -46,7 +46,7 @@ Deletion is permanent and cascade-purges:
 - groups, assets/CIs, tickets, changes, problems, service requests and knowledge articles
 - attachment metadata and stored blob files
 - routing rules, outbox messages, mail queues, mail-agent heartbeats and directory config
-- tenant categories, value lists, SLA levels and per-tenant sequence counters
+- tenant categories, value lists, SLA levels, customer organisations/contacts/sites/contracts and per-tenant sequence counters
 
 The last remaining tenant cannot be deleted, and a non-master user cannot delete tenants. Global master accounts are never inside a tenant and are untouched.
 
@@ -63,7 +63,9 @@ php bin/seed-demo --reset
 | Area | Demo content |
 | --- | --- |
 | Tenant / identity | Northwind Technology Group (`northwind-tech`), local accounts, 6 support groups, `demo` tenant administrator + 12 staff users across service desk, infrastructure, network, applications, security and workplace roles. |
-| CMDB / DCIM | 2 data-centre rooms, 14 racks (42U), 10 networks, 14 switches, **exactly 100 servers** (60 rack-mounted physical servers with rack position/height/power and network interfaces + 40 virtual/cloud servers), 8 databases, 10 applications, 18 software products and 15 business services. |
+| CMDB / DCIM | 2 data-centre rooms, 14 racks (42U), 10 networks, 14 switches, **exactly 100 servers** (60 rack-mounted physical servers with rack position/height/power and network interfaces + 40 unracked virtual/cloud servers shown in the DCIM unracked-device pool), 8 databases, 10 applications, 18 software products and 15 business services. Empty DCIM rack slots support creating a new CI in place or placing any existing/unracked CI from another location (drag from the unracked pool or click a slot). |
+| Customers / contracts | The tenant organisation is seeded as its own customer (**Northwind Technology Group**) alongside two external clients (**Contoso Manufacturing** and **Fabrikam Retail**). Includes 5 sites, 11 contacts (internal staff linked to tenant users plus external customer contacts), active contracts with incident response/resolution SLA overrides (30/240, 120/1440, 60/480 minutes), plus one draft and one expired contract. Demo incidents/service requests are linked to customers, contacts, sites and contracts; business services are linked to the internal customer/contract/site. |
+| Routing rules | 9 ordered routing rules demonstrating priority (`critical` → Service Desk queue), category + keywords + `any` matching (`VPN/Wi-Fi/connectivity` → Network using group default `least_load`), keyword-only phishing rule → Security queue, channel (`walk_in`) + hardware/keyword triage, email/collaboration keywords → Workplace `round_robin`, software → Applications `least_load`, wildcard catch-all, and every match mode (`all`/`any`) and strategy (`group_default`, `round_robin`, `least_load`, `queue`). |
 | Data quality | CI owners, support groups, criticalities, environments, locations, service hours, availability targets, refresh/revalidation dates, EOL and vendor-support dates, compliance flags/expiry, dependencies and custom fields (cost centre, custodian, backup tier, patch group, etc.). Several CIs are overdue/due-soon or non-compliant so reports show meaningful CMDB health. |
 | Incidents | 120 incidents spread over the current and previous year plus recent open/assigned/in-progress/on-hold items, with linked services/servers, SLA response/resolution outcomes (met and breached) and realistic resolution notes. |
 | Problems | 14 problems across identified, investigating, known-error, resolved and closed states, with symptoms, workarounds, root causes, resolution notes, affected services and linked incidents. |

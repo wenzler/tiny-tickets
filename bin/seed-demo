@@ -112,6 +112,8 @@ echo '  Problems:  ' . $summary['problems'] . "\n";
 echo '  Changes:   ' . $summary['changes'] . "\n";
 echo '  Requests:  ' . $summary['serviceRequests'] . "\n";
 echo '  Knowledge: ' . $summary['knowledgeArticles'] . "\n";
+echo '  Customers: ' . ($summary['customerOrganisations'] ?? 0) . ' organisations, ' . ($summary['customerContacts'] ?? 0) . ' contacts, ' . ($summary['customerSites'] ?? 0) . ' sites, ' . ($summary['customerContracts'] ?? 0) . " contracts\n";
+echo '  Routing:   ' . ($summary['routingRules'] ?? 0) . " ordered demo routing rules\n";
 echo '  Attachments: ' . ($summary['attachments'] ?? 0) . "\n";
 echo "  Other staff logins also use password \"demo\".\n";
 if ($tenantOnly) { echo '  Demo tenant id: ' . ($summary['tenantId'] ?? '') . "\n  Delete it later from Tenants while switched to another workspace.\n"; }

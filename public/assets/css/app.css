@@ -2777,3 +2777,16 @@ a.tt-asset-linked:hover {
 /* --- Public feedback stars --------------------------------------------- */
 .tt-feedback-star { cursor: pointer; min-width: 4.2rem; }
 .tt-feedback-star input:focus-visible + span, .tt-feedback-star:focus-within { outline: 2px solid var(--tt-accent, #4f8cff); outline-offset: 2px; }
+
+
+/* --- DCIM unracked devices and actionable empty slots ------------------- */
+.tt-rack-slot-action { cursor: pointer; }
+.tt-rack-slot-add { margin-left: auto; opacity: 0; display: inline-flex; align-items: center; font-size: .6rem; transition: opacity .12s ease; }
+.tt-rack-slot-action:hover .tt-rack-slot-add, .tt-rack-slot-action:focus-visible .tt-rack-slot-add, .tt-rack-slot-hover .tt-rack-slot-add { opacity: 1; }
+.tt-unracked-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .35rem; max-height: 260px; overflow: auto; padding-right: .2rem; }
+.tt-unracked-item { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem .55rem; border: 1px solid var(--tt-border); border-radius: .4rem; background: rgba(127, 127, 127, .06); font-size: .75rem; cursor: grab; }
+.tt-unracked-item:hover { border-color: var(--bs-primary); background: rgba(79, 140, 255, .1); }
+.tt-unracked-item:active { cursor: grabbing; }
+.tt-unracked-item.tt-dragging { opacity: .4; }
+.tt-unracked-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-unracked-meta { flex: 0 0 auto; font-size: .66rem; color: var(--tt-text-muted, #94a3b8); }
