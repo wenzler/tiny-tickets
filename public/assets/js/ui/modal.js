@@ -46,6 +46,18 @@ export function openModal({
     wrapper.remove();
     modal.dispose();
   });
+  // Links inside modal content should close the dialog before navigating to
+  // the hash route; without this Bootstrap's dismiss handling or the body-level
+  // modal can swallow the click / leave the old modal covering the new page.
+  wrapper.addEventListener('click', (event) => {
+    const link = event.target.closest('a[href^="#/"]');
+    if (!link || link.target === '_blank') return;
+    const href = link.getAttribute('href');
+    if (!href) return;
+    event.preventDefault();
+    modal.hide();
+    window.location.hash = href;
+  });
   const api = {
     el: wrapper,
     modal,

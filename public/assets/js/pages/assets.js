@@ -214,7 +214,7 @@ function assetDetailHtml(asset) {
           ${linked.length ? `
             <div class="tt-list-tight">
               ${linked.map((vm) => `
-                <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}" data-bs-dismiss="modal">
+                <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}">
                   <span class="tt-attention-main">
                     <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
                     <span class="tt-attention-meta">${statusBadge(vm)} ${priorityBadge(vm)}</span>
