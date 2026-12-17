@@ -5018,7 +5018,7 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     @unlink($badPath);
 
     // Save a second revision referencing the uploaded image; old revision remains immutable.
-    $treeDetail = $app->drawerService->showDrawer($readerCtx, $drawer['id']);
+    $treeDetail = $app->drawerService->showDrawer($authorCtx, $drawer['id']);
     same(1, count($treeDetail['tree']), 'drawer tree root contains the folder');
     same($folder['node']['id'], $treeDetail['tree'][0]['id']);
     same(1, count($treeDetail['tree'][0]['children']), 'page nested under folder in tree');
@@ -5034,10 +5034,31 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     same(1, count($updated['revision']['attachments']));
     same($fileId, $updated['revision']['attachments'][0]['id']);
     same(2, count($updated['revisions']));
-    $old = $app->drawerService->showRevision($readerCtx, $pageId, $rev1Id);
+    $old = $app->drawerService->showRevision($authorCtx, $pageId, $rev1Id);
     same("# VPN maintenance\n\n## Summary\n\nInitial notes.", $old['markdown']);
     same($rev1Hash, $old['hash']);
-    same($rev1Id, $app->drawerService->showNode($readerCtx, $pageId)['revisions'][1]['id']);
+    same($rev1Id, $app->drawerService->showNode($authorCtx, $pageId)['revisions'][1]['id']);
+
+    // Approval workflow: unpublished drafts are hidden from readers; approval happens before publish.
+    expectHttp(fn () => $app->drawerService->showNode($requesterCtx, $pageId), 404, 'drawer_page_unpublished');
+    expectHttp(fn () => $app->drawerService->showRevision($readerCtx, $pageId, $rev1Id), 404, 'revision_not_found');
+    expectHttp(fn () => $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'approve']), 409, 'revision_not_in_review');
+    $submitted = $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for review']);
+    same('in_review', $submitted['revision']['status']);
+    // Normal content: non-author tenant admin can approve; author cannot self-approve (drawer_author is not admin).
+    expectHttp(fn () => $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'approve']), 403, 'forbidden');
+    $approved = $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Checked']);
+    same('approved', $approved['revision']['status']);
+    same('Checked', $approved['revision']['approval']['note']);
+    same(false, $approved['revision']['approval']['selfApproved']);
+    expectHttp(fn () => $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'publish']), 403, 'forbidden');
+    $published = $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+    same('published', $published['revision']['status']);
+    same($published['revision']['id'], $published['node']['publishedRevisionId']);
+    $readerView = $app->drawerService->showNode($readerCtx, $pageId);
+    same('Added diagram and updated notes', $readerView['revision']['message']);
+    same($published['revision']['id'], $readerView['revision']['id']);
+    ok(!$readerView['permissions']['canEdit'] && !$readerView['permissions']['canSubmit']);
 
     // First-class file node with immutable versions.
     $pdfBytes = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
@@ -5096,6 +5117,161 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     $deleted = $app->drawerService->deleteNode($authorCtx, $folder['node']['id']);
     ok($deleted >= 3, 'folder and descendants archived');
     expectHttp(fn () => $app->drawerService->showNode($authorCtx, $pageId), 404, 'drawer_node_not_found');
+});
+
+
+test('Doc Drawer approval workflow, restricted admin self-approval and drawer access ACLs', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 3));
+    $tenantId = $tenantAdmin->tenantId;
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null, 'test support group exists');
+
+    $mkUser = function (string $key, array $extra = []) use ($app, $adminCtx, $tag, $group) {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Drawer ' . $tag,
+            'email' => strtolower($key) . '.acl.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => 'service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+            'groupIds' => [],
+        ], $extra));
+        return $user;
+    };
+    $alice = $mkUser('alice');
+    $bob = $mkUser('bob');
+    $carol = $mkUser('carol');
+    $dave = $mkUser('dave', ['groupIds' => [$group->id]]);
+    $erin = $mkUser('erin');
+    $outsider = $mkUser('outsider');
+    // Simulate a synced LDAP group list on Erin for directory_group ACL matching.
+    $erinStored = $app->usersRepo->findById($erin->id);
+    ok($erinStored !== null);
+    $erinStored->directoryGroups = ['CN=DocReviewers,OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($erinStored);
+    $ctx = fn ($user) => $app->auth->contextForUser($app->usersRepo->findById($user->id));
+
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'AC' . $tag, 'name' => 'ACL Drawer ' . $tag, 'description' => 'Restricted ACL test drawer.',
+        'visibility' => 'restricted',
+    ]);
+    // Creator gets an explicit admin ACL entry.
+    ok(in_array('drawer_admin', array_column($drawer['access'], 'role'), true));
+
+    // Non-managers cannot change access; validation rejects bad roles/principals.
+    expectHttp(fn () => $app->drawerService->updateAccess($ctx($alice), $drawer['id'], ['access' => []]), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $alice->id, 'role' => 'drawer_superuser'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => 'usr_missing', 'role' => 'drawer_reader'],
+    ]]), 422, 'validation_failed');
+
+    $updated = $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $alice->id, 'role' => 'drawer_author'],
+        ['principalType' => 'user', 'principalId' => $bob->id, 'role' => 'drawer_publisher'],
+        ['principalType' => 'user', 'principalId' => $carol->id, 'role' => 'drawer_admin'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'drawer_reader'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=DocReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'drawer_reviewer'],
+    ]]);
+    same(5, count($updated['access']));
+    ok(in_array('Alice Drawer ' . $tag, array_column($updated['access'], 'principalLabel'), true));
+
+    $aliceCtx = $ctx($alice); $bobCtx = $ctx($bob); $carolCtx = $ctx($carol);
+    $daveCtx = $ctx($dave); $erinCtx = $ctx($erin); $outsiderCtx = $ctx($outsider);
+
+    // ACL effects: user, support group and directory group all resolve for restricted drawer.
+    expectHttp(fn () => $app->drawerService->showDrawer($outsiderCtx, $drawer['id']), 403, 'forbidden');
+    ok($app->drawerService->showDrawer($aliceCtx, $drawer['id'])['permissions']['canEdit']);
+    ok(!$app->drawerService->showDrawer($aliceCtx, $drawer['id'])['permissions']['canManage']);
+    ok($app->drawerService->showDrawer($bobCtx, $drawer['id'])['permissions']['canPublish']);
+    ok($app->drawerService->showDrawer($carolCtx, $drawer['id'])['permissions']['canManage']);
+    ok(!$app->drawerService->showDrawer($daveCtx, $drawer['id'])['permissions']['canEdit'], 'group reader can view but not edit restricted drawer');
+    ok($app->drawerService->showDrawer($erinCtx, $drawer['id'])['permissions']['canReview'], 'LDAP group mapping grants reviewer');
+    ok(!$app->drawerService->showDrawer($erinCtx, $drawer['id'])['permissions']['canEdit'], 'LDAP group reviewer cannot edit');
+
+    // Normal page workflow: draft hidden; submit -> approve (non-author publisher) -> publish.
+    $page = $app->drawerService->createNode($aliceCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Normal workflow page',
+        'markdown' => "# Normal workflow page\n\nDraft one.",
+    ]);
+    $pageId = $page['node']['id'];
+    $rev1 = $page['revision']['id'];
+    expectHttp(fn () => $app->drawerService->showNode($daveCtx, $pageId), 404, 'drawer_page_unpublished');
+    expectHttp(fn () => $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'publish']), 409, 'revision_not_approved');
+    $sub = $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'submit', 'note' => 'Please review']);
+    same('in_review', $sub['revision']['status']);
+    expectHttp(fn () => $app->drawerService->savePage($aliceCtx, $pageId, ['title' => 'x', 'markdown' => 'blocked']), 409, 'revision_in_review');
+    expectHttp(fn () => $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'approve']), 403, 'forbidden');
+    $approved = $app->drawerService->workflow($bobCtx, $pageId, ['action' => 'approve', 'note' => 'Looks good']);
+    same('approved', $approved['revision']['status']);
+    same(false, $approved['revision']['approval']['selfApproved']);
+    $published = $app->drawerService->workflow($bobCtx, $pageId, ['action' => 'publish']);
+    same('published', $published['revision']['status']);
+    same($rev1, $published['node']['publishedRevisionId']);
+    $daveView = $app->drawerService->showNode($daveCtx, $pageId);
+    same($rev1, $daveView['revision']['id']);
+    same(1, count($daveView['revisions']), 'reader history only includes published/superseded revisions');
+
+    // New draft after publish stays hidden; readers keep seeing old published revision.
+    $draft2 = $app->drawerService->savePage($aliceCtx, $pageId, ['title' => 'Normal workflow page', 'markdown' => 'Draft two.', 'message' => 'Second draft']);
+    same(2, $draft2['revision']['revisionNumber']);
+    same($rev1, $draft2['node']['publishedRevisionId']);
+    same($rev1, $app->drawerService->showNode($daveCtx, $pageId)['revision']['id']);
+    same($draft2['revision']['id'], $app->drawerService->showNode($aliceCtx, $pageId)['revision']['id']);
+    expectHttp(fn () => $app->drawerService->showRevision($daveCtx, $pageId, $draft2['revision']['id']), 404, 'revision_not_found');
+
+    // Withdraw and reject flows using reviewer (directory group).
+    $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'submit']);
+    $withdrawn = $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'withdraw']);
+    same('draft', $withdrawn['revision']['status']);
+    $app->drawerService->workflow($aliceCtx, $pageId, ['action' => 'submit']);
+    expectHttp(fn () => $app->drawerService->workflow($erinCtx, $pageId, ['action' => 'reject', 'note' => 'x']), 422, 'validation_failed');
+    $rejected = $app->drawerService->workflow($erinCtx, $pageId, ['action' => 'reject', 'note' => 'Needs more detail']);
+    same('changes_requested', $rejected['revision']['status']);
+
+    // Publisher self-approval is not allowed for normal content; drawer admin self-approval is allowed and audited.
+    $bobPage = $app->drawerService->createNode($bobCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Publisher self test', 'markdown' => 'Publisher draft',
+    ]);
+    $bobPageId = $bobPage['node']['id'];
+    $app->drawerService->workflow($bobCtx, $bobPageId, ['action' => 'submit']);
+    expectHttp(fn () => $app->drawerService->workflow($bobCtx, $bobPageId, ['action' => 'approve']), 403, 'forbidden');
+    $app->drawerService->workflow($carolCtx, $bobPageId, ['action' => 'approve', 'note' => 'Admin approved']);
+
+    $carolPage = $app->drawerService->createNode($carolCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Admin self test', 'markdown' => 'Admin draft',
+    ]);
+    $carolPageId = $carolPage['node']['id'];
+    $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'submit']);
+    $selfApproved = $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'approve', 'note' => 'My own page']);
+    same(true, $selfApproved['revision']['approval']['selfApproved']);
+    $carolPublished = $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'publish']);
+    same('published', $carolPublished['revision']['status']);
+
+    // Restricted content: only drawer admin/higher can approve; admin author may self-approve.
+    $restrictedPage = $app->drawerService->createNode($aliceCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Restricted content', 'markdown' => 'Restricted draft', 'restricted' => true,
+    ]);
+    $restrictedId = $restrictedPage['node']['id'];
+    $app->drawerService->workflow($aliceCtx, $restrictedId, ['action' => 'submit']);
+    expectHttp(fn () => $app->drawerService->workflow($bobCtx, $restrictedId, ['action' => 'approve']), 403, 'forbidden');
+    $restrictedApproved = $app->drawerService->workflow($carolCtx, $restrictedId, ['action' => 'approve', 'note' => 'Admin review']);
+    same('approved', $restrictedApproved['revision']['status']);
+    $restrictedPublished = $app->drawerService->workflow($carolCtx, $restrictedId, ['action' => 'publish']);
+    same('published', $restrictedPublished['revision']['status']);
+
+    $adminRestricted = $app->drawerService->createNode($carolCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Admin restricted self', 'markdown' => 'Admin restricted draft', 'restricted' => true,
+    ]);
+    $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'submit']);
+    $adminSelf = $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'approve', 'note' => 'Owner sign-off']);
+    same(true, $adminSelf['revision']['approval']['selfApproved']);
+    $adminPublished = $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'publish']);
+    same('published', $adminPublished['revision']['status']);
+
+    // Readers in restricted drawer can read published restricted content once approved/published.
+    same('Admin restricted self', $app->drawerService->showNode($daveCtx, $adminRestricted['node']['id'])['revision']['title']);
 });
 
 echo "\n----------------------------------------\n";

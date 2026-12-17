@@ -20,6 +20,7 @@ final class DrawerNodeDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
+        public ?string $publishedRevisionId = null,
     ) {
     }
 
@@ -33,6 +34,7 @@ final class DrawerNodeDTO
             $nullable('currentRevisionId'), $nullable('currentFileId'),
             (string) ($d['createdBy'] ?? ''), (string) ($d['createdAt'] ?? ''),
             (string) ($d['updatedAt'] ?? ''), (bool) ($d['archived'] ?? false),
+            isset($d['publishedRevisionId']) && $d['publishedRevisionId'] !== '' ? (string) $d['publishedRevisionId'] : null,
         );
     }
 
@@ -45,6 +47,7 @@ final class DrawerNodeDTO
             'currentRevisionId' => $this->currentRevisionId, 'currentFileId' => $this->currentFileId,
             'createdBy' => $this->createdBy, 'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt, 'archived' => $this->archived,
+            'publishedRevisionId' => $this->publishedRevisionId,
         ];
     }
 }

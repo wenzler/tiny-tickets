@@ -2,9 +2,10 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
+import { store } from '../core/store.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
-import { openFormModal } from '../ui/modal.js';
+import { openFormModal, openModal } from '../ui/modal.js';
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
@@ -42,6 +43,113 @@ function openNewPageInDrawer(drawerId, nodes) {
   });
 }
 
+const DEFAULT_DRAWER_ROLES = [
+  { id: 'drawer_reader', label: 'Reader' },
+  { id: 'drawer_author', label: 'Author' },
+  { id: 'drawer_reviewer', label: 'Reviewer' },
+  { id: 'drawer_publisher', label: 'Publisher' },
+  { id: 'drawer_admin', label: 'Admin' },
+];
+
+function openAccessModal(drawer) {
+  const meta = store.state.meta || {};
+  const users = Array.isArray(meta.drawerUsers) && meta.drawerUsers.length ? meta.drawerUsers : (meta.assignableUsers || []);
+  const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
+  const roles = Array.isArray(meta.drawerRoles) && meta.drawerRoles.length ? meta.drawerRoles : DEFAULT_DRAWER_ROLES;
+  const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
+  const principalOptions = (type, selected = '') => {
+    if (type === 'user') {
+      return `<option value="">Select user…</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
+    }
+    if (type === 'group') {
+      return `<option value="">Select support group…</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+    }
+    return '';
+  };
+  const rowHtml = (entry = {}) => {
+    const type = ['user', 'group', 'directory_group'].includes(entry.principalType) ? entry.principalType : 'user';
+    return `<div class="tt-access-row" data-access-row>
+      <select class="form-select form-select-sm" data-access-type aria-label="Principal type">
+        <option value="user"${type === 'user' ? ' selected' : ''}>User</option>
+        <option value="group"${type === 'group' ? ' selected' : ''}>Support group</option>
+        <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>AD / LDAP group</option>
+      </select>
+      <select class="form-select form-select-sm" data-access-principal aria-label="Principal"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>
+      <input class="form-control form-control-sm" data-access-directory placeholder="AD group name or DN (e.g. TinyTickets-Editors)" value="${escapeHtml(type === 'directory_group' ? (entry.principalId || '') : '')}" aria-label="Directory group"${type === 'user' || type === 'group' ? ' hidden' : ''}>
+      <select class="form-select form-select-sm" data-access-role aria-label="Drawer role"><option value="">Select role…</option>${roleOptions(entry.role || '')}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-access aria-label="Remove access entry" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>`;
+  };
+  const modal = openModal({
+    title: `Drawer access — ${drawer.key} · ${drawer.name}`,
+    size: 'modal-xl',
+    scrollable: true,
+    bodyHtml: `
+      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
+        <i class="bi bi-people mt-1" aria-hidden="true"></i>
+        <div>
+          Drawer roles inherit to every folder, page and file in this drawer. <strong>Tenant-wide read</strong> makes published content readable by every user in the tenant; mark the drawer <strong>restricted</strong> (or mark individual pages restricted) to require a drawer role.
+          <ul class="mb-0 mt-1 ps-3">
+            <li><strong>Reader</strong>: view published content in restricted drawers/pages</li>
+            <li><strong>Author</strong>: create/edit drafts, upload files, submit for review</li>
+            <li><strong>Reviewer</strong>: review submitted revisions and request changes</li>
+            <li><strong>Publisher</strong>: edit, review, approve and publish</li>
+            <li><strong>Admin</strong>: manage drawer settings/access and approve restricted content (tenant admins can always act as higher-tier admins)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against the directory groups captured at the user's last LDAP sign-in; changes apply on their next sign-in. Manual drawer role assignments on the Users page are also honoured.</div>
+      <div class="alert alert-danger small d-none" data-access-error role="alert"></div>
+      <div data-access-rows>${(drawer.access || []).map((entry) => rowHtml(entry)).join('') || rowHtml({})}</div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add access entry</button>`,
+    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save access</button>',
+  });
+  const errorEl = modal.el.querySelector('[data-access-error]');
+  modal.el.addEventListener('change', (event) => {
+    if (!event.target.matches('[data-access-type]')) return;
+    const row = event.target.closest('[data-access-row]');
+    const type = event.target.value;
+    const select = row.querySelector('[data-access-principal]');
+    const input = row.querySelector('[data-access-directory]');
+    select.innerHTML = principalOptions(type, '');
+    select.hidden = type === 'directory_group';
+    input.hidden = type !== 'directory_group';
+    input.value = type === 'directory_group' ? input.value : '';
+  });
+  modal.el.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-add-access]')) {
+      modal.el.querySelector('[data-access-rows]').insertAdjacentHTML('beforeend', rowHtml({}));
+      return;
+    }
+    const remove = event.target.closest('[data-remove-access]');
+    if (remove) {
+      remove.closest('[data-access-row]')?.remove();
+      return;
+    }
+    const save = event.target.closest('[data-save-access]');
+    if (!save) return;
+    const rows = Array.from(modal.el.querySelectorAll('[data-access-row]')).map((row) => {
+      const type = row.querySelector('[data-access-type]').value;
+      const principalId = type === 'directory_group' ? row.querySelector('[data-access-directory]').value.trim() : row.querySelector('[data-access-principal]').value;
+      return { principalType: type, principalId, role: row.querySelector('[data-access-role]').value };
+    }).filter((row) => row.principalId && row.role);
+    errorEl.classList.add('d-none');
+    save.disabled = true;
+    try {
+      await dataSource.updateDrawerAccess(drawer.id, { access: rows });
+      toast('Drawer access updated.', { type: 'success', title: 'Access saved' });
+      modal.hide();
+      location.reload();
+    } catch (error) {
+      const fields = error?.fields || {};
+      errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to save drawer access.';
+      errorEl.classList.remove('d-none');
+      save.disabled = false;
+    }
+  });
+  modal.show();
+}
+
 export async function renderDrawerSpacePage(navCtx) {
   const id = navCtx.params.id;
   let data;
@@ -60,7 +168,10 @@ export async function renderDrawerSpacePage(navCtx) {
     actions.push('<button type="button" class="btn btn-outline-secondary" data-action="new-folder"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>New folder</button>');
     actions.push('<button type="button" class="btn btn-outline-secondary" data-action="upload-file"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload file</button>');
   }
-  if (canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-drawer"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Settings</button>');
+  if (canManage) {
+    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="access-drawer"><i class="bi bi-people me-1" aria-hidden="true"></i>Access</button>');
+    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-drawer"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Settings</button>');
+  }
 
   const shell = renderShell({
     path: `/drawer/drawers/${encodeURIComponent(id)}`,
@@ -107,7 +218,9 @@ export async function renderDrawerSpacePage(navCtx) {
     if (action === 'new-page') await openNewPageInDrawer(data.id, data.nodes || []);
     else if (action === 'new-folder') await openNewFolderModal(data.id, data.nodes || []);
     else if (action === 'upload-file') await openUploadFileModal(data.id, data.nodes || []);
-    else if (action === 'edit-drawer') {
+    else if (action === 'access-drawer') {
+      openAccessModal(data);
+    } else if (action === 'edit-drawer') {
       try {
         const updated = await openFormModal({
           title: `Settings for ${data.key}`,

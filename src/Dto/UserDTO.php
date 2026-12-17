@@ -42,6 +42,8 @@ final class UserDTO
         public ?string $location = null,
         /** @var string[] assignment keys last applied from LDAP/AD group-role mappings */
         public array $directoryRoleKeys = [],
+        /** @var string[] directory group DNs/names from the last LDAP/AD sync */
+        public array $directoryGroups = [],
     ) {
         if (!in_array($this->accountType, ['person', 'service'], true)) {
             $this->accountType = 'person';
@@ -146,6 +148,7 @@ final class UserDTO
             isset($data['phone']) && $data['phone'] !== '' ? (string) $data['phone'] : null,
             isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
             array_values(array_filter(array_map('strval', is_array($data['directoryRoleKeys'] ?? null) ? $data['directoryRoleKeys'] : []))),
+            array_values(array_filter(array_map('strval', is_array($data['directoryGroups'] ?? null) ? $data['directoryGroups'] : []))),
         );
     }
 
@@ -174,6 +177,7 @@ final class UserDTO
             'phone' => $this->phone,
             'location' => $this->location,
             'directoryRoleKeys' => array_values($this->directoryRoleKeys),
+            'directoryGroups' => array_values($this->directoryGroups),
         ];
     }
 

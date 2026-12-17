@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\DrawerRepositoryInterface;
+use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
@@ -28,6 +29,7 @@ final class DrawerService
         private readonly UserRepositoryInterface $users,
         private readonly ItsmConfig $config,
         private readonly DrawerAccessService $access,
+        private readonly ?GroupRepositoryInterface $groups = null,
     ) {
     }
 
@@ -118,7 +120,9 @@ final class DrawerService
             throw HttpException::validation($errors);
         }
         $now = Dates::now();
-        $drawer = new DrawerDTO(Ids::new('drw'), $ctx->tenant->id, $key, $name, $description, $visibility, $ctx->user->id, $now, $now, false);
+        $drawer = new DrawerDTO(Ids::new('drw'), $ctx->tenant->id, $key, $name, $description, $visibility, $ctx->user->id, $now, $now, false, [
+            ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => 'drawer_admin'],
+        ]);
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);
     }
@@ -162,6 +166,98 @@ final class DrawerService
         $drawer->updatedAt = Dates::now();
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateAccess(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $drawer = $this->findDrawerOrFail($ctx, $id);
+        $this->access->requireManage($ctx, $drawer);
+        $raw = $input['access'] ?? null;
+        if (!is_array($raw)) {
+            throw HttpException::validation(['access' => 'Access entries must be a list.']);
+        }
+        $allowedRoles = array_keys($this->access->rolePermissions());
+        $users = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            $users[$user->id] = $user->name;
+        }
+        $groups = [];
+        if ($this->groups !== null) {
+            foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {
+                $groups[$group->id] = $group->name;
+            }
+        }
+        $clean = [];
+        $seen = [];
+        foreach ($raw as $index => $entry) {
+            if (!is_array($entry)) {
+                throw HttpException::validation(['access' => sprintf('Access row %d is invalid.', $index + 1)]);
+            }
+            $type = (string) ($entry['principalType'] ?? '');
+            $principalId = trim((string) ($entry['principalId'] ?? ''));
+            $role = (string) ($entry['role'] ?? '');
+            if (!in_array($type, ['user', 'group', 'directory_group'], true)) {
+                throw HttpException::validation(['access' => sprintf('Access row %d: select user, group or directory group.', $index + 1)]);
+            }
+            if (!in_array($role, $allowedRoles, true)) {
+                throw HttpException::validation(['access' => sprintf('Access row %d: select a valid drawer role.', $index + 1)]);
+            }
+            if ($principalId === '' || ($type === 'directory_group' && mb_strlen($principalId) > 500)) {
+                throw HttpException::validation(['access' => sprintf('Access row %d: choose or enter a principal.', $index + 1)]);
+            }
+            if ($type === 'user' && !isset($users[$principalId])) {
+                throw HttpException::validation(['access' => sprintf('Access row %d: select a user from this tenant.', $index + 1)]);
+            }
+            if ($type === 'group' && !isset($groups[$principalId])) {
+                throw HttpException::validation(['access' => sprintf('Access row %d: select a support group from this tenant.', $index + 1)]);
+            }
+            $key = $type . '|' . mb_strtolower($principalId) . '|' . $role;
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $clean[] = ['principalType' => $type, 'principalId' => $principalId, 'role' => $role];
+            if (count($clean) > 200) {
+                throw HttpException::validation(['access' => 'A maximum of 200 drawer access entries is supported.']);
+            }
+        }
+        $drawer->access = $clean;
+        $drawer->updatedAt = Dates::now();
+        $this->repo->saveDrawer($drawer);
+        return $this->detail($ctx, $drawer);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function resolvedAccess(AuthContextDTO $ctx, DrawerDTO $drawer): array
+    {
+        $users = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            $users[$user->id] = $user->name;
+        }
+        $groups = [];
+        if ($this->groups !== null) {
+            foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {
+                $groups[$group->id] = $group->name;
+            }
+        }
+        $roles = $this->access->rolePermissions();
+        $out = [];
+        foreach ($drawer->access as $entry) {
+            $type = (string) ($entry['principalType'] ?? '');
+            $id = (string) ($entry['principalId'] ?? '');
+            $role = (string) ($entry['role'] ?? '');
+            $label = $type === 'user' ? ($users[$id] ?? $id) : ($type === 'group' ? ($groups[$id] ?? $id) : $id);
+            $out[] = [
+                'principalType' => $type,
+                'principalId' => $id,
+                'principalLabel' => $label,
+                'role' => $role,
+                'roleLabel' => ucfirst(str_replace('drawer_', '', $role)),
+                'permissions' => $roles[$role] ?? [],
+            ];
+        }
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -230,6 +326,9 @@ final class DrawerService
         $this->requireNodeVisible($ctx, $drawer, $node);
         if ($node->archived) {
             throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type === 'page' && !$this->canSeeDrafts($ctx, $drawer) && $node->publishedRevisionId === null) {
+            throw HttpException::notFound('Document has not been published yet.', 'drawer_page_unpublished');
         }
         return $this->nodeDetail($ctx, $node, $drawer);
     }
@@ -329,10 +428,130 @@ final class DrawerService
         if (array_key_exists('restricted', $input)) {
             $node->restricted = Input::bool($input['restricted'], $node->restricted);
         }
+        $currentRevision = $node->currentRevisionId !== null ? $this->repo->findRevision($ctx->tenant->id, $node->currentRevisionId) : null;
+        if ($currentRevision !== null && $currentRevision->status === 'in_review') {
+            throw HttpException::conflict('This revision is in review. Withdraw it before editing.', 'revision_in_review');
+        }
         $revision = $this->createRevision($ctx, $drawer, $node, $title, $markdown, $message);
         $node->title = $title;
         $node->currentRevisionId = $revision->id;
         $node->updatedAt = Dates::now();
+        $this->repo->saveNode($node);
+        return $this->nodeDetail($ctx, $node, $drawer);
+    }
+
+    /** @return array<string, mixed> */
+    public function workflow(AuthContextDTO $ctx, string $nodeId, array $input): array
+    {
+        $node = $this->findNodeOrFail($ctx, $nodeId);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type !== 'page') {
+            throw HttpException::validation(['node' => 'Workflow actions apply to Markdown pages.']);
+        }
+        $action = strtolower(trim((string) ($input['action'] ?? '')));
+        $revisionId = trim((string) ($input['revisionId'] ?? ''));
+        $revision = null;
+        if ($revisionId !== '') {
+            $revision = $this->repo->findRevision($ctx->tenant->id, $revisionId);
+            if ($revision === null || $revision->nodeId !== $node->id) {
+                throw HttpException::notFound('Revision not found.', 'revision_not_found');
+            }
+        } elseif ($node->currentRevisionId !== null) {
+            $revision = $this->repo->findRevision($ctx->tenant->id, $node->currentRevisionId);
+        }
+        if ($revision === null) {
+            throw HttpException::conflict('This page has no revision to process.', 'revision_missing');
+        }
+        if ($node->currentRevisionId !== $revision->id) {
+            throw HttpException::conflict('Only the current revision can be submitted, reviewed or published.', 'revision_not_current');
+        }
+        $note = trim((string) ($input['note'] ?? ''));
+        if (mb_strlen($note) > 2000) {
+            throw HttpException::validation(['note' => 'Note must be 2000 characters or fewer.']);
+        }
+        $now = Dates::now();
+        $event = static function (string $eventAction, AuthContextDTO $ctx, string $note = '', bool $selfApproved = false) use (&$revision, $now): void {
+            $row = ['action' => $eventAction, 'byId' => $ctx->user->id, 'byName' => $ctx->user->name, 'at' => $now, 'note' => $note];
+            if ($eventAction === 'approved') {
+                $row['selfApproved'] = $selfApproved;
+            }
+            $revision->workflow[] = $row;
+        };
+        switch ($action) {
+            case 'submit':
+                $this->access->requireEdit($ctx, $drawer);
+                if (!in_array($revision->status, ['draft', 'changes_requested'], true)) {
+                    throw HttpException::conflict('Only draft or changes-requested revisions can be submitted for review.', 'revision_not_submittable');
+                }
+                $revision->status = 'in_review';
+                $event('submitted', $ctx, $note);
+                break;
+            case 'withdraw':
+                $this->access->requireEdit($ctx, $drawer);
+                if ($revision->status !== 'in_review') {
+                    throw HttpException::conflict('Only revisions in review can be withdrawn.', 'revision_not_in_review');
+                }
+                if ($revision->authorId !== $ctx->user->id && !$this->access->canManage($ctx, $drawer->id)) {
+                    throw HttpException::forbidden('Only the author or a drawer admin can withdraw this submission.');
+                }
+                $revision->status = 'draft';
+                $event('withdrawn', $ctx, $note);
+                break;
+            case 'approve':
+                if ($revision->status !== 'in_review') {
+                    throw HttpException::conflict('Only revisions in review can be approved.', 'revision_not_in_review');
+                }
+                if (!$this->access->canApprove($ctx, $drawer, $node->restricted, $revision->authorId)) {
+                    throw HttpException::forbidden($node->restricted
+                        ? 'Restricted content requires approval by a drawer admin (or higher tenant-wide admin).'
+                        : 'Approval requires a publisher/admin other than the author (drawer admins may self-approve).');
+                }
+                $selfApproved = $revision->authorId === $ctx->user->id;
+                $revision->status = 'approved';
+                $event('approved', $ctx, $note, $selfApproved);
+                break;
+            case 'reject':
+                if ($revision->status !== 'in_review') {
+                    throw HttpException::conflict('Only revisions in review can be rejected.', 'revision_not_in_review');
+                }
+                if (!$this->access->canReview($ctx, $drawer->id) && !$this->access->canManage($ctx, $drawer->id)) {
+                    throw HttpException::forbidden('You do not have permission to review revisions in this drawer.');
+                }
+                if (mb_strlen($note) < 3) {
+                    throw HttpException::validation(['note' => 'Enter a short reason for requesting changes.']);
+                }
+                $revision->status = 'changes_requested';
+                $event('changes_requested', $ctx, $note);
+                break;
+            case 'publish':
+                if ($revision->status !== 'approved') {
+                    throw HttpException::conflict('A revision must be approved before it can be published.', 'revision_not_approved');
+                }
+                if (!$this->access->canPublish($ctx, $drawer->id) && !$this->access->canManage($ctx, $drawer->id)) {
+                    throw HttpException::forbidden('You do not have permission to publish revisions in this drawer.');
+                }
+                if ($node->publishedRevisionId !== null && $node->publishedRevisionId !== $revision->id) {
+                    $oldPublished = $this->repo->findRevision($ctx->tenant->id, $node->publishedRevisionId);
+                    if ($oldPublished !== null && $oldPublished->status === 'published') {
+                        $oldPublished->status = 'superseded';
+                        $oldPublished->workflow[] = ['action' => 'superseded', 'byId' => $ctx->user->id, 'byName' => $ctx->user->name, 'at' => $now, 'note' => ''];
+                        $this->repo->saveRevision($oldPublished);
+                    }
+                }
+                $revision->status = 'published';
+                $event('published', $ctx, $note);
+                $node->publishedRevisionId = $revision->id;
+                break;
+            default:
+                throw HttpException::validation(['action' => 'Select submit, approve, reject, publish or withdraw.']);
+        }
+        $this->repo->saveRevision($revision);
+        $node->updatedAt = $now;
         $this->repo->saveNode($node);
         return $this->nodeDetail($ctx, $node, $drawer);
     }
@@ -362,6 +581,9 @@ final class DrawerService
         $this->requireNodeVisible($ctx, $drawer, $node);
         $revision = $this->repo->findRevision($ctx->tenant->id, $revisionId);
         if ($revision === null || $revision->nodeId !== $node->id) {
+            throw HttpException::notFound('Revision not found.', 'revision_not_found');
+        }
+        if (!$this->canSeeDrafts($ctx, $drawer) && !in_array($revision->status, ['published', 'superseded'], true)) {
             throw HttpException::notFound('Revision not found.', 'revision_not_found');
         }
         return $this->revisionPayload($revision);
@@ -478,11 +700,17 @@ final class DrawerService
         $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
         $visible = [];
         $restrictedAccess = $this->access->canViewRestricted($ctx, $drawer->id);
+        $canEdit = $this->access->canEdit($ctx, $drawer->id);
+        $canManage = $this->access->canManage($ctx, $drawer->id);
+        $canSeeDrafts = $this->canSeeDrafts($ctx, $drawer);
         foreach ($nodes as $node) {
             if ($node->archived) {
                 continue;
             }
             if ($node->restricted && !$restrictedAccess) {
+                continue;
+            }
+            if ($node->type === 'page' && !$canSeeDrafts && $node->publishedRevisionId === null) {
                 continue;
             }
             $visible[] = $node;
@@ -509,10 +737,13 @@ final class DrawerService
                 'files' => count(array_filter($visible, static fn (DrawerNodeDTO $n): bool => $n->type === 'file')),
             ],
             'permissions' => [
-                'canEdit' => $this->access->canEdit($ctx, $drawer->id),
-                'canManage' => $this->access->canManage($ctx, $drawer->id),
+                'canEdit' => $canEdit,
+                'canManage' => $canManage,
                 'canViewRestricted' => $restrictedAccess,
+                'canReview' => $this->access->canReview($ctx, $drawer->id),
+                'canPublish' => $this->access->canPublish($ctx, $drawer->id),
             ],
+            'access' => $canManage ? $this->resolvedAccess($ctx, $drawer) : [],
             'limits' => $this->limits(),
         ];
     }
@@ -556,6 +787,7 @@ final class DrawerService
             'id' => $node->id, 'drawerId' => $node->drawerId, 'parentId' => $node->parentId,
             'type' => $node->type, 'title' => $node->title, 'position' => $node->position,
             'restricted' => $node->restricted, 'currentRevisionId' => $node->currentRevisionId,
+            'publishedRevisionId' => $node->publishedRevisionId,
             'currentFileId' => $node->currentFileId, 'updatedAt' => $node->updatedAt,
         ];
     }
@@ -583,6 +815,15 @@ final class DrawerService
                 $base['children'][] = $this->nodeSummary($candidate);
             }
         }
+        $canEdit = $this->access->canEdit($ctx, $drawer->id) && !$drawer->archived;
+        $canManage = $this->access->canManage($ctx, $drawer->id);
+        $canReview = $this->access->canReview($ctx, $drawer->id);
+        $canPublish = $this->access->canPublish($ctx, $drawer->id);
+        $canSeeDrafts = $this->canSeeDrafts($ctx, $drawer);
+        $workflow = [
+            'canSubmit' => false, 'canWithdraw' => false, 'canApprove' => false,
+            'canReject' => false, 'canPublish' => false, 'status' => null,
+        ];
         $detail = [
             'node' => $base,
             'drawer' => [
@@ -590,30 +831,66 @@ final class DrawerService
                 'visibility' => $drawer->visibility, 'archived' => $drawer->archived,
             ],
             'permissions' => [
-                'canEdit' => $this->access->canEdit($ctx, $drawer->id) && !$drawer->archived,
-                'canManage' => $this->access->canManage($ctx, $drawer->id),
+                'canEdit' => $canEdit,
+                'canManage' => $canManage,
+                'canReview' => $canReview,
+                'canPublish' => $canPublish,
+                'canSubmit' => false,
+                'canWithdraw' => false,
+                'canApprove' => false,
+                'canReject' => false,
             ],
             'limits' => $this->limits(),
         ];
         if ($node->type === 'page') {
             $revisions = $this->repo->revisionsForNode($ctx->tenant->id, $node->id);
             $current = null;
+            $published = null;
             foreach ($revisions as $revision) {
                 if ($revision->id === $node->currentRevisionId) {
                     $current = $revision;
-                    break;
+                }
+                if ($revision->id === $node->publishedRevisionId) {
+                    $published = $revision;
                 }
             }
-            if ($current === null && $revisions !== []) {
-                $current = $revisions[0];
+            if ($canSeeDrafts) {
+                if ($current === null && $revisions !== []) {
+                    $current = $revisions[0];
+                }
             }
-            $detail['revision'] = $current !== null ? $this->revisionPayload($current, true) : null;
-            $detail['revisions'] = array_map(static fn (DrawerRevisionDTO $r): array => [
-                'id' => $r->id, 'revisionNumber' => $r->revisionNumber, 'parentRevisionId' => $r->parentRevisionId,
-                'hash' => $r->hash, 'title' => $r->title, 'message' => $r->message,
-                'authorId' => $r->authorId, 'authorName' => $r->authorName, 'createdAt' => $r->createdAt,
-                'status' => $r->status, 'isCurrent' => $r->id === ($current?->id),
-            ], $revisions);
+            $display = $canSeeDrafts ? ($current ?? $published) : $published;
+            if ($display === null) {
+                $display = $revisions[0] ?? null;
+            }
+            $detail['revision'] = $display !== null ? $this->revisionPayload($display, true) : null;
+            $detail['publishedRevision'] = $published !== null ? $this->revisionPayload($published, false) : null;
+            $detail['canSave'] = $canEdit && $display !== null && $display->status !== 'in_review';
+            $visibleRevisions = $canSeeDrafts
+                ? $revisions
+                : array_values(array_filter($revisions, static fn (DrawerRevisionDTO $r): bool => in_array($r->status, ['published', 'superseded'], true)));
+            $detail['revisions'] = array_map(fn (DrawerRevisionDTO $r): array => $this->revisionPayload($r, false) + [
+                'isCurrent' => $r->id === ($current?->id),
+                'isPublished' => $r->id === ($published?->id),
+                'isDraft' => $r->id === ($current?->id) && $r->status !== 'published',
+            ], $visibleRevisions);
+            if ($canSeeDrafts && $current !== null) {
+                $detail['permissions']['canSubmit'] = $canEdit && in_array($current->status, ['draft', 'changes_requested'], true);
+                $detail['permissions']['canWithdraw'] = $canEdit && $current->status === 'in_review' && ($current->authorId === $ctx->user->id || $canManage);
+                $detail['permissions']['canApprove'] = $current->status === 'in_review' && $this->access->canApprove($ctx, $drawer, $node->restricted, $current->authorId);
+                $detail['permissions']['canReject'] = $current->status === 'in_review' && ($canReview || $canManage);
+                $detail['permissions']['canPublish'] = $current->status === 'approved' && ($canPublish || $canManage);
+                $workflow = [
+                    'canSubmit' => $detail['permissions']['canSubmit'],
+                    'canWithdraw' => $detail['permissions']['canWithdraw'],
+                    'canApprove' => $detail['permissions']['canApprove'],
+                    'canReject' => $detail['permissions']['canReject'],
+                    'canPublish' => $detail['permissions']['canPublish'],
+                    'status' => $current->status,
+                ];
+            } elseif ($display !== null) {
+                $workflow['status'] = $display->status;
+            }
         } elseif ($node->type === 'file') {
             $files = $this->repo->filesForNode($ctx->tenant->id, $node->id);
             $detail['files'] = array_map(fn (DrawerFileDTO $f): array => $this->filePayload($f), $files);
@@ -629,18 +906,33 @@ final class DrawerService
             }
             $detail['file'] = $currentFile !== null ? $this->filePayload($currentFile) : null;
         }
+        $detail['workflow'] = $workflow;
         return $detail;
     }
 
     /** @return array<string, mixed> */
     private function revisionPayload(DrawerRevisionDTO $revision, bool $includeMarkdown = true): array
     {
+        $approval = null;
+        foreach ($revision->workflow as $event) {
+            if (($event['action'] ?? '') === 'approved') {
+                $approval = [
+                    'byId' => $event['byId'] ?? null,
+                    'byName' => $event['byName'] ?? null,
+                    'at' => $event['at'] ?? null,
+                    'note' => $event['note'] ?? '',
+                    'selfApproved' => (bool) ($event['selfApproved'] ?? false),
+                ];
+            }
+        }
         $row = [
             'id' => $revision->id, 'nodeId' => $revision->nodeId, 'revisionNumber' => $revision->revisionNumber,
             'parentRevisionId' => $revision->parentRevisionId, 'hash' => $revision->hash,
             'title' => $revision->title, 'message' => $revision->message, 'authorId' => $revision->authorId,
             'authorName' => $revision->authorName, 'createdAt' => $revision->createdAt,
             'status' => $revision->status, 'attachments' => $revision->attachments,
+            'workflow' => array_values($revision->workflow),
+            'approval' => $approval,
         ];
         if ($includeMarkdown) {
             $row['markdown'] = $revision->markdown;
@@ -799,6 +1091,14 @@ final class DrawerService
         $text = preg_replace('/^[ \t]*<br\s*\/?>[ \t]*$/im', '', $text) ?? $text;
         $text = preg_replace('/<br\s*\/?>/i', "\\\n", $text) ?? $text;
         return $text;
+    }
+
+    private function canSeeDrafts(AuthContextDTO $ctx, DrawerDTO $drawer): bool
+    {
+        return $this->access->canEdit($ctx, $drawer->id)
+            || $this->access->canReview($ctx, $drawer->id)
+            || $this->access->canPublish($ctx, $drawer->id)
+            || $this->access->canManage($ctx, $drawer->id);
     }
 
     private function requireNodeVisible(AuthContextDTO $ctx, DrawerDTO $drawer, DrawerNodeDTO $node): void

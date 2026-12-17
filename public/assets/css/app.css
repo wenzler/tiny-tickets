@@ -3068,3 +3068,7 @@ a.tt-asset-linked:hover {
   .tt-drawer-doc-content h1, .tt-drawer-doc-content h2, .tt-drawer-doc-content h3 { break-after: avoid; }
   .tt-drawer-doc-content pre { border: 1px solid #bbb !important; }
 }
+.tt-tree-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0ad4e; flex: 0 0 auto; margin-left: auto; box-shadow: 0 0 0 2px color-mix(in srgb, #f0ad4e 20%, transparent); }
+.tt-access-row { display: grid; grid-template-columns: 140px minmax(180px, 1fr) minmax(150px, 190px) auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }
+.tt-access-row [hidden] { display: none !important; }
+@media (max-width: 767.98px) { .tt-access-row { grid-template-columns: 1fr; } }

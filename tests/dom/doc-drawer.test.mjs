@@ -42,6 +42,16 @@ function baseMeta() {
     },
     drawerPermissions: { canManage: true, canEdit: true },
     drawerVisibilities: [{ id: 'tenant', label: 'Tenant-wide read' }, { id: 'restricted', label: 'Restricted' }],
+    drawerRoles: [
+      { id: 'drawer_reader', label: 'Reader' }, { id: 'drawer_author', label: 'Author' },
+      { id: 'drawer_reviewer', label: 'Reviewer' }, { id: 'drawer_publisher', label: 'Publisher' },
+      { id: 'drawer_admin', label: 'Admin' },
+    ],
+    drawerUsers: [
+      { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test' },
+      { id: 'usr_milo', name: 'Milo Member', email: 'milo@example.test' },
+    ],
+    drawerGroups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }],
     drawers: [{ id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', label: 'OPS · Service Docs' }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
   };
@@ -50,7 +60,8 @@ function baseMeta() {
 const drawerSummary = {
   id: 'drw_1', key: 'OPS', name: 'Service Docs', description: 'Operational documentation.', visibility: 'tenant', archived: false,
   counts: { pages: 2, folders: 1, files: 1 },
-  permissions: { canEdit: true, canManage: true, canViewRestricted: true },
+  permissions: { canEdit: true, canManage: true, canViewRestricted: true, canReview: true, canPublish: true },
+  access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'drawer_admin', roleLabel: 'Admin' }],
   tree: [{
     id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z',
     children: [{
@@ -68,13 +79,16 @@ function pageDetail(overrides = {}) {
   return {
     node: {
       id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary',
-      position: 1, restricted: false, currentRevisionId: 'drev_2',
+      position: 1, restricted: false, currentRevisionId: 'drev_2', publishedRevisionId: null,
       breadcrumbs: [{ id: 'drn_folder', type: 'folder', title: 'Runbooks' }],
       children: [{ id: 'drn_child', drawerId: 'drw_1', parentId: 'drn_page', type: 'page', title: 'Child runbook', position: 1 }],
       updatedAt: '2026-02-10T10:00:00Z',
     },
     drawer: { id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', archived: false },
-    permissions: { canEdit: true, canManage: true },
+    permissions: { canEdit: true, canManage: true, canReview: true, canPublish: true, canSubmit: true, canWithdraw: false, canApprove: false, canReject: false },
+    canSave: true,
+    workflow: { status: 'draft', canSubmit: true, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    publishedRevision: null,
     limits: { effectiveMaxBytes: 1048576 },
     revision: {
       id: 'drev_2', nodeId: 'drn_page', revisionNumber: 2, hash: 'abcdef1234567890abcdef', parentRevisionId: 'drev_1',
@@ -117,7 +131,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
+  for (const method of ['listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -303,4 +317,148 @@ test('Doc Drawer file page shows metadata, preview, download and immutable versi
   assert.ok(body.querySelector('iframe[src*="/api/drawer/files/drf_2/content"]'));
   assert.ok(body.querySelector('[data-action="download-current"]'));
   assert.ok(document.querySelector('[data-action="upload-version"]'));
+});
+
+
+test('Doc Drawer access modal manages users, support groups and AD directory groups', async () => {
+  const savedAccess = [];
+  stubDataSource({
+    getDrawer: async () => drawerSummary,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true } }),
+    updateDrawerAccess: async (id, payload) => { savedAccess.push({ id, payload }); return drawerSummary; },
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-tree'));
+  const accessButton = document.querySelector('[data-action="access-drawer"]');
+  assert.ok(accessButton, 'Access button visible for drawer managers');
+  accessButton.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Drawer access/);
+  assert.match(modal.textContent, /Tenant-wide read/);
+  assert.equal(modal.querySelectorAll('[data-access-row]').length, 1);
+  assert.equal(modal.querySelector('[data-access-principal]').value, 'usr_demo');
+  assert.equal(modal.querySelector('[data-access-role]').value, 'drawer_admin');
+  modal.querySelector('[data-add-access]').click();
+  const rows = modal.querySelectorAll('[data-access-row]');
+  assert.equal(rows.length, 2);
+  const newRow = rows[1];
+  const typeSelect = newRow.querySelector('[data-access-type]');
+  typeSelect.value = 'directory_group';
+  typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(newRow.querySelector('[data-access-principal]').hidden, true);
+  assert.equal(newRow.querySelector('[data-access-directory]').hidden, false);
+  newRow.querySelector('[data-access-directory]').value = 'CN=DocEditors,OU=Groups';
+  newRow.querySelector('[data-access-role]').value = 'drawer_author';
+  modal.querySelector('[data-save-access]').click();
+  await waitFor(() => savedAccess.length === 1);
+  assert.equal(savedAccess[0].id, 'drw_1');
+  assert.deepEqual(savedAccess[0].payload.access, [
+    { principalType: 'user', principalId: 'usr_demo', role: 'drawer_admin' },
+    { principalType: 'directory_group', principalId: 'CN=DocEditors,OU=Groups', role: 'drawer_author' },
+  ]);
+});
+
+test('Doc Drawer page shows approval workflow actions, unpublished notice and approval modal', async () => {
+  const calls = [];
+  const draftDetail = pageDetail({
+    permissions: { canEdit: true, canManage: true, canReview: false, canPublish: false, canSubmit: true, canWithdraw: false, canApprove: false, canReject: false },
+    workflow: { status: 'draft', canSubmit: true, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+  });
+  stubDataSource({
+    getDrawerNode: async () => draftDetail,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    drawerWorkflow: async (id, payload) => { calls.push({ id, payload }); return draftDetail; },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  let body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-doc-content h1'));
+  assert.match(body.querySelector('[data-workflow-notice]').textContent, /not published yet/i);
+  assert.ok(document.querySelector('[data-drawer-workflow="submit"]'));
+  assert.equal(document.querySelector('[data-drawer-workflow="publish"]'), null);
+  document.querySelector('[data-drawer-workflow="submit"]').click();
+  await waitFor(() => calls.length === 1);
+  assert.deepEqual(calls[0], { id: 'drn_page', payload: { action: 'submit', revisionId: 'drev_2', note: '' } });
+
+  // In-review page: reviewer/admin sees Approve + Request changes; editor cannot edit.
+  const reviewDetail = pageDetail({
+    permissions: { canEdit: false, canManage: true, canReview: true, canPublish: true, canSubmit: false, canWithdraw: false, canApprove: true, canReject: true },
+    canSave: false,
+    workflow: { status: 'in_review', canSubmit: false, canWithdraw: false, canApprove: true, canReject: true, canPublish: false },
+    revision: { ...pageDetail().revision, status: 'in_review', revisionNumber: 3, id: 'drev_3' },
+    node: { ...pageDetail().node, currentRevisionId: 'drev_3' },
+  });
+  stubDataSource({ getDrawerNode: async () => reviewDetail });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-doc-content h1'));
+  assert.ok(document.querySelector('[data-drawer-workflow="approve"]'));
+  assert.ok(document.querySelector('[data-drawer-workflow="reject"]'));
+  assert.equal(document.querySelector('a[href="#/drawer/pages/drn_page/edit"]'), null, 'in-review revision is not editable');
+  document.querySelector('[data-drawer-workflow="approve"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Approve revision/);
+  modal.querySelector('#drawer-workflow-note').value = 'Looks good';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => calls.length === 2);
+  assert.deepEqual(calls[1], { id: 'drn_page', payload: { action: 'approve', revisionId: 'drev_3', note: 'Looks good' } });
+
+  // Approved page: publish action available.
+  const approvedDetail = pageDetail({
+    permissions: { canEdit: true, canManage: true, canReview: true, canPublish: true, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false },
+    workflow: { status: 'approved', canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: true },
+    revision: { ...pageDetail().revision, status: 'approved', revisionNumber: 4, id: 'drev_4' },
+    node: { ...pageDetail().node, currentRevisionId: 'drev_4' },
+  });
+  stubDataSource({ getDrawerNode: async () => approvedDetail });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-doc-content h1'));
+  assert.ok(document.querySelector('[data-drawer-workflow="publish"]'));
+  document.querySelector('[data-drawer-workflow="publish"]').click();
+  await waitFor(() => calls.length === 3);
+  assert.deepEqual(calls[2], { id: 'drn_page', payload: { action: 'publish', revisionId: 'drev_4', note: '' } });
+
+  // Published reader view: no edit/workflow actions and no unpublished notice.
+  const publishedDetail = pageDetail({
+    permissions: { canEdit: false, canManage: false, canReview: false, canPublish: false, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false },
+    canSave: false,
+    workflow: { status: 'published' },
+    revision: { ...pageDetail().revision, status: 'published', revisionNumber: 5, id: 'drev_5' },
+    publishedRevision: { id: 'drev_5', revisionNumber: 5, title: 'VPN maintenance summary', status: 'published' },
+    node: { ...pageDetail().node, currentRevisionId: 'drev_5', publishedRevisionId: 'drev_5' },
+  });
+  stubDataSource({ getDrawerNode: async () => publishedDetail });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-doc-content h1'));
+  assert.match(body.querySelector('[data-workflow-status="published"]').textContent, /Published/);
+  assert.equal(body.querySelector('[data-workflow-notice]'), null);
+  assert.equal(document.querySelector('[data-drawer-workflow]'), null);
+  assert.equal(document.querySelector('a[href="#/drawer/pages/drn_page/edit"]'), null);
+});
+
+test('Doc Drawer editor blocks in-review revisions and sends restricted flag on save', async () => {
+  const inReview = pageDetail({
+    revision: { ...pageDetail().revision, status: 'in_review', id: 'drev_3' },
+    node: { ...pageDetail().node, currentRevisionId: 'drev_3' },
+  });
+  stubDataSource({ getDrawerNode: async () => inReview, listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }) });
+  await renderDrawerEditorPage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  let body = await waitFor(() => document.querySelector('[data-page-body]'));
+  assert.match(body.textContent, /in review and cannot be edited/i);
+  assert.equal(body.querySelector('[data-drawer-editor-host]'), null);
+
+  const saved = [];
+  stubDataSource({
+    getDrawerNode: async () => pageDetail(),
+    saveDrawerPage: async (id, payload) => { saved.push({ id, payload }); return pageDetail(); },
+  });
+  await renderDrawerEditorPage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#drawer-edit-restricted'));
+  body.querySelector('#drawer-edit-restricted').checked = true;
+  document.querySelector('[data-action="save-page"]').click();
+  await waitFor(() => saved.length === 1);
+  assert.equal(saved[0].payload.restricted, true);
 });

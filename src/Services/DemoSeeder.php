@@ -299,13 +299,18 @@ final class DemoSeeder
                 'markdown' => "# Core service handover\n\n## Service overview\n\nNorthwind operates the core collaboration, payroll and customer service platforms for managed-service customers.\n\n## Key contacts\n\n- Service desk: `servicedesk@northwind.example`\n- Infrastructure escalation: Infrastructure team support queue\n\n## Maintenance windows\n\n| Service | Window | Notes |\n| --- | --- | --- |\n| Network | Sunday 01:00-04:00 UTC | Change approved via CAB |\n| Payroll | Last Sunday of month | Batch freeze during run |\n\n## Runbook checklist\n\n- Confirm monitoring and backups are healthy\n- Check open major incidents and problems\n- Record handover notes in this drawer\n",
                 'message' => 'Initial handover documentation',
             ]);
-            $this->app->drawerService->createNode($this->ctx, $drawer['id'], [
+            $vpn = $this->app->drawerService->createNode($this->ctx, $drawer['id'], [
                 'type' => 'page',
                 'title' => 'VPN maintenance summary',
                 'parentId' => $folder['node']['id'],
                 'markdown' => "# VPN maintenance summary\n\n## Summary\n\nRemote access concentrator firmware was upgraded during the scheduled maintenance window.\n\n## Verification\n\n- Reconnect test from representative clients\n- Health checks on both gateways\n- Updated KCS article linked from the service desk\n\nSee also the Core service handover page for escalation contacts.\n",
                 'message' => 'Maintenance summary draft',
             ]);
+            foreach ([$handover['node']['id'], $vpn['node']['id']] as $demoPageId) {
+                $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'submit', 'note' => 'Demo content ready for review']);
+                $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'approve', 'note' => 'Approved demo content']);
+                $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'publish']);
+            }
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional Doc Drawer content cannot be created.
         }

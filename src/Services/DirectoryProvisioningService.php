@@ -222,6 +222,7 @@ final class DirectoryProvisioningService
     private function applyMappedRoles(UserDTO $user, TenantDirectoryDTO $directory, array $entry, bool $isNew): void
     {
         $groups = is_array($entry['groups'] ?? null) ? $entry['groups'] : [];
+        $user->directoryGroups = array_values(array_filter(array_map('strval', $groups)));
         $mapped = [];
         foreach ($directory->roleMappings as $mapping) {
             $role = Roles::canonical((string) ($mapping['role'] ?? ''));

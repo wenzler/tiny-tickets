@@ -1905,18 +1905,20 @@
       "name": "Doc Drawer documentation workspace plugin",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Tenant-configurable documentation plugin: drawers/spaces, folders, WYSIWYG Markdown pages with immutable revisions and diffs, versioned files/images, section indexes and print/PDF output.",
+      "responsibility": "Tenant-configurable documentation plugin: drawers/spaces, folders, WYSIWYG Markdown pages with immutable revisions, draft-review-approve-publish workflow, drawer ACLs and AD/LDAP group mappings, versioned files/images, section indexes and print/PDF output.",
       "owns": [
         "tenant-configurable Doc Drawer plugin",
         "drawer and node trees",
         "immutable page revisions and diff",
         "content-addressed files/images",
         "print CSS for PDF export",
-        "drawer-scoped role groundwork"
+        "drawer-scoped role groundwork",
+        "approval workflow with admin self-approval audit",
+        "drawer access ACLs (users, groups, AD/LDAP directory groups)",
+        "restricted page approval rules"
       ],
       "doesNotOwn": [
-        "publishing approval workflow (slice 2)",
-        "inline comments (slice 3)",
+        "inline comments (later slice)",
         "external connectors (backlog)",
         "server-side PDF generation"
       ],
@@ -3210,7 +3212,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, versioned files/images, section indexes, print/PDF CSS and drawer-scoped role foundation.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3965,7 +3967,9 @@
         "rendered page with heading and children indexes",
         "immutable revision history and line diff",
         "versioned file downloads/previews",
-        "print stylesheet for browser PDF export"
+        "print stylesheet for browser PDF export",
+        "approval workflow controls and audit history",
+        "drawer access ACL and AD/LDAP group mapping panel"
       ],
       "roleFit": {
         "service_manager": 4,
@@ -4846,6 +4850,37 @@
         "No server-side PDF renderer; PDF export uses browser print dialog",
         "Old revisions and file versions remain immutable; saving creates a new revision",
         "External connectors (Jira/HTTP/HTML), approval workflow, comments and draw.io editor stay on the backlog/later slices"
+      ],
+      "components": [
+        "doc_drawer"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-017",
+      "title": "Doc Drawer publishing always requires approval and drawer access is managed by drawer ACLs plus AD group mappings",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Slice 1 saved drafts directly visible as current content and only exposed public/private visibility with role assignment hidden in the global Users page. Users need explicit approval before publishing and drawer-specific access management.",
+      "decision": "Require draft -> in review -> approved -> published workflow for pages; readers see only published revisions. Normal content requires a non-author publisher/admin (drawer admins may self-approve with audited selfApproved flag); restricted content requires drawer admin or higher tenant-wide admin (admin authors may self-approve). Add drawer Access UI/API with ACL entries for users, support groups and AD/LDAP directory groups mapped to drawer roles; directoryGroups captured on LDAP sync feed directory_group matching. Pages can be restricted as a restrict-only override requiring drawer roles and admin approval.",
+      "rationale": "A saved page should never become public implicitly; owner/admin self-approval prevents lock-outs while keeping explicit auditability. Drawer-scoped ACLs make access understandable and manageable where documents live, and map naturally to AD groups.",
+      "alternatives": [
+        "Save equals publish",
+        "Require two admins for restricted pages",
+        "Only global Users-page role assignments",
+        "External directory group lookup at request time"
+      ],
+      "consequences": [
+        "Unpublished drafts are hidden from readers and revision APIs",
+        "Drawer admins/tenant admins can approve normal and restricted content with audit; publishers cannot self-approve normal content",
+        "AD/LDAP group ACL changes apply on next directory sign-in sync",
+        "Workflow events and approval signatures are preserved on immutable revision metadata"
       ],
       "components": [
         "doc_drawer"

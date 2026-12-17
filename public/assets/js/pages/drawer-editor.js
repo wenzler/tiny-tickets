@@ -31,6 +31,16 @@ export async function renderDrawerEditorPage(navCtx) {
   const drawerId = data.drawer.id;
   const node = data.node;
   const revision = data.revision || { markdown: '', title: node.title };
+  if (revision.status === 'in_review') {
+    renderShell({
+      path: `/drawer/pages/${encodeURIComponent(id)}`,
+      title: `Edit · ${node.title}`,
+      subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+      actionsHtml: `<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to document</a>`,
+      contentHtml: `<div class="alert alert-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>This revision is in review and cannot be edited. Withdraw the submission from the document page to make changes.</div>`,
+    });
+    return;
+  }
   const shell = renderShell({
     path: `/drawer/pages/${encodeURIComponent(id)}/edit`,
     title: `Edit · ${node.title}`,
@@ -49,6 +59,10 @@ export async function renderDrawerEditorPage(navCtx) {
         <div class="row g-3 mb-3">
           <div class="col-md-7"><label class="form-label fw-semibold" for="drawer-edit-title">Title</label><input class="form-control" id="drawer-edit-title" maxlength="200" value="${escapeHtml(node.title)}"></div>
           <div class="col-md-5"><label class="form-label fw-semibold" for="drawer-edit-message">Revision note (optional)</label><input class="form-control" id="drawer-edit-message" maxlength="300" placeholder="What changed?"></div>
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="drawer-edit-restricted"${node.restricted ? ' checked' : ''}>
+          <label class="form-check-label" for="drawer-edit-restricted">Restricted — only drawer-assigned roles can read this page (approval by a drawer admin required)</label>
         </div>
         <div class="alert alert-info small d-flex flex-wrap justify-content-between gap-2" role="note">
           <span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Paste or drop images directly into the document. Each save creates an immutable Markdown revision; old revisions and diff stay available.</span>
@@ -89,11 +103,12 @@ export async function renderDrawerEditorPage(navCtx) {
     const button = shell.actionsEl.querySelector('[data-action="save-page"]');
     const title = shell.contentEl.querySelector('#drawer-edit-title')?.value.trim() || '';
     const message = shell.contentEl.querySelector('#drawer-edit-message')?.value.trim() || '';
+    const restricted = Boolean(shell.contentEl.querySelector('#drawer-edit-restricted')?.checked);
     if (!title) { toast('Enter a document title.', { type: 'warning' }); return; }
     if (button) button.disabled = true;
     try {
       const markdown = (!usingFallback && builder) ? builder.getMarkdown() : (fallback.value || '');
-      await dataSource.saveDrawerPage(id, { title, markdown, message });
+      await dataSource.saveDrawerPage(id, { title, markdown, message, restricted });
       if (builder) { try { await builder.destroy(); } catch (error) { /* ignore */ } }
       toast('Revision saved.', { type: 'success', title: 'Document saved' });
       window.location.hash = `#/drawer/pages/${encodeURIComponent(id)}`;

@@ -520,8 +520,8 @@ final class App
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
-        $this->drawerAccess = new DrawerAccessService();
-        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess);
+        $this->drawerAccess = new DrawerAccessService($this->drawersRepo);
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();

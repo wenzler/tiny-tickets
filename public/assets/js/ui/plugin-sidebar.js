@@ -265,7 +265,8 @@ function drawerTreeHtml(nodes, activeNodeId, depth = 0) {
     const isPage = node.type === 'page';
     const href = isPage ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = isPage ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<a class="tt-tree-link tt-drawer-node${activeNodeId === node.id ? ' active' : ''}" href="${href}"${activeNodeId === node.id ? ' aria-current="page"' : ''}><i class="bi ${icon}" aria-hidden="true"></i><span>${escapeHtml(node.title || (isPage ? 'Untitled' : 'File'))}</span></a>`;
+    const isDraft = isPage && (!node.publishedRevisionId || node.currentRevisionId !== node.publishedRevisionId);
+    return `<a class="tt-tree-link tt-drawer-node${activeNodeId === node.id ? ' active' : ''}" href="${href}"${activeNodeId === node.id ? ' aria-current="page"' : ''}><i class="bi ${icon}" aria-hidden="true"></i><span>${escapeHtml(node.title || (isPage ? 'Untitled' : 'File'))}</span>${isDraft ? '<span class="tt-tree-draft-dot" title="Unpublished draft"></span>' : ''}</a>`;
   }).join('');
 }
 

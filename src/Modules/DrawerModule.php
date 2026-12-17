@@ -25,6 +25,7 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->createDrawer($r));
         $router->get('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->showDrawer($r, $p));
         $router->patch('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->updateDrawer($r, $p));
+        $router->patch('/api/drawer/drawers/{id}/access', fn (Request $r, array $p) => $controller->updateAccess($r, $p));
         $router->post('/api/drawer/drawers/{id}/nodes', fn (Request $r, array $p) => $controller->createNode($r, $p));
         $router->post('/api/drawer/drawers/{id}/files', fn (Request $r, array $p) => $controller->uploadFile($r, $p));
         $router->post('/api/drawer/drawers/{id}/images', fn (Request $r, array $p) => $controller->uploadImage($r, $p));
@@ -32,6 +33,7 @@ final class DrawerModule implements ModuleInterface
         $router->patch('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->updateNode($r, $p));
         $router->delete('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->deleteNode($r, $p));
         $router->post('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->savePage($r, $p));
+        $router->post('/api/drawer/nodes/{id}/workflow', fn (Request $r, array $p) => $controller->workflow($r, $p));
         $router->get('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->listRevisions($r, $p));
         $router->get('/api/drawer/nodes/{id}/revisions/{revId}', fn (Request $r, array $p) => $controller->showRevision($r, $p));
         $router->post('/api/drawer/nodes/{id}/files', fn (Request $r, array $p) => $controller->uploadFileVersion($r, $p));
@@ -70,6 +72,25 @@ final class DrawerModule implements ModuleInterface
             'canEdit' => $canEditAny,
         ];
         $meta['drawerLimits'] = $app->drawerService->limits();
+        $meta['drawerRoles'] = array_map(static function (string $role): array {
+            return ['id' => $role, 'label' => ucfirst(str_replace('drawer_', '', $role))];
+        }, array_keys($app->drawerAccess->rolePermissions()));
+        $drawerUsers = [];
+        foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
+            if ($user->active) {
+                $drawerUsers[] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
+            }
+        }
+        usort($drawerUsers, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        $meta['drawerUsers'] = $drawerUsers;
+        $drawerGroups = [];
+        foreach ($app->groupsRepo->forTenant($ctx->tenant->id) as $group) {
+            if ($group->active) {
+                $drawerGroups[] = ['id' => $group->id, 'name' => $group->name, 'code' => $group->code];
+            }
+        }
+        usort($drawerGroups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        $meta['drawerGroups'] = $drawerGroups;
         return $meta;
     }
 }

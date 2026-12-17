@@ -16,6 +16,8 @@ final class DrawerDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
+        /** @var array<int, array{principalType:string,principalId:string,role:string}> */
+        public array $access = [],
     ) {
     }
 
@@ -24,6 +26,20 @@ final class DrawerDTO
         $visibility = (string) ($d['visibility'] ?? 'tenant');
         if (!in_array($visibility, ['tenant', 'restricted'], true)) {
             $visibility = 'tenant';
+        }
+        $access = [];
+        if (is_array($d['access'] ?? null)) {
+            foreach ($d['access'] as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $pt = (string) ($entry['principalType'] ?? '');
+                $pid = trim((string) ($entry['principalId'] ?? ''));
+                $role = (string) ($entry['role'] ?? '');
+                if (in_array($pt, ['user', 'group', 'directory_group'], true) && $pid !== '' && $role !== '') {
+                    $access[] = ['principalType' => $pt, 'principalId' => $pid, 'role' => $role];
+                }
+            }
         }
         return new self(
             (string) ($d['id'] ?? ''),
@@ -36,6 +52,7 @@ final class DrawerDTO
             (string) ($d['createdAt'] ?? ''),
             (string) ($d['updatedAt'] ?? ''),
             (bool) ($d['archived'] ?? false),
+            $access,
         );
     }
 
@@ -46,6 +63,7 @@ final class DrawerDTO
             'name' => $this->name, 'description' => $this->description,
             'visibility' => $this->visibility, 'createdBy' => $this->createdBy,
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt, 'archived' => $this->archived,
+            'access' => array_values($this->access),
         ];
     }
 }

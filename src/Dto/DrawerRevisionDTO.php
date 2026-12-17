@@ -22,6 +22,8 @@ final class DrawerRevisionDTO
         public string $authorName,
         public string $createdAt,
         public string $status = 'draft',
+        /** @var array<int, array<string, mixed>> */
+        public array $workflow = [],
     ) {
     }
 
@@ -33,6 +35,14 @@ final class DrawerRevisionDTO
                 $attachments[] = $row;
             }
         }
+        $workflow = [];
+        if (is_array($d['workflow'] ?? null)) {
+            foreach ($d['workflow'] as $entry) {
+                if (is_array($entry)) {
+                    $workflow[] = $entry;
+                }
+            }
+        }
         return new self(
             (string) ($d['id'] ?? ''), (string) ($d['tenantId'] ?? ''), (string) ($d['drawerId'] ?? ''),
             (string) ($d['nodeId'] ?? ''), max(1, (int) ($d['revisionNumber'] ?? 1)),
@@ -40,7 +50,7 @@ final class DrawerRevisionDTO
             (string) ($d['hash'] ?? ''), (string) ($d['title'] ?? ''), (string) ($d['markdown'] ?? ''),
             (string) ($d['message'] ?? ''), $attachments, (string) ($d['authorId'] ?? ''),
             (string) ($d['authorName'] ?? ''), (string) ($d['createdAt'] ?? ''),
-            (string) ($d['status'] ?? 'draft'),
+            (string) ($d['status'] ?? 'draft'), $workflow,
         );
     }
 
@@ -53,6 +63,7 @@ final class DrawerRevisionDTO
             'title' => $this->title, 'markdown' => $this->markdown, 'message' => $this->message,
             'attachments' => array_values($this->attachments), 'authorId' => $this->authorId,
             'authorName' => $this->authorName, 'createdAt' => $this->createdAt, 'status' => $this->status,
+            'workflow' => array_values($this->workflow),
         ];
     }
 }

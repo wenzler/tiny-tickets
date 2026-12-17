@@ -2,7 +2,7 @@
 
 Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc Drawer**, rail entry **DD**) for Confluence-style service documentation, maintenance summaries and project status reports. It runs behind the Option B app rail: on `/drawer` routes the whole context sidebar is replaced by the Doc Drawer navigation; Tiny Tickets entries return via the TT rail icon.
 
-## Slice 1 delivered
+## Slice 1 delivered (foundation)
 
 ### Drawers, folders, pages and files
 - **Drawer spaces** (`DrawerDTO`) have an immutable uppercase key (2–10 chars), name, description, read visibility (`tenant` or `restricted`) and archive flag.
@@ -32,6 +32,27 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - Upload validation uses `config/itsm/drawer.json` (`allowed` extensions/MIME specs, magic checks for images/PDF/ZIP/Office, UTF-8 checks for text, safe filenames, size limit).
 - Effective upload limit is `min(config maxBytes, PHP upload_max_filesize, post_max_size - overhead)`. The limits are exposed in meta (`drawerLimits`) and FFI validation returns a clear error. On the local PHP runtime the observed defaults were `upload_max_filesize=2M`, `post_max_size=8M`, `max_file_uploads=20`; production admins can raise those in `php.ini` / PHP-FPM / web-server body limits. Tiny Tickets' existing attachment default is 10 MiB.
 
+### Slice 2: approval workflow and drawer access control
+
+#### Publishing approval (always required)
+- Saving a page creates an immutable **draft** revision; it is not visible to readers until it is submitted, approved and published.
+- State machine: `draft` → `in_review` → `approved` → `published` with `changes_requested`/`withdrawn` loops; old published revisions become `superseded` and remain in history.
+- Readers (no draft visibility) only see `publishedRevisionId`; history/revision APIs for them hide draft/in-review/approved revisions. Authors, reviewers, publishers and admins see the current draft and workflow controls.
+- Approval rules:
+  - **Normal content:** a non-author `drawer_publisher` or `drawer_admin` must approve; a drawer admin (space owner) or higher tenant-wide admin may self-approve, recorded explicitly as `selfApproved: true` in the revision workflow log.
+  - **Restricted content:** only a `drawer_admin` (drawer ACL/scoped role) or higher tenant-wide admin (`drawer.manage`, including tenant administrators) may approve. A drawer admin author may self-approve; non-admin authors cannot.
+  - The author cannot approve normal content unless they have drawer-admin authority. Editing a revision in review is blocked (`409 revision_in_review`) until withdrawn.
+- `POST /api/drawer/nodes/{id}/workflow` supports `submit`, `withdraw`, `approve`, `reject` (requires a reason), and `publish`. Each transition writes a workflow event (actor, time, note, `selfApproved` on approval) to the immutable revision metadata.
+- The page UI shows workflow status/notice, approval info, unpublished-draft warning and action buttons (Edit draft, Submit for review, Withdraw, Approve, Request changes, Publish, Print/PDF). The history page shows statuses, approval records and workflow logs alongside the line diff.
+
+#### Drawer access management (ACL) and AD/LDAP group mappings
+- Drawer settings now has an **Access** panel (`PATCH /api/drawer/drawers/{id}/access`) for drawer admins/tenant admins:
+  - entries for **Users**, **Tiny Tickets support groups**, and **AD/LDAP directory groups**, each mapped to one of `drawer_reader`, `drawer_author`, `drawer_reviewer`, `drawer_publisher`, `drawer_admin`;
+  - validation of roles/principals, up to 200 entries per drawer; the creator receives an initial `drawer_admin` entry;
+  - `DrawerAccessService` combines tenant-wide permissions, drawer-scoped role assignments from the Users page, and drawer ACL entries. Roles inherit to all folders/pages/files in the drawer; page-level `restricted` flag is a restrict-only tightening that requires a drawer role.
+- AD/LDAP group mappings: directory users' last-synchronised group DNs/names are stored on the user (`directoryGroups` during DirectoryProvisioningService sync), and drawer ACL `directory_group` entries match full DN or CN case-insensitively. Changes apply on the user's next LDAP sign-in/provisioning; manual user/group entries apply immediately.
+- Drawer editors can toggle **Restricted** on a page in the editor; restricted pages require drawer read scope and drawer-admin approval.
+
 ### Roles and scoping foundation
 - New roles in `config/itsm/roles.json` / `permissions.json`:
   - `drawer_reader` — `drawer.view`
@@ -42,7 +63,7 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - Tenant administrators hold all `drawer.*` permissions.
 - `RoleAssignmentDTO` supports `scopeType=drawer`; user create/update validates the drawer exists in the tenant, and the user form renders a drawer scope selector from `meta.drawers`.
 - Drawer access checks live in `DrawerAccessService`: tenant-wide roles or drawer-scoped assignments; tenant-public drawers remain readable by all tenant users.
-- **Not yet in Slice 1:** approval workflow/restricted admin self-approval rules (Slice 2), AD/LDAP group → drawer-role mapping UI/inheritance rules (Slice 2), comments, connectors (Scope Crepe project/backlog first; Jira/generic HTTP/HTML later on backlog), draw.io viewer/import-export, full transfer export/import of drawer data.
+- **Not yet implemented (later slices):** comments, connectors (Scope Crepe project/backlog first; Jira/generic HTTP/HTML later on backlog), draw.io viewer/import-export, full transfer export/import of drawer data, signed PDF manifests/attached PDFs.
 
 ## API endpoints
 
@@ -54,6 +75,7 @@ All endpoints require an authenticated session, the tenant's `doc_drawer` plugin
 | POST | `/api/drawer/drawers` | Create drawer (tenant `drawer.manage`) |
 | GET | `/api/drawer/drawers/{id}` | Drawer detail, tree, recent pages, permissions |
 | PATCH | `/api/drawer/drawers/{id}` | Update drawer name/description/visibility/archive |
+| PATCH | `/api/drawer/drawers/{id}/access` | Replace drawer ACL entries (users, support groups, AD/LDAP groups → drawer roles) |
 | POST | `/api/drawer/drawers/{id}/nodes` | Create page or folder |
 | POST | `/api/drawer/drawers/{id}/files` | Upload first-class file node |
 | POST | `/api/drawer/drawers/{id}/images` | Upload inline image for the editor |
@@ -61,6 +83,7 @@ All endpoints require an authenticated session, the tenant's `doc_drawer` plugin
 | PATCH | `/api/drawer/nodes/{id}` | Rename/move/restrict node |
 | DELETE | `/api/drawer/nodes/{id}` | Archive node and descendants |
 | POST | `/api/drawer/nodes/{id}/revisions` | Save new immutable page revision |
+| POST | `/api/drawer/nodes/{id}/workflow` | Submit / withdraw / approve / reject / publish current revision |
 | GET | `/api/drawer/nodes/{id}/revisions` | Revision metadata list |
 | GET | `/api/drawer/nodes/{id}/revisions/{revId}` | Full revision content |
 | POST | `/api/drawer/nodes/{id}/files` | Upload new immutable file version |
@@ -82,6 +105,9 @@ Per tenant under `data/tenants/<tenantId>/`:
 
 ## Backlog / later slices
 
-- **Slice 2:** draft → in review → approved → published workflow, immutable publish snapshots, 4-eyes approval (author cannot self-approve normal content; restricted content requires drawer admin/higher, self-approval allowed by admin author with explicit audit; tenant-wide admin escalation), approval signature manifests, AD/LDAP group → drawer-role mappings and inheritance, comments, publish-time live/snapshot embed flags.
-- **Slice 3:** Scope Crepe project-items and backlog connectors (server-side proxy), external connector backlog (Jira, generic HTTP/JSON, generic HTML) with admin-managed encrypted service credentials, draw.io renderer/import-export, transfer/import/clone wiring for drawer data, templates.
-- **Later:** signed PDF workflow (client-generated PDF attached/registered against immutable revision manifests; no server Chrome dependency), inline text-anchored comments.
+- **Comments:** page-level threaded comments; later inline text-anchored comments.
+- **Connectors:** Scope Crepe project-items and backlog connectors (server-side proxy); external connector backlog (Jira, generic HTTP/JSON, generic HTML) with admin-managed encrypted service credentials; publish-time live/snapshot embed flags.
+- **Draw.io:** viewer/import-export first, later editor.
+- **Transfer/import/clone:** full export/import wiring for drawer data and drawer-scoped/ACL parentage.
+- **Signing:** signed PDF workflow (client-generated PDF attached/registered against immutable revision manifests; no server Chrome dependency), optional cryptographic signatures on revision/approval hashes.
+- **Templates:** page templates when needed.

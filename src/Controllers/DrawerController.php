@@ -45,6 +45,16 @@ final class DrawerController
         return Response::json(['data' => $this->drawers->updateDrawer($this->ctx(), (string) $p['id'], $r->json())]);
     }
 
+    public function updateAccess(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->updateAccess($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
+    public function workflow(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->workflow($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
     public function createNode(Request $r, array $p): Response
     {
         return Response::json(['data' => $this->drawers->createNode($this->ctx(), (string) $p['id'], $r->json())], 201);
