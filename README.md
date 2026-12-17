@@ -29,7 +29,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 
 ## Quick start
 
-**Try the shipped demo tenant:** run `php bin/seed-demo` on a fresh data directory and sign in with `demo / demo`. See [`docs/demo.md`](docs/demo.md) for the full seeded dataset (~100 servers, racks, networks, services, incidents, problems, changes, service requests and knowledge articles) and sandbox deployment/reset notes.
+**Try the shipped demo tenant:** the setup wizard offers a *Create a sample demo tenant* checkbox (ticked by default) which adds a separate “Northwind Technology Group (Demo)” workspace alongside your own tenant; switch to it in the tenant menu and sign in with `demo / demo` (or add it later with **Tenants → Add demo tenant**, `php bin/seed-demo --tenant`, or seed a fresh install with `php bin/seed-demo`). The demo tenant can be permanently deleted from **Tenants** together with all its records and attachment blobs. See [`docs/demo.md`](docs/demo.md) for the full seeded dataset and sandbox deployment/reset notes.
 
 Requirements:
 
@@ -580,7 +580,7 @@ Successful creates return `201`. Setup must be complete before authenticated end
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 72 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 73 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -600,6 +600,7 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Tenant data management option lists: base immutability, custom entries, asset/SLA/catalogue validation, custom environment SLA matrix seeding and custom availability targets.
 - Attachments: all six workspace entity types, tenant/entity authorization, requester upload vs delete rules, path/filename sanitisation, allow-list/MIME/magic-byte rejection of active/spoofed content, empty/binary text checks, tenant isolation and SHA-256 tamper detection.
 - Read-only demo mode: mutating API calls rejected with `read_only` while reads/login work and the JSON store refuses direct mutation.
+- Demo tenant lifecycle: adding a separate demo tenant to an existing installation, demo credentials and tenant isolation, duplicate-demo protection, active/last-tenant/confirmation safeguards on deletion, and cascade purge of tenant records, users, counters and attachment blobs.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 
@@ -610,6 +611,7 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit the owning fragment in `config/itsm/` (`incidents.json`, `roles.json`, `permissions.json`, …). Workflow transitions live under `workflow` in `incidents.json`; SLA targets and matrix under `priorities`/`priorityMatrix` (`incidents.json`) and `slm.json`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
 - **Add or change a CI type, lifecycle status, criticality, environment, compliance status or licence type:** edit `config/itsm/assets.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle. DCIM/room/rack option metadata is contributed by `AssetModule`.
 - **Add or customise a tenant-managed option list:** base lists live in `config/itsm/lists.json` (`optionLists`), plus the shared environments (`config/itsm/assets.json`) and service catalogue (`config/itsm/service_requests.json`). Data administrators add/relabel/deactivate tenant entries through **Data management → Option lists** (`/api/lists`). Add a new list by adding an `optionLists` entry, exposing it in `CategoryModule::contributeMeta()` and pointing a form field's `optionsSource` at it.
+- **Onboard newcomers with a demo tenant:** use the setup-wizard checkbox, **Tenants → Add demo tenant**, or `php bin/seed-demo --tenant`; remove it from **Tenants** with the trash action (cascade-deletes all tenant data). See [`docs/demo.md`](docs/demo.md).
 - **Lock a demo deployment read-only:** set `TINY_TICKETS_READ_ONLY=1`; mutating API calls return 403 `read_only`, while login, listing and downloads work without writing auth metadata. Combine with read-only data-directory permissions (`chmod`) after seeding for defence in depth; see [`docs/demo.md`](docs/demo.md).
 - **Add or change attachment rules:** edit `config/itsm/attachments.json` (`attachments.allowed` MIME/extension specs and per-entity size/count limits). See [`docs/attachments.md`](docs/attachments.md) for the security model.
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm/routing.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.

@@ -9,6 +9,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Session;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Transformers\TenantTransformer;
 use TinyTickets\Transformers\UserTransformer;
@@ -21,6 +22,7 @@ final class SetupController
         private readonly Session $session,
         private readonly UserTransformer $users,
         private readonly TenantTransformer $tenants,
+        private readonly ?DemoSeeder $demoSeeder = null,
     ) {
     }
 
@@ -41,14 +43,23 @@ final class SetupController
         if ($this->setup->isInitialized()) {
             throw HttpException::conflict('This installation has already been set up.', 'already_initialized');
         }
-        $result = $this->setup->complete($request->json());
+        $input = $request->json();
+        $result = $this->setup->complete($input);
         $ctx = $this->auth->establishSession($result['user'], $result['tenant']->id);
-        return Response::json([
-            'data' => [
-                'initialized' => true,
-                'user' => $this->users->toApi($ctx->user),
-                'tenant' => $this->tenants->toApi($ctx->tenant, true),
-            ],
-        ], 201);
+        $data = [
+            'initialized' => true,
+            'user' => $this->users->toApi($ctx->user),
+            'tenant' => $this->tenants->toApi($ctx->tenant, true),
+            'demoTenant' => null,
+        ];
+        if ((bool) ($input['includeDemoTenant'] ?? false) && $this->demoSeeder !== null) {
+            try {
+                $data['demoTenant'] = $this->demoSeeder->seedAdditionalTenant($result['user']);
+            } catch (\Throwable $e) {
+                error_log('[tiny-tickets] optional demo tenant seeding failed during setup: ' . $e->getMessage());
+                $data['demoTenantError'] = 'The demo tenant could not be created. You can add it later from Tenants.';
+            }
+        }
+        return Response::json(['data' => $data], 201);
     }
 }

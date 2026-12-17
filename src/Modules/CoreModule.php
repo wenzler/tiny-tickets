@@ -30,7 +30,7 @@ final class CoreModule implements ModuleInterface
     {
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
-        $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer);
+        $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
         $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $privacyController = new PrivacyController($app->privacy);

@@ -23,12 +23,15 @@ use TinyTickets\App;
 use TinyTickets\Services\DemoSeeder;
 
 $reset = in_array('--reset', $argv ?? [], true);
+$tenantOnly = in_array('--tenant', $argv ?? [], true);
 $help = in_array('--help', $argv ?? [], true) || in_array('-h', $argv ?? [], true);
+if ($reset && $tenantOnly) { fwrite(STDERR, "Choose either --reset or --tenant, not both.\n"); exit(1); }
 if ($help) {
-    echo "Usage: php bin/seed-demo [--reset]\n\n";
+    echo "Usage: php bin/seed-demo [--reset | --tenant]\n\n";
     echo "Seeds a realistic demo tenant into the configured data directory.\n";
     echo "Demo login: email \"demo\", password \"demo\".\n";
     echo "--reset wipes existing data first (throwaway/demo environments only).\n";
+    echo "--tenant adds a separate demo tenant to an existing installation (switchable and deletable).\n";
     exit(0);
 }
 
@@ -60,19 +63,44 @@ if ($reset) {
 }
 
 $app = new App($config);
-if ($app->setup->isInitialized()) {
-    fwrite(STDERR, "This installation is already initialised. Re-run with --reset in a throwaway/demo data directory to replace it.\n");
-    exit(1);
-}
-
-try {
-    $summary = (new DemoSeeder($app))->seed();
-} catch (Throwable $e) {
-    fwrite(STDERR, 'Demo seed failed: ' . $e->getMessage() . "\n");
-    if (($config['debug'] ?? false) === true) {
-        fwrite(STDERR, $e->getTraceAsString() . "\n");
+if ($tenantOnly) {
+    if (!$app->setup->isInitialized()) {
+        fwrite(STDERR, "This installation is not initialised yet. Run the setup wizard or php bin/seed-demo first.\n");
+        exit(1);
     }
+    $master = null;
+    foreach ($app->usersRepo->all() as $candidate) {
+        if ($candidate->active && $candidate->hasRole(\TinyTickets\Support\Roles::MASTER)) {
+            $master = $candidate;
+            break;
+        }
+    }
+    if ($master === null) {
+        fwrite(STDERR, "No active master administrator was found to create the demo tenant.\n");
+        exit(1);
+    }
+    try {
+        $summary = $app->demoSeeder->seedAdditionalTenant($master);
+    } catch (Throwable $e) {
+        fwrite(STDERR, 'Demo tenant seed failed: ' . $e->getMessage() . "\n");
+        if (($config['debug'] ?? false) === true) {
+            fwrite(STDERR, $e->getTraceAsString() . "\n");
+        }
+        exit(1);
+    }
+} elseif ($app->setup->isInitialized()) {
+    fwrite(STDERR, "This installation is already initialised. Use --tenant to add a separate demo tenant, or --reset in a throwaway/demo data directory to replace everything.\n");
     exit(1);
+} else {
+    try {
+        $summary = (new DemoSeeder($app))->seed();
+    } catch (Throwable $e) {
+        fwrite(STDERR, 'Demo seed failed: ' . $e->getMessage() . "\n");
+        if (($config['debug'] ?? false) === true) {
+            fwrite(STDERR, $e->getTraceAsString() . "\n");
+        }
+        exit(1);
+    }
 }
 
 echo "Demo tenant seeded successfully:\n";
@@ -86,3 +114,4 @@ echo '  Requests:  ' . $summary['serviceRequests'] . "\n";
 echo '  Knowledge: ' . $summary['knowledgeArticles'] . "\n";
 echo '  Attachments: ' . ($summary['attachments'] ?? 0) . "\n";
 echo "  Other staff logins also use password \"demo\".\n";
+if ($tenantOnly) { echo '  Demo tenant id: ' . ($summary['tenantId'] ?? '') . "\n  Delete it later from Tenants while switched to another workspace.\n"; }

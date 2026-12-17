@@ -22,13 +22,41 @@ Open `http://127.0.0.1:8080/` and sign in with:
 
 `demo` is a tenant administrator with change-manager and incident-manager capabilities so the main menus, approvals and service-owner reports are usable. Other seeded staff accounts (for example `alex.morgan@northwind.example`, `priya.shah@northwind.example`, `tom.becker@northwind.example`) also use the password `demo`; they are useful for checking role-specific menus and four-eyes change approval.
 
+## Add the demo tenant to an existing installation
+
+The demo tenant can live alongside your real tenant as a normal isolated workspace:
+
+- **Setup wizard:** leave *Create a sample demo tenant (Northwind Technology Group)* ticked (it is on by default; untick it for a production-only workspace). After setup, the tenant switcher shows both workspaces.
+- **Tenants page (master admin):** click **Add demo tenant**. It creates `Northwind Technology Group (Demo)` (slug `northwind-demo`) with the full dataset and a `demo / demo` login. If the username `demo` is already taken by another user on the installation, the seeder picks the next available address (for example `demo@northwind.example`) and reports it in the toast.
+- **CLI on an existing installation:**
+
+  ```sh
+  TINY_TICKETS_DATA_DIR=/srv/tiny-tickets-data php bin/seed-demo --tenant
+  ```
+
+Seeding takes a few seconds. The demo user is a tenant-bound administrator inside the demo tenant only; it has no access to your real tenant. Only one generated demo tenant can exist at a time; delete it before creating a new one.
+
+## Delete the demo tenant
+
+Master administrators can delete any tenant that is **not currently active** from **Tenants → trash icon** (or `POST /api/tenants/{id}/delete` with `{"confirmSlug":"northwind-demo"}`). Switch to another workspace first.
+
+Deletion is permanent and cascade-purges:
+
+- tenant row and all tenant users (including the `demo` login)
+- groups, assets/CIs, tickets, changes, problems, service requests and knowledge articles
+- attachment metadata and stored blob files
+- routing rules, outbox messages, mail queues, mail-agent heartbeats and directory config
+- tenant categories, value lists, SLA levels and per-tenant sequence counters
+
+The last remaining tenant cannot be deleted, and a non-master user cannot delete tenants. Global master accounts are never inside a tenant and are untouched.
+
 ## Reset a demo deployment
 
 ```sh
 php bin/seed-demo --reset
 ```
 
-`--reset` deletes everything in the configured `data/` directory except `.gitkeep` and `.htaccess`. **Never run it against a real installation.** Without `--reset`, `bin/seed-demo` refuses to touch an already-initialised data directory and exits with a message.
+`--reset` deletes everything in the configured `data/` directory except `.gitkeep` and `.htaccess`. **Never run it against a real installation.** Without `--reset` or `--tenant`, `bin/seed-demo` refuses to touch an already-initialised data directory and exits with a message; use `--tenant` to add the switchable demo tenant instead.
 
 ## What gets seeded
 

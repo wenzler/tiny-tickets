@@ -66,4 +66,14 @@ final class JsonTenantRepository implements TenantRepositoryInterface
             }
         }, self::DEFAULT_DOC);
     }
+
+    public function delete(string $id): void
+    {
+        $this->store->mutate(self::FILE, static function (array &$doc) use ($id): void {
+            $doc['items'] = array_values(array_filter(
+                is_array($doc['items'] ?? null) ? $doc['items'] : [],
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
+        }, self::DEFAULT_DOC);
+    }
 }

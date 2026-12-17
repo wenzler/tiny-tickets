@@ -259,6 +259,12 @@ export class HttpDataSource {
   async updateTenant(id, payload) {
     return (await this.http.patch(`/tenants/${encodeURIComponent(id)}`, payload)).data;
   }
+  async createDemoTenant() {
+    return (await this.http.post('/tenants/demo', {})).data;
+  }
+  async deleteTenant(id, payload) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(id)}/delete`, payload)).data;
+  }
 
   // --- Email outbox --------------------------------------------------------
   async listNotifications(params = {}) {

@@ -9,7 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
 import { openFormModal } from '../ui/modal.js';
 import { toTenantRow } from '../transformers/view-models.js';
-import { escapeHtml, badge, toast, setButtonLoading } from '../core/dom.js';
+import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderTenantsPage(navCtx) {
@@ -20,12 +20,12 @@ export async function renderTenantsPage(navCtx) {
     subtitle: isMaster
       ? 'Every tenant is an isolated workspace with its own incidents, users, support groups, routing rules and branding.'
       : 'Branding, timezone and service desk contact details for your organisation.',
-    actionsHtml: isMaster ? '<button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
+    actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-buildings mt-1" aria-hidden="true"></i>
         <div>${isMaster
-          ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API.'
+          ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records.'
           : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces.'}</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
@@ -52,7 +52,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'name',
         title: 'Tenant',
         sortable: true,
-        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? '<span class="tt-chip ms-1"><i class="bi bi-check2-circle" aria-hidden="true"></i>Current</span>' : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
+        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? '<span class="tt-chip ms-1"><i class="bi bi-check2-circle" aria-hidden="true"></i>Current</span>' : ''}${/demo/i.test(row.name) || /demo/i.test(row.slug) ? `<span class="tt-chip ms-1">${badge('Demo', 'warning', 'bi-stars')}</span>` : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
       },
       {
         field: 'supportEmail',
@@ -87,6 +87,7 @@ export async function renderTenantsPage(navCtx) {
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-directory" data-tenant-id="${escapeHtml(row.id)}" aria-label="Directory settings for ${escapeHtml(row.name)}" title="LDAP / AD directory"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit tenant"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.name)}" title="Delete tenant and all its data"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
         </span>`,
       },
     ];
@@ -172,6 +173,50 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  async function openCreateDemo() {
+    const confirmed = await confirmDialog({
+      title: 'Create demo tenant?',
+      message: 'This creates a separate “Northwind Technology Group (Demo)” workspace with ~100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. Seeding takes a few seconds. You can delete it later from this page.',
+      confirmLabel: 'Create demo tenant',
+      variant: 'primary',
+      iconName: 'bi-stars',
+    });
+    if (!confirmed) return;
+    const button = shell.actionsEl.querySelector('[data-action="add-demo-tenant"]');
+    setButtonLoading(button, true, 'Seeding demo tenant…');
+    try {
+      const result = await dataSource.createDemoTenant();
+      const demo = result.demo || {};
+      const login = demo.login || { email: 'demo', password: 'demo' };
+      toast(`Demo workspace created. Login: ${login.email} / ${login.password}. Switch to it with “Use workspace”.`, { type: 'success', title: 'Demo tenant ready', delay: 8000 });
+      await refreshContext();
+      await loadTenants();
+    } catch (error) {
+      toast(error.message || 'Unable to create the demo tenant.', { type: 'danger', title: 'Demo tenant failed', delay: 6500 });
+    } finally {
+      if (button) setButtonLoading(button, false);
+    }
+  }
+
+  async function deleteTenant(tenant) {
+    const confirmed = await confirmDialog({
+      title: `Delete “${tenant.name}”?`,
+      message: `This permanently deletes the workspace “${tenant.slug}” and every record inside it: users, support groups, CIs, incidents, changes, problems, service requests, knowledge articles, attachments, categories, lists, SLA levels, mail queues and counters. This cannot be undone.`,
+      confirmLabel: 'Delete tenant permanently',
+      variant: 'danger',
+      iconName: 'bi-trash',
+    });
+    if (!confirmed) return;
+    try {
+      await dataSource.deleteTenant(tenant.id, { confirmSlug: tenant.slug });
+      toast(`Tenant “${tenant.name}” and all its data were deleted.`, { type: 'success', title: 'Tenant deleted' });
+      await refreshContext();
+      await loadTenants();
+    } catch (error) {
+      toast(error.message || 'Unable to delete the tenant.', { type: 'danger', title: 'Delete failed' });
+    }
+  }
+
   async function openDirectory(tenant) {
     try {
       const current = await dataSource.getTenantDirectory(tenant.id);
@@ -230,6 +275,11 @@ export async function renderTenantsPage(navCtx) {
     if (!button) return;
     const action = button.dataset.action;
     if (action === 'add-tenant') openCreate();
+    else if (action === 'add-demo-tenant') openCreateDemo();
+    else if (action === 'delete-tenant') {
+      const tenant = findTenant(button.dataset.tenantId);
+      if (tenant) deleteTenant(tenant);
+    }
     else if (action === 'edit-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) openEdit(tenant);

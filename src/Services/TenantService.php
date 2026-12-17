@@ -21,6 +21,7 @@ final class TenantService
         private readonly TenantRepositoryInterface $tenants,
         private readonly ItsmConfig $config,
         private readonly ?MailQueueRepositoryInterface $mailQueues = null,
+        private readonly ?TenantDeletionService $deletion = null,
     ) {
     }
 
@@ -70,6 +71,41 @@ final class TenantService
         $tenant = $this->persist($input, $existing, Dates::now());
         $this->tenants->save($tenant);
         return $tenant;
+    }
+
+    /**
+     * Permanently delete a tenant and all tenant-scoped data (users, groups,
+     * CIs, tickets, changes, problems, service requests, knowledge, SLA,
+     * categories/lists, mail records, counters and attachment blobs).
+     *
+     * @return array<string,mixed> deletion summary
+     */
+    public function delete(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        if (!$ctx->isMasterAdmin()) {
+            throw HttpException::forbidden('Only master administrators can delete tenants.');
+        }
+        $existing = $this->tenants->find($id);
+        if ($existing === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        if ($ctx->tenant->id === $id) {
+            throw HttpException::conflict('Switch to another workspace before deleting this tenant.', 'tenant_active');
+        }
+        $all = $this->tenants->all();
+        if (count($all) <= 1) {
+            throw HttpException::conflict('The last tenant cannot be deleted.', 'tenant_last');
+        }
+        $confirm = Input::str($input, 'confirmSlug', '') ?? '';
+        if ($confirm === '' || strcasecmp($confirm, $existing->slug) !== 0) {
+            throw HttpException::validation(['confirmSlug' => 'Type the tenant slug to confirm permanent deletion.']);
+        }
+        if ($this->deletion === null) {
+            throw new HttpException(500, 'tenant_delete_unavailable', 'Tenant deletion is not configured.');
+        }
+        $removed = $this->deletion->purgeTenantData($id);
+        $this->tenants->delete($id);
+        return ['id' => $id, 'name' => $existing->name, 'slug' => $existing->slug, 'removed' => $removed];
     }
 
     private function persist(array $input, ?TenantDTO $existing, string $now): TenantDTO

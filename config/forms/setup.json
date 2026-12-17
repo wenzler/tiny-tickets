@@ -311,6 +311,16 @@
       "rows": 2,
       "placeholder": "First-line support for all incidents",
       "icon": "bi-chat-left-text"
+    },
+    {
+      "name": "includeDemoTenant",
+      "label": "Create a sample demo tenant (Northwind Technology Group)",
+      "type": "checkbox",
+      "switch": true,
+      "section": "organisation",
+      "col": 12,
+      "default": true,
+      "help": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace."
     }
   ]
 }

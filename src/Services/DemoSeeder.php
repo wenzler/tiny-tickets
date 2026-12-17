@@ -11,8 +11,10 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Core\HttpException;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
+use TinyTickets\Support\Roles;
 
 /**
  * Builds a realistic demo tenant for a ~100-server managed-service provider:
@@ -28,6 +30,8 @@ final class DemoSeeder
     private AuthContextDTO $ctx;
     private AuthContextDTO $changeCoordinatorCtx;
     private string $tenantId = '';
+    private string $tenantSlug = '';
+    private string $demoEmail = 'demo';
     private int $nowTs = 0;
     /** @var array<string, UserDTO> */
     private array $users = [];
@@ -60,6 +64,10 @@ final class DemoSeeder
         if ($this->app->setup->isInitialized()) {
             throw new RuntimeException('The installation is already initialised. Re-run with --reset in a throwaway/demo data directory.');
         }
+        if ($this->app->store->isReadOnly()) {
+            throw new RuntimeException('The data store is read-only; the demo tenant cannot be seeded.');
+        }
+        $this->resetState();
         $this->nowTs = time();
 
         $setup = $this->app->setup->complete([
@@ -78,20 +86,115 @@ final class DemoSeeder
         ]);
         $tenant = $setup['tenant'];
         $this->tenantId = $tenant->id;
+        $this->tenantSlug = $tenant->slug;
         $serviceDesk = $setup['group'];
         $this->groups['servicedesk'] = ['id' => $serviceDesk->id, 'name' => $serviceDesk->name];
 
-        // Demo tenant administrator (email "demo", password "demo") plus staff.
+        $this->createDemoUser($serviceDesk->id);
+        $this->createExtraGroups();
+        $this->createStaffUsers();
+        $this->seedData();
+
+        return $this->summary($tenant->name, $tenant->slug);
+    }
+
+    /**
+     * Add a fresh demo tenant to an existing (already initialised and writable)
+     * installation. The tenant is a normal isolated workspace that the master
+     * administrator can switch to and delete later.
+     *
+     * @return array<string, mixed> summary
+     */
+    public function seedAdditionalTenant(UserDTO $masterUser): array
+    {
+        if (!$this->app->setup->isInitialized()) {
+            throw new RuntimeException('The installation is not initialised yet. Run the setup wizard or bin/seed-demo first.');
+        }
+        if ($this->app->store->isReadOnly()) {
+            throw new RuntimeException('The data store is read-only; a demo tenant cannot be created.');
+        }
+        if (!$masterUser->hasRole(Roles::MASTER)) {
+            throw HttpException::forbidden('Only master administrators can add a demo tenant.');
+        }
+        foreach ($this->app->tenantsRepo->all() as $existing) {
+            if ($existing->slug === 'northwind-demo' || strcasecmp($existing->name, 'Northwind Technology Group (Demo)') === 0) {
+                throw HttpException::conflict('A demo tenant already exists. Switch to it or delete it before creating another.', 'demo_tenant_exists');
+            }
+        }
+        $this->resetState();
+        $this->nowTs = time();
+
+        $masterCtx = $this->app->auth->contextForUser($masterUser);
+        $slug = 'northwind-demo';
+        if ($this->app->tenantsRepo->findBySlug($slug) !== null) {
+            $slug .= '-' . strtolower(bin2hex(random_bytes(2)));
+        }
+        $tenant = $this->app->tenantService->create($masterCtx, [
+            'name' => 'Northwind Technology Group (Demo)',
+            'slug' => $slug,
+            'supportEmail' => 'servicedesk@northwind.example',
+            'timezone' => 'Europe/London',
+            'brandColor' => '#f59e0b',
+        ]);
+        $this->tenantId = $tenant->id;
+        $this->tenantSlug = $tenant->slug;
+
+        $tenantMasterCtx = $this->app->auth->contextForUser($masterUser, $tenant->id);
+        foreach ([
+            ['servicedesk', 'Service Desk', 'SERVICEDESK', 'First-line service desk for incidents and service requests.'],
+            ['infrastructure', 'Infrastructure', 'INFRA', 'Data centre, compute and storage operations.'],
+            ['network', 'Network Operations', 'NETOPS', 'Core network, routing, switching and firewalls.'],
+            ['applications', 'Applications & Data', 'APPS', 'Business applications, integration and databases.'],
+            ['security', 'Security', 'SECURITY', 'Identity, endpoint and security operations.'],
+            ['workplace', 'Workplace Technology', 'WORKPLACE', 'End-user devices, collaboration and onboarding.'],
+        ] as [$key, $name, $code, $description]) {
+            $group = $this->app->groupService->create($tenantMasterCtx, [
+                'name' => $name, 'code' => $code, 'description' => $description, 'routingStrategy' => 'round_robin',
+            ]);
+            $this->groups[$key] = ['id' => $group->id, 'name' => $group->name];
+        }
+
+        $this->createDemoUser($this->groups['servicedesk']['id']);
+        $this->createStaffUsers();
+        $this->seedData();
+
+        return $this->summary($tenant->name, $tenant->slug);
+    }
+
+    private function resetState(): void
+    {
+        $this->tenantId = '';
+        $this->tenantSlug = '';
+        $this->demoEmail = 'demo';
+        $this->users = [];
+        $this->groups = [];
+        $this->services = [];
+        $this->servers = [];
+        $this->software = [];
+        $this->databases = [];
+        $this->applications = [];
+        $this->networks = [];
+        $this->switches = [];
+        $this->incidentsByService = [];
+    }
+
+    private function createDemoUser(string $serviceDeskGroupId): void
+    {
+        $email = $this->uniqueEmail('demo');
         $demoUser = $this->createUser(
             'Dana Demo',
-            'demo',
+            $email,
             'IT Service Manager',
             ['tenant_administrator', 'change_manager', 'incident_manager'],
-            [$serviceDesk->id]
+            [$serviceDeskGroupId]
         );
+        $this->demoEmail = $email;
         $this->ctx = $this->app->auth->contextForUser($demoUser);
         $this->users['demo'] = $demoUser;
+    }
 
+    private function createExtraGroups(): void
+    {
         foreach ([
             ['infrastructure', 'Infrastructure', 'INFRA', 'Data centre, compute and storage operations.'],
             ['network', 'Network Operations', 'NETOPS', 'Core network, routing, switching and firewalls.'],
@@ -107,7 +210,10 @@ final class DemoSeeder
             ]);
             $this->groups[$key] = ['id' => $group->id, 'name' => $group->name];
         }
+    }
 
+    private function createStaffUsers(): void
+    {
         foreach ([
             ['alex', 'Alex Morgan', 'alex.morgan@northwind.example', 'Incident & Problem Manager', ['incident_manager', 'problem_manager', 'service_request_manager', 'knowledge_manager'], ['servicedesk']],
             ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['incident_coordinator', 'problem_coordinator', 'asset_manager', 'change_coordinator'], ['infrastructure']],
@@ -126,7 +232,10 @@ final class DemoSeeder
             $this->users[$key] = $this->createUser($name, $email, $title, $roles, $groupIds);
         }
         $this->changeCoordinatorCtx = $this->app->auth->contextForUser($this->users['tom']);
+    }
 
+    private function seedData(): void
+    {
         $this->app->slaLevelService->listForTenant($this->tenantId);
         $this->seedInfrastructure();
         $this->seedBusinessServices();
@@ -137,11 +246,16 @@ final class DemoSeeder
         $this->seedServiceRequests();
         $this->seedKnowledge();
         $this->seedAttachments();
+    }
 
+    /** @return array<string, mixed> */
+    private function summary(string $tenantName, string $tenantSlug): array
+    {
         return [
-            'tenantName' => $tenant->name,
-            'tenantSlug' => $tenant->slug,
-            'login' => ['email' => 'demo', 'password' => 'demo'],
+            'tenantId' => $this->tenantId,
+            'tenantName' => $tenantName,
+            'tenantSlug' => $tenantSlug,
+            'login' => ['email' => $this->demoEmail, 'password' => 'demo'],
             'servers' => count($this->servers),
             'services' => count($this->services),
             'assets' => count($this->app->assetsRepo->forTenant($this->tenantId)),
@@ -152,6 +266,34 @@ final class DemoSeeder
             'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
             'attachments' => count($this->app->attachmentsRepo->forTenant($this->tenantId)),
         ];
+    }
+
+    private function uniqueEmail(string $preferred): string
+    {
+        $preferred = strtolower(trim($preferred));
+        $slug = $this->tenantSlug !== '' ? $this->tenantSlug : 'demo';
+        $candidates = [];
+        if (str_contains($preferred, '@')) {
+            [$local, $domain] = explode('@', $preferred, 2);
+            $candidates[] = $preferred;
+            $candidates[] = $local . '+' . $slug . '@' . $domain;
+        } else {
+            $candidates[] = $preferred;
+            $candidates[] = $preferred . '@northwind.example';
+            $candidates[] = $preferred . '+' . $slug . '@northwind.example';
+        }
+        foreach ($candidates as $candidate) {
+            if ($this->app->usersRepo->findByEmail($candidate) === null) {
+                return $candidate;
+            }
+        }
+        $base = $candidates[count($candidates) - 1];
+        [$local, $domain] = explode('@', $base, 2);
+        $n = 2;
+        while ($this->app->usersRepo->findByEmail($local . $n . '@' . $domain) !== null) {
+            $n++;
+        }
+        return $local . $n . '@' . $domain;
     }
 
     private function createUser(string $name, string $email, string $title, array $roles, array $groupIds): UserDTO
@@ -165,7 +307,7 @@ final class DemoSeeder
             id: Ids::new('usr'),
             tenantId: $this->tenantId,
             name: $name,
-            email: strtolower($email),
+            email: $this->uniqueEmail($email),
             title: $title,
             passwordHash: password_hash('demo', PASSWORD_DEFAULT),
             roles: $roles,

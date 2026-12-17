@@ -2576,6 +2576,53 @@ test('read-only deployment mode blocks mutating APIs with a clean error and allo
     ok($refused, 'read-only store must refuse mutations');
 });
 
+test('demo tenant can be added to an existing installation, switched to and permanently deleted with all data', function () use ($app, &$adminCtx): void {
+    $beforeTenants = count($app->tenantsRepo->all());
+    $summary = $app->demoSeeder->seedAdditionalTenant($adminCtx->user);
+    $tenant = $app->tenantsRepo->find((string) $summary['tenantId']);
+    ok($tenant !== null, 'demo tenant persisted');
+    same('northwind-demo', $tenant->slug);
+    same($beforeTenants + 1, count($app->tenantsRepo->all()));
+    same(100, $summary['servers']);
+    same(120, $summary['incidents']);
+    $demoUser = $app->usersRepo->findByEmail((string) $summary['login']['email']);
+    ok($demoUser !== null, 'demo login exists');
+    same($tenant->id, $demoUser->tenantId);
+    ok($demoUser->hasRole('tenant_administrator') && !$demoUser->hasRole('master_administrator'));
+    ok($app->userDirectories->authenticate($demoUser, 'demo'), 'demo/demo credentials work');
+    $demoCtx = $app->auth->contextForUser($demoUser);
+    same(120, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
+    $demoServers = count(array_filter($app->assetService->list($demoCtx), static fn ($a) => $a->type === 'server'));
+    same(100, $demoServers);
+    $demoAttachments = $app->attachmentsRepo->forTenant($tenant->id);
+    ok(count($demoAttachments) >= 2, 'demo attachments seeded');
+    $masterDemoCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    expectHttp(fn () => $app->demoSeeder->seedAdditionalTenant($adminCtx->user), 409, 'demo_tenant_exists');
+    expectHttp(fn () => $app->tenantService->delete($demoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 403, 'forbidden');
+    expectHttp(fn () => $app->tenantService->delete($masterDemoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 409, 'tenant_active');
+    expectHttp(fn () => $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => 'wrong-slug']), 422, 'validation_failed');
+
+    $blobIds = array_map(static fn ($a) => $a->id, $demoAttachments);
+    $deleted = $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same($tenant->slug, $deleted['slug']);
+    ok($app->tenantsRepo->find($tenant->id) === null, 'tenant row removed');
+    ok($app->usersRepo->findByEmail((string) $summary['login']['email']) === null, 'tenant users removed');
+    same([], $app->attachmentsRepo->forTenant($tenant->id));
+    foreach ($blobIds as $blobId) {
+        ok($app->attachmentStorage->read($blobId) === null, 'attachment blob removed');
+    }
+    same([], $app->assetsRepo->forTenant($tenant->id));
+    same(0, count($app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $tenant->id, scope: 'all'), 0, 10)->items));
+    same([], $app->problemsRepo->forTenant($tenant->id));
+    same([], $app->changesRepo->forTenant($tenant->id));
+    same([], $app->serviceRequestsRepo->forTenant($tenant->id));
+    same([], $app->knowledgeRepo->forTenant($tenant->id));
+    same([], $app->groupsRepo->forTenant($tenant->id));
+    same([], $app->slaLevelsRepo->forTenant($tenant->id));
+    ok($app->tenantsRepo->find($adminCtx->tenant->id) !== null, 'other tenant untouched');
+    ok($app->usersRepo->findById($adminCtx->user->id) !== null, 'master admin untouched');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

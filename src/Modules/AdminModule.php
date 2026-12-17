@@ -42,7 +42,7 @@ final class AdminModule implements ModuleInterface
         $groupController = new GroupController($app->groupService, $app->usersRepo, $groupTransformer, $app->auth);
         $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth);
         $ruleController = new RoutingRuleController($app->routingRuleService, $app->groupsRepo, $ruleTransformer, $app->auth);
-        $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth);
+        $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
@@ -69,6 +69,8 @@ final class AdminModule implements ModuleInterface
 
         $router->get('/api/tenants', fn (Request $r, array $p = []) => $tenantController->index($r));
         $router->post('/api/tenants', fn (Request $r, array $p = []) => $tenantController->create($r));
+        $router->post('/api/tenants/demo', fn (Request $r, array $p = []) => $tenantController->createDemo($r));
+        $router->post('/api/tenants/{id}/delete', fn (Request $r, array $p) => $tenantController->delete($r, $p));
         $router->patch('/api/tenants/{id}', fn (Request $r, array $p) => $tenantController->update($r, $p));
 
         $router->get('/api/notifications', fn (Request $r, array $p = []) => $notificationController->index($r));

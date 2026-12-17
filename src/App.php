@@ -62,6 +62,7 @@ use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
+use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\DirectoryService;
 use TinyTickets\Services\MailAgentService;
 use TinyTickets\Services\MailQueueService;
@@ -79,6 +80,7 @@ use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
 use TinyTickets\Services\TenantService;
+use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Support\AttachmentStorage;
@@ -148,6 +150,8 @@ final class App
     public readonly ServiceRequestService $serviceRequestService;
     public readonly KnowledgeService $knowledgeService;
     public readonly ReportingService $reportingService;
+    public readonly TenantDeletionService $tenantDeletionService;
+    public readonly DemoSeeder $demoSeeder;
 
     public readonly string $baseUrl;
     public readonly string $basePath;
@@ -248,7 +252,8 @@ final class App
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->dataListService = new DataListService($this->dataListsRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
-        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo);
+        $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage);
+        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService);
         $this->assetService = new AssetService(
             $this->assetsRepo,
             $this->sequenceRepo,
@@ -316,6 +321,7 @@ final class App
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
+        $this->demoSeeder = new DemoSeeder($this);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();
