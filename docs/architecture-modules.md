@@ -39,7 +39,7 @@ Each management area — incidents, changes, problems, service requests, knowled
 
 ## Shared backends and boundaries
 
-- **Persistence:** each module has a repository contract in `src/Contracts/` and a JSON implementation in `src/Data/Json/` sharing `JsonFileStore`; swapping the backend means implementing the contract, not rewriting handlers/UI.
+- **Persistence:** each module has a repository contract in `src/Contracts/` and a JSON implementation in `src/Data/Json/` sharing `JsonFileStore`. Generation-2 JSON isolates tenants under `data/tenants/<tenantId>/`; `StorageCapabilitiesDTO` exposes backend limits and `tests/storage_contract.php` is the shared repository contract harness. Swapping the backend means implementing the contract, not rewriting handlers/UI. See [`storage.md`](storage.md).
 - **Tenancy, auth and permissions:** all requests go through `AuthService`/`AuthContextDTO`; modules call `$ctx->can(...)` and scope queries by `$ctx->tenant->id`.
 - **Sequence numbering:** per-tenant counters are exposed through `SequenceRepositoryInterface`, with prefixes configured per module in `config/itsm/app.json`.
 - **Metadata:** `/api/auth/context` is assembled once by `MetaService` and enriched by module contributors; forms declare their option sources by metadata key.

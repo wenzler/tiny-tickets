@@ -7,8 +7,8 @@ use TinyTickets\Support\Dates;
 
 /**
  * Moves terminal records older than the retention window into yearly archive
- * files: data/archive/<year>/<type>.json. Active files stay small so normal
- * lists/searches do not decode years of closed history.
+ * files: data/tenants/<tenantId>/archive/<year>/<type>.json. Active files stay
+ * small so normal lists/searches do not decode years of closed history.
  *
  * Archived records remain readable by id; mutations are refused by the
  * relevant services. Run from CLI/cron (bin/archive-records).
@@ -55,80 +55,80 @@ final class ArchiveService
         $archivedAt = Dates::now();
 
         foreach (self::TYPES as $type => $config) {
-            $file = $config['file'];
-            if (!is_file($this->store->directory() . '/' . $file)) {
-                $summary['moved'][$type] = 0;
-                continue;
-            }
-            $doc = $this->store->read($file, ['version' => 1, 'items' => []]);
-            $byYear = [];
-            $moveIds = [];
-            foreach (($doc['items'] ?? []) as $item) {
-                if (!is_array($item) || !in_array($item['status'] ?? '', $config['statuses'], true)) {
+            $summary['moved'][$type] = $summary['moved'][$type] ?? 0;
+        }
+        foreach ($this->store->tenantIds() as $tenantId) {
+            foreach (self::TYPES as $type => $config) {
+                $file = $config['file'];
+                if (!$this->store->tenantFileExists($tenantId, $file)) {
                     continue;
                 }
-                $timestamp = '';
-                foreach ($config['dateFields'] as $field) {
-                    $value = $item[$field] ?? null;
-                    if (is_string($value) && $value !== '') {
-                        $timestamp = $value;
-                        break;
+                $doc = $this->store->readTenant($tenantId, $file, ['version' => 1, 'items' => []]);
+                $byYear = [];
+                $moveIds = [];
+                foreach (($doc['items'] ?? []) as $item) {
+                    if (!is_array($item) || !in_array($item['status'] ?? '', $config['statuses'], true)) {
+                        continue;
                     }
+                    $timestamp = '';
+                    foreach ($config['dateFields'] as $field) {
+                        $value = $item[$field] ?? null;
+                        if (is_string($value) && $value !== '') {
+                            $timestamp = $value;
+                            break;
+                        }
+                    }
+                    $ts = $timestamp !== '' ? strtotime($timestamp) : false;
+                    if ($ts === false || $ts >= $cutoffTs) {
+                        continue;
+                    }
+                    $year = substr($timestamp, 0, 4);
+                    if (preg_match('/^\d{4}$/', $year) !== 1) {
+                        $year = gmdate('Y', $ts);
+                    }
+                    $item['archivedAt'] = $archivedAt;
+                    $byYear[$year][] = $item;
+                    $moveIds[(string) ($item['id'] ?? '')] = true;
                 }
-                $ts = $timestamp !== '' ? strtotime($timestamp) : false;
-                if ($ts === false || $ts >= $cutoffTs) {
+                $count = count($moveIds);
+                $summary['moved'][$type] += $count;
+                if ($count === 0) {
                     continue;
                 }
-                $year = substr($timestamp, 0, 4);
-                if (preg_match('/^\d{4}$/', $year) !== 1) {
-                    $year = gmdate('Y', $ts);
+                foreach (array_keys($byYear) as $year) {
+                    $summary['archivedYears'][$year] = true;
                 }
-                $item['archivedAt'] = $archivedAt;
-                $byYear[$year][] = $item;
-                $moveIds[(string) ($item['id'] ?? '')] = true;
-            }
-            $count = count($moveIds);
-            $summary['moved'][$type] = $count;
-            if ($count === 0) {
-                continue;
-            }
-            foreach (array_keys($byYear) as $year) {
-                $summary['archivedYears'][$year] = true;
-            }
-            if ($dryRun) {
-                continue;
-            }
-            // Write archive files first (idempotent by id), then trim active file.
-            foreach ($byYear as $year => $items) {
-                $dir = $this->store->directory() . '/archive/' . $year;
-                if (!is_dir($dir)) {
-                    @mkdir($dir, 0770, true);
+                if ($dryRun) {
+                    continue;
                 }
-                $rel = 'archive/' . $year . '/' . $type . '.json';
-                $this->store->mutate($rel, static function (array &$archive) use ($items, $year, $type): void {
-                    $archive['version'] = 1;
-                    $archive['year'] = (int) $year;
-                    $archive['type'] = $type;
-                    $archive['items'] = is_array($archive['items'] ?? null) ? $archive['items'] : [];
-                    $existing = [];
-                    foreach ($archive['items'] as $existingItem) {
-                        if (is_array($existingItem) && isset($existingItem['id'])) {
-                            $existing[(string) $existingItem['id']] = true;
+                // Write archive files first (idempotent by id), then trim active file.
+                foreach ($byYear as $year => $items) {
+                    $rel = 'archive/' . $year . '/' . $type . '.json';
+                    $this->store->mutateTenant($tenantId, $rel, static function (array &$archive) use ($items, $year, $type): void {
+                        $archive['version'] = 1;
+                        $archive['year'] = (int) $year;
+                        $archive['type'] = $type;
+                        $archive['items'] = is_array($archive['items'] ?? null) ? $archive['items'] : [];
+                        $existing = [];
+                        foreach ($archive['items'] as $existingItem) {
+                            if (is_array($existingItem) && isset($existingItem['id'])) {
+                                $existing[(string) $existingItem['id']] = true;
+                            }
                         }
-                    }
-                    foreach ($items as $item) {
-                        if (!isset($existing[(string) ($item['id'] ?? '')])) {
-                            $archive['items'][] = $item;
+                        foreach ($items as $item) {
+                            if (!isset($existing[(string) ($item['id'] ?? '')])) {
+                                $archive['items'][] = $item;
+                            }
                         }
-                    }
-                }, ['version' => 1, 'year' => (int) $year, 'type' => $type, 'items' => []]);
+                    }, ['version' => 1, 'year' => (int) $year, 'type' => $type, 'items' => []]);
+                }
+                $this->store->mutateTenant($tenantId, $file, static function (array &$active) use ($moveIds): void {
+                    $active['items'] = array_values(array_filter(
+                        is_array($active['items'] ?? null) ? $active['items'] : [],
+                        static fn (mixed $item): bool => !(is_array($item) && isset($item['id']) && isset($moveIds[(string) $item['id']]))
+                    ));
+                }, ['version' => 1, 'items' => []]);
             }
-            $this->store->mutate($file, static function (array &$active) use ($moveIds): void {
-                $active['items'] = array_values(array_filter(
-                    is_array($active['items'] ?? null) ? $active['items'] : [],
-                    static fn (mixed $item): bool => !(is_array($item) && isset($item['id']) && isset($moveIds[(string) $item['id']]))
-                ));
-            }, ['version' => 1, 'items' => []]);
         }
         $summary['archivedYears'] = array_keys($summary['archivedYears']);
         sort($summary['archivedYears']);

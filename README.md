@@ -30,7 +30,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Tenant data management and change calendar.** `data_administrator` manages tenant custom categories per object type and tenant option lists (locations, countries, service hours, availability/SLA targets, vendors, operating systems, environments and service catalogue items) while the base catalogue/lists stay immutable; change creation shows an eight-day nearby-change calendar day strip.
 - **Contacts, requester autocomplete and people links.** Tenant users have job title, phone and location (LDAP attributes `title`, `telephoneNumber` and `physicalDeliveryOfficeName` are mapped by default and configurable per directory). Requester name/email fields on staff-created incidents/service requests autocomplete from active tenant users and fill contact fields; names throughout detail views/timeline link to a contact card. Requirements contact details (job title, phone, location) are stored on incidents and service requests.
 - **Opened-by-me filters and client-friendly views.** Incidents have an **Opened by me** filter plus an **Archived** scope selector; changes, problems, service requests and knowledge have equivalent **Opened by me / Authored by me** controls. Requester incident lists are simplified to status/search and their own incidents.
-- **Yearly archive for closed history.** Terminal incidents/changes/problems/service requests older than a retention window move to `data/archive/<year>/<type>.json` via `php bin/archive-records [--days=90] [--dry-run]`, keeping active JSON files small. Archived records remain openable by link but are read-only; incident lists default to hiding archived rows. See [`docs/archiving.md`](docs/archiving.md).
+- **Tenant-scoped data tree and yearly archive for closed history.** Generation-2 JSON layout stores each tenant under `data/tenants/<tenantId>/` (archives under `data/tenants/<tenantId>/archive/<year>/<type>.json`). Terminal incidents/changes/problems/service requests older than a retention window move via `php bin/archive-records [--days=90] [--dry-run]`, keeping active files small. Archived records remain openable by link but are read-only; incident lists default to hiding archived rows. Existing flat generation-1 data migrates offline with `php bin/migrate-json-layout`. See [`docs/archiving.md`](docs/archiving.md) and [`docs/storage.md`](docs/storage.md).
 - **Protected attachments.** Incidents, changes, problems, service requests, knowledge articles and configuration items support allow-listed file attachments stored privately outside the web root, with entity/tenant authorization, content/MIME verification, SHA-256 integrity checks on download, CSRF protection, safe `attachment` download headers, sanitised filenames and uploader/manager-only deletion. See [`docs/attachments.md`](docs/attachments.md).
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from per-type files in `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`. New form files are auto-discovered by `FormRegistry`; there is no hardcoded form allow-list.
@@ -139,7 +139,8 @@ bin/
   mail-inbound-agent    optional NOT RECOMMENDED skeleton inbound agent
   ci-discovery          CI discovery / autoregistration CLI
   seed-demo             seed the full ~100-server demo tenant (demo / demo login)
-  archive-records       move old closed records into data/archive/<year>/ (cron-friendly)
+  archive-records       move old closed records into data/tenants/<tenantId>/archive/<year>/ (cron-friendly)
+  migrate-json-layout   offline migration from flat generation-1 JSON files to tenant-scoped generation-2 layout
 plugins/
   nmap_discover.py      example discovery plugin using nmap OS/service fingerprinting
 public/                 web root
@@ -213,7 +214,9 @@ data/                   runtime JSON documents and locks (not web-served)
 
 ## Data files
 
-Everything is stored in the data directory (`data/` by default). Each JSON file is a document with a `version` field and a sibling `.lock` file. Files are written with mode `0660`; `secrets.json` is restricted to `0600` on POSIX hosts.
+Everything is stored in the data directory (`data/` by default). Current JSON layout generation 2 keeps global files at the root (`secrets.json`, `tenants.json`, `rate_limits.json`) and stores all tenant-scoped documents under `tenants/<tenantId>/` (including per-tenant `archive/<year>/` and `counters.json`). Each JSON file is a document with a `version` field and a sibling `.lock` file. Files are written with mode `0660`; `secrets.json` is restricted to `0600` on POSIX hosts. Existing flat generation-1 installations are converted offline with `php bin/migrate-json-layout` (no runtime compatibility reader). See [`docs/storage.md`](docs/storage.md).
+
+The table below lists `secrets.json`, `tenants.json` and `rate_limits.json` at the data root; all other files live inside `tenants/<tenantId>/`.
 
 | File | Contents |
 | --- | --- |
@@ -239,13 +242,13 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `views.json` | Saved shared/private cross-entity views: sections, filters, owner, icon, shared default flag. |
 | `view_preferences.json` | Per-user personal default view selection (tenant + user + view id). |
 | `vulnerabilities.json` | Generic imported vulnerability definitions (CVE/identifier, severity/CVSS, affected CPE product/version ranges, references, source). |
-| `archive/<year>/*.json` | Archived closed/cancelled/completed records partitioned by terminal year; excluded from normal active searches but resolvable by id and read-only. |
+| `archive/<year>/*.json` | Per-tenant archived closed/cancelled/completed records partitioned by terminal year; excluded from normal active searches but resolvable by id and read-only. |
 | `attachments.json` | Attachment metadata: id, tenant, entity type/id, sanitised filename, MIME, extension, size, SHA-256, description, uploader and timestamp. Binary blobs live in `attachments/` with generated ids and deny-all `.htaccess` (never committed). |
 | `tenant_value_lists.json` | Tenant custom option-list entries (locations, service hours, availability targets, vendors, operating systems, environments, service catalogue); base entries come from `config/itsm/*.json`. |
 | `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
 | `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
 | `outbox.json` | Queued, leased, sent and failed mail records with recipient, subject, rendered bodies, queue/message ids, lease state, attempts, transport and error. |
-| `counters.json` | Per-tenant sequence counters for incidents, CIs, changes, problems, service requests and knowledge articles (`INC-000001`, `CI-000001`, `CHG-000001`, `PRB-000001`, `SR-000001`, `KB-000001`). |
+| `counters.json` | Per-tenant sequence counters (stored inside each tenant directory) for incidents, CIs, changes, problems, service requests and knowledge articles (`INC-000001`, `CI-000001`, `CHG-000001`, `PRB-000001`, `SR-000001`, `KB-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
 | `mail_queues.json` | Tenant mail queues: name, 1:1 mailbox email address, enabled flag and timestamps. |
 | `tenant_directories.json` | Per-tenant LDAP/AD connection config, auto-provisioning/organisation/group attributes and AD group → role mappings; bind password encrypted with AES-256-GCM (not plaintext). |
@@ -621,6 +624,10 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 
 Successful creates return `201`. Setup must be complete before authenticated endpoints; common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` / `lease_mismatch` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` / `mail_queue_not_found` / `message_not_found` / `directory_not_configured` (404/409 as applicable) and `server_error` (500).
 
+## Storage capabilities and migration
+
+The active storage backend advertises explicit limits through `StorageCapabilitiesDTO` (`GET /api/health` → `data.storage` and `/api/auth/context` → `storage`): driver, tenant-scoped tree, archive partitions, transactions, multi-writer safety, full-text history search and materialized read models. JSON is the dependency-free default for small/demo/test deployments; SQL/PDO (SQLite, PostgreSQL) is the planned scale path behind the same repository contracts. Repository contract scenarios live in `tests/storage_contract.php`. See [`docs/storage.md`](docs/storage.md) for the data tree, capability boundary, offline migration and SQL/search/job roadmap.
+
 ## Testing
 
 ```sh
@@ -635,7 +642,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 86 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 89 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -665,6 +672,7 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Tenant transfer: blueprint vs full export, secret stripping, attachment content export/verification, integrity tamper rejection, clone dry-run/remapping/counters, foreign-email user skipping, portable import with stripped master roles/unusable imported passwords, merge idempotency for configuration, and authorization checks.
 - Customers and LDAP: customer organisation/contact/site/contract CRUD/validation/permissions/tenant isolation, including data-list validation for support hours/availability targets and custom tenant list entries; ticket/service-request/CI/change/problem links; automatic contract selection and SLA override persistence; LDAP tree-scope JIT user/contact/organisation provisioning on login and agent action; AD group→role mapping reconciliation with manual role preservation; privileged-role rejection; tenant-admin mapping management; directory search suggestions without import; customer data transfer/clone/cascade deletion.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
+- Storage generation 2: tenant-scoped JSON data tree, explicit capability metadata, offline generation-1 → generation-2 migration (dry-run, checksums, split counters/archives/globals, permissions, in-place cutover, force/refusal) and the backend-neutral repository contract suite (tickets pagination/filtering/isolation, sequences, round-robin, outbox leases, views/actions/attachments CRUD and persistence).
 
 The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **19 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.
@@ -706,7 +714,7 @@ Known limitations:
 
 - English-only interface and email templates.
 - SLA clocks run on 24/7 calendar time; there are no business hours, holidays or per-tenant calendars.
-- JSON files are suitable for small teams. Every mutation rewrites a whole document under a lock; there is no high-concurrency clustering, external database or cache.
+- JSON files are suitable for small teams. Every mutation rewrites a whole tenant document under a lock; there is no high-concurrency clustering, external database or cache yet (SQL/PDO path: [`docs/storage.md`](docs/storage.md)).
 - Core has no direct SMTP/IMAP transports and no background retry worker; mail delivery requires a configured `bin/mail-agent` process. No automatic data retention purge and no self-service password reset. Inbound email ticket creation/parsing is intentionally only the not-recommended skeleton; provider extensions (aliases, custom mail backends) live in agents/plugins.
 - LDAP/AD integration supports one directory connection per tenant using simple bind + subtree search over LDAPS/StartTLS (no SASL/Kerberos/OAuth or live group-sync daemon; users/service accounts are provisioned explicitly from directory entries and verified present). Apache/AD group mapping is not automatic. Service accounts in LDAP tenants are linked to a directory entry for identity provenance but authenticate at runtime with local Tiny Tickets API tokens, not LDAP binds.
 - **Backlog:** LDAP-tenant configuration area to map AD/LDAP groups to roles and automatically create users discovered in a configured directory tree/subtree; SLA alerts to queue owners; change blackout calendars; KB feedback/KCS quality metrics; report exports; cable/patch-panel DCIM and capacity heatmaps.

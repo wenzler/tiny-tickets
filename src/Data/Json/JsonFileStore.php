@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use RuntimeException;
+use TinyTickets\Dto\StorageCapabilitiesDTO;
 
 /**
  * Low-level document store for JSON files.
@@ -27,6 +28,20 @@ final class JsonFileStore
     public function directory(): string
     {
         return $this->directory;
+    }
+
+    /** Explicit limits of the JSON backend (small/demo/test deployment). */
+    public function capabilities(): StorageCapabilitiesDTO
+    {
+        return new StorageCapabilitiesDTO(
+            driver: 'json',
+            tenantScopedTree: true,
+            archivePartitions: true,
+            transactions: false,
+            multiWriter: false,
+            fullTextHistorySearch: false,
+            materializedReadModels: false,
+        );
     }
 
     /**
@@ -81,6 +96,7 @@ final class JsonFileStore
             throw new RuntimeException('The data store is read-only.');
         }
         $path = $this->path($file);
+        $this->ensureParentDirectory($path);
         $lock = $this->openLock($path);
         if ($lock === null) {
             throw new RuntimeException('Unable to open lock file for: ' . $file);
@@ -144,6 +160,105 @@ final class JsonFileStore
         }
     }
 
+    /** Physical directory for one tenant's data tree (generation 2 layout). */
+    public function tenantDirectory(string $tenantId): string
+    {
+        $this->assertTenantId($tenantId);
+        return $this->directory . '/tenants/' . $tenantId;
+    }
+
+    /**
+     * Read a tenant-scoped document from tenants/<tenantId>/<file>.
+     *
+     * @param array<string, mixed> $default
+     * @return array<string, mixed>
+     */
+    public function readTenant(string $tenantId, string $file, array $default = []): array
+    {
+        $this->assertTenantId($tenantId);
+        return $this->read('tenants/' . $tenantId . '/' . $file, $default);
+    }
+
+    /**
+     * Atomically mutate a tenant-scoped document in tenants/<tenantId>/<file>.
+     */
+    public function mutateTenant(string $tenantId, string $file, callable $mutator, array $default = []): mixed
+    {
+        $this->assertTenantId($tenantId);
+        return $this->mutate('tenants/' . $tenantId . '/' . $file, $mutator, $default);
+    }
+
+    public function tenantFileExists(string $tenantId, string $file): bool
+    {
+        $this->assertTenantId($tenantId);
+        return is_file($this->path('tenants/' . $tenantId . '/' . $file));
+    }
+
+    /** @return string[] tenant ids with a directory in the current generation */
+    public function tenantIds(): array
+    {
+        $root = $this->directory . '/tenants';
+        if (!is_dir($root)) {
+            return [];
+        }
+        $out = [];
+        foreach (scandir($root) ?: [] as $entry) {
+            if (!is_string($entry) || preg_match('/^[A-Za-z0-9_-]{1,80}$/', $entry) !== 1) {
+                continue;
+            }
+            if (is_dir($root . '/' . $entry)) {
+                $out[] = $entry;
+            }
+        }
+        sort($out, SORT_STRING);
+        return $out;
+    }
+
+    /** Remove a tenant's whole data tree (records, archive, counters, preferences). */
+    public function deleteTenantDirectory(string $tenantId): bool
+    {
+        if ($this->readOnly) {
+            throw new RuntimeException('The data store is read-only.');
+        }
+        $dir = $this->tenantDirectory($tenantId);
+        if (!is_dir($dir)) {
+            return false;
+        }
+        $this->deleteDirectory($dir);
+        return true;
+    }
+
+    private function assertTenantId(string $tenantId): void
+    {
+        if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $tenantId) !== 1) {
+            throw new RuntimeException('Invalid tenant identifier.');
+        }
+    }
+
+    private function deleteDirectory(string $dir): void
+    {
+        $items = scandir($dir);
+        if ($items === false) {
+            throw new RuntimeException('Unable to read tenant data directory.');
+        }
+        foreach ($items as $item) {
+            if ($item === '.' || $item === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $item;
+            if (is_dir($path) && !is_link($path)) {
+                $this->deleteDirectory($path);
+            } else {
+                if (!@unlink($path)) {
+                    throw new RuntimeException('Unable to delete tenant data file.');
+                }
+            }
+        }
+        if (!@rmdir($dir)) {
+            throw new RuntimeException('Unable to delete tenant data directory.');
+        }
+    }
+
     private function path(string $file): string
     {
         if (preg_match('#^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$#', $file) !== 1) {
@@ -187,6 +302,7 @@ final class JsonFileStore
 
     private function writeAtomically(string $path, array $document): void
     {
+        $this->ensureParentDirectory($path);
         $json = json_encode(
             $document,
             JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
@@ -205,6 +321,14 @@ final class JsonFileStore
     public function isReadOnly(): bool
     {
         return $this->readOnly;
+    }
+
+    private function ensureParentDirectory(string $path): void
+    {
+        $dir = dirname($path);
+        if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+            throw new RuntimeException('Unable to create data directory.');
+        }
     }
 
     private function ensureDirectory(): void

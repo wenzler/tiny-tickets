@@ -9,6 +9,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\SetupService;
@@ -28,6 +29,7 @@ final class AuthController
         private readonly UserTransformer $userTransformer,
         private readonly TenantTransformer $tenantTransformer,
         private readonly Session $session,
+        private readonly ?StorageCapabilitiesDTO $storage = null,
     ) {
     }
 
@@ -103,6 +105,7 @@ final class AuthController
             'meta' => $this->meta->build($ctx),
             'serverTime' => Dates::now(),
             'csrfToken' => $this->session->get('csrf_token'),
+            'storage' => $this->storage?->toArray(),
         ];
     }
 }

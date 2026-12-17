@@ -153,7 +153,7 @@ final class TenantTransferService
             }
             $sections['attachments'] = $attachments;
 
-            $countersDoc = $this->app->store->read('counters.json', ['version' => 1]);
+            $countersDoc = $this->app->store->readTenant($tenantId, 'counters.json', ['version' => 1]);
             $counters = [];
             foreach (self::COUNTER_BUCKETS as $bucket) {
                 if (isset($countersDoc[$bucket][$tenantId])) {
@@ -1229,7 +1229,7 @@ final class TenantTransferService
 
         // --- Counters (merge max so future numbering never regresses) ----
         if (!$dry && is_array($sections['counters'] ?? null)) {
-            $this->app->store->mutate('counters.json', static function (array &$doc) use ($sections, $realTarget): void {
+            $this->app->store->mutateTenant($realTarget, 'counters.json', static function (array &$doc) use ($sections, $realTarget): void {
                 foreach (self::COUNTER_BUCKETS as $bucket) {
                     if (!isset($sections['counters'][$bucket])) {
                         continue;

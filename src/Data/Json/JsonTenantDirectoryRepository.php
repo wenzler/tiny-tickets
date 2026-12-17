@@ -7,6 +7,9 @@ namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
 use TinyTickets\Dto\TenantDirectoryDTO;
 
+/**
+ * Per-tenant directory configuration stored in tenants/<tenantId>/tenant_directories.json.
+ */
 final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryInterface
 {
     private const FILE = 'tenant_directories.json';
@@ -20,9 +23,10 @@ final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryIn
     public function all(): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
-            if (is_array($item)) {
-                $out[] = TenantDirectoryDTO::fromArray($item);
+        foreach ($this->store->tenantIds() as $tenantId) {
+            $directory = $this->find($tenantId);
+            if ($directory !== null) {
+                $out[] = $directory;
             }
         }
         return $out;
@@ -30,7 +34,7 @@ final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryIn
 
     public function find(string $tenantId): ?TenantDirectoryDTO
     {
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 return TenantDirectoryDTO::fromArray($item);
             }
@@ -40,7 +44,7 @@ final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryIn
 
     public function save(TenantDirectoryDTO $directory): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($directory): void {
+        $this->store->mutateTenant($directory->tenantId, self::FILE, static function (array &$doc) use ($directory): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['tenantId'] ?? null) === $directory->tenantId) {

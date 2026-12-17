@@ -19,7 +19,7 @@ final class JsonPirRepository implements PirRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = PirDTO::fromArray($item);
             }
@@ -50,7 +50,7 @@ final class JsonPirRepository implements PirRepositoryInterface
 
     public function save(PirDTO $pir): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($pir): void {
+        $this->store->mutateTenant($pir->tenantId, self::FILE, static function (array &$doc) use ($pir): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $pir->id) {

@@ -19,7 +19,7 @@ final class JsonCustomerSiteRepository implements CustomerSiteRepositoryInterfac
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = CustomerSiteDTO::fromArray($item);
             }
@@ -40,7 +40,7 @@ final class JsonCustomerSiteRepository implements CustomerSiteRepositoryInterfac
 
     public function save(CustomerSiteDTO $site): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($site): void {
+        $this->store->mutateTenant($site->tenantId, self::FILE, static function (array &$doc) use ($site): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $site->id) {

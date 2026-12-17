@@ -19,7 +19,7 @@ final class JsonImprovementActionRepository implements ImprovementActionReposito
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = ImprovementActionDTO::fromArray($item);
             }
@@ -43,7 +43,7 @@ final class JsonImprovementActionRepository implements ImprovementActionReposito
 
     public function save(ImprovementActionDTO $action): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($action): void {
+        $this->store->mutateTenant($action->tenantId, self::FILE, static function (array &$doc) use ($action): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $action->id) {
@@ -57,7 +57,7 @@ final class JsonImprovementActionRepository implements ImprovementActionReposito
 
     public function delete(string $tenantId, string $id): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId, $id): void {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $id): void {
             $doc['items'] = array_values(array_filter(
                 $doc['items'] ?? [],
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id && ($item['tenantId'] ?? null) === $tenantId)

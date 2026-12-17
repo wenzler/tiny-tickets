@@ -536,9 +536,9 @@ final class ViewService
 
     private function preference(AuthContextDTO $ctx): ?string
     {
-        $doc = $this->store->read(self::PREF_FILE, ['version' => 1, 'items' => []]);
+        $doc = $this->store->readTenant($ctx->tenant->id, self::PREF_FILE, ['version' => 1, 'items' => []]);
         foreach (($doc['items'] ?? []) as $row) {
-            if (is_array($row) && ($row['tenantId'] ?? null) === $ctx->tenant->id && ($row['userId'] ?? null) === $ctx->user->id) {
+            if (is_array($row) && ($row['userId'] ?? null) === $ctx->user->id) {
                 return is_string($row['viewId'] ?? null) && $row['viewId'] !== '' ? $row['viewId'] : null;
             }
         }

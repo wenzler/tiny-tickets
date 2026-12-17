@@ -19,7 +19,7 @@ final class JsonAssetRepository implements AssetRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = AssetDTO::fromArray($item);
             }
@@ -40,7 +40,7 @@ final class JsonAssetRepository implements AssetRepositoryInterface
 
     public function save(AssetDTO $asset): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($asset): void {
+        $this->store->mutateTenant($asset->tenantId, self::FILE, static function (array &$doc) use ($asset): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
             foreach ($doc['items'] as $index => $item) {

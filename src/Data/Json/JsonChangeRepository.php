@@ -22,7 +22,7 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = ChangeDTO::fromArray($item);
             }
@@ -50,7 +50,7 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
 
     public function save(ChangeDTO $change): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($change): void {
+        $this->store->mutateTenant($change->tenantId, self::FILE, static function (array &$doc) use ($change): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
             foreach ($doc['items'] as $index => $item) {

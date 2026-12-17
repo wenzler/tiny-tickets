@@ -19,7 +19,7 @@ final class JsonFeedbackRepository implements FeedbackRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = FeedbackDTO::fromArray($item);
             }
@@ -50,7 +50,7 @@ final class JsonFeedbackRepository implements FeedbackRepositoryInterface
 
     public function save(FeedbackDTO $feedback): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($feedback): void {
+        $this->store->mutateTenant($feedback->tenantId, self::FILE, static function (array &$doc) use ($feedback): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $feedback->id) {

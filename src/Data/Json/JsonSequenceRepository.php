@@ -57,7 +57,7 @@ final class JsonSequenceRepository implements SequenceRepositoryInterface
 
     private function next(string $bucket, string $tenantId, string $prefix): string
     {
-        $number = (int) $this->store->mutate(self::FILE, static function (array &$doc) use ($bucket, $tenantId): int {
+        $number = (int) $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($bucket, $tenantId): int {
             $doc[$bucket] = is_array($doc[$bucket] ?? null) ? $doc[$bucket] : [];
             $next = (int) ($doc[$bucket][$tenantId] ?? 0) + 1;
             $doc[$bucket][$tenantId] = $next;

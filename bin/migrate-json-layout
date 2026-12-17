@@ -1,0 +1,89 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration from flat JSON generation-1 files (data/tickets.json etc.)
+ * to the tenant-scoped generation-2 data tree (data/tenants/<tenantId>/...).
+ *
+ * Usage:
+ *   php bin/migrate-json-layout [--source=DIR] [--target=DIR] [--dry-run] [--force] [--keep-old]
+ *
+ * With no --source/--target the configured data directory is migrated in place
+ * and legacy tenant-scoped files are removed after the tenant tree is written.
+ * Stop the application and take a backup first. The script never runs as part
+ * of normal HTTP requests; app code reads only the current generation.
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Services\JsonLayoutMigrationService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-json-layout [--source=DIR] [--target=DIR] [--dry-run] [--force] [--keep-old]\n";
+        echo "Migrates legacy flat JSON files to data/tenants/<tenantId>/... and reports counts/checksum.\n";
+        echo "Stop Tiny Tickets and back up data/ before in-place migration.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif ($arg === '--force') {
+        $options['force'] = true;
+    } elseif ($arg === '--keep-old') {
+        $options['keep-old'] = true;
+    } elseif (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$source = $options['source'] ?? (string) $config['data_dir'];
+$target = $options['target'] ?? $source;
+$dryRun = (bool) ($options['dry-run'] ?? false);
+
+try {
+    $result = (new JsonLayoutMigrationService())->migrate(
+        $source,
+        $target,
+        $dryRun,
+        (bool) ($options['force'] ?? false),
+        (bool) ($options['keep-old'] ?? false)
+    );
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+if ($result['alreadyMigrated']) {
+    foreach ($result['warnings'] as $warning) {
+        echo $warning . "\n";
+    }
+    exit(0);
+}
+
+echo ($dryRun ? 'Migration dry run' : 'Migration complete') . "\n";
+echo "  Source:   {$result['source']}\n";
+echo "  Target:   {$result['target']}\n";
+echo "  Tenants:  " . count($result['tenants']) . "\n";
+echo "  Files:    {$result['files']}\n";
+echo "  Records:  {$result['records']}\n";
+echo "  Checksum: {$result['checksum']}\n";
+foreach ($result['tenants'] as $tenantId => $files) {
+    echo "  Tenant {$tenantId}:\n";
+    foreach ($files as $file => $count) {
+        echo sprintf("    %-40s %d\n", $file, $count);
+    }
+}
+foreach ($result['warnings'] as $warning) {
+    echo "  Warning: {$warning}\n";
+}
+if (!$dryRun && $result['removedLegacy'] !== []) {
+    echo '  Removed legacy files: ' . implode(', ', $result['removedLegacy']) . "\n";
+}

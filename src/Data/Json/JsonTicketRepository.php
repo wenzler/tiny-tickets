@@ -34,12 +34,12 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         $items = [];
         $sources = [];
         if ($filter->archiveScope !== 'only') {
-            foreach ($this->rawItems() as $raw) {
+            foreach ($this->rawItems($filter->tenantId) as $raw) {
                 $sources[] = [$raw, false];
             }
         }
         if ($filter->archiveScope !== 'exclude' && $this->archive !== null) {
-            foreach ($this->archive->forType('tickets') as $raw) {
+            foreach ($this->archive->forType($filter->tenantId, 'tickets') as $raw) {
                 $sources[] = [$raw, true];
             }
         }
@@ -72,7 +72,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
 
     public function find(string $tenantId, string $id): ?TicketDTO
     {
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
                 return TicketDTO::fromArray($raw);
             }
@@ -90,7 +90,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
 
     public function save(TicketDTO $ticket): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($ticket): void {
+        $this->store->mutateTenant($ticket->tenantId, self::FILE, static function (array &$doc) use ($ticket): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
             foreach ($doc['items'] as $index => $item) {
@@ -110,7 +110,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     {
         $active = $this->config->activeStatuses();
         $counts = [];
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
                 continue;
             }
@@ -130,7 +130,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     {
         $active = $this->config->activeStatuses();
         $stats = [];
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
                 continue;
             }
@@ -153,9 +153,9 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     }
 
     /** @return array<int, mixed> */
-    private function rawItems(): array
+    private function rawItems(string $tenantId): array
     {
-        $items = $this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? [];
+        $items = $this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? [];
         return is_array($items) ? $items : [];
     }
 

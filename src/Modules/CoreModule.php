@@ -31,12 +31,12 @@ final class CoreModule implements ModuleInterface
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $privacyController = new PrivacyController($app->privacy);
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
-            'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now()],
+            'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now(), 'storage' => $app->storageCapabilities->toArray()],
         ]));
         $router->get('/api/setup/status', fn (Request $r, array $p = []) => $setupController->status($r));
         $router->post('/api/setup/complete', fn (Request $r, array $p = []) => $setupController->complete($r));

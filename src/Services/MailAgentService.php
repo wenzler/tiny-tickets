@@ -179,7 +179,7 @@ final class MailAgentService
             'lastError' => isset($input['lastError']) && is_string($input['lastError']) ? mb_substr($input['lastError'], 0, 300) : null,
             'lastSeenAt' => $now,
         ];
-        $this->store->mutate('mail_agents.json', static function (array &$doc) use ($record): void {
+        $this->store->mutateTenant($ctx->tenant->id, 'mail_agents.json', static function (array &$doc) use ($record): void {
             $doc['version'] = 1;
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
@@ -199,10 +199,10 @@ final class MailAgentService
         if (!$ctx->isMasterAdmin() && !$ctx->can('admin.mail') && !$ctx->can('admin.notifications')) {
             throw HttpException::forbidden('You do not have permission to view mail agents.');
         }
-        $doc = $this->store->read('mail_agents.json', ['version' => 1, 'items' => []]);
+        $doc = $this->store->readTenant($ctx->tenant->id, 'mail_agents.json', ['version' => 1, 'items' => []]);
         $out = [];
         foreach (($doc['items'] ?? []) as $item) {
-            if (is_array($item) && ($item['tenantId'] ?? null) === $ctx->tenant->id) {
+            if (is_array($item)) {
                 $out[] = $item;
             }
         }

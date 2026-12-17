@@ -19,7 +19,7 @@ final class JsonCustomerOrganisationRepository implements CustomerOrganisationRe
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = CustomerOrganisationDTO::fromArray($item);
             }
@@ -40,7 +40,7 @@ final class JsonCustomerOrganisationRepository implements CustomerOrganisationRe
 
     public function save(CustomerOrganisationDTO $organisation): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($organisation): void {
+        $this->store->mutateTenant($organisation->tenantId, self::FILE, static function (array &$doc) use ($organisation): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $organisation->id) {

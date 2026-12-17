@@ -72,4 +72,4 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 
 ## Lifecycle archiving
 
-Closed history grows without bound in any ITSM. `bin/archive-records` moves terminal incidents, changes, problems and service requests older than N days into `data/archive/<year>/<type>.json` (partitioned by terminal year). Active lists exclude archived records; details remain resolvable by id but read-only; incidents expose `archived=hide|include|only`; reports include archived incidents for prior-year SLO trends. See [`docs/archiving.md`](archiving.md).
+Closed history grows without bound in any ITSM. `bin/archive-records` moves terminal incidents, changes, problems and service requests older than N days into `data/tenants/<tenantId>/archive/<year>/<type>.json` (partitioned by terminal year per tenant). Active lists exclude archived records; details remain resolvable by id but read-only; incidents expose `archived=hide|include|only`; reports include archived incidents for prior-year SLO trends. See [`docs/archiving.md`](archiving.md).

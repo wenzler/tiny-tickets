@@ -16,6 +16,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
 use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Forms\FormRegistry;
 use TinyTickets\Modules\AdminModule;
 use TinyTickets\Modules\AssetModule;
@@ -202,6 +203,7 @@ final class App
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
+    public readonly StorageCapabilitiesDTO $storageCapabilities;
 
     public readonly string $baseUrl;
     public readonly string $basePath;
@@ -220,6 +222,7 @@ final class App
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
         $this->store = new JsonFileStore($dataDir, $this->readOnly);
+        $this->storageCapabilities = $this->store->capabilities();
 
         // --- Data layer (replace these implementations for another backend) ---
         $this->usersRepo = new JsonUserRepository($this->store);

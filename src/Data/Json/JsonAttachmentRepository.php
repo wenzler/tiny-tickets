@@ -13,7 +13,7 @@ final class JsonAttachmentRepository implements AttachmentRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = AttachmentDTO::fromArray($item);
             }
@@ -45,7 +45,7 @@ final class JsonAttachmentRepository implements AttachmentRepositoryInterface
 
     public function save(AttachmentDTO $attachment): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($attachment): void {
+        $this->store->mutateTenant($attachment->tenantId, self::FILE, static function (array &$doc) use ($attachment): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $idx => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $attachment->id) {
@@ -59,7 +59,7 @@ final class JsonAttachmentRepository implements AttachmentRepositoryInterface
 
     public function delete(string $tenantId, string $id): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId, $id): void {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $id): void {
             $items = [];
             foreach (($doc['items'] ?? []) as $item) {
                 if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId && ($item['id'] ?? null) === $id) {

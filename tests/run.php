@@ -118,6 +118,8 @@ function expectHttp(callable $fn, int $status, ?string $code = null): HttpExcept
     throw new RuntimeException("Expected HTTP {$status} exception, but none was thrown");
 }
 
+require __DIR__ . '/storage_contract.php';
+
 $adminCtx = null;
 $setupResult = null;
 $networkGroup = null;
@@ -1628,7 +1630,7 @@ test('per-tenant directory config is master-only, encrypted and supports wizard 
     same('127.0.0.1', $saved->host);
     $api = $app->directoryService->apiConfig($adminCtx, $tenantB->id);
     ok($api !== null && $api['hasBindPassword'] === true && !array_key_exists('bindPassword', $api) && !array_key_exists('bindPasswordEncrypted', $api));
-    $raw = (string) file_get_contents($app->store->directory() . '/tenant_directories.json');
+    $raw = (string) file_get_contents($app->store->tenantDirectory($tenantB->id) . '/tenant_directories.json');
     ok(!str_contains($raw, 'BindSecret123!'), 'directory bind password must be encrypted at rest');
     ok(str_contains($raw, 'v1:'), 'encrypted payload marker expected');
     $plain = \TinyTickets\Support\Crypto::decrypt($saved->bindPasswordEncrypted, $app->usersRepo->appSecret());
@@ -1677,7 +1679,7 @@ test('per-tenant directory config is master-only, encrypted and supports wizard 
         ]);
         $directory = $ldapApp->directoriesRepo->find($result['tenant']->id);
         ok($directory !== null && $directory->host === 'ldap.directorycorp.example');
-        $ldapRaw = (string) file_get_contents($tmpLdap . '/tenant_directories.json');
+        $ldapRaw = (string) file_get_contents($tmpLdap . '/tenants/' . $result['tenant']->id . '/tenant_directories.json');
         ok(!str_contains($ldapRaw, 'WizardSecret123!'), 'wizard directory password must be encrypted');
         ok($ldapApp->mailQueuesRepo->forTenant($result['tenant']->id) !== [], 'wizard creates a default mail queue');
     } finally {
@@ -2751,7 +2753,7 @@ test('archiving moves old terminal records into yearly files while detail access
 
     $summary = $app->archiveService->run(90);
     ok(($summary['moved']['tickets'] ?? 0) >= 1);
-    $archiveFile = $app->store->directory() . '/archive/2015/tickets.json';
+    $archiveFile = $app->store->tenantDirectory($adminCtx->tenant->id) . '/archive/2015/tickets.json';
     ok(is_file($archiveFile), 'yearly archive file created');
     $archivedDoc = json_decode((string) file_get_contents($archiveFile), true);
     ok(in_array($ticket->id, array_column($archivedDoc['items'] ?? [], 'id'), true));
@@ -3999,9 +4001,6 @@ test('NIST NVD vulnerability import matches CI properties, respects versions and
     ok($app->vulnerabilityService->countForTenant($adminCtx->tenant->id) >= 5);
 });
 
-echo "\n----------------------------------------\n";
-echo "Passed: {$passed}  Failed: {$failed}\n";
-
 // Stop the fake LDAP test server.
 if (isset($fakeLdapProc) && is_resource($fakeLdapProc)) {
     foreach ($fakeLdapPipes ?? [] as $pipe) {
@@ -4012,6 +4011,174 @@ if (isset($fakeLdapProc) && is_resource($fakeLdapProc)) {
     @proc_terminate($fakeLdapProc);
     @proc_close($fakeLdapProc);
 }
+
+
+echo "\nStorage layout, capabilities and repository contracts\n";
+
+registerStorageContractTests('json', function () use ($app) {
+    $dir = sys_get_temp_dir() . '/tiny-tickets-contract-json-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($dir, 0770, true);
+    $build = static function () use ($dir, $app): array {
+        $store = new \TinyTickets\Data\Json\JsonFileStore($dir);
+        $repos = [
+            'capabilities' => $store->capabilities(),
+            'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($store, $app->itsm),
+            'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($store),
+            'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($store),
+            'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($store),
+            'views' => new \TinyTickets\Data\Json\JsonViewRepository($store),
+            'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($store),
+            'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($store),
+        ];
+        $repos['fresh'] = static function () use ($dir, $app): array {
+            $freshStore = new \TinyTickets\Data\Json\JsonFileStore($dir);
+            return [
+                'capabilities' => $freshStore->capabilities(),
+                'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($freshStore, $app->itsm),
+                'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($freshStore),
+                'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($freshStore),
+                'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($freshStore),
+                'views' => new \TinyTickets\Data\Json\JsonViewRepository($freshStore),
+                'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($freshStore),
+                'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($freshStore),
+            ];
+        };
+        return $repos;
+    };
+    $ctx = $build();
+    $ctx['cleanup'] = static function () use ($dir): void {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($dir);
+    };
+    return $ctx;
+});
+
+test('JSON generation-2 layout isolates tenants physically; capabilities are explicit and exposed', function () use ($app, &$adminCtx, &$tenantB): void {
+    $tenantA = $adminCtx->tenant->id;
+    ok($app->store->tenantFileExists($tenantA, 'groups.json'), 'tenant A has its own groups document');
+    ok(!is_file($app->store->directory() . '/groups.json'), 'no flat all-tenant generation-1 data file is written');
+    $pathsA = [$app->store->tenantDirectory($tenantA)];
+    if ($tenantB !== null) {
+        ok($app->store->tenantDirectory($tenantB->id) !== $pathsA[0], 'tenant B has a separate data directory');
+        ok($app->store->tenantFileExists($tenantB->id, 'groups.json') || $app->store->tenantFileExists($tenantB->id, 'mail_queues.json'), 'tenant B documents live in its own tree');
+    }
+    $raw = (string) file_get_contents($app->store->tenantDirectory($tenantA) . '/tickets.json');
+    ok(!str_contains($raw, $tenantB?->id ?? 'ten_nonexistent'), 'tenant ticket file does not contain another tenant records');
+
+    $caps = $app->storageCapabilities;
+    same('json', $caps->driver);
+    ok($caps->tenantScopedTree && $caps->archivePartitions);
+    ok(!$caps->transactions && !$caps->multiWriter && !$caps->fullTextHistorySearch && !$caps->materializedReadModels);
+});
+
+test('offline JSON layout migration converts flat generation-1 files to tenant trees with dry-run, checksum and cutover cleanup', function (): void {
+    $base = sys_get_temp_dir() . '/tiny-tickets-migrate-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $src = $base . '/src';
+    $dst = $base . '/dst';
+    $inplace = $base . '/inplace';
+    $write = static function (string $path, array $doc, int $mode = 0660): void {
+        if (!is_dir(dirname($path))) {
+            mkdir(dirname($path), 0770, true);
+        }
+        file_put_contents($path, json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+        @chmod($path, $mode);
+    };
+    $fixture = static function (string $dir) use ($write): void {
+        mkdir($dir, 0770, true);
+        $write($dir . '/tenants.json', ['version' => 1, 'items' => [['id' => 'ten_a', 'slug' => 'a'], ['id' => 'ten_b', 'slug' => 'b']]]);
+        $write($dir . '/secrets.json', ['version' => 1, 'app' => ['initialized' => true], 'users' => []], 0600);
+        $write($dir . '/tickets.json', ['version' => 1, 'items' => [
+            ['id' => 't_a1', 'tenantId' => 'ten_a', 'title' => 'A ticket'],
+            ['id' => 't_b1', 'tenantId' => 'ten_b', 'title' => 'B ticket'],
+        ]]);
+        $write($dir . '/view_preferences.json', ['version' => 1, 'items' => [
+            ['tenantId' => 'ten_a', 'userId' => 'usr_a', 'viewId' => 'view_a'],
+        ]]);
+        $write($dir . '/tenant_directories.json', ['version' => 1, 'items' => [
+            ['tenantId' => 'ten_b', 'enabled' => false],
+        ]]);
+        $write($dir . '/mail_agents.json', ['version' => 1, 'items' => [
+            ['id' => 'agent_1', 'tenantId' => 'ten_a', 'agentName' => 'agent'],
+        ]]);
+        $write($dir . '/counters.json', ['version' => 1, 'ticketCounters' => ['ten_a' => 5, 'ten_b' => 2], 'assetCounters' => ['ten_b' => 3]]);
+        $write($dir . '/archive/2015/tickets.json', ['version' => 1, 'year' => 2015, 'type' => 'tickets', 'items' => [
+            ['id' => 'old_a', 'tenantId' => 'ten_a'],
+            ['id' => 'old_b', 'tenantId' => 'ten_b'],
+        ]]);
+        $write($dir . '/attachments.json', ['version' => 1, 'items' => [
+            ['id' => 'att_a1', 'tenantId' => 'ten_a'],
+        ]]);
+        mkdir($dir . '/attachments', 0770, true);
+        file_put_contents($dir . '/attachments/att_a1.bin', 'blob');
+        file_put_contents($dir . '/.htaccess', "Deny from all\n");
+    };
+    $fixture($src);
+    $fixture($inplace);
+    try {
+        $migrator = new \TinyTickets\Services\JsonLayoutMigrationService();
+        $dry = $migrator->migrate($src, $dst, true);
+        same(true, $dry['dryRun']);
+        same(false, is_dir($dst), 'dry-run writes nothing');
+        same(2, count($dry['tenants']));
+        same(10, $dry['files']);
+        same(10, $dry['records']);
+        ok(strlen($dry['checksum']) === 64);
+
+        $result = $migrator->migrate($src, $dst);
+        same($dry['checksum'], $result['checksum'], 'checksum stable between dry-run and migration');
+        same(['id' => 't_a1', 'tenantId' => 'ten_a', 'title' => 'A ticket'], json_decode((string) file_get_contents($dst . '/tenants/ten_a/tickets.json'), true)['items'][0]);
+        same('B ticket', json_decode((string) file_get_contents($dst . '/tenants/ten_b/tickets.json'), true)['items'][0]['title']);
+        ok(is_file($dst . '/tenants/ten_a/archive/2015/tickets.json'));
+        ok(is_file($dst . '/tenants/ten_b/archive/2015/tickets.json'));
+        $countersA = json_decode((string) file_get_contents($dst . '/tenants/ten_a/counters.json'), true);
+        same(5, $countersA['ticketCounters']['ten_a']);
+        ok(!isset($countersA['ticketCounters']['ten_b']));
+        same(3, json_decode((string) file_get_contents($dst . '/tenants/ten_b/counters.json'), true)['assetCounters']['ten_b']);
+        ok(is_file($dst . '/tenants/ten_a/view_preferences.json'));
+        ok(is_file($dst . '/tenants/ten_b/tenant_directories.json'));
+        ok(is_file($dst . '/tenants/ten_a/mail_agents.json'));
+        ok(is_file($dst . '/secrets.json') && is_file($dst . '/tenants.json'));
+        same('0600', substr(sprintf('%o', fileperms($dst . '/secrets.json')), -4), 'secrets permissions preserved');
+        same('blob', file_get_contents($dst . '/attachments/att_a1.bin'));
+        ok(is_file($dst . '/.htaccess'));
+
+        // Refuses to overwrite an existing tenant tree without --force.
+        $failed = false;
+        try {
+            $migrator->migrate($src, $dst);
+        } catch (RuntimeException $e) {
+            $failed = str_contains($e->getMessage(), '--force');
+        }
+        ok($failed, 'existing target tenant tree requires explicit force');
+        same(true, $migrator->migrate($dst, $dst)['alreadyMigrated'], 'already migrated data directory is detected');
+        $forced = $migrator->migrate($src, $dst, false, true);
+        same($result['checksum'], $forced['checksum']);
+
+        // In-place cutover writes the tenant tree and removes legacy tenant files.
+        $in = $migrator->migrate($inplace, $inplace);
+        same(false, $in['alreadyMigrated']);
+        ok(is_file($inplace . '/tenants/ten_a/tickets.json'));
+        ok(!is_file($inplace . '/tickets.json'), 'legacy flat tickets file removed after cutover');
+        ok(!is_file($inplace . '/counters.json'));
+        ok(!is_dir($inplace . '/archive'));
+        ok(is_file($inplace . '/tenants.json') && is_file($inplace . '/secrets.json'), 'global files remain at root');
+    } finally {
+        foreach ([$base] as $dir) {
+            if (!is_dir($dir)) { continue; }
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($it as $file) {
+                $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+            }
+            @rmdir($dir);
+        }
+    }
+});
+
+echo "\n----------------------------------------\n";
+echo "Passed: {$passed}  Failed: {$failed}\n";
 
 // Clean up the temporary data directory.
 $iterator = new RecursiveIteratorIterator(

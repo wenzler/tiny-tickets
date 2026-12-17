@@ -11,7 +11,7 @@ final class JsonDataListRepository implements DataListRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out=[];
-        foreach (($this->store->read(self::FILE,self::DEFAULT_DOC)['items']??[]) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE,self::DEFAULT_DOC)['items']??[]) as $item) {
             if (is_array($item) && ($item['tenantId']??null)===$tenantId) $out[]=DataListEntryDTO::fromArray($item);
         }
         return $out;
@@ -25,7 +25,7 @@ final class JsonDataListRepository implements DataListRepositoryInterface
     }
     public function save(DataListEntryDTO $entry): void
     {
-        $this->store->mutate(self::FILE,static function(array &$doc) use($entry): void {
+        $this->store->mutateTenant($entry->tenantId, self::FILE,static function(array &$doc) use($entry): void {
             $doc['items']=$doc['items']??[];
             foreach ($doc['items'] as $idx=>$item) {
                 if (is_array($item) && ($item['tenantId']??null)===$entry->tenantId && ($item['listKey']??null)===$entry->listKey && ($item['id']??null)===$entry->id) {

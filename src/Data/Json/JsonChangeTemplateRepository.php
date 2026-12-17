@@ -19,7 +19,7 @@ final class JsonChangeTemplateRepository implements ChangeTemplateRepositoryInte
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = ChangeTemplateDTO::fromArray($item);
             }
@@ -40,7 +40,7 @@ final class JsonChangeTemplateRepository implements ChangeTemplateRepositoryInte
 
     public function save(ChangeTemplateDTO $template): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($template): void {
+        $this->store->mutateTenant($template->tenantId, self::FILE, static function (array &$doc) use ($template): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $template->id) {

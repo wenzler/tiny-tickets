@@ -19,7 +19,7 @@ final class JsonViewRepository implements ViewRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = ViewDTO::fromArray($item);
             }
@@ -40,7 +40,7 @@ final class JsonViewRepository implements ViewRepositoryInterface
 
     public function save(ViewDTO $view): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($view): void {
+        $this->store->mutateTenant($view->tenantId, self::FILE, static function (array &$doc) use ($view): void {
             $doc['items'] = $doc['items'] ?? [];
             foreach ($doc['items'] as $index => $item) {
                 if (is_array($item) && ($item['id'] ?? null) === $view->id) {
@@ -54,7 +54,7 @@ final class JsonViewRepository implements ViewRepositoryInterface
 
     public function delete(string $tenantId, string $id): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId, $id): void {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $id): void {
             $doc['items'] = array_values(array_filter(
                 $doc['items'] ?? [],
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id && ($item['tenantId'] ?? null) === $tenantId)

@@ -19,7 +19,7 @@ final class JsonMailQueueRepository implements MailQueueRepositoryInterface
     public function forTenant(string $tenantId): array
     {
         $out = [];
-        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+        foreach (($this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
             if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
                 $out[] = MailQueueDTO::fromArray($item);
             }
@@ -51,7 +51,7 @@ final class JsonMailQueueRepository implements MailQueueRepositoryInterface
 
     public function save(MailQueueDTO $queue): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($queue): void {
+        $this->store->mutateTenant($queue->tenantId, self::FILE, static function (array &$doc) use ($queue): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
             foreach ($doc['items'] as $index => $item) {

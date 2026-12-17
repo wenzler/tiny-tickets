@@ -28,7 +28,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
     ): array {
         $needle = $search !== null ? mb_strtolower(trim($search)) : '';
         $items = [];
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
                 continue;
             }
@@ -71,7 +71,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
 
     public function find(string $tenantId, string $id): ?OutboxMessageDTO
     {
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
                 return OutboxMessageDTO::fromArray($raw);
             }
@@ -85,7 +85,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
         if ($messageId === '') {
             return null;
         }
-        foreach ($this->rawItems() as $raw) {
+        foreach ($this->rawItems($tenantId) as $raw) {
             if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $tenantId) {
                 continue;
             }
@@ -98,7 +98,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
 
     public function save(OutboxMessageDTO $message): void
     {
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($message): void {
+        $this->store->mutateTenant($message->tenantId, self::FILE, static function (array &$doc) use ($message): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
             foreach ($doc['items'] as $index => $item) {
@@ -122,7 +122,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
         }
         $now = Dates::now();
         $leased = [];
-        $this->store->mutate(self::FILE, static function (array &$doc) use ($tenantId, $queueIds, $limit, $leaseSeconds, $now, &$leased): void {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $queueIds, $limit, $leaseSeconds, $now, &$leased): void {
             $doc['items'] = $doc['items'] ?? [];
             $candidates = [];
             foreach ($doc['items'] as $index => $item) {
@@ -163,9 +163,9 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
     }
 
     /** @return array<int, mixed> */
-    private function rawItems(): array
+    private function rawItems(string $tenantId): array
     {
-        $items = $this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? [];
+        $items = $this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC)['items'] ?? [];
         return is_array($items) ? $items : [];
     }
 }

@@ -6,9 +6,9 @@ use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Support\AttachmentStorage;
 
 /**
- * Cascade purge of all tenant-scoped JSON records, counters, users and
- * attachment blobs when a master administrator deletes a tenant. The tenant
- * row itself is removed by TenantService after this purge succeeds.
+ * Cascade purge of a tenant's data tree (tenants/<tenantId>/), its users in
+ * the global secrets.json and its attachment blobs. The tenant row itself is
+ * removed by TenantService after this purge succeeds.
  */
 final class TenantDeletionService
 {
@@ -43,11 +43,6 @@ final class TenantDeletionService
         'view_preferences.json',
     ];
 
-    private const COUNTER_BUCKETS = [
-        'ticketCounters', 'assetCounters', 'changeCounters',
-        'problemCounters', 'serviceRequestCounters', 'knowledgeCounters',
-    ];
-
     public function __construct(
         private readonly JsonFileStore $store,
         private readonly AttachmentStorage $attachments,
@@ -59,13 +54,12 @@ final class TenantDeletionService
     {
         $removed = [];
 
-        // Remove attachment blobs first, then their metadata (attachments.json below).
-        $attachmentsPath = $this->store->directory() . '/attachments.json';
-        if (is_file($attachmentsPath)) {
-            $attachments = $this->store->read('attachments.json', ['version' => 1, 'items' => []]);
+        // Remove attachment blobs first, then the tenant tree below.
+        if ($this->store->tenantFileExists($tenantId, 'attachments.json')) {
+            $attachments = $this->store->readTenant($tenantId, 'attachments.json', ['version' => 1, 'items' => []]);
             $blobCount = 0;
             foreach (($attachments['items'] ?? []) as $item) {
-                if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId && is_string($item['id'] ?? null)) {
+                if (is_array($item) && is_string($item['id'] ?? null)) {
                     $this->attachments->delete($item['id']);
                     $blobCount++;
                 }
@@ -76,57 +70,35 @@ final class TenantDeletionService
         }
 
         foreach (self::ITEM_FILES as $file) {
-            $path = $this->store->directory() . '/' . $file;
-            if (!is_file($path)) {
+            if (!$this->store->tenantFileExists($tenantId, $file)) {
                 continue;
             }
-            $count = 0;
-            $this->store->mutate($file, static function (array &$doc) use ($tenantId, &$count): void {
-                $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
-                $kept = [];
-                foreach ($items as $item) {
-                    if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId) {
-                        $count++;
-                        continue;
-                    }
-                    $kept[] = $item;
-                }
-                $doc['items'] = array_values($kept);
-            }, ['version' => 1, 'items' => []]);
+            $doc = $this->store->readTenant($tenantId, $file, ['version' => 1, 'items' => []]);
+            $count = count(is_array($doc['items'] ?? null) ? $doc['items'] : []);
             if ($count > 0) {
                 $removed[$file] = $count;
             }
         }
 
-        $countersPath = $this->store->directory() . '/counters.json';
-        if (is_file($countersPath)) {
-            $this->store->mutate('counters.json', static function (array &$doc) use ($tenantId): void {
-                foreach (self::COUNTER_BUCKETS as $bucket) {
-                    if (is_array($doc[$bucket] ?? null)) {
-                        unset($doc[$bucket][$tenantId]);
-                    }
-                }
-            }, ['version' => 1]);
-        }
+        // Remove the whole tenant tree including archives, counters and preferences.
+        $this->store->deleteTenantDirectory($tenantId);
 
-        $secretsPath = $this->store->directory() . '/secrets.json';
-        if (is_file($secretsPath)) {
-            $removedUsers = 0;
-            $this->store->mutate('secrets.json', static function (array &$doc) use ($tenantId, &$removedUsers): void {
-                $users = is_array($doc['users'] ?? null) ? $doc['users'] : [];
-                $kept = [];
-                foreach ($users as $user) {
-                    if (is_array($user) && ($user['tenantId'] ?? null) === $tenantId) {
-                        $removedUsers++;
-                        continue;
-                    }
-                    $kept[] = $user; // Global master accounts (tenantId null) remain untouched.
+        // Remove tenant-bound users while keeping global master accounts (tenantId null).
+        $removedUsers = 0;
+        $this->store->mutate('secrets.json', static function (array &$doc) use ($tenantId, &$removedUsers): void {
+            $users = is_array($doc['users'] ?? null) ? $doc['users'] : [];
+            $kept = [];
+            foreach ($users as $user) {
+                if (is_array($user) && ($user['tenantId'] ?? null) === $tenantId) {
+                    $removedUsers++;
+                    continue;
                 }
-                $doc['users'] = array_values($kept);
-            }, ['version' => 1, 'users' => []]);
-            if ($removedUsers > 0) {
-                $removed['users'] = $removedUsers;
+                $kept[] = $user;
             }
+            $doc['users'] = array_values($kept);
+        }, ['version' => 1, 'users' => []]);
+        if ($removedUsers > 0) {
+            $removed['users'] = $removedUsers;
         }
 
         return $removed;

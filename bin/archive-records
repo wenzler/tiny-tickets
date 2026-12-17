@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 /**
  * Architecture note: move terminal records older than N days into yearly
- * archive files under data/archive/<year>/. This keeps active JSON files lean
+ * archive files under data/tenants/<tenantId>/archive/<year>/. This keeps active JSON files lean
  * so normal list/search requests do not decode years of closed history.
  *
  * Usage:
@@ -32,7 +32,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
 }
 if ($help) {
     echo "Usage: php bin/archive-records [--days=90] [--dry-run]\n";
-    echo "Moves closed/cancelled/completed items older than N days into data/archive/<year>/.\n";
+    echo "Moves closed/cancelled/completed items older than N days into data/tenants/<tenantId>/archive/<year>/.\n";
     exit(0);
 }
 $config = require $root . '/config/config.php';
