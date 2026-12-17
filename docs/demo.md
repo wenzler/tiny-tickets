@@ -55,9 +55,39 @@ Sign in as `demo` and open **Service report** (`#/reports`) to see:
 - a KCS coverage gap for Ecommerce;
 - backlog of open incidents, active changes, open problems and open service requests.
 
+## Read-only public demo (blocking alterations)
+
+Two independent layers can stop visitors from changing the demo tenant:
+
+1. **Application read-only mode:** start the app with `TINY_TICKETS_READ_ONLY=1`.
+   - Every mutating API call (`POST`, `PATCH`, `PUT`, `DELETE`) is rejected with `403` and error code `read_only`, except sign-in/sign-out/tenant-switch session endpoints.
+   - Login and API-token use skip non-essential metadata writes (`lastLoginAt`, token `lastUsedAt`, password rehash, login-throttle buckets), so a read-only filesystem does not cause login to fail.
+   - The JSON data store runs in read-only mode and refuses mutations directly as defence in depth.
+   - Reads, reports, downloads and attachment listing stay available because attachments are served through the authenticated API.
+
+2. **Filesystem permissions (defence in depth):** after seeding (`php bin/seed-demo --reset`), make the seeded data directory readable but not writable by the web/PHP user, for example (adjust owner/group for your PHP-FPM/Apache user):
+
+   ```sh
+   chown -R root:www-data /srv/tiny-tickets-demo-data
+   chmod -R a-w /srv/tiny-tickets-demo-data
+   chmod -R u+rwX,g+rX,o-rwx /srv/tiny-tickets-demo-data
+   ```
+
+   Use `TINY_TICKETS_READ_ONLY=1` **together** with read-only data permissions. If you make the data directory read-only without read-only mode (or before seeding), the app cannot open lock files or log in, because it expects to write runtime metadata. PHP session files are stored by PHP's configured session save path (normally outside `data/`), so they are unaffected. Keep the application code directory read-only and run the seed step before flipping the permissions.
+
+Example service environment:
+
+```sh
+TINY_TICKETS_DATA_DIR=/srv/tiny-tickets-demo-data
+TINY_TICKETS_READ_ONLY=1
+```
+
+`php bin/seed-demo --reset` must be run while the data directory is writable (for example before starting the read-only web service). To make a temporary test writable again: `chmod -R u+w /srv/tiny-tickets-demo-data`.
+
 ## Notes for a hosted public demo
 
 - The demo data is generated, not committed under `data/`; `data/` remains ignored by git. Run `bin/seed-demo` during deployment/boot.
 - Serve over HTTPS if exposed publicly; the `demo / demo` credentials are intentionally weak and public.
+- Use `TINY_TICKETS_READ_ONLY=1` plus read-only data permissions so visitors cannot alter the seeded tenant.
 - Use a disposable data directory/volume and reset on a schedule or before each deployment (`php bin/seed-demo --reset`).
 - Do not reuse the demo installation for real tenant data. Change the master administrator password created by the seed (`root@northwind.example`) or seed into a disposable environment.

@@ -52,6 +52,10 @@ return [
     'data_dir' => rtrim($dataDir, '/'),
     'base_path' => $basePath,
     'debug' => $bool('TINY_TICKETS_DEBUG', false),
+    // Demo/read-only deployment: reject mutating API calls cleanly and skip
+    // non-essential login/token metadata writes. Combine with read-only data
+    // directory permissions for defence in depth.
+    'read_only' => $bool('TINY_TICKETS_READ_ONLY', false),
     'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
     'session' => [
         'name' => 'tiny_tickets_sid',

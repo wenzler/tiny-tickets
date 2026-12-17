@@ -98,6 +98,7 @@ final class App
     public readonly JsonFileStore $store;
     public readonly FormRegistry $forms;
     public readonly ModuleRegistry $modules;
+    public readonly bool $readOnly;
 
     public readonly JsonUserRepository $usersRepo;
     public readonly JsonAssetRepository $assetsRepo;
@@ -159,11 +160,12 @@ final class App
         $configDir = (string) $config['config_dir'];
         $dataDir = (string) $config['data_dir'];
         $this->basePath = self::normalizeBasePath((string) ($config['base_path'] ?? ''));
+        $this->readOnly = (bool) ($config['read_only'] ?? false);
         $itsmPath = is_dir($configDir . '/itsm') ? $configDir . '/itsm' : $configDir . '/itsm.json';
         $this->itsm = ItsmConfig::fromPath($itsmPath);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
-        $this->store = new JsonFileStore($dataDir);
+        $this->store = new JsonFileStore($dataDir, $this->readOnly);
 
         // --- Data layer (replace these implementations for another backend) ---
         $this->usersRepo = new JsonUserRepository($this->store);
@@ -221,10 +223,10 @@ final class App
             $this->itsm
         );
 
-        $throttle = new LoginThrottle($this->store);
+        $throttle = new LoginThrottle($this->store, 5, 900, $this->readOnly);
         $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo);
         $this->userDirectories = new UserDirectoryManager(
-            new LocalUserDirectoryProvider($this->usersRepo),
+            new LocalUserDirectoryProvider($this->usersRepo, $this->readOnly),
             new LdapUserDirectoryProvider($this->directoriesRepo, $this->directoryService),
             $this->directoriesRepo
         );
@@ -238,7 +240,8 @@ final class App
             $this->session,
             $throttle,
             $this->authManager,
-            $this->credentialVerifier
+            $this->credentialVerifier,
+            $this->readOnly
         );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
@@ -324,6 +327,13 @@ final class App
     public function handle(Request $request): Response
     {
         try {
+            if ($this->readOnly && in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+                $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant'];
+                if (!in_array($request->path, $readOnlyAllowed, true)) {
+                    throw new HttpException(403, 'read_only', 'This deployment is read-only. Records and attachments cannot be changed.');
+                }
+            }
+
             $this->session->start($request);
             $this->auth->setRequest($request);
             if (!is_string($this->session->get('csrf_token')) || $this->session->get('csrf_token') === '') {

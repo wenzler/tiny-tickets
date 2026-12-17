@@ -17,8 +17,10 @@ use RuntimeException;
  */
 final class JsonFileStore
 {
-    public function __construct(private readonly string $directory)
-    {
+    public function __construct(
+        private readonly string $directory,
+        private readonly bool $readOnly = false,
+    ) {
         $this->ensureDirectory();
     }
 
@@ -36,6 +38,16 @@ final class JsonFileStore
     public function read(string $file, array $default = []): array
     {
         $path = $this->path($file);
+        if ($this->readOnly) {
+            if (!is_file($path)) {
+                return $default;
+            }
+            $raw = @file_get_contents($path);
+            if ($raw === false) {
+                throw new RuntimeException('Unable to read data file: ' . $file);
+            }
+            return $this->decode($raw, $file, $default);
+        }
         $lock = $this->openLock($path);
         if ($lock === null) {
             return $default;
@@ -65,6 +77,9 @@ final class JsonFileStore
      */
     public function mutate(string $file, callable $mutator, array $default = []): mixed
     {
+        if ($this->readOnly) {
+            throw new RuntimeException('The data store is read-only.');
+        }
         $path = $this->path($file);
         $lock = $this->openLock($path);
         if ($lock === null) {
@@ -95,6 +110,9 @@ final class JsonFileStore
     /** Append one line to a plain-text log file under an exclusive lock. */
     public function appendLine(string $file, string $line, int $mode = 0660): void
     {
+        if ($this->readOnly) {
+            throw new RuntimeException('The data store is read-only.');
+        }
         $path = $this->path($file);
         $lock = $this->openLock($path);
         if ($lock === null) {
@@ -117,6 +135,9 @@ final class JsonFileStore
 
     public function restrict(string $file, int $mode): void
     {
+        if ($this->readOnly) {
+            return;
+        }
         $path = $this->path($file);
         if (is_file($path)) {
             @chmod($path, $mode);
@@ -176,8 +197,19 @@ final class JsonFileStore
         }
     }
 
+    public function isReadOnly(): bool
+    {
+        return $this->readOnly;
+    }
+
     private function ensureDirectory(): void
     {
+        if ($this->readOnly) {
+            if (!is_dir($this->directory) || !is_readable($this->directory)) {
+                throw new RuntimeException('Data directory is not readable: ' . $this->directory);
+            }
+            return;
+        }
         if (!is_dir($this->directory) && !mkdir($this->directory, 0770, true) && !is_dir($this->directory)) {
             throw new RuntimeException('Unable to create data directory: ' . $this->directory);
         }

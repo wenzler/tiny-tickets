@@ -43,6 +43,7 @@ final class AuthService
         private readonly LoginThrottle $throttle,
         private readonly AuthManager $authManager,
         private readonly CredentialVerifier $credentials,
+        private readonly bool $readOnly = false,
     ) {
     }
 
@@ -80,10 +81,12 @@ final class AuthService
         }
 
         $this->throttle->recordSuccess($ip, $email);
-        $now = Dates::now();
-        $user->lastLoginAt = $now;
-        $user->updatedAt = $now;
-        $this->users->save($user);
+        if (!$this->readOnly) {
+            $now = Dates::now();
+            $user->lastLoginAt = $now;
+            $user->updatedAt = $now;
+            $this->users->save($user);
+        }
 
         return $this->establishSession($user, $this->activeTenantIdFor($user, null));
     }
@@ -281,7 +284,7 @@ final class AuthService
                 return null;
             }
             // API tokens are tenant-bound to their user (active tenant is their own tenant).
-            if ($token->lastUsedAt === null || strtotime($token->lastUsedAt) < time() - 60) {
+            if (!$this->readOnly && ($token->lastUsedAt === null || strtotime($token->lastUsedAt) < time() - 60)) {
                 $token->lastUsedAt = Dates::now();
                 $this->users->save($user);
             }
@@ -292,10 +295,12 @@ final class AuthService
 
     private function establishProviderSession(UserDTO $user, string $providerName, string $fingerprint): AuthContextDTO
     {
-        $now = Dates::now();
-        $user->lastLoginAt = $now;
-        $user->updatedAt = $now;
-        $this->users->save($user);
+        if (!$this->readOnly) {
+            $now = Dates::now();
+            $user->lastLoginAt = $now;
+            $user->updatedAt = $now;
+            $this->users->save($user);
+        }
         return $this->establishSession($user, $this->activeTenantIdFor($user, null), $providerName, $fingerprint);
     }
 

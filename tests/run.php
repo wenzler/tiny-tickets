@@ -2555,6 +2555,27 @@ test('attachments support all workspace entities and defend against manipulation
     @unlink($txtPath);
 });
 
+test('read-only deployment mode blocks mutating APIs with a clean error and allows reads', function () use ($app, $config, &$adminCtx): void {
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    ok($roApp->readOnly && $roApp->store->isReadOnly());
+    $resp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/tickets', [], ['content-type' => 'application/json'], '{}'));
+    same(403, $resp->status);
+    same('read_only', $resp->data['error']['code'] ?? null);
+    // Reads continue to work in read-only mode.
+    $ctx = $roApp->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    ok($roApp->ticketService->list($ctx, ['limit' => 1])['total'] >= 1);
+    // Mutating the data store directly is refused as defence in depth.
+    $refused = false;
+    try {
+        $roApp->store->mutate('tickets.json', static function (array &$doc): void { $doc['items'][] = ['tamper' => true]; }, ['version' => 1, 'items' => []]);
+    } catch (RuntimeException $e) {
+        $refused = str_contains($e->getMessage(), 'read-only');
+    }
+    ok($refused, 'read-only store must refuse mutations');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

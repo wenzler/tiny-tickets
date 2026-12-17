@@ -21,6 +21,7 @@ final class LoginThrottle
         private readonly JsonFileStore $store,
         private readonly int $maxAttempts = 5,
         private readonly int $windowSeconds = 900,
+        private readonly bool $readOnly = false,
     ) {
     }
 
@@ -42,6 +43,9 @@ final class LoginThrottle
 
     public function recordFailure(string $ip, string $email): void
     {
+        if ($this->readOnly) {
+            return;
+        }
         $key = $this->key($ip, $email);
         $now = time();
         $this->store->mutate(self::FILE, function (array &$doc) use ($key, $now): void {
@@ -63,6 +67,9 @@ final class LoginThrottle
 
     public function recordSuccess(string $ip, string $email): void
     {
+        if ($this->readOnly) {
+            return;
+        }
         $key = $this->key($ip, $email);
         $this->store->mutate(self::FILE, static function (array &$doc) use ($key): void {
             unset($doc['buckets'][$key]);

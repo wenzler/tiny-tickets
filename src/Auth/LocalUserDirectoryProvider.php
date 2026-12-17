@@ -18,8 +18,10 @@ use TinyTickets\Support\Roles;
  */
 final class LocalUserDirectoryProvider implements UserDirectoryProviderInterface
 {
-    public function __construct(private readonly UserRepositoryInterface $users)
-    {
+    public function __construct(
+        private readonly UserRepositoryInterface $users,
+        private readonly bool $readOnly = false,
+    ) {
     }
 
     public function type(): string
@@ -40,7 +42,7 @@ final class LocalUserDirectoryProvider implements UserDirectoryProviderInterface
         if (!password_verify($password, $user->passwordHash)) {
             return false;
         }
-        if (password_needs_rehash($user->passwordHash, PASSWORD_DEFAULT)) {
+        if (!$this->readOnly && password_needs_rehash($user->passwordHash, PASSWORD_DEFAULT)) {
             $user->passwordHash = password_hash($password, PASSWORD_DEFAULT);
             $user->updatedAt = Dates::now();
             $this->users->save($user);
