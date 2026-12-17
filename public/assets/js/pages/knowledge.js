@@ -51,6 +51,7 @@ export async function renderKnowledgePage(navCtx) {
         if (action === 'edit') { modal.hide(); openEdit(a); return; }
         try { await dataSource.actionKnowledge(id, { action }); modal.hide(); data = await dataSource.listKnowledge(mine ? { mine: '1' } : {}); render(); toast('Article updated.', { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
       });
+      modal.show();
     } catch (e) { toast(e.message || 'Unable to open article.', { type: 'danger' }); }
   }
   const inReviewAllowed = (s) => ['draft','in_review'].includes(s);

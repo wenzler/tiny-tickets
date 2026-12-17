@@ -58,6 +58,7 @@ export async function renderServiceRequestsPage(navCtx) {
         if (['reject','cancel'].includes(action) && !note) return;
         try { await dataSource.actionServiceRequest(id, { action, reason: note || '', note: note || '' }); modal.hide(); data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {}); render(); toast(`Request ${action}ed.`, { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
       });
+      modal.show();
     } catch (e) { toast(e.message || 'Unable to open request.', { type: 'danger' }); }
   }
   shell.contentEl.addEventListener('change', (e) => { if (e.target.id !== 'sr-opened-by') return; const q = new URLSearchParams(); if (e.target.value === 'me') q.set('openedBy', 'me'); window.location.hash = `#/service-requests${q.toString() ? '?' + q.toString() : ''}`; });
