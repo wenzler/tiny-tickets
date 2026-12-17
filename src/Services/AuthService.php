@@ -122,6 +122,12 @@ final class AuthService
             return $this->contextFromBearerToken($this->request);
         }
 
+        // Before setup there are no users to authenticate. Never let an outer
+        // Apache Basic Auth credential set turn the setup wizard into a 401 loop.
+        if (!$this->users->isInitialized()) {
+            return null;
+        }
+
         $sessionUser = null;
         $userId = $this->session->get('user_id');
         if (is_string($userId) && $userId !== '') {
@@ -133,27 +139,22 @@ final class AuthService
             }
         }
 
-        // Request-based providers (HTTP Basic / Apache REMOTE_USER / future LDAP)
-        if ($this->request !== null) {
+        // An established Tiny Tickets session is authoritative. Apache Basic
+        // Auth (or a browser-cached Authorization header) may carry different
+        // credentials than the Tiny Tickets account, especially when Apache is
+        // only fencing the app. Do not let that invalidate a valid session or
+        // make the login form unusable; Basic credentials are only used to
+        // establish a new session when no session is present.
+        if ($sessionUser === null && $this->request !== null) {
             $detected = $this->authManager->detect($this->request);
             if ($detected !== null) {
                 $provider = $detected['provider'];
-                $expectedFingerprint = hash('sha256', $detected['fingerprint'] . '|' . ($sessionUser?->passwordHash ?? ''));
-                $storedProvider = $this->session->get('auth_provider');
-                $storedFingerprint = $this->session->get('auth_fingerprint');
-                $sessionMatchesCredentials = $sessionUser !== null
-                    && $storedProvider === $provider->name()
-                    && is_string($storedFingerprint)
-                    && hash_equals($storedFingerprint, $expectedFingerprint);
-
-                if (!$sessionMatchesCredentials) {
-                    $verified = $provider->authenticate($this->request);
-                    if ($verified === null) {
-                        $this->clearAuth();
-                        return null;
-                    }
-                    return $this->establishProviderSession($verified, $provider->name(), $detected['fingerprint']);
+                $verified = $provider->authenticate($this->request);
+                if ($verified === null) {
+                    $this->clearAuth();
+                    return null;
                 }
+                return $this->establishProviderSession($verified, $provider->name(), $detected['fingerprint']);
             }
         }
 

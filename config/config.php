@@ -58,12 +58,13 @@ return [
         'lifetime' => 60 * 60 * 12,
     ],
     'auth' => [
-        // HTTP Basic authentication verified against the password hashes in
-        // secrets.json. This also covers Apache Basic Auth (REMOTE_USER) when
-        // Apache forwards the Authorization header (CGIPassAuth On). Set
-        // TINY_TICKETS_AUTH_BASIC=0 to disable it and rely on form/session
-        // login only. Additional providers (for example LDAP) can be added to
-        // App::makeAuthManager() without touching controllers or the UI.
+        // HTTP Basic authentication verified against the user's configured
+        // backend (local secrets.json password hash or tenant LDAP/AD bind).
+        // This also covers Apache Basic Auth (REMOTE_USER) when Apache forwards
+        // the Authorization header (CGIPassAuth On). An established session is
+        // authoritative, so an outer Apache fence with different credentials
+        // does not block the Tiny Tickets login form. Set
+        // TINY_TICKETS_AUTH_BASIC=0 to disable Basic provider authentication.
         'basic' => [
             'enabled' => $bool('TINY_TICKETS_AUTH_BASIC', true),
             'realm' => $str('TINY_TICKETS_AUTH_BASIC_REALM', 'Tiny Tickets'),

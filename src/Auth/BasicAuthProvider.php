@@ -11,7 +11,8 @@ use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Support\Input;
 
 /**
- * HTTP Basic authentication backed by the password hashes in secrets.json.
+ * HTTP Basic authentication verified through CredentialVerifier (local
+ * secrets.json password hash or the tenant's LDAP/AD directory bind).
  *
  * It supports three equivalent ways to present credentials:
  *  - a standard `Authorization: Basic base64(email:password)` header (curl,
@@ -19,8 +20,9 @@ use TinyTickets\Support\Input;
  *  - PHP_AUTH_USER / PHP_AUTH_PW for SAPIs that expose those instead;
  *  - Apache Basic Auth: when REMOTE_USER is present, the Basic username must
  *    match REMOTE_USER and the same Basic password is still verified against
- *    secrets.json. This guarantees that an Apache htpasswd/SSO password which
- *    differs from the Tiny Tickets password is rejected.
+ *    the configured Tiny Tickets backend. A rejected credential returns a JSON
+ *    401 without a second WWW-Authenticate challenge, so an outer Apache
+ *    fence with different credentials cannot trap the browser in a prompt loop.
  *
  * The same LoginThrottle as the login form protects against password guessing.
  */
@@ -84,16 +86,26 @@ final class BasicAuthProvider implements AuthProviderInterface
             throw $this->unauthorized('Invalid basic authentication credentials.', 'invalid_basic_credentials');
         }
 
-        $this->throttle->assertAllowed($request->ip, $email);
+        // The SPA probes /api/auth/session on every boot. An outer Apache Basic
+        // fence can legitimately carry different credentials; probing must not
+        // consume the login throttle or lock out the Tiny Tickets login form.
+        $isSessionProbe = $request->path === '/api/auth/session';
+        if (!$isSessionProbe) {
+            $this->throttle->assertAllowed($request->ip, $email);
+        }
         $user = $this->passwords->verify($email, $credentials['password']);
         if ($user === null) {
-            $this->throttle->recordFailure($request->ip, $email);
+            if (!$isSessionProbe) {
+                $this->throttle->recordFailure($request->ip, $email);
+            }
             throw $this->unauthorized(
                 'Invalid basic authentication credentials. The Basic password must match your configured Tiny Tickets credentials.',
                 'invalid_basic_credentials'
             );
         }
-        $this->throttle->recordSuccess($request->ip, $email);
+        if (!$isSessionProbe) {
+            $this->throttle->recordSuccess($request->ip, $email);
+        }
         return $user;
     }
 
@@ -132,12 +144,15 @@ final class BasicAuthProvider implements AuthProviderInterface
         return $value !== null && trim($value) !== '' ? trim($value) : null;
     }
 
-    /** @param array<string, string> $headers */
+    /**
+     * Rejected Basic credentials are reported as a JSON 401 without a
+     * WWW-Authenticate challenge. The challenge would make the browser prompt
+     * for a second password (or retry the same Apache credential) in an
+     * endless loop when Apache is only fencing the app; Apache supplies its
+     * own challenge before Tiny Tickets is reached.
+     */
     private function unauthorized(string $message, string $code): HttpException
     {
-        $realm = str_replace(['"', '\\', "\r", "\n"], '', $this->realm);
-        return new HttpException(401, $code, $message, [], [
-            'WWW-Authenticate' => sprintf('Basic realm="%s", charset="UTF-8"', $realm),
-        ]);
+        return new HttpException(401, $code, $message);
     }
 }

@@ -1073,7 +1073,7 @@ test('basic auth provider verifies secrets.json passwords and honours REMOTE_USE
     ok(!str_contains((string) $fpGood, 'Str0ngPassword'), 'fingerprint never contains the plaintext password');
 
     $e = expectHttp(fn () => $provider->authenticate($makeRequest('alex.morgan@northwind.example', 'WrongPassword!456', null, '10.9.9.2')), 401, 'invalid_basic_credentials');
-    ok(isset($e->headers['WWW-Authenticate']), '401 Basic challenges carry WWW-Authenticate');
+    ok(!isset($e->headers['WWW-Authenticate']), 'rejected Basic credentials do not re-challenge the browser');
     expectHttp(fn () => $provider->authenticate($makeRequest('nobody@northwind.example', 'Str0ngPassword!123', null, '10.9.9.3')), 401, 'invalid_basic_credentials');
     expectHttp(fn () => $provider->authenticate($makeRequest('alex.morgan@northwind.example', '', null, '10.9.9.30')), 401, 'invalid_basic_credentials');
 
@@ -1106,8 +1106,14 @@ test('basic auth provider verifies secrets.json passwords and honours REMOTE_USE
     same('rita@northwind.example', $ctx->user->email);
     same('basic', $_SESSION['auth_provider'] ?? null);
     ok(!empty($_SESSION['csrf_token']));
-    // A session does not bypass password matching: changed/wrong Basic credentials fail.
+    // An established session remains authoritative even if Apache/Basic headers carry a different password
+    // (supporting the Apache-fence/separate credential scenario without a login lockout loop).
     $app->auth->setRequest($makeRequest('rita@northwind.example', 'WrongPassword!456', 'rita@northwind.example', '10.9.9.10'));
+    $ctxWithSession = $app->auth->currentContext();
+    ok($ctxWithSession !== null && $ctxWithSession->user->email === 'rita@northwind.example');
+    // Without a session, wrong Basic credentials still fail with 401.
+    $_SESSION = [];
+    $app->auth->setRequest($makeRequest('rita@northwind.example', 'WrongPassword!456', 'rita@northwind.example', '10.9.9.11'));
     expectHttp(fn () => $app->auth->currentContext(), 401, 'invalid_basic_credentials');
     $_SESSION = [];
     $app->auth->setRequest(null);
@@ -1818,6 +1824,77 @@ test('CI discovery runner merges context defaults and accepts full CI JSON defin
         @unlink($tmp . '/hosts.json');
         @rmdir($tmp);
     }
+});
+
+
+
+test('Basic auth does not lock out setup or the SPA session endpoint; login form remains usable', function () use ($app, $config, &$adminCtx): void {
+    // Fresh app with no users: a Basic header must not turn /api/auth/session into 401.
+    $tmp = sys_get_temp_dir() . '/tiny-tickets-basic-lockout-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($tmp, 0770, true);
+    try {
+        $freshConfig = $config;
+        $freshConfig['data_dir'] = $tmp;
+        $freshApp = new App($freshConfig);
+        $basicHeader = ['authorization' => 'Basic ' . base64_encode('apache-user:apache-pass')];
+        $request = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], $basicHeader, '', [], '10.9.9.50', 'apache-user');
+        $_SESSION = [];
+        $freshApp->auth->setRequest($request);
+        same(null, $freshApp->auth->currentContext(), 'pre-setup Basic header is ignored instead of throwing 401');
+        $controller = new \TinyTickets\Controllers\AuthController(
+            $freshApp->auth,
+            $freshApp->setup,
+            $freshApp->tenantService,
+            $freshApp->metaService,
+            new UserTransformer($freshApp->itsm),
+            new \TinyTickets\Transformers\TenantTransformer(),
+            $freshApp->session
+        );
+        $response = $controller->session($request);
+        same(200, $response->status);
+        $payload = json_decode(json_encode($response->data), true);
+        same(false, $payload['data']['authenticated']);
+        same(false, $payload['data']['initialized']);
+        $freshApp->auth->setRequest(null);
+        $_SESSION = [];
+    } finally {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($tmp);
+    }
+
+    // Initialized app: invalid Basic header with no session returns 200 unauthenticated from the
+    // session endpoint (so the SPA can render the login form), while protected endpoints still 401.
+    $badHeader = ['authorization' => 'Basic ' . base64_encode('apache-user:apache-pass')];
+    $request = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], $badHeader, '', [], '10.9.9.51', 'apache-user');
+    $_SESSION = [];
+    $app->auth->setRequest($request);
+    $controller = new \TinyTickets\Controllers\AuthController(
+        $app->auth,
+        $app->setup,
+        $app->tenantService,
+        $app->metaService,
+        new UserTransformer($app->itsm),
+        new \TinyTickets\Transformers\TenantTransformer(),
+        $app->session
+    );
+    for ($probe = 0; $probe < 8; $probe++) {
+        $response = $controller->session($request);
+        same(200, $response->status);
+    }
+    $payload = json_decode(json_encode($response->data), true);
+    same(true, $payload['data']['initialized']);
+    same(false, $payload['data']['authenticated']);
+    // Repeated SPA session probes with mismatched Basic credentials did not throttle the real login.
+    // A form login still establishes a session even with that mismatched Apache Basic header present.
+    $ctx = $app->auth->login('alex.morgan@northwind.example', 'Str0ngPassword!123', '10.9.9.52');
+    same('alex.morgan@northwind.example', $ctx->user->email);
+    $ctxAfter = $app->auth->currentContext();
+    ok($ctxAfter !== null && $ctxAfter->user->email === 'alex.morgan@northwind.example');
+    $_SESSION = [];
+    $app->auth->setRequest(null);
 });
 
 echo "\n----------------------------------------\n";

@@ -33,7 +33,17 @@ final class AuthController
 
     public function session(Request $request): Response
     {
-        $ctx = $this->auth->currentContext();
+        try {
+            $ctx = $this->auth->currentContext();
+        } catch (HttpException $e) {
+            // A rejected Basic credential must not prevent the SPA from
+            // loading the login/setup page (which would cause an auth prompt loop).
+            if ($e->status === 401) {
+                $ctx = null;
+            } else {
+                throw $e;
+            }
+        }
         return Response::json([
             'data' => [
                 'initialized' => $this->setup->isInitialized(),
