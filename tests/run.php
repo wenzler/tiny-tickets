@@ -2610,6 +2610,23 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(100, $demoServers);
     $demoAttachments = $app->attachmentsRepo->forTenant($tenant->id);
     ok(count($demoAttachments) >= 2, 'demo attachments seeded');
+    // Continual improvement demo data: CSAT scores, PIRs and improvement actions.
+    $demoFeedback = $app->feedbackService->staffOverview($demoCtx);
+    ok($demoFeedback['summary']['responses'] >= 20, 'demo CSAT responses seeded');
+    ok($demoFeedback['summary']['averageScore'] !== null && $demoFeedback['summary']['averageScore'] >= 4.0, 'demo CSAT average populated');
+    ok($demoFeedback['summary']['satisfactionPercent'] !== null && $demoFeedback['summary']['satisfactionPercent'] >= 75, 'demo satisfaction percent populated');
+    ok($demoFeedback['summary']['pending'] >= 1, 'demo pending feedback invitations seeded');
+    $demoPirs = $app->pirService->listApi($demoCtx);
+    ok(count($demoPirs) >= 4, 'demo PIRs seeded');
+    $demoActions = $app->improvementActionService->overview($demoCtx);
+    ok($demoActions['summary']['total'] >= 6 && $demoActions['summary']['overdue'] >= 1, 'demo improvement actions and overdue items seeded');
+    $demoReports = $app->reportingService->serviceOwnerReport($demoCtx);
+    ok(($demoReports['satisfaction']['responses'] ?? 0) >= 1, 'demo owned-scope CSAT appears in service report');
+    $demoOwnedServiceCsat = false;
+    foreach ($demoReports['services'] as $svcReport) {
+        if (($svcReport['satisfaction']['responses'] ?? 0) >= 1) { $demoOwnedServiceCsat = true; break; }
+    }
+    ok($demoOwnedServiceCsat, 'demo per-service CSAT appears in service report');
 
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);

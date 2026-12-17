@@ -11,6 +11,7 @@ use TinyTickets\Dto\ContractDTO;
 use TinyTickets\Dto\CustomerContactDTO;
 use TinyTickets\Dto\CustomerOrganisationDTO;
 use TinyTickets\Dto\CustomerSiteDTO;
+use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\TimelineEventDTO;
@@ -260,6 +261,7 @@ final class DemoSeeder
         $this->seedServiceRequests();
         $this->seedKnowledge();
         $this->seedAttachments();
+        $this->seedContinualImprovement();
     }
 
     /** @return array<string, mixed> */
@@ -285,6 +287,9 @@ final class DemoSeeder
             'customerContracts' => count($this->app->contractsRepo->forTenant($this->tenantId)),
             'routingRules' => count($this->app->rulesRepo->forTenant($this->tenantId)),
             'vulnerabilities' => $this->app->vulnerabilityService->countForTenant($this->tenantId),
+            'feedback' => count($this->app->feedbackRepo->forTenant($this->tenantId)),
+            'pirs' => count($this->app->pirRepo->forTenant($this->tenantId)),
+            'improvementActions' => count($this->app->improvementActionsRepo->forTenant($this->tenantId)),
         ];
     }
 
@@ -1409,6 +1414,190 @@ final class DemoSeeder
                     $stored->archivedAt = $this->iso(-10, 2);
                 }
                 $this->app->knowledgeRepo->save($stored);
+            }
+        }
+    }
+
+    private function seedContinualImprovement(): void
+    {
+        $tickets = $this->app->ticketsRepo->forTenant($this->tenantId);
+        $closed = array_values(array_filter($tickets, static fn ($t): bool => in_array($t->status, ['resolved', 'closed'], true)));
+        usort($closed, static fn ($a, $b): int => strcmp((string) ($b->resolvedAt ?? $b->closedAt ?? $b->updatedAt), (string) ($a->resolvedAt ?? $a->closedAt ?? $a->updatedAt)));
+        if ($closed === []) {
+            return;
+        }
+
+        // --- Post-closure CSAT: submitted responses across services plus pending invitations ---
+        $used = [];
+        $reservedPending = array_slice($closed, 0, 4);
+        foreach ($reservedPending as $ticket) {
+            $base = $ticket->resolvedAt ?? $ticket->closedAt ?? $ticket->updatedAt;
+            $created = $base !== '' ? $base : $this->iso(-5);
+            $this->app->feedbackRepo->save(new FeedbackDTO(
+                id: Ids::new('fbk'),
+                tenantId: $this->tenantId,
+                ticketId: $ticket->id,
+                ticketNumber: $ticket->number,
+                ticketTitle: $ticket->title,
+                status: 'pending',
+                score: null,
+                resolved: null,
+                comment: null,
+                consentContact: false,
+                expiresAt: Dates::addMinutes($created, 30 * 24 * 60),
+                submittedAt: null,
+                createdAt: $created,
+                updatedAt: $created,
+            ));
+            $used[$ticket->id] = true;
+        }
+        $byService = [];
+        foreach ($closed as $ticket) {
+            $serviceId = $ticket->assetIds[0] ?? 'unknown';
+            $byService[$serviceId][] = $ticket;
+        }
+        $scores = [5, 5, 4, 5, 4, 3, 5, 4, 5, 2, 5, 4, 5, 4, 5, 5, 3, 4, 5, 4, 5, 5, 4, 3, 5, 4, 5, 5, 2, 4];
+        $positiveComments = [
+            'Quick response and a clear explanation of the fix — back to work in no time.',
+            'The engineer kept me updated throughout and confirmed everything was working before closing.',
+            'Sorted on the first call. The workaround was easy to follow.',
+            'Good communication and the service was restored much faster than expected.',
+            'Helpful team, clear resolution notes and proactive follow-up.',
+            'Very smooth experience; the root cause was explained clearly.',
+        ];
+        $mixedComments = [
+            'Resolved eventually, but it took longer than expected to get an initial update.',
+            'The fix worked, though I had to chase for a progress update.',
+            'Service was restored after a couple of attempts; clearer status updates would help.',
+        ];
+        $negativeComments = [
+            'Took too long to resolve and updates were sparse; please improve the escalation.',
+            'Repeated the same issue after the first fix; needs a permanent root-cause fix.',
+        ];
+        $index = 0;
+        foreach ($byService as $serviceTickets) {
+            foreach (array_slice($serviceTickets, 0, 2) as $ticket) {
+                if (isset($used[$ticket->id])) {
+                    continue;
+                }
+                $score = $scores[$index % count($scores)];
+                $base = $ticket->resolvedAt ?? $ticket->closedAt ?? $ticket->updatedAt;
+                $created = $base !== '' ? $base : $this->iso(-20);
+                $submitted = Dates::addMinutes($created, 35 + ($index * 17) % 420);
+                if (strcmp($submitted, $this->iso(-1)) > 0) {
+                    $submitted = $this->iso(-1);
+                }
+                $expires = Dates::addMinutes($created, 30 * 24 * 60);
+                $comment = $score >= 4
+                    ? $positiveComments[$index % count($positiveComments)]
+                    : ($score === 3 ? $mixedComments[$index % count($mixedComments)] : $negativeComments[$index % count($negativeComments)]);
+                $this->app->feedbackRepo->save(new FeedbackDTO(
+                    id: Ids::new('fbk'),
+                    tenantId: $this->tenantId,
+                    ticketId: $ticket->id,
+                    ticketNumber: $ticket->number,
+                    ticketTitle: $ticket->title,
+                    status: 'submitted',
+                    score: $score,
+                    resolved: $score >= 4,
+                    comment: $comment,
+                    consentContact: $index % 6 === 0,
+                    expiresAt: $expires,
+                    submittedAt: $submitted,
+                    createdAt: $created,
+                    updatedAt: $submitted,
+                ));
+                $used[$ticket->id] = true;
+                $index++;
+            }
+        }
+        // --- Post-incident reviews (PIRs): major incidents first, then recent resolved/closed ---
+        $candidates = $closed;
+        usort($candidates, static function ($a, $b): int {
+            $majorCmp = ((int) $b->majorIncident) <=> ((int) $a->majorIncident);
+            if ($majorCmp !== 0) {
+                return $majorCmp;
+            }
+            return strcmp((string) ($b->resolvedAt ?? $b->closedAt ?? $b->updatedAt), (string) ($a->resolvedAt ?? $a->closedAt ?? $a->updatedAt));
+        });
+        $pirDefs = [
+            ['published', 'alex', 28, 'Major incident review: service outage and recovery', 'Major incident command, stakeholder updates and recovery went well; a faster automated failover would shorten future outages.', 'Declared major incident, assigned commander and comms lead, posted stakeholder updates every 30 minutes and restored service after rollback.', 'Primary node failed after an unverified configuration change; health checks did not detect the dependency outage before release.', 'Clear commander role and timely updates; rollback plan worked as tested.', 'Monitoring gap delayed initial detection and the first stakeholder summary was slightly late.', 'Add dependency health checks to the change checklist and automate the first stakeholder notification.'],
+            ['published', 'oliver', 46, 'Database deadlock and month-end reporting review', 'Reporting jobs overlapped and caused lock escalation during month-end processing.', 'Staggered reporting windows and added a missing index; verified with the month-end test run.', 'Concurrent report scheduling plus a missing index on the reporting table.', 'Good collaboration between applications and database teams.', 'No pre-production load test for month-end report concurrency.', 'Include report concurrency in release test plans and review new indexes quarterly.'],
+            ['in_review', 'maya', 12, 'VPN firmware regression review', 'Firmware upgrade introduced recurring VPN session drops for remote users.', 'Rolled back the firmware on one concentrator, kept the backup gateway available and scheduled a vendor fix.', 'Vendor firmware regression after the latest edge firewall update.', 'Fast workaround and clear user communications.', 'Upgrade was not piloted on a small user group first.', 'Require a pilot group for edge firmware and document the backup gateway workaround.'],
+            ['closed', 'liam', 60, 'Security alert false-positive review', 'Legacy endpoint agents raised repeated false positives after a policy update.', 'Agents were upgraded in waves and legacy policies retired; alert volume returned to normal.', 'Legacy agent version incompatible with the new detection policy.', 'Security and workplace teams coordinated the rollout well.', 'Inventory of legacy agents was incomplete before the policy change.', 'Keep agent version inventory current and review policy compatibility before rollout.'],
+            ['draft', 'priya', 3, 'Backup target capacity incident review', 'Backup target reached 85% capacity after retention did not expire old snapshots.', 'Corrected retention policy, purged expired snapshots and restored capacity to 62%.', 'Retention policy misconfiguration after the storage migration.', 'Quick detection from capacity monitoring.', 'Change did not include a post-migration validation of retention expiry.', 'Add retention expiry validation to the storage migration checklist.'],
+        ];
+        $pirIds = [];
+        foreach ($pirDefs as $i => [$status, $facilitator, $daysAgo, $title, $summary, $timeline, $rootCause, $well, $poorly, $lessons]) {
+            $ticket = array_shift($candidates);
+            if ($ticket === null) {
+                break;
+            }
+            try {
+                $pir = $this->app->pirService->create($this->ctx, [
+                    'ticketId' => $ticket->id,
+                    'title' => $title,
+                    'status' => $status,
+                    'summary' => $summary,
+                    'timelineNotes' => $timeline,
+                    'rootCause' => $rootCause,
+                    'whatWentWell' => $well,
+                    'whatWentPoorly' => $poorly,
+                    'lessonsLearned' => $lessons,
+                    'facilitatorId' => $this->userId($facilitator),
+                ]);
+            } catch (\Throwable) {
+                continue;
+            }
+            $stored = $this->app->pirRepo->find($this->tenantId, $pir->id);
+            if ($stored !== null) {
+                $stored->createdAt = $this->iso(-$daysAgo, -2);
+                $stored->updatedAt = $this->iso(-max(0, $daysAgo - 2), 1);
+                if ($stored->status === 'published' || $stored->status === 'closed') {
+                    $stored->publishedAt = $this->iso(-max(1, $daysAgo - 4), 3);
+                }
+                $this->app->pirRepo->save($stored);
+            }
+            $pirIds[] = $pir->id;
+        }
+
+        // --- Improvement register actions from PIRs, problems, feedback, failed changes and audits ---
+        $problems = $this->app->problemsRepo->forTenant($this->tenantId);
+        $problemId = $problems[0]->id ?? null;
+        $pirId = $pirIds[0] ?? null;
+        $actionDefs = [
+            ['Automate VPN gateway failover health check', 'Add an active probe and automatic failover for remote-access concentrators.', 'pir', $pirId, 'PIR: VPN firmware regression', 'high', 'in_progress', 'maya', $this->date(12), 'Reduce remote-access outage duration from minutes to seconds.', 'Probe design agreed; implementation scheduled in the next network maintenance window.'],
+            ['Add payroll batch file-lock alert', 'Alert the payroll support group when the overnight batch leaves a stale lock file.', 'problem', $problemId, 'Problem: Payroll batch job intermittent failure', 'high', 'open', 'oliver', $this->date(-8), 'Prevent repeat month-end payroll delays by detecting stuck batches early.', 'Awaiting reporting team confirmation of the lock-file path.'],
+            ['Refresh KCS article for VPN reconnect workaround', 'Update the published VPN workaround with the backup gateway steps and current client version.', 'feedback', $ticketNumber = ($closed[0]->number ?? null), 'Customer feedback: VPN reconnect', 'medium', 'done', 'hannah', $this->date(-20), 'Give the service desk a current self-service workaround that reduces repeat contacts.', 'Article updated and published; linked to the VPN problem record.'],
+            ['Follow up low CSAT response on portal performance', 'Contact the requester of the low satisfaction response and review the portal slow-response incident.', 'feedback', $ticketNumber, 'Low CSAT response: customer portal', 'high', 'open', 'alex', $this->date(-2), 'Recover customer confidence and identify service improvement actions.', 'Follow-up call scheduled with the account manager.'],
+            ['Complete CMDB refresh evidence for core services', 'Update verification dates and compliance evidence for the critical production services.', 'audit', null, 'CMDB audit: refresh and compliance evidence', 'medium', 'in_progress', 'noah', $this->date(25), 'Keep service-owner reporting and compliance evidence current.', 'Refreshing service verification records with the owners.'],
+            ['Retire legacy endpoint agent policy', 'Remove obsolete detection policies and keep the agent version inventory current.', 'problem', $problems[1]->id ?? $problemId, 'Problem: Legacy endpoint agent alerts', 'medium', 'done', 'liam', $this->date(-30), 'Eliminate false-positive security alerts and simplify policy management.', 'Legacy policies retired after the upgrade wave.'],
+            ['Add rollback rehearsal to standard change template', 'Require a documented rollback rehearsal or dry run for standard change templates affecting network or database services.', 'change_failure', null, 'Change review: network and database templates', 'medium', 'open', 'tom', $this->date(18), 'Reduce failed-change risk and improve rollback confidence.', 'Drafting template guidance with the change advisory process owner.'],
+            ['Share major-incident lessons with the service desk', 'Run a short knowledge-sharing session and link the published PIR lessons to the relevant KCS articles.', 'pir', $pirIds[1] ?? $pirId, 'PIR: Major incident command review', 'low', 'open', 'hannah', $this->date(7), 'Embed lessons learned into day-to-day service desk practice.', 'Session planned for the next service desk team meeting.'],
+        ];
+        foreach ($actionDefs as $i => [$title, $description, $sourceType, $sourceId, $sourceLabel, $priority, $status, $ownerKey, $dueDate, $benefit, $notes]) {
+            try {
+                $action = $this->app->improvementActionService->create($this->ctx, [
+                    'title' => $title,
+                    'description' => $description,
+                    'sourceType' => $sourceType,
+                    'sourceId' => is_string($sourceId) ? $sourceId : '',
+                    'sourceLabel' => $sourceLabel,
+                    'priority' => $priority,
+                    'status' => $status,
+                    'ownerId' => $this->userId($ownerKey),
+                    'dueDate' => $dueDate,
+                    'benefit' => $benefit,
+                    'progressNotes' => $notes,
+                ]);
+            } catch (\Throwable) {
+                continue;
+            }
+            $stored = $this->app->improvementActionsRepo->find($this->tenantId, $action->id);
+            if ($stored !== null) {
+                $stored->createdAt = $this->iso(-(45 - $i * 4), 1);
+                $stored->updatedAt = $this->iso(-max(0, 20 - $i * 3), 2);
+                $this->app->improvementActionsRepo->save($stored);
             }
         }
     }
