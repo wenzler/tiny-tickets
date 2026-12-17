@@ -10,6 +10,10 @@ Each management area — incidents, changes, problems, service requests, knowled
 2. **Rules** — data-driven ITSM definitions split by domain in `config/itsm/<domain>.json` (`incidents.json`, `changes.json`, `assets.json`, `problems.json`, `service_requests.json`, `knowledge.json`, `slm.json`, `roles.json`, `permissions.json`, …). `ItsmConfig` merges the fragments at startup and rejects duplicate top-level keys, so each definition has one unambiguous owner and editing one domain never means editing a huge shared file.
 3. **Handlers** — the module's repository contract, JSON backend, domain service and controller remain separate files with clear responsibilities. Shared cross-cutting backends (tenant-scoped JSON store, sequences, auth/permissions, categories, notifications) are injected rather than re-implemented.
 
+## Product model
+
+Product-level responsibilities, components/contracts, role/view fit, gaps and design decisions live in the machine-readable [`product/application-model.json`](product/application-model.json); see [`product/design-guide.md`](product/design-guide.md) and `bin/product-model`. Use that model for role/product context and this document for module architecture.
+
 ## Shared registries
 
 ### Backend

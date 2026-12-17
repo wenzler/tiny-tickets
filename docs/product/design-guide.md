@@ -1,0 +1,132 @@
+# Product design guide: role-serving application model
+
+> **"after all all things should serve role responsibilities to give people the right tools and views at hand"**
+> — product owner
+
+This guide explains the machine-readable product model in [`application-model.json`](application-model.json) (validated structurally by [`application-model.schema.json`](application-model.schema.json)). The JSON is the source of truth for **what the application is for, which roles it serves, what components/contracts exist, which views fit which role and what is missing**. Code paths and `README.md` are implementation/reference detail; this model is the product/AI map.
+
+## Why component specs and contract versioning
+
+### What limits AI context today
+
+- **Code is a high-resolution but low-leverage view.** A single workflow spans DTOs, repositories, services, controllers, modules, forms, frontend pages and config fragments. Without a compact definition of responsibility and boundaries, an AI (or new engineer) must rediscover intent from implementation every time.
+- **Context resets between sessions/subagents.** Conversation history and component code grow faster than the useful decision context; a compact spec is far cheaper than re-reading the whole app.
+- **Implicit design decisions drift.** Decisions like "no external feed fetcher in core", "controlled values use option lists" or "queue is not a shard key" live in chat/issues unless recorded in a stable model.
+- **Module lists are not role views.** A feature list says what exists; it does not say whether a portfolio manager or team lead has the right information or where their gap is.
+
+### Component specs for AI and humans
+
+Every component entry in `application-model.json` defines:
+
+- `responsibility` — the single job it owns;
+- `owns` / `doesNotOwn` — explicit boundary (prevents logic leaking into the wrong component);
+- `entities` — DTO/object contracts with `contractVersion`, source and storage shape;
+- `interfaces` — HTTP base, repository contract methods, providers/plugins, CLI commands;
+- `dependsOn` — dependency direction;
+- `capabilities`, `docs`, `sourcePaths` — traceability to features and code;
+- `specVersion` — version of the component definition itself.
+
+Use the spec as the first context when working on a subcomponent; open code only for implementation details and tests. Keep the spec updated when boundaries/contracts change. This is the practical "API-like / microservice-ish" abstraction without pretending everything must be deployed separately.
+
+### Versioning: what is missing and what to version
+
+Tiny Tickets has strong module boundaries but no explicit **contract evolution policy** yet. Version these things:
+
+1. **Persisted data generations** — e.g. JSON generation-2 tenant tree. Format changes are offline migrations (`bin/`), never runtime shims (see `docs/storage.md`).
+2. **DTO/schema contracts** — `entities[].contractVersion`; increment when the object shape changes incompatibly and document migration/export impact. `TicketDTO` etc. are the public contract across services/frontend/export bundles.
+3. **Repository/provider interfaces** — a changed method contract (`interfaceVersion`) needs contract tests across JSON and future SQL backends; avoid silently changing semantics (ordering, text search, nulls).
+4. **Component spec** — `specVersion` increments when responsibility/boundary/public interface changes.
+5. **HTTP API** — currently unversioned `/api/...`. It can stay unversioned while DTO contracts and clients deploy together; introduce `/api/v1` only when external clients need an independent compatibility window (open decision, below).
+6. **Decisions** — `decisions[]` records context, chosen option, alternatives, consequences and affected components/roles, giving traceability ("who had that idea and why") without blame.
+
+Versioning + clear contracts gives **microservice-ready seams**: a component could later be split or a backend swapped (JSON → SQL/search/worker) with contract tests instead of rewriting the app. Actual microservices are a deployment/ownership decision, not a prerequisite.
+
+### Scrum/product-management definition and tracing
+
+The model supports a Scrum-like product definition without ceremony for its own sake:
+
+- **Roles/questions** = product vision and stakeholder map.
+- **Capabilities with status (`implemented|partial|planned`)** = product backlog at feature level, each tied to a component and roles.
+- **Views with roleFit ratings** = what each persona actually gets; shows not just "we built an API" but "does this role have the right tool and detail scope".
+- **Gaps** = explicit missing outcomes, with impacted roles/components and GitHub issue links; gaps without an issue are product-discovery candidates.
+- **Decisions** = ADR-lite record so future contributors/AI can see why constraints exist.
+- **Acceptance workflow**: a new capability must declare its component, served roles/views, fit changes, gaps closed/created and docs/tests; when shipped, update status/evidence/decisions.
+
+What this achieves: earlier visibility of missing role outcomes, better prioritisation by role impact, less accidental duplicate capabilities, and a reliable onboarding/context artifact for humans and AI. It does not replace user stories, acceptance tests or sprint planning — it keeps them anchored to the product model.
+
+## Organization model: service-product operating model
+
+The seven roles in the request are not one single formal standard; they are a recognizable **hybrid operating model**:
+
+- **ITIL 4 service management** → *Service manager*, *Service operations manager* (service commitments, operations, incidents/escalations, improvement).
+- **Product/portfolio operating model** (Lean Portfolio Management / SAFe-like product governance) → *Product owner*, *Product area owner*, *Portfolio manager*, *Strategic product manager* (goals, backlog, roadmap, area dependencies, investment/capacity, strategy-to-outcome traceability).
+- **Line/people management** → *People manager / team lead* (capacity, ownership, skills, handoffs, escalations and operational queues).
+
+We model this as three axes — **service**, **product/portfolio**, **people** — with a shared governance lens. Existing RBAC roles are process/tool capabilities mapped underneath (`systemRoles`); organization roles are product personas for now, not automatically new permissions.
+
+### View fit scale
+
+`viewFitScale` defines a common 0–4 rating used for every view × role:
+
+| Rating | Label | Detail scope | Meaning |
+| --- | --- | --- | --- |
+| 0 | `not_applicable` | none | Not relevant; should not be shown by default |
+| 1 | `context` | headline | Occasional context only; no drill-down |
+| 2 | `oversight` | summary_trends | Summary/trend/rollup; drill-down explicit |
+| 3 | `operational` | scoped_detail | Working scoped detail to act |
+| 4 | `primary` | owner_detail | Primary ownership workspace with full relevant detail/actions |
+
+Each role also lists `detailsNotNeeded`, acknowledging where more data is not better (e.g. portfolio manager does not need raw ticket comments or staff HR data).
+
+### Role summary
+
+| Role | Main question | Highlights now | Priority gaps |
+| --- | --- | --- | --- |
+| Service manager | Is this service meeting its commitments, and what needs attention? | Service-owner report, SLA matrix, incidents/changes/problems, contracts, CSAT/PIR/actions, CMDB/compliance | Consolidated service profile/risk workspace, unified SLA calendars, KPI suite, risk register |
+| Service operations manager | Are services operating reliably across the organization? | Incident/change/problem queues, routing, major-incident flag, change calendar/freeze, SLA clocks, vulnerabilities | Operations dashboard, major incident command/comms, monitoring ingestion, workload view, knowledge quality |
+| Product owner | What should the team improve next, and did delivered work achieve its outcome? | Change templates/calendar, service requests, CSAT/PIR/actions, knowledge, saved views | Product goals/backlog/roadmap/outcomes, rich catalogue, portal, releases, shared tasks/approvals |
+| Product area owner | How do products or services in this area fit together? | CMDB dependencies, service report, contracts, change/SLA context | Product area hierarchy/overview, cross-product risks/investment/outcomes, service profile |
+| Portfolio manager | Where should investment and capacity go across the portfolio? | CMDB/lifecycle data, contracts, service report, vulnerabilities, tenant governance | Portfolio inventory/cost/chargeback/demand/prioritisation, KPI suite, risk register |
+| Strategic product manager | Are products and services moving toward the intended strategic outcomes? | Service-owner trends/CSAT/vulnerability exposure | Strategy-to-product traceability, outcome measures, roadmap themes/assumptions |
+| People manager / team lead | Does the team have the capacity, ownership and information to do the work? | Group/queue operations, incidents/changes/problems/requests, saved views, CSAT/PIR/actions | Team workload/capacity/skills/handoffs, operations dashboard, shared tasks/approvals |
+
+## Using the model
+
+```sh
+# High-level role/component/gap summary
+php bin/product-model
+
+# One role: question, responsibilities, view fit, details not needed, gaps
+php bin/product-model --role=service_manager
+php bin/product-model --role=service_manager --features
+
+# Full role × view fit matrix (markdown)
+php bin/product-model --matrix
+
+# Gap register and decision log
+php bin/product-model --gaps
+php bin/product-model --decisions
+
+# Machine queries (jq)
+jq '.organizationModel.roles[] | {id, mainQuestion}' docs/product/application-model.json
+jq '.views[] | select(.roleFit.portfolio_manager >= 3) | {id, status}' docs/product/application-model.json
+jq '.gaps[] | select(.affectedRoles | index("product_owner")) | {id, title, issues}' docs/product/application-model.json
+```
+
+The PHP suite validates internal references: every role capability/gap, capability component/role/view, view component/roleFit, decision/component/role and gap/role/component reference must resolve; system role ids must match `config/itsm/roles.json`; view fit values are 0–4.
+
+## Maintenance rules
+
+1. **New feature/capability:** add or update a capability with `status`, `componentId`, `roles`, `views`, docs/source paths and issues. If it closes a gap or changes a role's fit, update both.
+2. **New component/interface/DTO:** add `specVersion`, `responsibility`, `owns`/`doesNotOwn`, `entities` with `contractVersion`, `interfaces`, `dependsOn`. Keep code paths as references.
+3. **New view:** define purpose, content sections, component ids and `roleFit` for all seven organization roles (0 allowed); add planned views before building so the target outcome is visible.
+4. **New gap:** give role impact, component impact, severity, status and issue link when one exists. A gap without an issue is a candidate for the GitHub backlog.
+5. **Significant design decision:** append a `DEC-###` entry with context/decision/rationale/alternatives/consequences/components/roles; supersede rather than rewrite history.
+6. **Role model:** existing `systemRoles` are mapped as hints; do not grant permissions merely because a view fit exists. Permission changes follow normal security review.
+
+## Open decisions for the product owner
+
+1. **Should the seven organization roles become first-class RBAC roles/permissions or stay product personas mapped to existing operational roles?** Recommended: first add scoped governance views/read models (service manager, portfolio manager, team lead) and introduce real roles only when action permissions differ.
+2. **HTTP API versioning:** keep `/api/...` unversioned while DTO/contract versions + deploy-together clients are enough, or introduce `/api/v1` before the separate service-catalogue/self-service portal client is built? Recommended: version DTO/interfaces now; add URL versioning with the external portal client.
+3. **Which governance gap should be the first product slice?** Candidates: service profile workspace (service manager + area owner), operations dashboard (operations manager/team lead), or product delivery workspace (product owner). Recommended next: service profile workspace because it composes existing data and delivers immediate value across service, area and portfolio roles.
+4. **Fit scale:** is the 0–4 numeric fit scale suitable, or do you prefer named tiers only (`none/context/oversight/operational/primary`)? The model can keep numeric ratings and render labels either way.

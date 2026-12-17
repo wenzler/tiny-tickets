@@ -1,0 +1,4233 @@
+{
+  "$schema": "./application-model.schema.json",
+  "schemaVersion": "1.0.0",
+  "modelVersion": "2026.12.17.1",
+  "name": "Tiny Tickets",
+  "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
+  "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
+  "principles": [
+    {
+      "id": "role-first",
+      "statement": "Features and views must trace to a role responsibility and a question the role needs answered."
+    },
+    {
+      "id": "spec-before-code",
+      "statement": "Components are described by responsibility, contracts, interfaces, dependencies and versions; implementation paths are references, not the definition."
+    },
+    {
+      "id": "versioned-contracts",
+      "statement": "Public DTO/interface contracts and persisted data generations are versioned; breaking changes need explicit migration and compatibility policy."
+    },
+    {
+      "id": "explicit-gaps",
+      "statement": "Missing capabilities for a role are recorded as gaps instead of being hidden by an implementation-only backlog."
+    },
+    {
+      "id": "modular-monolith",
+      "statement": "One deployable application with clear component boundaries; microservices are an option only when scale/ownership requires them."
+    },
+    {
+      "id": "external-edges",
+      "statement": "External transports, remote feeds, AI models and background workers live outside core behind provider/API contracts."
+    },
+    {
+      "id": "offline-data-evolution",
+      "statement": "Data format changes ship offline migration scripts; runtime code reads only the current generation."
+    }
+  ],
+  "organizationModel": {
+    "name": "Service-product operating model",
+    "recognizedAs": "A hybrid of ITIL 4 service management and governance roles (service manager, service operations manager, service level manager), a product/portfolio operating model (product owner, product area owner, portfolio manager, strategic product manager — similar to Lean Portfolio Management/SAFe product governance), and line management (people manager/team lead). It is an operating-model overlay for product design, not a single certification standard.",
+    "axes": [
+      {
+        "id": "service",
+        "label": "Service operations & governance",
+        "description": "Owns services end-to-end: commitments, reliability, incidents, changes, risks, performance and improvement."
+      },
+      {
+        "id": "product",
+        "label": "Product & portfolio",
+        "description": "Owns why/what to build and invest in: goals, backlog, roadmap, outcomes, area fit and portfolio allocation."
+      },
+      {
+        "id": "people",
+        "label": "People leadership",
+        "description": "Owns team capacity, ownership, skills, handoffs, escalation and operational queue health."
+      }
+    ],
+    "roles": [
+      {
+        "id": "service_manager",
+        "label": "Service manager",
+        "family": "service",
+        "scope": "Owned service(s) and commitments across the service lifecycle",
+        "mainQuestion": "Is this service meeting its commitments, and what needs attention?",
+        "responsibilities": [
+          "Own the service profile, ownership and commitments",
+          "Monitor service levels, incidents, changes, risks, performance and improvement actions",
+          "Escalate and prioritise service attention with operations and product owners"
+        ],
+        "existingAppRoleHints": [
+          "service_level_manager",
+          "incident_manager",
+          "asset_manager",
+          "service_request_manager"
+        ],
+        "capabilitiesNeeded": [
+          "service_profile_and_ownership",
+          "service_sla_matrix",
+          "service_owner_report",
+          "incident_lifecycle_routing_sla",
+          "change_approval_and_collision",
+          "customer_organisations_and_contracts",
+          "customer_contract_sla_overrides",
+          "csat_feedback_pir_actions",
+          "csat_service_reporting",
+          "cmdb_dcim_and_dependencies",
+          "service_ownership_context",
+          "unified_sla_calendars",
+          "kpi_reporting_exports"
+        ],
+        "detailsNotNeeded": [
+          "Raw platform/event logs and storage internals",
+          "Other tenants' records or unrelated customer personal data",
+          "Full engineering implementation detail beyond change/test/rollback summaries"
+        ],
+        "gapIds": [
+          "gap_service_profile_workspace",
+          "gap_service_risk_register",
+          "gap_unified_sla_calendars",
+          "gap_kpi_reporting_exports"
+        ]
+      },
+      {
+        "id": "service_operations_manager",
+        "label": "Service operations manager",
+        "family": "service",
+        "scope": "Cross-service operational reliability, incident/change operations and support queues",
+        "mainQuestion": "Are services operating reliably across the organization?",
+        "responsibilities": [
+          "Run operational dashboards and incident/change/support trends",
+          "Own major incident escalation, communications and service restoration",
+          "Manage support workload, availability and operational risks"
+        ],
+        "existingAppRoleHints": [
+          "incident_manager",
+          "change_manager",
+          "problem_manager",
+          "security_manager",
+          "tenant_administrator"
+        ],
+        "capabilitiesNeeded": [
+          "operations_dashboard_capability",
+          "incident_lifecycle_routing_sla",
+          "change_approval_and_collision",
+          "change_calendar_and_freezes",
+          "problem_known_error_lifecycle",
+          "major_incident_comms",
+          "monitoring_ingestion",
+          "unified_sla_calendars",
+          "knowledge_quality_loop",
+          "service_owner_report",
+          "csat_feedback_pir_actions",
+          "team_capacity_workload"
+        ],
+        "detailsNotNeeded": [
+          "Portfolio investment models and strategic funding detail",
+          "Long-range product roadmap assumptions",
+          "Raw individual performance data; aggregated workload is sufficient"
+        ],
+        "gapIds": [
+          "gap_operations_dashboard",
+          "gap_major_incident_command",
+          "gap_monitoring_ingestion",
+          "gap_knowledge_quality_loop",
+          "gap_unified_sla_calendars",
+          "gap_team_capacity_workload"
+        ]
+      },
+      {
+        "id": "product_owner",
+        "label": "Product owner",
+        "family": "product",
+        "scope": "A product/service team's goals, backlog, delivery outcomes and feedback",
+        "mainQuestion": "What should the team improve next, and did delivered work achieve its outcome?",
+        "responsibilities": [
+          "Define product goals and prioritise the team backlog and roadmap",
+          "Connect feedback, releases and outcome measures to delivered work",
+          "Own product-level improvement actions and trade-off decisions"
+        ],
+        "existingAppRoleHints": [
+          "tenant_administrator",
+          "service_request_manager",
+          "change_manager",
+          "knowledge_manager"
+        ],
+        "capabilitiesNeeded": [
+          "product_goals_backlog_roadmap",
+          "release_management",
+          "service_catalogue_model",
+          "self_service_portal",
+          "knowledge_quality_loop",
+          "shared_tasks_and_approvals",
+          "kpi_reporting_exports",
+          "csat_feedback_pir_actions",
+          "service_request_approval_fulfilment"
+        ],
+        "detailsNotNeeded": [
+          "Tenant infrastructure/security configuration and platform admin details",
+          "Other portfolio areas' confidential investment/financial detail",
+          "Raw support-agent personal performance metrics"
+        ],
+        "gapIds": [
+          "gap_product_goals_backlog_roadmap",
+          "gap_service_catalogue_model",
+          "gap_self_service_portal",
+          "gap_release_management",
+          "gap_knowledge_quality_loop",
+          "gap_shared_tasks_approvals",
+          "gap_kpi_reporting_exports"
+        ]
+      },
+      {
+        "id": "product_area_owner",
+        "label": "Product area owner",
+        "family": "product",
+        "scope": "A group of related products/services and shared dependencies/risks",
+        "mainQuestion": "How do products or services in this area fit together?",
+        "responsibilities": [
+          "Maintain cross-product/service overview, ownership and dependency map",
+          "Coordinate shared risks, investment and outcome summaries",
+          "Prioritise area-level demand and resolve cross-product trade-offs"
+        ],
+        "existingAppRoleHints": [
+          "service_level_manager",
+          "incident_manager",
+          "asset_manager",
+          "change_manager"
+        ],
+        "capabilitiesNeeded": [
+          "product_area_inventory",
+          "product_goals_backlog_roadmap",
+          "service_profile_and_ownership",
+          "kpi_reporting_exports",
+          "shared_tasks_and_approvals",
+          "service_owner_report",
+          "customer_organisations_and_contracts",
+          "cmdb_dcim_and_dependencies"
+        ],
+        "detailsNotNeeded": [
+          "Line-by-line operational incident comments",
+          "Platform storage/IAM configuration internals",
+          "Individual team-member capacity/performance specifics"
+        ],
+        "gapIds": [
+          "gap_product_area_ownership",
+          "gap_service_profile_workspace",
+          "gap_product_goals_backlog_roadmap",
+          "gap_kpi_reporting_exports",
+          "gap_shared_tasks_approvals"
+        ]
+      },
+      {
+        "id": "portfolio_manager",
+        "label": "Portfolio manager",
+        "family": "governance",
+        "scope": "Enterprise portfolio of services/products, investment, capacity, demand and lifecycle risk",
+        "mainQuestion": "Where should investment and capacity go across the portfolio?",
+        "responsibilities": [
+          "Maintain portfolio inventory, lifecycle and ownership register",
+          "Assess costs, risks, strategic alignment, demand and prioritisation",
+          "Govern investment/capacity allocation across product areas"
+        ],
+        "existingAppRoleHints": [
+          "service_level_manager",
+          "asset_manager",
+          "tenant_administrator"
+        ],
+        "capabilitiesNeeded": [
+          "portfolio_governance_capability",
+          "kpi_reporting_exports",
+          "strategy_traceability_outcomes",
+          "product_area_inventory",
+          "service_profile_and_ownership",
+          "service_catalogue_model",
+          "customer_organisations_and_contracts"
+        ],
+        "detailsNotNeeded": [
+          "Operational ticket/comment-level detail",
+          "Individual staff/team performance records",
+          "Raw CI configuration and infrastructure diagnostics"
+        ],
+        "gapIds": [
+          "gap_portfolio_inventory_finance",
+          "gap_kpi_reporting_exports",
+          "gap_strategy_traceability",
+          "gap_product_area_ownership",
+          "gap_service_catalogue_model"
+        ]
+      },
+      {
+        "id": "strategic_product_manager",
+        "label": "Strategic product manager",
+        "family": "governance",
+        "scope": "Strategy-to-product/service outcomes, themes, assumptions and progress",
+        "mainQuestion": "Are products and services moving toward the intended strategic outcomes?",
+        "responsibilities": [
+          "Trace strategic outcomes and themes to products/services and initiatives",
+          "Track outcome measures, assumptions and roadmap progress",
+          "Challenge and re-prioritise the portfolio against strategic intent"
+        ],
+        "existingAppRoleHints": [
+          "service_level_manager",
+          "tenant_administrator"
+        ],
+        "capabilitiesNeeded": [
+          "strategy_traceability_outcomes",
+          "portfolio_governance_capability",
+          "kpi_reporting_exports",
+          "product_goals_backlog_roadmap",
+          "service_owner_report",
+          "csat_feedback_pir_actions",
+          "product_area_inventory"
+        ],
+        "detailsNotNeeded": [
+          "Day-to-day incident/queue operational detail",
+          "Individual staff HR/performance details",
+          "Platform infrastructure and low-level CI diagnostic detail"
+        ],
+        "gapIds": [
+          "gap_strategy_traceability",
+          "gap_portfolio_inventory_finance",
+          "gap_kpi_reporting_exports",
+          "gap_product_goals_backlog_roadmap"
+        ]
+      },
+      {
+        "id": "people_manager_team_lead",
+        "label": "People manager / team lead",
+        "family": "people",
+        "scope": "Team capacity, ownership, workload, skills, handoffs and operational queues",
+        "mainQuestion": "Does the team have the capacity, ownership and information to do the work?",
+        "responsibilities": [
+          "Monitor team workload, queue distribution and escalations",
+          "Ensure ownership, skills/capacity and clean handoffs",
+          "Support team improvement and resolve operational blockers"
+        ],
+        "existingAppRoleHints": [
+          "incident_manager",
+          "incident_coordinator",
+          "change_coordinator",
+          "problem_coordinator",
+          "service_request_coordinator",
+          "knowledge_coordinator"
+        ],
+        "capabilitiesNeeded": [
+          "team_capacity_workload",
+          "operations_dashboard_capability",
+          "major_incident_comms",
+          "shared_tasks_and_approvals",
+          "knowledge_quality_loop",
+          "saved_cross_entity_views",
+          "incident_lifecycle_routing_sla",
+          "csat_feedback_pir_actions"
+        ],
+        "detailsNotNeeded": [
+          "Portfolio investment/financial models and strategic assumptions",
+          "Other teams' confidential HR or performance records",
+          "Tenant/platform administration and security configuration internals"
+        ],
+        "gapIds": [
+          "gap_team_capacity_workload",
+          "gap_operations_dashboard",
+          "gap_major_incident_command",
+          "gap_shared_tasks_approvals",
+          "gap_knowledge_quality_loop"
+        ]
+      }
+    ]
+  },
+  "viewFitScale": {
+    "0": {
+      "label": "not_applicable",
+      "detail": "none",
+      "meaning": "Not relevant to this role; should not be shown by default."
+    },
+    "1": {
+      "label": "context",
+      "detail": "headline",
+      "meaning": "Occasional context/headline only; no drill-down."
+    },
+    "2": {
+      "label": "oversight",
+      "detail": "summary_trends",
+      "meaning": "Summary, trend or rollup view; detailed records only via explicit drill-down."
+    },
+    "3": {
+      "label": "operational",
+      "detail": "scoped_detail",
+      "meaning": "Working view with scoped operational detail needed to act."
+    },
+    "4": {
+      "label": "primary",
+      "detail": "owner_detail",
+      "meaning": "Primary workspace/ownership view with full relevant detail and actions."
+    }
+  },
+  "systemRoles": [
+    {
+      "id": "master_administrator",
+      "type": "platform",
+      "scope": "global",
+      "purpose": "Installation owner; tenants, directories, privileged roles and break-glass access.",
+      "mapsToOrgRoles": [
+        "portfolio_manager",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "tenant_administrator",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Administers one tenant's users, roles, groups, routing, CIs, customer/contract data, mail queues and configuration.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager"
+      ]
+    },
+    {
+      "id": "incident_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Owns incident handling, routing, groups, outbox visibility and CI management.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "incident_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Works assigned/queue incidents, comments, updates and inward links.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "change_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Approves/rejects changes (four-eyes), owns change process and full visibility.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "change_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Creates/coordinates/submits changes and records implementation.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "problem_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Owns problem lifecycle, known errors, root cause and resolution.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "problem_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Investigates problems and links incidents/changes/CIs.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "problem_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Creates/follows problem investigations.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "service_request_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Owns service request catalogue, approvals and closure.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "service_request_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Fulfils requests and coordinates queues.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "service_request_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Creates service requests from catalogue.",
+      "mapsToOrgRoles": []
+    },
+    {
+      "id": "knowledge_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Owns knowledge process, reviews, publishes and archives KCS articles.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "knowledge_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Creates/edits knowledge articles and KCS drafts.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "knowledge_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Contributes knowledge articles and views KB.",
+      "mapsToOrgRoles": []
+    },
+    {
+      "id": "asset_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Maintains CMDB CIs: registers, updates, decommissions/reactivates.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_area_owner",
+        "portfolio_manager"
+      ]
+    },
+    {
+      "id": "service_level_manager",
+      "type": "governance-support",
+      "scope": "tenant",
+      "purpose": "Maintains SLA levels by CI criticality/environment and owns SLO targets.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ]
+    },
+    {
+      "id": "data_administrator",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Maintains tenant categories and option lists on immutable base catalogue.",
+      "mapsToOrgRoles": []
+    },
+    {
+      "id": "security_manager",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Vulnerability management: imports vulnerability data and reviews matched CI findings.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "message_gateway",
+      "type": "integration",
+      "scope": "tenant",
+      "purpose": "Application role for mail agent API tokens.",
+      "mapsToOrgRoles": []
+    },
+    {
+      "id": "ci_discovery",
+      "type": "integration",
+      "scope": "tenant",
+      "purpose": "Application role for CI discovery/autoregistration tokens.",
+      "mapsToOrgRoles": []
+    },
+    {
+      "id": "service_requester",
+      "type": "customer",
+      "scope": "tenant",
+      "purpose": "Self-service user who reports incidents and follows up on their own tickets.",
+      "mapsToOrgRoles": []
+    }
+  ],
+  "components": [
+    {
+      "id": "platform_core",
+      "name": "Platform core, API shell and storage",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, JSON storage backend and capabilities, shared permissions and utility support.",
+      "owns": [
+        "App composition root",
+        "module registry and routes",
+        "request/response/exception envelope",
+        "tenant/auth context",
+        "JSON storage generation 2",
+        "form/config registries",
+        "health/storage capabilities"
+      ],
+      "doesNotOwn": [
+        "domain workflow rules (owned by domain services)",
+        "mail/SMTP/IMAP transport",
+        "future SQL/search/job backends"
+      ],
+      "entities": [
+        {
+          "name": "StorageCapabilitiesDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/StorageCapabilitiesDTO.php"
+        },
+        {
+          "name": "AuthContextDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/AuthContextDTO.php"
+        },
+        {
+          "name": "JSON generation-2 data tree",
+          "contractVersion": "2",
+          "source": "src/Data/Json/JsonFileStore.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/auth, /api/health, /api/meta/forms, /api/privacy"
+        },
+        {
+          "kind": "contract",
+          "names": [
+            "Repository interfaces in src/Contracts/*"
+          ]
+        },
+        {
+          "kind": "cli",
+          "commands": [
+            "php tests/run.php",
+            "php bin/migrate-json-layout",
+            "php bin/seed-demo"
+          ]
+        }
+      ],
+      "dependsOn": [],
+      "capabilities": [
+        "tenant_isolation_and_rbac",
+        "read_only_demo_mode",
+        "data_driven_forms_and_modules",
+        "offline_json_layout_migration"
+      ],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/storage.md",
+        "README.md"
+      ],
+      "sourcePaths": [
+        "src/App.php",
+        "src/Core",
+        "src/Modules",
+        "src/Data/Json",
+        "src/Support"
+      ]
+    },
+    {
+      "id": "directory_identity",
+      "name": "Identity, directory and scoped roles",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Local/LDAP/AD tenant namespace, JIT directory provisioning, AD group→role mappings, service accounts and API token authentication.",
+      "owns": [
+        "users and service accounts",
+        "scoped role assignments (tenant/queue/ci)",
+        "per-tenant LDAP/AD config",
+        "role mappings and JIT provisioning",
+        "API tokens and bearer/HTTP Basic auth"
+      ],
+      "doesNotOwn": [
+        "management of roles/permissions catalogues (owned by config/itsm)",
+        "SSO/OIDC/SAML/MFA/SCIM (gap #13)"
+      ],
+      "entities": [
+        {
+          "name": "UserDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/UserDTO.php"
+        },
+        {
+          "name": "RoleAssignmentDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/RoleAssignmentDTO.php"
+        },
+        {
+          "name": "TenantDirectoryDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/TenantDirectoryDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/users, /api/auth, /api/tenants/{id}/directory, /api/directory/users"
+        },
+        {
+          "kind": "contract",
+          "names": [
+            "UserDirectoryProviderInterface",
+            "AuthProviderInterface",
+            "UserRepositoryInterface",
+            "TenantDirectoryRepositoryInterface"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core"
+      ],
+      "capabilities": [
+        "tenant_isolation_and_rbac",
+        "ldap_jit_and_role_mappings",
+        "api_tokens_and_service_accounts"
+      ],
+      "docs": [
+        "docs/roles-and-directory.md",
+        "docs/customers.md"
+      ],
+      "sourcePaths": [
+        "src/Auth",
+        "src/Services/DirectoryService.php",
+        "src/Services/UserService.php",
+        "src/Services/DirectoryProvisioningService.php"
+      ]
+    },
+    {
+      "id": "incidents",
+      "name": "Incident management",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Incident aggregate, priority matrix, assignment/routing, SLA clocks, workflow, comments/timeline, major-incident flag and archival-aware search.",
+      "owns": [
+        "TicketDTO",
+        "incident workflow and transitions",
+        "routing engine evaluation",
+        "incident comments/events",
+        "incident SLA due dates",
+        "incident search/filter/pagination"
+      ],
+      "doesNotOwn": [
+        "SLA level matrix (SLM component)",
+        "change approval/collision",
+        "customer contract entitlements",
+        "major incident communications command"
+      ],
+      "entities": [
+        {
+          "name": "TicketDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/TicketDTO.php",
+          "storage": "tenants/<tenantId>/tickets.json"
+        },
+        {
+          "name": "TicketFilterDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/TicketFilterDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/tickets"
+        },
+        {
+          "kind": "repository",
+          "name": "TicketRepositoryInterface",
+          "methods": [
+            "search(TicketFilterDTO, offset, limit)",
+            "find",
+            "save",
+            "countOpenAssignedByUser",
+            "assetLinkStats"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "assets_dcim",
+        "customers_contracts",
+        "continual_improvement"
+      ],
+      "capabilities": [
+        "incident_lifecycle_routing_sla",
+        "customer_contract_sla_overrides",
+        "csat_feedback_pir_actions",
+        "saved_cross_entity_views"
+      ],
+      "docs": [
+        "docs/itsm-modules.md",
+        "docs/continual-improvement.md",
+        "docs/customers.md"
+      ],
+      "sourcePaths": [
+        "src/Services/TicketService.php",
+        "src/Services/SlaService.php",
+        "src/Routing/RoutingEngine.php",
+        "public/assets/js/pages/tickets.js",
+        "public/assets/js/pages/ticket-detail.js"
+      ]
+    },
+    {
+      "id": "changes",
+      "name": "Change enablement & calendar",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Change lifecycle with four-eyes approval, collision/freeze checks, templates/pre-approved standard changes, calendar and maintenance/support windows.",
+      "owns": [
+        "ChangeDTO",
+        "approval/collision/freeze rules",
+        "change templates/version snapshots",
+        "change calendar windows",
+        "change audit events"
+      ],
+      "doesNotOwn": [
+        "release grouping/go-no-go/rollback orchestration (#5)",
+        "multi-step approval chains primitive (#3)"
+      ],
+      "entities": [
+        {
+          "name": "ChangeDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ChangeDTO.php"
+        },
+        {
+          "name": "ChangeTemplateDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ChangeTemplateDTO.php"
+        },
+        {
+          "name": "ChangeCalendarWindowDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ChangeCalendarWindowDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/changes, /api/change-templates, /api/change-calendar-windows"
+        },
+        {
+          "kind": "repository",
+          "name": "ChangeRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "assets_dcim",
+        "customers_contracts"
+      ],
+      "capabilities": [
+        "change_approval_and_collision",
+        "change_templates_preapproved",
+        "change_calendar_and_freezes"
+      ],
+      "docs": [
+        "docs/change-templates-and-calendar.md",
+        "docs/itsm-modules.md"
+      ],
+      "sourcePaths": [
+        "src/Services/ChangeService.php",
+        "src/Services/ChangeTemplateService.php",
+        "src/Services/ChangeCalendarWindowService.php",
+        "public/assets/js/pages/changes.js",
+        "public/assets/js/pages/change-calendar.js"
+      ]
+    },
+    {
+      "id": "problems",
+      "name": "Problem management",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Problem lifecycle including investigation, known errors/workarounds, root cause, resolution, links to incidents/changes/CIs and archival-aware lookup.",
+      "owns": [
+        "ProblemDTO",
+        "problem transitions/events",
+        "known error and workaround records"
+      ],
+      "doesNotOwn": [
+        "incident lifecycle",
+        "PIR records (continual improvement)",
+        "automated recurring-incident detection"
+      ],
+      "entities": [
+        {
+          "name": "ProblemDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ProblemDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/problems"
+        },
+        {
+          "kind": "repository",
+          "name": "ProblemRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "assets_dcim",
+        "incidents",
+        "changes",
+        "customers_contracts"
+      ],
+      "capabilities": [
+        "problem_known_error_lifecycle"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "sourcePaths": [
+        "src/Services/ProblemService.php",
+        "public/assets/js/pages/problems.js"
+      ]
+    },
+    {
+      "id": "service_requests",
+      "name": "Service requests and catalogue",
+      "specVersion": "1.0.0",
+      "status": "partial",
+      "responsibility": "Service request creation/approval/fulfilment, flat tenant catalogue option list, customer links and service request timeline.",
+      "owns": [
+        "ServiceRequestDTO",
+        "request approval/fulfilment/cancel/reopen actions",
+        "service catalogue option list consumption"
+      ],
+      "doesNotOwn": [
+        "rich per-item catalogue forms/eligibility/cost/fulfilment definitions (#2)",
+        "multi-step/all-approvers approval chain (#3)",
+        "self-service portal client (#4)"
+      ],
+      "entities": [
+        {
+          "name": "ServiceRequestDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ServiceRequestDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/service-requests"
+        },
+        {
+          "kind": "repository",
+          "name": "ServiceRequestRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "assets_dcim",
+        "customers_contracts",
+        "admin_governance"
+      ],
+      "capabilities": [
+        "service_request_approval_fulfilment",
+        "data_management_option_lists"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "sourcePaths": [
+        "src/Services/ServiceRequestService.php",
+        "config/forms/service_request.json",
+        "public/assets/js/pages/service-requests.js"
+      ],
+      "gapIds": [
+        "gap_service_catalogue_model",
+        "gap_self_service_portal",
+        "gap_shared_tasks_approvals"
+      ]
+    },
+    {
+      "id": "knowledge",
+      "name": "Knowledge management (KCS)",
+      "specVersion": "1.0.0",
+      "status": "partial",
+      "responsibility": "Knowledge article draft/review/publish/archive lifecycle, categories, service/CIs links, search/listing and attachments.",
+      "owns": [
+        "KnowledgeArticleDTO",
+        "KCS article lifecycle/events",
+        "knowledge coverage reporting input"
+      ],
+      "doesNotOwn": [
+        "article helpfulness feedback/versioning/review freshness (#11)",
+        "external search index/AI embeddings",
+        "customer-facing KB portal UX (#4)"
+      ],
+      "entities": [
+        {
+          "name": "KnowledgeArticleDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/KnowledgeArticleDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/knowledge"
+        },
+        {
+          "kind": "repository",
+          "name": "KnowledgeRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "assets_dcim"
+      ],
+      "capabilities": [
+        "knowledge_kcs_lifecycle",
+        "knowledge_coverage_reporting"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "sourcePaths": [
+        "src/Services/KnowledgeService.php",
+        "public/assets/js/pages/knowledge.js"
+      ],
+      "gapIds": [
+        "gap_knowledge_quality_loop",
+        "gap_ai_sidecar"
+      ]
+    },
+    {
+      "id": "assets_dcim",
+      "name": "CMDB, configuration items and DCIM",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "CI inventory and lifecycle, type-specific attributes, dependencies, custom fields, compliance/refresh/EOL dates, rack/room/device placement and service ownership context.",
+      "owns": [
+        "AssetDTO",
+        "CI lifecycle/decommission/reactivation",
+        "DCIM hierarchy and capacity validation",
+        "dependency links",
+        "network interfaces/custom fields"
+      ],
+      "doesNotOwn": [
+        "vulnerability matching rules (vulnerabilities component uses CI properties)",
+        "service catalogue/portfolio financial catalog",
+        "cable/patch-panel/capacity heatmap depth"
+      ],
+      "entities": [
+        {
+          "name": "AssetDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/AssetDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/assets"
+        },
+        {
+          "kind": "repository",
+          "name": "AssetRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "customers_contracts"
+      ],
+      "capabilities": [
+        "cmdb_dcim_and_dependencies",
+        "service_ownership_context",
+        "vulnerability_management_generic_nist"
+      ],
+      "docs": [
+        "docs/itsm-modules.md",
+        "docs/vulnerabilities.md"
+      ],
+      "sourcePaths": [
+        "src/Services/AssetService.php",
+        "public/assets/js/pages/dcim.js",
+        "public/assets/js/pages/assets.js"
+      ]
+    },
+    {
+      "id": "customers_contracts",
+      "name": "Customers, sites and contracts",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Customer organisations, contacts (including LDAP-provisioned), sites, contracts/entitlements, SLA overrides and customer references on tickets/requests/CIs/changes/problems.",
+      "owns": [
+        "CustomerOrganisationDTO",
+        "CustomerContactDTO",
+        "CustomerSiteDTO",
+        "ContractDTO",
+        "applicable contract resolution"
+      ],
+      "doesNotOwn": [
+        "billing/invoicing or portfolio cost accounting",
+        "CRM pipeline/account management workflow"
+      ],
+      "entities": [
+        {
+          "name": "CustomerOrganisationDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/CustomerOrganisationDTO.php"
+        },
+        {
+          "name": "CustomerContactDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/CustomerContactDTO.php"
+        },
+        {
+          "name": "CustomerSiteDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/CustomerSiteDTO.php"
+        },
+        {
+          "name": "ContractDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ContractDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/customers, /api/customers/contracts"
+        },
+        {
+          "kind": "repository",
+          "names": [
+            "CustomerOrganisationRepositoryInterface",
+            "CustomerContactRepositoryInterface",
+            "CustomerSiteRepositoryInterface",
+            "ContractRepositoryInterface"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity",
+        "admin_governance"
+      ],
+      "capabilities": [
+        "customer_organisations_and_contracts",
+        "customer_contract_sla_overrides",
+        "ldap_jit_and_role_mappings"
+      ],
+      "docs": [
+        "docs/customers.md"
+      ],
+      "sourcePaths": [
+        "src/Services/CustomerService.php",
+        "config/forms/customer_*.json",
+        "public/assets/js/pages/customers.js"
+      ]
+    },
+    {
+      "id": "slm_reporting",
+      "name": "Service level management and owner reporting",
+      "specVersion": "1.0.0",
+      "status": "partial",
+      "responsibility": "Tenant SLA level matrix by criticality/environment, service-owner SLO/CSAT/vulnerability/CMDB/backlog report, and read-model aggregation across components.",
+      "owns": [
+        "SlaLevelDTO",
+        "service-owner report read model",
+        "SLO trend calculations",
+        "owned-scope/per-service CSAT aggregation"
+      ],
+      "doesNotOwn": [
+        "incident SLA clocks (incidents)",
+        "full KPI suite/customer dashboards/scheduled exports (#12)",
+        "materialized read models in SQL (future scale slice)"
+      ],
+      "entities": [
+        {
+          "name": "SlaLevelDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SlaLevelDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/sla-levels, /api/reports/service-owner"
+        },
+        {
+          "kind": "repository",
+          "name": "SlaLevelRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "assets_dcim",
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "knowledge",
+        "continual_improvement",
+        "vulnerabilities"
+      ],
+      "capabilities": [
+        "service_sla_matrix",
+        "service_owner_report",
+        "csat_service_reporting"
+      ],
+      "docs": [
+        "docs/itsm-modules.md",
+        "docs/continual-improvement.md",
+        "docs/vulnerabilities.md"
+      ],
+      "sourcePaths": [
+        "src/Services/SlaLevelService.php",
+        "src/Services/ReportingService.php",
+        "public/assets/js/pages/reports.js"
+      ],
+      "gapIds": [
+        "gap_kpi_reporting_exports",
+        "gap_service_profile_workspace",
+        "gap_operations_dashboard"
+      ]
+    },
+    {
+      "id": "continual_improvement",
+      "name": "Continual improvement (CSAT, PIR, actions)",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Post-closure feedback invitations/submissions, tokenised public feedback, PIR lifecycle/auto-draft for major incidents, owned improvement action register.",
+      "owns": [
+        "FeedbackDTO",
+        "PirDTO",
+        "ImprovementActionDTO",
+        "feedback token signing/expiry",
+        "PIR auto-draft hook",
+        "improvement action due/overdue state"
+      ],
+      "doesNotOwn": [
+        "service-owner report rendering (SLM)",
+        "product backlog/roadmap outcomes",
+        "external survey tooling"
+      ],
+      "entities": [
+        {
+          "name": "FeedbackDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/FeedbackDTO.php"
+        },
+        {
+          "name": "PirDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/PirDTO.php"
+        },
+        {
+          "name": "ImprovementActionDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ImprovementActionDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/feedback, /api/pirs, /api/improvement-actions"
+        },
+        {
+          "kind": "repository",
+          "names": [
+            "FeedbackRepositoryInterface",
+            "PirRepositoryInterface",
+            "ImprovementActionRepositoryInterface"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "incidents"
+      ],
+      "capabilities": [
+        "csat_feedback_pir_actions",
+        "csat_service_reporting"
+      ],
+      "docs": [
+        "docs/continual-improvement.md"
+      ],
+      "sourcePaths": [
+        "src/Services/FeedbackService.php",
+        "src/Services/PirService.php",
+        "src/Services/ImprovementActionService.php",
+        "public/assets/js/pages/improvement.js"
+      ],
+      "gapIds": [
+        "gap_shared_tasks_approvals",
+        "gap_product_goals_backlog_roadmap"
+      ]
+    },
+    {
+      "id": "saved_views",
+      "name": "Saved cross-entity Views",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Tenant shared/private search profiles combining multiple artifact types with filters, default view resolution and personal view preferences.",
+      "owns": [
+        "ViewDTO",
+        "view section filter translation",
+        "shared default and per-user default precedence",
+        "view execution within caller permissions"
+      ],
+      "doesNotOwn": [
+        "record-level permissions/visibility rules (enforced by domain services)",
+        "workflow-specific dashboards"
+      ],
+      "entities": [
+        {
+          "name": "ViewDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ViewDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/views"
+        },
+        {
+          "kind": "repository",
+          "name": "ViewRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save",
+            "delete"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "knowledge",
+        "assets_dcim"
+      ],
+      "capabilities": [
+        "saved_cross_entity_views"
+      ],
+      "docs": [
+        "docs/views.md"
+      ],
+      "sourcePaths": [
+        "src/Services/ViewService.php",
+        "public/assets/js/pages/views.js"
+      ]
+    },
+    {
+      "id": "vulnerabilities",
+      "name": "Vulnerability management",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Provider-neutral vulnerability definitions, NIST NVD example adapter, generic import API, live matching against CI properties and report exposure.",
+      "owns": [
+        "VulnerabilityDTO",
+        "VulnerabilityProviderInterface",
+        "NistNvdProvider",
+        "CI property/version matching",
+        "vulnerability findings summary"
+      ],
+      "doesNotOwn": [
+        "fetching/scheduling/API keys for external vulnerability feeds (external worker/#20)",
+        "remediation workflow/ticketing automation",
+        "full vulnerability risk acceptance workflow"
+      ],
+      "entities": [
+        {
+          "name": "VulnerabilityDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/VulnerabilityDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/vulnerabilities"
+        },
+        {
+          "kind": "provider",
+          "names": [
+            "VulnerabilityProviderInterface",
+            "NistNvdProvider"
+          ]
+        },
+        {
+          "kind": "repository",
+          "name": "VulnerabilityRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "find",
+            "save"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "assets_dcim",
+        "slm_reporting"
+      ],
+      "capabilities": [
+        "vulnerability_management_generic_nist",
+        "service_owner_report"
+      ],
+      "docs": [
+        "docs/vulnerabilities.md"
+      ],
+      "sourcePaths": [
+        "src/Services/VulnerabilityService.php",
+        "src/Security/NistNvdProvider.php",
+        "src/Controllers/VulnerabilityController.php"
+      ]
+    },
+    {
+      "id": "attachments",
+      "name": "Protected attachments",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Allow-listed file attachments across workspace records with private storage, integrity checks, authorization and safe download headers.",
+      "owns": [
+        "AttachmentDTO",
+        "AttachmentStorage",
+        "MIME/extension allow-list enforcement",
+        "SHA-256 verification"
+      ],
+      "doesNotOwn": [
+        "document management/versioning/collaboration",
+        "antivirus scanning service"
+      ],
+      "entities": [
+        {
+          "name": "AttachmentDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/AttachmentDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/attachments"
+        },
+        {
+          "kind": "repository",
+          "name": "AttachmentRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "forEntity",
+            "find",
+            "save",
+            "delete"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "knowledge",
+        "assets_dcim"
+      ],
+      "capabilities": [
+        "protected_attachments"
+      ],
+      "docs": [
+        "docs/attachments.md"
+      ],
+      "sourcePaths": [
+        "src/Services/AttachmentService.php",
+        "src/Support/AttachmentStorage.php",
+        "config/itsm/attachments.json"
+      ]
+    },
+    {
+      "id": "admin_governance",
+      "name": "Tenant administration and data management",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Support groups, routing rules, tenant custom categories/option lists, SLA/catalogue base+tenant lists, tenant lifecycle/transfer, archiving and demo seeding.",
+      "owns": [
+        "GroupDTO",
+        "RoutingRuleDTO",
+        "CategoryDTO",
+        "DataListEntryDTO",
+        "tenant export/import/clone bundle",
+        "tenant deletion cascade",
+        "archive job",
+        "demo seeder"
+      ],
+      "doesNotOwn": [
+        "role/permission catalogue semantics (directory_identity/config)",
+        "product portfolio governance (gap)",
+        "SQL/background jobs scale slice"
+      ],
+      "entities": [
+        {
+          "name": "GroupDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/GroupDTO.php"
+        },
+        {
+          "name": "RoutingRuleDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/RoutingRuleDTO.php"
+        },
+        {
+          "name": "CategoryDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/CategoryDTO.php"
+        },
+        {
+          "name": "DataListEntryDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/DataListEntryDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/groups, /api/routing-rules, /api/categories, /api/lists, /api/tenants, /api/tenants/{id}/export|import|delete, /api/tenants/clone"
+        },
+        {
+          "kind": "cli",
+          "commands": [
+            "php bin/seed-demo",
+            "php bin/archive-records",
+            "php bin/migrate-json-layout"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "directory_identity"
+      ],
+      "capabilities": [
+        "tenant_isolation_and_rbac",
+        "data_management_option_lists",
+        "tenant_transfer_clone_delete",
+        "yearly_archiving",
+        "read_only_demo_mode",
+        "offline_json_layout_migration"
+      ],
+      "docs": [
+        "docs/tenant-transfer.md",
+        "docs/archiving.md",
+        "docs/storage.md",
+        "docs/demo.md"
+      ],
+      "sourcePaths": [
+        "src/Services/TenantService.php",
+        "src/Services/TenantTransferService.php",
+        "src/Services/TenantDeletionService.php",
+        "src/Services/ArchiveService.php",
+        "src/Services/DemoSeeder.php"
+      ]
+    },
+    {
+      "id": "mail_gateway",
+      "name": "Mail queues, outbox and gateway agent API",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Tenant mail queues, rendered outbox records, delivery leases/acks/failures/bounces/heartbeats for external mail agent; privacy-aware notification composition.",
+      "owns": [
+        "MailQueueDTO",
+        "OutboxMessageDTO",
+        "notification templates/composition",
+        "outbox lease API",
+        "unsubscribe/privacy email rules"
+      ],
+      "doesNotOwn": [
+        "SMTP/IMAP transport (external bin/mail-agent)",
+        "inbound ticket creation/parsing (skeleton only)",
+        "general webhook/event delivery (#7)"
+      ],
+      "entities": [
+        {
+          "name": "MailQueueDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/MailQueueDTO.php"
+        },
+        {
+          "name": "OutboxMessageDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/OutboxMessageDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/mail-queues, /api/mail-agents, /api/notifications, /api/agent/mail/*"
+        },
+        {
+          "kind": "cli",
+          "commands": [
+            "bin/mail-agent",
+            "bin/mail-inbound-agent"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core",
+        "incidents",
+        "directory_identity"
+      ],
+      "capabilities": [
+        "mail_agent_and_outbox"
+      ],
+      "docs": [
+        "docs/mail-agent.md"
+      ],
+      "sourcePaths": [
+        "src/Services/NotificationService.php",
+        "src/Services/MailAgentService.php",
+        "src/MailAgent",
+        "bin/mail-agent"
+      ]
+    },
+    {
+      "id": "integrations_extensibility",
+      "name": "Integration seams and extensibility",
+      "specVersion": "1.0.0",
+      "status": "partial",
+      "responsibility": "Provider/plugin seams for external systems: CI discovery CLI/plugins, vulnerability provider adapter, auth providers, future webhooks/jobs/events/AI sidecar.",
+      "owns": [
+        "CI discovery runner/plugin contract",
+        "VulnerabilityProviderInterface example",
+        "AuthProviderInterface / UserDirectoryProviderInterface",
+        "external agent/CLI conventions"
+      ],
+      "doesNotOwn": [
+        "running external workers/daemons in core",
+        "vendor-specific monitoring/AI/alerting connectors",
+        "outbound webhooks (#7)",
+        "background job runner (#20)"
+      ],
+      "entities": [],
+      "interfaces": [
+        {
+          "kind": "contract",
+          "names": [
+            "AuthProviderInterface",
+            "UserDirectoryProviderInterface",
+            "VulnerabilityProviderInterface"
+          ]
+        },
+        {
+          "kind": "cli",
+          "commands": [
+            "bin/ci-discovery",
+            "plugins/nmap_discover.py"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core"
+      ],
+      "capabilities": [
+        "ci_discovery_plugin",
+        "external_integration_boundaries"
+      ],
+      "docs": [
+        "docs/ci-discovery.md",
+        "docs/vulnerabilities.md",
+        "docs/storage.md"
+      ],
+      "sourcePaths": [
+        "src/Auth",
+        "src/CiDiscovery",
+        "src/Security",
+        "plugins"
+      ],
+      "gapIds": [
+        "gap_webhooks_event_stream",
+        "gap_monitoring_ingestion",
+        "gap_ai_sidecar",
+        "gap_sql_scale_search_jobs"
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "tenant_isolation_and_rbac",
+      "label": "Tenant isolation, scoped RBAC and module registry",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Tenant-scoped repositories, additive scoped roles (tenant/queue/ci), permission checks, CSRF, read-only mode and plug-in module/meta registries.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "dashboard",
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/App.php",
+        "src/Modules",
+        "src/Services/AuthService.php",
+        "config/itsm/permissions.json"
+      ]
+    },
+    {
+      "id": "data_driven_forms_and_modules",
+      "label": "Data-driven forms, modules and metadata registries",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "JSON form definitions auto-discovered by FormRegistry; module descriptors register backend routes/meta and frontend lazy routes/nav; options resolve from metadata bundle.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "dashboard",
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Forms/FormRegistry.php",
+        "src/Modules/ModuleRegistry.php",
+        "public/assets/js/ui/form-renderer.js",
+        "public/assets/js/modules/index.js"
+      ],
+      "docs": [
+        "docs/architecture-modules.md"
+      ]
+    },
+    {
+      "id": "ldap_jit_and_role_mappings",
+      "label": "LDAP/AD tree-scope JIT provisioning and group→role mappings",
+      "status": "implemented",
+      "componentId": "directory_identity",
+      "summary": "Directory tree scope defines userbase; users/contacts provisioned lazily on login/agent action; AD groups reconcile to non-privileged tenant roles.",
+      "roles": [
+        "service_operations_manager",
+        "people_manager_team_lead",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/DirectoryProvisioningService.php",
+        "src/Services/DirectoryService.php"
+      ],
+      "docs": [
+        "docs/roles-and-directory.md",
+        "docs/customers.md"
+      ]
+    },
+    {
+      "id": "api_tokens_and_service_accounts",
+      "label": "API tokens and service accounts",
+      "status": "implemented",
+      "componentId": "directory_identity",
+      "summary": "Hashed per-user API tokens with type restrictions, API-only service accounts and bearer/HTTP Basic auth.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/AuthService.php",
+        "src/Services/UserService.php"
+      ],
+      "docs": [
+        "docs/roles-and-directory.md"
+      ]
+    },
+    {
+      "id": "incident_lifecycle_routing_sla",
+      "label": "Incident lifecycle, routing, priority and SLA clocks",
+      "status": "implemented",
+      "componentId": "incidents",
+      "summary": "Priority matrix, routing strategies, workflow transitions, SLA response/resolution clocks, on-hold pause, reopen extension, comments/timeline and scope-aware search.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "incidents",
+        "dashboard",
+        "saved_views"
+      ],
+      "sourcePaths": [
+        "src/Services/TicketService.php",
+        "src/Services/SlaService.php",
+        "src/Routing/RoutingEngine.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ]
+    },
+    {
+      "id": "change_approval_and_collision",
+      "label": "Change workflow, four-eyes approval and collision/freeze checks",
+      "status": "implemented",
+      "componentId": "changes",
+      "summary": "Draft→submitted→approved/rejected→in_progress→completed/failed, creator self-approval rejection, CI overlap/in-progress collision and freeze blocking.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "changes",
+        "change_calendar"
+      ],
+      "sourcePaths": [
+        "src/Services/ChangeService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md",
+        "docs/change-templates-and-calendar.md"
+      ]
+    },
+    {
+      "id": "change_templates_preapproved",
+      "label": "Change templates, pre-approved standard changes and version snapshots",
+      "status": "implemented",
+      "componentId": "changes",
+      "summary": "Tenant change templates prefill fields/plans/schedule, snapshot template version and allow safe pre-approved standard changes outside freezes.",
+      "roles": [
+        "product_owner",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "changes",
+        "change_calendar"
+      ],
+      "sourcePaths": [
+        "src/Services/ChangeTemplateService.php"
+      ],
+      "docs": [
+        "docs/change-templates-and-calendar.md"
+      ]
+    },
+    {
+      "id": "change_calendar_and_freezes",
+      "label": "Change calendar, blackout freezes and maintenance windows",
+      "status": "implemented",
+      "componentId": "changes",
+      "summary": "Monthly change calendar with global/CI-specific freeze windows and maintenance windows; near-term day strip on change creation.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "change_calendar",
+        "changes"
+      ],
+      "sourcePaths": [
+        "src/Services/ChangeCalendarWindowService.php"
+      ],
+      "docs": [
+        "docs/change-templates-and-calendar.md"
+      ]
+    },
+    {
+      "id": "problem_known_error_lifecycle",
+      "label": "Problem and known-error lifecycle",
+      "status": "implemented",
+      "componentId": "problems",
+      "summary": "Problem investigation, workaround, known error, root-cause/resolution/close/reopen and links to incidents, changes and CIs.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "problems"
+      ],
+      "sourcePaths": [
+        "src/Services/ProblemService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ]
+    },
+    {
+      "id": "service_request_approval_fulfilment",
+      "label": "Service request approval and fulfilment",
+      "status": "partial",
+      "componentId": "service_requests",
+      "summary": "Service request create/approve/reject/start/fulfil/cancel/reopen with customer links and timeline; catalogue is a flat option list awaiting rich item model.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "service_requests"
+      ],
+      "sourcePaths": [
+        "src/Services/ServiceRequestService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "issues": [
+        "#2",
+        "#3",
+        "#4"
+      ]
+    },
+    {
+      "id": "knowledge_kcs_lifecycle",
+      "label": "KCS knowledge lifecycle and coverage",
+      "status": "partial",
+      "componentId": "knowledge",
+      "summary": "Draft/review/published/archived articles linked to services/CIs; basic search and coverage gap reporting; no helpfulness/review freshness/versioning yet.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "knowledge"
+      ],
+      "sourcePaths": [
+        "src/Services/KnowledgeService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "issues": [
+        "#11"
+      ]
+    },
+    {
+      "id": "knowledge_coverage_reporting",
+      "label": "KCS coverage gap reporting",
+      "status": "implemented",
+      "componentId": "knowledge",
+      "summary": "Service-owner report identifies owned services lacking published knowledge coverage.",
+      "roles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "views": [
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/ReportingService.php"
+      ]
+    },
+    {
+      "id": "cmdb_dcim_and_dependencies",
+      "label": "CMDB, dependencies, lifecycle/compliance and DCIM",
+      "status": "implemented",
+      "componentId": "assets_dcim",
+      "summary": "CI types/attributes/custom fields, dependency closure, EOL/refresh/compliance dates, rooms/racks/slots and unracked device placement.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner"
+      ],
+      "views": [
+        "assets_dcim",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/AssetService.php",
+        "public/assets/js/pages/dcim.js"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ]
+    },
+    {
+      "id": "service_ownership_context",
+      "label": "Service/CI ownership and support group context",
+      "status": "implemented",
+      "componentId": "assets_dcim",
+      "summary": "Owners, support groups, criticality, environment and dependencies on CIs drive scoped reporting and routing support context.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "assets_dcim",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/AssetService.php"
+      ]
+    },
+    {
+      "id": "customer_organisations_and_contracts",
+      "label": "Customer organisations, contacts, sites and contracts",
+      "status": "implemented",
+      "componentId": "customers_contracts",
+      "summary": "Customer master data, LDAP-provisioned contacts, sites, contracts with SLA overrides and links on tickets/requests/CIs/changes/problems.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "views": [
+        "customers_contracts",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/CustomerService.php"
+      ],
+      "docs": [
+        "docs/customers.md"
+      ]
+    },
+    {
+      "id": "customer_contract_sla_overrides",
+      "label": "Contract SLA overrides on incidents",
+      "status": "implemented",
+      "componentId": "customers_contracts",
+      "summary": "Active contracts auto-selected for customer/CI links override response/resolution targets and are preserved on priority recalc.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "views": [
+        "customers_contracts",
+        "incidents",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/CustomerService.php",
+        "src/Services/TicketService.php"
+      ]
+    },
+    {
+      "id": "service_sla_matrix",
+      "label": "Tenant SLA level matrix",
+      "status": "implemented",
+      "componentId": "slm_reporting",
+      "summary": "Response/resolution/availability targets by CI criticality × environment, seeded defaults and admin maintenance.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "views": [
+        "sla_matrix",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/SlaLevelService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ]
+    },
+    {
+      "id": "service_owner_report",
+      "label": "Service-owner report and SLO/backlog read model",
+      "status": "implemented",
+      "componentId": "slm_reporting",
+      "summary": "Owner-scoped report with owned CIs/services, SLO current-vs-last-year trends, KCS gaps, CSAT, vulnerability findings, CMDB health and deduplicated linked backlog; computes live in JSON mode.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/ReportingService.php"
+      ],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "issues": [
+        "#12"
+      ]
+    },
+    {
+      "id": "csat_feedback_pir_actions",
+      "label": "Post-closure CSAT, PIRs and improvement actions",
+      "status": "implemented",
+      "componentId": "continual_improvement",
+      "summary": "Tokenised CSAT invitations/submission, tenant-wide CSAT summary, automatic major-incident draft PIR, PIR lifecycle and owned improvement actions with due/overdue tracking.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "continual_improvement",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/FeedbackService.php",
+        "src/Services/PirService.php",
+        "src/Services/ImprovementActionService.php"
+      ],
+      "docs": [
+        "docs/continual-improvement.md"
+      ]
+    },
+    {
+      "id": "csat_service_reporting",
+      "label": "Owned-scope and per-service CSAT reporting",
+      "status": "implemented",
+      "componentId": "slm_reporting",
+      "summary": "Service-owner report aggregates feedback for incidents linked to owned CIs (top-level) and each owned service (per-service), separate from tenant-wide improvement CSAT.",
+      "roles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "views": [
+        "service_report",
+        "continual_improvement"
+      ],
+      "sourcePaths": [
+        "src/Services/ReportingService.php"
+      ]
+    },
+    {
+      "id": "saved_cross_entity_views",
+      "label": "Saved cross-entity Views and defaults",
+      "status": "implemented",
+      "componentId": "saved_views",
+      "summary": "Shared/private views with multi-entity sections, per-section filters, support-group multi-select, shared default and personal default precedence.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "saved_views"
+      ],
+      "sourcePaths": [
+        "src/Services/ViewService.php",
+        "public/assets/js/pages/views.js"
+      ],
+      "docs": [
+        "docs/views.md"
+      ]
+    },
+    {
+      "id": "vulnerability_management_generic_nist",
+      "label": "Generic vulnerability objects, NIST provider and live CI matching",
+      "status": "implemented",
+      "componentId": "vulnerabilities",
+      "summary": "Provider-neutral vulnerability definitions, nist_nvd example provider, generic import API, live CI property/version matching, security_manager role and service-report findings.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "views": [
+        "vulnerabilities",
+        "service_report"
+      ],
+      "sourcePaths": [
+        "src/Services/VulnerabilityService.php",
+        "src/Security/NistNvdProvider.php"
+      ],
+      "docs": [
+        "docs/vulnerabilities.md"
+      ],
+      "issues": [
+        "#20"
+      ]
+    },
+    {
+      "id": "protected_attachments",
+      "label": "Protected attachments",
+      "status": "implemented",
+      "componentId": "attachments",
+      "summary": "Allow-listed private attachments with size/count limits, MIME/magic checks, SHA-256 integrity and authorization on six workspace entity types plus CIs.",
+      "roles": [
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "knowledge",
+        "assets_dcim"
+      ],
+      "sourcePaths": [
+        "src/Services/AttachmentService.php",
+        "src/Support/AttachmentStorage.php"
+      ],
+      "docs": [
+        "docs/attachments.md"
+      ]
+    },
+    {
+      "id": "data_management_option_lists",
+      "label": "Tenant data management categories and option lists",
+      "status": "implemented",
+      "componentId": "admin_governance",
+      "summary": "Immutable base catalogue/lists plus tenant custom categories/lists; contract/site service hours and availability target selects validated server-side.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner"
+      ],
+      "views": [
+        "admin_governance",
+        "customers_contracts"
+      ],
+      "sourcePaths": [
+        "src/Services/CategoryService.php",
+        "src/Services/DataListService.php",
+        "config/itsm/lists.json"
+      ]
+    },
+    {
+      "id": "tenant_transfer_clone_delete",
+      "label": "Tenant export, import, clone and cascade deletion",
+      "status": "implemented",
+      "componentId": "admin_governance",
+      "summary": "Integrity-checked blueprint/full bundles strip secrets, remap references, clone into new tenant with rollback, merge import dry-run and cascade tenant deletion.",
+      "roles": [
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/TenantTransferService.php",
+        "src/Services/TenantDeletionService.php"
+      ],
+      "docs": [
+        "docs/tenant-transfer.md"
+      ]
+    },
+    {
+      "id": "yearly_archiving",
+      "label": "Yearly archival of terminal records",
+      "status": "implemented",
+      "componentId": "admin_governance",
+      "summary": "Offline-friendly archive CLI moves terminal incidents/changes/problems/requests into per-tenant yearly partitions; archived detail is readable by id and read-only.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests"
+      ],
+      "sourcePaths": [
+        "src/Services/ArchiveService.php",
+        "bin/archive-records"
+      ],
+      "docs": [
+        "docs/archiving.md"
+      ]
+    },
+    {
+      "id": "read_only_demo_mode",
+      "label": "Read-only deployment and hosted demo mode",
+      "status": "implemented",
+      "componentId": "admin_governance",
+      "summary": "API/UI read-only mode refuses mutations, lock-free snapshot reads, demo seeding with populated CSAT/PIR/action/vulnerability/DCIM data.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "dashboard",
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/App.php",
+        "src/Data/Json/JsonFileStore.php",
+        "src/Services/DemoSeeder.php"
+      ],
+      "docs": [
+        "docs/demo.md"
+      ]
+    },
+    {
+      "id": "offline_json_layout_migration",
+      "label": "Tenant-scoped JSON layout and offline migration",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Generation-2 tenant/time data tree, capabilities metadata, legacy detection and bin/migrate-json-layout dry-run/checksum/cutover.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Data/Json/JsonFileStore.php",
+        "src/Services/JsonLayoutMigrationService.php",
+        "bin/migrate-json-layout"
+      ],
+      "docs": [
+        "docs/storage.md"
+      ]
+    },
+    {
+      "id": "mail_agent_and_outbox",
+      "label": "Mail queues, outbox and gateway agent API",
+      "status": "implemented",
+      "componentId": "mail_gateway",
+      "summary": "Core renders/queues no-reply notifications with privacy rules; external mail agent leases/sends/retries/reports bounces.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/NotificationService.php",
+        "src/Services/MailAgentService.php",
+        "bin/mail-agent"
+      ],
+      "docs": [
+        "docs/mail-agent.md"
+      ]
+    },
+    {
+      "id": "ci_discovery_plugin",
+      "label": "CI discovery/autoregistration CLI and plugins",
+      "status": "implemented",
+      "componentId": "integrations_extensibility",
+      "summary": "CI discovery CLI with nmap example plugin/JSON stdin submits least-privilege API-defined CIs.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "assets_dcim"
+      ],
+      "sourcePaths": [
+        "bin/ci-discovery",
+        "src/CiDiscovery",
+        "plugins/nmap_discover.py"
+      ],
+      "docs": [
+        "docs/ci-discovery.md"
+      ]
+    },
+    {
+      "id": "external_integration_boundaries",
+      "label": "External integration boundaries and provider interfaces",
+      "status": "partial",
+      "componentId": "integrations_extensibility",
+      "summary": "Auth/provider/vulnerability/plugin seams keep external fetching, scheduling and vendor logic out of core; webhooks/jobs/events not implemented yet.",
+      "roles": [
+        "service_operations_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Contracts",
+        "src/Security"
+      ],
+      "docs": [
+        "docs/vulnerabilities.md",
+        "docs/storage.md"
+      ],
+      "issues": [
+        "#7",
+        "#20"
+      ]
+    },
+    {
+      "id": "service_catalogue_model",
+      "label": "Rich service catalogue backend (forms, eligibility, SLA, cost, fulfilment)",
+      "status": "planned",
+      "componentId": "service_requests",
+      "summary": "Per-item request forms, visibility/eligibility, SLA/approval/cost metadata, fulfilment and linked standard-change templates.",
+      "roles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "views": [
+        "service_requests",
+        "self_service_portal"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#2"
+      ],
+      "gapIds": [
+        "gap_service_catalogue_model"
+      ]
+    },
+    {
+      "id": "shared_tasks_and_approvals",
+      "label": "Shared tasks, checklists and approval-chain primitive",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Reusable tenant-scoped tasks/checklists and multi-step/all-approvers chains attachable to changes, requests, PIRs, releases etc.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "approvals_tasks"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#3"
+      ],
+      "gapIds": [
+        "gap_shared_tasks_approvals"
+      ]
+    },
+    {
+      "id": "self_service_portal",
+      "label": "Self-service portal and manager approval client",
+      "status": "planned",
+      "componentId": "service_requests",
+      "summary": "Separate requester/manager client for eligible catalogue browsing, item forms, own requests/incidents, approvals and feedback.",
+      "roles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "views": [
+        "self_service_portal",
+        "approvals_tasks"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#4"
+      ],
+      "gapIds": [
+        "gap_self_service_portal"
+      ]
+    },
+    {
+      "id": "release_management",
+      "label": "Release and deployment management",
+      "status": "planned",
+      "componentId": "changes",
+      "summary": "Group changes into releases, plan deployment windows, go/no-go checklists, record outcome/rollback and link incidents.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "views": [
+        "product_delivery_workspace",
+        "changes",
+        "change_calendar"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#5"
+      ],
+      "gapIds": [
+        "gap_release_management"
+      ]
+    },
+    {
+      "id": "unified_sla_calendars",
+      "label": "Unified SLA/SLM with business calendars, breach alerts and SR/change clocks",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Tenant business calendars/holidays/timezones, pause conditions, effective policy source, breach/near-breach alerts and SR/change clocks.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "views": [
+        "sla_matrix",
+        "service_report",
+        "operations_dashboard"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#6"
+      ],
+      "gapIds": [
+        "gap_unified_sla_calendars"
+      ]
+    },
+    {
+      "id": "webhooks_event_stream",
+      "label": "Webhooks, outbound event stream and scoped integration API",
+      "status": "planned",
+      "componentId": "integrations_extensibility",
+      "summary": "Versioned domain event envelope, subscriptions, signed deliveries, retry/replay and delivery logs.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#7"
+      ],
+      "gapIds": [
+        "gap_webhooks_event_stream"
+      ]
+    },
+    {
+      "id": "monitoring_ingestion",
+      "label": "Monitoring/alert ingestion connector",
+      "status": "planned",
+      "componentId": "integrations_extensibility",
+      "summary": "Vendor-neutral idempotent alert ingestion with dedupe/grouping, mapping rules and explicit auto-resolve policy.",
+      "roles": [
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "operations_dashboard",
+        "incidents"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#8"
+      ],
+      "gapIds": [
+        "gap_monitoring_ingestion"
+      ]
+    },
+    {
+      "id": "ai_sidecar",
+      "label": "AI assistant sidecar integration",
+      "status": "planned",
+      "componentId": "integrations_extensibility",
+      "summary": "Permission-scoped human-in-the-loop suggestions (triage/reply/KB/duplicates) via external service and auditable suggestion records.",
+      "roles": [
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "incidents",
+        "knowledge"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#9"
+      ],
+      "gapIds": [
+        "gap_ai_sidecar"
+      ]
+    },
+    {
+      "id": "major_incident_comms",
+      "label": "Major incident command, comms and PIR workflow",
+      "status": "planned",
+      "componentId": "incidents",
+      "summary": "Major incident roles, structured public/internal updates, next-update tracking, links to PIR/problem/changes/CIs.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "major_incident_command",
+        "continual_improvement"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#10"
+      ],
+      "gapIds": [
+        "gap_major_incident_command"
+      ]
+    },
+    {
+      "id": "knowledge_quality_loop",
+      "label": "Knowledge quality loop, feedback, versioning and resolution suggestions",
+      "status": "planned",
+      "componentId": "knowledge",
+      "summary": "Helpful/not-helpful feedback, review dates/stale flags, article versions and deterministic resolution suggestions on incidents.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "knowledge",
+        "incidents"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#11"
+      ],
+      "gapIds": [
+        "gap_knowledge_quality_loop"
+      ]
+    },
+    {
+      "id": "kpi_reporting_exports",
+      "label": "Reporting/KPI suite, customer/contract dashboards and scheduled exports",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Standard KPI definitions with date/scope filters, customer/contract dashboards, CSV exports and scheduled delivery foundation.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "kpi_reporting",
+        "service_report"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#12"
+      ],
+      "gapIds": [
+        "gap_kpi_reporting_exports"
+      ]
+    },
+    {
+      "id": "enterprise_security_readiness",
+      "label": "Enterprise security and operations readiness",
+      "status": "planned",
+      "componentId": "directory_identity",
+      "summary": "OIDC/SAML SSO, MFA/session controls, SCIM/deprovisioning, retention/legal hold CLI, quotas and operational hardening.",
+      "roles": [
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#13"
+      ],
+      "gapIds": [
+        "gap_enterprise_security"
+      ]
+    },
+    {
+      "id": "sql_scale_search_jobs",
+      "label": "SQL/PDO backend, tenant/time partitions, scoped search and background jobs",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Repository contracts/capability harness, tenant-scoped layout, SQLite/PostgreSQL adapters, tenant/time partitions, scoped FTS, durable job/outbox worker and reporting read models.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "kpi_reporting"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#15",
+        "#16",
+        "#17",
+        "#18",
+        "#19",
+        "#20",
+        "#21"
+      ],
+      "gapIds": [
+        "gap_sql_scale_search_jobs"
+      ]
+    },
+    {
+      "id": "service_profile_and_ownership",
+      "label": "Service profile and ownership workspace",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Single service-centric profile joining owner, commitments/SLA, contracts, incidents, changes, risks, performance, feedback and improvement actions.",
+      "roles": [
+        "service_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "service_profile",
+        "service_report"
+      ],
+      "sourcePaths": [],
+      "gapIds": [
+        "gap_service_profile_workspace"
+      ]
+    },
+    {
+      "id": "operations_dashboard_capability",
+      "label": "Cross-service operations dashboard and escalation/workload view",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Operational reliability view across incident trends, major incidents, escalations, availability, SLA breach risk and support workload.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "operations_dashboard"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#8",
+        "#10",
+        "#12"
+      ],
+      "gapIds": [
+        "gap_operations_dashboard"
+      ]
+    },
+    {
+      "id": "product_goals_backlog_roadmap",
+      "label": "Product goals, backlog, roadmap, releases and outcome measures",
+      "status": "planned",
+      "componentId": "service_requests",
+      "summary": "Link product goals/outcome measures, prioritised backlog/roadmap items, feedback and releases/changes so teams can see why work is planned and whether it worked.",
+      "roles": [
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "product_delivery_workspace",
+        "continual_improvement"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#5",
+        "#12"
+      ],
+      "gapIds": [
+        "gap_product_goals_backlog_roadmap"
+      ]
+    },
+    {
+      "id": "product_area_inventory",
+      "label": "Product area hierarchy, cross-product map, shared risks and investment summaries",
+      "status": "planned",
+      "componentId": "assets_dcim",
+      "summary": "Group services/products into product areas with ownership, dependencies, shared risks, investment and outcome rollups.",
+      "roles": [
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "product_area_overview",
+        "service_profile"
+      ],
+      "sourcePaths": [],
+      "gapIds": [
+        "gap_product_area_ownership"
+      ]
+    },
+    {
+      "id": "portfolio_governance_capability",
+      "label": "Portfolio inventory, lifecycle, costs, demand and prioritisation",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Portfolio-level inventory/lifecycle, cost/chargeback, demand/capacity, risk, strategic alignment and prioritisation decisions.",
+      "roles": [
+        "portfolio_manager",
+        "strategic_product_manager",
+        "product_area_owner"
+      ],
+      "views": [
+        "portfolio_governance",
+        "kpi_reporting"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#2",
+        "#12"
+      ],
+      "gapIds": [
+        "gap_portfolio_inventory_finance"
+      ]
+    },
+    {
+      "id": "strategy_traceability_outcomes",
+      "label": "Strategy-to-product traceability, roadmap themes and outcome progress",
+      "status": "planned",
+      "componentId": "slm_reporting",
+      "summary": "Trace themes/outcomes to services/products/initiatives with assumptions and progress/outcome measures.",
+      "roles": [
+        "strategic_product_manager",
+        "portfolio_manager",
+        "product_area_owner",
+        "product_owner"
+      ],
+      "views": [
+        "strategy_outcomes",
+        "product_area_overview"
+      ],
+      "sourcePaths": [],
+      "gapIds": [
+        "gap_strategy_traceability"
+      ]
+    },
+    {
+      "id": "team_capacity_workload",
+      "label": "Team workload, queue distribution, ownership, skills and handoffs",
+      "status": "planned",
+      "componentId": "admin_governance",
+      "summary": "Team/queue workload, ownership map, capacity/skills signals, handoff and escalation visibility for team leads and operations managers.",
+      "roles": [
+        "service_operations_manager",
+        "people_manager_team_lead",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "views": [
+        "team_capacity",
+        "operations_dashboard"
+      ],
+      "sourcePaths": [],
+      "issues": [
+        "#12"
+      ],
+      "gapIds": [
+        "gap_team_capacity_workload"
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "dashboard",
+      "label": "Workspace dashboard",
+      "route": "#/dashboard",
+      "status": "implemented",
+      "componentIds": [
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "assets_dcim",
+        "knowledge"
+      ],
+      "description": "Active workspace operational counters, recent attention items and shortcuts for the signed-in user's scope.",
+      "contentSections": [
+        "open incidents/changes/problems/requests counters",
+        "active workspace context",
+        "role-permitted shortcuts"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "incidents",
+      "label": "Incidents workspace",
+      "route": "#/tickets",
+      "status": "implemented",
+      "componentIds": [
+        "incidents"
+      ],
+      "description": "Create, filter, search, triage, route, update, resolve/close/reopen incidents with SLA state, comments and timeline.",
+      "contentSections": [
+        "open/assigned/own/group queues",
+        "priority/SLA state",
+        "resolution/archival filters",
+        "opened-by-me",
+        "timeline and attachments"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 2,
+        "product_area_owner": 1,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 3
+      }
+    },
+    {
+      "id": "changes",
+      "label": "Changes workspace",
+      "route": "#/changes",
+      "status": "implemented",
+      "componentIds": [
+        "changes"
+      ],
+      "description": "Plan, submit, approve/reject, implement and close changes with four-eyes approval, collision checks and audit timeline.",
+      "contentSections": [
+        "current/upcoming/past",
+        "approval state",
+        "affected CIs",
+        "implementation/rollback/test plans",
+        "collision warnings"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "change_calendar",
+      "label": "Change calendar",
+      "route": "#/change-calendar",
+      "status": "implemented",
+      "componentIds": [
+        "changes"
+      ],
+      "description": "Monthly change schedule with freeze/blackout and maintenance windows and near-term day strip on change creation.",
+      "contentSections": [
+        "month grid",
+        "freeze/maintenance windows",
+        "change windows",
+        "conflict hints"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 4,
+        "product_owner": 1,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "problems",
+      "label": "Problem management",
+      "route": "#/problems",
+      "status": "implemented",
+      "componentIds": [
+        "problems"
+      ],
+      "description": "Problem lifecycle with known errors/workarounds/root causes, links to incidents/changes/CIs and scoped overview.",
+      "contentSections": [
+        "open/known-error/past buckets",
+        "root cause/workaround",
+        "linked incidents/changes/CIs"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "service_requests",
+      "label": "Service requests & catalogue",
+      "route": "#/service-requests",
+      "status": "implemented",
+      "componentIds": [
+        "service_requests"
+      ],
+      "description": "Catalogue request creation, approval/rejection, fulfilment lifecycle, requester/customer links and timeline.",
+      "contentSections": [
+        "catalogue selection list",
+        "approval queue",
+        "fulfilment state",
+        "requester/customer links"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "knowledge",
+      "label": "Knowledge (KCS)",
+      "route": "#/knowledge",
+      "status": "implemented",
+      "componentIds": [
+        "knowledge"
+      ],
+      "description": "Draft/review/publish/archive knowledge articles linked to services/CIs with basic search and protected attachments.",
+      "contentSections": [
+        "article lifecycle",
+        "service/CI coverage",
+        "search and categories",
+        "attachments"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 2,
+        "product_owner": 3,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "assets_dcim",
+      "label": "CMDB / assets / DCIM",
+      "route": "#/dcim",
+      "status": "implemented",
+      "componentIds": [
+        "assets_dcim"
+      ],
+      "description": "CI register, dependencies, compliance/lifecycle dates, custom fields and DCIM rooms/racks/unracked/slot placement views.",
+      "contentSections": [
+        "CI inventory",
+        "dependency links",
+        "compliance/EOL/refresh dates",
+        "rack/room slot grid",
+        "network interfaces/custom fields"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 0,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 1
+      }
+    },
+    {
+      "id": "customers_contracts",
+      "label": "Customers, sites & contracts",
+      "route": "#/customers",
+      "status": "implemented",
+      "componentIds": [
+        "customers_contracts"
+      ],
+      "description": "Customer organisations, contacts, sites and contracts/entitlements with SLA overrides and linked records.",
+      "contentSections": [
+        "organisations/contacts/sites",
+        "contracts and SLA overrides",
+        "covered CIs",
+        "LDAP-provisioned contacts"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 2,
+        "product_owner": 1,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "sla_matrix",
+      "label": "SLA level matrix",
+      "route": "#/admin/sla",
+      "status": "implemented",
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "description": "Tenant SLA response/resolution/availability matrix by CI criticality and environment.",
+      "contentSections": [
+        "criticality × environment targets",
+        "availability target",
+        "admin edit"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 3,
+        "product_owner": 0,
+        "product_area_owner": 1,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "service_report",
+      "label": "Service-owner report",
+      "route": "#/reports",
+      "status": "implemented",
+      "componentIds": [
+        "slm_reporting",
+        "assets_dcim",
+        "continual_improvement",
+        "vulnerabilities"
+      ],
+      "description": "Owner-scoped service report with owned CIs/services, SLO trends, KCS gaps, CSAT, vulnerability findings, CMDB health and deduplicated backlog.",
+      "contentSections": [
+        "owned services and SLO trends",
+        "KCS coverage gaps",
+        "owned and per-service CSAT",
+        "vulnerability findings",
+        "CMDB health",
+        "linked backlog"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 3,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "continual_improvement",
+      "label": "Continual improvement",
+      "route": "#/improvement",
+      "status": "implemented",
+      "componentIds": [
+        "continual_improvement"
+      ],
+      "description": "Tenant-wide post-closure CSAT summary and responses, PIR register and owned improvement action register with due dates/overdue.",
+      "contentSections": [
+        "CSAT average/satisfaction/responses/pending",
+        "submitted feedback and comments",
+        "PIRs and lessons",
+        "improvement action register"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 4,
+        "product_area_owner": 3,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "saved_views",
+      "label": "Saved cross-entity Views",
+      "route": "#/views",
+      "status": "implemented",
+      "componentIds": [
+        "saved_views"
+      ],
+      "description": "Shared/private user-defined views combining incidents, changes, problems, service requests, knowledge and CIs with filters and defaults.",
+      "contentSections": [
+        "view sidebar and defaults",
+        "grouped section results",
+        "cross-group/cross-type filters",
+        "view editor"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 3
+      }
+    },
+    {
+      "id": "admin_governance",
+      "label": "Administration & data management",
+      "route": "#/admin/users",
+      "status": "implemented",
+      "componentIds": [
+        "platform_core",
+        "directory_identity",
+        "admin_governance",
+        "mail_gateway"
+      ],
+      "description": "Tenant/user/role/group/routing/category/option-list/mail-queue/directory/tenant-transfer administration and read-only/demo operations.",
+      "contentSections": [
+        "users & scoped role assignments",
+        "groups/routing rules",
+        "categories/option lists",
+        "mail queues/outbox",
+        "tenant export/import/clone/delete",
+        "directory/AD role mappings"
+      ],
+      "roleFit": {
+        "service_manager": 1,
+        "service_operations_manager": 1,
+        "product_owner": 0,
+        "product_area_owner": 0,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "vulnerabilities",
+      "label": "Vulnerability exposure",
+      "route": "#/reports",
+      "status": "partial",
+      "componentIds": [
+        "vulnerabilities"
+      ],
+      "description": "Generic vulnerability definitions and live CI matching surfaced through /api/vulnerabilities (vulnerabilities.view) and the service-owner report section; no standalone governance workspace yet.",
+      "contentSections": [
+        "CVE definitions",
+        "matched findings by CI/severity/CVSS",
+        "affected CI/version",
+        "per-service exposure summaries"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 1,
+        "product_area_owner": 2,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "service_profile",
+      "label": "Service profile & risk workspace",
+      "status": "planned",
+      "componentIds": [
+        "slm_reporting",
+        "assets_dcim",
+        "customers_contracts",
+        "continual_improvement"
+      ],
+      "description": "One service-centric workspace joining profile, owner, commitments/SLAs, incidents, changes, risks, performance, customers/contracts and improvement actions.",
+      "contentSections": [
+        "service identity and ownership",
+        "commitments/SLA/contracts",
+        "health and trends",
+        "risks/compliance",
+        "linked changes/incidents/problems",
+        "improvement actions"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 3,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 2,
+        "people_manager_team_lead": 1
+      }
+    },
+    {
+      "id": "operations_dashboard",
+      "label": "Service operations dashboard",
+      "status": "planned",
+      "componentIds": [
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "slm_reporting",
+        "admin_governance"
+      ],
+      "description": "Cross-service operational reliability view: incident/change trends, major incidents, escalations, availability/SLA risk and support workload.",
+      "contentSections": [
+        "operational health tiles",
+        "major incident/escalation list",
+        "SLA breach/near-breach trends",
+        "queue/workload heatmap",
+        "availability by service"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 1,
+        "product_area_owner": 2,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 2,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "major_incident_command",
+      "label": "Major incident command",
+      "status": "planned",
+      "componentIds": [
+        "incidents",
+        "continual_improvement"
+      ],
+      "description": "Major incident declaration, commander/comms/scribe roles, structured public/internal updates, next-update tracking and links to PIR/problem/change.",
+      "contentSections": [
+        "major timeline",
+        "stakeholder updates",
+        "next update due",
+        "linked PIR/problem/changes"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 4,
+        "product_owner": 1,
+        "product_area_owner": 1,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "product_delivery_workspace",
+      "label": "Product goals, backlog, roadmap & releases",
+      "status": "planned",
+      "componentIds": [
+        "service_requests",
+        "changes",
+        "continual_improvement"
+      ],
+      "description": "Product-owner workspace for goals, prioritised backlog, roadmap themes, linked releases/changes, feedback and outcome measures.",
+      "contentSections": [
+        "goals and outcome measures",
+        "backlog/roadmap items",
+        "linked releases and changes",
+        "feedback/CSAT and improvement actions"
+      ],
+      "roleFit": {
+        "service_manager": 1,
+        "service_operations_manager": 1,
+        "product_owner": 4,
+        "product_area_owner": 3,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 2,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "product_area_overview",
+      "label": "Product area overview",
+      "status": "planned",
+      "componentIds": [
+        "assets_dcim",
+        "slm_reporting",
+        "continual_improvement"
+      ],
+      "description": "Group products/services into areas with ownership, dependencies, shared risks, investment summary and outcome rollups.",
+      "contentSections": [
+        "area inventory and ownership",
+        "dependency/cross-product map",
+        "shared risks",
+        "investment and outcomes summary"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 2,
+        "product_owner": 3,
+        "product_area_owner": 4,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 2,
+        "people_manager_team_lead": 1
+      }
+    },
+    {
+      "id": "portfolio_governance",
+      "label": "Portfolio governance",
+      "status": "planned",
+      "componentIds": [
+        "assets_dcim",
+        "customers_contracts",
+        "slm_reporting"
+      ],
+      "description": "Portfolio inventory, lifecycle, cost/chargeback, demand, risk and prioritisation view for investment and capacity decisions.",
+      "contentSections": [
+        "inventory/lifecycle",
+        "cost/chargeback",
+        "demand and capacity",
+        "portfolio risks",
+        "prioritisation/scoring"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 2,
+        "product_owner": 2,
+        "product_area_owner": 3,
+        "portfolio_manager": 4,
+        "strategic_product_manager": 3,
+        "people_manager_team_lead": 1
+      }
+    },
+    {
+      "id": "strategy_outcomes",
+      "label": "Strategy-to-outcome traceability",
+      "status": "planned",
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "description": "Strategic themes/outcomes traced to products/services, roadmap initiatives, assumptions and progress/outcome measures.",
+      "contentSections": [
+        "strategic themes/outcomes",
+        "product/service traceability",
+        "roadmap themes and assumptions",
+        "outcome progress"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 2,
+        "product_owner": 2,
+        "product_area_owner": 3,
+        "portfolio_manager": 3,
+        "strategic_product_manager": 4,
+        "people_manager_team_lead": 0
+      }
+    },
+    {
+      "id": "team_capacity",
+      "label": "Team workload, capacity & handoffs",
+      "status": "planned",
+      "componentIds": [
+        "admin_governance",
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests"
+      ],
+      "description": "Team-level workload/queue distribution, ownership, skills/capacity signals, handoffs and escalation list.",
+      "contentSections": [
+        "queue workload",
+        "ownership/assignment map",
+        "skills/capacity",
+        "handoffs/escalations"
+      ],
+      "roleFit": {
+        "service_manager": 1,
+        "service_operations_manager": 2,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 4
+      }
+    },
+    {
+      "id": "kpi_reporting",
+      "label": "KPI suite & exportable reports",
+      "status": "planned",
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "description": "Standard KPI definitions, date-range/scope filters, customer/contract dashboards, CSV exports and scheduled report delivery foundation.",
+      "contentSections": [
+        "incident/request KPIs",
+        "change/release KPIs",
+        "service/customer KPIs",
+        "CSAT/vulnerability KPIs",
+        "CSV exports"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 4,
+        "product_owner": 2,
+        "product_area_owner": 3,
+        "portfolio_manager": 4,
+        "strategic_product_manager": 4,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "self_service_portal",
+      "label": "Self-service portal & manager approval",
+      "status": "planned",
+      "componentIds": [
+        "service_requests",
+        "incidents",
+        "knowledge",
+        "customers_contracts"
+      ],
+      "description": "Separate requester/manager client for catalogue browsing, item-specific request forms, own requests/incidents, approval inbox and feedback links.",
+      "contentSections": [
+        "catalogue browsing",
+        "request submission/form",
+        "own requests/incidents",
+        "manager approval inbox",
+        "feedback"
+      ],
+      "roleFit": {
+        "service_manager": 1,
+        "service_operations_manager": 1,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 1
+      }
+    },
+    {
+      "id": "approvals_tasks",
+      "label": "Tasks, checklists & approval chains",
+      "status": "planned",
+      "componentIds": [
+        "platform_core",
+        "changes",
+        "service_requests",
+        "continual_improvement"
+      ],
+      "description": "Reusable task/checklist and multi-step/all-approvers primitive attached to changes, service requests, PIRs, releases and other records.",
+      "contentSections": [
+        "my/team tasks",
+        "checklists",
+        "pending approvals",
+        "decision history"
+      ],
+      "roleFit": {
+        "service_manager": 2,
+        "service_operations_manager": 3,
+        "product_owner": 3,
+        "product_area_owner": 3,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 3
+      }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap_service_catalogue_model",
+      "title": "Service catalogue lacks per-item backend model",
+      "description": "Catalogue is a flat option list; no per-item forms, visibility/eligibility, SLA/cost/approval metadata or fulfillment definitions.",
+      "affectedRoles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "service_requests"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#2"
+      ]
+    },
+    {
+      "id": "gap_shared_tasks_approvals",
+      "title": "No shared tasks, checklists or approval-chain primitive",
+      "description": "Checklists are free text and approvals are one-off transitions; cross-module tasks/checks/multi-step approvals are missing.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#3"
+      ]
+    },
+    {
+      "id": "gap_self_service_portal",
+      "title": "No separate self-service portal or manager approval inbox",
+      "description": "Requesters use simplified staff pages; no catalogue browsing client, manager-approval inbox or customer-facing portal experience.",
+      "affectedRoles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "componentIds": [
+        "service_requests"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#4"
+      ]
+    },
+    {
+      "id": "gap_release_management",
+      "title": "No release/deployment management layer",
+      "description": "Changes are managed individually; release grouping, runbooks, go/no-go checks, rollout/rollback outcome metrics are absent.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "componentIds": [
+        "changes"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#5"
+      ]
+    },
+    {
+      "id": "gap_unified_sla_calendars",
+      "title": "SLA clocks are 24/7 and split from SLM matrix",
+      "description": "Incident SLA uses 24/7 priority policy while SLM is a separate CI criticality/environment matrix; no business calendars/holidays, breach alerts or SR/change clocks.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "componentIds": [
+        "slm_reporting",
+        "incidents"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#6"
+      ]
+    },
+    {
+      "id": "gap_webhooks_event_stream",
+      "title": "No outbound webhooks or event stream",
+      "description": "External systems cannot subscribe to versioned domain events with signed delivery, retries and replay.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "componentIds": [
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#7"
+      ]
+    },
+    {
+      "id": "gap_monitoring_ingestion",
+      "title": "No monitoring/alert ingestion connector",
+      "description": "Monitoring tools cannot push deduplicated/grouped alerts for auto incident lifecycle and resolve.",
+      "affectedRoles": [
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "integrations_extensibility",
+        "incidents"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#8"
+      ]
+    },
+    {
+      "id": "gap_ai_sidecar",
+      "title": "No AI assistant sidecar integration",
+      "description": "No auditable human-in-the-loop suggestion API for triage, replies, knowledge or duplicate detection.",
+      "affectedRoles": [
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#9"
+      ]
+    },
+    {
+      "id": "gap_major_incident_command",
+      "title": "Major incident flag lacks command/communications workflow",
+      "description": "Major incident boolean/priority and auto-draft PIR exist, but no commander/comms/scribe roles, structured updates, next-update tracking or incident-command workspace.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "incidents",
+        "continual_improvement"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#10"
+      ]
+    },
+    {
+      "id": "gap_knowledge_quality_loop",
+      "title": "Knowledge lacks quality feedback, versions and freshness loop",
+      "description": "No helpfulness feedback, review dates/stale flags, article version retrieval or deterministic resolution suggestions on incidents.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "knowledge"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#11"
+      ]
+    },
+    {
+      "id": "gap_kpi_reporting_exports",
+      "title": "No standard KPI suite, customer dashboards or exports",
+      "description": "Reporting is mainly the service-owner report; no configurable standard KPI suite, customer/contract dashboards, CSV exports or scheduled delivery.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#12"
+      ]
+    },
+    {
+      "id": "gap_enterprise_security",
+      "title": "Enterprise IAM and operations hardening gaps",
+      "description": "No SSO/OIDC/SAML, MFA/session policy, SCIM/deprovisioning, retention/legal hold tooling or service quotas yet.",
+      "affectedRoles": [
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "directory_identity"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#13"
+      ]
+    },
+    {
+      "id": "gap_sql_scale_search_jobs",
+      "title": "Scale path: SQL/PDO, partitions, scoped search and background jobs",
+      "description": "JSON backend remains single-node whole-document store; SQL backends, tenant/time partitioned high-volume tables, scoped FTS/search index and durable job runner/read models remain in progress.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "in_progress",
+      "issues": [
+        "#15",
+        "#16",
+        "#17",
+        "#18",
+        "#19",
+        "#20",
+        "#21"
+      ]
+    },
+    {
+      "id": "gap_service_profile_workspace",
+      "title": "No consolidated service profile workspace",
+      "description": "Service data is spread across CI details, service report, contracts, incidents and improvement pages; there is no one service profile/ownership/risk workspace for service managers.",
+      "affectedRoles": [
+        "service_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "componentIds": [
+        "slm_reporting",
+        "assets_dcim",
+        "customers_contracts",
+        "continual_improvement"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#12"
+      ]
+    },
+    {
+      "id": "gap_operations_dashboard",
+      "title": "No cross-service operations dashboard",
+      "description": "Operational views are siloed per workspace; no unified reliability view for incident trends, availability, escalations, SLA breach risk and support workload.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "slm_reporting",
+        "incidents",
+        "changes",
+        "admin_governance"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#8",
+        "#10",
+        "#12"
+      ]
+    },
+    {
+      "id": "gap_service_risk_register",
+      "title": "No service/product risk register tied to governance roles",
+      "description": "Risk signals exist indirectly as CI compliance dates, vulnerabilities and problems; there is no formal risk register with owners, mitigation and portfolio rollup.",
+      "affectedRoles": [
+        "service_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "componentIds": [
+        "slm_reporting",
+        "assets_dcim",
+        "vulnerabilities"
+      ],
+      "severity": "medium",
+      "status": "open"
+    },
+    {
+      "id": "gap_product_goals_backlog_roadmap",
+      "title": "Product goals, backlog, roadmap and outcome tracking absent",
+      "description": "No product objective/outcome model, prioritised product backlog, roadmap themes or linkage from delivered changes/releases to outcomes; Product Owner perspective has no dedicated home.",
+      "affectedRoles": [
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "service_requests",
+        "changes",
+        "slm_reporting"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#5",
+        "#12"
+      ]
+    },
+    {
+      "id": "gap_product_area_ownership",
+      "title": "No product area grouping or cross-product overview",
+      "description": "Services/products have owners but no area hierarchy, cross-product dependency/ownership map, shared risk or investment/outcome rollup.",
+      "affectedRoles": [
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "componentIds": [
+        "assets_dcim",
+        "slm_reporting"
+      ],
+      "severity": "high",
+      "status": "open"
+    },
+    {
+      "id": "gap_portfolio_inventory_finance",
+      "title": "No portfolio inventory, cost/chargeback, demand or prioritisation model",
+      "description": "No portfolio governance view over lifecycle inventory, costs, capacity demand, investment scenarios and prioritisation scoring.",
+      "affectedRoles": [
+        "portfolio_manager",
+        "strategic_product_manager",
+        "product_area_owner"
+      ],
+      "componentIds": [
+        "slm_reporting",
+        "customers_contracts"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#2",
+        "#12"
+      ]
+    },
+    {
+      "id": "gap_strategy_traceability",
+      "title": "No strategy-to-product traceability or outcome measures",
+      "description": "No strategic themes, outcomes, assumptions, roadmap themes or progress measures traced to services/products.",
+      "affectedRoles": [
+        "strategic_product_manager",
+        "portfolio_manager",
+        "product_area_owner",
+        "product_owner"
+      ],
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "severity": "high",
+      "status": "open"
+    },
+    {
+      "id": "gap_team_capacity_workload",
+      "title": "No team workload, skills/capacity or handoff view",
+      "description": "Assignments/groups exist, but there is no team-level capacity/skills/handoff/escalation workspace for people managers and team leads.",
+      "affectedRoles": [
+        "service_operations_manager",
+        "people_manager_team_lead",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "componentIds": [
+        "admin_governance",
+        "incidents"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#12"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "DEC-001",
+      "title": "An organization role model is the primary product lens",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Features were described mainly by module/API; owners found it hard to see whether capabilities serve real organizational responsibilities or where governance gaps are.",
+      "decision": "Maintain a machine-readable application model organized around organization roles (service, product, portfolio, strategy, people), with role/view fit ratings and explicit gaps.",
+      "rationale": "Keeps a product-management view for both humans and AI; makes missing role capabilities visible instead of hidden inside module backlogs.",
+      "alternatives": [
+        "Feature list only",
+        "RBAC role list only",
+        "Per-team docs without shared model"
+      ],
+      "consequences": [
+        "New features must declare served roles and impacted views",
+        "Governance roles can be added before implementation without implying permissions"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-002",
+      "title": "Modular monolith with versioned API/contract seams, not microservices yet",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "The product is dependency-free PHP plus vanilla JS and has strong domain boundaries but manual DI in App.php; distributed infrastructure would add heavy operational cost.",
+      "decision": "Keep one deployable app, but treat each domain component as an API-like seam with explicit responsibilities, interfaces, DTO contract versions and dependency boundaries; split services only when scale/team ownership justifies it.",
+      "rationale": "Gives most benefits of service boundaries (clear ownership, spec-first, versioning, independent evolution, easier AI context) without distributed transactions or fleet operations.",
+      "alternatives": [
+        "Immediate microservices",
+        "Continue ad-hoc monolith without contracts",
+        "Generic ORM/framework"
+      ],
+      "consequences": [
+        "Component specs and contract changes are reviewed like APIs",
+        "Versioning applies to DTO/interface contracts and data generations, not URL prefixes yet"
+      ],
+      "components": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-003",
+      "title": "SQL/PDO is the scale path; JSON stays a limited small/demo/test adapter",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Flat JSON documents all tenants per file and rewrite whole documents; 1M incidents/year and scoped reporting need relational indexes, transactions and bounded queries.",
+      "decision": "Keep repository contracts backend-neutral; add SQLite/PDO as dependency-free default upgrade and PostgreSQL for larger installs. JSON remains small/demo/test with explicit capabilities and tenant-scoped generation-2 layout.",
+      "rationale": "The domain is relational and cross-linked; SQL fits constraints, sequences, transactions, reporting and tenant/time partitioning. NoSQL is not the primary system of record.",
+      "alternatives": [
+        "Primary document/NoSQL database",
+        "Custom SQL emulator over JSON",
+        "Continue flat JSON only"
+      ],
+      "consequences": [
+        "Tenant-scoped time-partitioned data tree; queue is indexed metadata, not a physical shard key",
+        "Search defaults scoped; unbounded full-history scans are rejected"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ]
+    },
+    {
+      "id": "DEC-004",
+      "title": "Offline data migrations, no runtime compatibility shims",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Storage layout changes (e.g. generation-1 flat files to generation-2 tenant tree) can silently empty lists when code expects another generation.",
+      "decision": "Persisted format changes ship an offline bin/ migration script rewriting data to the current generation; application code reads only the current format and exposes diagnostics instead of dual readers.",
+      "rationale": "Keeps runtime code simple and predictable; avoids permanent compatibility layers that hide data model problems.",
+      "alternatives": [
+        "Dual-read compatibility in repositories",
+        "In-place runtime auto-migration"
+      ],
+      "consequences": [
+        "Upgrade runbooks must run migrations offline with backups",
+        "Legacy layout detection is surfaced via health/capabilities"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "DEC-005",
+      "title": "Controlled values are data-managed option lists, not free text",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Contract support hours/availability targets and site service hours were free text, making SLA/reporting unreliable.",
+      "decision": "Represent controlled values through immutable base option lists plus tenant custom entries; render as selects in data-driven forms and validate server-side in services.",
+      "rationale": "Data discipline improves reporting, consistency and reporting/automation inputs; tenant data administrators can extend without code changes.",
+      "alternatives": [
+        "Free text with validation regex",
+        "Hard-coded enum values in code"
+      ],
+      "consequences": [
+        "Forms/services must reference option lists and reject invalid values with 422",
+        "Option list changes are tenant data requiring transfer/deletion support"
+      ],
+      "components": [
+        "admin_governance",
+        "customers_contracts"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "DEC-006",
+      "title": "External integrations stay outside core behind provider seams",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Core is self-hosted dependency-free PHP; email transport, feed fetching, alert connectors and AI models would add secrets, retries, scheduling and vendor coupling.",
+      "decision": "Core exposes APIs and provider/plugin interfaces; external agents/workers own transport, fetching, keys, retries and schedules. NIST NVD is an example provider adapter, mail transport is bin/mail-agent, CI discovery is a plugin CLI.",
+      "rationale": "Keeps request paths bounded and deployment simple; external tooling can evolve independently and use scoped service accounts.",
+      "alternatives": [
+        "Background workers in HTTP core",
+        "Vendor HTTP clients inside domain services"
+      ],
+      "consequences": [
+        "External NVD/feed worker belongs to background jobs backlog",
+        "Webhooks/jobs/search sidecars are separate integration slices"
+      ],
+      "components": [
+        "integrations_extensibility",
+        "mail_gateway",
+        "vulnerabilities"
+      ],
+      "roles": [
+        "service_operations_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "DEC-007",
+      "title": "Vulnerability data is a generic domain object with example NIST adapter",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Vulnerability management sits under ITIL 4 Information Security Management; NIST NVD is one external source, not the domain model.",
+      "decision": "Store provider-neutral vulnerability definitions with affected product/version ranges and match live against CI properties; ship NistNvdProvider as example adapter and security_manager role for API access.",
+      "rationale": "Supports external scanners/advisories without core coupling; live matching reflects CMDB edits and per-service dependency closures.",
+      "alternatives": [
+        "Hard-code NVD CVE schema as core model",
+        "Scheduled NVD fetcher in core"
+      ],
+      "consequences": [
+        "External integration posts generic objects or provider payloads to import API",
+        "Findings recompute on report; no stored stale match table yet"
+      ],
+      "components": [
+        "vulnerabilities",
+        "assets_dcim",
+        "slm_reporting"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager"
+      ]
+    },
+    {
+      "id": "DEC-008",
+      "title": "Views are shared/private cross-entity search profiles with default precedence",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Users need cross-artifact watchlists (unassigned incidents across support groups, changes awaiting approval) without duplicating dashboards per team.",
+      "decision": "Tenant shared/private saved Views with per-section typed filters; default resolution personal preference → shared tenant default → first accessible; results respect existing permissions/tenant scoping.",
+      "rationale": "One configurable cross-entity mechanism is better than many bespoke team dashboards; defaults let teams standardize without locking personal workflow.",
+      "alternatives": [
+        "Fixed hard-coded team dashboards",
+        "Per-module saved filters only"
+      ],
+      "consequences": [
+        "View definitions transfer/clone with tenant configuration; personal preferences are per user and not exported"
+      ],
+      "components": [
+        "saved_views"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ]
+    }
+  ]
+}

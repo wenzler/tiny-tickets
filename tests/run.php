@@ -4246,6 +4246,77 @@ test('JSON store reads complete snapshots without requiring writable directories
     }
 });
 
+
+test('application model JSON is internally consistent and aligned with role catalogue', function () use ($app): void {
+    $path = dirname(__DIR__) . '/docs/product/application-model.json';
+    $raw = (string) file_get_contents($path);
+    $model = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    ok(is_array($model) && isset($model['schemaVersion'], $model['components'], $model['views'], $model['gaps']));
+    same('1.0.0', $model['schemaVersion']);
+    same('after all all things should serve role responsibilities to give people the right tools and views at hand', $model['ownerQuote']);
+    ok(is_file(dirname(__DIR__) . '/docs/product/application-model.schema.json'));
+    ok(is_file(dirname(__DIR__) . '/docs/product/design-guide.md'));
+    $roleIds = [];
+    foreach ($model['organizationModel']['roles'] as $role) {
+        $roleIds[$role['id']] = true;
+    }
+    same(7, count($roleIds));
+    foreach (['service_manager','service_operations_manager','product_owner','product_area_owner','portfolio_manager','strategic_product_manager','people_manager_team_lead'] as $required) {
+        ok(isset($roleIds[$required]), 'organization role missing: ' . $required);
+    }
+    $componentIds = [];
+    foreach ($model['components'] as $component) {
+        ok(!isset($componentIds[$component['id']]), 'duplicate component id ' . $component['id']);
+        $componentIds[$component['id']] = true;
+        same(1, preg_match('/^\d+\.\d+\.\d+$/', $component['specVersion']));
+        foreach ($component['dependsOn'] as $dep) ok(isset($componentIds[$dep]) || in_array($dep, array_column($model['components'], 'id'), true), 'unknown component dependency ' . $dep);
+        foreach ($component['entities'] as $entity) {
+            same(1, preg_match('/^\d+$/', (string) $entity['contractVersion']), 'entity contractVersion missing/invalid for ' . $entity['name']);
+        }
+    }
+    $capIds = [];
+    foreach ($model['capabilities'] as $capability) {
+        ok(!isset($capIds[$capability['id']]), 'duplicate capability id ' . $capability['id']);
+        $capIds[$capability['id']] = true;
+        ok(isset($componentIds[$capability['componentId']]), 'capability component missing: ' . $capability['id']);
+        foreach ($capability['roles'] as $rid) ok(isset($roleIds[$rid]), 'capability role missing: ' . $capability['id'] . ' -> ' . $rid);
+        foreach ($capability['views'] as $vid) ok(in_array($vid, array_column($model['views'], 'id'), true), 'capability view missing: ' . $capability['id'] . ' -> ' . $vid);
+    }
+    $viewIds = [];
+    foreach ($model['views'] as $view) {
+        ok(!isset($viewIds[$view['id']]), 'duplicate view id ' . $view['id']);
+        $viewIds[$view['id']] = true;
+        foreach ($view['componentIds'] as $cid) ok(isset($componentIds[$cid]), 'view component missing: ' . $view['id'] . ' -> ' . $cid);
+        same(array_keys($roleIds), array_keys($view['roleFit']), 'view roleFit must cover all organization roles exactly: ' . $view['id']);
+        foreach ($view['roleFit'] as $rid => $fit) ok(is_int($fit) && $fit >= 0 && $fit <= 4, 'fit rating out of range for ' . $view['id'] . ' ' . $rid);
+    }
+    $gapIds = [];
+    foreach ($model['gaps'] as $gap) {
+        ok(!isset($gapIds[$gap['id']]), 'duplicate gap id ' . $gap['id']);
+        $gapIds[$gap['id']] = true;
+        foreach ($gap['affectedRoles'] as $rid) ok(isset($roleIds[$rid]), 'gap role missing: ' . $gap['id']);
+        foreach ($gap['componentIds'] as $cid) ok(isset($componentIds[$cid]), 'gap component missing: ' . $gap['id']);
+    }
+    foreach ($model['organizationModel']['roles'] as $role) {
+        foreach ($role['capabilitiesNeeded'] as $capId) ok(isset($capIds[$capId]), 'role capability missing: ' . $role['id'] . ' -> ' . $capId);
+        foreach ($role['gapIds'] as $gapId) ok(isset($gapIds[$gapId]), 'role gap missing: ' . $role['id'] . ' -> ' . $gapId);
+        foreach ($role['existingAppRoleHints'] as $sysRole) ok(in_array($sysRole, $app->itsm->roleIds(), true), 'role hint not in app role catalogue: ' . $sysRole);
+    }
+    $configRoleIds = $app->itsm->roleIds();
+    sort($configRoleIds);
+    $modelRoleIds = array_column($model['systemRoles'], 'id');
+    sort($modelRoleIds);
+    same($configRoleIds, $modelRoleIds, 'systemRoles must document every configured app role');
+    $decisionIds = [];
+    foreach ($model['decisions'] as $decision) {
+        ok(!isset($decisionIds[$decision['id']]), 'duplicate decision id ' . $decision['id']);
+        $decisionIds[$decision['id']] = true;
+        ok(isset($decision['context'], $decision['decision'], $decision['rationale'], $decision['alternatives'], $decision['consequences']));
+        foreach ($decision['components'] as $cid) ok(isset($componentIds[$cid]), 'decision component missing: ' . $decision['id']);
+        foreach ($decision['roles'] as $rid) ok(isset($roleIds[$rid]), 'decision role missing: ' . $decision['id']);
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

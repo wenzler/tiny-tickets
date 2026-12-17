@@ -624,6 +624,10 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 
 Successful creates return `201`. Setup must be complete before authenticated endpoints; common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` / `lease_mismatch` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` / `mail_queue_not_found` / `message_not_found` / `directory_not_configured` (404/409 as applicable) and `server_error` (500).
 
+## Product and role model
+
+The product definition is maintained as a machine-readable model in [`docs/product/application-model.json`](docs/product/application-model.json) with [`application-model.schema.json`](docs/product/application-model.schema.json) and [`docs/product/design-guide.md`](docs/product/design-guide.md). It describes **components and contract versions, role-serving capabilities, views, role/view fit (0–4), organization roles (service manager, service operations manager, product owner, product area owner, portfolio manager, strategic product manager, people manager/team lead), gaps and decisions**. `bin/product-model` renders it for humans (`--role=...`, `--matrix`, `--gaps`, `--decisions`). See [`docs/product/design-guide.md`](docs/product/design-guide.md).
+
 ## Storage capabilities and migration
 
 The active storage backend advertises explicit limits through `StorageCapabilitiesDTO` (`GET /api/health` → `data.storage` and `/api/auth/context` → `storage`): driver, tenant-scoped tree, archive partitions, transactions, multi-writer safety, full-text history search and materialized read models. JSON is the dependency-free default for small/demo/test deployments; SQL/PDO (SQLite, PostgreSQL) is the planned scale path behind the same repository contracts. Repository contract scenarios live in `tests/storage_contract.php`. See [`docs/storage.md`](docs/storage.md) for the data tree, capability boundary, offline migration and SQL/search/job roadmap.
@@ -642,7 +646,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 90 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 91 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -673,6 +677,7 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Customers and LDAP: customer organisation/contact/site/contract CRUD/validation/permissions/tenant isolation, including data-list validation for support hours/availability targets and custom tenant list entries; ticket/service-request/CI/change/problem links; automatic contract selection and SLA override persistence; LDAP tree-scope JIT user/contact/organisation provisioning on login and agent action; AD group→role mapping reconciliation with manual role preservation; privileged-role rejection; tenant-admin mapping management; directory search suggestions without import; customer data transfer/clone/cascade deletion.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
 - Storage generation 2: tenant-scoped JSON data tree, explicit capability metadata and legacy-layout detection, offline generation-1 → generation-2 migration (dry-run, checksums, split counters/archives/globals, permissions, in-place cutover, force/refusal, empty-folder detection), lock-free snapshot reads on read-only directories, and the backend-neutral repository contract suite (tickets pagination/filtering/isolation, sequences, round-robin, outbox leases, views/actions/attachments CRUD and persistence).
+- Application model: machine-readable role/component/capability/view/gap/decision model validates internally, covers all seven organization roles and matches the configured system-role catalogue.
 
 The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **19 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.

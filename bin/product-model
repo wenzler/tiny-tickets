@@ -1,0 +1,127 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Human-readable views over docs/product/application-model.json.
+ *
+ * Usage:
+ *   php bin/product-model                      Summary of roles, components and gap counts
+ *   php bin/product-model --role=service_manager
+ *   php bin/product-model --role=service_manager --features
+ *   php bin/product-model --gaps
+ *   php bin/product-model --matrix             Role × view fit matrix
+ *   php bin/product-model --decisions
+ */
+
+$root = dirname(__DIR__);
+$path = $root . '/docs/product/application-model.json';
+$model = json_decode((string) file_get_contents($path), true);
+if (!is_array($model)) {
+    fwrite(STDERR, "Invalid application model JSON.\n");
+    exit(1);
+}
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/product-model [--role=ROLE_ID] [--features|--gaps|--matrix|--decisions]\n";
+        exit(0);
+    }
+    if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2] ?? true;
+    }
+}
+$roles = [];
+foreach ($model['organizationModel']['roles'] as $role) {
+    $roles[$role['id']] = $role;
+}
+$views = [];
+foreach ($model['views'] as $view) {
+    $views[$view['id']] = $view;
+}
+$capabilities = [];
+foreach ($model['capabilities'] as $capability) {
+    $capabilities[$capability['id']] = $capability;
+}
+$gaps = [];
+foreach ($model['gaps'] as $gap) {
+    $gaps[$gap['id']] = $gap;
+}
+$scale = $model['viewFitScale'];
+
+if (isset($options['matrix'])) {
+    $roleIds = array_keys($roles);
+    echo "| View | Status | " . implode(' | ', array_map(static fn (string $id): string => $roles[$id]['label'], $roleIds)) . " |\n";
+    echo "| --- | --- | " . implode(' | ', array_fill(0, count($roleIds), '---')) . " |\n";
+    foreach ($views as $view) {
+        $cells = array_map(static fn (string $id): string => (string) ($view['roleFit'][$id] ?? 0), $roleIds);
+        echo '| ' . $view['label'] . ' | ' . $view['status'] . ' | ' . implode(' | ', $cells) . " |\n";
+    }
+    echo "\nScale: " . implode('; ', array_map(static fn (string $k): string => "{$k}={$scale[$k]['label']} ({$scale[$k]['detail']})", array_keys($scale))) . "\n";
+    exit(0);
+}
+if (isset($options['gaps'])) {
+    foreach ($model['gaps'] as $gap) {
+        $issues = empty($gap['issues']) ? '' : ' [' . implode(', ', $gap['issues']) . ']';
+        echo sprintf("%s [%s/%s] %s%s\n  %s\n  Roles: %s\n", $gap['id'], $gap['status'], $gap['severity'], $gap['title'], $issues, $gap['description'], implode(', ', array_map(static fn (string $r): string => $roles[$r]['label'] ?? $r, $gap['affectedRoles'])));
+    }
+    exit(0);
+}
+if (isset($options['decisions'])) {
+    foreach ($model['decisions'] as $decision) {
+        echo sprintf("%s [%s] %s (%s)\n  Decision: %s\n  Rationale: %s\n", $decision['id'], $decision['status'], $decision['title'], $decision['date'], $decision['decision'], $decision['rationale']);
+    }
+    exit(0);
+}
+if (isset($options['role'])) {
+    $id = (string) $options['role'];
+    if (!isset($roles[$id])) {
+        fwrite(STDERR, "Unknown role: {$id}. Known roles: " . implode(', ', array_keys($roles)) . "\n");
+        exit(1);
+    }
+    $role = $roles[$id];
+    echo "# {$role['label']} ({$role['family']})\n";
+    echo "Question: {$role['mainQuestion']}\n";
+    echo "Scope: {$role['scope']}\n\nResponsibilities:\n";
+    foreach ($role['responsibilities'] as $item) echo "  - {$item}\n";
+    echo "\nViews (fit / detail):\n";
+    foreach ($role['gapIds'] as $gapId) { /* referenced below */ }
+    foreach ($views as $view) {
+        $fit = (int) ($view['roleFit'][$id] ?? 0);
+        if ($fit <= 0) continue;
+        $level = $scale[(string) $fit];
+        echo sprintf("  %d %-10s %-18s %s%s\n", $fit, $level['label'], $level['detail'], $view['label'], isset($view['route']) ? ' (' . $view['route'] . ')' : ' [planned]');
+    }
+    echo "\nDetails not needed:\n";
+    foreach ($role['detailsNotNeeded'] as $item) echo "  - {$item}\n";
+    echo "\nGaps:\n";
+    foreach ($role['gapIds'] as $gapId) {
+        $gap = $gaps[$gapId] ?? null;
+        if ($gap !== null) echo "  - [{$gap['severity']}] {$gap['title']}\n";
+    }
+    if (isset($options['features'])) {
+        echo "\nCapabilities needed:\n";
+        foreach ($role['capabilitiesNeeded'] as $capId) {
+            $cap = $capabilities[$capId] ?? null;
+            if ($cap !== null) echo "  - [{$cap['status']}] {$cap['label']}\n";
+        }
+    }
+    exit(0);
+}
+if (isset($options['features'])) {
+    foreach ($model['capabilities'] as $cap) {
+        echo sprintf("[%s] %s (%s) — roles: %s\n", $cap['status'], $cap['label'], $cap['id'], implode(', ', $cap['roles']));
+    }
+    exit(0);
+}
+
+echo "{$model['name']} — {$model['modelVersion']} (schema {$model['schemaVersion']})\n";
+echo "{$model['summary']}\n\n";
+echo "Roles:\n";
+foreach ($roles as $role) {
+    echo sprintf("  %-26s %s\n", $role['id'], $role['mainQuestion']);
+}
+echo "\nComponents: " . count($model['components']) . " | Capabilities: " . count($model['capabilities']) . " | Views: " . count($model['views']) . " | Gaps: " . count($model['gaps']) . " | Decisions: " . count($model['decisions']) . "\n";
+$open = array_filter($model['gaps'], static fn (array $g): bool => $g['status'] === 'open');
+echo "Open gaps: " . count($open) . "\n";
