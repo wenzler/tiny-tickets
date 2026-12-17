@@ -4503,6 +4503,10 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
         'key' => 'PK' . $tag, 'name' => 'Kanban Flow ' . $tag,
         'description' => 'Kanban flow project.', 'type' => 'kanban', 'status' => 'active',
     ]);
+    $projectK = $app->projectService->update($tessaCtx, $projectK->id, ['wipLimits' => ['in_progress' => 2, 'review' => 3]]);
+    same(['in_progress' => 2, 'review' => 3], $projectK->wipLimits);
+    $wipError = expectHttp(fn () => $app->projectService->update($tessaCtx, $projectK->id, ['wipLimits' => ['Not a status' => 2]]), 422, 'validation_failed');
+    ok(isset($wipError->details['fields']['wipLimits']), 'unknown WIP status identifier is rejected');
 
     // Scoped role assignments on users; invalid project scope rejected.
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [

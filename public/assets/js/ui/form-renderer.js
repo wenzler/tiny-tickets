@@ -373,10 +373,37 @@ export class FormRenderer {
     return wrapper;
   }
 
-  keyValueRowHtml(row = {}) {
+  keyValueOptionsFor(field) {
+    if (!Array.isArray(field.keyOptions) && !field.keyOptionsSource) return null;
+    return this.optionsFor({
+      ...field,
+      name: `${field.name}__key`,
+      optionsSource: field.keyOptionsSource || null,
+      options: Array.isArray(field.keyOptions) ? field.keyOptions : undefined,
+      activeOnly: false,
+      optionFilter: field.keyOptionFilter,
+      labelKey: field.keyLabelKey,
+    });
+  }
+
+  keyValueRowHtml(row = {}, field = {}) {
+    const keyOptions = this.keyValueOptionsFor(field);
+    const keyPlaceholder = field.keyPlaceholder || 'Field name';
+    const valuePlaceholder = field.valuePlaceholder || 'Value';
+    const numeric = field.valueType === 'number';
+    const valueAttrs = [];
+    if (numeric) {
+      if (field.valueMin !== undefined) valueAttrs.push(`min="${escapeHtml(field.valueMin)}"`);
+      if (field.valueMax !== undefined) valueAttrs.push(`max="${escapeHtml(field.valueMax)}"`);
+      valueAttrs.push(`step="${escapeHtml(field.valueStep !== undefined ? field.valueStep : 1)}"`);
+    }
+    const keyControl = keyOptions
+      ? `<select class="form-select form-select-sm" data-kv-key aria-label="${escapeHtml(field.keyAriaLabel || 'Field name')}">${this.selectOptionsHtml({ emptyOption: field.keyEmptyOption ?? keyPlaceholder }, keyOptions, row.key ?? '')}</select>`
+      : `<input class="form-control form-control-sm" type="text" data-kv-key placeholder="${escapeHtml(keyPlaceholder)}" aria-label="${escapeHtml(field.keyAriaLabel || 'Field name')}" value="${escapeHtml(row.key || '')}">`;
+    const valueControl = `<input class="form-control form-control-sm" type="${numeric ? 'number' : 'text'}" data-kv-value placeholder="${escapeHtml(valuePlaceholder)}" aria-label="${escapeHtml(field.valueAriaLabel || 'Value')}" value="${escapeHtml(row.value ?? '')}"${valueAttrs.length ? ' ' + valueAttrs.join(' ') : ''}>`;
     return `<div class="tt-kv-row" data-kv-row>
-      <input class="form-control form-control-sm" type="text" data-kv-key placeholder="Field name" aria-label="Field name" value="${escapeHtml(row.key || '')}">
-      <input class="form-control form-control-sm" type="text" data-kv-value placeholder="Value" aria-label="Value" value="${escapeHtml(row.value || '')}">
+      ${keyControl}
+      ${valueControl}
       <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-kv-remove aria-label="Remove field" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
   }
@@ -385,9 +412,9 @@ export class FormRenderer {
     const host = wrapper.querySelector('[data-kv-rows]');
     if (!host) return;
     const rows = Array.isArray(this.values[field.name]) ? this.values[field.name] : [];
-    host.innerHTML = rows.map((row) => this.keyValueRowHtml(row)).join('');
+    host.innerHTML = rows.map((row) => this.keyValueRowHtml(row, field)).join('');
     host.hidden = rows.length === 0;
-    const keyInputs = host.querySelectorAll('[data-kv-key]');
+    const keyInputs = host.querySelectorAll('input[data-kv-key]');
     const valInputs = host.querySelectorAll('[data-kv-value]');
     if (field.keyPlaceholder) keyInputs.forEach((el) => { el.placeholder = field.keyPlaceholder; });
     if (field.valuePlaceholder) valInputs.forEach((el) => { el.placeholder = field.valuePlaceholder; });
@@ -878,7 +905,11 @@ export class FormRenderer {
         const obj = {};
         (Array.isArray(value) ? value : []).forEach((row) => {
           const key = String(row.key ?? '').trim();
-          if (key !== '') obj[key] = row.value === null || row.value === undefined ? '' : String(row.value);
+          if (key === '') return;
+          const raw = row.value === null || row.value === undefined ? '' : String(row.value);
+          obj[key] = field.valueType === 'number' && raw.trim() !== '' && Number.isFinite(Number(raw))
+            ? Number(raw)
+            : raw;
         });
         out[field.name] = obj;
       } else if (field.type === 'list') {
@@ -921,8 +952,33 @@ export class FormRenderer {
       }
       if (field.type === 'key-value') {
         const rows = Array.isArray(value) ? value : [];
-        if (rows.some((row) => String(row.key || '').trim() === '' && String(row.value || '') !== '')) {
-          errors[field.name] = 'Enter a name for every custom field value.';
+        const keyOptions = this.keyValueOptionsFor(field);
+        const seen = new Set();
+        for (const row of rows) {
+          const key = String(row.key ?? '').trim();
+          const rawValue = row.value === null || row.value === undefined ? '' : String(row.value).trim();
+          if (key === '') {
+            if (rawValue !== '') { errors[field.name] = 'Enter a name for every custom field value.'; break; }
+            continue;
+          }
+          if (seen.has(key)) { errors[field.name] = 'Each entry key can only be used once.'; break; }
+          seen.add(key);
+          if (keyOptions && !keyOptions.some((option) => String(option.value) === key)) {
+            errors[field.name] = 'Select a valid option for every entry.';
+            break;
+          }
+          if (field.valueType === 'number') {
+            const num = Number(rawValue);
+            if (rawValue === '' || !Number.isFinite(num) || !Number.isInteger(num)) {
+              errors[field.name] = field.valueError || 'Enter a whole number for every value.';
+              break;
+            }
+            if ((field.valueMin !== undefined && num < Number(field.valueMin))
+              || (field.valueMax !== undefined && num > Number(field.valueMax))) {
+              errors[field.name] = field.valueError || 'Enter a number within the allowed range.';
+              break;
+            }
+          }
         }
         return;
       }

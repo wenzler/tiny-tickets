@@ -41,7 +41,7 @@ Shared rules are unchanged from the ported delivery module: unique immutable upp
 
 - **Portfolio (`#/projects`)** – filterable cards with progress, points, active sprint, forecast and quick links.
 - **Overview (`#/projects/:id`)** – stats, active sprint, cost forecast, methodology/ceremonies, delivery views and a **Why this work exists** panel listing incidents/problems that point at the project.
-- **Backlog (`#/projects/:id/backlog`)**, **Board (`#/projects/:id/board`)** – epics, filters, forms, WIP limits, methodology status columns and permission-gated moves.
+- **Backlog (`#/projects/:id/backlog`)**, **Board (`#/projects/:id/board`)** – epics, filters, forms, WIP limits, methodology status columns and permission-gated moves. Kanban WIP limits are configured per known work item status in the project form (selectable status key plus a whole-number limit 0–999; duplicate keys and unknown status IDs are rejected client- and server-side).
 - **Work item detail (`#/work-items/:id`)** – planning fields, epic/parent/children, comments, timeline, breadcrumbs and quick links including ceremonies.
 - **Roadmap (`#/roadmap?projectId=`)** – project-local roadmap view with breadcrumb, timeline bars, undated epics and scoped epic creation.
 
@@ -76,7 +76,7 @@ Incidents (`TicketDTO`) and problems (`ProblemDTO`) carry optional `projectId` a
 ## Configuration, forms, data and lifecycle
 
 - `config/itsm/projects.json` – project types/capabilities/statuses, work item types/statuses, waterfall phases, sprint statuses, planning techniques, checklists/prompts, definition of done, cost forecast and `ceremonyDefinitions`.
-- Forms: `config/forms/{project,work_item,sprint,standup}.json`.
+- Forms: `config/forms/{project,work_item,sprint,standup}.json`. The project form's `wipLimits` field is a `key-value` field with `keyOptionsSource: "workItemStatuses"` and numeric value validation, so controlled status identifiers come from metadata rather than free text.
 - Metadata from `ProjectModule::contributeMeta` is gated by plugin enablement and filtered to project-visible data: project catalogs, users, epics/parent items/sprints, projects and projectWorkItems.
 - Tenant files: `workspace_plugins.json`, `projects.json`, `work_items.json`, `sprints.json`, `standups.json`, `standup_sessions.json`, `ceremony_sessions.json`.
 - Transfer/export/import/clone includes projects, sprints and work items in blueprints and standups/sessions/ceremony sessions in full bundles, remapping project/work item/sprint/user references and project-scoped role assignments. Tenant deletion purges all project plugin files.

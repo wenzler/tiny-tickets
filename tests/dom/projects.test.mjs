@@ -210,6 +210,46 @@ test('projects portfolio renders cards, filters through the hash router and crea
   assert.equal(listCalls.length, 1);
 });
 
+test('Kanban project form uses a known-status select for WIP limits and submits numeric limits', async () => {
+  let createdPayload = null;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listProjects: async () => ({ projects: [], total: 0, counts: {} }),
+    createProject: async (payload) => { createdPayload = payload; return { id: 'prj_k', key: payload.key, name: payload.name }; },
+  });
+  await renderProjectsPage({ query: {}, params: {}, isCurrent: () => true });
+  document.querySelector('[data-action="new-project"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const typeSelect = modal.querySelector('select[name="type"]');
+  typeSelect.value = 'kanban';
+  typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+
+  const field = modal.querySelector('[data-field="wipLimits"]');
+  assert.ok(field);
+  assert.equal(field.hidden, false, 'WIP limits field visible for Kanban');
+  field.querySelector('[data-kv-add]').click();
+  const row = field.querySelector('[data-kv-row]');
+  const keySelect = row.querySelector('select[data-kv-key]');
+  assert.ok(keySelect, 'WIP limit key is a status select');
+  assert.equal(row.querySelector('input[data-kv-key]'), null, 'no free-text status key');
+  assert.match(keySelect.textContent, /In progress/);
+  assert.match(keySelect.textContent, /In review/);
+  assert.doesNotMatch(keySelect.textContent, /Not a status/);
+  keySelect.value = 'in_progress';
+  keySelect.dispatchEvent(new Event('change', { bubbles: true }));
+  const valueInput = row.querySelector('input[data-kv-value]');
+  assert.equal(valueInput.type, 'number');
+  valueInput.value = '2';
+  valueInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+  modal.querySelector('input[name="name"]').value = 'Kanban New';
+  modal.querySelector('input[name="key"]').value = 'KAN';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdPayload !== null);
+  assert.equal(createdPayload.type, 'kanban');
+  assert.deepEqual(createdPayload.wipLimits, { in_progress: 2 });
+});
+
 test('project overview renders stats, forecast, ceremonies and creates a work item from the header action', async () => {
   const project = {
     ...projectHeader(), description: 'Replatform the customer portal.', leadId: 'usr_demo', leadName: 'Dana Demo',

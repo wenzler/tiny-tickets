@@ -120,6 +120,59 @@ test('FormRenderer handles conditional fields, selects, validation, key-value an
   ]);
 });
 
+test('FormRenderer key-value supports option-backed keys, numeric values and duplicate validation', async () => {
+  const template = {
+    id: 'limits_test',
+    fields: [{
+      name: 'limits', label: 'WIP limits', type: 'key-value', col: 12,
+      keyOptionsSource: 'workItemStatuses', keyEmptyOption: 'Select status',
+      valueType: 'number', valueMin: 0, valueMax: 999,
+      valueError: 'Enter a whole-number limit between 0 and 999.',
+    }],
+  };
+  const renderer = new FormRenderer({
+    form: template,
+    meta: {
+      workItemStatuses: [
+        { id: 'in_progress', label: 'In progress' },
+        { id: 'review', label: 'In review' },
+      ],
+    },
+    permissions: [],
+    values: { limits: { in_progress: 2 } },
+    onSubmit: async () => {},
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  renderer.mount(host);
+  const wrap = host.querySelector('[data-field="limits"]');
+  const rows = wrap.querySelectorAll('[data-kv-row]');
+  assert.equal(rows.length, 1);
+  const keySelect = rows[0].querySelector('select[data-kv-key]');
+  assert.ok(keySelect, 'key is a select when keyOptionsSource is configured');
+  assert.equal(rows[0].querySelector('input[data-kv-key]'), null, 'no free-text key input');
+  assert.equal(keySelect.value, 'in_progress');
+  assert.match(keySelect.textContent, /In progress/);
+  assert.match(keySelect.textContent, /In review/);
+  const valueInput = rows[0].querySelector('input[data-kv-value]');
+  assert.equal(valueInput.type, 'number');
+  assert.equal(valueInput.value, '2');
+
+  wrap.querySelector('[data-kv-add]').click();
+  const rows2 = wrap.querySelectorAll('[data-kv-row]');
+  rows2[1].querySelector('select[data-kv-key]').value = 'review';
+  rows2[1].querySelector('input[data-kv-value]').value = 'abc';
+  assert.equal(renderer.validate(), false);
+  assert.match(wrap.querySelector('[data-error]').textContent, /whole-number/);
+  rows2[1].querySelector('input[data-kv-value]').value = '3';
+  assert.equal(renderer.validate(), true);
+  assert.deepEqual(renderer.getValues().limits, { in_progress: 2, review: 3 });
+
+  rows2[1].querySelector('select[data-kv-key]').value = 'in_progress';
+  assert.equal(renderer.validate(), false);
+  assert.match(wrap.querySelector('[data-error]').textContent, /once/);
+});
+
 test('form modal submits and closes, and a link inside a modal closes before navigation', async () => {
   stubDataSource({
     getForm: async () => ({ id: 'simple', fields: [{ name: 'title', label: 'Title', type: 'text', required: true, col: 12 }] }),
