@@ -83,7 +83,7 @@ Runtime settings live in `config/config.php` and can be overridden with environm
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. |
+| `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. Relative paths resolve against the installation root so CLI and web share the same tree. |
 | `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails, including any subdirectory prefix (for example `https://tickets.example.org/tickets`). |
 | `TINY_TICKETS_BASE_PATH` | auto-detected | URL path prefix when installed in a subdirectory (for example `/tickets`). Detected from `SCRIPT_NAME`; set explicitly if routing is rewritten unusually. |
 | `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
@@ -642,7 +642,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 89 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 90 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -672,7 +672,7 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Tenant transfer: blueprint vs full export, secret stripping, attachment content export/verification, integrity tamper rejection, clone dry-run/remapping/counters, foreign-email user skipping, portable import with stripped master roles/unusable imported passwords, merge idempotency for configuration, and authorization checks.
 - Customers and LDAP: customer organisation/contact/site/contract CRUD/validation/permissions/tenant isolation, including data-list validation for support hours/availability targets and custom tenant list entries; ticket/service-request/CI/change/problem links; automatic contract selection and SLA override persistence; LDAP tree-scope JIT user/contact/organisation provisioning on login and agent action; AD group→role mapping reconciliation with manual role preservation; privileged-role rejection; tenant-admin mapping management; directory search suggestions without import; customer data transfer/clone/cascade deletion.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
-- Storage generation 2: tenant-scoped JSON data tree, explicit capability metadata, offline generation-1 → generation-2 migration (dry-run, checksums, split counters/archives/globals, permissions, in-place cutover, force/refusal) and the backend-neutral repository contract suite (tickets pagination/filtering/isolation, sequences, round-robin, outbox leases, views/actions/attachments CRUD and persistence).
+- Storage generation 2: tenant-scoped JSON data tree, explicit capability metadata and legacy-layout detection, offline generation-1 → generation-2 migration (dry-run, checksums, split counters/archives/globals, permissions, in-place cutover, force/refusal, empty-folder detection), lock-free snapshot reads on read-only directories, and the backend-neutral repository contract suite (tickets pagination/filtering/isolation, sequences, round-robin, outbox leases, views/actions/attachments CRUD and persistence).
 
 The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **19 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.

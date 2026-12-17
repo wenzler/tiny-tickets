@@ -60,13 +60,13 @@ final class JsonLayoutMigrationService
         $hasTenantTree = is_dir($target . '/tenants');
 
         if ($legacyFiles === [] && !$hasLegacyCounters && !$hasLegacyArchive) {
-            if ($hasTenantTree) {
+            if (is_dir($source . '/tenants') && $this->directoryHasFiles($source . '/tenants')) {
                 return [
                     'dryRun' => $dryRun, 'source' => $source, 'target' => $target, 'alreadyMigrated' => true,
                     'tenants' => [], 'files' => 0, 'records' => 0, 'checksum' => '', 'warnings' => ['Data directory is already in generation 2 layout; nothing to do.'], 'removedLegacy' => [],
                 ];
             }
-            throw new RuntimeException('No generation-1 JSON data files found in ' . $source);
+            throw new RuntimeException('No JSON data files found in ' . $source . ' (empty data directory or only empty folders). Seed demo data or complete setup first.');
         }
 
         // Refuse to merge into an existing tenant tree unless explicitly forced.

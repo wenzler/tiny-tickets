@@ -20,6 +20,7 @@ final class StorageCapabilitiesDTO
         public readonly bool $multiWriter,
         public readonly bool $fullTextHistorySearch,
         public readonly bool $materializedReadModels,
+        public readonly bool $legacyLayoutDetected = false,
     ) {
     }
 
@@ -34,6 +35,7 @@ final class StorageCapabilitiesDTO
             'multiWriter' => $this->multiWriter,
             'fullTextHistorySearch' => $this->fullTextHistorySearch,
             'materializedReadModels' => $this->materializedReadModels,
+            'legacyLayoutDetected' => $this->legacyLayoutDetected,
         ];
     }
 }

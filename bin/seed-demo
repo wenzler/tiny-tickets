@@ -38,24 +38,35 @@ if ($help) {
 $config = require $root . '/config/config.php';
 $dataDir = rtrim((string) $config['data_dir'], '/');
 
+if ((bool) ($config['read_only'] ?? false)) {
+    fwrite(STDERR, "TINY_TICKETS_READ_ONLY is enabled; disable read-only mode before seeding demo data. No data was reset.\n");
+    exit(1);
+}
+
 if (!is_dir($dataDir) && !mkdir($dataDir, 0770, true) && !is_dir($dataDir)) {
     fwrite(STDERR, "Unable to create data directory: {$dataDir}\n");
     exit(1);
 }
 
 if ($reset) {
-    $remove = static function (string $path) use (&$remove): void {
-        if (is_dir($path) && !is_link($path)) {
-            foreach (scandir($path) ?: [] as $entry) {
-                if ($entry === '.' || $entry === '..' || $entry === '.gitkeep' || $entry === '.htaccess') {
-                    continue;
-                }
-                $remove($path . '/' . $entry);
+    $remove = static function (string $path) use (&$remove, $dataDir): void {
+        if (!is_dir($path) || is_link($path)) {
+            if (is_file($path) || is_link($path)) {
+                @unlink($path);
             }
             return;
         }
-        if (is_file($path) || is_link($path)) {
-            @unlink($path);
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            if ($path === $dataDir && ($entry === '.gitkeep' || $entry === '.htaccess')) {
+                continue;
+            }
+            $remove($path . '/' . $entry);
+        }
+        if ($path !== $dataDir) {
+            @rmdir($path);
         }
     };
     $remove($dataDir);
@@ -104,6 +115,7 @@ if ($tenantOnly) {
 }
 
 echo "Demo tenant seeded successfully:\n";
+echo '  Data dir:  ' . $dataDir . "\n";
 echo '  Tenant:    ' . $summary['tenantName'] . ' (' . $summary['tenantSlug'] . ")\n";
 echo '  Login:     ' . $summary['login']['email'] . ' / ' . $summary['login']['password'] . "\n";
 echo '  Assets:    ' . $summary['assets'] . ' (' . $summary['servers'] . " servers, " . $summary['services'] . " services)\n";

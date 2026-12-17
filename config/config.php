@@ -13,6 +13,11 @@ $root = dirname(__DIR__);
 $dataDir = getenv('TINY_TICKETS_DATA_DIR');
 if ($dataDir === false || $dataDir === '') {
     $dataDir = $root . '/data';
+} elseif (!str_starts_with($dataDir, '/') && preg_match('#^[A-Za-z]:[\\\\/]#', $dataDir) !== 1) {
+    // Resolve relative data directories against the installation root so the
+    // CLI and web server (which may have different working directories) always
+    // use the same data tree.
+    $dataDir = $root . '/' . preg_replace('#^\./#', '', $dataDir);
 }
 
 $bool = static function (string $name, bool $default = false): bool {

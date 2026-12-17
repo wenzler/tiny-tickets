@@ -78,6 +78,14 @@ php bin/migrate-json-layout --source=/path/to/old-data --target=/path/to/new-dat
 
 Options: `--dry-run`, `--force` (allow overwriting an existing target `tenants/` tree), `--keep-old` (in-place migration without deleting legacy files). The script validates tenant ids and document shapes, splits item files/counters/archives per tenant, copies global files (`tenants.json`, `secrets.json`, `rate_limits.json`) and attachment blobs when using a separate target, preserves file modes (e.g. `secrets.json` 0600), reports per-tenant file/record counts and a stable SHA-256 checksum, detects already-migrated directories and refuses unsafe overwrites.
 
+## Troubleshooting empty lists
+
+- **Upgrading an existing generation-1 installation:** tenant records live at the old flat root files until `php bin/migrate-json-layout` runs. The app intentionally has no runtime compatibility reader. Stop the app, back up `data/`, run the migration (or `php bin/seed-demo --reset` for throwaway demo data), then restart.
+- **Reads do not need write locks:** `JsonFileStore::read()` reads the atomically replaced document directly, so readable files work even on read-only directories and no `.lock` file is created for missing documents. A read failure now raises an error instead of silently returning an empty collection.
+- **Check `/api/health` → `data.storage.legacyLayoutDetected`:** true means flat generation-1 files are still present at the data root and need offline migration.
+- **Seed target and web server must share the same data directory:** `TINY_TICKETS_DATA_DIR` is resolved against the installation root when relative. `bin/seed-demo` prints the exact `Data dir` it filled; make sure the web server/PHP-FPM uses the same path. `TINY_TICKETS_READ_ONLY=1` makes `bin/seed-demo` refuse before wiping anything.
+- **Empty leftover tenant folders:** `bin/seed-demo --reset` removes old tenant subdirectories completely, and `bin/migrate-json-layout` no longer reports an empty `tenants/` folder as already migrated.
+
 ## Storage capabilities
 
 `StorageCapabilitiesDTO` (`GET /api/health` → `data.storage`, also returned in `/api/auth/context` `storage`) advertises backend limits explicitly:

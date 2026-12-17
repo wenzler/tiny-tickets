@@ -549,9 +549,9 @@ final class ViewService
     {
         $tenantId = $ctx->tenant->id;
         $userId = $ctx->user->id;
-        $this->store->mutate(self::PREF_FILE, static function (array &$doc) use ($tenantId, $userId, $viewId): void {
+        $this->store->mutateTenant($tenantId, self::PREF_FILE, static function (array &$doc) use ($tenantId, $userId, $viewId): void {
             $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
-            $doc['items'] = array_values(array_filter($doc['items'], static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $tenantId && ($row['userId'] ?? null) === $userId)));
+            $doc['items'] = array_values(array_filter($doc['items'], static fn (mixed $row): bool => !(is_array($row) && ($row['userId'] ?? null) === $userId)));
             if ($viewId !== null) {
                 $doc['items'][] = ['tenantId' => $tenantId, 'userId' => $userId, 'viewId' => $viewId, 'updatedAt' => Dates::now()];
             }

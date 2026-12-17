@@ -41,7 +41,20 @@ final class JsonFileStore
             multiWriter: false,
             fullTextHistorySearch: false,
             materializedReadModels: false,
+            legacyLayoutDetected: $this->legacyLayoutDetected(),
         );
+    }
+
+    /** True when generation-1 flat tenant files are still present at the data root. */
+    public function legacyLayoutDetected(): bool
+    {
+        foreach (glob($this->directory . '/*.json') ?: [] as $file) {
+            $name = basename($file);
+            if (!in_array($name, ['tenants.json', 'secrets.json', 'rate_limits.json'], true)) {
+                return true;
+            }
+        }
+        return is_dir($this->directory . '/archive');
     }
 
     /**
@@ -53,36 +66,19 @@ final class JsonFileStore
     public function read(string $file, array $default = []): array
     {
         $path = $this->path($file);
-        if ($this->readOnly) {
-            if (!is_file($path)) {
-                return $default;
-            }
-            $raw = @file_get_contents($path);
-            if ($raw === false) {
-                throw new RuntimeException('Unable to read data file: ' . $file);
-            }
-            return $this->decode($raw, $file, $default);
-        }
-        $lock = $this->openLock($path);
-        if ($lock === null) {
+        if (!is_file($path)) {
             return $default;
         }
-        try {
-            if (!flock($lock, LOCK_SH)) {
-                throw new RuntimeException('Unable to lock data file: ' . $file);
-            }
-            if (!is_file($path)) {
-                return $default;
-            }
-            $raw = file_get_contents($path);
-            if ($raw === false) {
-                throw new RuntimeException('Unable to read data file: ' . $file);
-            }
-            return $this->decode($raw, $file, $default);
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+        // Reads never need to create or write a sibling lock file: mutations
+        // replace documents atomically via rename(), so file_get_contents()
+        // always sees a complete old or new snapshot. This also keeps reads
+        // working on readable-but-not-writable data directories and never
+        // masks an unreadable file as an empty collection.
+        $raw = @file_get_contents($path);
+        if ($raw === false) {
+            throw new RuntimeException('Unable to read data file: ' . $file . ' (check file permissions)');
         }
+        return $this->decode($raw, $file, $default);
     }
 
     /**

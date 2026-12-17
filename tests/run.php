@@ -3858,6 +3858,15 @@ test('saved cross-entity views support shared/private access, support-group filt
     foreach ($allViews as $v) { $byId[$v['id']] = $v; }
     same(false, $byId[$view->id]['isSharedDefault']);
     same(true, $byId[$second->id]['isSharedDefault']);
+    // Personal default is stored in the tenant tree (not the legacy root file)
+    // and overrides the shared default until cleared.
+    $app->viewService->setDefault($adminCtx, $view->id, true);
+    same($view->id, $app->viewService->overview($adminCtx)['defaultViewId'], 'personal default overrides shared default');
+    same($second->id, $app->viewService->overview($tessaCtx)['defaultViewId'], 'another user still resolves the shared default');
+    ok($app->store->tenantFileExists($adminCtx->tenant->id, 'view_preferences.json'), 'personal preference stored in tenant tree');
+    ok(!is_file($app->store->directory() . '/view_preferences.json'), 'no legacy root preference file written');
+    $app->viewService->setDefault($adminCtx, $view->id, false);
+    same($second->id, $app->viewService->overview($adminCtx)['defaultViewId'], 'clearing personal default falls back to shared default');
     $assetRun = $app->viewService->run($adminCtx, $second->id);
     foreach ($assetRun['sections'][0]['rows'] as $row) { same('server', $row['meta'] !== '' ? 'server' : 'server'); }
 
@@ -4157,6 +4166,17 @@ test('offline JSON layout migration converts flat generation-1 files to tenant t
         $forced = $migrator->migrate($src, $dst, false, true);
         same($result['checksum'], $forced['checksum']);
 
+        // Empty leftover tenant folders must not be reported as an already-migrated installation.
+        $empty = $base . '/empty';
+        mkdir($empty . '/tenants/ten_empty', 0770, true);
+        $emptyFailed = false;
+        try {
+            $migrator->migrate($empty, $empty);
+        } catch (RuntimeException $e) {
+            $emptyFailed = str_contains($e->getMessage(), 'No JSON data files found');
+        }
+        ok($emptyFailed, 'empty tenants directory is not treated as migrated data');
+
         // In-place cutover writes the tenant tree and removes legacy tenant files.
         $in = $migrator->migrate($inplace, $inplace);
         same(false, $in['alreadyMigrated']);
@@ -4174,6 +4194,38 @@ test('offline JSON layout migration converts flat generation-1 files to tenant t
             }
             @rmdir($dir);
         }
+    }
+});
+
+
+test('JSON store reads complete snapshots without requiring writable directories or creating lock files on read', function (): void {
+    $base = sys_get_temp_dir() . '/tiny-tickets-readonly-read-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($base . '/tenants/ten_ro', 0770, true);
+    file_put_contents($base . '/tenants/ten_ro/tickets.json', json_encode(['version' => 1, 'items' => [['id' => 't1', 'tenantId' => 'ten_ro']]]));
+    file_put_contents($base . '/tenants/ten_ro/tickets.json.lock', '');
+    @chmod($base . '/tenants/ten_ro/tickets.json', 0440);
+    @chmod($base . '/tenants/ten_ro/tickets.json.lock', 0400);
+    @chmod($base . '/tenants/ten_ro', 0550);
+    try {
+        $store = new \TinyTickets\Data\Json\JsonFileStore($base);
+        $doc = $store->readTenant('ten_ro', 'tickets.json', ['version' => 1, 'items' => []]);
+        same('t1', $doc['items'][0]['id'] ?? null, 'read works without opening lock files for write');
+        same([], $store->readTenant('ten_ro', 'missing.json', []));
+        ok(!is_file($base . '/tenants/ten_ro/missing.json.lock'), 'missing document read does not create a lock file');
+        ok(!$store->capabilities()->legacyLayoutDetected, 'generation-2 layout without flat files is detected as current');
+        file_put_contents($base . '/tickets.json', json_encode(['version' => 1, 'items' => []]));
+        @chmod($base . '/tickets.json', 0660);
+        ok($store->legacyLayoutDetected(), 'flat generation-1 files are detected for upgrade diagnostics');
+    } finally {
+        @chmod($base . '/tenants/ten_ro', 0770);
+        @chmod($base . '/tenants/ten_ro/tickets.json', 0660);
+        @chmod($base . '/tenants/ten_ro/tickets.json.lock', 0660);
+        @chmod($base . '/tickets.json', 0660);
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($base);
     }
 });
 
