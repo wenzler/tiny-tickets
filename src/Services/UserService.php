@@ -9,6 +9,7 @@ use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
+use TinyTickets\Contracts\DrawerRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\AuthContextDTO;
@@ -38,7 +39,8 @@ final class UserService
         private readonly ?UserDirectoryManager $directoryManager = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryService $directoryService = null,
-        private readonly ?ProjectRepositoryInterface $projects = null,) {
+        private readonly ?ProjectRepositoryInterface $projects = null,
+        private readonly ?DrawerRepositoryInterface $drawers = null,) {
     }
 
     /** @return UserDTO[] */
@@ -526,6 +528,11 @@ final class UserService
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PROJECT
                 && ($this->projects === null || $assignment->scopeId === null || $this->projects->find($ctx->tenant->id, $assignment->scopeId) === null)) {
                 $errors[$field] = 'One or more scoped projects do not exist in this tenant.';
+                return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER
+                && ($this->drawers === null || $assignment->scopeId === null || $this->drawers->findDrawer($ctx->tenant->id, $assignment->scopeId) === null)) {
+                $errors[$field] = 'One or more scoped drawers do not exist in this tenant.';
                 return [];
             }
             $out[$assignment->key()] = $assignment;

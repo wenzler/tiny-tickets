@@ -201,6 +201,46 @@
       "rank": 34,
       "color": "info",
       "permission": "projects.ceremonies"
+    },
+    {
+      "id": "drawer_admin",
+      "label": "Drawer Admin",
+      "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content.",
+      "rank": 36,
+      "color": "danger",
+      "permission": "drawer.manage"
+    },
+    {
+      "id": "drawer_publisher",
+      "label": "Drawer Publisher",
+      "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers.",
+      "rank": 33,
+      "color": "primary",
+      "permission": "drawer.publish"
+    },
+    {
+      "id": "drawer_reviewer",
+      "label": "Drawer Reviewer",
+      "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers.",
+      "rank": 28,
+      "color": "info",
+      "permission": "drawer.review"
+    },
+    {
+      "id": "drawer_author",
+      "label": "Drawer Author",
+      "description": "Creates and edits draft documents, uploads files and images in assigned drawers.",
+      "rank": 24,
+      "color": "success",
+      "permission": "drawer.edit"
+    },
+    {
+      "id": "drawer_reader",
+      "label": "Drawer Reader",
+      "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user.",
+      "rank": 14,
+      "color": "secondary",
+      "permission": "drawer.view"
     }
   ]
 }

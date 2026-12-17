@@ -45,6 +45,8 @@ final class UserTransformer
                 RoleAssignmentDTO::SCOPE_TENANT => 'Tenant',
                 RoleAssignmentDTO::SCOPE_QUEUE => $groupsById[$a->scopeId ?? '']->name ?? 'Support queue',
                 RoleAssignmentDTO::SCOPE_CI => $a->scopeId ?? 'CI',
+                RoleAssignmentDTO::SCOPE_PROJECT => 'Project ' . ($a->scopeId ?? ''),
+                RoleAssignmentDTO::SCOPE_DRAWER => 'Drawer ' . ($a->scopeId ?? ''),
                 default => $a->scopeType,
             };
             return [

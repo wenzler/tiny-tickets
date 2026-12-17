@@ -611,6 +611,57 @@
       "mapsToOrgRoles": [
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "drawer_admin",
+      "type": "drawer",
+      "scope": "drawer/tenant",
+      "purpose": "Owns a Doc Drawer space; manages settings, pages, files and future restricted approval.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "drawer_publisher",
+      "type": "drawer",
+      "scope": "drawer/tenant",
+      "purpose": "Creates/edits drafts and reviews/approves publications in assigned drawers.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "product_area_owner"
+      ]
+    },
+    {
+      "id": "drawer_reviewer",
+      "type": "drawer",
+      "scope": "drawer/tenant",
+      "purpose": "Reviews submitted document revisions and requests changes.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_owner"
+      ]
+    },
+    {
+      "id": "drawer_author",
+      "type": "drawer",
+      "scope": "drawer/tenant",
+      "purpose": "Creates and edits drafts and uploads files/images in assigned drawers.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "drawer_reader",
+      "type": "drawer",
+      "scope": "drawer/tenant",
+      "purpose": "Reads documents/files in assigned restricted drawers; tenant-public drawers are readable by all tenant users.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ]
     }
   ],
   "components": [
@@ -1848,6 +1899,80 @@
         "src/Services/WorkspacePluginService.php",
         "public/assets/js/pages/project-ceremonies.js"
       ]
+    },
+    {
+      "id": "doc_drawer",
+      "name": "Doc Drawer documentation workspace plugin",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Tenant-configurable documentation plugin: drawers/spaces, folders, WYSIWYG Markdown pages with immutable revisions and diffs, versioned files/images, section indexes and print/PDF output.",
+      "owns": [
+        "tenant-configurable Doc Drawer plugin",
+        "drawer and node trees",
+        "immutable page revisions and diff",
+        "content-addressed files/images",
+        "print CSS for PDF export",
+        "drawer-scoped role groundwork"
+      ],
+      "doesNotOwn": [
+        "publishing approval workflow (slice 2)",
+        "inline comments (slice 3)",
+        "external connectors (backlog)",
+        "server-side PDF generation"
+      ],
+      "entities": [
+        {
+          "name": "DrawerDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/DrawerDTO.php"
+        },
+        {
+          "name": "DrawerNodeDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/DrawerNodeDTO.php"
+        },
+        {
+          "name": "DrawerRevisionDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/DrawerRevisionDTO.php"
+        },
+        {
+          "name": "DrawerFileDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/DrawerFileDTO.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/drawer"
+        },
+        {
+          "kind": "config",
+          "names": [
+            "config/itsm/drawer.json",
+            "config/forms/drawer.json"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core"
+      ],
+      "capabilities": [
+        "doc_drawer_workspace"
+      ],
+      "docs": [
+        "docs/doc-drawer.md"
+      ],
+      "sourcePaths": [
+        "src/Modules/DrawerModule.php",
+        "src/Services/DrawerService.php",
+        "src/Services/DrawerAccessService.php",
+        "public/assets/js/pages/drawer.js",
+        "public/assets/js/pages/drawer-page.js",
+        "public/assets/js/pages/drawer-editor.js",
+        "public/assets/js/pages/drawer-history.js"
+      ]
     }
   ],
   "capabilities": [
@@ -3079,6 +3204,27 @@
         "src/Services/CeremonyService.php",
         "config/itsm/projects.json"
       ]
+    },
+    {
+      "id": "doc_drawer_workspace",
+      "label": "Doc Drawer documentation workspace plugin",
+      "status": "implemented",
+      "componentId": "doc_drawer",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, versioned files/images, section indexes, print/PDF CSS and drawer-scoped role foundation.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "doc_drawer_workspace"
+      ],
+      "sourcePaths": [
+        "src/Services/DrawerService.php",
+        "public/assets/js/pages/drawer*.js"
+      ]
     }
   ],
   "views": [
@@ -3802,6 +3948,33 @@
         "portfolio_manager": 2,
         "strategic_product_manager": 1,
         "people_manager_team_lead": 4
+      }
+    },
+    {
+      "id": "doc_drawer_workspace",
+      "label": "Doc Drawer documentation workspace",
+      "route": "#/drawer",
+      "status": "implemented",
+      "componentIds": [
+        "doc_drawer"
+      ],
+      "description": "Tenant-optional documentation plugin shown behind the Option B app rail: drawer tree, WYSIWYG Markdown editor with image paste, dynamic rendered pages with section/children indexes, revision history/diff, versioned files and print/PDF CSS.",
+      "contentSections": [
+        "drawer portfolio and sidebar tree",
+        "WYSIWYG Markdown editor with pasted image uploads",
+        "rendered page with heading and children indexes",
+        "immutable revision history and line diff",
+        "versioned file downloads/previews",
+        "print stylesheet for browser PDF export"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 4,
+        "product_owner": 3,
+        "product_area_owner": 3,
+        "portfolio_manager": 1,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 3
       }
     }
   ],
@@ -4652,6 +4825,36 @@
         "product_owner",
         "product_area_owner",
         "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-016",
+      "title": "Doc Drawer plugin uses WYSIWYG Markdown, immutable JSON revisions and print-CSS PDF export",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Tiny Tickets has no frontend build pipeline or server PDF renderer; users need Confluence-like rich editing, images/files, revisions and document artifacts without external services.",
+      "decision": "Add Doc Drawer as a tenant-configurable Option B plugin with vendored Milkdown Crepe WYSIWYG Markdown editor and markdown-it renderer, canonical Markdown stored in immutable JSON revisions with SHA-256 content manifests and client-side line diff, content-addressed file/image storage with upload limits based on PHP config, drawer roles/tenant-public read foundation, section indexes, and CVeditor-style print CSS for browser Print/Save PDF (no server Chrome).",
+      "rationale": "Keeps deployment dependency-free and private while delivering rich editing and auditable revisions; Markdown remains portable for later workflow/approval and connector slices.",
+      "alternatives": [
+        "Server-side static HTML generation",
+        "Git runtime storage",
+        "Server headless Chrome PDF generation",
+        "Raw Markdown-only editor"
+      ],
+      "consequences": [
+        "No server-side PDF renderer; PDF export uses browser print dialog",
+        "Old revisions and file versions remain immutable; saving creates a new revision",
+        "External connectors (Jira/HTTP/HTML), approval workflow, comments and draw.io editor stay on the backlog/later slices"
+      ],
+      "components": [
+        "doc_drawer"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
         "people_manager_team_lead"
       ]
     }

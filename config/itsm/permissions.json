@@ -47,7 +47,12 @@
       "projects.ceremonies",
       "projects.manage",
       "projects.view",
-      "projects.work"
+      "projects.work",
+      "drawer.view",
+      "drawer.edit",
+      "drawer.review",
+      "drawer.publish",
+      "drawer.manage"
     ],
     "incident_manager": [
       "admin.groups",
@@ -244,6 +249,30 @@
     "project_member": [
       "projects.view",
       "projects.work"
+    ],
+    "drawer_reader": [
+      "drawer.view"
+    ],
+    "drawer_author": [
+      "drawer.view",
+      "drawer.edit"
+    ],
+    "drawer_reviewer": [
+      "drawer.view",
+      "drawer.review"
+    ],
+    "drawer_publisher": [
+      "drawer.view",
+      "drawer.edit",
+      "drawer.review",
+      "drawer.publish"
+    ],
+    "drawer_admin": [
+      "drawer.view",
+      "drawer.edit",
+      "drawer.review",
+      "drawer.publish",
+      "drawer.manage"
     ]
   }
 }

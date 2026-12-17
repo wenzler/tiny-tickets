@@ -102,6 +102,11 @@ use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
 use TinyTickets\Modules\ProjectModule;
+use TinyTickets\Modules\DrawerModule;
+use TinyTickets\Data\Json\JsonDrawerRepository;
+use TinyTickets\Services\DrawerAccessService;
+use TinyTickets\Services\DrawerService;
+use TinyTickets\Support\DrawerStorage;
 use TinyTickets\Data\Json\JsonProjectRepository;
 use TinyTickets\Data\Json\JsonWorkItemRepository;
 use TinyTickets\Data\Json\JsonSprintRepository;
@@ -222,6 +227,10 @@ final class App
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
     public readonly StorageCapabilitiesDTO $storageCapabilities;
+    public readonly JsonDrawerRepository $drawersRepo;
+    public readonly DrawerStorage $drawerStorage;
+    public readonly DrawerAccessService $drawerAccess;
+    public readonly DrawerService $drawerService;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
     public readonly JsonSprintRepository $sprintsRepo;
@@ -278,6 +287,8 @@ final class App
         $this->contractsRepo = new JsonContractRepository($this->store);
         $this->viewsRepo = new JsonViewRepository($this->store);
         $this->vulnerabilitiesRepo = new JsonVulnerabilityRepository($this->store);
+        $this->drawersRepo = new JsonDrawerRepository($this->store);
+        $this->drawerStorage = new DrawerStorage($this->store);
         $this->projectsRepo = new JsonProjectRepository($this->store);
         $this->workItemsRepo = new JsonWorkItemRepository($this->store);
         $this->sprintsRepo = new JsonSprintRepository($this->store);
@@ -285,7 +296,7 @@ final class App
         $this->standupSessionsRepo = new JsonStandupSessionRepository($this->store);
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
         $this->projectAccess = new ProjectAccessService($this->projectsRepo);
-        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo);
+        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
@@ -409,7 +420,7 @@ final class App
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -448,6 +459,7 @@ final class App
         $this->modules->register(new ViewModule());
         $this->modules->register(new SecurityModule());
         $this->modules->register(new ProjectModule());
+        $this->modules->register(new DrawerModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -508,6 +520,8 @@ final class App
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
+        $this->drawerAccess = new DrawerAccessService();
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();

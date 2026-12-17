@@ -579,6 +579,8 @@ final class TenantTransferService
                     if ($scopeId === null) {
                         continue;
                     }
+                } elseif ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER) {
+                    continue;
                 }
                 $assignments[$assignment->role . '|' . $assignment->scopeType . '|' . ($scopeId ?? '')] = new RoleAssignmentDTO($assignment->role, $assignment->scopeType, $scopeId);
             }

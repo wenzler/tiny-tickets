@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\DrawerRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Data\Json\JsonFileStore;
@@ -13,6 +14,7 @@ final class WorkspacePluginService
 {
     public const FILE = 'workspace_plugins.json';
     public const PROJECTS = 'scope_crepe';
+    public const DOC_DRAWER = 'doc_drawer';
     private const CATALOG = [
         self::PROJECTS => [
             'id' => self::PROJECTS,
@@ -32,9 +34,27 @@ final class WorkspacePluginService
                 'permission' => 'projects.manage',
             ],
         ],
+        self::DOC_DRAWER => [
+            'id' => self::DOC_DRAWER,
+            'moduleId' => 'drawer',
+            'label' => 'Doc Drawer',
+            'brand' => 'Doc Drawer',
+            'description' => 'Documentation workspace: drawers, WYSIWYG Markdown pages, versioned files, immutable revisions and print/PDF.',
+            'railIcon' => 'bi-journal-richtext',
+            'railShortLabel' => 'DD',
+            'entryRoute' => '/drawer',
+            'sidebarNote' => 'Documentation workspace',
+            'primaryAction' => [
+                'id' => 'new-document',
+                'label' => 'New document',
+                'icon' => 'bi-plus-lg',
+                'href' => '/drawer?new=1',
+                'permission' => 'drawer.edit',
+            ],
+        ],
     ];
 
-    public function __construct(private readonly JsonFileStore $store, private readonly ProjectRepositoryInterface $projects) {}
+    public function __construct(private readonly JsonFileStore $store, private readonly ProjectRepositoryInterface $projects, private readonly ?DrawerRepositoryInterface $drawers = null) {}
 
     /** @return array<string, array<string, mixed>> */
     public function catalog(): array { return self::CATALOG; }
@@ -47,8 +67,15 @@ final class WorkspacePluginService
             $ids = is_array($doc['enabled'] ?? null) ? $doc['enabled'] : [];
             return array_values(array_intersect(array_keys(self::CATALOG), array_map('strval', $ids)));
         }
-        // New/existing tenants without an explicit setting get Scope Crepe when project data exists.
-        return $this->projects->forTenant($tenantId) !== [] ? [self::PROJECTS] : [];
+        // Tenants without an explicit setting enable plugins whose data already exists.
+        $ids = [];
+        if ($this->projects->forTenant($tenantId) !== []) {
+            $ids[] = self::PROJECTS;
+        }
+        if ($this->drawers !== null && $this->drawers->drawersForTenant($tenantId) !== []) {
+            $ids[] = self::DOC_DRAWER;
+        }
+        return $ids;
     }
 
     public function isEnabled(string $tenantId, string $pluginId): bool

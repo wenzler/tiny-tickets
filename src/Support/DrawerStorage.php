@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Support;
+
+use RuntimeException;
+use TinyTickets\Data\Json\JsonFileStore;
+
+/** Content-addressed blob store for Doc Drawer files and inline images. */
+final class DrawerStorage
+{
+    public function __construct(private readonly JsonFileStore $store)
+    {
+    }
+
+    public function write(string $tenantId, string $sha256, string $bytes): void
+    {
+        if (preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+            throw new RuntimeException('Invalid drawer blob hash.');
+        }
+        $dir = $this->directory($tenantId);
+        $this->ensureDirectory($dir);
+        $path = $dir . '/' . $sha256 . '.bin';
+        if (is_file($path) && @filesize($path) === strlen($bytes)) {
+            return;
+        }
+        $tmp = $path . '.tmp-' . bin2hex(random_bytes(6));
+        $written = @file_put_contents($tmp, $bytes, LOCK_EX);
+        if ($written === false || $written !== strlen($bytes)) {
+            @unlink($tmp);
+            throw new RuntimeException('Unable to store drawer file.');
+        }
+        @chmod($tmp, 0660);
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new RuntimeException('Unable to finalise drawer file storage.');
+        }
+        @chmod($path, 0660);
+    }
+
+    public function read(string $tenantId, string $sha256): ?string
+    {
+        if (preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+            return null;
+        }
+        $path = $this->directory($tenantId) . '/' . $sha256 . '.bin';
+        if (!is_file($path)) {
+            return null;
+        }
+        $bytes = @file_get_contents($path);
+        return $bytes === false ? null : $bytes;
+    }
+
+    public function exists(string $tenantId, string $sha256): bool
+    {
+        if (preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+            return false;
+        }
+        return is_file($this->directory($tenantId) . '/' . $sha256 . '.bin');
+    }
+
+    private function directory(string $tenantId): string
+    {
+        return $this->store->tenantDirectory($tenantId) . '/drawer_blobs';
+    }
+
+    private function ensureDirectory(string $dir): void
+    {
+        if (!is_dir($dir) && !mkdir($dir, 0770, true) && !is_dir($dir)) {
+            throw new RuntimeException('Unable to create drawer storage directory.');
+        }
+        $htaccess = $dir . '/.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "# Deny all web access to stored Doc Drawer files.\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n");
+            @chmod($htaccess, 0660);
+        }
+    }
+}

@@ -67,6 +67,9 @@ function canUsePrimaryAction(action, meta) {
   if (action.id === 'new-project' && typeof meta?.projectPermissions?.canCreate === 'boolean') {
     return meta.projectPermissions.canCreate;
   }
+  if (action.id === 'new-document' && typeof meta?.drawerPermissions?.canEdit === 'boolean') {
+    return meta.drawerPermissions.canEdit;
+  }
   return !action.permission || store.can(action.permission);
 }
 
@@ -95,7 +98,7 @@ export function pluginSidebarFootHtml(plugin, meta = store.state.meta) {
       <span>${escapeHtml(plugin.sidebarNote)}<br><span class="text-body-secondary">Tiny Tickets workspace plugin</span></span>
     </div>
     <div class="tt-plugin-foot-links">
-      <a href="#/projects"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>All projects</a>
+      <a href="#${escapeHtml(plugin.route)}"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(plugin.id === 'doc_drawer' ? 'All drawers' : 'All projects')}</a>
       ${canManage ? '<a href="#/admin/tenants"><i class="bi bi-gear" aria-hidden="true"></i>Workspace plugins</a>' : ''}
     </div>
   </div>`;
@@ -245,4 +248,55 @@ export function renderProjectSidebar(shell, project, active = 'overview', option
 export function renderPortfolioSidebar(shell, projects = [], options = {}) {
   if (!shell?.sidebarBodyEl) return;
   shell.sidebarBodyEl.innerHTML = portfolioSidebarBodyHtml({ projects, ...options });
+}
+
+
+function drawerTreeHtml(nodes, activeNodeId, depth = 0) {
+  if (!Array.isArray(nodes) || !nodes.length) return '';
+  return nodes.map((node) => {
+    const id = encodeURIComponent(node.id || '');
+    if (node.type === 'folder') {
+      const children = drawerTreeHtml(node.children || [], activeNodeId, depth + 1);
+      return `<details class="tt-tree-details tt-drawer-folder"${children ? ' open' : ''}>
+        <summary class="tt-tree-node tt-tree-folder"><i class="bi bi-folder2" aria-hidden="true"></i><span>${escapeHtml(node.title || 'Folder')}</span></summary>
+        <div class="tt-tree-links tt-tree-links-nested">${children || '<span class="tt-tree-empty">Empty folder</span>'}</div>
+      </details>`;
+    }
+    const isPage = node.type === 'page';
+    const href = isPage ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
+    const icon = isPage ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
+    return `<a class="tt-tree-link tt-drawer-node${activeNodeId === node.id ? ' active' : ''}" href="${href}"${activeNodeId === node.id ? ' aria-current="page"' : ''}><i class="bi ${icon}" aria-hidden="true"></i><span>${escapeHtml(node.title || (isPage ? 'Untitled' : 'File'))}</span></a>`;
+  }).join('');
+}
+
+export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activeNodeId = '', view = 'home' } = {}) {
+  const list = Array.isArray(drawers) ? drawers : [];
+  const drawerRows = list.map((drawer) => {
+    const active = drawer.id === activeDrawerId;
+    const id = encodeURIComponent(drawer.id || '');
+    const tree = active ? drawerTreeHtml(drawer.tree || [], activeNodeId) : '';
+    return `<div class="tt-drawer-side-group">
+      <a class="tt-tree-link tt-drawer-side-head${active && view === 'space' ? ' active' : ''}" href="#/drawer/drawers/${id}"${active && view === 'space' ? ' aria-current="page"' : ''}>
+        <i class="bi bi-journal-bookmark" aria-hidden="true"></i>
+        <span class="min-w-0"><span class="tt-tree-mini-key">${escapeHtml(drawer.key || '')}</span> ${escapeHtml(drawer.name || '')}</span>
+      </a>
+      ${active && tree ? `<div class="tt-tree-links tt-tree-links-nested tt-drawer-side-tree">${tree}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `<nav class="tt-plugin-tree tt-project-tree tt-drawer-tree" aria-label="Doc Drawer navigation" data-drawer-sidebar>
+    <div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-folder2-open" aria-hidden="true"></i>Drawers</div>
+      <div class="tt-tree-links">
+        <a class="tt-tree-link${view === 'home' ? ' active' : ''}" href="#/drawer"${view === 'home' ? ' aria-current="page"' : ''}><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>All drawers</span></a>
+      </div>
+    </div>
+    <div class="tt-tree-group tt-drawer-side-list">
+      ${drawerRows || '<span class="small text-body-secondary px-2">No drawers yet.</span>'}
+    </div>
+  </nav>`;
+}
+
+export function renderDrawerSidebar(shell, payload = {}) {
+  if (!shell?.sidebarBodyEl) return;
+  shell.sidebarBodyEl.innerHTML = drawerSidebarBodyHtml(payload);
 }

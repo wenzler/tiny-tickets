@@ -9,7 +9,7 @@ import { HttpDataSource } from './data-source.js';
  * The server emits the installation's URL prefix in a meta tag so subdirectory
  * installs (for example /tickets) call /tickets/api rather than /api.
  */
-function apiBaseUrl() {
+export function apiBaseUrl() {
   const meta = document.querySelector('meta[name="tiny-tickets-base-path"]');
   const raw = String(meta?.content || '').trim().replace(/^\/+|\/+$/g, '');
   return raw ? `/${raw}/api` : '/api';

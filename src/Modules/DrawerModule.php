@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Modules;
+
+use TinyTickets\App;
+use TinyTickets\Controllers\DrawerController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Router;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Services\WorkspacePluginService;
+
+/** Doc Drawer documentation workspace plugin: drawers, pages, files and revisions. */
+final class DrawerModule implements ModuleInterface
+{
+    public function id(): string
+    {
+        return 'drawer';
+    }
+
+    public function registerRoutes(Router $router, App $app): void
+    {
+        $controller = new DrawerController($app->drawerService, $app->auth, $app->workspacePlugins);
+        $router->get('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->listDrawers($r));
+        $router->post('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->createDrawer($r));
+        $router->get('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->showDrawer($r, $p));
+        $router->patch('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->updateDrawer($r, $p));
+        $router->post('/api/drawer/drawers/{id}/nodes', fn (Request $r, array $p) => $controller->createNode($r, $p));
+        $router->post('/api/drawer/drawers/{id}/files', fn (Request $r, array $p) => $controller->uploadFile($r, $p));
+        $router->post('/api/drawer/drawers/{id}/images', fn (Request $r, array $p) => $controller->uploadImage($r, $p));
+        $router->get('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->showNode($r, $p));
+        $router->patch('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->updateNode($r, $p));
+        $router->delete('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->deleteNode($r, $p));
+        $router->post('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->savePage($r, $p));
+        $router->get('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->listRevisions($r, $p));
+        $router->get('/api/drawer/nodes/{id}/revisions/{revId}', fn (Request $r, array $p) => $controller->showRevision($r, $p));
+        $router->post('/api/drawer/nodes/{id}/files', fn (Request $r, array $p) => $controller->uploadFileVersion($r, $p));
+        $router->get('/api/drawer/files/{id}/content', fn (Request $r, array $p) => $controller->fileContent($r, $p));
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, WorkspacePluginService::DOC_DRAWER)) {
+            return $meta;
+        }
+        $drawers = [];
+        $canEditAny = $ctx->tenantCan('drawer.edit') || $ctx->tenantCan('drawer.manage');
+        foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
+            if (!$app->drawerAccess->canView($ctx, $drawer)) {
+                continue;
+            }
+            if ($app->drawerAccess->canEdit($ctx, $drawer->id) || $app->drawerAccess->canManage($ctx, $drawer->id)) {
+                $canEditAny = true;
+            }
+            $drawers[] = [
+                'id' => $drawer->id,
+                'label' => $drawer->key . ' · ' . $drawer->name,
+                'key' => $drawer->key,
+                'name' => $drawer->name,
+                'visibility' => $drawer->visibility,
+            ];
+        }
+        $meta['drawers'] = $drawers;
+        $meta['drawerVisibilities'] = [
+            ['id' => 'tenant', 'label' => 'Tenant-wide read (all users in this tenant)'],
+            ['id' => 'restricted', 'label' => 'Restricted (drawer roles only)'],
+        ];
+        $meta['drawerPermissions'] = [
+            'canManage' => $app->drawerAccess->canManageDrawers($ctx),
+            'canEdit' => $canEditAny,
+        ];
+        $meta['drawerLimits'] = $app->drawerService->limits();
+        return $meta;
+    }
+}

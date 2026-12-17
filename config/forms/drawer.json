@@ -1,0 +1,49 @@
+{
+  "id": "drawer",
+  "title": "Doc Drawer space",
+  "description": "Create a documentation space (drawer) for pages, folders and files.",
+  "submitLabel": "Create drawer",
+  "fields": [
+    {
+      "name": "key",
+      "label": "Drawer key",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 10,
+      "placeholder": "OPS",
+      "help": "2–10 uppercase letters or digits, starting with a letter. Immutable after creation."
+    },
+    {
+      "name": "name",
+      "label": "Name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100,
+      "placeholder": "Service Operations Documentation"
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 2000,
+      "rows": 3,
+      "placeholder": "What belongs in this drawer?"
+    },
+    {
+      "name": "visibility",
+      "label": "Read visibility",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "drawerVisibilities",
+      "default": "tenant",
+      "labelKey": "label"
+    }
+  ]
+}

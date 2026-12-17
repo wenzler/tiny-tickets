@@ -263,6 +263,52 @@ final class DemoSeeder
         $this->seedAttachments();
         $this->seedContinualImprovement();
         $this->seedProjects();
+        $this->seedDocDrawer();
+    }
+
+    /** Seed a small Doc Drawer documentation workspace for the demo tenant. */
+    private function seedDocDrawer(): void
+    {
+        try {
+            $this->app->store->mutateTenant($this->tenantId, 'workspace_plugins.json', static function (array &$doc): void {
+                $enabled = is_array($doc['enabled'] ?? null) ? array_values(array_map('strval', $doc['enabled'])) : [];
+                if (!in_array('scope_crepe', $enabled, true)) {
+                    $enabled[] = 'scope_crepe';
+                }
+                if (!in_array('doc_drawer', $enabled, true)) {
+                    $enabled[] = 'doc_drawer';
+                }
+                $doc['version'] = 1;
+                $doc['enabled'] = $enabled;
+                $doc['updatedAt'] = Dates::now();
+            }, ['version' => 1, 'enabled' => []]);
+            $drawer = $this->app->drawerService->createDrawer($this->ctx, [
+                'key' => 'OPS',
+                'name' => 'Service Operations Documentation',
+                'description' => 'Runbooks, service handover notes and maintenance summaries for the Northwind service desk.',
+                'visibility' => 'tenant',
+            ]);
+            $folder = $this->app->drawerService->createNode($this->ctx, $drawer['id'], [
+                'type' => 'folder',
+                'title' => 'Core services',
+            ]);
+            $handover = $this->app->drawerService->createNode($this->ctx, $drawer['id'], [
+                'type' => 'page',
+                'title' => 'Core service handover',
+                'parentId' => $folder['node']['id'],
+                'markdown' => "# Core service handover\n\n## Service overview\n\nNorthwind operates the core collaboration, payroll and customer service platforms for managed-service customers.\n\n## Key contacts\n\n- Service desk: `servicedesk@northwind.example`\n- Infrastructure escalation: Infrastructure team support queue\n\n## Maintenance windows\n\n| Service | Window | Notes |\n| --- | --- | --- |\n| Network | Sunday 01:00-04:00 UTC | Change approved via CAB |\n| Payroll | Last Sunday of month | Batch freeze during run |\n\n## Runbook checklist\n\n- Confirm monitoring and backups are healthy\n- Check open major incidents and problems\n- Record handover notes in this drawer\n",
+                'message' => 'Initial handover documentation',
+            ]);
+            $this->app->drawerService->createNode($this->ctx, $drawer['id'], [
+                'type' => 'page',
+                'title' => 'VPN maintenance summary',
+                'parentId' => $folder['node']['id'],
+                'markdown' => "# VPN maintenance summary\n\n## Summary\n\nRemote access concentrator firmware was upgraded during the scheduled maintenance window.\n\n## Verification\n\n- Reconnect test from representative clients\n- Health checks on both gateways\n- Updated KCS article linked from the service desk\n\nSee also the Core service handover page for escalation contacts.\n",
+                'message' => 'Maintenance summary draft',
+            ]);
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional Doc Drawer content cannot be created.
+        }
     }
 
     /** Seed a small Scope Crepe delivery workspace for the demo tenant. */
@@ -399,6 +445,7 @@ final class DemoSeeder
             'improvementActions' => count($this->app->improvementActionsRepo->forTenant($this->tenantId)),
             'projects' => count($this->app->projectsRepo->forTenant($this->tenantId)),
             'workItems' => count($this->app->workItemsRepo->forTenant($this->tenantId)),
+            'drawers' => count($this->app->drawersRepo->drawersForTenant($this->tenantId)),
         ];
     }
 

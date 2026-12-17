@@ -428,6 +428,39 @@ export class HttpDataSource {
   async deleteAttachment(id) { return (await this.http.delete(`/attachments/${encodeURIComponent(id)}`)).data; }
   async downloadAttachment(id) { return this.http.download(`/attachments/${encodeURIComponent(id)}/download`); }
 
+  // --- Doc Drawer documentation plugin ------------------------------------
+  async listDrawers() { return (await this.http.get('/drawer/drawers')).data; }
+  async getDrawer(id) { return (await this.http.get(`/drawer/drawers/${encodeURIComponent(id)}`)).data; }
+  async createDrawer(payload) { return (await this.http.post('/drawer/drawers', payload)).data; }
+  async updateDrawer(id, payload) { return (await this.http.patch(`/drawer/drawers/${encodeURIComponent(id)}`, payload)).data; }
+  async createDrawerNode(drawerId, payload) { return (await this.http.post(`/drawer/drawers/${encodeURIComponent(drawerId)}/nodes`, payload)).data; }
+  async getDrawerNode(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
+  async updateDrawerNode(id, payload) { return (await this.http.patch(`/drawer/nodes/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteDrawerNode(id) { return (await this.http.delete(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
+  async saveDrawerPage(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/revisions`, payload)).data; }
+  async listDrawerRevisions(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}/revisions`)).data; }
+  async getDrawerRevision(id, revisionId) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}/revisions/${encodeURIComponent(revisionId)}`)).data; }
+  async uploadDrawerImage(drawerId, file, nodeId = '') {
+    const fd = new FormData();
+    if (nodeId) fd.append('nodeId', nodeId);
+    fd.append('file', file, file.name || 'image.png');
+    return (await this.http.upload(`/drawer/drawers/${encodeURIComponent(drawerId)}/images`, fd)).data;
+  }
+  async uploadDrawerFile(drawerId, file, { parentId = '', title = '', restricted = false } = {}) {
+    const fd = new FormData();
+    if (parentId) fd.append('parentId', parentId);
+    if (title) fd.append('title', title);
+    if (restricted) fd.append('restricted', '1');
+    fd.append('file', file, file.name || 'file');
+    return (await this.http.upload(`/drawer/drawers/${encodeURIComponent(drawerId)}/files`, fd)).data;
+  }
+  async uploadDrawerFileVersion(nodeId, file) {
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'file');
+    return (await this.http.upload(`/drawer/nodes/${encodeURIComponent(nodeId)}/files`, fd)).data;
+  }
+  async downloadDrawerFile(id) { return this.http.download(`/drawer/files/${encodeURIComponent(id)}/content?download=1`); }
+
   // --- Privacy (public) ----------------------------------------------------
   async unsubscribe(token) {
     return (await this.http.post('/privacy/unsubscribe', { token })).data;

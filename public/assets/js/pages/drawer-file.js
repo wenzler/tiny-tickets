@@ -1,0 +1,91 @@
+/** Doc Drawer file node: metadata, preview, download and immutable versions. */
+import { dataSource } from '../data/index.js';
+import { renderShell } from '../ui/shell.js';
+import { escapeHtml, badge, toast } from '../core/dom.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+import { emptyBlock } from '../ui/project-widgets.js';
+import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
+
+export async function renderDrawerFilePage(navCtx) {
+  const id = navCtx.params.id;
+  let data;
+  try {
+    data = await dataSource.getDrawerNode(id);
+  } catch (error) {
+    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'File', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load file') });
+    return;
+  }
+  if (!navCtx.isCurrent() || data.node?.type !== 'file') return;
+  const canEdit = Boolean(data.permissions?.canEdit);
+  const actions = [`<a class="btn btn-outline-secondary" href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to drawer</a>`];
+  if (canEdit) actions.push('<button type="button" class="btn btn-primary" data-action="upload-version"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload new version</button>');
+  const shell = renderShell({
+    path: `/drawer/files/${encodeURIComponent(id)}`,
+    title: data.node.title,
+    subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+    actionsHtml: actions.join(' '),
+    contentHtml: '',
+  });
+  await loadDrawerNavigation(shell, { activeDrawerId: data.drawer.id, activeNodeId: id, view: 'file' });
+  if (!navCtx.isCurrent()) return;
+  const file = data.file;
+  const files = data.files || [];
+  const preview = file ? (file.mime.startsWith('image/')
+    ? `<img class="tt-drawer-file-preview" src="${escapeHtml(fileContentUrl(file.id))}" alt="${escapeHtml(file.filename)}">`
+    : file.mime === 'application/pdf'
+      ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
+      : '<div class="tt-empty py-4 text-center text-body-secondary"><i class="bi bi-file-earmark-arrow-down fs-2 d-block mb-2" aria-hidden="true"></i>No inline preview for this file type. Use Download.</div>') : '';
+  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
+    ${file ? `<div class="row g-4">
+      <div class="col-xl-8">
+        <section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}</h2><p class="tt-card-subtitle">${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · uploaded by ${escapeHtml(file.uploadedByName || 'Unknown')} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC</p></div><button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>Download</button></div>
+          <div class="tt-card-body">${preview}</div>
+        </section>
+      </div>
+      <div class="col-xl-4">
+        <section class="tt-card mb-4"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-info-circle" aria-hidden="true"></i>File details</h2></div><div class="tt-card-body"><dl class="tt-info-list">
+          <div class="tt-info-row"><dt>File name</dt><dd>${escapeHtml(file.filename)}</dd></div>
+          <div class="tt-info-row"><dt>Type</dt><dd>${escapeHtml(file.mime)}</dd></div>
+          <div class="tt-info-row"><dt>Size</dt><dd>${escapeHtml(formatBytes(file.sizeBytes))}</dd></div>
+          <div class="tt-info-row"><dt>SHA-256</dt><dd class="tt-mono small">${escapeHtml(file.sha256 || '')}</dd></div>
+          <div class="tt-info-row"><dt>Restricted</dt><dd>${data.node.restricted ? badge('Restricted', 'warning', 'bi-lock') : 'No'}</dd></div>
+        </dl></div></section>
+        <section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Versions <span class="tt-chip">${escapeHtml(String(files.length))}</span></h2><p class="tt-card-subtitle">Every upload is an immutable file version.</p></div><div class="tt-card-body">
+          ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge('Current', 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || 'Unknown')} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : '<span class="small text-body-secondary">No file versions.</span>'}
+        </div></section>
+      </div>
+    </div>` : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-file-earmark-x', 'No file version found', 'Upload a new version to add content.')}</div></div>`}
+    <input type="file" hidden data-upload-version-input>`;
+
+  shell.app.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-action="download-current"]') && file) {
+      try {
+        const download = await dataSource.downloadDrawerFile(file.id);
+        const url = URL.createObjectURL(download.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = download.filename || file.filename || 'file';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) { toast(error.message || 'Unable to download file.', { type: 'danger' }); }
+      return;
+    }
+    if (event.target.closest('[data-action="upload-version"]')) {
+      shell.contentEl.querySelector('[data-upload-version-input]')?.click();
+    }
+  });
+  shell.contentEl.querySelector('[data-upload-version-input]')?.addEventListener('change', async (event) => {
+    const chosen = event.target.files?.[0];
+    if (!chosen) return;
+    try {
+      await dataSource.uploadDrawerFileVersion(id, chosen);
+      toast('New file version uploaded.', { type: 'success' });
+      location.reload();
+    } catch (error) {
+      const fields = error?.fields || {};
+      toast(Object.values(fields)[0] || error?.message || 'Unable to upload new version.', { type: 'danger' });
+    }
+  });
+}

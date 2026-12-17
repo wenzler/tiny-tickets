@@ -48,6 +48,10 @@ final class TenantDeletionService
         'standups.json',
         'standup_sessions.json',
         'ceremony_sessions.json',
+        'drawer_drawers.json',
+        'drawer_nodes.json',
+        'drawer_revisions.json',
+        'drawer_files.json',
     ];
 
     public function __construct(

@@ -1,0 +1,179 @@
+{
+  "drawer": {
+    "maxBytes": 10485760,
+    "maxPageBytes": 524288,
+    "allowed": [
+      {
+        "id": "png",
+        "label": "PNG image",
+        "extensions": [
+          "png"
+        ],
+        "mimes": [
+          "image/png"
+        ],
+        "contentType": "image/png",
+        "requiresMagic": "image"
+      },
+      {
+        "id": "jpeg",
+        "label": "JPEG image",
+        "extensions": [
+          "jpg",
+          "jpeg"
+        ],
+        "mimes": [
+          "image/jpeg",
+          "image/pjpeg"
+        ],
+        "contentType": "image/jpeg",
+        "requiresMagic": "image"
+      },
+      {
+        "id": "gif",
+        "label": "GIF image",
+        "extensions": [
+          "gif"
+        ],
+        "mimes": [
+          "image/gif"
+        ],
+        "contentType": "image/gif",
+        "requiresMagic": "image"
+      },
+      {
+        "id": "webp",
+        "label": "WebP image",
+        "extensions": [
+          "webp"
+        ],
+        "mimes": [
+          "image/webp"
+        ],
+        "contentType": "image/webp",
+        "requiresMagic": "image"
+      },
+      {
+        "id": "pdf",
+        "label": "PDF document",
+        "extensions": [
+          "pdf"
+        ],
+        "mimes": [
+          "application/pdf"
+        ],
+        "contentType": "application/pdf",
+        "requiresMagic": "pdf"
+      },
+      {
+        "id": "text",
+        "label": "Plain text / log",
+        "extensions": [
+          "txt",
+          "log",
+          "trace",
+          "md"
+        ],
+        "mimes": [
+          "text/plain",
+          "text/markdown"
+        ],
+        "contentType": "text/plain; charset=utf-8",
+        "textOnly": true
+      },
+      {
+        "id": "csv",
+        "label": "CSV spreadsheet",
+        "extensions": [
+          "csv"
+        ],
+        "mimes": [
+          "text/csv",
+          "text/plain",
+          "application/csv"
+        ],
+        "contentType": "text/csv; charset=utf-8",
+        "textOnly": true
+      },
+      {
+        "id": "json",
+        "label": "JSON data",
+        "extensions": [
+          "json"
+        ],
+        "mimes": [
+          "application/json",
+          "text/plain"
+        ],
+        "contentType": "application/json; charset=utf-8",
+        "textOnly": true
+      },
+      {
+        "id": "docx",
+        "label": "Word document",
+        "extensions": [
+          "docx"
+        ],
+        "mimes": [
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "xlsx",
+        "label": "Excel workbook",
+        "extensions": [
+          "xlsx"
+        ],
+        "mimes": [
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "pptx",
+        "label": "PowerPoint presentation",
+        "extensions": [
+          "pptx"
+        ],
+        "mimes": [
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "zip",
+        "label": "ZIP archive",
+        "extensions": [
+          "zip"
+        ],
+        "mimes": [
+          "application/zip",
+          "application/x-zip-compressed"
+        ],
+        "contentType": "application/zip",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "drawio",
+        "label": "draw.io diagram",
+        "extensions": [
+          "drawio"
+        ],
+        "mimes": [
+          "application/xml",
+          "text/xml",
+          "text/plain"
+        ],
+        "contentType": "application/xml; charset=utf-8",
+        "textOnly": true
+      }
+    ]
+  }
+}

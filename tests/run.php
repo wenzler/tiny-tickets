@@ -4918,6 +4918,180 @@ test('ceremony records become immutable artifacts with action items and history'
     ok(count($app->sprintService->review($tessaCtx, $sprint->id)['ceremonyRecords']) >= 3, 'sprint review links all completed sprint ceremony records');
 });
 
+
+test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, files and image attachments', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 3));
+
+    // Plugin enablement and toggle.
+    expectHttp(fn () => $app->workspacePlugins->setEnabled($requesterCtx, 'doc_drawer', true), 403, 'forbidden');
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    ok($app->workspacePlugins->isEnabled($tessaCtx->tenant->id, 'doc_drawer'));
+
+    // Create public tenant drawer + restricted drawer.
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'D' . $tag, 'name' => 'Service Docs ' . $tag, 'description' => 'Service documentation drawer.',
+        'visibility' => 'tenant',
+    ]);
+    same('tenant', $drawer['visibility']);
+    ok($drawer['permissions']['canManage']);
+    $restricted = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'R' . $tag, 'name' => 'Restricted Docs ' . $tag, 'description' => 'Restricted documentation.',
+        'visibility' => 'restricted',
+    ]);
+    same('restricted', $restricted['visibility']);
+    $e = expectHttp(fn () => $app->drawerService->createDrawer($tessaCtx, ['key' => 'D' . $tag, 'name' => 'Duplicate', 'visibility' => 'tenant']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['key']));
+
+    // Public read = every authenticated tenant user; restricted drawers need drawer roles.
+    $requesterDrawers = $app->drawerService->listDrawers($requesterCtx);
+    $requesterIds = array_column($requesterDrawers['drawers'], 'id');
+    ok(in_array($drawer['id'], $requesterIds, true), 'tenant-wide drawer readable by all tenant users');
+    ok(!in_array($restricted['id'], $requesterIds, true), 'restricted drawer hidden from users without role');
+    $requesterPage = $app->drawerService->showDrawer($requesterCtx, $drawer['id']);
+    ok(!$requesterPage['permissions']['canEdit']);
+    expectHttp(fn () => $app->drawerService->showDrawer($requesterCtx, $restricted['id']), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->createNode($requesterCtx, $drawer['id'], ['type' => 'page', 'title' => 'Not allowed']), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->createDrawer($requesterCtx, ['key' => 'NO' . $tag, 'name' => 'Nope']), 403, 'forbidden');
+
+    // Drawer-scoped roles: drawer author can edit assigned drawer only; invalid drawer scope rejected.
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'Bad Drawer Scope', 'email' => 'baddrawer.' . strtolower($tag) . '@northwind.example', 'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'drawer_author', 'scopeType' => 'drawer', 'scopeId' => 'drw_missing']],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assignments']));
+    $author = $app->userService->create($adminCtx, [
+        'name' => 'Dana Drawer ' . $tag, 'email' => 'dana.drawer.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]],
+    ]);
+    $authorCtx = $app->auth->contextForUser($author);
+    $authorDrawers = array_column($app->drawerService->listDrawers($authorCtx)['drawers'], 'id');
+    ok(in_array($drawer['id'], $authorDrawers, true) && !in_array($restricted['id'], $authorDrawers, true));
+    ok($app->drawerService->showDrawer($authorCtx, $drawer['id'])['permissions']['canEdit']);
+    expectHttp(fn () => $app->drawerService->updateDrawer($authorCtx, $drawer['id'], ['name' => 'Author cannot manage']), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->createNode($authorCtx, $restricted['id'], ['type' => 'page', 'title' => 'Not in scope']), 403, 'forbidden');
+
+    // Drawer reader role for restricted drawer.
+    $reader = $app->userService->create($adminCtx, [
+        'name' => 'Rita Reader ' . $tag, 'email' => 'rita.reader.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $restricted['id']]],
+    ]);
+    $readerCtx = $app->auth->contextForUser($reader);
+    same('Restricted Docs ' . $tag, $app->drawerService->showDrawer($readerCtx, $restricted['id'])['name']);
+    ok(!$app->drawerService->showDrawer($readerCtx, $restricted['id'])['permissions']['canEdit']);
+
+    // Page + immutable revisions.
+    $folder = $app->drawerService->createNode($authorCtx, $drawer['id'], ['type' => 'folder', 'title' => 'Runbooks']);
+    $page = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'VPN maintenance summary', 'parentId' => $folder['node']['id'],
+        'markdown' => "# VPN maintenance\n\n## Summary\n\nInitial notes.",
+        'message' => 'Initial draft',
+    ]);
+    $pageId = $page['node']['id'];
+    same(1, $page['revision']['revisionNumber']);
+    same('Initial draft', $page['revision']['message']);
+    $rev1Id = $page['revision']['id'];
+    $rev1Hash = $page['revision']['hash'];
+
+    // Inline image upload (PNG) + file validation.
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    $pngPath = tempnam(sys_get_temp_dir(), 'drw-png-');
+    file_put_contents($pngPath, $pngBytes);
+    $uploaded = $app->drawerService->uploadImage($authorCtx, $drawer['id'], [
+        'name' => 'diagram.png', 'type' => 'image/png', 'tmp_name' => $pngPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pngBytes),
+    ], ['nodeId' => $pageId]);
+    $fileId = $uploaded['file']['id'];
+    same('drawer-file://' . $fileId, $uploaded['markdownUrl']);
+    same(hash('sha256', $pngBytes), $uploaded['file']['sha256']);
+    $content = $app->drawerService->fileContent($readerCtx, $fileId);
+    same($pngBytes, $content['bytes']);
+    ok($app->drawerService->limits()['effectiveMaxBytes'] > 0 && isset($app->drawerService->limits()['php']['uploadMaxBytes']));
+
+    // Bad image content rejected.
+    $badPath = tempnam(sys_get_temp_dir(), 'drw-bad-');
+    file_put_contents($badPath, 'not really a png');
+    expectHttp(fn () => $app->drawerService->uploadImage($authorCtx, $drawer['id'], [
+        'name' => 'fake.png', 'type' => 'image/png', 'tmp_name' => $badPath, 'error' => UPLOAD_ERR_OK, 'size' => 16,
+    ]), 422, 'validation_failed');
+    @unlink($badPath);
+
+    // Save a second revision referencing the uploaded image; old revision remains immutable.
+    $treeDetail = $app->drawerService->showDrawer($readerCtx, $drawer['id']);
+    same(1, count($treeDetail['tree']), 'drawer tree root contains the folder');
+    same($folder['node']['id'], $treeDetail['tree'][0]['id']);
+    same(1, count($treeDetail['tree'][0]['children']), 'page nested under folder in tree');
+    same($pageId, $treeDetail['tree'][0]['children'][0]['id']);
+    $updated = $app->drawerService->savePage($authorCtx, $pageId, [
+        'title' => 'VPN maintenance summary',
+        'markdown' => "# VPN maintenance\n\n## Summary\n\nUpdated notes.\n\n![Diagram](drawer-file://{$fileId})",
+        'message' => 'Added diagram and updated notes',
+    ]);
+    same(2, $updated['revision']['revisionNumber']);
+    ok($updated['revision']['hash'] !== $rev1Hash);
+    same($rev1Id, $updated['revision']['parentRevisionId']);
+    same(1, count($updated['revision']['attachments']));
+    same($fileId, $updated['revision']['attachments'][0]['id']);
+    same(2, count($updated['revisions']));
+    $old = $app->drawerService->showRevision($readerCtx, $pageId, $rev1Id);
+    same("# VPN maintenance\n\n## Summary\n\nInitial notes.", $old['markdown']);
+    same($rev1Hash, $old['hash']);
+    same($rev1Id, $app->drawerService->showNode($readerCtx, $pageId)['revisions'][1]['id']);
+
+    // First-class file node with immutable versions.
+    $pdfBytes = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+    $pdfPath = tempnam(sys_get_temp_dir(), 'drw-pdf-');
+    file_put_contents($pdfPath, $pdfBytes);
+    $fileNode = $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'maintenance.pdf', 'type' => 'application/pdf', 'tmp_name' => $pdfPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pdfBytes),
+    ], ['parentId' => $folder['node']['id'], 'title' => 'Maintenance report']);
+    same('file', $fileNode['node']['type']);
+    $fileNodeId = $fileNode['node']['id'];
+    $v1 = $fileNode['file']['id'];
+    same('Maintenance report', $fileNode['node']['title']);
+    same(1, count($fileNode['files']));
+    $pdfBytes2 = $pdfBytes . "\n% version 2";
+    $pdfPath2 = tempnam(sys_get_temp_dir(), 'drw-pdf2-');
+    file_put_contents($pdfPath2, $pdfBytes2);
+    $fileNode2 = $app->drawerService->uploadFileVersion($authorCtx, $fileNodeId, [
+        'name' => 'maintenance-v2.pdf', 'type' => 'application/pdf', 'tmp_name' => $pdfPath2, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pdfBytes2),
+    ]);
+    same(2, count($fileNode2['files']));
+    ok($fileNode2['file']['id'] !== $v1, 'new version gets a new immutable id');
+    same($pdfBytes, $app->drawerService->fileContent($readerCtx, $v1)['bytes'], 'old file version still available');
+    same($pdfBytes2, $app->drawerService->fileContent($readerCtx, $fileNode2['file']['id'])['bytes']);
+    $badPath2 = tempnam(sys_get_temp_dir(), 'drw-bad-');
+    file_put_contents($badPath2, '<?php echo 1;');
+    expectHttp(fn () => $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'shell.php', 'type' => 'text/plain', 'tmp_name' => $badPath2, 'error' => UPLOAD_ERR_OK, 'size' => 14,
+    ]), 422, 'validation_failed');
+    @unlink($badPath2);
+    @unlink($pngPath); @unlink($pdfPath); @unlink($pdfPath2);
+
+    // Restricted page flag requires drawer read/view scope.
+    same('VPN maintenance summary', $app->drawerService->showNode($requesterCtx, $pageId)['node']['title']);
+    $app->drawerService->updateNode($tessaCtx, $pageId, ['restricted' => false]);
+    $app->drawerService->updateNode($tessaCtx, $pageId, ['restricted' => true]);
+    expectHttp(fn () => $app->drawerService->showNode($requesterCtx, $pageId), 403, 'forbidden');
+    same(2, count($app->drawerService->showNode($authorCtx, $pageId)['revisions']));
+
+    // Meta is plugin-gated and exposes drawer scope options + upload limits.
+    $meta = $app->modules->get('drawer')->contributeMeta($tessaCtx, [], $app);
+    ok(isset($meta['drawers']) && in_array($drawer['id'], array_column($meta['drawers'], 'id'), true));
+    ok(isset($meta['drawerLimits']['effectiveMaxBytes'], $meta['drawerPermissions']['canManage']));
+    $disabledMeta = null;
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', false);
+    $disabledMeta = $app->modules->get('drawer')->contributeMeta($tessaCtx, ['base' => 1], $app);
+    ok(!isset($disabledMeta['drawers']));
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+
+    // Delete hides the page subtree.
+    $deleted = $app->drawerService->deleteNode($authorCtx, $folder['node']['id']);
+    ok($deleted >= 3, 'folder and descendants archived');
+    expectHttp(fn () => $app->drawerService->showNode($authorCtx, $pageId), 404, 'drawer_node_not_found');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

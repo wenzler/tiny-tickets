@@ -17,6 +17,7 @@ import assets from './assets.js';
 import categories from './categories.js';
 import privacy from './privacy.js';
 import projects from './projects.js';
+import docDrawer from './doc-drawer.js';
 
 export const MODULES = [
   incidents,
@@ -33,6 +34,7 @@ export const MODULES = [
   categories,
   privacy,
   projects,
+  docDrawer,
 ];
 
 export function moduleEnabled(module, meta) {
