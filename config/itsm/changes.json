@@ -1,0 +1,156 @@
+{
+  "changeTypes": [
+    {
+      "id": "standard",
+      "label": "Standard change",
+      "description": "Low-risk, repeatable change following a pre-approved procedure.",
+      "color": "success",
+      "icon": "bi-check2-circle"
+    },
+    {
+      "id": "normal",
+      "label": "Normal change",
+      "description": "Assessed and authorised through the change management approval procedure.",
+      "color": "primary",
+      "icon": "bi-arrow-left-right"
+    },
+    {
+      "id": "emergency",
+      "label": "Emergency change",
+      "description": "Urgent change needed to restore or protect a service; still requires change manager authorisation.",
+      "color": "danger",
+      "icon": "bi-lightning-charge-fill"
+    }
+  ],
+  "changeRisks": [
+    {
+      "id": "low",
+      "label": "Low",
+      "color": "success",
+      "icon": "bi-shield-check"
+    },
+    {
+      "id": "medium",
+      "label": "Medium",
+      "color": "info",
+      "icon": "bi-shield"
+    },
+    {
+      "id": "high",
+      "label": "High",
+      "color": "warning",
+      "icon": "bi-exclamation-triangle"
+    },
+    {
+      "id": "critical",
+      "label": "Critical",
+      "color": "danger",
+      "icon": "bi-fire"
+    }
+  ],
+  "changeImpacts": [
+    {
+      "id": "low",
+      "label": "Low — minimal disruption, single team",
+      "shortLabel": "Low"
+    },
+    {
+      "id": "medium",
+      "label": "Medium — noticeable disruption to a team or service",
+      "shortLabel": "Medium"
+    },
+    {
+      "id": "high",
+      "label": "High — major service disruption or organisation-wide impact",
+      "shortLabel": "High"
+    }
+  ],
+  "changeCategories": [
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "application",
+      "label": "Application / software"
+    },
+    {
+      "id": "database",
+      "label": "Database / data"
+    },
+    {
+      "id": "security",
+      "label": "Security"
+    },
+    {
+      "id": "service",
+      "label": "Service / process"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "changeStatuses": [
+    {
+      "id": "draft",
+      "label": "Draft",
+      "group": "upcoming",
+      "color": "secondary",
+      "icon": "bi-pencil-square"
+    },
+    {
+      "id": "submitted",
+      "label": "Submitted for approval",
+      "group": "upcoming",
+      "color": "info",
+      "icon": "bi-hourglass-split"
+    },
+    {
+      "id": "approved",
+      "label": "Approved",
+      "group": "upcoming",
+      "color": "success",
+      "icon": "bi-check-circle-fill"
+    },
+    {
+      "id": "rejected",
+      "label": "Rejected",
+      "group": "past",
+      "color": "danger",
+      "icon": "bi-x-circle-fill"
+    },
+    {
+      "id": "in_progress",
+      "label": "In progress",
+      "group": "current",
+      "color": "warning",
+      "icon": "bi-lightning-charge-fill"
+    },
+    {
+      "id": "completed",
+      "label": "Completed",
+      "group": "past",
+      "color": "success",
+      "icon": "bi-check2-all"
+    },
+    {
+      "id": "failed",
+      "label": "Failed / rolled back",
+      "group": "past",
+      "color": "danger",
+      "icon": "bi-exclamation-octagon-fill"
+    },
+    {
+      "id": "cancelled",
+      "label": "Cancelled",
+      "group": "past",
+      "color": "secondary",
+      "icon": "bi-slash-circle"
+    }
+  ]
+}

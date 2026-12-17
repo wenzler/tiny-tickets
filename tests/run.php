@@ -2289,6 +2289,83 @@ test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fiel
     expectHttp(fn () => $app->changeService->calendar($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), $from, $to), 403, 'forbidden');
 });
 
+echo "\nModule registries, form discovery and per-domain config fragments\n";
+
+test('management modules register routes/meta through the shared registry and forms auto-discover from per-type JSON files', function () use ($app, &$adminCtx): void {
+    // Backend module registry has all management sub-systems, rejects duplicates and exposes modules by id.
+    foreach (['core', 'incidents', 'changes', 'problems', 'service_requests', 'knowledge', 'slm', 'admin', 'assets', 'categories'] as $id) {
+        ok($app->modules->get($id) !== null, 'missing module ' . $id);
+    }
+    $duplicateRejected = false;
+    try {
+        $app->modules->register(new class implements \TinyTickets\Modules\ModuleInterface {
+            public function id(): string { return 'problems'; }
+            public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void {}
+            public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array { return $meta; }
+        });
+    } catch (RuntimeException $e) {
+        $duplicateRejected = str_contains($e->getMessage(), 'already registered');
+    }
+    ok($duplicateRejected, 'duplicate module ids must be rejected');
+
+    // Forms are discovered from config/forms/*.json with no central allow-list: a new file works immediately.
+    $formDir = sys_get_temp_dir() . '/tiny-tickets-forms-' . bin2hex(random_bytes(4));
+    mkdir($formDir, 0770, true);
+    file_put_contents($formDir . '/custom_widget.json', json_encode(['id' => 'custom_widget', 'fields' => [['name' => 'title', 'type' => 'text']]]));
+    $forms = \TinyTickets\Forms\FormRegistry::fromDirectory($formDir);
+    ok($forms->has('custom_widget'), 'new per-type form file is discovered without code edits');
+    same('custom_widget', $forms->get('custom_widget')['id']);
+    ok(!$forms->has('missing_form'));
+    // Programmatic registration coexists with file discovery.
+    $forms->register('programmatic_form', ['id' => 'programmatic_form', 'fields' => []]);
+    ok($forms->has('programmatic_form') && $forms->has('custom_widget'));
+    unlink($formDir . '/custom_widget.json');
+    rmdir($formDir);
+
+    foreach (['asset', 'change', 'problem', 'service_request', 'knowledge', 'category', 'sla_level', 'ticket_create'] as $name) {
+        ok($app->forms->has($name), 'form template missing: ' . $name);
+    }
+    ok($app->forms->get('problem')['id'] === 'problem');
+
+    // ITSM rules/config live in per-domain fragments; duplicate top-level keys are rejected.
+    ok(is_dir(dirname(__DIR__) . '/config/itsm'), 'per-domain config directory expected');
+    ok(!is_file(dirname(__DIR__) . '/config/itsm.json'), 'monolithic config/itsm.json should be split');
+    foreach (['app.json', 'roles.json', 'permissions.json', 'incidents.json', 'changes.json', 'assets.json', 'problems.json', 'service_requests.json', 'knowledge.json', 'slm.json'] as $fragment) {
+        ok(is_file(dirname(__DIR__) . '/config/itsm/' . $fragment), 'missing config fragment ' . $fragment);
+    }
+    ok($app->itsm->get('problemCategories') !== null && $app->itsm->get('slaBaseMinutes') !== null && $app->itsm->get('changeStatuses') !== null);
+    $fragDir = sys_get_temp_dir() . '/tiny-tickets-config-' . bin2hex(random_bytes(4));
+    mkdir($fragDir, 0770, true);
+    file_put_contents($fragDir . '/a.json', json_encode(['sharedKey' => ['one']]));
+    file_put_contents($fragDir . '/b.json', json_encode(['sharedKey' => ['two']]));
+    $dupRejected = false;
+    try {
+        \TinyTickets\Support\ItsmConfig::fromDirectory($fragDir);
+    } catch (RuntimeException $e) {
+        $dupRejected = str_contains($e->getMessage(), 'defined in both');
+    }
+    unlink($fragDir . '/a.json');
+    unlink($fragDir . '/b.json');
+    rmdir($fragDir);
+    ok($dupRejected, 'duplicate keys across config fragments must be rejected');
+
+    // New module roles see the shared option metadata needed by their per-type forms.
+    $tag = bin2hex(random_bytes(3));
+    $pm = $app->userService->create($adminCtx, [
+        'name' => 'Meta Problem Manager ' . $tag,
+        'email' => 'meta.pm.' . $tag . '@northwind.example',
+        'roles' => ['problem_manager'],
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+    ]);
+    $pmMeta = $app->metaService->build($app->auth->contextForUser($pm));
+    ok(count($pmMeta['groups'] ?? []) >= 1, 'problem roles need support group options');
+    ok(count($pmMeta['assets'] ?? []) >= 1, 'problem roles need CI options');
+    ok(count($pmMeta['assetOwners'] ?? []) >= 1, 'problem roles need owner options');
+    ok(count($pmMeta['problemCategories'] ?? []) >= 1);
+    ok(count($pmMeta['assetRooms'] ?? []) === count(array_filter($pmMeta['assets'], static fn ($a) => ($a['type'] ?? '') === 'room')));
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

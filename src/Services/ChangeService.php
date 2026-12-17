@@ -184,7 +184,7 @@ final class ChangeService
     public function calendar(AuthContextDTO $ctx, string $from, string $to): array
     {
         if (!$ctx->can('changes.viewAll')) {
-            throw HttpException::forbidden('You do not need permission to view the change calendar.');
+            throw HttpException::forbidden('You do not have permission to view the change calendar.');
         }
         $fromDate = $this->calendarDate($from);
         $toDate = $this->calendarDate($to);

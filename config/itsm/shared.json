@@ -1,0 +1,39 @@
+{
+  "commentVisibilities": [
+    {
+      "id": "public",
+      "label": "Public reply (visible to requester; emailed if they have not opted out)",
+      "icon": "bi-globe2"
+    },
+    {
+      "id": "internal",
+      "label": "Internal note (never visible to requester and never emailed)",
+      "icon": "bi-lock",
+      "permission": "tickets.commentInternal"
+    }
+  ],
+  "timezones": [
+    "UTC",
+    "Europe/London",
+    "Europe/Dublin",
+    "Europe/Amsterdam",
+    "Europe/Berlin",
+    "Europe/Paris",
+    "Europe/Madrid",
+    "Europe/Rome",
+    "Europe/Stockholm",
+    "Europe/Warsaw",
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Los_Angeles",
+    "America/Toronto",
+    "America/Sao_Paulo",
+    "Asia/Dubai",
+    "Asia/Kolkata",
+    "Asia/Singapore",
+    "Asia/Tokyo",
+    "Australia/Sydney",
+    "Pacific/Auckland"
+  ]
+}

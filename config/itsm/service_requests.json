@@ -1,0 +1,70 @@
+{
+  "serviceRequestCategories": [
+    {
+      "id": "access",
+      "label": "Access & accounts"
+    },
+    {
+      "id": "hardware",
+      "label": "Hardware & devices"
+    },
+    {
+      "id": "software",
+      "label": "Software & licences"
+    },
+    {
+      "id": "service",
+      "label": "New service / onboarding"
+    },
+    {
+      "id": "change",
+      "label": "Standard change request"
+    },
+    {
+      "id": "information",
+      "label": "Information request"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "serviceCatalog": [
+    {
+      "id": "access-request",
+      "label": "Access request",
+      "description": "Request access to a system or role.",
+      "category": "access"
+    },
+    {
+      "id": "new-laptop",
+      "label": "New laptop / device",
+      "description": "Request a standard end-user device.",
+      "category": "hardware"
+    },
+    {
+      "id": "software-install",
+      "label": "Software installation",
+      "description": "Install approved software.",
+      "category": "software"
+    },
+    {
+      "id": "new-starter",
+      "label": "New starter onboarding",
+      "description": "Provision accounts, devices and access for a new joiner.",
+      "category": "service"
+    },
+    {
+      "id": "standard-change",
+      "label": "Standard change",
+      "description": "Pre-approved routine change.",
+      "category": "change"
+    },
+    {
+      "id": "other",
+      "label": "Other request",
+      "description": "A service request not listed above.",
+      "category": "other"
+    }
+  ]
+}

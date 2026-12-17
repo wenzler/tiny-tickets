@@ -7,9 +7,9 @@ namespace TinyTickets\Support;
 use RuntimeException;
 
 /**
- * Read-only access to config/itsm.json: statuses, priorities, impact/urgency
- * matrix, categories, workflow, roles and permissions. Treat this file as the
- * data-driven definition of the ITSM process.
+ * Read-only access to the data-driven ITSM definitions. By default these are
+ * loaded from per-domain fragments in config/itsm/*.json (statuses, priorities,
+ * matrix, categories, workflow, roles, permissions and module catalogues).
  */
 final class ItsmConfig
 {
@@ -31,6 +31,55 @@ final class ItsmConfig
             throw new RuntimeException('ITSM configuration is invalid.');
         }
         return new self($data);
+    }
+
+    /**
+     * Load the ITSM definitions from a directory of per-domain JSON fragments
+     * (config/itsm/*.json). Each file contributes top-level keys; keeping one
+     * domain per file means adding or customising a module does not require
+     * editing a monolithic config document. Duplicate keys are rejected so
+     * ownership of a definition stays unambiguous.
+     */
+    public static function fromDirectory(string $directory): self
+    {
+        if (!is_dir($directory)) {
+            throw new RuntimeException('ITSM configuration directory not found: ' . $directory);
+        }
+        $files = glob(rtrim($directory, '/') . '/*.json') ?: [];
+        sort($files);
+        if ($files === []) {
+            throw new RuntimeException('ITSM configuration directory is empty: ' . $directory);
+        }
+        $data = [];
+        $owners = [];
+        foreach ($files as $file) {
+            $fragment = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+            if (!is_array($fragment) || ($fragment !== [] && array_is_list($fragment))) {
+                throw new RuntimeException('ITSM configuration fragment must be a JSON object: ' . basename($file));
+            }
+            foreach ($fragment as $key => $value) {
+                if (!is_string($key)) {
+                    throw new RuntimeException('ITSM configuration keys must be strings: ' . basename($file));
+                }
+                if (array_key_exists($key, $data)) {
+                    throw new RuntimeException(sprintf(
+                        'ITSM configuration key "%s" is defined in both %s and %s.',
+                        $key,
+                        $owners[$key],
+                        basename($file)
+                    ));
+                }
+                $data[$key] = $value;
+                $owners[$key] = basename($file);
+            }
+        }
+        return new self($data);
+    }
+
+    /** Load either a directory of fragments or a legacy monolithic file. */
+    public static function fromPath(string $path): self
+    {
+        return is_dir($path) ? self::fromDirectory($path) : self::fromFile($path);
     }
 
     public function all(): array

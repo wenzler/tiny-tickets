@@ -1,0 +1,24 @@
+{
+  "knowledgeCategories": [
+    {
+      "id": "howto",
+      "label": "How-to article"
+    },
+    {
+      "id": "troubleshooting",
+      "label": "Troubleshooting"
+    },
+    {
+      "id": "known-error",
+      "label": "Known error / workaround"
+    },
+    {
+      "id": "policy",
+      "label": "Policy / process"
+    },
+    {
+      "id": "faq",
+      "label": "FAQ"
+    }
+  ]
+}

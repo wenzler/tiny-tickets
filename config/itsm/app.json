@@ -1,0 +1,13 @@
+{
+  "app": {
+    "name": "Tiny Tickets",
+    "version": "1.5.0",
+    "ticketPrefix": "INC-",
+    "majorIncidentPriority": "critical",
+    "assetPrefix": "CI-",
+    "changePrefix": "CHG-",
+    "problemPrefix": "PRB-",
+    "serviceRequestPrefix": "SR-",
+    "knowledgePrefix": "KB-"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "routingStrategies": [
+    {
+      "id": "group_default",
+      "label": "Use the group's default strategy",
+      "description": "Defers to the default assignment strategy configured on the target support group."
+    },
+    {
+      "id": "round_robin",
+      "label": "Round robin across group members",
+      "description": "Assigns the next active group member in rotation."
+    },
+    {
+      "id": "least_load",
+      "label": "Least busy group member",
+      "description": "Assigns the active group member with the fewest open incidents."
+    },
+    {
+      "id": "queue",
+      "label": "Group queue (no auto-assignment)",
+      "description": "Routes to the group inbox and leaves the incident unassigned for triage."
+    }
+  ],
+  "ruleMatchModes": [
+    {
+      "id": "all",
+      "label": "All selected conditions must match"
+    },
+    {
+      "id": "any",
+      "label": "Any selected condition may match"
+    }
+  ]
+}

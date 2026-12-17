@@ -1,0 +1,27 @@
+{
+  "slaBaseMinutes": {
+    "critical": {
+      "response": 15,
+      "resolution": 240
+    },
+    "high": {
+      "response": 30,
+      "resolution": 480
+    },
+    "medium": {
+      "response": 120,
+      "resolution": 1440
+    },
+    "low": {
+      "response": 480,
+      "resolution": 2880
+    }
+  },
+  "slaEnvironmentFactors": {
+    "production": 1.0,
+    "disaster_recovery": 1.0,
+    "staging": 2.0,
+    "test": 4.0,
+    "development": 8.0
+  }
+}

@@ -13,31 +13,9 @@ import { renderShell, renderPublicLayout } from './ui/shell.js';
 import { escapeHtml } from './core/dom.js';
 import { renderSetupPage } from './pages/setup.js';
 import { renderLoginPage } from './pages/login.js';
-import { renderDashboardPage } from './pages/dashboard.js';
-import { renderTicketsPage } from './pages/tickets.js';
-import { renderTicketNewPage } from './pages/ticket-new.js';
-import { renderTicketDetailPage } from './pages/ticket-detail.js';
-import { renderChangesPage } from './pages/changes.js';
-import { renderChangeNewPage } from './pages/change-new.js';
-import { renderChangeDetailPage } from './pages/change-detail.js';
-import { renderUsersPage } from './pages/users.js';
-import { renderGroupsPage } from './pages/groups.js';
-import { renderAssetsPage } from './pages/assets.js';
-import { renderRoutingPage } from './pages/routing.js';
-import { renderTenantsPage } from './pages/tenants.js';
-import { renderNotificationsPage } from './pages/notifications.js';
-import { renderMailPage } from './pages/mail.js';
-import { renderProblemsPage } from './pages/problems.js';
-import { renderProblemDetailPage } from './pages/problem-detail.js';
-import { renderServiceRequestsPage } from './pages/service-requests.js';
-import { renderKnowledgePage } from './pages/knowledge.js';
-import { renderReportsPage } from './pages/reports.js';
-import { renderCategoriesPage } from './pages/categories.js';
-import { renderSlaPage } from './pages/sla.js';
-import { renderDcimPage } from './pages/dcim.js';
-import { renderPrivacyPage } from './pages/privacy.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
+import { MODULES } from './modules/index.js';
 
 const router = new Router({ fallback: () => renderNotFoundPage() });
 
@@ -118,34 +96,22 @@ router
   .add('/unsubscribe', safe(async (ctx) => {
     if (!store.state.initialized) return redirect('/setup');
     return renderUnsubscribePage(ctx);
-  }))
-  .add('/privacy', safe(async () => {
-    if (!store.state.initialized) return redirect('/setup');
-    return renderPrivacyPage();
-  }))
-  .add('/dashboard', guard(renderDashboardPage))
-  .add('/tickets', guard(renderTicketsPage))
-  .add('/tickets/new', guard(renderTicketNewPage, ['tickets.create']))
-  .add('/tickets/:id', guard(renderTicketDetailPage))
-  .add('/changes', guard(renderChangesPage, ['changes.viewBasic', 'changes.viewAll']))
-  .add('/changes/new', guard(renderChangeNewPage, ['changes.manage']))
-  .add('/changes/:id', guard(renderChangeDetailPage, ['changes.viewBasic', 'changes.viewAll']))
-  .add('/admin/users', guard(renderUsersPage, ['admin.users']))
-  .add('/admin/groups', guard(renderGroupsPage, ['admin.groups']))
-  .add('/admin/assets', guard(renderAssetsPage, ['assets.view']))
-  .add('/my-cis', guard(renderAssetsPage))
-  .add('/admin/routing', guard(renderRoutingPage, ['admin.routing']))
-  .add('/admin/tenants', guard(renderTenantsPage, ['admin.tenants', 'admin.tenant']))
-  .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']))
-  .add('/admin/mail', guard(renderMailPage, ['admin.mail', 'admin.notifications']))
-  .add('/problems', guard(renderProblemsPage, ['problems.viewAll', 'problems.create', 'problems.manage']))
-  .add('/problems/:id', guard(renderProblemDetailPage, ['problems.viewAll', 'problems.create', 'problems.manage']))
-  .add('/service-requests', guard(renderServiceRequestsPage, ['service_requests.viewAll', 'service_requests.viewOwn', 'service_requests.create', 'service_requests.manage']))
-  .add('/knowledge', guard(renderKnowledgePage, ['knowledge.viewAll', 'knowledge.viewPublished', 'knowledge.create', 'knowledge.manage']))
-  .add('/reports', guard(renderReportsPage))
-  .add('/dcim', guard(renderDcimPage, ['assets.view']))
-  .add('/admin/categories', guard(renderCategoriesPage, ['admin.categories']))
-  .add('/admin/sla', guard(renderSlaPage, ['admin.sla']));
+  }));
+
+// Module routes are registered from the shared frontend registry. Each page is
+// loaded lazily from the module's own descriptor so adding a sub-system does
+// not require editing this entry point.
+for (const module of MODULES) {
+  for (const route of module.routes || []) {
+    const page = async (ctx) => {
+      const loaded = await route.load();
+      const render = loaded[route.exportName];
+      if (typeof render !== 'function') throw new Error(`Page handler ${route.exportName} is missing for ${route.path}.`);
+      await render(ctx);
+    };
+    router.add(route.path, guard(page, route.permissions || []));
+  }
+}
 
 http.setUnauthorizedHandler(() => {
   if (!store.state.authenticated) return;

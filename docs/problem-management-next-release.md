@@ -18,7 +18,7 @@ Out of scope for the first iteration: full ITIL problem analytics, business-hour
 
 ## 2. Roles, permissions and capabilities
 
-Add one or both roles in `config/itsm.json` (users can combine them with existing roles via multi-role support):
+Add one or both roles in `config/itsm/*.json` (users can combine them with existing roles via multi-role support):
 
 | Role | Suggested permissions | Purpose |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Every transition appends a typed event (`problem_created`, `problem_investigatio
 - **Changes → problems:** changes already link affected CIs and have approval/implementation workflow. Add an optional `problemId` to `ChangeDTO` and a validation rule for linking an active problem; problem detail shows linked changes (full or basic depending on `changes.viewAll`). Resolving a problem can suggest/require a completed linked change before closing (configurable).
 - **CI ownership:** My CIs already gives owners detailed CI information and basic change summaries. The same owner-scoped pattern (`asset.ownerId`, `ownedAssets` in metadata) will drive a basic "Known errors affecting my CIs" section, potentially on the same My CIs page or a new "Known errors" tab.
 - **Events/timeline:** `TimelineEventDTO` and `ticket-widgets.js` timeline rendering are generic; adding `problem_*` entries only requires mapping icons/titles in `transformers/view-models.js`.
-- **Metadata/forms:** problem create/edit forms can be added as `config/forms/problem.json` and served by `MetaController::FORMS`; field types needed are already supported (`text`, `textarea`, `select`, `checkbox-group`, `date`, `datetime-local`, `computed`).
+- **Metadata/forms:** problem create/edit forms can be added as `config/forms/problem.json` and are auto-discovered by `FormRegistry`; field types needed are already supported (`text`, `textarea`, `select`, `checkbox-group`, `date`, `datetime-local`, `computed`).
 - **Notifications/GDPR:** problem emails are not required initially; if added, reuse the `NotificationService` outbox and opt-out rules. Do not expose internal investigation notes or root-cause details to CI owners.
 
 ## 6. API surface (proposed)

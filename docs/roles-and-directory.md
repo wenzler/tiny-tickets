@@ -4,7 +4,7 @@ Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** 
 
 ## Role catalog
 
-Roles are capability bundles defined in `config/itsm.json`. Users can hold several assignments at once; permissions across all assignments are additive (no implicit deny rules).
+Roles are capability bundles defined in `config/itsm/*.json`. Users can hold several assignments at once; permissions across all assignments are additive (no implicit deny rules).
 
 | Role | Typical scope | Summary |
 | --- | --- | --- |

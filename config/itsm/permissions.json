@@ -1,0 +1,159 @@
+{
+  "permissions": {
+    "master_administrator": [
+      "*"
+    ],
+    "tenant_administrator": [
+      "admin.categories",
+      "admin.groups",
+      "admin.mail",
+      "admin.notifications",
+      "admin.routing",
+      "admin.sla",
+      "admin.tenant",
+      "admin.users",
+      "assets.manage",
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.archive",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.publish",
+      "knowledge.viewAll",
+      "problems.close",
+      "problems.create",
+      "problems.manage",
+      "problems.viewAll",
+      "service_requests.approve",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.viewAll",
+      "tickets.assign",
+      "tickets.commentInternal",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.viewAll"
+    ],
+    "incident_manager": [
+      "admin.groups",
+      "admin.notifications",
+      "admin.routing",
+      "assets.manage",
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.viewAll",
+      "problems.create",
+      "problems.manage",
+      "problems.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.viewAll",
+      "tickets.assign",
+      "tickets.commentInternal",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.viewAll"
+    ],
+    "incident_coordinator": [
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.viewPublished",
+      "service_requests.create",
+      "service_requests.viewOwn",
+      "tickets.assign",
+      "tickets.commentInternal",
+      "tickets.create",
+      "tickets.createOnBehalf",
+      "tickets.update",
+      "tickets.viewGroup"
+    ],
+    "service_requester": [
+      "changes.viewBasic",
+      "knowledge.viewPublished",
+      "service_requests.create",
+      "service_requests.viewOwn",
+      "tickets.create"
+    ],
+    "change_manager": [
+      "changes.viewAll",
+      "changes.manage",
+      "changes.approve"
+    ],
+    "change_coordinator": [
+      "changes.viewAll",
+      "changes.manage"
+    ],
+    "asset_manager": [
+      "assets.view",
+      "assets.manage",
+      "changes.viewBasic"
+    ],
+    "message_gateway": [
+      "mail.agent"
+    ],
+    "ci_discovery": [
+      "ci.register",
+      "ci.updateAny"
+    ],
+    "problem_manager": [
+      "problems.viewAll",
+      "problems.create",
+      "problems.manage",
+      "problems.close"
+    ],
+    "problem_coordinator": [
+      "problems.viewAll",
+      "problems.create",
+      "problems.manage"
+    ],
+    "problem_user": [
+      "problems.viewAll",
+      "problems.create"
+    ],
+    "service_request_manager": [
+      "service_requests.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.approve"
+    ],
+    "service_request_coordinator": [
+      "service_requests.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage"
+    ],
+    "service_request_user": [
+      "service_requests.viewOwn",
+      "service_requests.create"
+    ],
+    "knowledge_manager": [
+      "knowledge.viewAll",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.publish",
+      "knowledge.archive"
+    ],
+    "knowledge_coordinator": [
+      "knowledge.viewAll",
+      "knowledge.create",
+      "knowledge.manage"
+    ],
+    "knowledge_user": [
+      "knowledge.viewAll",
+      "knowledge.create"
+    ],
+    "data_administrator": [
+      "admin.categories"
+    ],
+    "service_level_manager": [
+      "admin.sla"
+    ]
+  }
+}

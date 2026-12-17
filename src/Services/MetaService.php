@@ -29,7 +29,7 @@ final class MetaService
         private readonly GroupTransformer $groupTransformer,
         private readonly AssetTransformer $assetTransformer,
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
-        private readonly ?CategoryService $categoryService = null,
+        private readonly mixed $moduleMeta = null,
     ) {
     }
 
@@ -38,11 +38,19 @@ final class MetaService
     {
         $meta = $this->config->all();
         $tenantId = $ctx->tenant->id;
-        $canSeeGroups = $ctx->can('tickets.update') || $ctx->can('admin.groups');
+        $canAny = static function (AuthContextDTO $ctx, array $permissions): bool {
+            foreach ($permissions as $permission) {
+                if ($ctx->can($permission)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        $canSeeGroups = $canAny($ctx, ['tickets.update', 'admin.groups', 'problems.create', 'problems.manage', 'problems.close', 'service_requests.viewAll', 'service_requests.manage', 'service_requests.createOnBehalf']);
         $canAssign = $ctx->can('tickets.assign') || $ctx->can('tickets.update');
-        // Change roles need CI options for the change form even if they are not
-        // incident agents; owners always get a small ownedAssets list for "My CIs".
-        $canSeeAssets = $ctx->can('assets.view') || $ctx->can('tickets.update') || $ctx->can('changes.viewAll');
+        // Roles that use CI pickers (incident/change/problem/service request/knowledge
+        // forms and the service owner report) get the shared CI option list.
+        $canSeeAssets = $canAny($ctx, ['assets.view', 'assets.manage', 'tickets.update', 'changes.viewAll', 'problems.viewAll', 'problems.create', 'problems.manage', 'problems.close', 'service_requests.viewAll', 'service_requests.manage', 'service_requests.createOnBehalf', 'knowledge.viewAll', 'knowledge.create', 'knowledge.manage']);
 
         $tenantUsers = $this->users->forTenant($tenantId);
 
@@ -106,7 +114,7 @@ final class MetaService
         // Owners available for asset records: all tenant users, with inactive
         // users marked so existing assignments stay visible and selectable.
         $assetOwners = [];
-        if ($ctx->can('assets.view') || $ctx->can('assets.manage')) {
+        if ($canAny($ctx, ['assets.view', 'assets.manage', 'problems.create', 'problems.manage', 'problems.close'])) {
             foreach ($tenantUsers as $user) {
                 $role = $user->primaryRole();
                 $assetOwners[] = [
@@ -121,26 +129,9 @@ final class MetaService
             usort($assetOwners, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
         }
         $meta['assetOwners'] = $assetOwners;
-        if ($this->categoryService !== null) {
-            $customIncident = array_values(array_filter($this->categoryService->listFor($ctx, 'incident'), static fn($c) => !$c['base']));
-            $categories = [];
-            foreach (($meta['categories'] ?? []) as $cat) { $categories[] = $cat; }
-            foreach ($customIncident as $cat) { $categories[] = ['id' => $cat['id'], 'label' => $cat['label'], 'subcategories' => []]; }
-            $meta['categories'] = $categories;
-            $meta['changeCategories'] = $this->categoryService->optionsFor($tenantId, 'change');
-            $meta['problemCategories'] = $this->categoryService->optionsFor($tenantId, 'problem');
-            $meta['serviceRequestCategories'] = $this->categoryService->optionsFor($tenantId, 'service_request');
-            $meta['knowledgeCategories'] = $this->categoryService->optionsFor($tenantId, 'knowledge');
-            $meta['assetCategories'] = $this->categoryService->optionsFor($tenantId, 'asset');
+        if (is_callable($this->moduleMeta)) {
+            $meta = ($this->moduleMeta)($ctx, $meta);
         }
-        $assetOptionsList = $meta['assets'] ?? [];
-        $pick = static function (array $rows, array $types): array {
-            return array_map(static fn($a) => ['id' => $a['id'], 'label' => $a['label']], array_values(array_filter($rows, static fn($a) => in_array($a['type'] ?? '', $types, true))));
-        };
-        $meta['assetRooms'] = $pick($assetOptionsList, ['room']);
-        $meta['assetRacks'] = $pick($assetOptionsList, ['rack']);
-        $meta['assetNetworks'] = $pick($assetOptionsList, ['network']);
-        $meta['assetSwitches'] = $pick($assetOptionsList, ['switch']);
         $directory = $this->directories?->find($tenantId);
         $meta['tenantDirectory'] = [
             'configured' => $directory !== null,

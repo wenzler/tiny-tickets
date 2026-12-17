@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Modules;
+
+use TinyTickets\App;
+use TinyTickets\Controllers\AuthController;
+use TinyTickets\Controllers\MetaController;
+use TinyTickets\Controllers\PrivacyController;
+use TinyTickets\Controllers\SetupController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Core\Router;
+use TinyTickets\Support\Dates;
+use TinyTickets\Transformers\TenantTransformer;
+use TinyTickets\Transformers\UserTransformer;
+
+/** Installation, auth session, metadata/forms and public privacy endpoints. */
+final class CoreModule implements ModuleInterface
+{
+    use NullMetaTrait;
+
+    public function id(): string
+    {
+        return 'core';
+    }
+
+    public function registerRoutes(Router $router, App $app): void
+    {
+        $userTransformer = new UserTransformer($app->itsm);
+        $tenantTransformer = new TenantTransformer();
+        $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session);
+        $metaController = new MetaController($app->auth, $app->setup, $app->forms);
+        $privacyController = new PrivacyController($app->privacy);
+
+        $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
+            'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now()],
+        ]));
+        $router->get('/api/setup/status', fn (Request $r, array $p = []) => $setupController->status($r));
+        $router->post('/api/setup/complete', fn (Request $r, array $p = []) => $setupController->complete($r));
+        $router->get('/api/auth/session', fn (Request $r, array $p = []) => $authController->session($r));
+        $router->post('/api/auth/login', fn (Request $r, array $p = []) => $authController->login($r));
+        $router->post('/api/auth/logout', fn (Request $r, array $p = []) => $authController->logout($r));
+        $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
+        $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
+        $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
+        $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $privacyController->unsubscribe($r));
+    }
+}

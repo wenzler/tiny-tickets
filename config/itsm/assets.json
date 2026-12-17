@@ -1,0 +1,227 @@
+{
+  "assetTypes": [
+    {
+      "id": "service",
+      "label": "Service",
+      "description": "A business or IT service delivered to users or other services.",
+      "color": "info",
+      "icon": "bi-diagram-3"
+    },
+    {
+      "id": "software",
+      "label": "Software / application",
+      "description": "An application, platform or licensed software product.",
+      "color": "primary",
+      "icon": "bi-window-stack"
+    },
+    {
+      "id": "server",
+      "label": "Server / infrastructure",
+      "description": "A physical or virtual server, appliance or hosted compute instance.",
+      "color": "warning",
+      "icon": "bi-hdd-rack"
+    },
+    {
+      "id": "room",
+      "label": "Data centre room",
+      "description": "A physical room or data hall containing racks.",
+      "color": "info",
+      "icon": "bi-building"
+    },
+    {
+      "id": "rack",
+      "label": "Rack / cabinet",
+      "description": "A rack with fixed unit capacity inside a room, containing servers and switches.",
+      "color": "secondary",
+      "icon": "bi-hdd-rack-fill"
+    },
+    {
+      "id": "network",
+      "label": "Network",
+      "description": "A network segment/VLAN with subnet and site attributes.",
+      "color": "primary",
+      "icon": "bi-diagram-2"
+    },
+    {
+      "id": "switch",
+      "label": "Network switch",
+      "description": "A rack-mounted switch providing network interfaces/ports.",
+      "color": "warning",
+      "icon": "bi-ethernet"
+    },
+    {
+      "id": "database",
+      "label": "Database / data store",
+      "description": "A database instance or managed data store.",
+      "color": "primary",
+      "icon": "bi-database"
+    },
+    {
+      "id": "application",
+      "label": "Application / workload",
+      "description": "A logical application or workload deployed on infrastructure.",
+      "color": "info",
+      "icon": "bi-window"
+    }
+  ],
+  "assetLifecycleStatuses": [
+    {
+      "id": "planned",
+      "label": "Planned",
+      "description": "Designed or being built; not yet in production.",
+      "color": "info",
+      "icon": "bi-calendar-plus"
+    },
+    {
+      "id": "active",
+      "label": "Active",
+      "description": "In production and available for use.",
+      "color": "success",
+      "icon": "bi-check-circle-fill"
+    },
+    {
+      "id": "maintenance",
+      "label": "In maintenance",
+      "description": "Temporarily under maintenance or change.",
+      "color": "warning",
+      "icon": "bi-tools"
+    },
+    {
+      "id": "decommissioned",
+      "label": "Decommissioned",
+      "description": "Retired from service. History and incident links are kept, but it cannot be selected for new links.",
+      "color": "secondary",
+      "icon": "bi-archive-fill"
+    }
+  ],
+  "criticalities": [
+    {
+      "id": "critical",
+      "label": "Critical",
+      "color": "danger",
+      "icon": "bi-fire"
+    },
+    {
+      "id": "high",
+      "label": "High",
+      "color": "warning",
+      "icon": "bi-exclamation-triangle"
+    },
+    {
+      "id": "medium",
+      "label": "Medium",
+      "color": "info",
+      "icon": "bi-dash-circle"
+    },
+    {
+      "id": "low",
+      "label": "Low",
+      "color": "secondary",
+      "icon": "bi-arrow-down-circle"
+    }
+  ],
+  "environments": [
+    {
+      "id": "production",
+      "label": "Production"
+    },
+    {
+      "id": "staging",
+      "label": "Staging"
+    },
+    {
+      "id": "test",
+      "label": "Test / QA"
+    },
+    {
+      "id": "development",
+      "label": "Development"
+    },
+    {
+      "id": "disaster_recovery",
+      "label": "Disaster recovery"
+    }
+  ],
+  "licenseTypes": [
+    {
+      "id": "commercial",
+      "label": "Commercial licence"
+    },
+    {
+      "id": "open_source",
+      "label": "Open source"
+    },
+    {
+      "id": "saas",
+      "label": "SaaS / subscription"
+    },
+    {
+      "id": "freeware",
+      "label": "Freeware"
+    },
+    {
+      "id": "internal",
+      "label": "Internal / in-house"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "complianceStatuses": [
+    {
+      "id": "compliant",
+      "label": "Compliant",
+      "color": "success"
+    },
+    {
+      "id": "non_compliant",
+      "label": "Non-compliant",
+      "color": "danger"
+    },
+    {
+      "id": "pending",
+      "label": "Pending / in assessment",
+      "color": "warning"
+    },
+    {
+      "id": "exception",
+      "label": "Exception approved",
+      "color": "info"
+    }
+  ],
+  "assetCategories": [
+    {
+      "id": "compute",
+      "label": "Compute"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "storage",
+      "label": "Storage"
+    },
+    {
+      "id": "facility",
+      "label": "Facility / DCIM"
+    },
+    {
+      "id": "business-service",
+      "label": "Business service"
+    },
+    {
+      "id": "application",
+      "label": "Application"
+    },
+    {
+      "id": "security",
+      "label": "Security"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ]
+}

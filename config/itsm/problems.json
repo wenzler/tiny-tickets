@@ -1,0 +1,28 @@
+{
+  "problemCategories": [
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure"
+    },
+    {
+      "id": "application",
+      "label": "Application"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "security",
+      "label": "Security"
+    },
+    {
+      "id": "process",
+      "label": "Process / service"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ]
+}

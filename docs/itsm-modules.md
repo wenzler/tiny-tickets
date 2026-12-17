@@ -11,7 +11,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - UI: `#/problems`, `#/problems/:id`.
 
 ## Service requests
-- Data: `service_requests.json`, references `SR-000001` per tenant; catalogue items from `serviceCatalog` in `config/itsm.json`.
+- Data: `service_requests.json`, references `SR-000001` per tenant; catalogue items from `serviceCatalog` in `config/itsm/*.json`.
 - Lifecycle: `new → approved/rejected`; `new|approved → in_progress → fulfilled`; cancellable/reopenable where applicable.
 - Requester is captured from the signed-in user (or on-behalf fields for staff with `service_requests.createOnBehalf`); optional fulfilment group/assignee, related CIs and fulfilment/decision notes.
 - Roles: `service_request_manager` (approve/manage), `service_request_coordinator` (manage), `service_request_user` (create/view own); requesters can create/view their own.
@@ -26,7 +26,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - UI: `#/knowledge`.
 
 ## Service level management and SLO reporting
-- One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).
+- One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm/*.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).
 - Response/resolution targets and optional availability targets are editable per level by `admin.sla` (`service_level_manager`, tenant administrator, master).
 - `GET /api/sla-levels`, `PATCH /api/sla-levels/{id}`; UI `#/admin/sla`.
 - Service-owner reporting endpoint `GET /api/reports/service-owner` and UI `#/reports`:
@@ -44,7 +44,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 
 ## Tenant category management
 - New `data_administrator` role with `admin.categories` (also granted to tenant administrators/master wildcard).
-- Base categories from `config/itsm.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`.
+- Base categories from `config/itsm/*.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`.
 - APIs: `GET /api/categories?objectType=…`, `POST /api/categories`, `PATCH/DELETE /api/categories/{id}`. UI `#/admin/categories`.
 
 ## Change calendar day view

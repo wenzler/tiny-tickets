@@ -4,7 +4,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 
 ## Overview and features
 
-- **Data-driven ITSM process.** Statuses, workflow transitions, priorities, the impact/urgency priority matrix, categories, channels, resolution codes, roles, permissions, SLA targets and routing strategies are defined in `config/itsm.json` and read by both backend and frontend.
+- **Data-driven ITSM process.** Statuses, workflow transitions, priorities, the impact/urgency priority matrix, categories, channels, resolution codes, roles, permissions, SLA targets and routing strategies are defined in per-domain fragments in `config/itsm/*.json` and read by both backend and frontend.
 - **Incident handling.** Report incidents, derive priority from a 3×3 impact/urgency matrix, mark major incidents (forced to `critical` / P1), assign to a support group and agent, work through an enforced workflow, add public replies or internal notes, resolve with a code and notes, close, reopen and cancel.
 - **SLA clocks.** Response and resolution due dates are snapshotted from the priority policy. The first public staff reply (or resolving the incident) stops the response clock. `on_hold` pauses only the resolution clock; reopening a resolved or closed incident adds back the time spent waiting. Cancelled incidents never count as breached.
 - **Routing rules.** Ordered, first-match-wins rules match on category, priority, channel and title/description keywords (`all` or `any`). A matched rule targets a support group using `group_default` (defer to the group's configured default), `round_robin`, `least_load` or `queue` (no auto-assignment). Missing or inactive target groups are skipped. A non-mutating routing preview is available in the admin UI.
@@ -22,7 +22,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; a rack-grid DCIM page with drag/drop moves (`#/dcim`).
 - **Tenant category management and change calendar.** `data_administrator` can add tenant custom categories per object type while the base catalogue stays immutable; change creation shows an eight-day nearby-change calendar day strip.
 - **Dark mode by default** with a persistent light-mode toggle.
-- **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`.
+- **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from per-type files in `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`. New form files are auto-discovered by `FormRegistry`; there is no hardcoded form allow-list.
 - **JavaScript-assembled UI.** The server returns only a minimal HTML shell; navigation, pages, tables, modals and the shell are assembled in the browser from ES modules.
 - **No demo data.** A fresh installation is empty until the setup wizard runs.
 
@@ -118,8 +118,9 @@ Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve 
 ```text
 config/
   config.php            runtime configuration and environment variables
-  itsm.json             data-driven ITSM definitions (statuses, matrix, roles, permissions, SLA)
-  forms/*.json          data-driven form templates (tickets, assets, changes, users, groups, routing, tenant, setup, mail queue, directory)
+  itsm/                 per-domain ITSM definitions (app, roles, permissions, incidents, changes,
+                         assets, problems, service_requests, knowledge, slm, routing, shared)
+  forms/*.json          per-type form templates auto-discovered by FormRegistry
 bin/
   mail-agent            outbound SMTP agent + IMAP DSN/bounce checker (CLI)
   mail-inbound-agent    optional NOT RECOMMENDED skeleton inbound agent
@@ -133,18 +134,21 @@ public/                 web root
   assets/
     css/app.css
     js/
-      app.js            browser entry point and routes
+      app.js            browser entry point; registers routes from the module registry
+      modules/          frontend module registry (routes, lazy pages, navigation per subsystem)
       theme-init.js     applies saved theme before first paint
       core/             dom, http, router, store, theme
       data/             data-source.js (HttpDataSource), index.js (shared dataSource)
+      pages/            page orchestration; forms are rendered from config/forms/*.json
       dto/definitions.js  JSDoc DTO shapes
       transformers/     view-models.js (DTOs -> view models)
       ui/               form-renderer, table, modal, shell, page-error, ticket-widgets
-      pages/            one module per page (includes assets.js, changes*.js, mail.js, users.js)
-      config/navigation.js  permission-filtered sidebar definition
+      config/navigation.js  permission-filtered sidebar built from the module registry
     vendor/             locally bundled Bootstrap, Bootstrap Table, Bootstrap Icons, jQuery
 src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
-  App.php               composition root: wires repositories, services, controllers, routes and auth providers
+  App.php               composition root: shared repositories/services, module registry and auth providers
+  Modules/              backend module descriptors registered via ModuleRegistry (routes + metadata)
+  Forms/FormRegistry.php auto-discovers config/forms/*.json templates
   Auth/                 AuthProviderInterface, AuthManager, BasicAuthProvider, CredentialVerifier,
                         UserDirectoryProviderInterface, LocalUserDirectoryProvider,
                         LdapUserDirectoryProvider, UserDirectoryManager, LdapClient, LdapException
@@ -255,7 +259,7 @@ The file holds password hashes (not plaintext passwords), scoped role assignment
 
 ## ITSM rules
 
-All values below come from `config/itsm.json`.
+All values below come from the `config/itsm/*.json` fragments.
 
 ### Statuses and workflow
 
@@ -286,7 +290,7 @@ Basic CMDB records are stored in `assets.json`. Every CI has a per-tenant human 
 | Attribute | Notes |
 | --- | --- |
 | CI name and description | Required name (2–120 chars) and optional description. |
-| CI type | `service`, `software` or `server` (from `assetTypes` in `config/itsm.json`). |
+| CI type | `service`, `software` or `server` (from `assetTypes` in `config/itsm/assets.json`). |
 | Lifecycle status | `planned`, `active`, `maintenance` or `decommissioned` (from `assetLifecycleStatuses`). New CIs default to `active`. `decommissioned` can only be set through the decommission action. |
 | Business criticality | `critical`, `high`, `medium` or `low`. |
 | Environment | `production`, `staging`, `test`, `development` or `disaster_recovery`. |
@@ -386,7 +390,7 @@ SLA clocks use calendar time, 24/7, with no business-hours calendar.
 
 ### Roles, scopes and capabilities
 
-Role definitions live in `config/itsm.json`; role assignment semantics, BMC Helix-style naming and directory integration are documented in [`docs/roles-and-directory.md`](docs/roles-and-directory.md).
+Role definitions live in `config/itsm/roles.json` and permission grants in `config/itsm/permissions.json`; role assignment semantics, BMC Helix-style naming and directory integration are documented in [`docs/roles-and-directory.md`](docs/roles-and-directory.md).
 
 | Role | Scope | Capabilities |
 | --- | --- | --- |
@@ -561,7 +565,7 @@ Successful creates return `201`. Setup must be complete before authenticated end
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 68 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 69 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -578,20 +582,22 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Mail agent/message gateway: queue rendering and no-reply payloads, customer acknowledgement + staff new-incident/update notifications, customer `viaEmail` opt-in replies, atomic leases/no double-lease, ack/fail/requeue, timeline delivery/failure markers, DSN bounce matching by Message-ID, skeleton inbound reference/sender matching, filter plugin accept/drop/replace protocol, MIME and DSN parser helpers, and local queue updates. (SMTP/IMAP socket clients are pure PHP; tests cover protocol helpers/config flow rather than live mail servers.)
 - CI discovery: context/default merging and full CI JSON definitions overriding defaults; example nmap plugin is syntax-checked and documented.
 - Problems, service requests, knowledge/KCS, SLA matrix, owner reporting, advanced DCIM CMDB validation/dependencies/compliance/custom fields, category management, and change calendar feed.
+- Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 
 ## Extending
 
-- **Add a form template:** add `config/forms/<name>.json` and add `<name>` to `MetaController::FORMS` in `src/Controllers/MetaController.php`. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group`, `role-assignments` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
-- **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit `config/itsm.json`. Workflow transitions live under `workflow`; SLA targets and matrix under `priorities` and `priorityMatrix`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
-- **Add or change a CI type, lifecycle status, criticality, environment or licence type:** edit `assetTypes`, `assetLifecycleStatuses`, `criticalities`, `environments` or `licenseTypes` in `config/itsm.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle.
-- **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
-- **Add or change a change type, risk, impact, category or status:** edit `changeTypes`, `changeRisks`, `changeImpacts`, `changeCategories` or `changeStatuses` in `config/itsm.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
+- **Architecture overview:** see [`docs/architecture-modules.md`](docs/architecture-modules.md) for the module vision, shared registries (backend `ModuleRegistry`, `FormRegistry`, frontend module descriptors) and how to add a module/form/config fragment.
+- **Add a form template:** add `config/forms/<name>.json` — `FormRegistry` auto-discovers it and `GET /api/meta/forms/<name>` serves it immediately; no allow-list edit is needed. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group`, `role-assignments` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
+- **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit the owning fragment in `config/itsm/` (`incidents.json`, `roles.json`, `permissions.json`, …). Workflow transitions live under `workflow` in `incidents.json`; SLA targets and matrix under `priorities`/`priorityMatrix` (`incidents.json`) and `slm.json`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
+- **Add or change a CI type, lifecycle status, criticality, environment, compliance status or licence type:** edit `config/itsm/assets.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle. DCIM/room/rack option metadata is contributed by `AssetModule`.
+- **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm/routing.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
+- **Add or change a change type, risk, impact, category or status:** edit `config/itsm/changes.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
 - **Add an authentication provider (SSO/OIDC/SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, scoped assignments, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. Per-tenant LDAP/AD is already built in via `DirectoryService`/`LdapClient`.
 - **Add an email trigger/template:** extend `NotificationService::queue()`/`compose()` in `src/Services/NotificationService.php` and update/add templates in `src/Mail/templates/`. Core only renders/queues; mail transport and filters live in `src/MailAgent/` / `bin/mail-agent`.
 - **Add a mail filter plugin:** configure a per-account `filters` command in the agent JSON; the executable receives the JSON envelope on stdin and returns `{action, reason?, message?}` — see [`docs/mail-agent.md`](docs/mail-agent.md).
 - **Add a CI discovery plugin:** implement any executable receiving the context JSON on stdin and emitting full CI JSON definitions on stdout (see `plugins/nmap_discover.py` and [`docs/ci-discovery.md`](docs/ci-discovery.md)).
-- **Add a page:** add a module under `public/assets/js/pages/`, register the route in `app.js` with an optional permission guard, and add a navigation entry in `config/navigation.js`.
+- **Add a page/route or navigation entry:** add the page under `public/assets/js/pages/`, then add a lazy route and/or nav entry to the owning subsystem descriptor in `public/assets/js/modules/<module>.js` (registered in `public/assets/js/modules/index.js`). `app.js` and `navigation.js` consume the registry; no central route list edit is needed.
 
 Known limitations:
 
@@ -603,7 +609,7 @@ Known limitations:
 - LDAP/AD integration supports one directory connection per tenant using simple bind + subtree search over LDAPS/StartTLS (no SASL/Kerberos/OAuth or live group-sync daemon; users/service accounts are provisioned explicitly from directory entries and verified present). Apache/AD group mapping is not automatic. Service accounts in LDAP tenants are linked to a directory entry for identity provenance but authenticate at runtime with local Tiny Tickets API tokens, not LDAP binds.
 - **Backlog:** LDAP-tenant configuration area to map AD/LDAP groups to roles and automatically create users discovered in a configured directory tree/subtree; SLA alerts to queue owners; change blackout calendars; KB feedback/KCS quality metrics; report exports; cable/patch-panel DCIM and capacity heatmaps.
 - API tokens are per-user with a fixed set of token types (`full`, `mail_gateway`, `ci_register`, `ci_register_update`); there is no OAuth/OIDC authorization server.
-- Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`. The example nmap plugin requires nmap and appropriate privileges.
+- Asset/DCIM management does not yet cover attachments, contract/cost workflows, cable/patch-panel management or capacity heatmaps; custom fields cover simple extra attributes. Decommission history is cleared on reactivation. The example nmap plugin requires nmap and appropriate privileges.
 - Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes. Backlog: SLA alerts to queue owners.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
 
