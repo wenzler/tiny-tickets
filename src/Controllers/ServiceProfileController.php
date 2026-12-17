@@ -28,4 +28,10 @@ final class ServiceProfileController
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->profiles->profile($ctx, (string) $params['id'])]);
     }
+
+    public function operations(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->profiles->operationsDashboard($ctx)]);
+    }
 }

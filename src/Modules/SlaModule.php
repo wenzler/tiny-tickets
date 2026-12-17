@@ -31,5 +31,6 @@ final class SlaModule implements ModuleInterface
         $router->get('/api/reports/service-owner', fn (Request $r, array $p = []) => $reports->serviceOwner($r));
         $router->get('/api/services', fn (Request $r, array $p = []) => $profiles->index($r));
         $router->get('/api/services/{id}/profile', fn (Request $r, array $p) => $profiles->show($r, $p));
+        $router->get('/api/operations/dashboard', fn (Request $r, array $p = []) => $profiles->operations($r));
     }
 }

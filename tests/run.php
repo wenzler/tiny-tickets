@@ -4412,6 +4412,55 @@ test('service profile workspace composes commitments, health, risks, dependencie
     ok($row !== null && $row['satisfaction']['responses'] === 1 && $row['vulnerabilities']['summary']['total'] >= 1);
 });
 
+
+test('operations dashboard aggregates visible service health, escalation priorities, workload, risks and active changes', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB, &$serviceDeskGroup): void {
+    $tag = bin2hex(random_bytes(3));
+    $service = $app->assetService->create($adminCtx, [
+        'name' => 'Ops Dashboard Service ' . $tag, 'type' => 'service', 'description' => 'Operations dashboard fixture service.',
+        'criticality' => 'critical', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+        'supportGroupId' => $serviceDeskGroup->id, 'serviceHours' => '24x7', 'availabilityTarget' => '99.99% monthly',
+    ]);
+    $created = $app->ticketService->create($adminCtx, [
+        'title' => 'Ops major incident ' . $tag, 'description' => 'Major incident linked to operations dashboard fixture service.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'majorIncident' => true, 'channel' => 'phone',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    // Force an unassigned open major incident in the service desk queue to exercise escalation/workload aggregation.
+    $ticket = $app->ticketsRepo->find($adminCtx->tenant->id, $created['id']);
+    ok($ticket !== null, 'fixture ticket exists');
+    $ticket->groupId = $serviceDeskGroup->id;
+    $ticket->assigneeId = null;
+    $ticket->sla->resolutionDueAt = '2020-01-01T00:00:00.000Z';
+    $app->ticketsRepo->save($ticket);
+
+    $dash = $app->serviceProfileService->operationsDashboard($adminCtx);
+    ok(isset($dash['metrics'], $dash['serviceHealth'], $dash['workload'], $dash['priorityIncidents'], $dash['activeChanges'], $dash['risks']), 'dashboard structure');
+    ok($dash['scope']['visibleServices'] >= 1, 'visible services count');
+    ok($dash['metrics']['openIncidents'] >= 1 && $dash['metrics']['majorOpenIncidents'] >= 1 && $dash['metrics']['breachedOpenIncidents'] >= 1 && $dash['metrics']['unassignedOpenIncidents'] >= 1, 'dashboard incident metrics: '.json_encode($dash['metrics']));
+    ok(isset($dash['metrics']['riskCounts']['high'], $dash['metrics']['sloCurrentYear'], $dash['satisfaction'], $dash['vulnerabilities']['summary']), 'dashboard summary blocks');
+    $serviceRow = null;
+    foreach ($dash['serviceHealth'] as $row) { if ($row['id'] === $service->id) { $serviceRow = $row; break; } }
+    ok($serviceRow !== null && $serviceRow['openIncidents'] >= 1 && $serviceRow['majorOpenIncidents'] >= 1 && $serviceRow['breachedOpenIncidents'] >= 1, 'dashboard service row includes fixture health');
+    ok(array_key_exists('high', $serviceRow['riskCounts']) && array_key_exists('resolutionCompliance', $serviceRow) && array_key_exists('vulnerabilityCount', $serviceRow), 'service row fields');
+    $priority = null;
+    foreach ($dash['priorityIncidents'] as $row) { if ($row['id'] === $created['id']) { $priority = $row; break; } }
+    ok($priority !== null && $priority['majorIncident'] === true && $priority['breached'] === true && $priority['assigneeId'] === null, 'priority incident flags major/breached/unassigned');
+    ok(in_array($created['id'], array_column(array_filter($dash['priorityIncidents'], static fn ($t) => ($t['id'] === $created['id'])), 'id'), true), 'priority incident present');
+    $groups = [];
+    foreach ($dash['workload']['groups'] as $g) { $groups[$g['groupId'] ?? '_unrouted'] = $g; }
+    ok(isset($groups[$serviceDeskGroup->id]) && $groups[$serviceDeskGroup->id]['open'] >= 1 && $groups[$serviceDeskGroup->id]['unassigned'] >= 1, 'support group workload includes unassigned incidents');
+
+    // Scoped requester sees no tenant-wide service workload; other tenant never sees this tenant's service/ticket.
+    $requesterDash = $app->serviceProfileService->operationsDashboard($requesterCtx);
+    ok(!in_array($service->id, array_column($requesterDash['serviceHealth'], 'id'), true), 'requester does not see unrelated service health');
+    ok(!in_array($created['id'], array_column($requesterDash['priorityIncidents'], 'id'), true), 'requester does not see unrelated incidents');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $dashB = $app->serviceProfileService->operationsDashboard($ctxB);
+    ok(!in_array($service->id, array_column($dashB['serviceHealth'], 'id'), true), 'operations dashboard is tenant-scoped');
+    ok(!in_array($created['id'], array_column($dashB['priorityIncidents'], 'id'), true), 'operations priority incidents are tenant-scoped');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

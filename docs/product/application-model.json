@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.17.2",
+  "modelVersion": "2026.12.17.3",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -137,7 +137,6 @@
           "Raw individual performance data; aggregated workload is sufficient"
         ],
         "gapIds": [
-          "gap_operations_dashboard",
           "gap_major_incident_command",
           "gap_monitoring_ingestion",
           "gap_knowledge_quality_loop",
@@ -337,7 +336,6 @@
         ],
         "gapIds": [
           "gap_team_capacity_workload",
-          "gap_operations_dashboard",
           "gap_major_incident_command",
           "gap_shared_tasks_approvals",
           "gap_knowledge_quality_loop"
@@ -1236,13 +1234,15 @@
         "service_sla_matrix",
         "service_owner_report",
         "csat_service_reporting",
-        "service_profile_and_ownership"
+        "service_profile_and_ownership",
+        "operations_dashboard_capability"
       ],
       "docs": [
         "docs/itsm-modules.md",
         "docs/continual-improvement.md",
         "docs/vulnerabilities.md",
-        "docs/service-profiles.md"
+        "docs/service-profiles.md",
+        "docs/operations-dashboard.md"
       ],
       "sourcePaths": [
         "src/Services/SlaLevelService.php",
@@ -1250,11 +1250,11 @@
         "public/assets/js/pages/reports.js",
         "src/Services/ServiceProfileService.php",
         "src/Controllers/ServiceProfileController.php",
-        "public/assets/js/pages/services.js"
+        "public/assets/js/pages/services.js",
+        "public/assets/js/pages/operations.js"
       ],
       "gapIds": [
-        "gap_kpi_reporting_exports",
-        "gap_operations_dashboard"
+        "gap_kpi_reporting_exports"
       ]
     },
     {
@@ -2780,7 +2780,7 @@
     {
       "id": "operations_dashboard_capability",
       "label": "Cross-service operations dashboard and escalation/workload view",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "slm_reporting",
       "summary": "Operational reliability view across incident trends, major incidents, escalations, availability, SLA breach risk and support workload.",
       "roles": [
@@ -2794,14 +2794,20 @@
       "views": [
         "operations_dashboard"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/ServiceProfileService.php",
+        "src/Controllers/ServiceProfileController.php",
+        "public/assets/js/pages/operations.js",
+        "src/Modules/SlaModule.php"
+      ],
       "issues": [
         "#8",
         "#10",
         "#12"
       ],
-      "gapIds": [
-        "gap_operations_dashboard"
+      "gapIds": [],
+      "docs": [
+        "docs/operations-dashboard.md"
       ]
     },
     {
@@ -3346,7 +3352,7 @@
     {
       "id": "operations_dashboard",
       "label": "Service operations dashboard",
-      "status": "planned",
+      "status": "implemented",
       "componentIds": [
         "incidents",
         "changes",
@@ -3355,13 +3361,16 @@
         "slm_reporting",
         "admin_governance"
       ],
-      "description": "Cross-service operational reliability view: incident/change trends, major incidents, escalations, availability/SLA risk and support workload.",
+      "description": "Cross-service operational reliability workspace (#/operations): open/major/breached/unassigned incidents, SLA trends, service health, risks, support-group/assignee workload and active change pipeline for visible services.",
       "contentSections": [
-        "operational health tiles",
-        "major incident/escalation list",
-        "SLA breach/near-breach trends",
-        "queue/workload heatmap",
-        "availability by service"
+        "open/major/breached/unassigned incident metrics",
+        "current-year SLO compliance",
+        "top service risks",
+        "CSAT/vulnerability summary",
+        "support group and assignee workload",
+        "priority/escalation incidents",
+        "service health table",
+        "active change pipeline"
       ],
       "roleFit": {
         "service_manager": 3,
@@ -3371,7 +3380,8 @@
         "portfolio_manager": 2,
         "strategic_product_manager": 2,
         "people_manager_team_lead": 2
-      }
+      },
+      "route": "#/operations"
     },
     {
       "id": "major_incident_command",
@@ -3889,7 +3899,7 @@
     {
       "id": "gap_operations_dashboard",
       "title": "No cross-service operations dashboard",
-      "description": "Operational views are siloed per workspace; no unified reliability view for incident trends, availability, escalations, SLA breach risk and support workload.",
+      "description": "Implemented cross-service operations dashboard at #/operations / GET /api/operations/dashboard with incident/SLA trend metrics, major/breach/unassigned escalation priorities, service health, risk rollup, support workload and active change pipeline. Major incident command (#10), monitoring ingestion (#8) and materialized SQL read models (#21) remain separate gaps.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -3905,7 +3915,7 @@
         "admin_governance"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#8",
         "#10",
@@ -4356,6 +4366,40 @@
         "service_manager",
         "service_operations_manager",
         "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-013",
+      "title": "Operations dashboard is the second governance read slice",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Operations managers and team leads lacked one cross-service view of incident escalations, SLA risk, service health, support workload and active changes; service profile and service-owner data already expose the needed signals.",
+      "decision": "Add the cross-service operations dashboard (#/operations, GET /api/operations/dashboard) composing visible services from ServiceProfileService, respecting existing asset/ticket visibility, with no new persisted format.",
+      "rationale": "High cross-role value from existing data; closes the operations-dashboard gap while major incident command and monitoring ingestion remain separate focused slices.",
+      "alternatives": [
+        "Build major incident command first",
+        "Build monitoring ingestion first",
+        "Wait for SQL read models"
+      ],
+      "consequences": [
+        "Operations manager/team lead/service manager get an actionable cross-service dashboard now",
+        "Materialized read models and event-driven ingestion remain future scale/integration slices"
+      ],
+      "components": [
+        "slm_reporting",
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "assets_dcim"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
         "product_area_owner",
         "portfolio_manager",
         "strategic_product_manager",

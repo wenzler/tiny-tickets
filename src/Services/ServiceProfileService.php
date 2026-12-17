@@ -112,36 +112,7 @@ final class ServiceProfileService
         $years = [];
         foreach ([$lastYear, $currentYear] as $year) {
             $rows = array_values(array_filter($linked, static fn (TicketDTO $t): bool => (int) substr($t->createdAt, 0, 4) === $year));
-            $responseTotal = 0; $responseMet = 0; $resolutionTotal = 0; $resolutionMet = 0; $resolved = 0; $breached = 0;
-            foreach ($rows as $ticket) {
-                if ($ticket->sla->firstResponseAt !== null) {
-                    $responseTotal++;
-                    if ($ticket->sla->firstResponseAt <= $ticket->sla->responseDueAt) {
-                        $responseMet++;
-                    }
-                }
-                if ($ticket->resolvedAt !== null) {
-                    $resolved++;
-                    $resolutionTotal++;
-                    if ($ticket->resolvedAt <= $ticket->sla->resolutionDueAt) {
-                        $resolutionMet++;
-                    }
-                } elseif (Dates::isPast($ticket->sla->resolutionDueAt, $now)) {
-                    $breached++;
-                }
-            }
-            $years[(string) $year] = [
-                'total' => count($rows),
-                'open' => count(array_filter($rows, static fn (TicketDTO $t): bool => in_array($t->status, self::OPEN_TICKET_STATUSES, true))),
-                'resolved' => $resolved,
-                'breached' => $breached,
-                'responseCompliance' => $responseTotal > 0 ? (int) round($responseMet / $responseTotal * 100) : null,
-                'resolutionCompliance' => $resolutionTotal > 0 ? (int) round($resolutionMet / $resolutionTotal * 100) : null,
-                'responseMet' => $responseMet,
-                'responseTotal' => $responseTotal,
-                'resolutionMet' => $resolutionMet,
-                'resolutionTotal' => $resolutionTotal,
-            ];
+            $years[(string) $year] = $this->slaYearStats($rows, $now);
         }
 
         $publishedKb = array_values(array_filter($allKnowledge, static fn ($k): bool => $k->status === 'published' && in_array($asset->id, $k->assetIds, true)));
@@ -278,6 +249,372 @@ final class ServiceProfileService
     }
 
     /** @return array<string, mixed> */
+    public function operationsDashboard(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $snapshot = $this->snapshot($tenantId);
+        $now = (string) $snapshot['generatedAt'];
+        $currentYear = (int) gmdate('Y', strtotime($now));
+        $users = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $users[$user->id] = $user;
+        }
+        $groups = [];
+        foreach ($this->groups->forTenant($tenantId) as $group) {
+            $groups[$group->id] = $group;
+        }
+        $visibleServices = array_values(array_filter($this->assetService->list($ctx), static fn (AssetDTO $a): bool => $a->type === 'service'));
+        $serviceIds = [];
+        foreach ($visibleServices as $service) {
+            $serviceIds[$service->id] = true;
+        }
+        $analyses = [];
+        $serviceRows = [];
+        $allRisks = [];
+        $riskCounts = ['high' => 0, 'medium' => 0, 'low' => 0];
+        $unionFindings = [];
+        $servicesWithRisks = 0;
+        $servicesKcsGap = 0;
+        $servicesBelowSlo = 0;
+        foreach ($visibleServices as $service) {
+            $analysis = $this->analyzeService($service, $snapshot);
+            $analyses[$service->id] = $analysis;
+            $summary = $this->publicSummary($analysis);
+            $serviceRisks = $this->risksForAnalysis($analysis, $snapshot);
+            if ($serviceRisks !== []) {
+                $servicesWithRisks++;
+                foreach ($serviceRisks as $risk) {
+                    $riskCounts[$risk['severity']] = ($riskCounts[$risk['severity']] ?? 0) + 1;
+                    $allRisks[] = $risk + ['serviceId' => $service->id, 'serviceCiNumber' => $service->ciNumber, 'serviceName' => $service->name];
+                }
+            }
+            if ($summary['kcs']['missingCoverage']) {
+                $servicesKcsGap++;
+            }
+            $current = $analysis['years'][(string) $currentYear] ?? [];
+            if (($current['resolutionCompliance'] ?? null) !== null && $current['resolutionCompliance'] < 90) {
+                $servicesBelowSlo++;
+            }
+            foreach ($analysis['findings'] as $finding) {
+                $unionFindings[$finding['cveId'] . '|' . $finding['asset']['id']] = $finding;
+            }
+            $majorOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->majorIncident));
+            $breachedOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->resolvedAt === null && Dates::isPast($t->sla->resolutionDueAt, $now)));
+            $serviceRows[] = [
+                'id' => $service->id,
+                'ciNumber' => $service->ciNumber,
+                'name' => $service->name,
+                'criticality' => $service->criticality,
+                'environment' => $service->environment,
+                'lifecycleStatus' => $service->lifecycleStatus,
+                'ownerName' => $service->ownerId !== null ? ($users[$service->ownerId]->name ?? null) : null,
+                'supportGroupName' => $service->supportGroupId !== null ? ($groups[$service->supportGroupId]->name ?? null) : null,
+                'openIncidents' => count($analysis['openIncidents']),
+                'majorOpenIncidents' => $majorOpen,
+                'breachedOpenIncidents' => $breachedOpen,
+                'activeChanges' => count($analysis['activeChanges']),
+                'openProblems' => count($analysis['openProblems']),
+                'openServiceRequests' => count($analysis['openRequests']),
+                'resolutionCompliance' => $current['resolutionCompliance'] ?? null,
+                'responseCompliance' => $current['responseCompliance'] ?? null,
+                'satisfactionPercent' => $summary['satisfaction']['satisfactionPercent'],
+                'satisfactionResponses' => $summary['satisfaction']['responses'],
+                'vulnerabilityCount' => $summary['vulnerabilities']['summary']['total'] ?? 0,
+                'kcsMissingCoverage' => $summary['kcs']['missingCoverage'],
+                'riskCounts' => [
+                    'high' => count(array_filter($serviceRisks, static fn (array $r): bool => $r['severity'] === 'high')),
+                    'medium' => count(array_filter($serviceRisks, static fn ($r): bool => $r['severity'] === 'medium')),
+                    'low' => count(array_filter($serviceRisks, static fn ($r): bool => $r['severity'] === 'low')),
+                ],
+            ];
+        }
+
+        // Tickets linked to visible services (deduplicated across services).
+        $visibleTickets = array_values(array_filter($snapshot['tickets'], static function (TicketDTO $ticket) use ($serviceIds): bool {
+            foreach ($ticket->assetIds as $assetId) {
+                if (isset($serviceIds[$assetId])) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        $openTickets = array_values(array_filter($visibleTickets, static fn (TicketDTO $t): bool => in_array($t->status, self::OPEN_TICKET_STATUSES, true)));
+        $majorOpen = array_values(array_filter($openTickets, static fn (TicketDTO $t): bool => $t->majorIncident));
+        $breachedOpen = array_values(array_filter($openTickets, static fn (TicketDTO $t): bool => $t->resolvedAt === null && Dates::isPast($t->sla->resolutionDueAt, $now)));
+        $unassignedOpen = array_values(array_filter($openTickets, static fn (TicketDTO $t): bool => $t->assigneeId === null));
+        $onHoldOpen = array_values(array_filter($openTickets, static fn (TicketDTO $t): bool => $t->status === 'on_hold'));
+        $visibleTicketIds = [];
+        foreach ($visibleTickets as $ticket) {
+            $visibleTicketIds[$ticket->id] = true;
+        }
+        $visibleFeedback = array_values(array_filter($snapshot['feedback'], static fn (FeedbackDTO $f): bool => isset($visibleTicketIds[$f->ticketId])));
+        $visibleFindings = array_values($unionFindings);
+
+        // Workload by support group and assignee across open visible-service incidents.
+        $byGroup = [];
+        $byAssignee = [];
+        foreach ($openTickets as $ticket) {
+            $gid = $ticket->groupId ?? '_unrouted';
+            if (!isset($byGroup[$gid])) {
+                $byGroup[$gid] = [
+                    'groupId' => $ticket->groupId,
+                    'groupName' => $ticket->groupId !== null ? ($groups[$ticket->groupId]->name ?? 'Unknown group') : 'Unrouted',
+                    'open' => 0, 'unassigned' => 0, 'major' => 0, 'onHold' => 0,
+                ];
+            }
+            $byGroup[$gid]['open']++;
+            if ($ticket->assigneeId === null) {
+                $byGroup[$gid]['unassigned']++;
+            }
+            if ($ticket->majorIncident) {
+                $byGroup[$gid]['major']++;
+            }
+            if ($ticket->status === 'on_hold') {
+                $byGroup[$gid]['onHold']++;
+            }
+            $aid = $ticket->assigneeId ?? '_unassigned';
+            if (!isset($byAssignee[$aid])) {
+                $byAssignee[$aid] = [
+                    'userId' => $ticket->assigneeId,
+                    'name' => $ticket->assigneeId !== null ? ($users[$ticket->assigneeId]->name ?? 'Unknown user') : 'Unassigned',
+                    'open' => 0, 'major' => 0,
+                ];
+            }
+            $byAssignee[$aid]['open']++;
+            if ($ticket->majorIncident) {
+                $byAssignee[$aid]['major']++;
+            }
+        }
+        $groupWorkload = array_values($byGroup);
+        usort($groupWorkload, static fn (array $a, array $b): int => $b['open'] <=> $a['open'] ?: strcmp($a['groupName'], $b['groupName']));
+        $assigneeWorkload = array_values($byAssignee);
+        usort($assigneeWorkload, static fn (array $a, array $b): int => $b['open'] <=> $a['open'] ?: strcmp($a['name'], $b['name']));
+        $assigneeWorkload = array_slice($assigneeWorkload, 0, 10);
+
+        $severityRank = ['high' => 0, 'medium' => 1, 'low' => 2];
+        usort($allRisks, static fn (array $a, array $b): int => ($severityRank[$a['severity']] ?? 9) <=> ($severityRank[$b['severity']] ?? 9) ?: strcmp($a['serviceName'], $b['serviceName']));
+
+        $ticketShape = static function (TicketDTO $t) use ($users, $groups, $now): array {
+            return [
+                'id' => $t->id,
+                'reference' => $t->number,
+                'title' => $t->title,
+                'status' => $t->status,
+                'priority' => $t->priority,
+                'majorIncident' => $t->majorIncident,
+                'groupId' => $t->groupId,
+                'groupName' => $t->groupId !== null ? ($groups[$t->groupId]->name ?? 'Unknown group') : 'Unrouted',
+                'assigneeId' => $t->assigneeId,
+                'assigneeName' => $t->assigneeId !== null ? ($users[$t->assigneeId]->name ?? 'Unknown user') : null,
+                'createdAt' => $t->createdAt,
+                'updatedAt' => $t->updatedAt,
+                'resolutionDueAt' => $t->sla->resolutionDueAt,
+                'breached' => in_array($t->status, self::OPEN_TICKET_STATUSES, true) && Dates::isPast($t->sla->resolutionDueAt, $now),
+                'serviceIds' => array_values(array_filter($t->assetIds, static fn (string $id): bool => isset($serviceIds[$id]))),
+            ];
+        };
+        $priorityTickets = array_map($ticketShape, $openTickets);
+        usort($priorityTickets, static function (array $a, array $b): int {
+            $score = static fn (array $t): int => ((int) $t['majorIncident'] * 8) + ((int) $t['breached'] * 4) + (($t['assigneeId'] === null ? 1 : 0) * 2) + ($t['priority'] === 'critical' ? 2 : ($t['priority'] === 'high' ? 1 : 0));
+            return $score($b) <=> $score($a) ?: strcmp($b['updatedAt'], $a['updatedAt']);
+        });
+
+        $visibleChanges = array_values(array_filter($snapshot['changes'], static function ($change) use ($serviceIds): bool {
+            foreach ($change->assetIds as $assetId) {
+                if (isset($serviceIds[$assetId])) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        $activeChanges = array_values(array_filter($visibleChanges, static fn ($change): bool => in_array($change->status, self::ACTIVE_CHANGE_STATUSES, true)));
+        usort($activeChanges, static fn ($a, $b): int => strcmp((string) $a->plannedStart, (string) $b->plannedStart));
+        $activeChangeRows = array_map(static fn ($change): array => [
+            'id' => $change->id, 'reference' => $change->reference, 'title' => $change->title,
+            'status' => $change->status, 'plannedStart' => $change->plannedStart, 'plannedEnd' => $change->plannedEnd,
+        ], array_slice($activeChanges, 0, 10));
+
+        $visibleProblems = array_values(array_filter($snapshot['problems'], static function ($problem) use ($serviceIds): bool {
+            foreach ($problem->assetIds as $assetId) {
+                if (isset($serviceIds[$assetId])) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        $visibleRequests = array_values(array_filter($snapshot['serviceRequests'], static function ($request) use ($serviceIds): bool {
+            foreach ($request->assetIds as $assetId) {
+                if (isset($serviceIds[$assetId])) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        $currentSlo = $this->slaYearStats(array_values(array_filter($visibleTickets, static fn (TicketDTO $t): bool => (int) substr($t->createdAt, 0, 4) === $currentYear)), $now);
+
+        return [
+            'generatedAt' => $now,
+            'scope' => ['visibleServices' => count($visibleServices), 'ticketScope' => 'tickets linked to visible services'],
+            'metrics' => [
+                'services' => count($visibleServices),
+                'servicesWithRisks' => $servicesWithRisks,
+                'servicesKcsGap' => $servicesKcsGap,
+                'servicesBelowSlo90' => $servicesBelowSlo,
+                'openIncidents' => count($openTickets),
+                'majorOpenIncidents' => count($majorOpen),
+                'breachedOpenIncidents' => count($breachedOpen),
+                'unassignedOpenIncidents' => count($unassignedOpen),
+                'onHoldIncidents' => count($onHoldOpen),
+                'activeChanges' => count($activeChanges),
+                'openProblems' => count(array_filter($visibleProblems, static fn ($p): bool => !in_array($p->status, ['closed', 'cancelled'], true))),
+                'openServiceRequests' => count(array_filter($visibleRequests, static fn ($r): bool => !in_array($r->status, ['fulfilled', 'rejected', 'cancelled'], true))),
+                'riskCounts' => $riskCounts,
+                'sloCurrentYear' => $currentSlo,
+            ],
+            'satisfaction' => $this->summarizeFeedback($visibleFeedback),
+            'vulnerabilities' => [
+                'summary' => $this->vulnerabilities !== null
+                    ? $this->vulnerabilities->summarize($visibleFindings)
+                    : ['total' => 0, 'bySeverity' => ['critical' => 0, 'high' => 0, 'medium' => 0, 'low' => 0, 'unknown' => 0], 'affectedCiCount' => 0],
+                'findings' => $visibleFindings,
+            ],
+            'risks' => array_slice($allRisks, 0, 15),
+            'serviceHealth' => $serviceRows,
+            'workload' => ['groups' => $groupWorkload, 'assignees' => $assigneeWorkload],
+            'priorityIncidents' => array_slice($priorityTickets, 0, 12),
+            'activeChanges' => $activeChangeRows,
+        ];
+    }
+
+    /** @param array<string, mixed> $snapshot @return array<int, array<string, mixed>> */
+    private function risksForAnalysis(array $analysis, array $snapshot): array
+    {
+        $asset = $analysis['asset'];
+        $assetById = $snapshot['assetsById'];
+        $assets = [$asset];
+        foreach ($analysis['closureIds'] as $id) {
+            if (isset($assetById[$id])) {
+                $assets[] = $assetById[$id];
+            }
+        }
+        $health = ['refreshDue' => [], 'eol' => [], 'vendorSupport' => [], 'compliance' => []];
+        $today = substr((string) $snapshot['generatedAt'], 0, 10);
+        $soon = static function (?string $date) use ($today): ?array {
+            if ($date === null || $date === '') {
+                return null;
+            }
+            $days = (int) floor((strtotime($date . ' 00:00:00 UTC') - strtotime($today . ' 00:00:00 UTC')) / 86400);
+            if ($days > 90) {
+                return null;
+            }
+            return ['daysUntil' => $days, 'overdue' => $days < 0];
+        };
+        foreach ($assets as $candidate) {
+            $base = ['id' => $candidate->id, 'ciNumber' => $candidate->ciNumber, 'name' => $candidate->name];
+            foreach (['refreshDate' => 'refreshDue', 'endOfSupportDate' => 'eol', 'vendorSupportEndDate' => 'vendorSupport', 'complianceExpiry' => 'compliance'] as $field => $bucket) {
+                $date = $candidate->$field;
+                $info = $date !== null ? $soon($date) : null;
+                if ($info !== null) {
+                    $health[$bucket][] = $base + ['date' => $date] + $info;
+                }
+            }
+            if ($candidate->complianceStatus === 'non_compliant') {
+                $health['compliance'][] = $base + ['date' => $candidate->complianceExpiry, 'daysUntil' => null, 'overdue' => true, 'status' => $candidate->complianceStatus];
+            }
+        }
+        $risks = [];
+        foreach ($health as $bucket => $rows) {
+            foreach ($rows as $row) {
+                $overdue = (bool) ($row['overdue'] ?? false);
+                $risks[] = [
+                    'type' => $bucket === 'compliance' && ($row['status'] ?? '') === 'non_compliant' ? 'compliance' : $bucket,
+                    'severity' => $overdue ? 'high' : 'medium',
+                    'title' => match ($bucket) {
+                        'refreshDue' => 'CI refresh/revalidation due',
+                        'eol' => 'End of support approaching',
+                        'vendorSupport' => 'Vendor support ending',
+                        default => 'Compliance issue/expiry',
+                    },
+                    'detail' => ($row['name'] ?? '') . ' (' . ($row['ciNumber'] ?? '') . ')' . (!empty($row['date']) ? ' · ' . $row['date'] : ''),
+                    'assetId' => $row['id'] ?? null,
+                    'date' => $row['date'] ?? null,
+                    'daysUntil' => $row['daysUntil'] ?? null,
+                ];
+            }
+        }
+        $vulnSummary = $analysis['vulnerabilities']['summary'];
+        $criticalVuln = (int) ($vulnSummary['bySeverity']['critical'] ?? 0);
+        $highVuln = (int) ($vulnSummary['bySeverity']['high'] ?? 0);
+        if ($criticalVuln > 0 || $highVuln > 0) {
+            $risks[] = [
+                'type' => 'vulnerability',
+                'severity' => $criticalVuln > 0 ? 'high' : 'medium',
+                'title' => 'Vulnerability exposure',
+                'detail' => sprintf('%d critical and %d high findings across the service and its dependencies.', $criticalVuln, $highVuln),
+                'assetId' => null, 'date' => null, 'daysUntil' => null,
+            ];
+        }
+        if (count($analysis['publishedKb']) === 0) {
+            $risks[] = [
+                'type' => 'kcs', 'severity' => 'medium', 'title' => 'Knowledge coverage gap',
+                'detail' => 'No published KCS article covers this service.', 'assetId' => null, 'date' => null, 'daysUntil' => null,
+            ];
+        }
+        $majorOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->majorIncident));
+        if ($majorOpen > 0) {
+            $risks[] = [
+                'type' => 'major_incident', 'severity' => 'high', 'title' => 'Open major incident',
+                'detail' => sprintf('%d open major incident(s) linked to this service.', $majorOpen), 'assetId' => null, 'date' => null, 'daysUntil' => null,
+            ];
+        }
+        $breachedOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->resolvedAt === null && Dates::isPast($t->sla->resolutionDueAt, (string) $snapshot['generatedAt'])));
+        if ($breachedOpen > 0) {
+            $risks[] = [
+                'type' => 'sla', 'severity' => 'high', 'title' => 'SLA resolution breach on open incidents',
+                'detail' => sprintf('%d open incident(s) are past their resolution due time.', $breachedOpen), 'assetId' => null, 'date' => null, 'daysUntil' => null,
+            ];
+        }
+        $rank = ['high' => 0, 'medium' => 1, 'low' => 2];
+        usort($risks, static fn (array $a, array $b): int => ($rank[$a['severity']] ?? 9) <=> ($rank[$b['severity']] ?? 9));
+        return $risks;
+    }
+
+    /** @param TicketDTO[] $rows @return array<string, mixed> */
+    private function slaYearStats(array $rows, string $now): array
+    {
+        $responseTotal = 0; $responseMet = 0; $resolutionTotal = 0; $resolutionMet = 0; $resolved = 0; $breached = 0;
+        foreach ($rows as $ticket) {
+            if ($ticket->sla->firstResponseAt !== null) {
+                $responseTotal++;
+                if ($ticket->sla->firstResponseAt <= $ticket->sla->responseDueAt) {
+                    $responseMet++;
+                }
+            }
+            if ($ticket->resolvedAt !== null) {
+                $resolved++;
+                $resolutionTotal++;
+                if ($ticket->resolvedAt <= $ticket->sla->resolutionDueAt) {
+                    $resolutionMet++;
+                }
+            } elseif (Dates::isPast($ticket->sla->resolutionDueAt, $now)) {
+                $breached++;
+            }
+        }
+        return [
+            'total' => count($rows),
+            'open' => count(array_filter($rows, static fn (TicketDTO $t): bool => in_array($t->status, self::OPEN_TICKET_STATUSES, true))),
+            'resolved' => $resolved,
+            'breached' => $breached,
+            'responseCompliance' => $responseTotal > 0 ? (int) round($responseMet / $responseTotal * 100) : null,
+            'resolutionCompliance' => $resolutionTotal > 0 ? (int) round($resolutionMet / $resolutionTotal * 100) : null,
+            'responseMet' => $responseMet,
+            'responseTotal' => $responseTotal,
+            'resolutionMet' => $resolutionMet,
+            'resolutionTotal' => $resolutionTotal,
+        ];
+    }
+
+    /** @return array<string, mixed> */
     public function profile(AuthContextDTO $ctx, string $serviceId): array
     {
         $asset = $this->assetService->get($ctx, $serviceId);
@@ -373,63 +710,7 @@ final class ServiceProfileService
             }
         }
 
-        // Risks / attention list derived from live signals.
-        $risks = [];
-        foreach ($health as $bucket => $rows) {
-            foreach ($rows as $row) {
-                $overdue = (bool) ($row['overdue'] ?? false);
-                $risks[] = [
-                    'type' => $bucket === 'compliance' && ($row['status'] ?? '') === 'non_compliant' ? 'compliance' : $bucket,
-                    'severity' => $overdue ? 'high' : 'medium',
-                    'title' => match ($bucket) {
-                        'refreshDue' => 'CI refresh/revalidation due',
-                        'eol' => 'End of support approaching',
-                        'vendorSupport' => 'Vendor support ending',
-                        default => 'Compliance issue/expiry',
-                    },
-                    'detail' => ($row['name'] ?? '') . ' (' . ($row['ciNumber'] ?? '') . ')' . (!empty($row['date']) ? ' · ' . $row['date'] : ''),
-                    'assetId' => $row['id'] ?? null,
-                    'date' => $row['date'] ?? null,
-                    'daysUntil' => $row['daysUntil'] ?? null,
-                ];
-            }
-        }
-        $vulnSummary = $analysis['vulnerabilities']['summary'];
-        $criticalVuln = (int) ($vulnSummary['bySeverity']['critical'] ?? 0);
-        $highVuln = (int) ($vulnSummary['bySeverity']['high'] ?? 0);
-        if ($criticalVuln > 0 || $highVuln > 0) {
-            $risks[] = [
-                'type' => 'vulnerability',
-                'severity' => $criticalVuln > 0 ? 'high' : 'medium',
-                'title' => 'Vulnerability exposure',
-                'detail' => sprintf('%d critical and %d high findings across the service and its dependencies.', $criticalVuln, $highVuln),
-                'assetId' => null,
-                'date' => null,
-                'daysUntil' => null,
-            ];
-        }
-        if ($summary['kcs']['missingCoverage']) {
-            $risks[] = [
-                'type' => 'kcs', 'severity' => 'medium', 'title' => 'Knowledge coverage gap',
-                'detail' => 'No published KCS article covers this service.', 'assetId' => null, 'date' => null, 'daysUntil' => null,
-            ];
-        }
-        $majorOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->majorIncident));
-        if ($majorOpen > 0) {
-            $risks[] = [
-                'type' => 'major_incident', 'severity' => 'high', 'title' => 'Open major incident',
-                'detail' => sprintf('%d open major incident(s) linked to this service.', $majorOpen), 'assetId' => null, 'date' => null, 'daysUntil' => null,
-            ];
-        }
-        $breachedOpen = count(array_filter($analysis['openIncidents'], static fn (TicketDTO $t): bool => $t->resolvedAt === null && Dates::isPast($t->sla->resolutionDueAt, (string) $snapshot['generatedAt'])));
-        if ($breachedOpen > 0) {
-            $risks[] = [
-                'type' => 'sla', 'severity' => 'high', 'title' => 'SLA resolution breach on open incidents',
-                'detail' => sprintf('%d open incident(s) are past their resolution due time.', $breachedOpen), 'assetId' => null, 'date' => null, 'daysUntil' => null,
-            ];
-        }
-        $severityRank = ['high' => 0, 'medium' => 1, 'low' => 2];
-        usort($risks, static fn (array $a, array $b): int => ($severityRank[$a['severity']] ?? 9) <=> ($severityRank[$b['severity']] ?? 9));
+        $risks = $this->risksForAnalysis($analysis, $snapshot);
 
         // Recent linked activity.
         $byUpdatedDesc = static fn (object $a, object $b): int => strcmp((string) ($b->updatedAt ?? ''), (string) ($a->updatedAt ?? ''));

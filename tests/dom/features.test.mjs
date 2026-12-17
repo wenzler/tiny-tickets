@@ -18,6 +18,7 @@ const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
 const { renderViewsPage } = await import('../../public/assets/js/pages/views.js');
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
 const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/pages/services.js');
+const { renderOperationsPage } = await import('../../public/assets/js/pages/operations.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -939,4 +940,58 @@ test('services list and service profile workspace render commitments, risks, dep
   assert.ok(root.querySelector('a[href="#/services/ast_portal"]'));
   assert.ok(root.querySelector('a[href="#/tickets/tkt_9"]'));
   assert.ok(root.querySelector('a[href="#/improvement"]'));
+});
+
+
+test('operations dashboard renders cross-service metrics, risks, workload, priority incidents and active changes', async () => {
+  store.state.meta = baseMeta();
+  stubDataSource({
+    getOperationsDashboard: async () => ({
+      generatedAt: '2026-12-17T10:00:00.000Z',
+      scope: { visibleServices: 2, ticketScope: 'tickets linked to visible services' },
+      metrics: {
+        services: 2, servicesWithRisks: 1, servicesKcsGap: 1, servicesBelowSlo90: 1,
+        openIncidents: 4, majorOpenIncidents: 1, breachedOpenIncidents: 1, unassignedOpenIncidents: 2, onHoldIncidents: 1,
+        activeChanges: 2, openProblems: 1, openServiceRequests: 1,
+        riskCounts: { high: 1, medium: 2, low: 0 },
+        sloCurrentYear: { total: 10, resolutionCompliance: 88, responseCompliance: 95 },
+      },
+      satisfaction: { total: 4, responses: 3, pending: 1, averageScore: 4.33, satisfactionPercent: 100, byScore: {} },
+      vulnerabilities: { summary: { total: 5, bySeverity: { critical: 1, high: 2, medium: 2, low: 0, unknown: 0 }, affectedCiCount: 2 }, findings: [] },
+      risks: [
+        { type: 'vulnerability', severity: 'high', title: 'Vulnerability exposure', detail: '1 critical and 2 high findings.', serviceId: 'ast_svc', serviceName: 'Payments & Payroll' },
+        { type: 'kcs', severity: 'medium', title: 'Knowledge coverage gap', detail: 'No published KCS article covers this service.', serviceId: 'ast_portal', serviceName: 'Customer Portal' },
+      ],
+      serviceHealth: [
+        { id: 'ast_svc', ciNumber: 'CI-000100', name: 'Payments & Payroll', criticality: 'critical', environment: 'production', lifecycleStatus: 'active', ownerName: 'Tessa Admin', supportGroupName: 'Service Desk', openIncidents: 2, majorOpenIncidents: 1, breachedOpenIncidents: 1, activeChanges: 2, openProblems: 1, openServiceRequests: 1, resolutionCompliance: 88, responseCompliance: 95, satisfactionPercent: 100, satisfactionResponses: 3, vulnerabilityCount: 5, kcsMissingCoverage: false, riskCounts: { high: 1, medium: 0, low: 0 } },
+        { id: 'ast_portal', ciNumber: 'CI-000200', name: 'Customer Portal', criticality: 'critical', environment: 'production', lifecycleStatus: 'active', ownerName: 'Alex Morgan', supportGroupName: 'Service Desk', openIncidents: 2, majorOpenIncidents: 0, breachedOpenIncidents: 0, activeChanges: 0, openProblems: 0, openServiceRequests: 0, resolutionCompliance: 100, responseCompliance: 100, satisfactionPercent: 100, satisfactionResponses: 1, vulnerabilityCount: 0, kcsMissingCoverage: true, riskCounts: { high: 0, medium: 1, low: 0 } },
+      ],
+      workload: {
+        groups: [{ groupId: 'grp_1', groupName: 'Service Desk', open: 4, unassigned: 2, major: 1, onHold: 1 }],
+        assignees: [{ userId: 'usr_tessa', name: 'Tessa Admin', open: 2, major: 1 }, { userId: null, name: 'Unassigned', open: 2, major: 0 }],
+      },
+      priorityIncidents: [
+        { id: 'tkt_9', reference: 'INC-000123', title: 'Payroll batch failure', status: 'in_progress', priority: 'critical', majorIncident: true, groupId: 'grp_1', groupName: 'Service Desk', assigneeId: null, assigneeName: null, breached: true },
+      ],
+      activeChanges: [
+        { id: 'chg_1', reference: 'CHG-000007', title: 'Database patch', status: 'approved', plannedStart: '2026-12-18T22:00:00.000Z', plannedEnd: '2026-12-19T01:00:00.000Z' },
+      ],
+    }),
+  });
+  await renderOperationsPage({ query: {}, params: {}, isCurrent: () => true });
+  const root = await waitFor(() => document.querySelector('[data-operations-dashboard]'));
+  assert.match(root.textContent, /Open incidents/);
+  assert.match(root.textContent, /1 major · 1 SLA breached · 2 unassigned/);
+  assert.match(root.textContent, /88%/);
+  assert.match(root.textContent, /Vulnerability exposure/);
+  assert.match(root.textContent, /Knowledge coverage gap/);
+  assert.match(root.textContent, /Service Desk/);
+  assert.match(root.textContent, /Payroll batch failure/);
+  assert.match(root.textContent, /Major/);
+  assert.match(root.textContent, /SLA breached/);
+  assert.match(root.textContent, /Customer Portal/);
+  assert.match(root.textContent, /Database patch/);
+  assert.ok(root.querySelector('a[href="#/services/ast_svc"]'));
+  assert.ok(root.querySelector('a[href="#/tickets/tkt_9"]'));
+  assert.ok(root.querySelector('a[href="#/changes/chg_1"]'));
 });

@@ -365,6 +365,7 @@ export class HttpDataSource {
   async getServiceOwnerReport() { return (await this.http.get('/reports/service-owner')).data; }
   async listServiceProfiles() { return (await this.http.get('/services')).data; }
   async getServiceProfile(id) { return (await this.http.get(`/services/${encodeURIComponent(id)}/profile`)).data; }
+  async getOperationsDashboard() { return (await this.http.get('/operations/dashboard')).data; }
   async listSlaLevels() { return (await this.http.get('/sla-levels')).data; }
   async updateSlaLevel(id, payload) { return (await this.http.patch(`/sla-levels/${encodeURIComponent(id)}`, payload)).data; }
   async listCategories(objectType) { return (await this.http.get('/categories', { objectType })).data; }
