@@ -2699,3 +2699,14 @@ a.tt-asset-linked:hover {
 .tt-rack-node { padding: 3px 8px; border-radius: 4px; background: rgba(79,140,255,.18); border: 1px solid rgba(79,140,255,.45); font-size: .75rem; cursor: grab; }
 .tt-rack-node.switch { background: rgba(255,193,7,.18); border-color: rgba(255,193,7,.45); }
 .tt-rack-node:active { cursor: grabbing; }
+
+
+/* Key/value and repeater form rows */
+.tt-kv-rows, .tt-list-rows { display: flex; flex-direction: column; gap: .45rem; }
+.tt-kv-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: .45rem; align-items: center; }
+.tt-list-row { border: 1px solid var(--tt-border, rgba(148,163,184,.28)); border-radius: .55rem; padding: .55rem; background: rgba(148,163,184,.05); }
+.tt-kv-display { display: flex; flex-direction: column; gap: .35rem; }
+.tt-kv-line { display: grid; grid-template-columns: minmax(90px, .45fr) 1fr; gap: .6rem; padding: .3rem 0; border-bottom: 1px solid var(--tt-border, rgba(148,163,184,.18)); font-size: .875rem; }
+.tt-kv-line:last-child { border-bottom: 0; }
+.tt-kv-key { color: var(--tt-text-muted, #94a3b8); font-weight: 600; word-break: break-word; }
+.tt-kv-value { word-break: break-word; }

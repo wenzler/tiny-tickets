@@ -1,0 +1,75 @@
+{
+  "optionLists": {
+    "asset_locations": {
+      "label": "CI locations",
+      "description": "Physical sites, data centres, cloud regions and offices offered for configuration items.",
+      "base": [
+        { "id": "London DC1", "label": "London DC1", "description": "Primary London data centre" },
+        { "id": "London DC2", "label": "London DC2", "description": "Secondary London data centre" },
+        { "id": "Manchester DC2", "label": "Manchester DC2", "description": "Manchester disaster-recovery data centre" },
+        { "id": "Frankfurt DC", "label": "Frankfurt DC", "description": "EU data centre" },
+        { "id": "Cloud / EU-West", "label": "Cloud / EU-West", "description": "Cloud region (EU West)" },
+        { "id": "Cloud / UK-South", "label": "Cloud / UK-South", "description": "Cloud region (UK South)" },
+        { "id": "HQ Office", "label": "HQ Office", "description": "Head office and campus network" },
+        { "id": "Remote / home", "label": "Remote / home", "description": "Remote user or home-worker equipment" }
+      ]
+    },
+    "service_hours": {
+      "label": "Service hours",
+      "description": "Supported service windows offered on service configuration items.",
+      "base": [
+        { "id": "24x7", "label": "24×7", "description": "Continuous 24 hours a day, 7 days a week" },
+        { "id": "Mon-Fri 08:00-18:00", "label": "Mon–Fri 08:00–18:00", "description": "Standard weekday business hours" },
+        { "id": "Mon-Fri 07:00-19:00", "label": "Mon–Fri 07:00–19:00", "description": "Extended weekday hours" },
+        { "id": "Mon-Fri 09:00-17:30", "label": "Mon–Fri 09:00–17:30", "description": "Office hours" },
+        { "id": "Mon-Sat 08:00-20:00", "label": "Mon–Sat 08:00–20:00", "description": "Six-day extended service" },
+        { "id": "Business hours", "label": "Business hours", "description": "Local business hours" },
+        { "id": "Best effort", "label": "Best effort", "description": "No formal service window" }
+      ]
+    },
+    "availability_targets": {
+      "label": "Availability targets",
+      "description": "Availability/SLA targets shared by service CIs and SLA levels. Refers to SLA/SLM terminology.",
+      "base": [
+        { "id": "99.99% monthly", "label": "99.99% monthly", "description": "Four nines, monthly measurement" },
+        { "id": "99.95% monthly", "label": "99.95% monthly", "description": "Three and a half nines, monthly measurement" },
+        { "id": "99.9% monthly", "label": "99.9% monthly", "description": "Three nines, monthly measurement" },
+        { "id": "99.5% monthly", "label": "99.5% monthly", "description": "Two and a half nines, monthly measurement" },
+        { "id": "99.9% business hours", "label": "99.9% business hours", "description": "Three nines during service hours" },
+        { "id": "95% business hours", "label": "95% business hours", "description": "Basic business-hours target" },
+        { "id": "Best effort", "label": "Best effort", "description": "No formal availability target" }
+      ]
+    },
+    "asset_vendors": {
+      "label": "CI vendors / manufacturers",
+      "description": "Vendors and manufacturers offered for software and hardware CIs.",
+      "base": [
+        { "id": "Microsoft", "label": "Microsoft" },
+        { "id": "Dell", "label": "Dell" },
+        { "id": "HPE", "label": "HPE" },
+        { "id": "Cisco", "label": "Cisco" },
+        { "id": "VMware", "label": "VMware" },
+        { "id": "Oracle", "label": "Oracle" },
+        { "id": "IBM", "label": "IBM" },
+        { "id": "Red Hat", "label": "Red Hat" },
+        { "id": "in-house", "label": "In-house" },
+        { "id": "Other / third party", "label": "Other / third party" }
+      ]
+    },
+    "asset_operating_systems": {
+      "label": "Operating systems",
+      "description": "Operating systems and firmware platforms offered for server/switch CIs.",
+      "base": [
+        { "id": "Windows Server 2025", "label": "Windows Server 2025" },
+        { "id": "Windows Server 2022", "label": "Windows Server 2022" },
+        { "id": "Windows Server 2019", "label": "Windows Server 2019" },
+        { "id": "Ubuntu 24.04 LTS", "label": "Ubuntu 24.04 LTS" },
+        { "id": "Ubuntu 22.04 LTS", "label": "Ubuntu 22.04 LTS" },
+        { "id": "RHEL 9", "label": "RHEL 9" },
+        { "id": "VMware ESXi 8", "label": "VMware ESXi 8" },
+        { "id": "Cisco IOS-XE", "label": "Cisco IOS-XE" },
+        { "id": "Linux", "label": "Linux (other)" }
+      ]
+    }
+  }
+}

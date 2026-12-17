@@ -26,7 +26,7 @@ final class AssetModule implements ModuleInterface
             $app->ticketService,
             $app->usersRepo,
             $app->groupsRepo,
-            new AssetTransformer($app->itsm),
+            new AssetTransformer($app->itsm, $app->dataListService),
             $app->auth
         );
         $router->get('/api/assets', fn (Request $r, array $p = []) => $controller->index($r));

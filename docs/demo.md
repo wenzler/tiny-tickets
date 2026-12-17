@@ -1,0 +1,62 @@
+# Demo tenant and sandbox deployment
+
+`bin/seed-demo` populates a complete demo tenant — **Northwind Technology Group** — for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo / demo` login on purpose.
+
+## Quick start
+
+```sh
+# 1. Optional: point the installation at a throwaway data directory
+export TINY_TICKETS_DATA_DIR=/srv/tiny-tickets-demo-data
+
+# 2. Seed the demo tenant into a fresh installation
+php bin/seed-demo
+
+# 3. Serve the app (or use Apache/Nginx with public/ as the document root)
+php -S 127.0.0.1:8080 -t public public/router.php
+```
+
+Open `http://127.0.0.1:8080/` and sign in with:
+
+- **Email / username:** `demo`
+- **Password:** `demo`
+
+`demo` is a tenant administrator with change-manager and incident-manager capabilities so the main menus, approvals and service-owner reports are usable. Other seeded staff accounts (for example `alex.morgan@northwind.example`, `priya.shah@northwind.example`, `tom.becker@northwind.example`) also use the password `demo`; they are useful for checking role-specific menus and four-eyes change approval.
+
+## Reset a demo deployment
+
+```sh
+php bin/seed-demo --reset
+```
+
+`--reset` deletes everything in the configured `data/` directory except `.gitkeep` and `.htaccess`. **Never run it against a real installation.** Without `--reset`, `bin/seed-demo` refuses to touch an already-initialised data directory and exits with a message.
+
+## What gets seeded
+
+| Area | Demo content |
+| --- | --- |
+| Tenant / identity | Northwind Technology Group (`northwind-tech`), local accounts, 6 support groups, `demo` tenant administrator + 12 staff users across service desk, infrastructure, network, applications, security and workplace roles. |
+| CMDB / DCIM | 2 data-centre rooms, 14 racks (42U), 10 networks, 14 switches, **exactly 100 servers** (60 rack-mounted physical servers with rack position/height/power and network interfaces + 40 virtual/cloud servers), 8 databases, 10 applications, 18 software products and 15 business services. |
+| Data quality | CI owners, support groups, criticalities, environments, locations, service hours, availability targets, refresh/revalidation dates, EOL and vendor-support dates, compliance flags/expiry, dependencies and custom fields (cost centre, custodian, backup tier, patch group, etc.). Several CIs are overdue/due-soon or non-compliant so reports show meaningful CMDB health. |
+| Incidents | 120 incidents spread over the current and previous year plus recent open/assigned/in-progress/on-hold items, with linked services/servers, SLA response/resolution outcomes (met and breached) and realistic resolution notes. |
+| Problems | 14 problems across identified, investigating, known-error, resolved and closed states, with symptoms, workarounds, root causes, resolution notes, affected services and linked incidents. |
+| Changes | 30 changes across past (completed), current (in progress), upcoming (approved / submitted / draft) and rejected/cancelled, with plans, approvals and audit events. |
+| Service requests | 24 catalogue requests across new, approved, in-progress, fulfilled, rejected and cancelled. |
+| Knowledge | 18 KCS articles (published, in review, draft, archived) linked to services. One demo-owned service (E-commerce) deliberately has no published article so the service-owner report shows a KCS coverage gap; other demo-owned services have coverage. |
+| SLM | Tenant SLA matrix seeded by business criticality × environment; demo-owned services have varied criticality/environment/SLA targets and rich service-owner report trends. |
+
+## Service-owner report
+
+Sign in as `demo` and open **Service report** (`#/reports`) to see:
+
+- owned CIs and five owned business services;
+- CMDB health items (refresh due, EOL, vendor support, compliance) for owned CIs;
+- current-year vs last-year incident totals and response/resolution SLO compliance percentages;
+- a KCS coverage gap for Ecommerce;
+- backlog of open incidents, active changes, open problems and open service requests.
+
+## Notes for a hosted public demo
+
+- The demo data is generated, not committed under `data/`; `data/` remains ignored by git. Run `bin/seed-demo` during deployment/boot.
+- Serve over HTTPS if exposed publicly; the `demo / demo` credentials are intentionally weak and public.
+- Use a disposable data directory/volume and reset on a schedule or before each deployment (`php bin/seed-demo --reset`).
+- Do not reuse the demo installation for real tenant data. Change the master administrator password created by the seed (`root@northwind.example`) or seed into a disposable environment.

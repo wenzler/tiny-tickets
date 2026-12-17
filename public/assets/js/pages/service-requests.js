@@ -24,7 +24,7 @@ export async function renderServiceRequestsPage(navCtx) {
           <span class="tt-ticket-number">${escapeHtml(r.reference)}</span>${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}${badge(r.priorityLabel, 'secondary', 'bi-flag')}
         </div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(r.title)}</div>
-        <div class="tt-change-meta"><span>${escapeHtml(r.catalogItem)}</span><span>Requester: ${escapeHtml(r.requesterName)}</span></div>
+        <div class="tt-change-meta"><span>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</span><span>Requester: ${escapeHtml(r.requesterName)}</span></div>
         <div class="tt-change-reason">${escapeHtml(r.description || '')}</div>
       </div>`).join('')}</div>` : '<div class="tt-empty text-center py-5">No service requests visible.</div>';
   }
@@ -38,7 +38,7 @@ export async function renderServiceRequestsPage(navCtx) {
       if (['approved','in_progress'].includes(r.status) && store.can('service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${escapeHtml(r.requesterName)} · ${escapeHtml(r.requesterEmail)}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItem)}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>escapeHtml(a.ciNumber+' · '+a.name)).join(', ') || '—'}</dd></div></dl>${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${escapeHtml(r.requesterName)} · ${escapeHtml(r.requesterEmail)}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>escapeHtml(a.ciNumber+' · '+a.name)).join(', ') || '—'}</dd></div></dl>${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-sr-action]'); if (!b) return;
         const action = b.dataset.srAction; const note = ['reject','cancel','fulfill'].includes(action) ? window.prompt(action === 'fulfill' ? 'Fulfilment notes?' : `${action} reason?`) : '';

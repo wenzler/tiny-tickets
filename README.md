@@ -19,7 +19,7 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
 - **ITIL problems, service requests and knowledge (KCS).** Problem lifecycle with known errors/workarounds/root causes and links to incidents/changes/CIs; service request catalogue with approvals and fulfilment; KCS knowledge articles with draft/review/published/archived lifecycle and service coverage. New roles: `problem_manager`, `problem_coordinator`, `problem_user`, `service_request_manager`, `service_request_coordinator`, `service_request_user`, `knowledge_manager`, `knowledge_coordinator`, `knowledge_user`, `data_administrator`, `service_level_manager`.
 - **Service level management and owner reporting.** One tenant SLA matrix by CI business criticality × environment (`sla_levels.json`), plus a service-owner report with CMDB health (CI refresh, EOL, vendor support, compliance expiry), current vs last-year SLO trends, KCS coverage gaps and backlog. UI: `#/admin/sla`, `#/reports`.
-- **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; a rack-grid DCIM page with drag/drop moves (`#/dcim`).
+- **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; a rack-grid DCIM page with drag/drop moves (`#/dcim`). Network interfaces and custom fields are editable as add/remove rows (custom fields as name/value lines) and displayed readably in CI details, while still persisted as JSON for APIs/reporting.
 - **Tenant category management and change calendar.** `data_administrator` can add tenant custom categories per object type while the base catalogue stays immutable; change creation shows an eight-day nearby-change calendar day strip.
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from per-type files in `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`. New form files are auto-discovered by `FormRegistry`; there is no hardcoded form allow-list.
@@ -27,6 +27,8 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **No demo data.** A fresh installation is empty until the setup wizard runs.
 
 ## Quick start
+
+**Try the shipped demo tenant:** run `php bin/seed-demo` on a fresh data directory and sign in with `demo / demo`. See [`docs/demo.md`](docs/demo.md) for the full seeded dataset (~100 servers, racks, networks, services, incidents, problems, changes, service requests and knowledge articles) and sandbox deployment/reset notes.
 
 Requirements:
 
@@ -125,6 +127,7 @@ bin/
   mail-agent            outbound SMTP agent + IMAP DSN/bounce checker (CLI)
   mail-inbound-agent    optional NOT RECOMMENDED skeleton inbound agent
   ci-discovery          CI discovery / autoregistration CLI
+  seed-demo             seed the full ~100-server demo tenant (demo / demo login)
 plugins/
   nmap_discover.py      example discovery plugin using nmap OS/service fingerprinting
 public/                 web root
@@ -205,10 +208,16 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
 | `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
 | `changes.json` | Change requests: classification, plans, schedule window, affected `assetIds`, workflow status, approval/implementation/cancellation fields and audit events. |
+| `problems.json` | Problem records: statement, category, priority, owner/group, linked incidents/changes/CIs, workaround, root cause, resolution notes and timeline events. |
+| `service_requests.json` | Service request records: catalogue item, requester, approval/fulfilment state, notes and timeline events. |
+| `knowledge.json` | KCS knowledge articles: title, summary, body, category, tags, linked CIs, lifecycle state and events. |
+| `sla_levels.json` | Per-tenant SLA matrix by CI business criticality and environment (response/resolution minutes and availability target). |
+| `tenant_categories.json` | Tenant custom categories per object type; immutable base categories come from `config/itsm/*.json`. |
+| `tenant_value_lists.json` | Tenant custom option-list entries (locations, service hours, availability targets, vendors, operating systems, environments, service catalogue); base entries come from `config/itsm/*.json`. |
 | `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
 | `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
 | `outbox.json` | Queued, leased, sent and failed mail records with recipient, subject, rendered bodies, queue/message ids, lease state, attempts, transport and error. |
-| `counters.json` | Per-tenant ticket, configuration item and change counters (references look like `INC-000001`, `CI-000001` and `CHG-000001`). |
+| `counters.json` | Per-tenant sequence counters for incidents, CIs, changes, problems, service requests and knowledge articles (`INC-000001`, `CI-000001`, `CHG-000001`, `PRB-000001`, `SR-000001`, `KB-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
 | `mail_queues.json` | Tenant mail queues: name, 1:1 mailbox email address, enabled flag and timestamps. |
 | `tenant_directories.json` | Per-tenant LDAP/AD connection config; bind password encrypted with AES-256-GCM (not plaintext). |
@@ -543,6 +552,7 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/notifications` | Outbox list with masked recipients; query `offset`, `limit`, `sort`, `order`, `search` (`admin.notifications`). |
 | POST | `/api/notifications/{id}/retry` | Requeue a non-sent outbox message (`queued`) for agent delivery (`admin.notifications`). |
 | GET/POST/PATCH/DELETE | `/api/categories` / `/api/categories/{id}` | Tenant custom categories per object type; base catalogue immutable (`admin.categories`). |
+| GET/POST/PATCH/DELETE | `/api/lists` / `/api/lists/{listKey}/{id}` | Tenant option lists (asset locations, service hours, availability targets, vendors, operating systems, environments, service catalogue); base entries immutable (`admin.categories`). |
 | GET/PATCH | `/api/sla-levels` / `/api/sla-levels/{id}` | Tenant SLA matrix by criticality/environment; list read, edit `admin.sla`. |
 | GET/POST | `/api/problems` | Grouped problem overview (`open`, `knownErrors`, `past`, `counts`) / create problem. |
 | GET/PATCH | `/api/problems/{id}` | Problem detail/edit (`problems.manage`). |
@@ -565,7 +575,7 @@ Successful creates return `201`. Setup must be complete before authenticated end
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 69 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 70 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -582,15 +592,17 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Mail agent/message gateway: queue rendering and no-reply payloads, customer acknowledgement + staff new-incident/update notifications, customer `viaEmail` opt-in replies, atomic leases/no double-lease, ack/fail/requeue, timeline delivery/failure markers, DSN bounce matching by Message-ID, skeleton inbound reference/sender matching, filter plugin accept/drop/replace protocol, MIME and DSN parser helpers, and local queue updates. (SMTP/IMAP socket clients are pure PHP; tests cover protocol helpers/config flow rather than live mail servers.)
 - CI discovery: context/default merging and full CI JSON definitions overriding defaults; example nmap plugin is syntax-checked and documented.
 - Problems, service requests, knowledge/KCS, SLA matrix, owner reporting, advanced DCIM CMDB validation/dependencies/compliance/custom fields, category management, and change calendar feed.
+- Tenant data management option lists: base immutability, custom entries, asset/SLA/catalogue validation, custom environment SLA matrix seeding and custom availability targets.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 
 ## Extending
 
 - **Architecture overview:** see [`docs/architecture-modules.md`](docs/architecture-modules.md) for the module vision, shared registries (backend `ModuleRegistry`, `FormRegistry`, frontend module descriptors) and how to add a module/form/config fragment.
-- **Add a form template:** add `config/forms/<name>.json` — `FormRegistry` auto-discovers it and `GET /api/meta/forms/<name>` serves it immediately; no allow-list edit is needed. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group`, `role-assignments` and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
+- **Add a form template:** add `config/forms/<name>.json` — `FormRegistry` auto-discovers it and `GET /api/meta/forms/<name>` serves it immediately; no allow-list edit is needed. Field types supported by the renderer include `text`, `email`, `password`, `number`, `color`, `tel`, `url`, `date`, `datetime-local`, `textarea`, `select`, `checkbox`, `checkbox-group`, `role-assignments`, `key-value` (editable name/value lines serialized as an object), `list` (repeatable row list with per-item subfields serialized as an array) and `computed`. Sections whose fields are all hidden by `visibleIf` are hidden automatically (used by the asset form for type-specific sections).
 - **Add a status, priority, category, channel, impact, urgency, resolution code, role or permission:** edit the owning fragment in `config/itsm/` (`incidents.json`, `roles.json`, `permissions.json`, …). Workflow transitions live under `workflow` in `incidents.json`; SLA targets and matrix under `priorities`/`priorityMatrix` (`incidents.json`) and `slm.json`. If you add a workflow status, add it to `statuses` (and `activeStatuses` if it counts as open). Code reads these definitions dynamically.
 - **Add or change a CI type, lifecycle status, criticality, environment, compliance status or licence type:** edit `config/itsm/assets.json`. Type-specific form fields are declared in `config/forms/asset.json`, cleaned up in `AssetService::cleanAndValidate()` and validated/rendered dynamically from the metadata bundle. DCIM/room/rack option metadata is contributed by `AssetModule`.
+- **Add or customise a tenant-managed option list:** base lists live in `config/itsm/lists.json` (`optionLists`), plus the shared environments (`config/itsm/assets.json`) and service catalogue (`config/itsm/service_requests.json`). Data administrators add/relabel/deactivate tenant entries through **Data management → Option lists** (`/api/lists`). Add a new list by adding an `optionLists` entry, exposing it in `CategoryModule::contributeMeta()` and pointing a form field's `optionsSource` at it.
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm/routing.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
 - **Add or change a change type, risk, impact, category or status:** edit `config/itsm/changes.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
 - **Add an authentication provider (SSO/OIDC/SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, scoped assignments, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. Per-tenant LDAP/AD is already built in via `DirectoryService`/`LdapClient`.
@@ -609,7 +621,7 @@ Known limitations:
 - LDAP/AD integration supports one directory connection per tenant using simple bind + subtree search over LDAPS/StartTLS (no SASL/Kerberos/OAuth or live group-sync daemon; users/service accounts are provisioned explicitly from directory entries and verified present). Apache/AD group mapping is not automatic. Service accounts in LDAP tenants are linked to a directory entry for identity provenance but authenticate at runtime with local Tiny Tickets API tokens, not LDAP binds.
 - **Backlog:** LDAP-tenant configuration area to map AD/LDAP groups to roles and automatically create users discovered in a configured directory tree/subtree; SLA alerts to queue owners; change blackout calendars; KB feedback/KCS quality metrics; report exports; cable/patch-panel DCIM and capacity heatmaps.
 - API tokens are per-user with a fixed set of token types (`full`, `mail_gateway`, `ci_register`, `ci_register_update`); there is no OAuth/OIDC authorization server.
-- Asset/DCIM management does not yet cover attachments, contract/cost workflows, cable/patch-panel management or capacity heatmaps; custom fields cover simple extra attributes. Decommission history is cleared on reactivation. The example nmap plugin requires nmap and appropriate privileges.
+- Asset/DCIM management does not yet cover attachments, contract/cost workflows, cable/patch-panel management or capacity heatmaps; custom fields cover simple extra attributes. The demo seeder is for sandbox/demo use only (weak `demo / demo` password). Decommission history is cleared on reactivation. The example nmap plugin requires nmap and appropriate privileges.
 - Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes. Backlog: SLA alerts to queue owners.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
 

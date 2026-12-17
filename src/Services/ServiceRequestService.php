@@ -13,6 +13,7 @@ final class ServiceRequestService
         private readonly AssetRepositoryInterface $assets, private readonly UserRepositoryInterface $users,
         private readonly GroupRepositoryInterface $groups, private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
+        private readonly ?DataListService $lists = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -24,7 +25,7 @@ final class ServiceRequestService
         $rows=[]; foreach($this->requests->forTenant($ctx->tenant->id) as $r){ if($this->canView($ctx,$r)) $rows[]=$this->transform($r); }
         usort($rows,fn($a,$b)=>strcmp($b['createdAt'],$a['createdAt']));
         $counts=['total'=>count($rows)]; foreach(['new','approved','in_progress','fulfilled','rejected','cancelled'] as $s){ $counts[$s]=count(array_filter($rows,fn($x)=>$x['status']===$s)); }
-        return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$this->config->all()['serviceCatalog']??[]];
+        return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$this->lists !== null ? $this->lists->optionsFor($ctx->tenant->id, DataListService::SERVICE_CATALOG) : ($this->config->all()['serviceCatalog']??[])];
     }
     public function show(AuthContextDTO $ctx,string $id): array { $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $this->transform($r,true); }
     public function create(AuthContextDTO $ctx,array $input): ServiceRequestDTO {
@@ -32,7 +33,10 @@ final class ServiceRequestService
         $errors=[]; $title=trim((string)($input['title']??'')); $desc=trim((string)($input['description']??''));
         if(mb_strlen($title)<5||mb_strlen($title)>160) $errors['title']='Title must be between 5 and 160 characters.';
         if(mb_strlen($desc)<10||mb_strlen($desc)>5000) $errors['description']='Description must be between 10 and 5000 characters.';
-        $catalog=trim((string)($input['catalogItem']??'other')); $catalogRow=null; foreach(($this->config->all()['serviceCatalog']??[]) as $c){ if((string)$c['id']===$catalog){ $catalogRow=$c; break; } } if($catalogRow===null) $errors['catalogItem']='Select a valid catalogue item.';
+        $catalog=trim((string)($input['catalogItem']??'other')); $catalogRow=null;
+        if($this->lists!==null){ if($this->lists->isValid($ctx->tenant->id,DataListService::SERVICE_CATALOG,$catalog)) $catalogRow=['id'=>$catalog]; }
+        else { foreach(($this->config->all()['serviceCatalog']??[]) as $c){ if((string)$c['id']===$catalog){ $catalogRow=$c; break; } } }
+        if($catalogRow===null) $errors['catalogItem']='Select a valid catalogue item.';
         $category=trim((string)($input['category']??($catalogRow['category']??'other'))); if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'service_request',$category) : !in_array($category,array_column($this->config->all()['serviceRequestCategories']??[],'id'),true)) $category='other';
         $priority=trim((string)($input['priority']??'medium')); if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
         $assetIds=Input::stringList($input['assetIds']??[]); foreach($assetIds as $aid){ if($this->assets->find($ctx->tenant->id,$aid)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
@@ -62,7 +66,7 @@ final class ServiceRequestService
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

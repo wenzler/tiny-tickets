@@ -42,10 +42,16 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - DCIM fields and validation: rooms (`rackCapacity`), racks (`roomId`, `rackCapacityU`), servers/switches (`rackId`, `heightU`, `rackPositionU`, `powerDrawWatts`, switch `portCount`). Rack capacity, slot overlap, room rack capacity, network/switch references and dependency existence are validated server-side.
 - UI: Assets & CIs form supports the new types/fields; `#/dcim` provides a rack-unit grid and drag/drop moving of servers/switches between rack slots.
 
-## Tenant category management
+## Tenant data management (categories and option lists)
 - New `data_administrator` role with `admin.categories` (also granted to tenant administrators/master wildcard).
-- Base categories from `config/itsm/*.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`.
-- APIs: `GET /api/categories?objectType=…`, `POST /api/categories`, `PATCH/DELETE /api/categories/{id}`. UI `#/admin/categories`.
+- **Categories:** base categories from `config/itsm/*.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`. APIs: `GET /api/categories?objectType=…`, `POST /api/categories`, `PATCH/DELETE /api/categories/{id}`.
+- **Option lists:** tenant-managed lists replace formerly free-text or config-only dropdowns:
+  - `asset_locations` (asset location), `service_hours` (asset service hours), `availability_targets` (asset availability target **and** SLA level availability target), `asset_vendors` (CI vendor/manufacturer), `asset_operating_systems` (CI operating system), `environments` (shared environment list + SLA matrix), `service_catalog` (service request catalogue items).
+  - Base entries live in `config/itsm/lists.json`, `config/itsm/assets.json` (environments) and `config/itsm/service_requests.json` (serviceCatalog) and are immutable. Tenant entries live in `tenant_value_lists.json`.
+  - Existing records keep stored values if an entry is deactivated; forms show the old value as an "(existing value)" option so edits never silently clear data. Adding a custom environment automatically extends the tenant SLA matrix for that environment. Custom availability targets are validated across service CIs and SLA levels.
+  - APIs: `GET /api/lists?listKey=…`, `POST /api/lists`, `PATCH/DELETE /api/lists/{listKey}/{id}`. UI: `#/admin/categories` / `#/admin/data` (**Data management**, Categories + Option lists tabs).
+- Forms use the managed values as selects and the backend validates them for create/new values (legacy unchanged values remain editable).
+- Custom fields and network interfaces are rendered as add/remove rows (name/value lines for custom fields, structured rows for interfaces with switch selector) rather than raw JSON textareas; the detail modal shows them as readable name/value lines and tables.
 
 ## Change calendar day view
 - `GET /api/changes/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` returns in-scope changes overlapping a UTC date range with summary/collision data.

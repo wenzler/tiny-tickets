@@ -19,7 +19,7 @@ Each management area — incidents, changes, problems, service requests, knowled
 - Modules live in `src/Modules/*Module.php` (`CoreModule`, `IncidentModule`, `ChangeModule`, `ProblemModule`, `ServiceRequestModule`, `KnowledgeModule`, `SlaModule`, `AdminModule`, `AssetModule`, `CategoryModule`). `App.php` remains the composition root for shared backends; it no longer contains a giant route table or controller list.
 - `src/Forms/FormRegistry.php` auto-discovers `config/forms/*.json`. `MetaController` asks the registry; there is no hardcoded `FORMS` allow-list. Dropping in a new `<name>.json` makes `GET /api/meta/forms/<name>` work immediately (the setup form retains its pre-installation access rule).
 - `src/Support/ItsmConfig.php` supports `fromDirectory()` (preferred, `config/itsm/`) and the legacy monolithic `fromFile()` for compatibility.
-- Metadata option lists are module contributions: `AssetModule` derives room/rack/network/switch options from the shared CI list; `CategoryModule` merges tenant custom categories with the immutable base catalogue and publishes per-object category options. Other modules do not need to know about them.
+- Metadata option lists are module contributions: `AssetModule` derives room/rack/network/switch options from the shared CI list; `CategoryModule` merges tenant custom categories/option lists with the immutable base catalogue and publishes per-object category/list options (`DataListService`). Other modules do not need to know about them.
 
 ### Frontend
 

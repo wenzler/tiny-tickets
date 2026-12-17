@@ -10,6 +10,21 @@ import { NAV_SECTIONS, isNavItemActive } from '../config/navigation.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 
+
+/**
+ * Return a fresh #app root for each rendered layout. Replacing the element
+ * (rather than only innerHTML) drops delegated listeners installed by the
+ * previous page; otherwise old page handlers survive navigation and trigger
+ * stale actions/modals.
+ */
+function freshAppRoot() {
+  const current = document.getElementById('app');
+  if (!current) return document.body.appendChild(Object.assign(document.createElement('div'), { id: 'app' }));
+  const next = current.cloneNode(false);
+  current.replaceWith(next);
+  return next;
+}
+
 function canSeeItem(item) {
   if (item.ownerOnly) {
     const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
@@ -67,7 +82,7 @@ function buildTenantSwitcher() {
  * the page script. The page header can be updated later via setHeader().
  */
 export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '' } = {}) {
-  const app = document.getElementById('app');
+  const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
   const roleLabel = user?.roleLabel || '';
@@ -224,7 +239,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */
 export function renderPublicLayout({ contentHtml = '', showBrandLink = false, topRightHtml = '' } = {}) {
-  const app = document.getElementById('app');
+  const app = freshAppRoot();
   app.innerHTML = `
     <div class="tt-public">
       <div class="tt-public-bg" aria-hidden="true"><span></span><span></span><span></span></div>

@@ -77,6 +77,29 @@ export class FormRenderer {
     if (field.type === 'checkbox') return Boolean(value);
     if (field.type === 'checkbox-group') return Array.isArray(value) ? value.map(String) : [];
     if (field.type === 'role-assignments') return Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [];
+    if (field.type === 'key-value') {
+      let obj = value;
+      if (typeof value === 'string') {
+        try { obj = value.trim() ? JSON.parse(value) : {}; } catch (error) { obj = {}; }
+      }
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return [];
+      return Object.entries(obj).map(([key, val]) => ({ key: String(key), value: val === null || val === undefined ? '' : String(val) }));
+    }
+    if (field.type === 'list') {
+      let arr = value;
+      if (typeof value === 'string') {
+        try { arr = value.trim() ? JSON.parse(value) : []; } catch (error) { arr = []; }
+      }
+      if (!Array.isArray(arr)) return [];
+      return arr.filter((item) => item && typeof item === 'object').map((item) => {
+        const row = {};
+        (field.itemFields || []).forEach((sub) => {
+          const raw = item[sub.name];
+          row[sub.name] = raw === null || raw === undefined ? '' : String(raw);
+        });
+        return row;
+      });
+    }
     if (field.type === 'computed') return '';
     if (field.type === 'datetime-local') {
       const text = value === null || value === undefined ? '' : String(value);
@@ -90,6 +113,12 @@ export class FormRenderer {
       this.values[field.name] = current;
       const options = this.optionsFor(field);
       const exists = options.some((option) => String(option.value) === current);
+      if (!exists && current !== '' && field.preserveUnknown !== false) {
+        // Keep legacy/managed-list values that are no longer offered so an edit
+        // does not silently erase existing data; the select renders it as an
+        // "(existing value)" option below.
+        return current;
+      }
       if (!exists) {
         current = field.emptyOption !== undefined ? '' : (options.length ? String(options[0].value) : '');
       }
@@ -194,6 +223,10 @@ export class FormRenderer {
       const selected = String(option.value) === String(selectedValue) ? ' selected' : '';
       parts.push(`<option value="${escapeHtml(option.value)}"${selected}>${escapeHtml(option.label)}</option>`);
     });
+    if (selectedValue !== '' && selectedValue !== null && selectedValue !== undefined
+      && !options.some((option) => String(option.value) === String(selectedValue))) {
+      parts.push(`<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(selectedValue)} (existing value)</option>`);
+    }
     return parts.join('');
   }
 
@@ -226,6 +259,32 @@ export class FormRenderer {
         ${help}
         <div class="invalid-feedback" data-error></div>`;
       this.renderAssignmentRows(wrapper, field);
+      return wrapper;
+    }
+
+    if (field.type === 'key-value') {
+      const label = escapeHtml(field.label || field.name);
+      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      wrapper.innerHTML = `
+        <span class="form-label tt-label d-block">${label}</span>
+        <div class="tt-kv-rows" data-kv-rows></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-kv-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(field.addLabel || 'Add row')}</button>
+        ${help}
+        <div class="invalid-feedback" data-error></div>`;
+      this.renderKeyValueRows(wrapper, field);
+      return wrapper;
+    }
+
+    if (field.type === 'list') {
+      const label = escapeHtml(field.label || field.name);
+      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      wrapper.innerHTML = `
+        <span class="form-label tt-label d-block">${label}</span>
+        <div class="tt-list-rows" data-list-rows></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-list-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(field.addLabel || 'Add row')}</button>
+        ${help}
+        <div class="invalid-feedback" data-error></div>`;
+      this.renderListRows(wrapper, field);
       return wrapper;
     }
 
@@ -312,6 +371,85 @@ export class FormRenderer {
       ${helpHtml}
       <div class="invalid-feedback" id="${errorId}" data-error></div>`;
     return wrapper;
+  }
+
+  keyValueRowHtml(row = {}) {
+    return `<div class="tt-kv-row" data-kv-row>
+      <input class="form-control form-control-sm" type="text" data-kv-key placeholder="Field name" aria-label="Field name" value="${escapeHtml(row.key || '')}">
+      <input class="form-control form-control-sm" type="text" data-kv-value placeholder="Value" aria-label="Value" value="${escapeHtml(row.value || '')}">
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-kv-remove aria-label="Remove field" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>`;
+  }
+
+  renderKeyValueRows(wrapper, field) {
+    const host = wrapper.querySelector('[data-kv-rows]');
+    if (!host) return;
+    const rows = Array.isArray(this.values[field.name]) ? this.values[field.name] : [];
+    host.innerHTML = rows.map((row) => this.keyValueRowHtml(row)).join('');
+    host.hidden = rows.length === 0;
+    const keyInputs = host.querySelectorAll('[data-kv-key]');
+    const valInputs = host.querySelectorAll('[data-kv-value]');
+    if (field.keyPlaceholder) keyInputs.forEach((el) => { el.placeholder = field.keyPlaceholder; });
+    if (field.valuePlaceholder) valInputs.forEach((el) => { el.placeholder = field.valuePlaceholder; });
+  }
+
+  syncKeyValueFromDom(field, wrapper) {
+    const rows = [];
+    wrapper.querySelectorAll('[data-kv-row]').forEach((row) => {
+      const key = row.querySelector('[data-kv-key]')?.value ?? '';
+      const value = row.querySelector('[data-kv-value]')?.value ?? '';
+      if (key.trim() !== '' || value !== '') rows.push({ key, value });
+    });
+    this.values[field.name] = rows;
+  }
+
+  listSubfieldHtml(sub, value) {
+    const col = Number(sub.col) || 3;
+    const label = `<label class="visually-hidden">${escapeHtml(sub.label || sub.name)}</label>`;
+    if (sub.type === 'select') {
+      const options = this.optionsFor(sub);
+      const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '' }, options, value ?? '');
+      return `<div class="col-12 col-md-${col}">${label}<select class="form-select form-select-sm" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(sub.label || sub.name)}">${selectHtml}</select></div>`;
+    }
+    const inputType = ['number', 'email', 'url', 'date', 'text'].includes(sub.type) ? sub.type : 'text';
+    const extra = inputType === 'number' ? ` step="${escapeHtml(sub.step !== undefined ? sub.step : 'any')}"${sub.min !== undefined ? ` min="${escapeHtml(sub.min)}"` : ''}${sub.max !== undefined ? ` max="${escapeHtml(sub.max)}"` : ''}` : '';
+    return `<div class="col-12 col-md-${col}">${label}<input class="form-control form-control-sm" type="${inputType}" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(sub.label || sub.name)}" placeholder="${escapeHtml(sub.placeholder || '')}" value="${escapeHtml(value ?? '')}"${extra}></div>`;
+  }
+
+  listRowHtml(field, row = {}) {
+    return `<div class="tt-list-row" data-list-row>
+      <div class="row g-2 align-items-end">
+        ${(field.itemFields || []).map((sub) => this.listSubfieldHtml(sub, row[sub.name] ?? '')).join('')}
+        <div class="col-auto">
+          <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-list-remove aria-label="Remove row" title="Remove row"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  renderListRows(wrapper, field) {
+    const host = wrapper.querySelector('[data-list-rows]');
+    if (!host) return;
+    const rows = Array.isArray(this.values[field.name]) ? this.values[field.name] : [];
+    host.innerHTML = rows.map((row) => this.listRowHtml(field, row)).join('');
+    host.hidden = rows.length === 0;
+  }
+
+  syncListFromDom(field, wrapper) {
+    const rows = [];
+    wrapper.querySelectorAll('[data-list-row]').forEach((rowEl) => {
+      const row = {};
+      let any = false;
+      (field.itemFields || []).forEach((sub) => {
+        const control = rowEl.querySelector(`[data-list-field="${sub.name}"]`);
+        let value = control ? control.value : '';
+        if (sub.type === 'number' && value !== '') value = Number(value);
+        row[sub.name] = value;
+        if (value !== '' && value !== null && value !== undefined) any = true;
+      });
+      if (any) rows.push(row);
+    });
+    this.values[field.name] = rows;
   }
 
   assignmentScopeOptions(scopeType) {
@@ -448,6 +586,46 @@ export class FormRenderer {
         if (!row || !wrapper || !field) return;
         row.remove();
         this.syncAssignmentsFromDom(field, wrapper);
+        return;
+      }
+      const kvAdd = event.target.closest('[data-kv-add]');
+      if (kvAdd) {
+        const wrapper = kvAdd.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'key-value');
+        if (!wrapper || !field) return;
+        this.syncKeyValueFromDom(field, wrapper);
+        this.values[field.name] = [...(this.values[field.name] || []), { key: '', value: '' }];
+        this.renderKeyValueRows(wrapper, field);
+        return;
+      }
+      const kvRemove = event.target.closest('[data-kv-remove]');
+      if (kvRemove) {
+        const row = kvRemove.closest('[data-kv-row]');
+        const wrapper = kvRemove.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'key-value');
+        if (!row || !wrapper || !field) return;
+        row.remove();
+        this.syncKeyValueFromDom(field, wrapper);
+        return;
+      }
+      const listAdd = event.target.closest('[data-list-add]');
+      if (listAdd) {
+        const wrapper = listAdd.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'list');
+        if (!wrapper || !field) return;
+        this.syncListFromDom(field, wrapper);
+        this.values[field.name] = [...(this.values[field.name] || []), {}];
+        this.renderListRows(wrapper, field);
+        return;
+      }
+      const listRemove = event.target.closest('[data-list-remove]');
+      if (listRemove) {
+        const row = listRemove.closest('[data-list-row]');
+        const wrapper = listRemove.closest('.tt-field');
+        const field = this.fields.find((f) => f.name === wrapper?.dataset.field && f.type === 'list');
+        if (!row || !wrapper || !field) return;
+        row.remove();
+        this.syncListFromDom(field, wrapper);
       }
     });
 
@@ -496,6 +674,10 @@ export class FormRenderer {
       if (!wrapper) return;
       if (field.type === 'role-assignments') {
         this.syncAssignmentsFromDom(field, wrapper);
+      } else if (field.type === 'key-value') {
+        this.syncKeyValueFromDom(field, wrapper);
+      } else if (field.type === 'list') {
+        this.syncListFromDom(field, wrapper);
       } else if (field.type === 'checkbox') {
         const input = wrapper.querySelector('input[type="checkbox"]');
         this.values[field.name] = Boolean(input && input.checked);
@@ -612,7 +794,16 @@ export class FormRenderer {
       const wrapper = this.wrappers[field.name];
       if (!wrapper || wrapper.hidden) return;
       const value = this.values[field.name];
-      if (field.type === 'checkbox') {
+      if (field.type === 'key-value') {
+        const obj = {};
+        (Array.isArray(value) ? value : []).forEach((row) => {
+          const key = String(row.key ?? '').trim();
+          if (key !== '') obj[key] = row.value === null || row.value === undefined ? '' : String(row.value);
+        });
+        out[field.name] = obj;
+      } else if (field.type === 'list') {
+        out[field.name] = (Array.isArray(value) ? value : []).map((row) => ({ ...row }));
+      } else if (field.type === 'checkbox') {
         out[field.name] = Boolean(value);
       } else if (field.type === 'checkbox-group') {
         out[field.name] = Array.isArray(value) ? [...value] : [];
@@ -648,6 +839,14 @@ export class FormRenderer {
         }
         return;
       }
+      if (field.type === 'key-value') {
+        const rows = Array.isArray(value) ? value : [];
+        if (rows.some((row) => String(row.key || '').trim() === '' && String(row.value || '') !== '')) {
+          errors[field.name] = 'Enter a name for every custom field value.';
+        }
+        return;
+      }
+      if (field.type === 'list') return;
       const isEmpty = field.type === 'checkbox'
         ? !value
         : Array.isArray(value)

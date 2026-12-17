@@ -1,0 +1,1006 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+use RuntimeException;
+use TinyTickets\App;
+use TinyTickets\Dto\AssetDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Dto\UserDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Ids;
+
+/**
+ * Builds a realistic demo tenant for a ~100-server managed-service provider:
+ * rooms, racks, networks, switches, exactly 100 servers, applications,
+ * databases, business services, incidents across the last ~18 months,
+ * problems, changes past/current/upcoming, service requests and KCS articles.
+ *
+ * Intended for demo/sandbox installations only: the `demo` login intentionally
+ * uses the password `demo`. Run through bin/seed-demo on an empty data dir.
+ */
+final class DemoSeeder
+{
+    private AuthContextDTO $ctx;
+    private AuthContextDTO $changeCoordinatorCtx;
+    private string $tenantId = '';
+    private int $nowTs = 0;
+    /** @var array<string, UserDTO> */
+    private array $users = [];
+    /** @var array<string, array<string, mixed>> */
+    private array $groups = [];
+    /** @var AssetDTO[] */
+    private array $services = [];
+    /** @var AssetDTO[] */
+    private array $servers = [];
+    /** @var AssetDTO[] */
+    private array $software = [];
+    /** @var AssetDTO[] */
+    private array $databases = [];
+    /** @var AssetDTO[] */
+    private array $applications = [];
+    /** @var AssetDTO[] */
+    private array $networks = [];
+    /** @var AssetDTO[] */
+    private array $switches = [];
+    /** @var array<string, string[]> */
+    private array $incidentsByService = [];
+
+    public function __construct(private readonly App $app)
+    {
+    }
+
+    /** @return array<string, mixed> summary */
+    public function seed(): array
+    {
+        if ($this->app->setup->isInitialized()) {
+            throw new RuntimeException('The installation is already initialised. Re-run with --reset in a throwaway/demo data directory.');
+        }
+        $this->nowTs = time();
+
+        $setup = $this->app->setup->complete([
+            'tenantName' => 'Northwind Technology Group',
+            'tenantSlug' => 'northwind-tech',
+            'supportEmail' => 'servicedesk@northwind.example',
+            'mailQueueEmail' => 'no-reply@northwind.example',
+            'timezone' => 'Europe/London',
+            'adminName' => 'Northwind Master Admin',
+            'adminEmail' => 'root@northwind.example',
+            'adminPassword' => 'NorthwindAdmin!2026',
+            'adminPasswordConfirm' => 'NorthwindAdmin!2026',
+            'groupName' => 'Service Desk',
+            'groupDescription' => 'First-line service desk for incidents and service requests.',
+            'authBackend' => 'local',
+        ]);
+        $tenant = $setup['tenant'];
+        $this->tenantId = $tenant->id;
+        $serviceDesk = $setup['group'];
+        $this->groups['servicedesk'] = ['id' => $serviceDesk->id, 'name' => $serviceDesk->name];
+
+        // Demo tenant administrator (email "demo", password "demo") plus staff.
+        $demoUser = $this->createUser(
+            'Dana Demo',
+            'demo',
+            'IT Service Manager',
+            ['tenant_administrator', 'change_manager', 'incident_manager'],
+            [$serviceDesk->id]
+        );
+        $this->ctx = $this->app->auth->contextForUser($demoUser);
+        $this->users['demo'] = $demoUser;
+
+        foreach ([
+            ['infrastructure', 'Infrastructure', 'INFRA', 'Data centre, compute and storage operations.'],
+            ['network', 'Network Operations', 'NETOPS', 'Core network, routing, switching and firewalls.'],
+            ['applications', 'Applications & Data', 'APPS', 'Business applications, integration and databases.'],
+            ['security', 'Security', 'SECURITY', 'Identity, endpoint and security operations.'],
+            ['workplace', 'Workplace Technology', 'WORKPLACE', 'End-user devices, collaboration and onboarding.'],
+        ] as [$key, $name, $code, $description]) {
+            $group = $this->app->groupService->create($this->ctx, [
+                'name' => $name,
+                'code' => $code,
+                'description' => $description,
+                'routingStrategy' => 'round_robin',
+            ]);
+            $this->groups[$key] = ['id' => $group->id, 'name' => $group->name];
+        }
+
+        foreach ([
+            ['alex', 'Alex Morgan', 'alex.morgan@northwind.example', 'Incident & Problem Manager', ['incident_manager', 'problem_manager', 'service_request_manager', 'knowledge_manager'], ['servicedesk']],
+            ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['incident_coordinator', 'problem_coordinator', 'asset_manager', 'change_coordinator'], ['infrastructure']],
+            ['tom', 'Tom Becker', 'tom.becker@northwind.example', 'Change Coordinator', ['change_coordinator', 'incident_coordinator'], ['applications']],
+            ['maya', 'Maya Chen', 'maya.chen@northwind.example', 'Network Engineer', ['incident_coordinator', 'asset_manager'], ['network']],
+            ['oliver', 'Oliver Grant', 'oliver.grant@northwind.example', 'Database & Application Support', ['incident_coordinator', 'problem_coordinator'], ['applications']],
+            ['sofia', 'Sofia Rossi', 'sofia.rossi@northwind.example', 'Service Desk Analyst', ['incident_coordinator', 'service_request_coordinator'], ['servicedesk']],
+            ['liam', 'Liam Walsh', 'liam.walsh@northwind.example', 'Security Analyst', ['incident_coordinator', 'change_coordinator'], ['security']],
+            ['hannah', 'Hannah Brooks', 'hannah.brooks@northwind.example', 'Knowledge Manager', ['knowledge_manager', 'knowledge_coordinator', 'incident_coordinator'], ['servicedesk']],
+            ['noah', 'Noah Patel', 'noah.patel@northwind.example', 'DCIM & Asset Manager', ['asset_manager', 'incident_coordinator'], ['infrastructure']],
+            ['emma', 'Emma Clarke', 'emma.clarke@northwind.example', 'Workplace Engineer', ['incident_coordinator', 'service_request_coordinator'], ['workplace']],
+            ['lucas', 'Lucas Meyer', 'lucas.meyer@northwind.example', 'Applications Lead', ['incident_coordinator', 'problem_coordinator', 'change_coordinator'], ['applications']],
+            ['nina', 'Nina Kowalski', 'nina.kowalski@northwind.example', 'Service Level Manager', ['service_level_manager', 'incident_coordinator'], ['servicedesk']],
+        ] as [$key, $name, $email, $title, $roles, $groupKeys]) {
+            $groupIds = array_map(fn (string $gk): string => $this->groups[$gk]['id'], $groupKeys);
+            $this->users[$key] = $this->createUser($name, $email, $title, $roles, $groupIds);
+        }
+        $this->changeCoordinatorCtx = $this->app->auth->contextForUser($this->users['tom']);
+
+        $this->app->slaLevelService->listForTenant($this->tenantId);
+        $this->seedInfrastructure();
+        $this->seedBusinessServices();
+        $this->seedRoutingRules();
+        $this->seedIncidents();
+        $this->seedProblems();
+        $this->seedChanges();
+        $this->seedServiceRequests();
+        $this->seedKnowledge();
+
+        return [
+            'tenantName' => $tenant->name,
+            'tenantSlug' => $tenant->slug,
+            'login' => ['email' => 'demo', 'password' => 'demo'],
+            'servers' => count($this->servers),
+            'services' => count($this->services),
+            'assets' => count($this->app->assetsRepo->forTenant($this->tenantId)),
+            'incidents' => count($this->app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $this->tenantId, scope: 'all'), 0, 1_000_000)->items),
+            'problems' => count($this->app->problemsRepo->forTenant($this->tenantId)),
+            'changes' => count($this->app->changesRepo->forTenant($this->tenantId)),
+            'serviceRequests' => count($this->app->serviceRequestsRepo->forTenant($this->tenantId)),
+            'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
+        ];
+    }
+
+    private function createUser(string $name, string $email, string $title, array $roles, array $groupIds): UserDTO
+    {
+        $now = Dates::now();
+        $assignments = [];
+        foreach (array_values(array_unique($roles)) as $role) {
+            $assignments[] = new RoleAssignmentDTO($role, RoleAssignmentDTO::SCOPE_TENANT, null);
+        }
+        $user = new UserDTO(
+            id: Ids::new('usr'),
+            tenantId: $this->tenantId,
+            name: $name,
+            email: strtolower($email),
+            title: $title,
+            passwordHash: password_hash('demo', PASSWORD_DEFAULT),
+            roles: $roles,
+            groupIds: $groupIds,
+            active: true,
+            createdAt: $now,
+            updatedAt: $now,
+            lastLoginAt: null,
+            assignments: $assignments,
+        );
+        $this->app->usersRepo->save($user);
+        return $this->app->usersRepo->findById($user->id) ?? $user;
+    }
+
+    private function iso(int $offsetDays = 0, int $offsetHours = 0): string
+    {
+        return gmdate('Y-m-d\TH:i:s.000\Z', $this->nowTs + $offsetDays * 86400 + $offsetHours * 3600);
+    }
+
+    private function date(int $offsetDays): string
+    {
+        return gmdate('Y-m-d', $this->nowTs + $offsetDays * 86400);
+    }
+
+    private function userId(string $key): ?string
+    {
+        return $this->users[$key]->id ?? null;
+    }
+
+    private function groupId(string $key): ?string
+    {
+        return $this->groups[$key]['id'] ?? null;
+    }
+
+    /** @return string[] */
+    private function staffIds(bool $ticketAgentsOnly = false): array
+    {
+        $ids = [];
+        foreach ($this->users as $key => $user) {
+            if ($ticketAgentsOnly && !in_array($key, ['demo', 'alex', 'priya', 'tom', 'maya', 'oliver', 'sofia', 'liam', 'hannah', 'noah', 'emma', 'lucas'], true)) {
+                continue;
+            }
+            $ids[] = $user->id;
+        }
+        return $ids;
+    }
+
+    private function createAsset(array $input): AssetDTO
+    {
+        return $this->app->assetService->create($this->ctx, $input);
+    }
+
+    private function seedInfrastructure(): void
+    {
+        $ownerInfra = $this->userId('noah');
+        $ownerNet = $this->userId('maya');
+        $ownerApps = $this->userId('lucas');
+
+        $rooms = [];
+        foreach ([
+            ['London DC1', 12, 'London DC1', 'Primary production data hall with 12 rack positions.'],
+            ['Manchester DC2', 8, 'Manchester DC2', 'Disaster recovery and staging data hall with 8 rack positions.'],
+        ] as [$name, $capacity, $location, $description]) {
+            $rooms[] = $this->createAsset([
+                'name' => $name, 'type' => 'room', 'description' => $description,
+                'criticality' => 'high', 'environment' => 'production', 'ownerId' => $ownerInfra,
+                'supportGroupId' => $this->groupId('infrastructure'), 'location' => $location,
+                'category' => 'facility', 'rackCapacity' => $capacity,
+                'goLiveDate' => $this->date(-1460), 'refreshDate' => $this->date(120),
+                'lastVerifiedAt' => $this->date(-14), 'notes' => $description,
+            ]);
+        }
+
+        $networkDefs = [
+            ['PROD-APP', 'Production application network', '10.20.0.0/24 · VLAN 120', 'production', 'critical'],
+            ['PROD-DB', 'Production database network', '10.21.0.0/24 · VLAN 121', 'production', 'critical'],
+            ['PROD-MGMT', 'Production management network', '10.22.0.0/24 · VLAN 122', 'production', 'high'],
+            ['PROD-DMZ', 'Production DMZ / edge network', '10.23.0.0/24 · VLAN 123', 'production', 'critical'],
+            ['PROD-STORAGE', 'Production storage / backup network', '10.24.0.0/24 · VLAN 124', 'production', 'high'],
+            ['DR-APP', 'Disaster recovery application network', '10.30.0.0/24 · VLAN 220', 'disaster_recovery', 'high'],
+            ['STAGING', 'Staging / pre-production network', '10.40.0.0/24 · VLAN 320', 'staging', 'medium'],
+            ['TEST-DEV', 'Test and development network', '10.50.0.0/24 · VLAN 420', 'test', 'medium'],
+            ['CORP-MGMT', 'Corporate management network', '10.60.0.0/24 · VLAN 520', 'production', 'high'],
+            ['CLOUD-VPC', 'Cloud VPC transit network', '10.70.0.0/16 · VPC shared services', 'production', 'high'],
+        ];
+        foreach ($networkDefs as $i => [$name, $description, $notes, $env, $crit]) {
+            $this->networks[] = $this->createAsset([
+                'name' => $name, 'type' => 'network', 'description' => $description,
+                'criticality' => $crit, 'environment' => $env, 'ownerId' => $ownerNet,
+                'supportGroupId' => $this->groupId('network'), 'location' => $env === 'disaster_recovery' ? 'Manchester DC2' : 'London DC1',
+                'category' => 'network', 'vendor' => 'Cisco', 'notes' => $notes,
+                'goLiveDate' => $this->date(-1200), 'refreshDate' => $this->date(60 + ($i % 5) * 20),
+                'lastVerifiedAt' => $this->date(-30), 'complianceStatus' => 'compliant',
+                'complianceExpiry' => $this->date(180), 'customFields' => ['vlan' => (string) (120 + $i * 10), 'subnet' => $notes],
+            ]);
+        }
+
+        $rackDefs = [];
+        for ($i = 1; $i <= 8; $i++) {
+            $rackDefs[] = ['LDN-A' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $rooms[0]->id, 'London DC1', 'production'];
+        }
+        for ($i = 1; $i <= 6; $i++) {
+            $rackDefs[] = ['MAN-B' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $rooms[1]->id, 'Manchester DC2', $i <= 3 ? 'disaster_recovery' : 'staging'];
+        }
+        $racks = [];
+        foreach ($rackDefs as $idx => [$name, $roomId, $location, $env]) {
+            $rack = $this->createAsset([
+                'name' => $name, 'type' => 'rack', 'description' => '42U cabinet ' . $name . ' in ' . $location,
+                'criticality' => 'high', 'environment' => $env, 'ownerId' => $ownerInfra,
+                'supportGroupId' => $this->groupId('infrastructure'), 'location' => $location,
+                'category' => 'facility', 'roomId' => $roomId, 'rackCapacityU' => 42,
+                'goLiveDate' => $this->date(-1100), 'refreshDate' => $this->date(150),
+                'lastVerifiedAt' => $this->date(-21), 'customFields' => ['powerFeed' => ($idx % 2 === 0 ? 'A+B' : 'B'), 'pdu' => 'APC AP8853'],
+            ]);
+            $racks[] = $rack;
+            $network = $this->networks[$env === 'disaster_recovery' ? 5 : ($idx % 5)];
+            $switchName = 'sw-' . strtolower($name);
+            $switch = $this->createAsset([
+                'name' => $switchName, 'type' => 'switch', 'description' => 'Top-of-rack access switch for ' . $name,
+                'criticality' => 'high', 'environment' => $env, 'ownerId' => $ownerNet,
+                'supportGroupId' => $this->groupId('network'), 'location' => $location,
+                'category' => 'network', 'vendor' => 'Cisco', 'model' => 'Catalyst 9300-48P',
+                'serialNumber' => 'FCW' . str_pad((string) (2300 + $idx), 4, '0', STR_PAD_LEFT) . 'XYZ',
+                'assetTag' => 'SW-' . strtoupper($name), 'hostname' => $switchName . '.corp.example',
+                'ipAddress' => '10.22.0.' . (20 + $idx), 'operatingSystem' => 'Cisco IOS-XE',
+                'rackId' => $rack->id, 'rackPositionU' => 42, 'heightU' => 1, 'powerDrawWatts' => 120,
+                'portCount' => 48, 'networkId' => $network->id,
+                'goLiveDate' => $this->date(-1000), 'endOfSupportDate' => $this->date(500 + $idx * 20),
+                'refreshDate' => $this->date(90), 'vendorSupportEndDate' => $this->date(400),
+                'lastVerifiedAt' => $this->date(-10), 'complianceStatus' => 'compliant', 'complianceExpiry' => $this->date(240),
+                'customFields' => ['iosVersion' => '17.9.4a', 'uplink' => 'Te1/1/1, Te1/1/2'],
+            ]);
+            $this->switches[] = $switch;
+        }
+
+        // 60 physical rack servers + 40 virtual/cloud servers = exactly 100 servers.
+        $roles = ['app', 'web', 'db', 'cache', 'mq', 'file', 'backup', 'dc', 'k8s', 'mon'];
+        $osChoices = ['Windows Server 2022', 'Ubuntu 24.04 LTS', 'Ubuntu 22.04 LTS', 'RHEL 9', 'VMware ESXi 8'];
+        $vendors = ['Dell', 'HPE'];
+        $models = ['PowerEdge R660', 'PowerEdge R760', 'ProLiant DL380 Gen11', 'ProLiant DL360 Gen11'];
+        $envs = ['production', 'production', 'production', 'staging', 'disaster_recovery'];
+        $crittys = ['critical', 'high', 'high', 'medium', 'low'];
+        $owners = [$ownerInfra, $ownerApps, $ownerNet, $this->userId('priya'), $this->userId('oliver')];
+        $groups = ['infrastructure', 'applications', 'network'];
+        $pointer = array_fill(0, count($racks), 1);
+        for ($i = 0; $i < 60; $i++) {
+            $rackIdx = $i % count($racks);
+            $rack = $racks[$rackIdx];
+            $height = [1, 2, 1, 1, 2, 1, 1, 2, 1, 1][$i % 10];
+            $pos = $pointer[$rackIdx];
+            $pointer[$rackIdx] += $height;
+            $env = $envs[$i % count($envs)];
+            $role = $roles[$i % count($roles)];
+            $name = sprintf('%s-%s-%02d', $role, $env === 'production' ? 'prd' : ($env === 'staging' ? 'stg' : 'dr'), $i + 1);
+            $location = $rackIdx < 8 ? 'London DC1' : 'Manchester DC2';
+            $network = $this->networks[$rackIdx < 8 ? ($rackIdx % 5) : 5];
+            $switch = $this->switches[$rackIdx];
+            $ownersId = $owners[$i % count($owners)];
+            $groupKey = $groups[$i % count($groups)];
+            $refreshDays = $i % 11 === 0 ? -20 : 90 + ($i % 4) * 45;
+            $supportDays = $i % 13 === 0 ? -10 : 200 + ($i % 6) * 60;
+            $compliance = $i % 17 === 0 ? 'non_compliant' : ($i % 7 === 0 ? 'pending' : 'compliant');
+            $server = $this->createAsset([
+                'name' => $name,
+                'type' => 'server',
+                'description' => sprintf('%s server hosting %s workload in %s.', ucfirst($env), $role, strtolower($location)),
+                'criticality' => $crittys[$i % count($crittys)],
+                'environment' => $env,
+                'ownerId' => $ownersId,
+                'supportGroupId' => $this->groupId($groupKey),
+                'location' => $location,
+                'category' => 'compute',
+                'vendor' => $vendors[$i % count($vendors)],
+                'model' => $models[$i % count($models)],
+                'serialNumber' => 'SRV' . str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT) . 'NW',
+                'assetTag' => 'SRV-' . str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT),
+                'hostname' => $name . '.corp.example',
+                'ipAddress' => sprintf('10.%d.%d.%d', 20 + ($rackIdx % 5), $rackIdx, 10 + $i),
+                'operatingSystem' => $osChoices[$i % count($osChoices)],
+                'rackId' => $rack->id,
+                'rackPositionU' => $pos,
+                'heightU' => $height,
+                'powerDrawWatts' => $height === 2 ? 420 + ($i % 5) * 30 : 180 + ($i % 6) * 20,
+                'networkId' => $network->id,
+                'dependsOnIds' => [$switch->id, $network->id],
+                'networkInterfaces' => [[
+                    'name' => 'eth0',
+                    'mac' => sprintf('00:1b:44:%02x:%02x:%02x', $rackIdx + 1, ($i >> 4) & 0xff, $i & 0xff),
+                    'ipAddress' => sprintf('10.%d.%d.%d', 20 + ($rackIdx % 5), $rackIdx, 10 + $i),
+                    'speedMbps' => $i % 4 === 0 ? 10000 : 1000,
+                    'connectedSwitchId' => $switch->id,
+                    'switchPort' => 'Gi1/0/' . (($i % 44) + 1),
+                ]],
+                'goLiveDate' => $this->date(-900 + ($i * 7) % 300),
+                'endOfSupportDate' => $this->date(180 + ($i % 12) * 90),
+                'vendorSupportEndDate' => $this->date($supportDays),
+                'refreshDate' => $this->date($refreshDays),
+                'lastVerifiedAt' => $this->date(-60 + ($i % 40)),
+                'complianceStatus' => $compliance,
+                'complianceExpiry' => $this->date($compliance === 'non_compliant' ? -15 : 30 + ($i % 8) * 30),
+                'customFields' => [
+                    'costCentre' => 'CC' . (100 + ($i % 9)),
+                    'assetCustodian' => $this->users[['noah', 'priya', 'lucas', 'oliver', 'maya'][$i % 5]]->name,
+                    'backupTier' => $i % 5 === 0 ? 'Tier 1' : ($i % 3 === 0 ? 'Tier 2' : 'Tier 3'),
+                    'patchGroup' => 'WG-' . (1 + ($i % 6)),
+                ],
+            ]);
+            $server->customFields = $server->customFields;
+            $this->servers[] = $server;
+        }
+        // 40 virtual / cloud servers
+        for ($i = 0; $i < 40; $i++) {
+            $env = ['production', 'production', 'staging', 'test', 'development'][$i % 5];
+            $role = $roles[$i % count($roles)];
+            $name = sprintf('%s-%02d', $role === 'db' ? 'vm-db' : 'vm-' . $role, $i + 1);
+            $network = $this->networks[$env === 'production' ? 9 : ($env === 'staging' ? 6 : 7)];
+            $server = $this->createAsset([
+                'name' => $name,
+                'type' => 'server',
+                'description' => sprintf('Virtual %s server in the %s cloud/VM platform.', $role, $env),
+                'criticality' => $crittys[($i + 2) % count($crittys)],
+                'environment' => $env,
+                'ownerId' => $owners[$i % count($owners)],
+                'supportGroupId' => $this->groupId($groups[$i % count($groups)]),
+                'location' => $i % 2 === 0 ? 'Cloud / EU-West' : 'Cloud / UK-South',
+                'category' => 'compute',
+                'vendor' => $i % 2 === 0 ? 'Microsoft' : 'VMware',
+                'model' => $i % 2 === 0 ? 'Azure Standard_D4s_v5' : 'VMware vSphere VM',
+                'serialNumber' => 'VM' . str_pad((string) (2000 + $i), 5, '0', STR_PAD_LEFT) . 'NW',
+                'assetTag' => 'VM-' . str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT),
+                'hostname' => $name . '.cloud.example',
+                'ipAddress' => sprintf('10.%d.%d.%d', 70 + ($i % 3), 10 + ($i % 8), 20 + $i),
+                'operatingSystem' => $osChoices[$i % 4],
+                'networkId' => $network->id,
+                'dependsOnIds' => [$network->id],
+                'networkInterfaces' => [[
+                    'name' => 'ens192',
+                    'mac' => sprintf('00:50:56:%02x:%02x:%02x', 10 + ($i % 5), ($i >> 3) & 0xff, $i & 0xff),
+                    'ipAddress' => sprintf('10.%d.%d.%d', 70 + ($i % 3), 10 + ($i % 8), 20 + $i),
+                    'speedMbps' => 10000,
+                    'connectedSwitchId' => null,
+                    'switchPort' => '',
+                ]],
+                'goLiveDate' => $this->date(-650 + ($i * 11) % 260),
+                'endOfSupportDate' => $this->date(365 + ($i % 8) * 60),
+                'vendorSupportEndDate' => $this->date(250 + ($i % 6) * 70),
+                'refreshDate' => $this->date($i % 9 === 0 ? -12 : 60 + ($i % 5) * 30),
+                'lastVerifiedAt' => $this->date(-45 + ($i % 30)),
+                'complianceStatus' => $i % 13 === 0 ? 'pending' : 'compliant',
+                'complianceExpiry' => $this->date(90 + ($i % 6) * 40),
+                'customFields' => [
+                    'costCentre' => 'CC' . (100 + ($i % 9)),
+                    'assetCustodian' => $this->users[['lucas', 'oliver', 'priya'][$i % 3]]->name,
+                    'backupTier' => $i % 4 === 0 ? 'Tier 1' : 'Tier 3',
+                    'patchGroup' => 'WG-' . (1 + ($i % 6)),
+                ],
+            ]);
+            $this->servers[] = $server;
+        }
+
+        // Software/application products
+        $softwareDefs = [
+            ['Microsoft 365', 'Microsoft', '2026.1', 'saas', 350], ['SAP S/4HANA', 'SAP', '2025 FPS2', 'commercial', 250],
+            ['Salesforce CRM', 'Salesforce', 'Winter 26', 'saas', 180], ['ServiceNow ITSM', 'ServiceNow', 'Washington DC', 'saas', 80],
+            ['Jira Service Management', 'Atlassian', '10.4', 'saas', 300], ['Confluence', 'Atlassian', '9.2', 'saas', 300],
+            ['GitHub Enterprise', 'GitHub', '3.14', 'saas', 220], ['Azure DevOps', 'Microsoft', '2026', 'saas', 150],
+            ['Oracle E-Business Suite', 'Oracle', '12.2.14', 'commercial', 120], ['Workday HR', 'Workday', '2026.1', 'saas', 400],
+            ['Okta Identity Cloud', 'Okta', '2026.1', 'saas', 350], ['Slack', 'Salesforce', '2026', 'saas', 350],
+            ['Zoom Workplace', 'Zoom', '2026', 'saas', 350], ['CrowdStrike Falcon', 'CrowdStrike', '2026', 'saas', 420],
+            ['Splunk Enterprise', 'Splunk', '9.3', 'commercial', 40], ['Tableau Server', 'Salesforce', '2025.3', 'commercial', 60],
+            ['DocuSign', 'DocuSign', '2026', 'saas', 100], ['Zendesk Support', 'Zendesk', '2026', 'saas', 45],
+        ];
+        foreach ($softwareDefs as $i => [$name, $vendor, $version, $licenseType, $count]) {
+            $compliance = $i % 9 === 0 ? 'pending' : 'compliant';
+            $this->software[] = $this->createAsset([
+                'name' => $name, 'type' => 'software', 'description' => $name . ' enterprise application platform.',
+                'criticality' => $crittys[($i + 1) % count($crittys)], 'environment' => $i % 6 === 5 ? 'staging' : 'production',
+                'ownerId' => $owners[$i % count($owners)], 'supportGroupId' => $this->groupId('applications'),
+                'location' => 'Cloud / EU-West', 'category' => 'application',
+                'vendor' => in_array($vendor, ['Microsoft', 'Dell', 'HPE', 'Cisco', 'VMware', 'Oracle', 'IBM', 'Red Hat', 'in-house'], true) ? $vendor : 'Other / third party',
+                'version' => $version, 'licenseType' => $licenseType, 'licenseCount' => $count,
+                'licenseExpiry' => $this->date(60 + ($i % 8) * 45),
+                'goLiveDate' => $this->date(-800 + $i * 15), 'endOfSupportDate' => $this->date(400 + ($i % 7) * 90),
+                'refreshDate' => $this->date($i % 8 === 0 ? -5 : 90 + ($i % 4) * 30),
+                'vendorSupportEndDate' => $this->date(300 + ($i % 6) * 60),
+                'lastVerifiedAt' => $this->date(-30 + ($i % 20)), 'complianceStatus' => $compliance,
+                'complianceExpiry' => $this->date(120 + ($i % 5) * 50),
+                'customFields' => ['costCentre' => 'CC' . (200 + ($i % 5)), 'contractOwner' => 'Procurement', 'licenseModel' => $licenseType],
+            ]);
+        }
+        // Databases
+        $dbDefs = [['db-payroll-prod', 'Payroll database', 'critical'], ['db-hr-prod', 'HR database', 'high'], ['db-crm-prod', 'CRM database', 'high'], ['db-finance-prod', 'Finance database', 'critical'], ['db-warehouse-prod', 'Data warehouse', 'high'], ['db-identity-prod', 'Identity database', 'critical'], ['db-app-staging', 'Staging application database', 'medium'], ['db-archive-prod', 'Archive database', 'low']];
+        foreach ($dbDefs as $i => [$name, $description, $crit]) {
+            $env = str_contains($name, 'staging') ? 'staging' : 'production';
+            $this->databases[] = $this->createAsset([
+                'name' => $name, 'type' => 'database', 'description' => $description . ' hosting transactional data.',
+                'criticality' => $crit, 'environment' => $env, 'ownerId' => $this->userId('oliver'),
+                'supportGroupId' => $this->groupId('applications'), 'location' => $env === 'staging' ? 'Manchester DC2' : 'London DC1',
+                'category' => 'storage', 'networkId' => $this->networks[$env === 'staging' ? 6 : 1]->id,
+                'dependsOnIds' => [$this->servers[10 + $i]->id, $this->networks[$env === 'staging' ? 6 : 1]->id],
+                'goLiveDate' => $this->date(-700 + $i * 20), 'endOfSupportDate' => $this->date(500 + ($i % 4) * 100),
+                'refreshDate' => $this->date(90), 'vendorSupportEndDate' => $this->date(350),
+                'lastVerifiedAt' => $this->date(-20), 'complianceStatus' => $i === 6 ? 'pending' : 'compliant',
+                'complianceExpiry' => $this->date(150), 'notes' => 'RMAN backup to tape/object storage; quarterly restore test.',
+                'customFields' => ['engine' => $i % 2 === 0 ? 'PostgreSQL 16' : 'SQL Server 2022', 'backupPolicy' => 'Daily incremental, weekly full', 'dataClass' => $crit === 'critical' ? 'Confidential' : 'Internal'],
+            ]);
+        }
+        // Logical applications
+        $appDefs = [['Payments API', 'critical'], ['Customer Portal', 'critical'], ['Identity Provider', 'critical'], ['Data Integration Hub', 'high'], ['Backup Console', 'high'], ['Monitoring Stack', 'high'], ['CI/CD Pipeline', 'high'], ['Email Gateway', 'high'], ['Service Desk Portal', 'medium'], ['Analytics Platform', 'medium']];
+        foreach ($appDefs as $i => [$name, $crit]) {
+            $this->applications[] = $this->createAsset([
+                'name' => $name, 'type' => 'application', 'description' => $name . ' workload and service tier.',
+                'criticality' => $crit, 'environment' => 'production', 'ownerId' => $owners[$i % count($owners)],
+                'supportGroupId' => $this->groupId('applications'), 'location' => 'Cloud / EU-West',
+                'category' => 'application', 'networkId' => $this->networks[$i % 5 === 4 ? 9 : 0]->id,
+                'dependsOnIds' => [$this->servers[5 + $i]->id, $this->databases[$i % count($this->databases)]->id, $this->networks[0]->id],
+                'goLiveDate' => $this->date(-600 + $i * 15), 'endOfSupportDate' => $this->date(600),
+                'refreshDate' => $this->date($i % 6 === 0 ? -25 : 120), 'vendorSupportEndDate' => $this->date(450),
+                'lastVerifiedAt' => $this->date(-25), 'complianceStatus' => 'compliant', 'complianceExpiry' => $this->date(200),
+                'customFields' => ['ownerTeam' => 'Applications & Data', 'tier' => $crit, 'runbook' => 'KB linked'],
+            ]);
+        }
+    }
+
+    private function seedBusinessServices(): void
+    {
+        $defs = [
+            ['Payments & Payroll', 'critical', 'production', 'demo', 'applications', '24x7', '99.99% monthly', 'London DC1', 'Payments processing, payroll runs and finance integrations.', true],
+            ['Customer Portal', 'critical', 'production', 'demo', 'applications', '24x7', '99.95% monthly', 'Cloud / EU-West', 'Public customer self-service portal and account management.', true],
+            ['Identity & Access', 'critical', 'production', 'demo', 'security', '24x7', '99.99% monthly', 'London DC1', 'Single sign-on, MFA and directory services for all staff and customers.', false],
+            ['Email & Collaboration', 'high', 'production', 'demo', 'workplace', 'Mon-Fri 08:00-18:00', '99.9% monthly', 'Cloud / EU-West', 'Corporate email, chat and document collaboration.', true],
+            ['Core Network', 'critical', 'production', 'maya', 'network', '24x7', '99.99% monthly', 'London DC1', 'Data centre and WAN connectivity underpinning all services.', false],
+            ['Data Platform', 'high', 'production', 'lucas', 'applications', 'Mon-Fri 07:00-19:00', '99.9% monthly', 'London DC1', 'Data warehouse, reporting and analytics pipelines.', false],
+            ['Backup & Recovery', 'high', 'production', 'priya', 'infrastructure', '24x7', '99.9% monthly', 'London DC1', 'Backup, replication and disaster recovery for business systems.', false],
+            ['HR System', 'high', 'production', 'emma', 'applications', 'Mon-Fri 08:00-18:00', '99.5% monthly', 'Cloud / EU-West', 'Workday HR, absence and onboarding workflows.', false],
+            ['Service Desk', 'high', 'production', 'sofia', 'servicedesk', 'Mon-Fri 08:00-18:00', '99.9% business hours', 'Cloud / EU-West', 'Incident, request and knowledge management for the organisation.', false],
+            ['E-commerce', 'critical', 'production', 'demo', 'applications', '24x7', '99.95% monthly', 'Cloud / EU-West', 'Online storefront, checkout and fulfilment integrations.', false],
+            ['VPN & Remote Access', 'high', 'production', 'maya', 'network', '24x7', '99.9% monthly', 'London DC1', 'Remote access and site-to-site VPN services.', false],
+            ['Monitoring & Observability', 'high', 'production', 'priya', 'infrastructure', '24x7', '99.9% monthly', 'London DC1', 'Infrastructure monitoring, log aggregation and alerting.', false],
+            ['CI/CD Platform', 'medium', 'production', 'lucas', 'applications', 'Mon-Fri 07:00-19:00', '99.5% monthly', 'Cloud / UK-South', 'Build, test and deployment pipelines for applications.', false],
+            ['File & Print Services', 'medium', 'production', 'emma', 'workplace', 'Mon-Fri 08:00-18:00', '99.5% monthly', 'London DC1', 'File shares, document storage and managed print.', false],
+            ['Security Operations', 'high', 'production', 'liam', 'security', '24x7', '99.9% monthly', 'London DC1', 'Endpoint protection, SIEM monitoring and vulnerability management.', false],
+        ];
+        foreach ($defs as $i => [$name, $crit, $env, $ownerKey, $groupKey, $hours, $avail, $location, $description, $isDemoOwned]) {
+            $depends = [
+                $this->applications[$i % count($this->applications)]->id,
+                $this->databases[$i % count($this->databases)]->id,
+                $this->servers[20 + $i]->id,
+                $this->networks[0]->id,
+            ];
+            if ($i % 5 === 0) {
+                $depends[] = $this->software[$i % count($this->software)]->id;
+            }
+            $refresh = $i % 5 === 0 ? $this->date(-30) : $this->date(75 + $i * 10);
+            $this->services[] = $this->createAsset([
+                'name' => $name,
+                'type' => 'service',
+                'description' => $description,
+                'criticality' => $crit,
+                'environment' => $env,
+                'ownerId' => $this->userId($ownerKey),
+                'supportGroupId' => $this->groupId($groupKey),
+                'location' => $location,
+                'category' => 'business-service',
+                'serviceHours' => $hours,
+                'availabilityTarget' => $avail,
+                'goLiveDate' => $this->date(-1000 + $i * 20),
+                'endOfSupportDate' => $i === 0 ? $this->date(-10) : ($i === 1 ? $this->date(30) : $this->date(900)),
+                'refreshDate' => $refresh,
+                'vendorSupportEndDate' => $i === 0 ? $this->date(-5) : ($i === 1 ? $this->date(45) : $this->date(600)),
+                'lastVerifiedAt' => $this->date(-30 + ($i % 5) * 5),
+                'complianceStatus' => $i % 7 === 0 ? 'pending' : 'compliant',
+                'complianceExpiry' => $this->date($i % 7 === 0 ? 20 : 180 + $i * 10),
+                'dependsOnIds' => array_values(array_unique($depends)),
+                'notes' => 'Business service owned by ' . ($isDemoOwned ? 'Dana Demo' : $this->users[$ownerKey]->name) . '. Service review aligned to SLA level matrix.',
+                'customFields' => ['businessOwner' => $this->users[$ownerKey]->name, 'serviceTier' => $crit, 'reviewCadence' => 'Quarterly', 'costCentre' => 'CC' . (300 + $i)],
+            ]);
+        }
+    }
+
+    private function seedRoutingRules(): void
+    {
+        $rules = [
+            ['Security incidents', 'Route security category incidents to the Security group.', 'all', 'security', '', '', '', 'security', 'round_robin'],
+            ['Network incidents', 'Route network category incidents to Network Operations.', 'all', 'network', '', '', '', 'network', 'round_robin'],
+            ['Email and collaboration', 'Route email category incidents to Workplace Technology.', 'all', 'email', '', '', '', 'workplace', 'round_robin'],
+            ['Hardware and facilities', 'Route hardware incidents to the Service Desk queue.', 'all', 'hardware', '', '', '', 'servicedesk', 'round_robin'],
+        ];
+        foreach ($rules as [$name, $description, $match, $category, $priority, $channel, $keywords, $groupKey, $strategy]) {
+            try {
+                $this->app->routingRuleService->create($this->ctx, [
+                    'name' => $name, 'description' => $description, 'match' => $match,
+                    'category' => $category, 'priority' => $priority, 'channel' => $channel,
+                    'keywords' => $keywords, 'groupId' => $this->groupId($groupKey), 'strategy' => $strategy,
+                ]);
+            } catch (\Throwable) {
+                // Routing rule test shape may differ; demo data continues either way.
+            }
+        }
+    }
+
+    private function seedIncidents(): void
+    {
+        $requesters = [
+            ['Emma Clarke', 'emma.clarke@northwind.example'], ['James Wilson', 'james.wilson@northwind.example'],
+            ['Chloe Martin', 'chloe.martin@northwind.example'], ['Daniel Okafor', 'daniel.okafor@northwind.example'],
+            ['Aisha Khan', 'aisha.khan@northwind.example'], ['Ben Taylor', 'ben.taylor@northwind.example'],
+            ['Grace Evans', 'grace.evans@northwind.example'], ['Ryan Murphy', 'ryan.murphy@northwind.example'],
+        ];
+        $categories = ['software', 'network', 'hardware', 'access', 'email', 'security', 'facilities', 'other'];
+        $channels = ['portal', 'email', 'phone', 'chat', 'walk_in'];
+        $issues = [
+            'cannot sign in or access the service', 'is running slowly for multiple users', 'returns an error when saving records',
+            'shows a blank page after login', 'is unavailable for the whole team', 'has intermittent connection drops',
+            'is failing a scheduled overnight job', 'reports a certificate or login prompt error', 'has high response times',
+            'is blocking month-end processing', 'is not syncing data to downstream systems', 'has a broken report export',
+        ];
+        $subjects = ['Multiple users', 'A single team', 'Several offices', 'One user', 'The finance team', 'All staff'];
+        $assignees = array_values(array_filter(array_map(fn (string $key): ?string => $this->userId($key), ['demo', 'alex', 'priya', 'tom', 'maya', 'oliver', 'sofia', 'liam', 'hannah', 'noah', 'emma', 'lucas'])));
+        $total = 120;
+        for ($i = 0; $i < $total; $i++) {
+            $service = $this->services[$i % count($this->services)];
+            $isOpenBucket = $i < 18;
+            $isResolvedBucket = $i >= 18 && $i < 34;
+            if ($isOpenBucket) {
+                $status = ['new', 'assigned', 'in_progress', 'on_hold'][$i % 4];
+                $daysAgo = $i < 8 ? 0 : 1 + ($i % 14);
+                if ($i === 17) {
+                    $daysAgo = 26;
+                }
+            } elseif ($isResolvedBucket) {
+                $status = 'resolved';
+                $daysAgo = 4 + ($i - 18) * 13;
+            } else {
+                $status = 'closed';
+                $daysAgo = 40 + (($i - 34) * 5) % 500;
+            }
+            $createdTs = $this->nowTs - $daysAgo * 86400 - (($i * 7) % 20) * 3600 - (($i * 13) % 50) * 60;
+            $createdIso = gmdate('Y-m-d\TH:i:s.000\Z', $createdTs);
+            $requester = $requesters[$i % count($requesters)];
+            $category = $categories[$i % count($categories)];
+            $impact = ['high', 'medium', 'low'][$i % 3];
+            $urgency = ['high', 'medium', 'low'][($i + 1) % 3];
+            if ($i % 29 === 0) {
+                $impact = 'high';
+                $urgency = 'high';
+            }
+            $major = ($i % 41 === 0);
+            $assetIds = [$service->id];
+            if ($i % 3 === 0) {
+                $assetIds[] = $this->servers[($i * 7) % count($this->servers)]->id;
+            }
+            $title = sprintf('%s: %s %s', $service->name, $subjects[$i % count($subjects)], $issues[$i % count($issues)]);
+            $description = sprintf('User report for %s: %s. Observed at %s. Business impact: %s. Steps to reproduce and screenshots captured in the ticket history.', $service->name, $issues[$i % count($issues)], strtolower($requesters[$i % count($requesters)][0]), $impact);
+            $channel = $channels[$i % count($channels)];
+            $created = $this->app->ticketService->create($this->ctx, [
+                'title' => $title,
+                'description' => $description,
+                'category' => $category,
+                'impact' => $impact,
+                'urgency' => $urgency,
+                'majorIncident' => $major,
+                'channel' => $channel,
+                'requesterName' => $requester[0],
+                'requesterEmail' => $requester[1],
+                'notifyRequester' => false,
+                'assetIds' => $assetIds,
+            ]);
+            $ticket = $this->app->ticketsRepo->find($this->tenantId, $created['id']);
+            if ($ticket === null) {
+                continue;
+            }
+            $ticket->status = $status;
+            $ticket->createdAt = $createdIso;
+            $ticket->updatedAt = $createdIso;
+            $ticket->groupId = null;
+            $ticket->assigneeId = null;
+            $ticket->resolvedAt = null;
+            $ticket->closedAt = null;
+            $ticket->resolutionCode = null;
+            $ticket->resolutionNotes = null;
+            $ticket->sla = $this->app->sla->initial($ticket->priority, $createdIso);
+            if ($status !== 'new') {
+                $ticket->groupId = $service->supportGroupId;
+                $ticket->assigneeId = $assignees[$i % count($assignees)];
+            }
+            if ($status !== 'new' || $i % 2 === 0) {
+                $responseOffset = (int) round($ticket->sla->responseTargetMinutes * ($i % 4 === 0 ? 1.6 : 0.55));
+                $ticket->sla->firstResponseAt = Dates::addMinutes($createdIso, $responseOffset);
+            }
+            if (in_array($status, ['resolved', 'closed'], true)) {
+                $resolutionOffset = (int) round($ticket->sla->resolutionTargetMinutes * ($i % 5 === 0 ? 1.45 : 0.7));
+                $resolvedIso = Dates::addMinutes($createdIso, $resolutionOffset);
+                if ($resolvedIso > $this->iso(-1)) {
+                    $resolvedIso = Dates::addMinutes($this->iso(-1), -60 - ($i % 30));
+                }
+                $ticket->resolvedAt = $resolvedIso;
+                $ticket->sla->resolvedAt = $resolvedIso;
+                $ticket->resolutionCode = $i % 4 === 0 ? 'workaround' : 'fixed';
+                $ticket->resolutionNotes = $i % 4 === 0
+                    ? 'Workaround applied and incident monitored; permanent fix tracked under a problem or change record.'
+                    : 'Fix verified with the requester and service checks passed. Incident closed after confirmation.';
+                $ticket->updatedAt = $resolvedIso;
+                if ($status === 'closed') {
+                    $closedIso = Dates::addMinutes($resolvedIso, 240 + ($i % 48) * 30);
+                    if ($closedIso > $this->iso(-1)) {
+                        $closedIso = Dates::addMinutes($this->iso(-1), -30 - ($i % 20));
+                    }
+                    $ticket->closedAt = $closedIso;
+                    $ticket->updatedAt = $closedIso;
+                }
+            } elseif ($status === 'on_hold') {
+                $ticket->sla->pausedAt = Dates::addMinutes($createdIso, 120);
+            } else {
+                $ticket->updatedAt = Dates::addMinutes($createdIso, 15 + ($i % 60));
+            }
+            foreach ($ticket->events as $evtIndex => $event) {
+                $event->at = $evtIndex === 0 ? $createdIso : ($ticket->updatedAt ?: $createdIso);
+            }
+            $this->app->ticketsRepo->save($ticket);
+            $this->incidentsByService[$service->id][] = $ticket->id;
+        }
+    }
+
+    private function seedProblems(): void
+    {
+        $problemCategories = ['infrastructure', 'application', 'network', 'security', 'process', 'other'];
+        $defs = [
+            ['Recurring VPN disconnects after firmware update', 'Repeated VPN session drops reported across remote users after the latest firewall firmware upgrade.', 'network', 'high', 'maya', 'network', 0, 'known_error', 'Reconnect using the backup VPN gateway or restart the VPN client; permanent firmware fix scheduled.'],
+            ['Payroll batch job intermittent failure', 'The overnight payroll batch intermittently fails when a file lock is left behind by the reporting extract.', 'application', 'critical', 'oliver', 'applications', 0, 'investigating', ''],
+            ['Intermittent authentication timeouts', 'Identity provider latency spikes every morning between 08:30 and 09:15 affecting SSO logins.', 'application', 'critical', 'lucas', 'applications', 2, 'investigating', ''],
+            ['Email delivery delays to external recipients', 'Outbound email queues show delays of 15–30 minutes for external domains during peak hours.', 'infrastructure', 'high', 'alex', 'servicedesk', 3, 'known_error', 'Use the secondary mail flow or resend from the alternate gateway; capacity upgrade planned.'],
+            ['Backup job failures on storage nodes', 'Three backup jobs fail nightly on the secondary storage node with a temporary mount error.', 'infrastructure', 'high', 'priya', 'infrastructure', 6, 'known_error', 'Retry the backup job from the backup console and monitor the next window.'],
+            ['Customer portal slow response at month end', 'Portal response times exceed the SLO target during month-end invoicing peaks.', 'application', 'high', 'lucas', 'applications', 1, 'identified', ''],
+            ['Repeated printer spooler crashes', 'Managed print servers restart the spooler service when large jobs are submitted.', 'infrastructure', 'medium', 'emma', 'workplace', 7, 'identified', ''],
+            ['Intermittent DNS resolution failures in DR', 'DR workloads fail to resolve internal names after failover tests.', 'network', 'high', 'maya', 'network', 5, 'investigating', ''],
+            ['Database deadlocks in finance reporting', 'Finance month-end reports hit deadlocks on a shared reporting table.', 'application', 'medium', 'oliver', 'applications', 4, 'resolved', 'Concurrent report scheduling and missing index caused lock escalation.', 'Index added and report windows staggered; verified with month-end test run.'],
+            ['Security alerts from legacy endpoint agents', 'Older endpoint agents raise repeated false-positive alerts after a policy update.', 'security', 'medium', 'liam', 'security', 8, 'resolved', 'Legacy agent version incompatible with the new detection policy.', 'Agents upgraded in waves and legacy policies retired.'],
+            ['Storage capacity pressure on backup target', 'Backup target volume is above 85% capacity because retention did not expire old snapshots.', 'infrastructure', 'high', 'priya', 'infrastructure', 9, 'closed', 'Retention policy misconfiguration after the storage migration.', 'Retention rule corrected, expired snapshots purged and capacity restored to 62%.'],
+            ['Duplicate notifications from monitoring stack', 'Alertmanager sends duplicate alerts for the same service due to misconfigured grouping rules.', 'application', 'low', 'priya', 'infrastructure', 10, 'resolved', 'Alert grouping key missing the service label.', 'Configuration updated and duplicate alerts stopped in test and production.'],
+            ['Slow file share access from Manchester office', 'Users in Manchester report slow file share browsing after a WAN routing change.', 'network', 'medium', 'maya', 'network', 11, 'closed', 'Traffic took a suboptimal WAN path after the route policy update.', 'Route preference corrected and file share latency verified below target.'],
+            ['Purchase order workflow approval stuck', 'Approval requests remain pending when the approver has delegate rights only.', 'application', 'medium', 'alex', 'applications', 12, 'investigating', ''],
+        ];
+        foreach ($defs as $i => [$title, $description, $category, $priority, $ownerKey, $groupKey, $serviceIdx, $targetStatus, $workaround]) {
+            $service = $this->services[$serviceIdx % count($this->services)];
+            $incidentIds = array_slice($this->incidentsByService[$service->id] ?? [], 0, 3);
+            $problem = $this->app->problemService->create($this->ctx, [
+                'title' => $title, 'description' => $description,
+                'category' => $problemCategories[$i % count($problemCategories)],
+                'priority' => $priority, 'ownerId' => $this->userId($ownerKey),
+                'supportGroupId' => $this->groupId($groupKey), 'assetIds' => [$service->id],
+                'incidentIds' => $incidentIds, 'symptoms' => $description,
+                'workaround' => $workaround,
+                'rootCause' => '', 'resolutionNotes' => '',
+            ]);
+            if (in_array($targetStatus, ['investigating', 'known_error', 'resolved', 'closed'], true)) {
+                $problem = $this->app->problemService->transition($this->ctx, $problem->id, ['action' => 'investigate']);
+            }
+            if ($targetStatus === 'known_error') {
+                $problem = $this->app->problemService->transition($this->ctx, $problem->id, ['action' => 'known_error', 'workaround' => $workaround]);
+            } elseif (in_array($targetStatus, ['resolved', 'closed'], true)) {
+                $root = $targetStatus === 'resolved' || $targetStatus === 'closed'
+                    ? ($i === 9 ? 'Legacy endpoint agent version incompatible with the new detection policy.' : ($i === 10 ? 'Retention policy misconfiguration after the storage migration.' : ($i === 11 ? 'Alert grouping key missing the service label.' : ($i === 12 ? 'Traffic took a suboptimal WAN path after the route policy update.' : 'Underlying configuration defect identified and corrected.'))))
+                    : '';
+                $problem = $this->app->problemService->transition($this->ctx, $problem->id, [
+                    'action' => 'resolve',
+                    'rootCause' => $root,
+                    'resolutionNotes' => 'Permanent fix implemented, validated in the affected environment and agreed with the service owner.',
+                ]);
+            }
+            if ($targetStatus === 'closed') {
+                $problem = $this->app->problemService->transition($this->ctx, $problem->id, ['action' => 'close']);
+            }
+            // Backdate the problem so the timeline looks lived-in.
+            $stored = $this->app->problemsRepo->find($this->tenantId, $problem->id);
+            if ($stored !== null) {
+                $daysAgo = 60 - $i * 4;
+                $createdIso = $this->iso(-$daysAgo, -($i % 5));
+                $stored->createdAt = $createdIso;
+                $stored->updatedAt = $stored->closedAt ?? $stored->resolvedAt ?? $stored->knownErrorAt ?? $this->iso(-max(3, $daysAgo - 5));
+                if ($stored->knownErrorAt !== null) {
+                    $stored->knownErrorAt = $this->iso(-max(2, $daysAgo - 3));
+                }
+                if ($stored->resolvedAt !== null) {
+                    $stored->resolvedAt = $this->iso(-max(1, $daysAgo - 6));
+                }
+                if ($stored->closedAt !== null) {
+                    $stored->closedAt = $this->iso(-max(0, $daysAgo - 9));
+                }
+                foreach ($stored->events as $idx => $event) {
+                    $event->at = $idx === 0 ? $stored->createdAt : ($stored->updatedAt ?: $stored->createdAt);
+                }
+                $this->app->problemsRepo->save($stored);
+            }
+        }
+    }
+
+    private function seedChanges(): void
+    {
+        $categories = ['infrastructure', 'network', 'application', 'database', 'security', 'service', 'other'];
+        $titles = [
+            ['Upgrade payroll database minor version', 'Apply the latest database patch bundle to the payroll database.', 'database', 'infrastructure', 'approved'],
+            ['Renew TLS certificate for customer portal', 'Replace the expiring wildcard TLS certificate on the customer portal load balancers.', 'application', 'network', 'approved'],
+            ['Replace failed disk in London rack A03', 'Swap a predictive-failure disk in server srv-app-prd-06.', 'infrastructure', 'infrastructure', 'approved'],
+            ['Firewall firmware maintenance', 'Upgrade edge firewall firmware to the vendor-recommended release.', 'network', 'network', 'approved'],
+            ['Increase email gateway memory', 'Add memory to email gateway nodes ahead of peak volume.', 'infrastructure', 'infrastructure', 'approved'],
+            ['Deploy SSO configuration update', 'Update OIDC claims and session lifetimes for the identity provider.', 'application', 'application', 'approved'],
+            ['Rotate backup encryption keys', 'Rotate the backup encryption key and update the key vault reference.', 'security', 'infrastructure', 'approved'],
+            ['Deploy customer portal release 2026.12', 'Release the December customer portal build with accessibility fixes.', 'application', 'application', 'completed'],
+            ['Database index maintenance window', 'Rebuild fragmented indexes on the finance reporting database.', 'database', 'database', 'completed'],
+            ['Network switch firmware batch 1', 'Upgrade access switches in London DC1 to IOS-XE 17.9.5.', 'network', 'network', 'completed'],
+            ['Storage array controller failover test', 'Controlled failover test of the primary storage controller.', 'infrastructure', 'infrastructure', 'completed'],
+            ['Endpoint agent upgrade wave 2', 'Roll out the new endpoint security agent to workplace laptops.', 'security', 'security', 'completed'],
+            ['Increase VPN concentrator capacity', 'Add a new VPN concentrator node and update DNS.', 'network', 'network', 'in_progress'],
+            ['Apply critical security patch to CRM', 'Install the latest security patch on the CRM application servers.', 'security', 'application', 'in_progress'],
+            ['Migrate archive database storage', 'Move archive database files to the new storage tier.', 'database', 'database', 'in_progress'],
+            ['Update monitoring dashboards', 'Deploy refreshed service health dashboards for the NOC.', 'service', 'infrastructure', 'in_progress'],
+            ['Add new application server to CRM pool', 'Provision and add a new application server to the CRM load-balancer pool.', 'infrastructure', 'infrastructure', 'submitted'],
+            ['Upgrade Kubernetes nodes', 'Rolling upgrade of the production Kubernetes worker nodes.', 'infrastructure', 'infrastructure', 'submitted'],
+            ['Change password policy for service accounts', 'Shorten service account credential rotation to 90 days.', 'security', 'security', 'submitted'],
+            ['Enable new backup schedule for HR', 'Add an additional weekly full backup for the HR database.', 'database', 'database', 'submitted'],
+            ['Replace switch in Manchester B02', 'Replace a failing top-of-rack switch in the DR data hall.', 'network', 'network', 'submitted'],
+            ['Update customer portal load balancer rules', 'Add a health check and adjust timeout on portal load balancers.', 'application', 'network', 'submitted'],
+            ['Pilot new knowledge base template', 'Introduce a revised KCS article template for the service desk.', 'service', 'service', 'draft'],
+            ['Add second mail relay to queue', 'Add a secondary mail relay for outbound notification traffic.', 'infrastructure', 'infrastructure', 'draft'],
+            ['Adjust storage retention policy', 'Revise backup snapshot retention from 30 to 45 days.', 'infrastructure', 'infrastructure', 'draft'],
+            ['Update identity provider signing certificate', 'Prepare the next signing certificate rotation for SSO.', 'security', 'application', 'draft'],
+            ['Upgrade finance reporting database', 'Planned major version upgrade for the finance reporting database.', 'database', 'database', 'rejected'],
+            ['Replace office print server', 'Replace the end-of-support print server with a managed print appliance.', 'infrastructure', 'infrastructure', 'rejected'],
+            ['Emergency firewall rule rollback', 'Rollback a firewall policy change that disrupted partner traffic.', 'network', 'network', 'cancelled'],
+            ['Complete network switch firmware batch 2', 'Second batch of access switch upgrades; deferred to next window.', 'network', 'network', 'cancelled'],
+        ];
+        $pastIndex = 0;
+        $futureIndex = 0;
+        foreach ($titles as $i => [$title, $description, $category, $groupKey, $desired]) {
+            $service = $this->services[($i * 2 + 3) % count($this->services)];
+            $assetIds = [$service->id];
+            if ($i % 4 === 0) {
+                $assetIds[] = $this->servers[($i * 5) % count($this->servers)]->id;
+            }
+            if (in_array($desired, ['completed', 'failed'], true)) {
+                $startTs = $this->nowTs - (90 - $pastIndex * 6) * 86400 + 22 * 3600;
+                $pastIndex++;
+                $endTs = $startTs + 3 * 3600;
+            } elseif ($desired === 'in_progress') {
+                $startTs = $this->nowTs - 2 * 3600;
+                $endTs = $this->nowTs + 4 * 3600;
+            } else {
+                $offsetDays = 2 + $futureIndex * 2;
+                $futureIndex++;
+                $startTs = $this->nowTs + $offsetDays * 86400 + 22 * 3600;
+                $endTs = $startTs + 3 * 3600;
+                if ($startTs <= $this->nowTs) {
+                    $startTs = $this->nowTs + 86400;
+                    $endTs = $startTs + 3 * 3600;
+                }
+            }
+            $plannedStart = gmdate('Y-m-d\TH:i:s.000\Z', $startTs);
+            $plannedEnd = gmdate('Y-m-d\TH:i:s.000\Z', $endTs);
+            $payload = [
+                'title' => $title,
+                'description' => $description,
+                'reason' => 'Planned maintenance to reduce risk, address vendor support or deliver an approved service improvement.',
+                'type' => in_array($desired, ['in_progress'], true) ? 'emergency' : ($i % 3 === 0 ? 'standard' : 'normal'),
+                'risk' => ['low', 'medium', 'medium', 'high'][$i % 4],
+                'impact' => ['low', 'medium', 'medium', 'high'][$i % 4],
+                'category' => $categories[$i % count($categories)],
+                'plannedStart' => $plannedStart,
+                'plannedEnd' => $plannedEnd,
+                'assetIds' => array_values(array_unique($assetIds)),
+                'implementationPlan' => 'Take configuration backup, apply the change during the approved window, run post-change verification and update the CMDB.',
+                'rollbackPlan' => 'Restore the captured configuration backup or fail over to the secondary node, then confirm service health with the monitoring dashboard.',
+                'testPlan' => 'Run smoke tests with the service owner, verify monitoring alerts are green and confirm user sign-in and core transactions.',
+            ];
+            $change = $this->app->changeService->create($this->changeCoordinatorCtx, $payload);
+            if ($desired === 'draft') {
+                continue;
+            }
+            $change = $this->app->changeService->submit($this->changeCoordinatorCtx, $change->id);
+            if ($desired === 'submitted') {
+                continue;
+            }
+            if ($desired === 'rejected') {
+                $this->app->changeService->reject($this->ctx, $change->id, ['reason' => 'Please attach the updated test plan and confirm the maintenance window with the service owner.']);
+                continue;
+            }
+            if ($desired === 'cancelled') {
+                $this->app->changeService->cancel($this->changeCoordinatorCtx, $change->id, ['reason' => 'Deferred to the next maintenance window due to operational priorities.']);
+                continue;
+            }
+            $change = $this->app->changeService->approve($this->ctx, $change->id, ['note' => 'Approved for the planned maintenance window; rollback plan reviewed.']);
+            if ($desired === 'approved') {
+                continue;
+            }
+            $change = $this->app->changeService->start($this->changeCoordinatorCtx, $change->id);
+            if ($desired === 'in_progress') {
+                continue;
+            }
+            $this->app->changeService->complete($this->changeCoordinatorCtx, $change->id, [
+                'outcome' => $desired === 'failed' ? 'failed' : 'completed',
+                'implementationNotes' => $desired === 'failed' ? 'Implementation hit an unexpected dependency issue; rollback plan executed successfully.' : 'Change implemented successfully and verified with the service owner.',
+            ]);
+        }
+    }
+
+    private function seedServiceRequests(): void
+    {
+        $catalogIds = ['access-request', 'new-laptop', 'software-install', 'new-starter', 'standard-change', 'other'];
+        $categories = ['access', 'hardware', 'software', 'service', 'change', 'information', 'other'];
+        $requesters = [
+            ['Emma Clarke', 'emma.clarke@northwind.example'], ['James Wilson', 'james.wilson@northwind.example'],
+            ['Chloe Martin', 'chloe.martin@northwind.example'], ['Daniel Okafor', 'daniel.okafor@northwind.example'],
+            ['Aisha Khan', 'aisha.khan@northwind.example'], ['Ben Taylor', 'ben.taylor@northwind.example'],
+        ];
+        $defs = [
+            ['New starter onboarding for finance team', 'Please provision accounts, a laptop and access to the finance systems for a new starter joining Monday.'],
+            ['Access request for CRM reporting', 'Request read-only access to the CRM reporting workspace for the sales operations analyst.'],
+            ['Software installation: Tableau Desktop', 'Install Tableau Desktop on the analyst workstation for the quarterly reporting pack.'],
+            ['New laptop for design team', 'Standard 14-inch laptop with design dock and external monitor for a new designer.'],
+            ['Shared mailbox for customer success', 'Create a shared mailbox and distribution list for the customer success team.'],
+            ['Access to production monitoring dashboards', 'Read-only dashboard access for an on-call engineer joining the rota.'],
+            ['New mobile phone for account manager', 'Upgrade the account manager mobile handset and transfer the number.'],
+            ['Software licence for Adobe Acrobat', 'Purchase and assign one Acrobat Pro licence for the legal team.'],
+            ['VPN access for contractor', 'Time-limited VPN account and MFA token for a three-month contractor engagement.'],
+            ['New starter onboarding for engineering', 'Set up accounts, Git access and a development laptop for a new engineer.'],
+            ['Additional storage for project share', 'Increase the project file share quota by 250 GB for the migration programme.'],
+            ['Access request for finance reporting', 'Grant finance analyst access to the month-end reporting folder.'],
+            ['Standard change: install approved browser extension', 'Deploy the approved accessibility browser extension to the workplace laptop group.'],
+            ['Replacement keyboard and dock', 'Replace a faulty USB-C dock and keyboard at the London office hot desk.'],
+            ['Create service account for integration', 'Create an API-only service account for the new data integration hub.'],
+            ['Software installation: GitHub Copilot', 'Enable GitHub Copilot for the application development team.'],
+            ['Meeting room AV configuration', 'Configure the new meeting room AV system and calendar panel.'],
+            ['Access to knowledge base editor role', 'Grant knowledge contributor access to two service desk analysts.'],
+            ['Archive mailbox for leaver', 'Convert the leaver mailbox to a shared archive mailbox with manager access.'],
+            ['Database access for new developer', 'Read-only database access for a developer joining the data platform team.'],
+            ['New monitor for finance workstation', 'Provide a second 27-inch monitor for the finance analyst.'],
+            ['Security exception for approved tool', 'Record an approved security exception for the legacy reporting exporter.'],
+            ['Onboarding for Manchester office starter', 'Provision desk phone, laptop and building access for the Manchester starter.'],
+            ['Password reset for shared team device', 'Reset the local password on the shared kiosk device in reception.'],
+        ];
+        $statusPlan = array_merge(array_fill(0, 5, 'new'), array_fill(0, 4, 'approved'), array_fill(0, 4, 'in_progress'), array_fill(0, 8, 'fulfilled'), array_fill(0, 2, 'rejected'), array_fill(0, 1, 'cancelled'));
+        foreach ($defs as $i => [$title, $description]) {
+            $requester = $requesters[$i % count($requesters)];
+            $catalog = $catalogIds[$i % count($catalogIds)];
+            $request = $this->app->serviceRequestService->create($this->ctx, [
+                'title' => $title, 'description' => $description,
+                'catalogItem' => $catalog, 'category' => $categories[$i % count($categories)],
+                'priority' => ['low', 'medium', 'medium', 'high'][$i % 4],
+                'supportGroupId' => $this->groupId($i % 2 === 0 ? 'servicedesk' : 'workplace'),
+                'assetIds' => $i % 3 === 0 ? [$this->services[$i % count($this->services)]->id] : [],
+                'requesterName' => $requester[0], 'requesterEmail' => $requester[1],
+            ]);
+            $desired = $statusPlan[$i % count($statusPlan)];
+            try {
+                if ($desired === 'approved') {
+                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'approve', 'note' => 'Approved; fulfilment team to proceed.']);
+                } elseif ($desired === 'rejected') {
+                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'reject', 'reason' => 'This request is not covered by the current service catalogue; please contact the service desk for options.']);
+                } elseif ($desired === 'cancelled') {
+                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'cancel', 'reason' => 'Raised in error; duplicate of an existing request.']);
+                } elseif (in_array($desired, ['in_progress', 'fulfilled'], true)) {
+                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'approve', 'note' => 'Approved for fulfilment.']);
+                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'start', 'assigneeId' => $this->userId($i % 2 === 0 ? 'sofia' : 'emma')]);
+                    if ($desired === 'fulfilled') {
+                        $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'fulfill', 'note' => 'Completed and confirmed with the requester.']);
+                    }
+                }
+            } catch (\Throwable) {
+                // Keep the seeded request even if an action edge case occurs.
+            }
+            $stored = $this->app->serviceRequestsRepo->find($this->tenantId, $request->id);
+            if ($stored !== null) {
+                $createdIso = $this->iso(-(5 + $i * 11), -($i % 6));
+                $stored->createdAt = $createdIso;
+                $stored->updatedAt = $this->iso(-(2 + $i * 8), 2);
+                if ($stored->fulfilledAt !== null) {
+                    $stored->fulfilledAt = $this->iso(-(1 + $i * 7), 3);
+                }
+                if ($stored->cancelledAt !== null) {
+                    $stored->cancelledAt = $this->iso(-(1 + $i * 7), 3);
+                }
+                $this->app->serviceRequestsRepo->save($stored);
+            }
+        }
+    }
+
+    private function seedKnowledge(): void
+    {
+        $defs = [
+            ['Payroll service month-end runbook', 'Operational runbook for the monthly payroll processing window.', 'howto', 0, 'published'],
+            ['Recovering the customer portal after a failed deployment', 'Troubleshooting steps for portal 502 errors after a release.', 'troubleshooting', 1, 'published'],
+            ['VPN reconnect fails after firmware update', 'Known error workaround for recurring VPN disconnects.', 'known-error', 4, 'published'],
+            ['Identity provider sign-in latency troubleshooting', 'Diagnose SSO latency and token validation timeouts.', 'troubleshooting', 2, 'published'],
+            ['Backup job failure triage', 'How to check and retry failed backup jobs in the console.', 'howto', 6, 'published'],
+            ['Email delivery delay checklist', 'Check mail queue backlog, DNS and connector health.', 'troubleshooting', 3, 'published'],
+            ['New starter account provisioning guide', 'Checklist for creating accounts, groups and devices for joiners.', 'howto', 8, 'published'],
+            ['Service desk priority and SLA guide', 'How impact and urgency derive priority and SLA targets.', 'policy', 8, 'published'],
+            ['Database deadlock investigation', 'Capture blocking sessions and identify long-running reporting queries.', 'troubleshooting', 5, 'published'],
+            ['Security alert false-positive review process', 'How to assess and document endpoint security alert exceptions.', 'policy', 14, 'published'],
+            ['E-commerce checkout rollback procedure', 'Steps to roll back a failed storefront deployment safely.', 'howto', 5, 'published'],
+            ['Monitoring duplicate alert cleanup', 'Fix duplicate alert groups in the monitoring stack.', 'troubleshooting', 11, 'published'],
+            ['DNS troubleshooting in the DR data hall', 'Validate resolver configuration after a failover test.', 'troubleshooting', 4, 'in_review'],
+            ['File share access performance checklist', 'Check WAN path, client latency and DFS referrals.', 'howto', 13, 'in_review'],
+            ['Knowledge article style guide (KCS)', 'How to write searchable, reusable KCS articles.', 'policy', 8, 'draft'],
+            ['CI onboarding checklist for asset managers', 'Register new CIs with owner, support group, dates and custom fields.', 'howto', 6, 'draft'],
+            ['Old print server retirement note', 'Historical note for the retired print service.', 'faq', 13, 'archived'],
+            ['Legacy VPN client setup', 'Superseded instructions for the old VPN client.', 'howto', 10, 'archived'],
+        ];
+        // Deliberately leave some services without published coverage (e.g. E-commerce, CI/CD Platform) so coverage reporting shows gaps.
+        foreach ($defs as $i => [$title, $summary, $category, $serviceIdx, $status]) {
+            $service = $this->services[$serviceIdx % count($this->services)];
+            $body = "Purpose\n" . $summary . "\n\nSteps\n1. Confirm the affected service and current impact in the monitoring dashboard.\n2. Follow the documented checks and capture the result in the ticket timeline.\n3. If the issue persists, escalate to the owning support group and link related incidents or problems.\n4. Update this article after resolution so the next engineer can reuse the fix.\n\nValidation\nConfirm the service is healthy, the requester agrees, and monitoring shows no active alerts.";
+            $article = $this->app->knowledgeService->create($this->ctx, [
+                'title' => $title, 'summary' => $summary, 'body' => $body,
+                'category' => $category, 'assetIds' => [$service->id],
+                'tags' => ['demo', 'kcs', strtolower($category)],
+            ]);
+            if ($status === 'in_review') {
+                $article = $this->app->knowledgeService->action($this->ctx, $article->id, ['action' => 'submit_review']);
+            } elseif ($status === 'published' || $status === 'archived') {
+                $article = $this->app->knowledgeService->action($this->ctx, $article->id, ['action' => 'publish']);
+                if ($status === 'archived') {
+                    $article = $this->app->knowledgeService->action($this->ctx, $article->id, ['action' => 'archive']);
+                }
+            }
+            $stored = $this->app->knowledgeRepo->find($this->tenantId, $article->id);
+            if ($stored !== null) {
+                $stored->createdAt = $this->iso(-(90 - $i * 4), -2);
+                $stored->updatedAt = $this->iso(-(30 - ($i % 10) * 2), 1);
+                if ($stored->publishedAt !== null) {
+                    $stored->publishedAt = $this->iso(-(40 - ($i % 8) * 3), -1);
+                }
+                if ($stored->archivedAt !== null) {
+                    $stored->archivedAt = $this->iso(-10, 2);
+                }
+                $this->app->knowledgeRepo->save($stored);
+            }
+        }
+    }
+}

@@ -8,6 +8,7 @@ use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\DataListService;
 use TinyTickets\Support\ItsmConfig;
 
 /**
@@ -17,8 +18,10 @@ use TinyTickets\Support\ItsmConfig;
  */
 final class AssetTransformer
 {
-    public function __construct(private readonly ItsmConfig $config)
-    {
+    public function __construct(
+        private readonly ItsmConfig $config,
+        private readonly ?DataListService $lists = null,
+    ) {
     }
 
     /**
@@ -60,16 +63,22 @@ final class AssetTransformer
             'criticalityColor' => $this->config->criticalityColor($asset->criticality),
             'criticalityIcon' => $this->config->criticalityIcon($asset->criticality),
             'environment' => $asset->environment,
-            'environmentLabel' => $this->config->environmentLabel($asset->environment),
+            'environmentLabel' => $this->lists !== null
+                ? $this->lists->labelFor($asset->tenantId, DataListService::ENVIRONMENTS, $asset->environment)
+                : $this->config->environmentLabel($asset->environment),
             'ownerId' => $asset->ownerId,
             'ownerName' => $owner?->name,
             'ownerEmail' => $owner?->email,
             'supportGroupId' => $asset->supportGroupId,
             'supportGroupName' => $group?->name,
             'location' => $asset->location,
+            'locationLabel' => $asset->location !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_locations', $asset->location) : $asset->location,
             'serviceHours' => $asset->serviceHours,
+            'serviceHoursLabel' => $asset->serviceHours !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'service_hours', $asset->serviceHours) : $asset->serviceHours,
             'availabilityTarget' => $asset->availabilityTarget,
+            'availabilityTargetLabel' => $asset->availabilityTarget !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'availability_targets', $asset->availabilityTarget) : $asset->availabilityTarget,
             'vendor' => $asset->vendor,
+            'vendorLabel' => $asset->vendor !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_vendors', $asset->vendor) : $asset->vendor,
             'version' => $asset->version,
             'licenseType' => $asset->licenseType,
             'licenseTypeLabel' => $this->config->licenseTypeLabel($asset->licenseType),
@@ -78,6 +87,7 @@ final class AssetTransformer
             'hostname' => $asset->hostname,
             'ipAddress' => $asset->ipAddress,
             'operatingSystem' => $asset->operatingSystem,
+            'operatingSystemLabel' => $asset->operatingSystem !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_operating_systems', $asset->operatingSystem) : $asset->operatingSystem,
             'model' => $asset->model,
             'serialNumber' => $asset->serialNumber,
             'assetTag' => $asset->assetTag,

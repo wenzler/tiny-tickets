@@ -1,0 +1,42 @@
+{
+  "id": "data_list_item",
+  "title": "List entry",
+  "description": "Add or edit a custom option list entry. Base entries from config are immutable; existing records keep stored values if an entry is deactivated.",
+  "submitLabel": "Save list entry",
+  "fields": [
+    {
+      "name": "listKey",
+      "label": "Option list",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "dataListKeys"
+    },
+    {
+      "name": "id",
+      "label": "Key (optional)",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 60,
+      "help": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing)."
+    },
+    {
+      "name": "label",
+      "label": "Label",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 1,
+      "maxLength": 100
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 200
+    }
+  ]
+}

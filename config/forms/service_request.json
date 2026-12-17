@@ -11,32 +11,8 @@
       "col": 6,
       "required": true,
       "default": "other",
-      "options": [
-        {
-          "value": "access-request",
-          "label": "Access request"
-        },
-        {
-          "value": "new-laptop",
-          "label": "New laptop / device"
-        },
-        {
-          "value": "software-install",
-          "label": "Software installation"
-        },
-        {
-          "value": "new-starter",
-          "label": "New starter onboarding"
-        },
-        {
-          "value": "standard-change",
-          "label": "Standard change"
-        },
-        {
-          "value": "other",
-          "label": "Other request"
-        }
-      ]
+      "optionsSource": "serviceCatalog",
+      "emptyOption": "Select a catalogue item…"
     },
     {
       "name": "category",

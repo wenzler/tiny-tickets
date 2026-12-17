@@ -39,6 +39,7 @@ final class AssetService
         private readonly TicketRepositoryInterface $tickets,
         private readonly AssetInputTransformer $input,
         private readonly ItsmConfig $config,
+        private readonly ?DataListService $lists = null,
     ) {
     }
 
@@ -446,7 +447,10 @@ final class AssetService
         }
 
         $environment = is_string($raw['environment'] ?? null) ? trim($raw['environment']) : '';
-        if (!in_array($environment, $this->config->environmentIds(), true)) {
+        $environmentValid = $this->lists !== null
+            ? $this->lists->isValid($tenantId, DataListService::ENVIRONMENTS, $environment)
+            : in_array($environment, $this->config->environmentIds(), true);
+        if (!$environmentValid && !($existing !== null && $existing->environment === $environment)) {
             $errors['environment'] = 'Select a valid environment.';
         }
 
@@ -458,6 +462,23 @@ final class AssetService
         $version = $string('version', 'Version', 60);
         $hostname = $string('hostname', 'Hostname', 255);
         $operatingSystem = $string('operatingSystem', 'Operating system', 120);
+        if ($this->lists !== null) {
+            $listChecks = [
+                'location' => ['asset_locations', $location, $existing?->location, 'Location'],
+                'serviceHours' => ['service_hours', $serviceHours, $existing?->serviceHours, 'Service hours'],
+                'availabilityTarget' => ['availability_targets', $availabilityTarget, $existing?->availabilityTarget, 'Availability target'],
+                'vendor' => ['asset_vendors', $vendor, $existing?->vendor, 'Vendor / manufacturer'],
+                'operatingSystem' => ['asset_operating_systems', $operatingSystem, $existing?->operatingSystem, 'Operating system'],
+            ];
+            foreach ($listChecks as $key => [$listKey, $value, $current, $label]) {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                if (!$this->lists->isValid($tenantId, $listKey, $value) && !($existing !== null && $current === $value)) {
+                    $errors[$key] = sprintf('Select a valid %s from the managed list.', strtolower($label));
+                }
+            }
+        }
         $model = $string('model', 'Model', 120);
         $serialNumber = $string('serial number', 'Serial number', 120);
         $assetTag = $string('assetTag', 'Asset tag', 120);

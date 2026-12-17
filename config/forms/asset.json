@@ -122,12 +122,11 @@
     {
       "name": "vendor",
       "label": "Vendor / manufacturer",
-      "type": "text",
+      "type": "select",
       "section": "identity",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "placeholder": "e.g. Microsoft, Dell, in-house",
       "help": "Vendor, supplier or manufacturer (software and servers).",
       "visibleIf": {
         "any": [
@@ -140,7 +139,9 @@
             "equals": "server"
           }
         ]
-      }
+      },
+      "optionsSource": "assetVendors",
+      "emptyOption": "Not specified"
     },
     {
       "name": "description",
@@ -178,12 +179,14 @@
     {
       "name": "location",
       "label": "Location",
-      "type": "text",
+      "type": "select",
       "section": "ownership",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "placeholder": "e.g. London data centre / Finance department"
+      "optionsSource": "assetLocations",
+      "emptyOption": "Not specified",
+      "help": "Managed list of sites and locations (data administrators can add entries)."
     },
     {
       "name": "goLiveDate",
@@ -224,30 +227,34 @@
     {
       "name": "serviceHours",
       "label": "Service hours",
-      "type": "text",
+      "type": "select",
       "section": "service",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "placeholder": "e.g. 24×7 or Mon–Fri 08:00–18:00",
       "visibleIf": {
         "field": "type",
         "equals": "service"
-      }
+      },
+      "optionsSource": "serviceHours",
+      "emptyOption": "Not specified",
+      "help": "Managed list of supported service windows."
     },
     {
       "name": "availabilityTarget",
       "label": "Availability target",
-      "type": "text",
+      "type": "select",
       "section": "service",
       "col": 6,
       "required": false,
       "maxLength": 60,
-      "placeholder": "e.g. 99.9% monthly",
       "visibleIf": {
         "field": "type",
         "equals": "service"
-      }
+      },
+      "optionsSource": "availabilityTargets",
+      "emptyOption": "No formal target",
+      "help": "Availability / SLA target from the managed SLA target list."
     },
     {
       "name": "version",
@@ -351,12 +358,11 @@
     {
       "name": "operatingSystem",
       "label": "Operating system",
-      "type": "text",
+      "type": "select",
       "section": "server",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "placeholder": "e.g. Ubuntu 24.04 LTS",
       "visibleIf": {
         "any": [
           {
@@ -368,7 +374,9 @@
             "equals": "switch"
           }
         ]
-      }
+      },
+      "optionsSource": "operatingSystems",
+      "emptyOption": "Not specified"
     },
     {
       "name": "model",
@@ -670,23 +678,71 @@
     },
     {
       "name": "networkInterfaces",
-      "label": "Network interfaces (JSON array)",
-      "type": "textarea",
+      "label": "Network interfaces",
+      "type": "list",
       "section": "relationships",
       "col": 12,
       "required": false,
-      "rows": 2,
-      "placeholder": "[{\"name\":\"eth0\",\"mac\":\"...\",\"ipAddress\":\"10.0.0.10\",\"speedMbps\":1000,\"connectedSwitchId\":\"ast_...\",\"switchPort\":\"Gi1/0/1\"}]"
+      "addLabel": "Add network interface",
+      "help": "One row per interface; connected switches are chosen from the CMDB switch CIs.",
+      "itemFields": [
+        {
+          "name": "name",
+          "label": "Interface",
+          "type": "text",
+          "col": 2,
+          "placeholder": "eth0"
+        },
+        {
+          "name": "mac",
+          "label": "MAC address",
+          "type": "text",
+          "col": 2,
+          "placeholder": "aa:bb:cc:dd:ee:ff"
+        },
+        {
+          "name": "ipAddress",
+          "label": "IP address",
+          "type": "text",
+          "col": 2,
+          "placeholder": "10.0.0.10"
+        },
+        {
+          "name": "speedMbps",
+          "label": "Speed (Mbps)",
+          "type": "number",
+          "col": 1,
+          "min": 0,
+          "max": 1000000
+        },
+        {
+          "name": "connectedSwitchId",
+          "label": "Connected switch",
+          "type": "select",
+          "col": 3,
+          "optionsSource": "assetSwitches",
+          "emptyOption": "Not connected"
+        },
+        {
+          "name": "switchPort",
+          "label": "Switch port",
+          "type": "text",
+          "col": 2,
+          "placeholder": "Gi1/0/1"
+        }
+      ]
     },
     {
       "name": "customFields",
-      "label": "Custom fields (JSON object)",
-      "type": "textarea",
+      "label": "Custom fields",
+      "type": "key-value",
       "section": "relationships",
       "col": 12,
       "required": false,
-      "rows": 2,
-      "placeholder": "{\"costCentre\":\"FIN-01\",\"assetCustodian\":\"Payroll team\"}"
+      "addLabel": "Add custom field",
+      "keyPlaceholder": "Field name (e.g. costCentre)",
+      "valuePlaceholder": "Value",
+      "help": "Editable name / value lines stored as a JSON object for API and reporting use."
     }
   ]
 }

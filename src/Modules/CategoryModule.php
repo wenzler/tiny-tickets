@@ -6,6 +6,7 @@ namespace TinyTickets\Modules;
 
 use TinyTickets\App;
 use TinyTickets\Controllers\CategoryController;
+use TinyTickets\Controllers\DataListController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
@@ -25,6 +26,12 @@ final class CategoryModule implements ModuleInterface
         $router->post('/api/categories', fn (Request $r, array $p = []) => $controller->create($r));
         $router->patch('/api/categories/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->delete('/api/categories/{id}', fn (Request $r, array $p) => $controller->deactivate($r, $p));
+
+        $lists = new DataListController($app->dataListService, $app->auth);
+        $router->get('/api/lists', fn (Request $r, array $p = []) => $lists->index($r));
+        $router->post('/api/lists', fn (Request $r, array $p = []) => $lists->create($r));
+        $router->patch('/api/lists/{listKey}/{id}', fn (Request $r, array $p) => $lists->update($r, $p));
+        $router->delete('/api/lists/{listKey}/{id}', fn (Request $r, array $p) => $lists->deactivate($r, $p));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
@@ -45,6 +52,24 @@ final class CategoryModule implements ModuleInterface
         $meta['serviceRequestCategories'] = $app->categoryService->optionsFor($tenantId, 'service_request');
         $meta['knowledgeCategories'] = $app->categoryService->optionsFor($tenantId, 'knowledge');
         $meta['assetCategories'] = $app->categoryService->optionsFor($tenantId, 'asset');
+
+        $listOptions = $app->dataListService->optionsAll($tenantId);
+        $metaKeys = [
+            'asset_locations' => 'assetLocations',
+            'service_hours' => 'serviceHours',
+            'availability_targets' => 'availabilityTargets',
+            'asset_vendors' => 'assetVendors',
+            'asset_operating_systems' => 'operatingSystems',
+            'environments' => 'environments',
+            'service_catalog' => 'serviceCatalog',
+        ];
+        foreach ($metaKeys as $listKey => $metaKey) {
+            $meta[$metaKey] = $listOptions[$listKey] ?? [];
+        }
+        $meta['dataListKeys'] = array_map(
+            static fn (array $d): array => ['id' => $d['key'], 'label' => $d['label']],
+            array_values($app->dataListService->descriptors())
+        );
         return $meta;
     }
 }

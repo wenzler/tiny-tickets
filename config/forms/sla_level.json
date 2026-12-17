@@ -34,10 +34,12 @@
     {
       "name": "availabilityTarget",
       "label": "Availability target",
-      "type": "text",
+      "type": "select",
       "col": 4,
       "required": false,
-      "maxLength": 40
+      "optionsSource": "availabilityTargets",
+      "emptyOption": "No availability target",
+      "help": "Managed SLA target from data management."
     }
   ]
 }

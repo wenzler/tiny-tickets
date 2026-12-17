@@ -797,8 +797,8 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'environment' => 'production',
         'ownerId' => $tessa->id,
         'supportGroupId' => $serviceDeskGroup->id,
-        'location' => 'HQ / Finance',
-        'serviceHours' => 'Mon–Fri 08:00–18:00',
+        'location' => 'HQ Office',
+        'serviceHours' => 'Mon-Fri 08:00-18:00',
         'availabilityTarget' => '99.9% monthly',
         'goLiveDate' => '2024-01-15',
         'reviewDate' => '2027-01-15',
@@ -816,7 +816,7 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'description' => 'Cloud payroll application.',
         'criticality' => 'high',
         'environment' => 'production',
-        'vendor' => 'Acme Cloud Ltd',
+        'vendor' => 'Microsoft',
         'version' => '2026.1',
         'licenseType' => 'saas',
         'licenseCount' => 120,
@@ -854,10 +854,10 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'description' => 'Old print server to be retired.',
         'criticality' => 'low',
         'environment' => 'production',
-        'vendor' => 'HP',
+        'vendor' => 'HPE',
         'hostname' => 'print-old.corp.example',
         'ipAddress' => '10.20.0.99',
-        'operatingSystem' => 'Windows Server 2012 R2',
+        'operatingSystem' => 'Windows Server 2019',
         'model' => 'ProLiant DL380',
         'serialNumber' => 'HP-999',
         'assetTag' => 'SRV-099',
@@ -888,7 +888,7 @@ test('changing CI type clears fields that no longer apply', function () use ($ap
         'type' => 'service',
         'name' => 'Legacy Print Service (retired capability)',
         'serviceHours' => 'Best effort',
-        'availabilityTarget' => '95%',
+        'availabilityTarget' => '95% business hours',
     ]);
     same('service', $updated->type);
     same('Legacy Print Service (retired capability)', $updated->name);
@@ -1606,8 +1606,8 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $created = $app->assetService->create($registerCtx, ['name' => 'Discovered ' . $tag, 'type' => 'server', 'hostname' => 'disc-' . $tag . '.example', 'ipAddress' => '10.50.0.10']);
     ok(str_starts_with($created->ciNumber, 'CI-'));
     expectHttp(fn () => $app->assetService->update($registerCtx, $created->id, ['description' => 'Not allowed']), 403, 'forbidden');
-    $updated = $app->assetService->update($updateCtx, $created->id, ['operatingSystem' => 'Linux 6.x']);
-    same('Linux 6.x', $updated->operatingSystem);
+    $updated = $app->assetService->update($updateCtx, $created->id, ['operatingSystem' => 'Ubuntu 24.04 LTS']);
+    same('Ubuntu 24.04 LTS', $updated->operatingSystem);
     expectHttp(fn () => $app->assetService->decommission($updateCtx, $serviceAsset->id, ['reason' => 'Should not be allowed']), 403, 'forbidden');
 
     // Revoking a token invalidates bearer authentication.
@@ -2322,7 +2322,7 @@ test('management modules register routes/meta through the shared registry and fo
     unlink($formDir . '/custom_widget.json');
     rmdir($formDir);
 
-    foreach (['asset', 'change', 'problem', 'service_request', 'knowledge', 'category', 'sla_level', 'ticket_create'] as $name) {
+    foreach (['asset', 'change', 'problem', 'service_request', 'knowledge', 'category', 'data_list_item', 'sla_level', 'ticket_create'] as $name) {
         ok($app->forms->has($name), 'form template missing: ' . $name);
     }
     ok($app->forms->get('problem')['id'] === 'problem');
@@ -2364,6 +2364,74 @@ test('management modules register routes/meta through the shared registry and fo
     ok(count($pmMeta['assetOwners'] ?? []) >= 1, 'problem roles need owner options');
     ok(count($pmMeta['problemCategories'] ?? []) >= 1);
     ok(count($pmMeta['assetRooms'] ?? []) === count(array_filter($pmMeta['assets'], static fn ($a) => ($a['type'] ?? '') === 'room')));
+});
+
+test('data management option lists are tenant-managed, base-immutable and drive asset/SLA/catalogue validation', function () use ($app, &$adminCtx, &$serviceAsset, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $dataAdmin = $app->userService->create($adminCtx, [
+        'name' => 'List Admin ' . $tag, 'email' => 'list.admin.' . $tag . '@northwind.example',
+        'roles' => ['data_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $listCtx = $app->auth->contextForUser($dataAdmin);
+    $descriptors = $app->dataListService->descriptors();
+    foreach (['asset_locations', 'service_hours', 'availability_targets', 'asset_vendors', 'asset_operating_systems', 'environments', 'service_catalog'] as $key) {
+        ok(isset($descriptors[$key]), 'missing option list ' . $key);
+    }
+    // Base entries are always present and cannot be edited/deactivated.
+    $baseEnv = $app->dataListService->listFor($listCtx, 'environments');
+    ok(count(array_filter($baseEnv, static fn ($e) => $e['base'] && $e['id'] === 'production')) === 1);
+    expectHttp(fn () => $app->dataListService->update($listCtx, 'environments', 'production', ['label' => 'Nope']), 404, 'list_entry_not_found');
+    expectHttp(fn () => $app->dataListService->create($listCtx, ['listKey' => 'environments', 'id' => 'production', 'label' => 'Clash']), 422, 'validation_failed');
+    expectHttp(fn () => $app->dataListService->create($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), ['listKey' => 'asset_locations', 'label' => 'Nope']), 403, 'forbidden');
+
+    // Custom list entries can be created, relabelled and deactivated by data admins.
+    $loc = $app->dataListService->create($listCtx, ['listKey' => 'asset_locations', 'label' => 'Leeds Data Hall ' . $tag, 'description' => 'Custom site']);
+    ok(!$loc->base && $loc->active);
+    same($loc->label, $app->dataListService->labelFor($adminCtx->tenant->id, 'asset_locations', $loc->id));
+    $asset = $app->assetService->create($adminCtx, [
+        'name' => 'Leeds Server ' . $tag, 'type' => 'server', 'location' => $loc->id,
+        'serviceHours' => '24x7', 'availabilityTarget' => '99.95% monthly',
+        'vendor' => 'Dell', 'operatingSystem' => 'Ubuntu 24.04 LTS',
+    ]);
+    same($loc->id, $asset->location);
+    expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad Location ' . $tag, 'type' => 'server', 'location' => 'Not a managed location']), 422, 'validation_failed');
+    $relabelled = $app->dataListService->update($listCtx, 'asset_locations', $loc->id, ['label' => 'Leeds DC ' . $tag]);
+    same('Leeds DC ' . $tag, $relabelled->label);
+    $app->dataListService->deactivate($listCtx, 'asset_locations', $loc->id);
+    // Existing assets keep their stored value and can still be edited elsewhere.
+    $updated = $app->assetService->update($adminCtx, $asset->id, ['description' => 'Kept legacy list value']);
+    same($loc->id, $updated->location);
+
+    // Custom environment extends the SLA matrix for the tenant.
+    $env = $app->dataListService->create($listCtx, ['listKey' => 'environments', 'label' => 'Pre-production ' . $tag]);
+    ok($app->dataListService->isValid($adminCtx->tenant->id, 'environments', $env->id));
+    $sla = $app->slaLevelService->findFor($adminCtx->tenant->id, 'critical', $env->id);
+    ok($sla !== null, 'SLA level created for custom environment');
+    $envAsset = $app->assetService->create($adminCtx, ['name' => 'Preprod Service ' . $tag, 'type' => 'service', 'environment' => $env->id, 'serviceHours' => '24x7', 'availabilityTarget' => '99.95% monthly']);
+    same($env->id, $envAsset->environment);
+
+    // Custom availability target is accepted by both service CIs and SLA levels.
+    $target = $app->dataListService->create($listCtx, ['listKey' => 'availability_targets', 'label' => '99.999% monthly ' . $tag]);
+    $level = $app->slaLevelService->findFor($adminCtx->tenant->id, 'critical', 'production');
+    $app->slaLevelService->update($adminCtx, $level->id, ['availabilityTarget' => $target->id]);
+    $svc = $app->assetService->create($adminCtx, ['name' => 'Five nines service ' . $tag, 'type' => 'service', 'serviceHours' => '24x7', 'availabilityTarget' => $target->id]);
+    same($target->id, $svc->availabilityTarget);
+
+    // Custom service catalogue items appear in metadata and are accepted on requests.
+    $catalog = $app->dataListService->create($listCtx, ['listKey' => 'service_catalog', 'label' => 'Security clearance ' . $tag, 'description' => 'Background screening request']);
+    $meta = $app->metaService->build($listCtx);
+    ok(in_array($catalog->id, array_column($meta['serviceCatalog'] ?? [], 'id'), true), 'custom catalogue option in metadata');
+    $request = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Clearance request ' . $tag, 'description' => 'Please arrange security clearance for a new starter.',
+        'catalogItem' => $catalog->id, 'category' => 'other', 'priority' => 'medium',
+    ]);
+    same($catalog->id, $request->catalogItem);
+    $shown = $app->serviceRequestService->show($adminCtx, $request->id);
+    same($catalog->label, $shown['catalogItemLabel']);
+    expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Invalid catalogue ' . $tag, 'description' => 'Request with an unknown catalogue item id.',
+        'catalogItem' => 'not-a-catalogue-item', 'priority' => 'medium',
+    ]), 422, 'validation_failed');
 });
 
 echo "\n----------------------------------------\n";

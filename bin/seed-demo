@@ -1,0 +1,87 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Seed a full demo tenant (~100 servers, racks, networks, services, incidents,
+ * problems, changes, service requests and knowledge articles) into the
+ * configured data directory.
+ *
+ * Usage:
+ *   php bin/seed-demo            Seed an empty installation only.
+ *   php bin/seed-demo --reset    Wipe the data directory first (demo/sandbox only!)
+ *
+ * Set TINY_TICKETS_DATA_DIR to target a specific data directory.
+ * Demo login: email "demo", password "demo".
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Services\DemoSeeder;
+
+$reset = in_array('--reset', $argv ?? [], true);
+$help = in_array('--help', $argv ?? [], true) || in_array('-h', $argv ?? [], true);
+if ($help) {
+    echo "Usage: php bin/seed-demo [--reset]\n\n";
+    echo "Seeds a realistic demo tenant into the configured data directory.\n";
+    echo "Demo login: email \"demo\", password \"demo\".\n";
+    echo "--reset wipes existing data first (throwaway/demo environments only).\n";
+    exit(0);
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) $config['data_dir'], '/');
+
+if (!is_dir($dataDir) && !mkdir($dataDir, 0770, true) && !is_dir($dataDir)) {
+    fwrite(STDERR, "Unable to create data directory: {$dataDir}\n");
+    exit(1);
+}
+
+if ($reset) {
+    $remove = static function (string $path) use (&$remove): void {
+        if (is_dir($path) && !is_link($path)) {
+            foreach (scandir($path) ?: [] as $entry) {
+                if ($entry === '.' || $entry === '..' || $entry === '.gitkeep' || $entry === '.htaccess') {
+                    continue;
+                }
+                $remove($path . '/' . $entry);
+            }
+            return;
+        }
+        if (is_file($path) || is_link($path)) {
+            @unlink($path);
+        }
+    };
+    $remove($dataDir);
+    echo "Reset data directory: {$dataDir}\n";
+}
+
+$app = new App($config);
+if ($app->setup->isInitialized()) {
+    fwrite(STDERR, "This installation is already initialised. Re-run with --reset in a throwaway/demo data directory to replace it.\n");
+    exit(1);
+}
+
+try {
+    $summary = (new DemoSeeder($app))->seed();
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Demo seed failed: ' . $e->getMessage() . "\n");
+    if (($config['debug'] ?? false) === true) {
+        fwrite(STDERR, $e->getTraceAsString() . "\n");
+    }
+    exit(1);
+}
+
+echo "Demo tenant seeded successfully:\n";
+echo '  Tenant:    ' . $summary['tenantName'] . ' (' . $summary['tenantSlug'] . ")\n";
+echo '  Login:     ' . $summary['login']['email'] . ' / ' . $summary['login']['password'] . "\n";
+echo '  Assets:    ' . $summary['assets'] . ' (' . $summary['servers'] . " servers, " . $summary['services'] . " services)\n";
+echo '  Incidents: ' . $summary['incidents'] . "\n";
+echo '  Problems:  ' . $summary['problems'] . "\n";
+echo '  Changes:   ' . $summary['changes'] . "\n";
+echo '  Requests:  ' . $summary['serviceRequests'] . "\n";
+echo '  Knowledge: ' . $summary['knowledgeArticles'] . "\n";
+echo "  Other staff logins also use password \"demo\".\n";
