@@ -74,6 +74,7 @@ php bin/seed-demo --reset
 | Knowledge | 18 KCS articles (published, in review, draft, archived) linked to services. One demo-owned service (E-commerce) deliberately has no published article so the service-owner report shows a KCS coverage gap; other demo-owned services have coverage. |
 | SLM | Tenant SLA matrix seeded by business criticality × environment; demo-owned services have varied criticality/environment/SLA targets and rich service-owner report trends. |
 | Attachments | Two sample text attachments (one incident triage note and one service review checklist), showing the protected attachment panel. |
+| Vulnerabilities / views | 7 sample NIST NVD-shaped CVE definitions (Windows Server 2022, Ubuntu 22.04, Confluence, Splunk, PostgreSQL 16, Cisco Catalyst 9300, VMware ESXi 8) matched to demo CI properties and shown on the service report. No saved views are seeded; create them from **Views**. |
 
 ## Service-owner report
 

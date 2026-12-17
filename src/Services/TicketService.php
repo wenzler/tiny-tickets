@@ -1176,6 +1176,22 @@ final class TicketService
         if (!$this->config->isKnownStatus($status)) {
             $status = '';
         }
+        $statuses = [];
+        $rawStatuses = $params['statuses'] ?? [];
+        if (is_string($rawStatuses)) $rawStatuses = array_filter(array_map('trim', explode(',', $rawStatuses)));
+        if (is_array($rawStatuses)) {
+            foreach ($rawStatuses as $candidate) {
+                if (is_string($candidate) && $this->config->isKnownStatus($candidate) && !in_array($candidate, $statuses, true)) $statuses[] = $candidate;
+            }
+        }
+        $filterGroupIds = [];
+        $rawGroupIds = $params['groupIds'] ?? [];
+        if (is_string($rawGroupIds)) $rawGroupIds = array_filter(array_map('trim', explode(',', $rawGroupIds)));
+        if (is_array($rawGroupIds)) {
+            foreach ($rawGroupIds as $candidate) {
+                if (is_string($candidate) && $candidate !== '' && !in_array($candidate, $filterGroupIds, true)) $filterGroupIds[] = $candidate;
+            }
+        }
         $priority = is_string($params['priority'] ?? null) ? trim((string) $params['priority']) : '';
         if ($this->config->priority($priority) === null) {
             $priority = '';
@@ -1217,6 +1233,8 @@ final class TicketService
             assetScopeIds: $assetScopeIds,
             reportedById: $openedBy === 'me' ? $ctx->user->id : null,
             archiveScope: $archiveScope,
+            statuses: $statuses,
+            filterGroupIds: $filterGroupIds,
         );
     }
 

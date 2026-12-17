@@ -2790,3 +2790,14 @@ a.tt-asset-linked:hover {
 .tt-unracked-item.tt-dragging { opacity: .4; }
 .tt-unracked-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tt-unracked-meta { flex: 0 0 auto; font-size: .66rem; color: var(--tt-text-muted, #94a3b8); }
+
+
+/* --- Saved cross-entity views ------------------------------------------ */
+.tt-views-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.tt-views-sidebar .tt-card-body { gap: .4rem; }
+.tt-view-item { text-align: left; border: 1px solid var(--tt-border); background: transparent; border-radius: .5rem; padding: .55rem .65rem; color: inherit; display: flex; flex-direction: column; gap: .3rem; }
+.tt-view-item:hover { border-color: var(--bs-primary); background: rgba(79, 140, 255, .08); }
+.tt-view-item.active { border-color: var(--bs-primary); background: rgba(79, 140, 255, .15); }
+.tt-view-item-top { display: flex; align-items: center; gap: .45rem; font-size: .85rem; }
+.tt-view-item-meta { display: flex; flex-wrap: wrap; gap: .25rem; }
+@media (max-width: 991.98px) { .tt-views-layout { grid-template-columns: 1fr; } }

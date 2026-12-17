@@ -252,6 +252,7 @@ final class DemoSeeder
         $this->seedInfrastructure();
         $this->seedCustomers();
         $this->seedBusinessServices();
+        $this->seedVulnerabilities();
         $this->seedRoutingRules();
         $this->seedIncidents();
         $this->seedProblems();
@@ -283,6 +284,7 @@ final class DemoSeeder
             'customerSites' => count($this->app->customerSitesRepo->forTenant($this->tenantId)),
             'customerContracts' => count($this->app->contractsRepo->forTenant($this->tenantId)),
             'routingRules' => count($this->app->rulesRepo->forTenant($this->tenantId)),
+            'vulnerabilities' => $this->app->vulnerabilityService->countForTenant($this->tenantId),
         ];
     }
 
@@ -871,6 +873,71 @@ final class DemoSeeder
                 'contractId' => $this->customerProfiles['internal']['contract']->id ?? null,
             ]);
         }
+    }
+
+    private function seedVulnerabilities(): void
+    {
+        // Sample NVD API 2.0 shaped feed. Matches demo OS/software/database/network
+        // CI properties so the service-owner report shows live vulnerability findings.
+        $feed = ['vulnerabilities' => [
+            ['cve' => [
+                'id' => 'CVE-2026-1001',
+                'descriptions' => [['lang' => 'en', 'value' => 'Remote code execution in Windows Server 2022 SMB service allows an authenticated domain user to run arbitrary code.']],
+                'published' => $this->iso(-20), 'lastModified' => $this->iso(-5),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 9.8, 'baseSeverity' => 'CRITICAL', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'CRITICAL']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:o:microsoft:windows_server:2022:*:*:*:*:*:*:*:*']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1001']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1002',
+                'descriptions' => [['lang' => 'en', 'value' => 'Use-after-free in the Ubuntu 22.04 OpenSSL package could allow a local attacker to crash a service or escalate privileges.']],
+                'published' => $this->iso(-35), 'lastModified' => $this->iso(-8),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 8.1, 'baseSeverity' => 'HIGH', 'vectorString' => 'CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'HIGH']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:o:canonical:ubuntu_linux:22.04:*:*:*:*:*:*:*:*']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1002']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1003',
+                'descriptions' => [['lang' => 'en', 'value' => 'Confluence Server before 9.2.5 contains an improper access control flaw allowing authenticated users to read restricted pages.']],
+                'published' => $this->iso(-14), 'lastModified' => $this->iso(-3),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 9.1, 'baseSeverity' => 'CRITICAL', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:N'], 'baseSeverity' => 'CRITICAL']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:a:atlassian:confluence:9.2:*:*:*:*:*:*:*:*', 'versionEndExcluding' => '9.2.5']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1003']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1004',
+                'descriptions' => [['lang' => 'en', 'value' => 'Splunk Enterprise versions before 9.3.2 could allow a remote user to bypass authentication on a management endpoint.']],
+                'published' => $this->iso(-9), 'lastModified' => $this->iso(-2),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 8.8, 'baseSeverity' => 'HIGH', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'HIGH']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:a:splunk:splunk:9.3:*:*:*:*:*:*:*:*', 'versionEndExcluding' => '9.3.2']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1004']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1005',
+                'descriptions' => [['lang' => 'en', 'value' => 'PostgreSQL 16 versions before 16.4 mishandle certain extension scripts, allowing a database user to execute code as the server OS user.']],
+                'published' => $this->iso(-27), 'lastModified' => $this->iso(-6),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 7.2, 'baseSeverity' => 'HIGH', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'HIGH']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:a:postgresql:postgresql:16:*:*:*:*:*:*:*:*', 'versionEndExcluding' => '16.4']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1005']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1006',
+                'descriptions' => [['lang' => 'en', 'value' => 'Cisco Catalyst 9300 series switches running vulnerable IOS-XE releases may drop management-plane traffic under a crafted IPv6 packet flood.']],
+                'published' => $this->iso(-12), 'lastModified' => $this->iso(-1),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 7.5, 'baseSeverity' => 'HIGH', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H'], 'baseSeverity' => 'HIGH']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:h:cisco:catalyst_9300:-:*:*:*:*:*:*:*']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1006']],
+            ]],
+            ['cve' => [
+                'id' => 'CVE-2026-1007',
+                'descriptions' => [['lang' => 'en', 'value' => 'VMware ESXi 8.0 contains an out-of-bounds write in a virtual device that can be triggered by a guest with local administrative privileges.']],
+                'published' => $this->iso(-18), 'lastModified' => $this->iso(-4),
+                'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 7.8, 'baseSeverity' => 'HIGH', 'vectorString' => 'CVSS:3.1/AV:L/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'HIGH']]],
+                'configurations' => [['nodes' => [['cpeMatch' => [['vulnerable' => true, 'criteria' => 'cpe:2.3:o:vmware:esxi:8.0:*:*:*:*:*:*:*:*']]]]]],
+                'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2026-1007']],
+            ]],
+        ]];
+        $this->app->vulnerabilityService->importWithProvider($this->tenantId, new \TinyTickets\Security\NistNvdProvider(), $feed);
     }
 
     private function seedRoutingRules(): void

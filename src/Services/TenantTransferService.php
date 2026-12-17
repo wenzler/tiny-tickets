@@ -120,6 +120,8 @@ final class TenantTransferService
             'changeTemplates' => array_map(static fn (ChangeTemplateDTO $t): array => $t->toArray(), $this->app->changeTemplatesRepo->forTenant($tenantId)),
             'calendarWindows' => array_map(static fn (ChangeCalendarWindowDTO $w): array => $w->toArray(), $this->app->calendarWindowsRepo->forTenant($tenantId)),
             'mailQueues' => array_map(static fn (MailQueueDTO $m): array => $m->toArray(), $this->app->mailQueuesRepo->forTenant($tenantId)),
+            'views' => array_map(static fn ($v): array => $v->toArray(), $this->app->viewsRepo->forTenant($tenantId)),
+            'vulnerabilities' => array_map(static fn ($v): array => $v->toArray(), $this->app->vulnerabilitiesRepo->forTenant($tenantId)),
         ];
 
         if ($mode === 'full') {
@@ -914,6 +916,47 @@ final class TenantTransferService
             $counts['calendarWindows']++;
             if (!$dry) {
                 $this->app->calendarWindowsRepo->save(ChangeCalendarWindowDTO::fromArray($raw));
+            }
+        }
+
+        // --- Imported vulnerability definitions (NIST NVD / CVE) ---
+        $counts['vulnerabilities'] = 0;
+        $vulnRows = array_values(array_filter($sections['vulnerabilities'] ?? [], 'is_array'));
+        if ($vulnRows !== []) {
+            $counts['vulnerabilities'] = count($vulnRows);
+            if (!$dry) {
+                $this->app->vulnerabilityService->importVulnerabilities($realTarget, $vulnRows);
+            }
+        }
+
+        // --- Saved views (shared configuration; personal defaults are not exported) ---
+        $counts['views'] = 0;
+        $existingViews = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->viewsRepo->forTenant($realTarget) as $v) {
+                $existingViews[mb_strtolower($v->name) . '|' . $v->visibility] = $v;
+            }
+        }
+        foreach (($sections['views'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['name'] ?? null)) {
+                continue;
+            }
+            $visibility = in_array(($raw['visibility'] ?? 'shared'), ['shared', 'private'], true) ? (string) $raw['visibility'] : 'shared';
+            if ($visibility === 'private') {
+                continue;
+            }
+            $existing = $existingViews[mb_strtolower((string) $raw['name']) . '|' . $visibility] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('view');
+            $raw['tenantId'] = $realTarget;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['visibility'] = 'shared';
+            $raw['isDefault'] = false;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['views']++;
+            if (!$dry) {
+                $this->app->viewsRepo->save(\TinyTickets\Dto\ViewDTO::fromArray($raw));
             }
         }
 

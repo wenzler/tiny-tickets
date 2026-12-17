@@ -35,6 +35,10 @@ final class TicketFilterDTO
         public array $assetScopeIds = [],
         public ?string $reportedById = null,
         public string $archiveScope = 'exclude',
+        /** @var string[] */
+        public array $statuses = [],
+        /** @var string[] */
+        public array $filterGroupIds = [],
     ) {
     }
 }

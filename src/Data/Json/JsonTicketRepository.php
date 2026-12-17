@@ -182,6 +182,12 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         if ($filter->status !== null && $filter->status !== '' && $ticket->status !== $filter->status) {
             return false;
         }
+        if ($filter->statuses !== [] && !in_array($ticket->status, $filter->statuses, true)) {
+            return false;
+        }
+        if ($filter->filterGroupIds !== [] && ($ticket->groupId === null || !in_array($ticket->groupId, $filter->filterGroupIds, true))) {
+            return false;
+        }
         if ($filter->priority !== null && $filter->priority !== '' && $ticket->priority !== $filter->priority) {
             return false;
         }

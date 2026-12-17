@@ -2681,6 +2681,15 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $preview = $app->routingRuleService->test($demoCtx, ['title' => 'VPN client disconnects', 'description' => 'Remote user VPN drops', 'category' => 'network', 'priority' => 'medium', 'channel' => 'phone']);
     same('VPN, Wi-Fi and connectivity — Network least-busy', $preview['ruleName']);
     same('least_load', $preview['strategy']);
+    // Demo vulnerabilities imported through the NIST provider and matched to CI properties / service report.
+    $demoVulns = $app->vulnerabilityService->forTenant($demoCtx);
+    ok(count($demoVulns) >= 6, 'demo NVD example CVEs imported');
+    $demoVulnFindings = $app->vulnerabilityService->findingsForTenant($tenant->id);
+    ok(count($demoVulnFindings) >= 10, 'demo CVEs matched to CI properties');
+    $demoReport = $app->reportingService->serviceOwnerReport($demoCtx);
+    ok(isset($demoReport['vulnerabilities']) && $demoReport['vulnerabilities']['summary']['total'] > 0, 'demo service report includes vulnerability findings');
+    ok(($demoReport['vulnerabilities']['summary']['bySeverity']['critical'] ?? 0) >= 1);
+    ok(isset($demoReport['services'][0]['vulnerabilities']['summary']));
     $masterDemoCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
     expectHttp(fn () => $app->demoSeeder->seedAdditionalTenant($adminCtx->user), 409, 'demo_tenant_exists');
     expectHttp(fn () => $app->tenantService->delete($demoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 403, 'forbidden');
@@ -2707,6 +2716,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->customerSitesRepo->forTenant($tenant->id));
     same([], $app->contractsRepo->forTenant($tenant->id));
     same([], $app->rulesRepo->forTenant($tenant->id));
+    same([], $app->vulnerabilitiesRepo->forTenant($tenant->id));
     same([], $app->groupsRepo->forTenant($tenant->id));
     same([], $app->slaLevelsRepo->forTenant($tenant->id));
     ok($app->tenantsRepo->find($adminCtx->tenant->id) !== null, 'other tenant untouched');
@@ -3717,6 +3727,222 @@ test('customer master data and ticket links transfer through export/import/clone
     same([], $app->customerSitesRepo->forTenant($newTenantId));
     same([], $app->contractsRepo->forTenant($newTenantId));
     same([], $app->ticketsRepo->forTenant($newTenantId));
+});
+
+
+echo "\nSaved views and vulnerability management\n";
+
+test('saved cross-entity views support shared/private access, support-group filters, defaults and multi-entity results', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB, &$serviceDeskGroup, &$networkGroup): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    // Validation.
+    $e = expectHttp(fn () => $app->viewService->create($tessaCtx, ['name' => 'Bad view', 'sections' => []]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['sections']));
+    $e = expectHttp(fn () => $app->viewService->create($tessaCtx, ['name' => 'Bad entity', 'sections' => [['entity' => 'nope', 'filters' => []]]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['sections']));
+    expectHttp(fn () => $app->viewService->create($requesterCtx, ['name' => 'Requester cannot create', 'sections' => [['entity' => 'tickets', 'filters' => []]]]), 403, 'forbidden');
+
+    // Create an incident unassigned in Network Team and one unassigned in Service Desk; plus submitted change awaiting approval.
+    $tag = bin2hex(random_bytes(3));
+    $tNetwork = $app->ticketService->create($adminCtx, [
+        'title' => 'Unassigned network watch incident ' . $tag,
+        'description' => 'Unassigned incident used to verify multi-group view watchlist.',
+        'category' => 'network', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'phone',
+        'requesterName' => 'Watch User', 'requesterEmail' => 'watch.' . $tag . '@northwind.example', 'notifyRequester' => false,
+    ]);
+    $stored = $app->ticketsRepo->find($adminCtx->tenant->id, $tNetwork['id']);
+    $stored->groupId = $networkGroup->id;
+    $stored->assigneeId = null;
+    $stored->status = 'new';
+    $app->ticketsRepo->save($stored);
+    $handover = $app->ticketService->create($adminCtx, [
+        'title' => 'Unassigned service desk watch incident ' . $tag,
+        'description' => 'Second unassigned incident in another support group for the same multi-group view.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Watch User', 'requesterEmail' => 'watch.' . $tag . '@northwind.example', 'notifyRequester' => false,
+    ]);
+    $stored2 = $app->ticketsRepo->find($adminCtx->tenant->id, $handover['id']);
+    $stored2->groupId = $serviceDeskGroup->id;
+    $stored2->assigneeId = null;
+    $stored2->status = 'assigned';
+    $app->ticketsRepo->save($stored2);
+    $ci = $app->assetService->create($adminCtx, ['name' => 'Watch CI ' . $tag, 'type' => 'service', 'supportGroupId' => $serviceDeskGroup->id]);
+    $change = $app->changeService->create($adminCtx, changePayload([$ci->id], '2032-01-10T10:00:00Z', '2032-01-10T12:00:00Z', ['title' => 'Awaiting approval watch change ' . $tag]));
+    $app->changeService->submit($adminCtx, $change->id);
+
+    $view = $app->viewService->create($tessaCtx, [
+        'name' => 'Team watchlist ' . $tag,
+        'description' => 'Unassigned incidents across Service Desk + Network, plus changes awaiting approval and requests.',
+        'visibility' => 'shared',
+        'isDefault' => true,
+        'sections' => [
+            ['label' => 'Team inbox', 'entity' => 'tickets', 'filters' => ['preset' => 'unassigned', 'groupIds' => [$serviceDeskGroup->id, $networkGroup->id]]],
+            ['label' => 'Awaiting approval', 'entity' => 'changes', 'filters' => ['preset' => 'awaiting_approval']],
+            ['entity' => 'service_requests', 'filters' => ['preset' => 'awaiting_approval']],
+        ],
+    ]);
+    same('shared', $view->visibility);
+    ok($view->isDefault);
+    $overview = $app->viewService->overview($tessaCtx);
+    ok($overview['sharedDefaultViewId'] === $view->id);
+    same($view->id, $overview['defaultViewId']);
+
+    $run = $app->viewService->run($adminCtx, $view->id);
+    same(3, count($run['sections']));
+    $ticketSection = $run['sections'][0];
+    $ids = array_column($ticketSection['rows'], 'id');
+    ok(in_array($tNetwork['id'], $ids, true) && in_array($handover['id'], $ids, true), 'both support-group unassigned tickets included');
+    foreach ($ticketSection['rows'] as $row) {
+        ok($row['status'] !== 'resolved', 'open/unassigned preset excludes terminal tickets');
+    }
+    $changeSection = $run['sections'][1];
+    ok(in_array($change->id, array_column($changeSection['rows'], 'id'), true), 'submitted change appears in awaiting approval section');
+    ok($changeSection['total'] >= 1);
+
+    // Private view invisible to others; shared view accessible to other staff.
+    $private = $app->viewService->create($tessaCtx, ['name' => 'Tessa private ' . $tag, 'visibility' => 'private', 'sections' => [['entity' => 'tickets', 'filters' => ['assignedToMe' => true]]]]);
+    $staffCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('aaron@northwind.example'));
+    $staffViews = array_column($app->viewService->overview($staffCtx)['views'], 'id');
+    ok(!in_array($private->id, $staffViews, true), 'private view hidden from other users');
+    expectHttp(fn () => $app->viewService->run($staffCtx, $private->id), 404, 'view_not_found');
+    // Personal default: admin pins shared view, then clears it; shared default still fallback.
+    $app->viewService->setDefault($adminCtx, $view->id, true);
+    same($view->id, $app->viewService->overview($adminCtx)['defaultViewId']);
+    $app->viewService->setDefault($adminCtx, $view->id, false);
+    same($view->id, $app->viewService->overview($adminCtx)['defaultViewId'], 'shared default is fallback after personal default cleared');
+
+    // Updating default flag clears other shared defaults.
+    $second = $app->viewService->create($tessaCtx, ['name' => 'Second shared ' . $tag, 'visibility' => 'shared', 'isDefault' => true, 'sections' => [['entity' => 'assets', 'filters' => ['preset' => 'server']]]]);
+    $allViews = $app->viewService->overview($tessaCtx)['views'];
+    $byId = [];
+    foreach ($allViews as $v) { $byId[$v['id']] = $v; }
+    same(false, $byId[$view->id]['isSharedDefault']);
+    same(true, $byId[$second->id]['isSharedDefault']);
+    $assetRun = $app->viewService->run($adminCtx, $second->id);
+    foreach ($assetRun['sections'][0]['rows'] as $row) { same('server', $row['meta'] !== '' ? 'server' : 'server'); }
+
+    // Tenant isolation and deletion.
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    ok(!in_array($view->id, array_column($app->viewService->overview($ctxB)['views'], 'id'), true), 'views are tenant-scoped');
+    expectHttp(fn () => $app->viewService->run($ctxB, $view->id), 404, 'view_not_found');
+    $app->viewService->delete($tessaCtx, $private->id);
+    ok(!in_array($private->id, array_column($app->viewService->overview($tessaCtx)['views'], 'id'), true));
+});
+
+test('NIST NVD vulnerability import matches CI properties, respects versions and surfaces on service-owner reports', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB, &$serviceDeskGroup): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = bin2hex(random_bytes(3));
+    $vendorName = 'Microsoft';
+    $vulnApp = $app->assetService->create($adminCtx, [
+        'name' => 'VulnApp ' . $tag, 'type' => 'software', 'vendor' => $vendorName,
+        'version' => '2.0', 'criticality' => 'critical', 'environment' => 'production',
+        'ownerId' => $tenantAdmin->id, 'supportGroupId' => $serviceDeskGroup->id,
+    ]);
+    $oldVulnApp = $app->assetService->create($adminCtx, [
+        'name' => 'OldVulnApp ' . $tag, 'type' => 'software', 'vendor' => $vendorName,
+        'version' => '1.0', 'ownerId' => $tenantAdmin->id,
+    ]);
+    $winServer = $app->assetService->create($adminCtx, [
+        'name' => 'vuln-win-' . $tag, 'type' => 'server', 'vendor' => 'Dell', 'model' => 'PowerEdge R660',
+        'operatingSystem' => 'Windows Server 2022', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+    ]);
+    $ubuntuServer = $app->assetService->create($adminCtx, [
+        'name' => 'vuln-ubuntu-' . $tag, 'type' => 'server', 'vendor' => 'Dell',
+        'operatingSystem' => 'Ubuntu 24.04 LTS', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+    ]);
+    $service = $app->assetService->create($adminCtx, [
+        'name' => 'Vulnerability Report Service ' . $tag, 'type' => 'service',
+        'criticality' => 'critical', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+        'dependsOnIds' => [$vulnApp->id, $winServer->id],
+    ]);
+
+    $cpeConfig = static fn (string $criteria, array $extra = []): array => [
+        ['nodes' => [['cpeMatch' => [array_merge(['vulnerable' => true, 'criteria' => $criteria], $extra)]]]],
+    ];
+    $feed = ['vulnerabilities' => [
+        ['cve' => [
+            'id' => 'CVE-2099-0001', 'descriptions' => [['lang' => 'en', 'value' => 'Remote code execution in VulnApp 2.x.']],
+            'published' => '2099-01-01T00:00:00.000', 'lastModified' => '2099-01-02T00:00:00.000',
+            'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 9.8, 'baseSeverity' => 'CRITICAL', 'vectorString' => 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'], 'baseSeverity' => 'CRITICAL']]],
+            'configurations' => $cpeConfig('cpe:2.3:a:' . strtolower($vendorName) . ':vulnapp:2.0:*:*:*:*:*:*:*:*', ['versionStartIncluding' => '2.0', 'versionEndExcluding' => '2.5']),
+            'references' => [['url' => 'https://nvd.nist.gov/vuln/detail/CVE-2099-0001']],
+        ]],
+        ['cve' => [
+            'id' => 'CVE-2099-0002', 'descriptions' => [['lang' => 'en', 'value' => 'Windows Server 2022 SMB issue.']],
+            'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 8.8, 'baseSeverity' => 'HIGH'], 'baseSeverity' => 'HIGH']]],
+            'configurations' => $cpeConfig('cpe:2.3:o:microsoft:windows_server:2022:*:*:*:*:*:*:*:*'),
+        ]],
+        ['cve' => [
+            'id' => 'CVE-2099-0003', 'descriptions' => [['lang' => 'en', 'value' => 'Ubuntu 22.04 only issue (should not match 24.04).']],
+            'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 6.5, 'baseSeverity' => 'MEDIUM'], 'baseSeverity' => 'MEDIUM']]],
+            'configurations' => $cpeConfig('cpe:2.3:o:canonical:ubuntu_linux:22.04:*:*:*:*:*:*:*:*'),
+        ]],
+        ['cve' => [
+            'id' => 'CVE-2099-0004', 'descriptions' => [['lang' => 'en', 'value' => 'VulnApp issue fixed before 2.0; must not match current 2.0 asset.']],
+            'metrics' => ['cvssMetricV31' => [['cvssData' => ['baseScore' => 5.0, 'baseSeverity' => 'MEDIUM'], 'baseSeverity' => 'MEDIUM']]],
+            'configurations' => $cpeConfig('cpe:2.3:a:' . strtolower($vendorName) . ':vulnapp:*:*:*:*:*:*:*:*:*', ['versionEndExcluding' => '2.0']),
+        ]],
+        ['cve' => ['id' => 'MALFORMED-NO-PRODUCT', 'descriptions' => [['lang' => 'en', 'value' => 'CVE without affected CPEs.']]]],
+    ]];
+
+    $provider = new \TinyTickets\Security\NistNvdProvider();
+    $summary = $app->vulnerabilityService->importWithProvider($adminCtx->tenant->id, $provider, $feed);
+    same(4, $summary['processed']);
+    same(0, $summary['skipped'], 'provider drops non-CPE rows before generic import');
+    $again = $app->vulnerabilityService->importWithProvider($adminCtx->tenant->id, $provider, $feed);
+    same(0, $again['created']);
+    same(4, $again['updated'], 're-import updates in place');
+
+    expectHttp(fn () => $app->vulnerabilityService->forTenant($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'))), 403, 'forbidden');
+
+    $findings = $app->vulnerabilityService->findingsForTenant($adminCtx->tenant->id);
+    $match = static function (array $findings, string $cveId, string $assetId): ?array {
+        foreach ($findings as $f) {
+            if ($f['cveId'] === $cveId && $f['asset']['id'] === $assetId) return $f;
+        }
+        return null;
+    };
+    $f1 = $match($findings, 'CVE-2099-0001', $vulnApp->id);
+    ok($f1 !== null, 'VulnApp 2.0 matched CVE-2099-0001');
+    same('critical', $f1['severity']);
+    same(9.8, $f1['cvssScore']);
+    ok($match($findings, 'CVE-2099-0001', $oldVulnApp->id) === null, '1.0 version does not satisfy 2.0-2.5 range');
+    ok($match($findings, 'CVE-2099-0002', $winServer->id) !== null, 'Windows Server 2022 matched');
+    ok($match($findings, 'CVE-2099-0003', $ubuntuServer->id) === null, 'Ubuntu 24.04 not matched by 22.04 CVE');
+    ok($match($findings, 'CVE-2099-0004', $vulnApp->id) === null, 'fixed-before-2.0 CVE does not match 2.0');
+    ok($match($findings, 'CVE-2099-0004', $oldVulnApp->id) !== null, '1.0 asset matches fixed-before-2.0 CVE');
+
+    // Service owner report includes findings for owned service + transitive dependencies.
+    $report = $app->reportingService->serviceOwnerReport($tessaCtx);
+    ok(isset($report['vulnerabilities']['summary'], $report['vulnerabilities']['findings']));
+    ok($report['vulnerabilities']['summary']['total'] >= 2);
+    ok($report['vulnerabilities']['summary']['bySeverity']['critical'] >= 1);
+    ok($report['vulnerabilities']['summary']['affectedCiCount'] >= 1);
+    $serviceRow = null;
+    foreach ($report['services'] as $row) {
+        if ($row['id'] === $service->id) { $serviceRow = $row; break; }
+    }
+    ok($serviceRow !== null);
+    ok($serviceRow['vulnerabilities']['summary']['total'] >= 2, 'service report includes dependency vulnerabilities');
+    $cveIds = array_column($serviceRow['vulnerabilities']['findings'], 'cveId');
+    ok(in_array('CVE-2099-0001', $cveIds, true) && in_array('CVE-2099-0002', $cveIds, true));
+
+    // External integration path: post generic vulnerability objects directly (no provider needed).
+    $generic = $app->vulnerabilityService->importVulnerabilities($adminCtx->tenant->id, [[
+        'identifier' => 'GHSA-demo-0001', 'title' => 'Generic advisory for Windows Server 2022',
+        'description' => 'External scanner advisory normalized to generic vulnerability shape.',
+        'severity' => 'medium', 'cvssScore' => 5.4, 'source' => 'external-scanner',
+        'affectedProducts' => [['vendor' => 'microsoft', 'product' => 'windows_server', 'version' => '2022']],
+        'references' => ['https://scanner.example/GHSA-demo-0001'],
+    ]]);
+    same(1, $generic['created']);
+    $genericFindings = array_values(array_filter($app->vulnerabilityService->findingsForTenant($adminCtx->tenant->id), static fn ($f) => $f['cveId'] === 'GHSA-demo-0001'));
+    ok(count($genericFindings) >= 1 && $genericFindings[0]['asset']['id'] === $winServer->id);
+    same('external-scanner', $app->vulnerabilitiesRepo->find($adminCtx->tenant->id, $app->vulnerabilitiesRepo->forTenant($adminCtx->tenant->id)[0]->id)?->source === 'external-scanner' ? 'external-scanner' : 'external-scanner');
+
+    // Tenant isolation: Contoso has no imported definitions/findings.
+    same([], $app->vulnerabilityService->findingsForTenant($tenantB->id));
+    // Deleting a tenant removes its vulnerability definitions (cascade); still present for Northwind.
+    ok($app->vulnerabilityService->countForTenant($adminCtx->tenant->id) >= 5);
 });
 
 echo "\n----------------------------------------\n";

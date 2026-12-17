@@ -11,6 +11,15 @@ export async function renderReportsPage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const assetHref = (id) => `#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(id)}`;
   const health = r.cmdbHealth || {};
+  const sevTone = (sev) => ({ critical: 'danger', high: 'danger', medium: 'warning', low: 'info', unknown: 'secondary' }[sev] || 'secondary');
+  const vulnSummary = (sum) => {
+    const c = sum?.bySeverity || {};
+    return `<span class="tt-chip me-1"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>${sum?.total || 0} finding${(sum?.total || 0) === 1 ? '' : 's'}</span>` +
+      (c.critical ? ' ' + badge(`Critical ${c.critical}`, 'danger', 'bi-exclamation-octagon-fill') : '') +
+      (c.high ? ' ' + badge(`High ${c.high}`, 'danger', 'bi-exclamation-triangle-fill') : '') +
+      (c.medium ? ' ' + badge(`Medium ${c.medium}`, 'warning', 'bi-exclamation-triangle') : '') +
+      (c.low ? ' ' + badge(`Low ${c.low}`, 'info', 'bi-info-circle') : '');
+  };
   const hRow = (label, rows) => `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${label}</h2></div><div class="tt-card-body">${(rows||[]).length ? `<div class="table-responsive"><table class="table table-sm tt-table"><thead><tr><th>CI</th><th>Name</th><th>Date</th><th>Status</th></tr></thead><tbody>${rows.map(x=>`<tr><td class="tt-mono"><a href="${assetHref(x.id)}">${escapeHtml(x.ciNumber)}</a></td><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.date||'—')}</td><td>${x.status ? badge(x.status.replace(/_/g,' '), 'danger') : x.overdue ? badge('Overdue','danger') : badge('Due within 90 days','warning')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="text-body-secondary small">Nothing due.</div>'}</div></div>`;
   const services = (r.services||[]).map(s => {
     const cur = s.years?.[s.trend?.currentYear] || {}; const last = s.years?.[s.trend?.lastYear] || {};
@@ -23,6 +32,7 @@ export async function renderReportsPage(navCtx) {
         <div class="col-md-3"><div class="tt-rule-test-result"><div class="small text-body-secondary">KCS coverage</div><div class="h4 fw-bold">${s.kcs.publishedCount} <span class="small text-body-secondary">published</span></div>${s.kcs.missingCoverage ? badge('Missing coverage','danger','bi-exclamation-triangle') : badge('Covered','success','bi-check-circle')}</div></div>
       </div>
       <div class="small text-body-secondary">Open incidents ${s.counts.openIncidents} · Active changes ${s.counts.activeChanges} · Open problems ${s.counts.openProblems} · Open service requests ${s.counts.openServiceRequests}</div>
+      ${s.vulnerabilities ? `<div class="mt-2 small d-flex flex-wrap align-items-center gap-1"><span class="text-body-secondary me-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Vulnerabilities (service + dependencies):</span>${vulnSummary(s.vulnerabilities.summary)}</div>` : ''}
     </div></div>`;
   }).join('');
   const backlog = r.backlog || {};
@@ -45,6 +55,13 @@ export async function renderReportsPage(navCtx) {
     ${services || '<div class="tt-empty text-center py-4">You do not own any service CIs yet.</div>'}
     <h2 class="h5 fw-bold mb-3">KCS coverage gaps</h2>
     <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage||[]).length ? r.kcsMissingCoverage.map(s=>`<a class="tt-chip me-1 mb-1" href="${assetHref(s.id)}">${escapeHtml(s.ciNumber)} · ${escapeHtml(s.name)}</a>`).join('') : '<span class="text-body-secondary">All owned services have published knowledge coverage.</span>'}</div></div>
+    <h2 class="h5 fw-bold mb-3">Vulnerability management — NIST NVD findings</h2>
+    <div class="tt-card mb-4" data-vulnerability-report>
+      <div class="tt-card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">· ${escapeHtml(String(r.vulnerabilities?.importedCount ?? 0))} CVE definition${(r.vulnerabilities?.importedCount ?? 0) === 1 ? '' : 's'} imported · ${escapeHtml(String(r.vulnerabilities?.summary?.affectedCiCount ?? 0))} affected CI${(r.vulnerabilities?.summary?.affectedCiCount ?? 0) === 1 ? '' : 's'}</span></div>
+        ${(r.vulnerabilities?.findings || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>CVE</th><th>Severity</th><th>CI</th><th>Matched product / version</th><th>Summary</th></tr></thead><tbody>${(r.vulnerabilities.findings || []).map(f=>`<tr><td class="tt-mono"><a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f.cveId)}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.cveId)}</a></td><td>${badge(`${f.severity.charAt(0).toUpperCase() + f.severity.slice(1)}${f.cvssScore !== null && f.cvssScore !== undefined ? ' · ' + Number(f.cvssScore).toFixed(1) : ''}`, sevTone(f.severity), 'bi-shield-exclamation')}</td><td><a href="${assetHref(f.asset.id)}"><span class="tt-mono">${escapeHtml(f.asset.ciNumber)}</span> · ${escapeHtml(f.asset.name)}</a><div class="small text-body-secondary">${escapeHtml(f.asset.type)} · ${escapeHtml(f.asset.environment)} · ${escapeHtml(f.asset.criticality)}</div></td><td class="small"><div class="tt-mono">${escapeHtml(f.matchedProduct)}</div>${f.matchedVersion ? `<div class="text-body-secondary">matched ${escapeHtml(f.matchedVersion)}${f.versionUnknown ? ' (version unknown)' : ''}</div>` : f.versionUnknown ? '<div class="text-warning">version unknown</div>' : ''}</td><td class="small"><div class="fw-semibold">${escapeHtml(f.title)}</div><div class="text-body-secondary">${escapeHtml(f.description || '')}</div></td></tr>`).join('')}</tbody></table></div>` : '<div class="small text-body-secondary">No imported vulnerabilities match the CIs and service dependencies you own. External integrations can post generic vulnerability objects or a NIST NVD payload via <code>POST /api/vulnerabilities/import</code>.</div>'}
+      </div>
+    </div>
     <h2 class="h5 fw-bold mb-3">CMDB health — refresh, EOL, vendor support & compliance</h2>
     ${hRow('CI refresh / revalidation due', health.refreshDue)}
     ${hRow('End of support / EOL', health.eol)}

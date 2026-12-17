@@ -27,6 +27,8 @@ use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
 use TinyTickets\Modules\ImprovementModule;
 use TinyTickets\Modules\CustomerModule;
+use TinyTickets\Modules\ViewModule;
+use TinyTickets\Modules\SecurityModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\ServiceRequestModule;
@@ -37,6 +39,8 @@ use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
 use TinyTickets\Data\Json\JsonChangeTemplateRepository;
+use TinyTickets\Data\Json\JsonViewRepository;
+use TinyTickets\Data\Json\JsonVulnerabilityRepository;
 use TinyTickets\Data\Json\JsonCustomerOrganisationRepository;
 use TinyTickets\Data\Json\JsonCustomerContactRepository;
 use TinyTickets\Data\Json\JsonCustomerSiteRepository;
@@ -80,6 +84,8 @@ use TinyTickets\Services\FeedbackService;
 use TinyTickets\Services\PirService;
 use TinyTickets\Services\ImprovementActionService;
 use TinyTickets\Services\CustomerService;
+use TinyTickets\Services\ViewService;
+use TinyTickets\Services\VulnerabilityService;
 use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\DirectoryService;
@@ -138,6 +144,8 @@ final class App
     public readonly JsonCustomerContactRepository $customerContactsRepo;
     public readonly JsonCustomerSiteRepository $customerSitesRepo;
     public readonly JsonContractRepository $contractsRepo;
+    public readonly JsonViewRepository $viewsRepo;
+    public readonly JsonVulnerabilityRepository $vulnerabilitiesRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
@@ -167,6 +175,8 @@ final class App
     public readonly ImprovementActionService $improvementActionService;
     public readonly CustomerService $customerService;
     public readonly DirectoryProvisioningService $directoryProvisioning;
+    public readonly ViewService $viewService;
+    public readonly VulnerabilityService $vulnerabilityService;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
@@ -231,6 +241,8 @@ final class App
         $this->customerContactsRepo = new JsonCustomerContactRepository($this->store);
         $this->customerSitesRepo = new JsonCustomerSiteRepository($this->store);
         $this->contractsRepo = new JsonContractRepository($this->store);
+        $this->viewsRepo = new JsonViewRepository($this->store);
+        $this->vulnerabilitiesRepo = new JsonVulnerabilityRepository($this->store);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
@@ -387,6 +399,8 @@ final class App
         $this->modules->register(new AttachmentModule());
         $this->modules->register(new ImprovementModule());
         $this->modules->register(new CustomerModule());
+        $this->modules->register(new ViewModule());
+        $this->modules->register(new SecurityModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -402,7 +416,21 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService);
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
+        $this->viewService = new ViewService(
+            $this->viewsRepo,
+            $this->ticketService,
+            $this->changeService,
+            $this->problemService,
+            $this->serviceRequestService,
+            $this->knowledgeService,
+            $this->assetService,
+            $this->assetsRepo,
+            $this->groupsRepo,
+            $this->itsm,
+            $this->store
+        );
+        $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService, $this->vulnerabilityService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);

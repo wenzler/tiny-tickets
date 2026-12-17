@@ -174,6 +174,15 @@ export class HttpDataSource {
   async updateImprovementAction(id, payload) { return (await this.http.patch(`/improvement-actions/${encodeURIComponent(id)}`, payload)).data; }
   async deleteImprovementAction(id) { return (await this.http.delete(`/improvement-actions/${encodeURIComponent(id)}`)).data; }
 
+  // --- Saved cross-entity views --------------------------------------------
+  async listViews() { return (await this.http.get('/views')).data; }
+  async getView(id) { return (await this.http.get(`/views/${encodeURIComponent(id)}`)).data; }
+  async getViewResults(id) { return (await this.http.get(`/views/${encodeURIComponent(id)}/results`)).data; }
+  async createView(payload) { return (await this.http.post('/views', payload)).data; }
+  async updateView(id, payload) { return (await this.http.patch(`/views/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteView(id) { return (await this.http.delete(`/views/${encodeURIComponent(id)}`)).data; }
+  async setDefaultView(id, isDefault = true) { return (await this.http.post(`/views/${encodeURIComponent(id)}/default`, { default: isDefault })).data; }
+
   // --- Customers, contacts, sites and contracts ---------------------------
   async listCustomerOrganisations() { return (await this.http.get('/customers/organisations')).data; }
   async createCustomerOrganisation(payload) { return (await this.http.post('/customers/organisations', payload)).data; }

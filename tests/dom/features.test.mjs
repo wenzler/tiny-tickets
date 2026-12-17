@@ -15,6 +15,8 @@ const { renderFeedbackPage } = await import('../../public/assets/js/pages/feedba
 const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
 const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
 const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
+const { renderViewsPage } = await import('../../public/assets/js/pages/views.js');
+const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -745,4 +747,82 @@ test('DCIM empty slots create a new CI or place an existing/unracked CI from out
   assert.equal(placedNode.style.gridRow, '8 / span 1'); // 10U rack: U3 is row 8
   // Unracked pool refreshed (no longer contains the placed server).
   assert.equal(document.querySelector('[data-dcim-unracked-panel] [data-asset-id="srv_unracked"]'), null);
+});
+
+
+test('views page loads the default cross-entity view, renders grouped results and pins a personal default', async () => {
+  const views = [
+    { id: 'view_1', name: 'Team watchlist', description: 'Unassigned across groups + awaiting approval', icon: 'bi-collection', visibility: 'shared', isDefault: true, isSharedDefault: true, isPersonalDefault: false, isEffectiveDefault: true, canEdit: true, canDelete: true, sections: [] },
+    { id: 'view_2', name: 'My private view', description: '', icon: 'bi-lock', visibility: 'private', isDefault: false, isSharedDefault: false, isPersonalDefault: false, isEffectiveDefault: false, canEdit: true, canDelete: true, sections: [] },
+  ];
+  const defaultCalls = [];
+  const resultsCalls = [];
+  stubDataSource({
+    listViews: async () => ({ views, defaultViewId: 'view_1', sharedDefaultViewId: 'view_1' }),
+    getViewResults: async (id) => {
+      resultsCalls.push(id);
+      return {
+        view: views[0], total: 2, sections: [
+          { entity: 'tickets', label: 'Team inbox', filters: { preset: 'unassigned', groupIds: ['grp_1'] }, total: 1, rows: [{ id: 'tkt_1', reference: 'INC-000123', title: 'VPN drops for remote user', statusLabel: 'New', statusColor: 'info', priorityLabel: 'High', priorityColor: 'warning', meta: 'Network · Watch User', url: '#/tickets/tkt_1' }] },
+          { entity: 'changes', label: 'Awaiting approval', filters: { preset: 'awaiting_approval' }, total: 1, rows: [{ id: 'chg_1', reference: 'CHG-000007', title: 'Firewall firmware upgrade', statusLabel: 'Submitted', statusColor: 'info', priorityLabel: 'Medium', priorityColor: 'secondary', meta: 'Network', url: '#/changes/chg_1' }] },
+        ],
+      };
+    },
+    setDefaultView: async (id, isDefault) => { defaultCalls.push({ id, isDefault }); views[0].isPersonalDefault = isDefault; return { views, defaultViewId: id, sharedDefaultViewId: 'view_1' }; },
+  });
+  await renderViewsPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-view-section="tickets"]'));
+  assert.match(document.body.textContent, /Team watchlist/);
+  assert.match(document.body.textContent, /Shared default/);
+  assert.match(document.body.textContent, /Team inbox/);
+  assert.match(document.body.textContent, /INC-000123/);
+  assert.match(document.body.textContent, /CHG-000007/);
+  assert.match(document.body.textContent, /Groups: Service Desk/);
+  assert.ok(document.querySelector('a[href="#/tickets/tkt_1"]'));
+  assert.ok(document.querySelector('a[href="#/changes/chg_1"]'));
+  assert.deepEqual(resultsCalls, ['view_1']);
+  assert.equal(document.querySelectorAll('.tt-views-sidebar [data-view-id]').length, 2);
+
+  // Pin as personal default.
+  document.querySelector('[data-action="set-default"]').click();
+  await waitFor(() => defaultCalls.length === 1);
+  assert.deepEqual(defaultCalls[0], { id: 'view_1', isDefault: true });
+
+  // Sidebar switch loads the other view's results.
+  const sidebarButtons = Array.from(document.querySelectorAll('.tt-views-sidebar [data-view-id]'));
+  sidebarButtons.find((b) => b.dataset.viewId === 'view_2').click();
+  await waitFor(() => resultsCalls.length === 2);
+  assert.equal(resultsCalls[1], 'view_2');
+});
+
+test('service report displays NIST NVD vulnerability findings matched to owned CIs and dependencies', async () => {
+  stubDataSource({
+    getServiceOwnerReport: async () => ({
+      generatedAt: '2026-12-17T10:00:00.000Z', owner: { id: 'usr_tessa', name: 'Tessa Admin' },
+      ownedCiCount: 1, ownedServiceCount: 1, ownedStuff: [], kcsMissingCoverage: [], cmdbHealth: {},
+      services: [{ id: 'ast_svc', ciNumber: 'CI-000001', name: 'Payroll Service', criticality: 'critical', environment: 'production', slaLevel: null, years: {}, trend: { lastYear: 2025, currentYear: 2026 }, kcs: { publishedCount: 1, missingCoverage: false }, counts: { openIncidents: 0, activeChanges: 0, openProblems: 0, openServiceRequests: 0 }, vulnerabilities: { summary: { total: 2, bySeverity: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 1 } } }],
+      backlog: { counts: {}, incidents: [], changes: [], problems: [], serviceRequests: [] },
+      vulnerabilities: {
+        summary: { total: 2, bySeverity: { critical: 1, high: 1, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 1 },
+        importedCount: 7,
+        findings: [
+          { cveId: 'CVE-2026-1001', title: 'Windows Server 2022 SMB RCE', description: 'Remote code execution issue.', severity: 'critical', cvssScore: 9.8, matchedProduct: 'microsoft:windows_server', matchedVersion: '2022', versionUnknown: false, asset: { id: 'ast_srv', ciNumber: 'CI-000010', name: 'srv-app-01', type: 'server', environment: 'production', criticality: 'high' } },
+          { cveId: 'CVE-2026-1005', title: 'PostgreSQL 16 extension issue', description: 'Extension script flaw.', severity: 'high', cvssScore: 7.2, matchedProduct: 'postgresql:postgresql', matchedVersion: '16', versionUnknown: false, asset: { id: 'ast_db', ciNumber: 'CI-000020', name: 'db-payroll-prod', type: 'database', environment: 'production', criticality: 'critical' } },
+        ],
+      },
+    }),
+  });
+  await renderReportsPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-vulnerability-report]'));
+  const section = document.querySelector('[data-vulnerability-report]');
+  assert.match(document.body.textContent, /Vulnerability management — NIST NVD findings/);
+  assert.match(section.textContent, /2 findings/);
+  assert.match(section.textContent, /7 CVE definitions imported/);
+  assert.match(section.textContent, /CVE-2026-1001/);
+  assert.match(section.textContent, /CVE-2026-1005/);
+  assert.match(section.textContent, /Windows Server 2022 SMB RCE/);
+  assert.match(section.textContent, /Critical · 9.8/);
+  assert.match(section.textContent, /matched 2022/);
+  assert.ok(section.querySelector('a[href="https://nvd.nist.gov/vuln/detail/CVE-2026-1001"]'));
+  assert.match(document.body.textContent, /Vulnerabilities \(service \+ dependencies\)/);
 });

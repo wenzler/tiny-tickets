@@ -4,6 +4,7 @@
  * consume the registry instead of hard-coding imports and route tables.
  */
 import incidents from './incidents.js';
+import views from './views.js';
 import changes from './changes.js';
 import problems from './problems.js';
 import serviceRequests from './service-requests.js';
@@ -18,6 +19,7 @@ import privacy from './privacy.js';
 
 export const MODULES = [
   incidents,
+  views,
   changes,
   problems,
   serviceRequests,
