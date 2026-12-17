@@ -79,9 +79,9 @@ Rules:
 Any account can have hashed API tokens (managed from **Users & roles → API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_…`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type. Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.
 
 
-## Backlog
+## LDAP group-to-role mapping and just-in-time provisioning
 
-- **LDAP group-to-role mapping and tree auto-discovery:** per-tenant LDAP configuration area to map AD/LDAP groups to roles/scoped assignments and automatically create/provision users discovered in a configured directory tree/subtree, with scheduled/on-login sync and removal/deactivation policy.
+The per-tenant directory tree scope (`baseDn` + `userFilter`) defines the exact userbase the tenant may serve. Tiny Tickets does **not** bulk-import the directory: a directory user becomes a tenant user and customer contact only when they sign in or when an agent selects/logs a request for them. Tenants map AD/LDAP groups to tenant-scoped roles (`roleMappings`), with old mapped roles reconciled and manual roles preserved on each login. See [`customers.md`](customers.md) for full details, configuration fields and security notes.
 
 
 ## Directory-mapped contact attributes

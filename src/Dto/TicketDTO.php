@@ -48,6 +48,10 @@ final class TicketDTO
         public ?string $resolvedAt,
         public ?string $closedAt,
         public bool $archived = false,
+        public ?string $customerOrganisationId = null,
+        public ?string $customerContactId = null,
+        public ?string $siteId = null,
+        public ?string $contractId = null,
     ) {
     }
 
@@ -103,6 +107,10 @@ final class TicketDTO
             isset($data['resolvedAt']) && $data['resolvedAt'] !== '' ? (string) $data['resolvedAt'] : null,
             isset($data['closedAt']) && $data['closedAt'] !== '' ? (string) $data['closedAt'] : null,
             (bool) ($data['archived'] ?? false),
+            isset($data['customerOrganisationId']) && $data['customerOrganisationId'] !== '' ? (string) $data['customerOrganisationId'] : null,
+            isset($data['customerContactId']) && $data['customerContactId'] !== '' ? (string) $data['customerContactId'] : null,
+            isset($data['siteId']) && $data['siteId'] !== '' ? (string) $data['siteId'] : null,
+            isset($data['contractId']) && $data['contractId'] !== '' ? (string) $data['contractId'] : null,
         );
     }
 
@@ -139,6 +147,10 @@ final class TicketDTO
             'resolvedAt' => $this->resolvedAt,
             'closedAt' => $this->closedAt,
             'archived' => $this->archived,
+            'customerOrganisationId' => $this->customerOrganisationId,
+            'customerContactId' => $this->customerContactId,
+            'siteId' => $this->siteId,
+            'contractId' => $this->contractId,
         ];
     }
 

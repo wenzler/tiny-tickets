@@ -26,6 +26,7 @@ use TinyTickets\Modules\CoreModule;
 use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
 use TinyTickets\Modules\ImprovementModule;
+use TinyTickets\Modules\CustomerModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\ServiceRequestModule;
@@ -36,6 +37,10 @@ use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
 use TinyTickets\Data\Json\JsonChangeTemplateRepository;
+use TinyTickets\Data\Json\JsonCustomerOrganisationRepository;
+use TinyTickets\Data\Json\JsonCustomerContactRepository;
+use TinyTickets\Data\Json\JsonCustomerSiteRepository;
+use TinyTickets\Data\Json\JsonContractRepository;
 use TinyTickets\Data\Json\JsonChangeCalendarWindowRepository;
 use TinyTickets\Data\Json\JsonFeedbackRepository;
 use TinyTickets\Data\Json\JsonPirRepository;
@@ -74,6 +79,8 @@ use TinyTickets\Services\ChangeCalendarWindowService;
 use TinyTickets\Services\FeedbackService;
 use TinyTickets\Services\PirService;
 use TinyTickets\Services\ImprovementActionService;
+use TinyTickets\Services\CustomerService;
+use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\DirectoryService;
 use TinyTickets\Services\MailAgentService;
@@ -127,6 +134,10 @@ final class App
     public readonly JsonFeedbackRepository $feedbackRepo;
     public readonly JsonPirRepository $pirRepo;
     public readonly JsonImprovementActionRepository $improvementActionsRepo;
+    public readonly JsonCustomerOrganisationRepository $customerOrganisationsRepo;
+    public readonly JsonCustomerContactRepository $customerContactsRepo;
+    public readonly JsonCustomerSiteRepository $customerSitesRepo;
+    public readonly JsonContractRepository $contractsRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
@@ -154,6 +165,8 @@ final class App
     public readonly FeedbackService $feedbackService;
     public readonly PirService $pirService;
     public readonly ImprovementActionService $improvementActionService;
+    public readonly CustomerService $customerService;
+    public readonly DirectoryProvisioningService $directoryProvisioning;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
@@ -214,6 +227,10 @@ final class App
         $this->feedbackRepo = new JsonFeedbackRepository($this->store);
         $this->pirRepo = new JsonPirRepository($this->store);
         $this->improvementActionsRepo = new JsonImprovementActionRepository($this->store);
+        $this->customerOrganisationsRepo = new JsonCustomerOrganisationRepository($this->store);
+        $this->customerContactsRepo = new JsonCustomerContactRepository($this->store);
+        $this->customerSitesRepo = new JsonCustomerSiteRepository($this->store);
+        $this->contractsRepo = new JsonContractRepository($this->store);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
@@ -261,13 +278,31 @@ final class App
         );
 
         $throttle = new LoginThrottle($this->store, 5, 900, $this->readOnly);
-        $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo);
+        $this->customerService = new CustomerService(
+            $this->customerOrganisationsRepo,
+            $this->customerContactsRepo,
+            $this->customerSitesRepo,
+            $this->contractsRepo,
+            $this->usersRepo,
+            $this->assetsRepo,
+            $this->itsm
+        );
+        $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo, $this->itsm);
         $this->userDirectories = new UserDirectoryManager(
             new LocalUserDirectoryProvider($this->usersRepo, $this->readOnly),
             new LdapUserDirectoryProvider($this->directoriesRepo, $this->directoryService),
             $this->directoriesRepo
         );
-        $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->userDirectories);
+        $this->directoryProvisioning = new DirectoryProvisioningService(
+            $this->directoryService,
+            $this->directoriesRepo,
+            $this->usersRepo,
+            $this->tenantsRepo,
+            $this->customerService,
+            $this->itsm,
+            $this->readOnly
+        );
+        $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->userDirectories, $this->directoryProvisioning);
         $this->authManager = $this->makeAuthManager($throttle, is_array($config['auth'] ?? null) ? $config['auth'] : []);
         $this->setup = new SetupService($this->usersRepo, $this->tenantsRepo, $this->groupsRepo, $this->itsm, $dataDir, $this->mailQueuesRepo, $this->directoryService);
         $this->auth = new AuthService(
@@ -295,7 +330,8 @@ final class App
             $this->ticketsRepo,
             new AssetInputTransformer(),
             $this->itsm,
-            $this->dataListService
+            $this->dataListService,
+            $this->customerService
         );
         $changeTransformer = new ChangeTransformer($this->itsm);
         $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService);
@@ -310,13 +346,14 @@ final class App
             $changeTransformer,
             $this->categoryService,
             $this->changeTemplateService,
-            $this->calendarWindowService
+            $this->calendarWindowService,
+            $this->customerService
         );
         $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo);
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -332,7 +369,9 @@ final class App
             $this->itsm,
             $this->categoryService,
             $this->feedbackService,
-            $this->pirService
+            $this->pirService,
+            $this->customerService,
+            $this->directoryProvisioning
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
@@ -347,6 +386,7 @@ final class App
         $this->modules->register(new CategoryModule());
         $this->modules->register(new AttachmentModule());
         $this->modules->register(new ImprovementModule());
+        $this->modules->register(new CustomerModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -359,8 +399,8 @@ final class App
             fn (AuthContextDTO $ctx, array $meta): array => $this->modules->contributeMeta($ctx, $meta, $this)
         );
 
-        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService);
+        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);

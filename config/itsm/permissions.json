@@ -36,7 +36,11 @@
       "tickets.update",
       "tickets.viewAll",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view",
+      "customers.manage",
+      "contracts.manage"
     ],
     "incident_manager": [
       "admin.groups",
@@ -62,7 +66,11 @@
       "tickets.update",
       "tickets.viewAll",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view",
+      "customers.manage",
+      "contracts.manage"
     ],
     "incident_coordinator": [
       "assets.view",
@@ -89,17 +97,23 @@
       "changes.manage",
       "changes.approve",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view"
     ],
     "change_coordinator": [
       "changes.viewAll",
       "changes.manage",
-      "improvement.view"
+      "improvement.view",
+      "customers.view",
+      "contracts.view"
     ],
     "asset_manager": [
       "assets.view",
       "assets.manage",
-      "changes.viewBasic"
+      "changes.viewBasic",
+      "customers.view",
+      "contracts.view"
     ],
     "message_gateway": [
       "mail.agent"
@@ -114,13 +128,17 @@
       "problems.manage",
       "problems.close",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view"
     ],
     "problem_coordinator": [
       "problems.viewAll",
       "problems.create",
       "problems.manage",
-      "improvement.view"
+      "improvement.view",
+      "customers.view",
+      "contracts.view"
     ],
     "problem_user": [
       "problems.viewAll",
@@ -133,14 +151,18 @@
       "service_requests.manage",
       "service_requests.approve",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view"
     ],
     "service_request_coordinator": [
       "service_requests.viewAll",
       "service_requests.create",
       "service_requests.createOnBehalf",
       "service_requests.manage",
-      "improvement.view"
+      "improvement.view",
+      "customers.view",
+      "contracts.view"
     ],
     "service_request_user": [
       "service_requests.viewOwn",
@@ -153,7 +175,9 @@
       "knowledge.publish",
       "knowledge.archive",
       "improvement.view",
-      "improvement.manage"
+      "improvement.manage",
+      "customers.view",
+      "contracts.view"
     ],
     "knowledge_coordinator": [
       "knowledge.viewAll",

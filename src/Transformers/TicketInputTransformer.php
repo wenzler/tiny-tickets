@@ -22,6 +22,7 @@ final class TicketInputTransformer
     private const PATCH_STRING_FIELDS = [
         'title', 'description', 'category', 'subcategory', 'impact', 'urgency',
         'channel', 'status', 'groupId', 'assigneeId', 'resolutionCode', 'resolutionNotes',
+        'customerOrganisationId', 'customerContactId', 'siteId', 'contractId',
     ];
 
     public function __construct(private readonly ItsmConfig $config)
@@ -86,6 +87,14 @@ final class TicketInputTransformer
         $impact = Input::str($input, 'impact', 'medium') ?? 'medium';
         $urgency = Input::str($input, 'urgency', 'medium') ?? 'medium';
         $major = Input::bool($input['majorIncident'] ?? false, false);
+        $link = static function (string $key) use ($input, $canOnBehalf): ?string {
+            if (!$canOnBehalf && !in_array($key, ['customerOrganisationId'], true)) {
+                return null;
+            }
+            $value = Input::str($input, $key, '') ?? '';
+            return $value !== '' ? $value : null;
+        };
+        $staffLinks = $canOnBehalf || ($ctx->can('tickets.update') ?? false);
 
         return new TicketDTO(
             id: $id,
@@ -117,6 +126,10 @@ final class TicketInputTransformer
             updatedAt: $now,
             resolvedAt: null,
             closedAt: null,
+            customerOrganisationId: $staffLinks ? $link('customerOrganisationId') : null,
+            customerContactId: $staffLinks ? $link('customerContactId') : null,
+            siteId: $staffLinks ? $link('siteId') : null,
+            contractId: $staffLinks ? $link('contractId') : null,
         );
     }
 

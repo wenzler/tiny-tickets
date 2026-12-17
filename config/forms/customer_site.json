@@ -1,0 +1,74 @@
+{
+  "id": "customer_site",
+  "title": "Customer site",
+  "submitLabel": "Save site",
+  "fields": [
+    {
+      "name": "organisationId",
+      "label": "Organisation",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "Select an organisation\u2026",
+      "requiredMessage": "Select an organisation."
+    },
+    {
+      "name": "name",
+      "label": "Site name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a site name.",
+      "placeholder": "e.g. London HQ"
+    },
+    {
+      "name": "country",
+      "label": "Country",
+      "type": "text",
+      "col": 4,
+      "maxLength": 100
+    },
+    {
+      "name": "location",
+      "label": "City / location",
+      "type": "text",
+      "col": 4,
+      "maxLength": 120
+    },
+    {
+      "name": "timezone",
+      "label": "Timezone",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "timezones",
+      "emptyOption": "Inherit tenant timezone"
+    },
+    {
+      "name": "address",
+      "label": "Address",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 500
+    },
+    {
+      "name": "serviceHours",
+      "label": "Service hours",
+      "type": "text",
+      "col": 12,
+      "maxLength": 200,
+      "placeholder": "e.g. Mon\u2013Fri 08:00\u201318:00"
+    },
+    {
+      "name": "active",
+      "label": "Active",
+      "type": "checkbox",
+      "switch": true,
+      "col": 12,
+      "default": true
+    }
+  ]
+}

@@ -16,6 +16,18 @@ final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryIn
     {
     }
 
+    /** @return TenantDirectoryDTO[] */
+    public function all(): array
+    {
+        $out = [];
+        foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {
+            if (is_array($item)) {
+                $out[] = TenantDirectoryDTO::fromArray($item);
+            }
+        }
+        return $out;
+    }
+
     public function find(string $tenantId): ?TenantDirectoryDTO
     {
         foreach (($this->store->read(self::FILE, self::DEFAULT_DOC)['items'] ?? []) as $item) {

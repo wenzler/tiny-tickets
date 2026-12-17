@@ -6,6 +6,7 @@ namespace TinyTickets\Auth;
 
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Support\Input;
 
 /**
@@ -19,6 +20,7 @@ final class CredentialVerifier
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly UserDirectoryManager $directories,
+        private readonly ?DirectoryProvisioningService $provisioning = null,
     ) {
     }
 
@@ -29,11 +31,17 @@ final class CredentialVerifier
             return null;
         }
         $user = $this->users->findByEmail($email);
-        if ($user === null || !$user->active) {
+        if ($user === null) {
+            return $this->provisioning?->authenticate($email, $password);
+        }
+        if (!$user->active) {
             return null;
         }
         if ($user->apiOnly || $user->accountType === 'service') {
             return null;
+        }
+        if ($user->authSource === 'ldap' && $this->provisioning !== null) {
+            return $this->provisioning->authenticate($email, $password);
         }
         return $this->directories->authenticate($user, $password) ? $user : null;
     }

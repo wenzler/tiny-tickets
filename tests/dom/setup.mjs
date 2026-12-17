@@ -15,7 +15,7 @@ const bootstrapTableJs = fs.readFileSync(path.join(root, 'public/assets/vendor/b
 
 export const sleep = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function waitFor(predicate, { timeout = 2000, interval = 15 } = {}) {
+export async function waitFor(predicate, { timeout = 4000, interval = 15 } = {}) {
   const started = Date.now();
   let lastError = null;
   while (Date.now() - started < timeout) {

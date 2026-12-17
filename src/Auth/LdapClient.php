@@ -20,7 +20,8 @@ final class LdapClient
      *   host:string, port:int, encryption:string, tlsVerify:bool,
      *   baseDn:string, bindDn:string, bindPassword:string,
      *   userFilter:string, nameAttribute:string, emailAttribute:string,
-     *   idAttribute:string, titleAttribute?:string, phoneAttribute?:string, locationAttribute?:string
+     *   idAttribute:string, titleAttribute?:string, phoneAttribute?:string, locationAttribute?:string,
+     *   groupAttribute?:string, organisationAttribute?:string
      * } $config
      */
     public function __construct(private readonly array $config)
@@ -58,15 +59,7 @@ final class LdapClient
         try {
             $this->bind($socket, (string) $this->config['bindDn'], (string) $this->config['bindPassword']);
             $filter = str_replace('{login}', self::escapeFilterValue($login), (string) $this->config['userFilter']);
-            $attrs = array_values(array_unique(array_filter([
-                (string) $this->config['nameAttribute'],
-                (string) $this->config['emailAttribute'],
-                (string) $this->config['idAttribute'],
-                (string) ($this->config['titleAttribute'] ?? 'title'),
-                (string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'),
-                (string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
-                'displayName', 'cn', 'mail', 'userPrincipalName', 'title', 'telephoneNumber', 'physicalDeliveryOfficeName',
-            ])));
+            $attrs = $this->searchAttributes();
             $entries = $this->searchOn($socket, $this->baseDn(), $filter, $attrs, 1);
         } catch (LdapException $e) {
             if ($e->resultCode === 49) {
@@ -138,15 +131,7 @@ final class LdapClient
         $socket = $this->connect();
         try {
             $this->bind($socket, (string) $this->config['bindDn'], (string) $this->config['bindPassword']);
-            $attrs = array_values(array_unique(array_filter([
-                (string) $this->config['nameAttribute'],
-                (string) $this->config['emailAttribute'],
-                (string) $this->config['idAttribute'],
-                (string) ($this->config['titleAttribute'] ?? 'title'),
-                (string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'),
-                (string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
-                'displayName', 'cn', 'mail', 'userPrincipalName', 'sAMAccountName', 'title', 'telephoneNumber', 'physicalDeliveryOfficeName',
-            ])));
+            $attrs = $this->searchAttributes();
             $entries = $this->searchOn($socket, $this->baseDn(), $filter, $attrs, max(1, min(100, $limit)));
         } finally {
             $this->close($socket);
@@ -157,14 +142,72 @@ final class LdapClient
             if ($normalized['email'] === '' && $normalized['name'] === '') {
                 continue;
             }
-            $out[] = ['dn' => $normalized['dn'], 'name' => $normalized['name'], 'email' => $normalized['email'], 'title' => $normalized['title'], 'phone' => $normalized['phone'], 'location' => $normalized['location']];
+            $out[] = [
+                'dn' => $normalized['dn'],
+                'name' => $normalized['name'],
+                'email' => $normalized['email'],
+                'title' => $normalized['title'],
+                'phone' => $normalized['phone'],
+                'location' => $normalized['location'],
+                'organisation' => $normalized['organisation'],
+                'groups' => $normalized['groups'],
+            ];
         }
         return $out;
     }
 
     /**
+     * Find one directory user by login/email without checking a password.
+     * Used for on-demand provisioning when an agent selects/logs a request
+     * for a directory user.
+     *
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}|null
+     */
+    public function findUser(string $login): ?array
+    {
+        $login = trim($login);
+        if ($login === '') {
+            return null;
+        }
+        $socket = $this->connect();
+        try {
+            $this->bind($socket, (string) $this->config['bindDn'], (string) $this->config['bindPassword']);
+            $filter = str_replace('{login}', self::escapeFilterValue($login), (string) $this->config['userFilter']);
+            $entries = $this->searchOn($socket, $this->baseDn(), $filter, $this->searchAttributes(), 1);
+        } catch (LdapException $e) {
+            if (in_array($e->resultCode, [32, 34], true)) {
+                return null;
+            }
+            throw $e;
+        } finally {
+            $this->close($socket);
+        }
+        if ($entries === []) {
+            return null;
+        }
+        return $this->normalizeEntry($entries[0], $login);
+    }
+
+    /** @return string[] */
+    private function searchAttributes(): array
+    {
+        return array_values(array_unique(array_filter([
+            (string) $this->config['nameAttribute'],
+            (string) $this->config['emailAttribute'],
+            (string) $this->config['idAttribute'],
+            (string) ($this->config['titleAttribute'] ?? 'title'),
+            (string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'),
+            (string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
+            (string) ($this->config['groupAttribute'] ?? 'memberOf'),
+            (string) ($this->config['organisationAttribute'] ?? 'company'),
+            'displayName', 'cn', 'mail', 'userPrincipalName', 'sAMAccountName', 'uid',
+            'title', 'telephoneNumber', 'physicalDeliveryOfficeName', 'memberOf', 'company', 'o', 'department',
+        ])));
+    }
+
+    /**
      * @param array{dn:string, attributes:array<string,string[]>} $entry
-     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string}
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}
      */
     private function normalizeEntry(array $entry, string $fallbackLogin): array
     {
@@ -189,7 +232,25 @@ final class LdapClient
         $title = $first((string) ($this->config['titleAttribute'] ?? 'title'), ['title', 'description']);
         $phone = $first((string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'), ['telephoneNumber', 'mobile', 'ipPhone']);
         $location = $first((string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'), ['physicalDeliveryOfficeName', 'office', 'l']);
-        return ['dn' => $entry['dn'], 'name' => $name, 'email' => $email, 'title' => $title, 'phone' => $phone, 'location' => $location];
+        $organisation = $first((string) ($this->config['organisationAttribute'] ?? 'company'), ['company', 'organizationName', 'o', 'department']);
+        $groupAttr = strtolower((string) ($this->config['groupAttribute'] ?? 'memberOf'));
+        $groups = [];
+        foreach (($attrs[$groupAttr] ?? $attrs['memberof'] ?? []) as $value) {
+            $value = trim((string) $value);
+            if ($value !== '' && !in_array($value, $groups, true)) {
+                $groups[] = $value;
+            }
+        }
+        return [
+            'dn' => $entry['dn'],
+            'name' => $name,
+            'email' => $email,
+            'title' => $title,
+            'phone' => $phone,
+            'location' => $location,
+            'organisation' => $organisation,
+            'groups' => $groups,
+        ];
     }
 
     private function baseDn(): string

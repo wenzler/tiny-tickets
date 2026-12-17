@@ -312,6 +312,8 @@ function detailHtml(vm) {
 
         ${assetLinksHtml(vm)}
 
+        ${customerHtml(vm)}
+
         ${slaCardHtml(vm)}
 
         ${improvementHtml(vm)}
@@ -328,6 +330,26 @@ function detailHtml(vm) {
         </section>
       </div>
     </div>`;
+}
+
+function customerLabel(key, id) {
+  if (!id) return '';
+  const options = store.state.meta?.[key];
+  if (Array.isArray(options)) {
+    const found = options.find((item) => String(item.id) === String(id));
+    if (found) return found.label || found.name || id;
+  }
+  return id;
+}
+
+function customerHtml(vm) {
+  const rows = [];
+  if (vm.customerOrganisationId) rows.push(['Organisation', escapeHtml(customerLabel('customerOrganisations', vm.customerOrganisationId))]);
+  if (vm.customerContactId) rows.push(['Contact', escapeHtml(customerLabel('customerContacts', vm.customerContactId))]);
+  if (vm.siteId) rows.push(['Site', escapeHtml(customerLabel('customerSites', vm.siteId))]);
+  if (vm.contractId) rows.push(['Contract', escapeHtml(customerLabel('contracts', vm.contractId))]);
+  if (!rows.length) return '';
+  return `<section class="tt-card mb-4" aria-labelledby="customer-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="customer-title"><i class="bi bi-buildings" aria-hidden="true"></i>Customer &amp; contract</h2><p class="tt-card-subtitle">${vm.contractId ? 'SLA targets on this incident may come from the linked contract entitlement.' : 'Linked on this incident.'}</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list mb-0">${rows.map(([label, value]) => `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`).join('')}</dl></div></section>`;
 }
 
 function improvementHtml(vm) {
@@ -432,6 +454,10 @@ export async function renderTicketDetailPage(navCtx) {
         assetIds: Array.isArray(ticket.assetIds) ? [...ticket.assetIds] : [],
         resolutionCode: ticket.resolutionCode || '',
         resolutionNotes: ticket.resolutionNotes || '',
+        customerOrganisationId: ticket.customerOrganisationId || '',
+        customerContactId: ticket.customerContactId || '',
+        siteId: ticket.siteId || '',
+        contractId: ticket.contractId || '',
       };
       try {
         const updated = await openFormModal({

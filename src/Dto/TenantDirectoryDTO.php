@@ -30,6 +30,13 @@ final class TenantDirectoryDTO
         public string $locationAttribute,
         public string $createdAt,
         public string $updatedAt,
+        public bool $autoProvision = true,
+        public string $defaultRole = 'service_requester',
+        public string $organisationName = '',
+        public string $organisationAttribute = 'company',
+        public string $groupAttribute = 'memberOf',
+        /** @var array<int, array{group:string,role:string}> */
+        public array $roleMappings = [],
     ) {
     }
 
@@ -55,6 +62,12 @@ final class TenantDirectoryDTO
             (string) ($data['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (bool) ($data['autoProvision'] ?? true),
+            in_array(($data['defaultRole'] ?? 'service_requester'), ['master_administrator', 'tenant_administrator'], true) ? 'service_requester' : (string) ($data['defaultRole'] ?? 'service_requester'),
+            (string) ($data['organisationName'] ?? ''),
+            (string) ($data['organisationAttribute'] ?? 'company'),
+            (string) ($data['groupAttribute'] ?? 'memberOf'),
+            self::normalizeMappings($data['roleMappings'] ?? []),
         );
     }
 
@@ -80,6 +93,32 @@ final class TenantDirectoryDTO
             'locationAttribute' => $this->locationAttribute,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'autoProvision' => $this->autoProvision,
+            'defaultRole' => $this->defaultRole,
+            'organisationName' => $this->organisationName,
+            'organisationAttribute' => $this->organisationAttribute,
+            'groupAttribute' => $this->groupAttribute,
+            'roleMappings' => array_values($this->roleMappings),
         ];
+    }
+
+    /** @return array<int, array{group:string,role:string}> */
+    private static function normalizeMappings(mixed $raw): array
+    {
+        $out = [];
+        if (!is_array($raw)) {
+            return $out;
+        }
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $group = trim((string) ($row['group'] ?? ''));
+            $role = trim((string) ($row['role'] ?? ''));
+            if ($group !== '' && $role !== '') {
+                $out[] = ['group' => $group, 'role' => $role];
+            }
+        }
+        return $out;
     }
 }

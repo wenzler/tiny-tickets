@@ -1,0 +1,132 @@
+{
+  "id": "customer_contract",
+  "title": "Customer contract / entitlement",
+  "submitLabel": "Save contract",
+  "fields": [
+    {
+      "name": "organisationId",
+      "label": "Customer organisation",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "Select an organisation\u2026",
+      "requiredMessage": "Select an organisation."
+    },
+    {
+      "name": "name",
+      "label": "Contract name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a contract name."
+    },
+    {
+      "name": "reference",
+      "label": "Reference",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 60,
+      "requiredMessage": "Enter a contract reference.",
+      "placeholder": "e.g. CTR-2026-001"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "active",
+      "options": [
+        {
+          "value": "draft",
+          "label": "Draft"
+        },
+        {
+          "value": "active",
+          "label": "Active"
+        },
+        {
+          "value": "expired",
+          "label": "Expired"
+        },
+        {
+          "value": "cancelled",
+          "label": "Cancelled"
+        }
+      ]
+    },
+    {
+      "name": "ownerId",
+      "label": "Contract owner",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "assetOwners",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "startDate",
+      "label": "Start date",
+      "type": "date",
+      "col": 6
+    },
+    {
+      "name": "endDate",
+      "label": "End date",
+      "type": "date",
+      "col": 6
+    },
+    {
+      "name": "serviceHours",
+      "label": "Support hours",
+      "type": "text",
+      "col": 6,
+      "maxLength": 200,
+      "placeholder": "e.g. 24x7 or Mon\u2013Fri 08:00\u201318:00"
+    },
+    {
+      "name": "availabilityTarget",
+      "label": "Availability target",
+      "type": "text",
+      "col": 6,
+      "maxLength": 100,
+      "placeholder": "e.g. 99.9%"
+    },
+    {
+      "name": "incidentResponseMinutes",
+      "label": "Incident response SLA override (minutes)",
+      "type": "number",
+      "col": 6,
+      "min": 1,
+      "max": 525600,
+      "help": "Optional: overrides the priority SLA response target for incidents linked to this contract."
+    },
+    {
+      "name": "incidentResolutionMinutes",
+      "label": "Incident resolution SLA override (minutes)",
+      "type": "number",
+      "col": 6,
+      "min": 1,
+      "max": 525600
+    },
+    {
+      "name": "coveredAssetIds",
+      "label": "Covered CIs / services",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "assets",
+      "help": "Leave empty to cover all CIs for the organisation."
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 3000
+    }
+  ]
+}

@@ -15,6 +15,7 @@ use TinyTickets\Support\Crypto;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
 use TinyTickets\Support\Roles;
 
 /**
@@ -28,6 +29,7 @@ final class DirectoryService
     public function __construct(
         private readonly TenantDirectoryRepositoryInterface $directories,
         private readonly UserRepositoryInterface $users,
+        private readonly ?ItsmConfig $config = null,
     ) {
     }
 
@@ -83,6 +85,12 @@ final class DirectoryService
             locationAttribute: $data['locationAttribute'],
             createdAt: $now,
             updatedAt: $now,
+            autoProvision: $data['autoProvision'],
+            defaultRole: $data['defaultRole'],
+            organisationName: $data['organisationName'],
+            organisationAttribute: $data['organisationAttribute'],
+            groupAttribute: $data['groupAttribute'],
+            roleMappings: $data['roleMappings'],
         );
         $this->directories->save($directory);
         return $directory;
@@ -118,6 +126,12 @@ final class DirectoryService
             locationAttribute: $data['locationAttribute'],
             createdAt: $existing?->createdAt ?? $now,
             updatedAt: $now,
+            autoProvision: $data['autoProvision'],
+            defaultRole: $data['defaultRole'],
+            organisationName: $data['organisationName'],
+            organisationAttribute: $data['organisationAttribute'],
+            groupAttribute: $data['groupAttribute'],
+            roleMappings: $data['roleMappings'],
         );
         $this->directories->save($directory);
         return $directory;
@@ -138,11 +152,65 @@ final class DirectoryService
     }
 
     /**
-     * @return array<int, array{dn:string, name:string, email:string}>
+     * Save AD/LDAP group-to-role mappings. Master administrators can manage
+     * mappings for any tenant; tenant administrators can manage their own
+     * tenant's mappings (non-privileged roles only).
+     */
+    public function saveRoleMappings(AuthContextDTO $ctx, string $tenantId, array $input): TenantDirectoryDTO
+    {
+        $this->requireMappingsManage($ctx, $tenantId);
+        $existing = $this->directories->find($tenantId);
+        if ($existing === null) {
+            throw HttpException::conflict('Configure the LDAP / Active Directory connection before adding role mappings.', 'directory_not_configured');
+        }
+        $errors = [];
+        $mappings = $this->validateRoleMappings($input['roleMappings'] ?? $input, $errors, 'roleMappings');
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $updated = new TenantDirectoryDTO(
+            id: $existing->id,
+            tenantId: $existing->tenantId,
+            enabled: $existing->enabled,
+            host: $existing->host,
+            port: $existing->port,
+            encryption: $existing->encryption,
+            tlsVerify: $existing->tlsVerify,
+            baseDn: $existing->baseDn,
+            bindDn: $existing->bindDn,
+            bindPasswordEncrypted: $existing->bindPasswordEncrypted,
+            userFilter: $existing->userFilter,
+            nameAttribute: $existing->nameAttribute,
+            emailAttribute: $existing->emailAttribute,
+            idAttribute: $existing->idAttribute,
+            titleAttribute: $existing->titleAttribute,
+            phoneAttribute: $existing->phoneAttribute,
+            locationAttribute: $existing->locationAttribute,
+            createdAt: $existing->createdAt,
+            updatedAt: Dates::now(),
+            autoProvision: $existing->autoProvision,
+            defaultRole: $existing->defaultRole,
+            organisationName: $existing->organisationName,
+            organisationAttribute: $existing->organisationAttribute,
+            groupAttribute: $existing->groupAttribute,
+            roleMappings: $mappings,
+        );
+        $this->directories->save($updated);
+        return $updated;
+    }
+
+    /**
+     * @return array<int, array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}>
      */
     public function lookup(AuthContextDTO $ctx, string $query): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('admin.users')) {
+        $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
+            'admin.users', 'admin.groups', 'tickets.createOnBehalf', 'tickets.update',
+            'service_requests.createOnBehalf', 'changes.viewAll', 'problems.viewAll',
+            'service_requests.viewAll', 'knowledge.viewAll', 'assets.view',
+            'customers.view', 'customers.manage',
+        ]);
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to search the directory.');
         }
         $directory = $this->directories->find($ctx->tenant->id);
@@ -151,6 +219,42 @@ final class DirectoryService
         }
         $client = $this->client($directory);
         return $client->lookup($query, 20);
+    }
+
+    /** @return TenantDirectoryDTO[] enabled directory connections across all tenants */
+    public function enabledDirectories(): array
+    {
+        return array_values(array_filter($this->directories->all(), static fn (TenantDirectoryDTO $d): bool => $d->enabled));
+    }
+
+    /**
+     * Authenticate a login against one directory and return the normalized entry.
+     *
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}|null
+     */
+    public function authenticateEntry(TenantDirectoryDTO $directory, string $login, string $password): ?array
+    {
+        try {
+            return $this->client($directory)->authenticate($login, $password);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] LDAP authentication failed: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Find one directory entry by login/email without verifying a password.
+     *
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}|null
+     */
+    public function findEntry(TenantDirectoryDTO $directory, string $login): ?array
+    {
+        try {
+            return $this->client($directory)->findUser($login);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] LDAP user lookup failed: ' . $e->getMessage());
+            return null;
+        }
     }
 
     public function authenticate(UserDTO $user, string $password): bool
@@ -230,6 +334,12 @@ final class DirectoryService
             'titleAttribute' => $directory->titleAttribute,
             'phoneAttribute' => $directory->phoneAttribute,
             'locationAttribute' => $directory->locationAttribute,
+            'autoProvision' => $directory->autoProvision,
+            'defaultRole' => $directory->defaultRole,
+            'organisationName' => $directory->organisationName,
+            'organisationAttribute' => $directory->organisationAttribute,
+            'groupAttribute' => $directory->groupAttribute,
+            'roleMappings' => array_values($directory->roleMappings),
             'createdAt' => $directory->createdAt,
             'updatedAt' => $directory->updatedAt,
         ];
@@ -250,6 +360,71 @@ final class DirectoryService
         if (!$ctx->isMasterAdmin()) {
             throw HttpException::forbidden('Only master administrators can configure LDAP / Active Directory connections.');
         }
+    }
+
+    private function requireMappingsManage(AuthContextDTO $ctx, string $tenantId): void
+    {
+        if ($ctx->isMasterAdmin()) {
+            return;
+        }
+        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.tenant'))) {
+            throw HttpException::forbidden('Only master administrators or the tenant’s own administrators can manage directory role mappings.');
+        }
+    }
+
+    /** @return string[] roles that may be granted through directory group mapping */
+    public function assignableMappingRoles(): array
+    {
+        $all = $this->config !== null ? $this->config->roleIds() : [
+            'service_requester', 'incident_coordinator', 'incident_manager', 'change_coordinator',
+            'change_manager', 'asset_manager', 'message_gateway', 'ci_discovery',
+            'problem_manager', 'problem_coordinator', 'problem_user',
+            'service_request_manager', 'service_request_coordinator', 'service_request_user',
+            'knowledge_manager', 'knowledge_coordinator', 'knowledge_user',
+            'data_administrator', 'service_level_manager',
+        ];
+        return array_values(array_filter($all, static fn (string $role): bool => !in_array($role, [Roles::MASTER, Roles::TENANT_ADMIN], true)));
+    }
+
+    /**
+     * @return array<int, array{group:string,role:string}>
+     */
+    private function validateRoleMappings(mixed $raw, array &$errors, string $field): array
+    {
+        if (!is_array($raw)) {
+            $errors[$field] = 'Role mappings must be a list of group and role entries.';
+            return [];
+        }
+        $allowed = $this->assignableMappingRoles();
+        $out = [];
+        $seen = [];
+        foreach ($raw as $index => $row) {
+            if (!is_array($row)) {
+                $errors[$field] = sprintf('Mapping row %d is invalid.', $index + 1);
+                break;
+            }
+            $group = trim((string) ($row['group'] ?? ''));
+            $role = Roles::canonical(trim((string) ($row['role'] ?? '')));
+            if ($group === '' || mb_strlen($group) > 500) {
+                $errors[$field] = sprintf('Mapping row %d: enter an AD/LDAP group name or DN (up to 500 characters).', $index + 1);
+                break;
+            }
+            if (!in_array($role, $allowed, true)) {
+                $errors[$field] = sprintf('Mapping row %d: select a valid non-administrative role.', $index + 1);
+                break;
+            }
+            $key = mb_strtolower($group) . '|' . $role;
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = ['group' => $group, 'role' => $role];
+            if (count($out) > 200) {
+                $errors[$field] = 'A maximum of 200 directory role mappings is supported.';
+                break;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -306,6 +481,29 @@ final class DirectoryService
         $titleAttribute = $attr('titleAttribute', 'title', $existing?->titleAttribute);
         $phoneAttribute = $attr('phoneAttribute', 'telephoneNumber', $existing?->phoneAttribute);
         $locationAttribute = $attr('locationAttribute', 'physicalDeliveryOfficeName', $existing?->locationAttribute);
+        $autoProvision = array_key_exists('autoProvision', $input) ? Input::bool($input['autoProvision'], true) : ($existing?->autoProvision ?? true);
+        $defaultRole = Roles::canonical(trim(Input::str($input, 'defaultRole', $existing?->defaultRole ?? 'service_requester') ?? 'service_requester'));
+        if ($defaultRole === '') {
+            $defaultRole = 'service_requester';
+        }
+        if (!in_array($defaultRole, $this->assignableMappingRoles(), true)) {
+            $errors['defaultRole'] = 'Select a valid non-administrative default role for directory users.';
+            $defaultRole = 'service_requester';
+        }
+        $organisationName = trim(Input::str($input, 'organisationName', $existing?->organisationName ?? '') ?? '');
+        if (mb_strlen($organisationName) > 120) {
+            $errors['organisationName'] = 'Default customer organisation name must be 120 characters or fewer.';
+        }
+        $orgAttrRaw = trim(Input::str($input, 'organisationAttribute', $existing?->organisationAttribute ?? 'company') ?? '');
+        if ($orgAttrRaw !== '' && preg_match('/^[A-Za-z][A-Za-z0-9;\-]*$/', $orgAttrRaw) !== 1) {
+            $errors['organisationAttribute'] = 'Enter a valid LDAP attribute name, or leave blank to use the default organisation name.';
+            $orgAttrRaw = 'company';
+        }
+        $groupAttribute = $attr('groupAttribute', 'memberOf', $existing?->groupAttribute);
+        $roleMappings = $existing?->roleMappings ?? [];
+        if (array_key_exists('roleMappings', $input)) {
+            $roleMappings = $this->validateRoleMappings($input['roleMappings'], $errors, 'roleMappings');
+        }
 
         return [
             'tenantId' => $tenantId,
@@ -324,6 +522,12 @@ final class DirectoryService
             'titleAttribute' => $titleAttribute,
             'phoneAttribute' => $phoneAttribute,
             'locationAttribute' => $locationAttribute,
+            'autoProvision' => $autoProvision,
+            'defaultRole' => $defaultRole,
+            'organisationName' => $organisationName,
+            'organisationAttribute' => $orgAttrRaw,
+            'groupAttribute' => $groupAttribute,
+            'roleMappings' => $roleMappings,
         ];
     }
 
@@ -348,6 +552,8 @@ final class DirectoryService
             'titleAttribute' => (string) ($data['titleAttribute'] ?? 'title'),
             'phoneAttribute' => (string) ($data['phoneAttribute'] ?? 'telephoneNumber'),
             'locationAttribute' => (string) ($data['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
+            'groupAttribute' => (string) ($data['groupAttribute'] ?? 'memberOf'),
+            'organisationAttribute' => (string) ($data['organisationAttribute'] ?? 'company'),
         ];
     }
 

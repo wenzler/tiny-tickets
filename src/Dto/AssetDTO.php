@@ -77,6 +77,9 @@ final class AssetDTO
         public ?string $decommissionedById,
         public string $createdAt,
         public string $updatedAt,
+        public ?string $customerOrganisationId = null,
+        public ?string $siteId = null,
+        public ?string $contractId = null,
     ) {
     }
 
@@ -136,6 +139,9 @@ final class AssetDTO
             decommissionedById: self::nullableString($data, 'decommissionedById'),
             createdAt: (string) ($data['createdAt'] ?? ''),
             updatedAt: (string) ($data['updatedAt'] ?? ''),
+            customerOrganisationId: self::nullableString($data, 'customerOrganisationId'),
+            siteId: self::nullableString($data, 'siteId'),
+            contractId: self::nullableString($data, 'contractId'),
         );
     }
 
@@ -195,6 +201,9 @@ final class AssetDTO
             'decommissionedById' => $this->decommissionedById,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'customerOrganisationId' => $this->customerOrganisationId,
+            'siteId' => $this->siteId,
+            'contractId' => $this->contractId,
         ];
     }
 

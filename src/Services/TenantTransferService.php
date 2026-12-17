@@ -13,6 +13,10 @@ use TinyTickets\Dto\CategoryDTO;
 use TinyTickets\Dto\ChangeCalendarWindowDTO;
 use TinyTickets\Dto\ChangeDTO;
 use TinyTickets\Dto\ChangeTemplateDTO;
+use TinyTickets\Dto\ContractDTO;
+use TinyTickets\Dto\CustomerContactDTO;
+use TinyTickets\Dto\CustomerOrganisationDTO;
+use TinyTickets\Dto\CustomerSiteDTO;
 use TinyTickets\Dto\DataListEntryDTO;
 use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\GroupDTO;
@@ -86,7 +90,7 @@ final class TenantTransferService
         $users = [];
         foreach ($this->app->usersRepo->forTenant($tenantId) as $user) {
             $raw = $user->toArray();
-            unset($raw['passwordHash'], $raw['apiTokens'], $raw['lastLoginAt'], $raw['directoryId']);
+            unset($raw['passwordHash'], $raw['apiTokens'], $raw['lastLoginAt'], $raw['directoryId'], $raw['directoryRoleKeys']);
             $users[] = $raw;
         }
 
@@ -102,6 +106,10 @@ final class TenantTransferService
             'groups' => array_map(static fn (GroupDTO $g): array => $g->toArray(), $this->app->groupsRepo->forTenant($tenantId)),
             'routingRules' => array_map(static fn (RoutingRuleDTO $r): array => $r->toArray(), $this->app->rulesRepo->forTenant($tenantId)),
             'assets' => array_map(static fn (AssetDTO $a): array => $a->toArray(), $this->app->assetsRepo->forTenant($tenantId)),
+            'customerOrganisations' => array_map(static fn (CustomerOrganisationDTO $o): array => $o->toArray(), $this->app->customerOrganisationsRepo->forTenant($tenantId)),
+            'customerContacts' => array_map(static fn (CustomerContactDTO $c): array => $c->toArray(), $this->app->customerContactsRepo->forTenant($tenantId)),
+            'customerSites' => array_map(static fn (CustomerSiteDTO $s): array => $s->toArray(), $this->app->customerSitesRepo->forTenant($tenantId)),
+            'customerContracts' => array_map(static fn (ContractDTO $c): array => $c->toArray(), $this->app->contractsRepo->forTenant($tenantId)),
             'categories' => array_values(array_map(static fn (CategoryDTO $c): array => $c->toArray(), array_filter(
                 $this->app->categoriesRepo->forTenant($tenantId),
                 static fn (CategoryDTO $c): bool => !$c->base
@@ -415,6 +423,84 @@ final class TenantTransferService
             }
         }
 
+        // --- Plan customer master data maps (needed by users/assets) --------
+        $existingOrgsByKey = [];
+        $existingContactsByEmail = [];
+        $existingSitesByKey = [];
+        $existingContractsByKey = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->customerOrganisationsRepo->forTenant($realTarget) as $o) {
+                $existingOrgsByKey[mb_strtolower($o->code !== '' ? $o->code : $o->name)] = $o;
+                $existingOrgsByKey['name:' . mb_strtolower($o->name)] = $o;
+            }
+            foreach ($this->app->customerContactsRepo->forTenant($realTarget) as $c) {
+                $existingContactsByEmail[mb_strtolower($c->email)] = $c;
+            }
+            foreach ($this->app->customerSitesRepo->forTenant($realTarget) as $site) {
+                $existingSitesByKey[$site->organisationId . '|' . mb_strtolower($site->name)] = $site;
+            }
+            foreach ($this->app->contractsRepo->forTenant($realTarget) as $contract) {
+                $existingContractsByKey[mb_strtolower($contract->reference)] = $contract;
+                $existingContractsByKey['org:' . $contract->organisationId . '|' . mb_strtolower($contract->name)] = $contract;
+            }
+        }
+        $orgMap = [];
+        $orgRows = [];
+        foreach (($sections['customerOrganisations'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = $raw['id'];
+            $code = trim((string) ($raw['code'] ?? ''));
+            $name = trim((string) ($raw['name'] ?? ''));
+            $existing = $existingOrgsByKey[mb_strtolower($code !== '' ? $code : $name)] ?? $existingOrgsByKey['name:' . mb_strtolower($name)] ?? null;
+            $newId = $existing?->id ?? Ids::new('org');
+            $orgMap[$oldId] = $newId;
+            $orgRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing];
+        }
+        $contactMap = [];
+        $contactRows = [];
+        foreach (($sections['customerContacts'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $email = strtolower(trim((string) ($raw['email'] ?? '')));
+            if ($email === '') {
+                continue;
+            }
+            $existing = $existingContactsByEmail[$email] ?? null;
+            $newId = $existing?->id ?? Ids::new('ctc');
+            $contactMap[$raw['id']] = $newId;
+            $contactRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'email' => $email];
+        }
+        $siteMap = [];
+        $siteRows = [];
+        foreach (($sections['customerSites'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedOrg = $orgMap[$raw['organisationId'] ?? ''] ?? '';
+            $key = $mappedOrg . '|' . mb_strtolower((string) ($raw['name'] ?? ''));
+            $existing = $existingSitesByKey[$key] ?? null;
+            $newId = $existing?->id ?? Ids::new('site');
+            $siteMap[$raw['id']] = $newId;
+            $siteRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'organisationId' => $mappedOrg];
+        }
+        $contractMap = [];
+        $contractRows = [];
+        foreach (($sections['customerContracts'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedOrg = $orgMap[$raw['organisationId'] ?? ''] ?? '';
+            $reference = trim((string) ($raw['reference'] ?? ''));
+            $existing = ($reference !== '' ? ($existingContractsByKey[mb_strtolower($reference)] ?? null) : null)
+                ?? ($existingContractsByKey['org:' . $mappedOrg . '|' . mb_strtolower((string) ($raw['name'] ?? ''))] ?? null);
+            $newId = $existing?->id ?? Ids::new('ctr');
+            $contractMap[$raw['id']] = $newId;
+            $contractRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'organisationId' => $mappedOrg];
+        }
+
         foreach ($plannedUsers as $entry) {
             $raw = $entry['raw'];
             $existing = $entry['existing'];
@@ -510,6 +596,9 @@ final class TenantTransferService
             $raw['rackId'] = $this->mapId($raw['rackId'] ?? null, $assetMap);
             $raw['networkId'] = $this->mapId($raw['networkId'] ?? null, $assetMap);
             $raw['decommissionedById'] = $this->mapId($raw['decommissionedById'] ?? null, $userMap);
+            $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+            $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+            $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
             $deps = [];
             foreach (($raw['dependsOnIds'] ?? []) as $dep) {
                 if (is_string($dep) && isset($assetMap[$dep]) && !in_array($assetMap[$dep], $deps, true)) {
@@ -523,6 +612,84 @@ final class TenantTransferService
             $counts['assets']++;
             if (!$dry) {
                 $this->app->assetsRepo->save(AssetDTO::fromArray($raw));
+            }
+        }
+
+        // --- Customer organisations, contacts, sites and contracts --------
+        $counts['customerOrganisations'] = 0;
+        foreach ($orgRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['accountManagerId'] = $this->mapId($raw['accountManagerId'] ?? null, $userMap);
+            $raw['directoryId'] = null; // directory connections/secrets are never exported
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+                $raw['code'] = $existing->code;
+            }
+            $counts['customerOrganisations']++;
+            if (!$dry) {
+                $this->app->customerOrganisationsRepo->save(CustomerOrganisationDTO::fromArray($raw));
+            }
+        }
+        $counts['customerContacts'] = 0;
+        foreach ($contactRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['email'] = $entry['email'];
+            $raw['organisationId'] = $this->mapId($raw['organisationId'] ?? null, $orgMap) ?? ($existing?->organisationId ?? '');
+            $raw['userId'] = $this->mapId($raw['userId'] ?? null, $userMap);
+            if ($raw['organisationId'] === '') {
+                $warnings[] = sprintf('Skipped customer contact %s: owning organisation was not imported.', $entry['email']);
+                continue;
+            }
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerContacts']++;
+            if (!$dry) {
+                $this->app->customerContactsRepo->save(CustomerContactDTO::fromArray($raw));
+            }
+        }
+        $counts['customerSites'] = 0;
+        foreach ($siteRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            if ($entry['organisationId'] === '') {
+                continue;
+            }
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['organisationId'] = $entry['organisationId'];
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerSites']++;
+            if (!$dry) {
+                $this->app->customerSitesRepo->save(CustomerSiteDTO::fromArray($raw));
+            }
+        }
+        $counts['customerContracts'] = 0;
+        foreach ($contractRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            if ($entry['organisationId'] === '') {
+                continue;
+            }
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['organisationId'] = $entry['organisationId'];
+            $raw['coveredAssetIds'] = $this->mapList($raw['coveredAssetIds'] ?? [], $assetMap);
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerContracts']++;
+            if (!$dry) {
+                $this->app->contractsRepo->save(ContractDTO::fromArray($raw));
             }
         }
 
@@ -804,6 +971,10 @@ final class TenantTransferService
                 $raw['groupId'] = $this->mapId($raw['groupId'] ?? null, $groupMap);
                 $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
                 $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
+                $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
                 if (is_array($raw['comments'] ?? null)) {
                     foreach ($raw['comments'] as &$comment) {
                         if (is_array($comment)) {
@@ -837,6 +1008,8 @@ final class TenantTransferService
                 }
                 $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
                 $raw['templateId'] = $this->mapId($raw['templateId'] ?? null, $templateMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
                 $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
                 $raw['archived'] = false;
                 $counts['changes']++;
@@ -863,6 +1036,8 @@ final class TenantTransferService
                 $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
                 $raw['incidentIds'] = $this->mapList($raw['incidentIds'] ?? [], $ticketMap);
                 $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
                 $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
                 $raw['archived'] = false;
                 $counts['problems']++;
@@ -887,6 +1062,10 @@ final class TenantTransferService
                 $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
                 $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
                 $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
+                $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
                 $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
                 $raw['archived'] = false;
                 $counts['serviceRequests']++;

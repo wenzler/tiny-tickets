@@ -35,6 +35,8 @@ final class UserService
         private readonly ItsmConfig $config,
         private readonly ?AssetRepositoryInterface $assets = null,
         private readonly ?UserDirectoryManager $directoryManager = null,
+        private readonly ?CustomerService $customers = null,
+        private readonly ?DirectoryService $directoryService = null,
     ) {
     }
 
@@ -653,6 +655,7 @@ final class UserService
             throw HttpException::forbidden('You do not have permission to search tenant contacts.');
         }
         $q = mb_strtolower(trim($query));
+        $byEmail = [];
         $out = [];
         foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
             if (!$user->active) {
@@ -662,19 +665,89 @@ final class UserService
             if ($q !== '' && !str_contains($hay, $q)) {
                 continue;
             }
-            $out[] = [
+            $email = strtolower($user->email);
+            $row = [
                 'id' => $user->id,
+                'contactId' => null,
                 'name' => $user->name,
                 'email' => $user->email,
                 'title' => $user->title,
                 'phone' => $user->phone,
                 'location' => $user->location,
             ];
-            if (count($out) >= 20) {
-                break;
+            $byEmail[$email] = count($out);
+            $out[] = $row;
+        }
+        if ($this->customers !== null) {
+            foreach ($this->customers->lookupContacts($ctx->tenant->id, $query, 20) as $contact) {
+                $email = strtolower((string) ($contact['email'] ?? ''));
+                if ($email === '') {
+                    continue;
+                }
+                if (isset($byEmail[$email])) {
+                    $index = $byEmail[$email];
+                    $out[$index]['contactId'] = $contact['contactId'] ?? null;
+                    $out[$index]['organisationName'] = $contact['organisationName'] ?? null;
+                    if (($out[$index]['phone'] ?? null) === null && ($contact['phone'] ?? null) !== null) {
+                        $out[$index]['phone'] = $contact['phone'];
+                    }
+                    if (($out[$index]['location'] ?? null) === null && ($contact['location'] ?? null) !== null) {
+                        $out[$index]['location'] = $contact['location'];
+                    }
+                    continue;
+                }
+                if (count($out) >= 20) {
+                    break;
+                }
+                $byEmail[$email] = count($out);
+                $out[] = [
+                    'id' => (string) ($contact['userId'] ?? ''),
+                    'contactId' => $contact['contactId'] ?? null,
+                    'name' => $contact['name'] ?? '',
+                    'email' => $email,
+                    'title' => $contact['title'] ?? '',
+                    'phone' => $contact['phone'] ?? null,
+                    'location' => $contact['location'] ?? null,
+                    'organisationName' => $contact['organisationName'] ?? null,
+                    'source' => $contact['source'] ?? 'manual',
+                ];
             }
         }
-        return $out;
+        // LDAP/AD tree-scope suggestions: not imported until selected/logged;
+        // the ticket/service-request create flow lazily provisions the chosen user.
+        if ($q !== '' && $this->directoryService !== null && $this->directoryManager !== null) {
+            $directory = $this->directoryService->find($ctx->tenant->id);
+            if ($directory !== null && $directory->enabled && $directory->autoProvision) {
+                try {
+                    foreach ($this->directoryManager->lookup($ctx, $query) as $entry) {
+                        $email = strtolower((string) ($entry['email'] ?? ''));
+                        if ($email === '' || isset($byEmail[$email])) {
+                            continue;
+                        }
+                        if (count($out) >= 20) {
+                            break;
+                        }
+                        $byEmail[$email] = count($out);
+                        $out[] = [
+                            'id' => '',
+                            'contactId' => null,
+                            'name' => (string) ($entry['name'] ?? ''),
+                            'email' => $email,
+                            'title' => (string) ($entry['title'] ?? ''),
+                            'phone' => ($entry['phone'] ?? '') !== '' ? (string) $entry['phone'] : null,
+                            'location' => ($entry['location'] ?? '') !== '' ? (string) $entry['location'] : null,
+                            'organisationName' => ($entry['organisation'] ?? '') !== '' ? (string) $entry['organisation'] : null,
+                            'source' => 'ldap-directory',
+                            'dn' => $entry['dn'] ?? null,
+                            'directory' => true,
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                    // Directory suggestions are best-effort; local contacts still work.
+                }
+            }
+        }
+        return array_slice($out, 0, 20);
     }
 
     /** Contact details for a tenant user, visible to authenticated tenant members. */

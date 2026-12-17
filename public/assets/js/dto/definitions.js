@@ -270,6 +270,64 @@
  * @property {string[]} permissions
  * @property {Object} meta
  * @property {string} serverTime
+ *
+ * @typedef {Object} CustomerOrganisationDTO
+ * @property {string} id
+ * @property {string} name
+ * @property {string} code
+ * @property {'active'|'inactive'} status
+ * @property {string|null} accountManagerId
+ * @property {string|null} accountManagerName
+ * @property {string} description
+ * @property {'manual'|'ldap'} source
+ * @property {string|null} directoryId
+ * @property {string|null} directoryScope
+ * @property {number} [contactCount]
+ * @property {number} [siteCount]
+ * @property {number} [contractCount]
+ *
+ * @typedef {Object} CustomerContactDTO
+ * @property {string} id
+ * @property {string} organisationId
+ * @property {string|null} userId
+ * @property {string} name
+ * @property {string} email
+ * @property {string|null} phone
+ * @property {string|null} jobTitle
+ * @property {string|null} location
+ * @property {'email'|'phone'|'portal'} preferredContactMethod
+ * @property {boolean} vip
+ * @property {boolean} active
+ * @property {'manual'|'ldap'} source
+ * @property {string|null} externalId
+ * @property {string} notes
+ *
+ * @typedef {Object} CustomerSiteDTO
+ * @property {string} id
+ * @property {string} organisationId
+ * @property {string} name
+ * @property {string|null} country
+ * @property {string|null} location
+ * @property {string|null} address
+ * @property {string|null} timezone
+ * @property {string|null} serviceHours
+ * @property {boolean} active
+ *
+ * @typedef {Object} ContractDTO
+ * @property {string} id
+ * @property {string} organisationId
+ * @property {string} name
+ * @property {string} reference
+ * @property {'draft'|'active'|'expired'|'cancelled'} status
+ * @property {string|null} startDate
+ * @property {string|null} endDate
+ * @property {string|null} serviceHours
+ * @property {string|null} availabilityTarget
+ * @property {number|null} incidentResponseMinutes
+ * @property {number|null} incidentResolutionMinutes
+ * @property {string[]} coveredAssetIds
+ * @property {string|null} ownerId
+ * @property {string} notes
  */
 
 export {};

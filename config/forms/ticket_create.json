@@ -169,6 +169,55 @@
       "icon": "bi-envelope-check"
     },
     {
+      "name": "customerOrganisationId",
+      "label": "Customer organisation",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "No customer organisation",
+      "visibleIf": {
+        "permission": "customers.view"
+      }
+    },
+    {
+      "name": "customerContactId",
+      "label": "Customer contact",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerContacts",
+      "emptyOption": "No customer contact",
+      "visibleIf": {
+        "permission": "customers.view"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": "Customer site",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerSites",
+      "emptyOption": "No site",
+      "visibleIf": {
+        "permission": "customers.view"
+      }
+    },
+    {
+      "name": "contractId",
+      "label": "Contract / entitlement",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "contracts",
+      "emptyOption": "Auto / no contract",
+      "visibleIf": {
+        "permission": "contracts.view"
+      },
+      "help": "Applicable active contract is selected automatically when exactly one matches."
+    },
+    {
       "name": "assetIds",
       "label": "Affected configuration items (CIs)",
       "type": "checkbox-group",

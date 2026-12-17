@@ -53,6 +53,8 @@ final class TicketService
         private readonly ?CategoryService $categories = null,
         private readonly ?FeedbackService $feedback = null,
         private readonly ?PirService $pirs = null,
+        private readonly ?CustomerService $customers = null,
+        private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
     ) {
     }
 
@@ -189,9 +191,46 @@ final class TicketService
             throw HttpException::validation(array_merge($errors, $assetErrors));
         }
 
+        // Agent action for a directory user: provision only this requester on
+        // demand when the tenant's LDAP tree scope/filter resolves them.
+        if ($this->directoryProvisioning !== null
+            && $ctx->canAny(['tickets.createOnBehalf', 'tickets.update'])
+            && strcasecmp($ticket->requester->email, $ctx->user->email) !== 0) {
+            $this->directoryProvisioning->ensureRequesterFromDirectory($ctx, $ticket->requester->email);
+        }
+        $links = ['values' => ['customerOrganisationId' => null, 'customerContactId' => null, 'siteId' => null, 'contractId' => null], 'override' => ['responseMinutes' => null, 'resolutionMinutes' => null]];
+        if ($this->customers !== null) {
+            $links = $this->customers->resolveLinks($ctx, [
+                'customerOrganisationId' => $ticket->customerOrganisationId,
+                'customerContactId' => $ticket->customerContactId,
+                'siteId' => $ticket->siteId,
+                'contractId' => $ticket->contractId,
+            ], $ticket->assetIds);
+            $ticket->customerOrganisationId = $links['values']['customerOrganisationId'];
+            $ticket->customerContactId = $links['values']['customerContactId'];
+            $ticket->siteId = $links['values']['siteId'];
+            $ticket->contractId = $links['values']['contractId'];
+            if ($ticket->customerContactId !== null
+                && !array_key_exists('requesterEmail', $input) && !array_key_exists('requesterName', $input)) {
+                $contact = $this->customers->findContact($ctx->tenant->id, $ticket->customerContactId);
+                if ($contact !== null) {
+                    $ticket->requester->name = $contact->name;
+                    $ticket->requester->email = $contact->email;
+                    if ($contact->phone !== null) {
+                        $ticket->requester->phone = $contact->phone;
+                    }
+                    if ($contact->location !== null) {
+                        $ticket->requester->location = $contact->location;
+                    }
+                    if ($contact->jobTitle !== null) {
+                        $ticket->requester->jobTitle = $contact->jobTitle;
+                    }
+                }
+            }
+        }
         $ticket->priority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
         $ticket->number = $this->sequences->nextTicketNumber($ctx->tenant->id);
-        $ticket->sla = $this->sla->initial($ticket->priority, $now);
+        $ticket->sla = $this->sla->initial($ticket->priority, $now, $links['override']);
 
         $sameRequester = strtolower($ticket->requester->email) === strtolower($ctx->user->email);
         $reportedBy = $sameRequester
@@ -464,9 +503,10 @@ final class TicketService
         }
 
         $derivedPriority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
+        $priorityChanged = false;
         if (!isset($errors['impact']) && !isset($errors['urgency']) && $derivedPriority !== $old->priority) {
             $ticket->priority = $derivedPriority;
-            $this->sla->onPriorityChanged($ticket, $derivedPriority, $now);
+            $priorityChanged = true;
             $this->addEvent(
                 $ticket,
                 'priority_changed',
@@ -494,6 +534,70 @@ final class TicketService
                 $ticket->assetIds = $proposed;
                 $this->addAssetLinkEvent($ticket, $ctx, $added, $removed, $now);
             }
+        }
+
+        // --- Customer organisation / contact / site / contract links -------
+        $customerFields = ['customerOrganisationId', 'customerContactId', 'siteId', 'contractId'];
+        $linkChanged = false;
+        $hasLinkChanges = false;
+        foreach ($customerFields as $field) {
+            if (array_key_exists($field, $changes)) {
+                $hasLinkChanges = true;
+                break;
+            }
+        }
+        if ($hasLinkChanges && $this->customers !== null) {
+            $orgChanging = array_key_exists('customerOrganisationId', $changes);
+            $linkInput = [
+                'customerOrganisationId' => $orgChanging ? (is_string($changes['customerOrganisationId']) ? trim($changes['customerOrganisationId']) : null) : $ticket->customerOrganisationId,
+                'customerContactId' => array_key_exists('customerContactId', $changes) ? (is_string($changes['customerContactId']) ? trim($changes['customerContactId']) : null) : ($orgChanging ? null : $ticket->customerContactId),
+                'siteId' => array_key_exists('siteId', $changes) ? (is_string($changes['siteId']) ? trim($changes['siteId']) : null) : ($orgChanging ? null : $ticket->siteId),
+                'contractId' => array_key_exists('contractId', $changes) ? (is_string($changes['contractId']) ? trim($changes['contractId']) : null) : ($orgChanging ? null : $ticket->contractId),
+            ];
+            try {
+                $resolved = $this->customers->resolveLinks($ctx, $linkInput, $ticket->assetIds);
+                $ticket->customerOrganisationId = $resolved['values']['customerOrganisationId'];
+                $ticket->customerContactId = $resolved['values']['customerContactId'];
+                $ticket->siteId = $resolved['values']['siteId'];
+                $ticket->contractId = $resolved['values']['contractId'];
+                if ($ticket->customerOrganisationId !== $old->customerOrganisationId
+                    || $ticket->customerContactId !== $old->customerContactId
+                    || $ticket->siteId !== $old->siteId
+                    || $ticket->contractId !== $old->contractId) {
+                    $linkChanged = true;
+                    $this->addEvent(
+                        $ticket,
+                        'customer_links_changed',
+                        $ctx,
+                        TimelineEventDTO::VISIBILITY_INTERNAL,
+                        'Customer organisation, contact, site or contract links updated.',
+                        [
+                            'customerOrganisationId' => $ticket->customerOrganisationId,
+                            'customerContactId' => $ticket->customerContactId,
+                            'siteId' => $ticket->siteId,
+                            'contractId' => $ticket->contractId,
+                        ],
+                        $now
+                    );
+                }
+            } catch (HttpException $e) {
+                if ($e->errorCode !== 'validation_failed') {
+                    throw $e;
+                }
+                foreach (($e->details['fields'] ?? []) as $field => $message) {
+                    $errors[$field] = $message;
+                }
+            }
+        }
+        $contractOverride = null;
+        if ($this->customers !== null && $ticket->contractId !== null) {
+            $contract = $this->customers->findContract($ctx->tenant->id, $ticket->contractId);
+            if ($contract !== null) {
+                $contractOverride = $contract->slaOverride();
+            }
+        }
+        if ($priorityChanged || $linkChanged) {
+            $this->sla->onPriorityChanged($ticket, $ticket->priority, $now, $contractOverride);
         }
 
         // --- Group and assignee ------------------------------------------

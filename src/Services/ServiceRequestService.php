@@ -14,6 +14,8 @@ final class ServiceRequestService
         private readonly GroupRepositoryInterface $groups, private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
         private readonly ?DataListService $lists = null,
+        private readonly ?CustomerService $customers = null,
+        private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -60,7 +62,22 @@ final class ServiceRequestService
         if($reqJobTitle!==null&&mb_strlen($reqJobTitle)>100) $errors['requesterJobTitle']='Requester job title must be 100 characters or fewer.';
         $groupId=trim((string)($input['supportGroupId']??'')); if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
         if($errors!==[]) throw HttpException::validation($errors);
-        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle);
+        if($this->directoryProvisioning!==null && $canOnBehalf && strcasecmp($reqEmail,$ctx->user->email)!==0){ $this->directoryProvisioning->ensureRequesterFromDirectory($ctx,$reqEmail); }
+        $orgId=null; $contactId=null; $siteId=null; $contractId=null;
+        if($this->customers!==null && $canOnBehalf){
+            $links=$this->customers->resolveLinks($ctx,[
+                'customerOrganisationId'=>trim((string)($input['customerOrganisationId']??''))?:null,
+                'customerContactId'=>trim((string)($input['customerContactId']??''))?:null,
+                'siteId'=>trim((string)($input['siteId']??''))?:null,
+                'contractId'=>trim((string)($input['contractId']??''))?:null,
+            ],$assetIds);
+            $orgId=$links['values']['customerOrganisationId']; $contactId=$links['values']['customerContactId']; $siteId=$links['values']['siteId']; $contractId=$links['values']['contractId'];
+            if($contactId!==null && trim((string)($input['requesterEmail']??''))==='' && trim((string)($input['requesterName']??''))===''){
+                $contact=$this->customers->findContact($ctx->tenant->id,$contactId);
+                if($contact!==null){ $reqName=$contact->name; $reqEmail=$contact->email; $reqPhone=$contact->phone; $reqLocation=$contact->location; $reqJobTitle=$contact->jobTitle; }
+            }
+        }
+        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle,false,$orgId,$contactId,$siteId,$contractId);
         $this->event($r,'service_request_created',$ctx,'Service request created.'); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
@@ -79,7 +96,7 @@ final class ServiceRequestService
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

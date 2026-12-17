@@ -9,6 +9,7 @@ import problems from './problems.js';
 import serviceRequests from './service-requests.js';
 import knowledge from './knowledge.js';
 import improvement from './improvement.js';
+import customers from './customers.js';
 import slm from './slm.js';
 import admin from './admin.js';
 import assets from './assets.js';
@@ -22,6 +23,7 @@ export const MODULES = [
   serviceRequests,
   knowledge,
   improvement,
+  customers,
   slm,
   admin,
   assets,

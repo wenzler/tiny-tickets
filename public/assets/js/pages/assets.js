@@ -85,6 +85,9 @@ function editValues(asset) {
     dependsOnIds: Array.isArray(asset.dependsOnIds) ? [...asset.dependsOnIds] : [],
     networkInterfaces: Array.isArray(asset.networkInterfaces) ? asset.networkInterfaces : [],
     customFields: asset.customFields && typeof asset.customFields === 'object' && !Array.isArray(asset.customFields) ? asset.customFields : {},
+    customerOrganisationId: text(asset.customerOrganisationId),
+    siteId: text(asset.siteId),
+    contractId: text(asset.contractId),
   };
 }
 

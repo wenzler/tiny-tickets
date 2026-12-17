@@ -30,15 +30,38 @@ final class SlaService
     {
     }
 
-    public function initial(string $priority, string $now): SlaDTO
+    /**
+     * @param array{responseMinutes?:?int,resolutionMinutes?:?int}|null $override contract entitlement override
+     */
+    public function initial(string $priority, string $now, ?array $override = null): SlaDTO
     {
-        $targets = $this->config->slaTargets($priority);
+        $targets = $this->targets($priority, $override);
         return new SlaDTO(
             responseTargetMinutes: $targets['responseMinutes'],
             resolutionTargetMinutes: $targets['resolutionMinutes'],
             responseDueAt: Dates::addMinutes($now, $targets['responseMinutes']),
             resolutionDueAt: Dates::addMinutes($now, $targets['resolutionMinutes']),
         );
+    }
+
+    /**
+     * @param array{responseMinutes?:?int,resolutionMinutes?:?int}|null $override
+     * @return array{responseMinutes:int,resolutionMinutes:int}
+     */
+    private function targets(string $priority, ?array $override): array
+    {
+        $targets = $this->config->slaTargets($priority);
+        if (is_array($override)) {
+            $response = isset($override['responseMinutes']) ? (int) $override['responseMinutes'] : 0;
+            $resolution = isset($override['resolutionMinutes']) ? (int) $override['resolutionMinutes'] : 0;
+            if ($response > 0) {
+                $targets['responseMinutes'] = $response;
+            }
+            if ($resolution > 0) {
+                $targets['resolutionMinutes'] = $resolution;
+            }
+        }
+        return $targets;
     }
 
     /** Stop the response clock at the first public agent reply. */
@@ -52,9 +75,12 @@ final class SlaService
     }
 
     /** Recalculate SLA targets after impact, urgency or the major flag changes priority. */
-    public function onPriorityChanged(TicketDTO $ticket, string $newPriority, string $now): void
+    /**
+     * @param array{responseMinutes?:?int,resolutionMinutes?:?int}|null $override
+     */
+    public function onPriorityChanged(TicketDTO $ticket, string $newPriority, string $now, ?array $override = null): void
     {
-        $targets = $this->config->slaTargets($newPriority);
+        $targets = $this->targets($newPriority, $override);
         $sla = $ticket->sla;
         $sla->responseTargetMinutes = $targets['responseMinutes'];
         $sla->resolutionTargetMinutes = $targets['resolutionMinutes'];

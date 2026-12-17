@@ -13,6 +13,7 @@ const { renderChangeCalendarPage } = await import('../../public/assets/js/pages/
 const { renderImprovementPage } = await import('../../public/assets/js/pages/improvement.js');
 const { renderFeedbackPage } = await import('../../public/assets/js/pages/feedback.js');
 const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
+const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -25,7 +26,13 @@ function stubDataSource(methods) {
 function baseMeta() {
   return {
     app: { name: 'Tiny Tickets', version: '1.5.0' },
-    roles: [{ id: 'tenant_administrator', label: 'Tenant Administrator' }],
+    roles: [
+      { id: 'tenant_administrator', label: 'Tenant Administrator' },
+      { id: 'incident_coordinator', label: 'Incident Coordinator' },
+      { id: 'incident_manager', label: 'Incident Manager' },
+      { id: 'change_manager', label: 'Change Manager' },
+      { id: 'service_requester', label: 'Service Requester' },
+    ],
     groups: [{ id: 'grp_1', name: 'Service Desk', active: true }],
     assignableUsers: [{ id: 'usr_tessa', name: 'Tessa Admin', active: true }],
     assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll Service', label: 'CI-000001 · Payroll Service', active: true }],
@@ -472,4 +479,153 @@ test('tenants page exports bundles and validates/clones a pasted bundle from the
   assert.equal(cloneCalls[1].dryRun, false);
   await waitFor(() => modal.querySelector('[data-transfer-result]').textContent.includes('Import completed'));
   await waitFor(() => document.body.textContent.includes('Tenant cloned'));
+});
+
+
+test('customers page lists organisations/contacts/sites/contracts and creates/edits via data-driven modals', async () => {
+  store.state.meta = {
+    ...baseMeta(),
+    customerOrganisations: [{ id: 'org_1', label: 'Contoso Ltd (CONTOSO)' }],
+    customerContacts: [{ id: 'ctc_1', label: 'Cora Customer · cora@contoso.example' }],
+    customerSites: [{ id: 'site_1', label: 'London HQ · London' }],
+    contracts: [{ id: 'ctr_1', label: 'CTR-001 · Premium (active)' }],
+  };
+  let organisations = [{
+    id: 'org_1', name: 'Contoso Ltd', code: 'CONTOSO', status: 'active', accountManagerId: 'usr_tessa', accountManagerName: 'Tessa Admin',
+    description: 'Main customer', contactCount: 1, siteCount: 1, contractCount: 1, source: 'ldap', directoryScope: 'dc=contoso,dc=example',
+  }];
+  let contacts = [{
+    id: 'ctc_1', organisationId: 'org_1', organisationName: 'Contoso Ltd', userId: '', userName: null, name: 'Cora Customer',
+    email: 'cora@contoso.example', jobTitle: 'Operations Director', phone: '+44 20 1234', location: 'London HQ',
+    preferredContactMethod: 'email', vip: true, active: true, source: 'ldap', notes: '',
+  }];
+  const sites = [{ id: 'site_1', organisationId: 'org_1', organisationName: 'Contoso Ltd', name: 'London HQ', country: 'United Kingdom', location: 'London', timezone: 'Europe/London', serviceHours: '24x7', active: true, address: '1 Street' }];
+  const contracts = [{
+    id: 'ctr_1', organisationId: 'org_1', organisationName: 'Contoso Ltd', name: 'Premium Support', reference: 'CTR-001',
+    status: 'active', startDate: '2026-01-01', endDate: '2026-12-31', serviceHours: '24x7', availabilityTarget: '99.9%',
+    incidentResponseMinutes: 15, incidentResolutionMinutes: 120, coveredAssetIds: [], coveredAssetCount: 0,
+    ownerId: '', ownerName: 'Unassigned', notes: '',
+  }];
+  const created = [];
+  const updated = [];
+  const orgForm = { id: 'customer_organisation', fields: [
+    { name: 'name', label: 'Organisation name', type: 'text', col: 8, required: true },
+    { name: 'code', label: 'Code', type: 'text', col: 4 },
+    { name: 'status', label: 'Status', type: 'select', col: 4, default: 'active', options: [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }] },
+    { name: 'accountManagerId', label: 'Account manager', type: 'select', col: 8, optionsSource: 'assetOwners', emptyOption: 'Unassigned' },
+    { name: 'description', label: 'Description', type: 'textarea', col: 12 },
+  ] };
+  const contactForm = { id: 'customer_contact', fields: [
+    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select…' },
+    { name: 'userId', label: 'Linked tenant user', type: 'select', col: 6, optionsSource: 'assignableUsers', emptyOption: 'Not linked' },
+    { name: 'name', label: 'Full name', type: 'text', col: 6, required: true },
+    { name: 'email', label: 'Email', type: 'email', col: 6, required: true },
+    { name: 'jobTitle', label: 'Job title', type: 'text', col: 4 },
+    { name: 'phone', label: 'Phone', type: 'text', col: 4 },
+    { name: 'location', label: 'Location', type: 'text', col: 4 },
+    { name: 'preferredContactMethod', label: 'Preferred contact', type: 'select', col: 4, default: 'email', options: [{ value: 'email', label: 'Email' }, { value: 'phone', label: 'Phone' }] },
+    { name: 'vip', label: 'VIP', type: 'checkbox', switch: true, col: 4 },
+    { name: 'active', label: 'Active', type: 'checkbox', switch: true, col: 4 },
+    { name: 'notes', label: 'Notes', type: 'textarea', col: 12 },
+  ] };
+  stubDataSource({
+    listCustomerOrganisations: async () => organisations,
+    listCustomerContacts: async () => contacts,
+    listCustomerSites: async () => sites,
+    listContracts: async () => contracts,
+    getContext: async () => ({ user: store.state.user, tenant: store.state.tenant, permissions: store.state.permissions, meta: store.state.meta, csrfToken: 'csrf-test' }),
+    getForm: async (name) => (name === 'customer_organisation' ? orgForm : contactForm),
+    createCustomerOrganisation: async (payload) => { created.push(payload); const row = { id: 'org_2', ...payload, status: 'active', accountManagerName: '', contactCount: 0, siteCount: 0, contractCount: 0, source: 'manual' }; organisations = [...organisations, row]; return row; },
+    updateCustomerContact: async (id, payload) => { updated.push({ id, payload }); contacts = contacts.map((c) => (c.id === id ? { ...c, ...payload } : c)); return contacts.find((c) => c.id === id); },
+  });
+
+  await renderCustomersPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-customer-org-id="org_1"]'));
+  assert.match(document.body.textContent, /Contoso Ltd/);
+  assert.match(document.body.textContent, /LDAP scope/i);
+  assert.match(document.body.textContent, /Tessa Admin/);
+  assert.equal(document.querySelectorAll('[data-customer-tab]').length, 4);
+
+  // New organisation modal -> create call.
+  document.querySelector('[data-action="new-organisation"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('input[name="name"]').value = 'Fabrikam Ltd';
+  modal.querySelector('input[name="code"]').value = 'FABRIKAM';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Fabrikam Ltd');
+  assert.equal(created[0].code, 'FABRIKAM');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-customer-org-id="org_2"]'));
+
+  // Switch to contacts tab, display LDAP/VIP indicators, edit contact.
+  document.querySelector('[data-customer-tab="contacts"]').click();
+  await waitFor(() => document.querySelector('[data-customer-contact-id="ctc_1"]'));
+  assert.match(document.body.textContent, /Cora Customer/);
+  assert.match(document.body.textContent, /VIP/);
+  assert.match(document.body.textContent, /LDAP/);
+  document.querySelector('[data-action="edit-contact"][data-id="ctc_1"]').click();
+  const contactModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(contactModal.querySelector('select[name="organisationId"]').value, 'org_1');
+  assert.equal(contactModal.querySelector('input[name="name"]').value, 'Cora Customer');
+  assert.equal(contactModal.querySelector('input[name="vip"]').checked, true);
+  contactModal.querySelector('input[name="jobTitle"]').value = 'Chief Operating Officer';
+  contactModal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => updated.length === 1);
+  assert.equal(updated[0].id, 'ctc_1');
+  assert.equal(updated[0].payload.jobTitle, 'Chief Operating Officer');
+  assert.equal(updated[0].payload.organisationId, 'org_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Sites and contracts tabs render their data/SLA overrides.
+  document.querySelector('[data-customer-tab="sites"]').click();
+  await waitFor(() => document.querySelector('[data-customer-site-id="site_1"]'));
+  assert.match(document.body.textContent, /London HQ/);
+  document.querySelector('[data-customer-tab="contracts"]').click();
+  await waitFor(() => document.querySelector('[data-customer-contract-id="ctr_1"]'));
+  assert.match(document.body.textContent, /Premium Support/);
+  assert.match(document.body.textContent, /Response: 15 min · Resolution: 120 min/);
+  assert.match(document.body.textContent, /Covers all CIs/);
+});
+
+test('tenants page role-mapping modal edits AD group to role mappings', async () => {
+  store.state.meta = baseMeta();
+  store.state.tenant = { id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC', brandColor: '#4f8cff' };
+  const saves = [];
+  stubDataSource({
+    listTenants: async () => ({ total: 1, rows: [{ id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', isCurrent: true, supportEmail: '', timezone: 'UTC', timezoneLabel: 'UTC', brandColor: '#4f8cff', createdLabel: 'Today' }] }),
+    getTenantDirectory: async (tenantId) => ({
+      id: 'dir_1', tenantId, enabled: true, host: 'ldap.example', port: 389, baseDn: 'dc=northwind,dc=example',
+      groupAttribute: 'memberOf', defaultRole: 'service_requester',
+      roleMappings: [{ group: 'TinyTickets-Agents', role: 'incident_coordinator' }],
+    }),
+    saveTenantDirectoryRoleMappings: async (tenantId, mappings) => { saves.push({ tenantId, mappings }); return { roleMappings: mappings }; },
+  });
+  await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
+  const button = await waitFor(() => document.querySelector('[data-action="edit-role-mappings"]'));
+  button.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /AD group → role mappings/);
+  assert.match(modal.textContent, /never bulk-imported/i);
+  const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
+  const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
+  assert.equal(firstGroup.value, 'TinyTickets-Agents');
+  await waitFor(() => firstRole.value === 'incident_coordinator');
+  assert.equal(firstRole.value, 'incident_coordinator');
+  assert.ok(Array.from(firstRole.options).every((o) => !['master_administrator', 'tenant_administrator'].includes(o.value)));
+
+  // Add a second mapping and save both.
+  modal.querySelector('[data-add-mapping]').click();
+  const rows = modal.querySelectorAll('[data-mapping-row]');
+  assert.equal(rows.length, 2);
+  rows[1].querySelector('[data-map-group]').value = 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example';
+  rows[1].querySelector('[data-map-role]').value = 'change_manager';
+  modal.querySelector('[data-save-mappings]').click();
+  await waitFor(() => saves.length === 1);
+  assert.equal(saves[0].tenantId, 'ten_demo');
+  assert.deepEqual(saves[0].mappings, [
+    { group: 'TinyTickets-Agents', role: 'incident_coordinator' },
+    { group: 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example', role: 'change_manager' },
+  ]);
+  await waitFor(() => !document.querySelector('.modal.show'));
 });

@@ -20,6 +20,8 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **GDPR-conscious email.** All outbound mail is no-reply and points generically to the incident. Customer email is sent only to the requester for notifications/status changes and for staff public replies **explicitly marked as via email**; internal notes, resolution notes and sensitive details are never emailed. Customers also receive staff new-incident/update notifications (generic pointers, never note bodies). Every customer mail carries an unsubscribe link and a link to the privacy page.
 - **CI discovery / autoregistration CLI.** `bin/ci-discovery` accepts IP ranges, location, owner, tenant hints and CI defaults, runs a plugin (example `plugins/nmap_discover.py` using nmap OS/service fingerprinting) or reads JSON/stdin for host self-registration (Puppet/post-install), and submits full CI JSON definitions with a least-privilege API token (`ci_register` for new only, `ci_register_update` for register/update). See [`docs/ci-discovery.md`](docs/ci-discovery.md).
 - **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
+- **Customer organisations, contacts, sites and contracts.** Tenants can manage client organisations, contacts (optionally linked to tenant users), sites and contracts/entitlements (`#/customers`, `config/forms/customer_*.json`). Tickets, service requests, CIs, changes and problems can reference customers/contracts; active contracts covering the organisation/CIs are auto-selected and can override incident response/resolution SLA targets. Directory users lazily create/link LDAP-scoped customer organisations and contacts. See [`docs/customers.md`](docs/customers.md).
+- **LDAP/AD tree-scope directory population and AD group → role mappings.** The directory tree scope (`baseDn` + `userFilter`) defines the exact company userbase without bulk-importing everyone: users are provisioned just-in-time on login or agent action (requester selection/incident/service-request logging) as tenant users and customer contacts. Tenants map AD/LDAP group memberships (DN or CN/name) to non-privileged tenant roles; mapped roles reconcile on login while manual assignments are preserved. Tenant administrators can manage their own tenant's mappings; master administrators manage the directory connection. See [`docs/customers.md`](docs/customers.md) and [`docs/roles-and-directory.md`](docs/roles-and-directory.md).
 - **ITIL problems, service requests and knowledge (KCS).** Problem lifecycle with known errors/workarounds/root causes and links to incidents/changes/CIs; service request catalogue with approvals and fulfilment; KCS knowledge articles with draft/review/published/archived lifecycle and service coverage. New roles: `problem_manager`, `problem_coordinator`, `problem_user`, `service_request_manager`, `service_request_coordinator`, `service_request_user`, `knowledge_manager`, `knowledge_coordinator`, `knowledge_user`, `data_administrator`, `service_level_manager`.
 - **Service level management and owner reporting.** One tenant SLA matrix by CI business criticality × environment (`sla_levels.json`), plus a service-owner report with CMDB health (CI refresh, EOL, vendor support, compliance expiry), current vs last-year SLO trends, KCS coverage gaps and a complete deduplicated backlog. Every incident/change/problem/service-request backlog row links to its normal detail view (or service-request dialog). UI: `#/admin/sla`, `#/reports`.
 - **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; room country plus cascading **country → location → room** DCIM filters and plain object search; accurate rack-unit grid placement; drag/drop server/switch moves with a confirmation popup and visual move feedback (`#/dcim`). Network interfaces and custom fields are editable as add/remove rows (custom fields as name/value lines) and displayed readably in CI details, while still persisted as JSON for APIs/reporting.
@@ -180,7 +182,8 @@ src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
 tests/run.php           dependency-free test suite
 docs/                   mail-agent.md, ci-discovery.md, roles-and-directory.md,
                         problem-management-next-release.md, archiving.md, attachments.md,
-                        change-templates-and-calendar.md, continual-improvement.md, tenant-transfer.md
+                        change-templates-and-calendar.md, continual-improvement.md, tenant-transfer.md,
+                        customers.md
 data/                   runtime JSON documents and locks (not web-served)
 ```
 
@@ -227,6 +230,10 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `knowledge.json` | KCS knowledge articles: title, summary, body, category, tags, linked CIs, lifecycle state and events. |
 | `sla_levels.json` | Per-tenant SLA matrix by CI business criticality and environment (response/resolution minutes and availability target). |
 | `tenant_categories.json` | Tenant custom categories per object type; immutable base categories come from `config/itsm/*.json`. |
+| `customer_organisations.json` | Customer organisations: name/code/status, account manager, description, LDAP source/directory scope. |
+| `customer_contacts.json` | Customer contacts: organisation, optional linked tenant user, name/email/phone/title/location, VIP, preferred contact, LDAP DN. |
+| `customer_sites.json` | Customer sites: organisation, name, country/location/address, timezone, service hours. |
+| `customer_contracts.json` | Customer contracts/entitlements: reference, status, term dates, support hours, availability, incident SLA overrides and covered CIs. |
 | `archive/<year>/*.json` | Archived closed/cancelled/completed records partitioned by terminal year; excluded from normal active searches but resolvable by id and read-only. |
 | `attachments.json` | Attachment metadata: id, tenant, entity type/id, sanitised filename, MIME, extension, size, SHA-256, description, uploader and timestamp. Binary blobs live in `attachments/` with generated ids and deny-all `.htaccess` (never committed). |
 | `tenant_value_lists.json` | Tenant custom option-list entries (locations, service hours, availability targets, vendors, operating systems, environments, service catalogue); base entries come from `config/itsm/*.json`. |
@@ -236,7 +243,7 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `counters.json` | Per-tenant sequence counters for incidents, CIs, changes, problems, service requests and knowledge articles (`INC-000001`, `CI-000001`, `CHG-000001`, `PRB-000001`, `SR-000001`, `KB-000001`). |
 | `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
 | `mail_queues.json` | Tenant mail queues: name, 1:1 mailbox email address, enabled flag and timestamps. |
-| `tenant_directories.json` | Per-tenant LDAP/AD connection config; bind password encrypted with AES-256-GCM (not plaintext). |
+| `tenant_directories.json` | Per-tenant LDAP/AD connection config, auto-provisioning/organisation/group attributes and AD group → role mappings; bind password encrypted with AES-256-GCM (not plaintext). |
 | `mail_agents.json` | Last heartbeat metadata reported by mail agents (name, version, accounts, last error, last seen). |
 
 `secrets.json` schema:
@@ -527,6 +534,10 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET/POST | `/api/feedback/{token}` | Public tokenised feedback view/submission (one response, 30-day expiry; POST rejected in read-only mode). |
 | GET/POST/PATCH | `/api/pirs`, `/api/pirs/{id}` | Post-incident reviews: list/view (`improvement.view`, `problems.viewAll` or `tickets.viewAll`), create/update (`improvement.manage`, `problems.manage` or `tickets.viewAll`). |
 | GET/POST/PATCH/DELETE | `/api/improvement-actions`, `/api/improvement-actions/{id}` | Continual improvement register with summary counts, filters, owner/due date validation and delete. |
+| GET/POST/PATCH | `/api/customers/organisations`, `/api/customers/organisations/{id}` | Customer organisations (`customers.view` read, `customers.manage` write). |
+| GET/POST/PATCH | `/api/customers/contacts`, `/api/customers/contacts/{id}` | Customer contacts with tenant contact lookup integration and LDAP/JIT linkage. |
+| GET/POST/PATCH | `/api/customers/sites`, `/api/customers/sites/{id}` | Customer sites/locations. |
+| GET/POST/PATCH | `/api/customers/contracts`, `/api/customers/contracts/{id}` | Contracts/entitlements with optional incident SLA overrides and covered CIs (`contracts.view`/`contracts.manage`). |
 | GET | `/api/changes/{id}` | Full change detail incl. plans, approvals, collisions, events and permissions (`changes.viewAll`), or basic owner projection for approved/past changes affecting owned CIs; otherwise `404 change_not_found`. |
 | PATCH | `/api/changes/{id}` | Edit a draft, submitted or rejected change (`changes.manage`); editing a rejected change returns it to draft. Past/approved/in-progress changes return `409 change_not_editable`. |
 | POST | `/api/changes/{id}/submit` | Submit draft/rejected change for approval (`changes.manage`). |
@@ -568,6 +579,7 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/tenants/{id}/import` | Merge-import bundle into a tenant (master only; `dryRun`, `includeUsers`, `includeTransactions`). |
 | POST | `/api/tenants/clone` | Clone bundle into a new tenant with rollback on failure (master only; `name`, `slug`, `dryRun`, options). |
 | GET/PUT | `/api/tenants/{id}/directory` | Read sanitized / save LDAP-AD connection (`PUT` master administrator only; bind password encrypted at rest). |
+| PUT | `/api/tenants/{id}/directory/role-mappings` | Save AD/LDAP group → tenant role mappings (`roleMappings`); master administrators or the tenant's own administrators; privileged roles rejected. |
 | POST | `/api/tenants/{id}/directory/test` | Test LDAP bind/search with supplied or saved config (`master administrator`). |
 | GET | `/api/directory/users?search=…` | Search the tenant directory for provisioning (`master administrator` or `admin.users` when an enabled directory exists). |
 | GET/POST/PATCH | `/api/mail-queues` / `/api/mail-queues/{id}` | Manage tenant mail queues with 1:1 mailbox email (`admin.mail`; list/create/update). |
@@ -616,7 +628,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 80 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 84 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -641,9 +653,10 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Change templates and calendar: template version snapshots, placeholder prefill, next UTC window, standard-only pre-approval, pre-approval blocking inside a freeze, global vs CI-specific freeze conflicts on submit/approve/start, and maintenance window CRUD/calendar range.
 - Continual improvement: closure email feedback link, anonymous feedback submission once/expiry/validation, CSAT summary, automatic major-incident PIR drafts, PIR lifecycle/publication, improvement action owners/due dates/overdue transitions/deletion and permissions.
 - Tenant transfer: blueprint vs full export, secret stripping, attachment content export/verification, integrity tamper rejection, clone dry-run/remapping/counters, foreign-email user skipping, portable import with stripped master roles/unusable imported passwords, merge idempotency for configuration, and authorization checks.
+- Customers and LDAP: customer organisation/contact/site/contract CRUD/validation/permissions/tenant isolation; ticket/service-request/CI/change/problem links; automatic contract selection and SLA override persistence; LDAP tree-scope JIT user/contact/organisation provisioning on login and agent action; AD group→role mapping reconciliation with manual role preservation; privileged-role rejection; tenant-admin mapping management; directory search suggestions without import; customer data transfer/clone/cascade deletion.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
 
-The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **14 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
+The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **16 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.
 - modal lifecycle: form submit/close and hash-link navigation closing the modal first.
 - regression: knowledge cards open article modals with attachments; service request cards open detail dialogs.
@@ -655,6 +668,7 @@ The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **14 tes
 - Continual improvement: CSAT/PIR/register rendering, overdue highlighting, editing an improvement action, and creating a PIR from resolved/closed incidents populated in the modal select.
 - Public feedback: client-side score validation, score/resolved/comment/consent submission, thank-you and already-submitted states, and expired-link error state.
 - Tenant transfer: export button download call, clone modal pasted-JSON validation, dry-run preview, and confirmed clone execution/result summary.
+- Customers and directory mappings: Customers page tabs/data rendering, organisation create modal, contact edit modal, SLA contract display; Tenants page AD group → role mapping modal with add/save flow.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 

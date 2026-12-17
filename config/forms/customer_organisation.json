@@ -1,0 +1,60 @@
+{
+  "id": "customer_organisation",
+  "title": "Customer organisation",
+  "submitLabel": "Save organisation",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Organisation name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter an organisation name.",
+      "placeholder": "e.g. Contoso Manufacturing"
+    },
+    {
+      "name": "code",
+      "label": "Code",
+      "type": "text",
+      "col": 4,
+      "maxLength": 32,
+      "placeholder": "e.g. CONTOSO",
+      "help": "Optional short code; derived from the name when blank."
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "active",
+      "options": [
+        {
+          "value": "active",
+          "label": "Active"
+        },
+        {
+          "value": "inactive",
+          "label": "Inactive"
+        }
+      ]
+    },
+    {
+      "name": "accountManagerId",
+      "label": "Account manager",
+      "type": "select",
+      "col": 8,
+      "optionsSource": "assetOwners",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 1000
+    }
+  ]
+}

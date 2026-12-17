@@ -21,6 +21,7 @@ final class AssetInputTransformer
         'goLiveDate', 'endOfSupportDate', 'reviewDate', 'notes',
         'category', 'refreshDate', 'vendorSupportEndDate', 'complianceStatus',
         'complianceExpiry', 'lastVerifiedAt', 'roomId', 'rackId', 'networkId',
+        'customerOrganisationId', 'siteId', 'contractId',
     ];
     private const INT_KEYS = ['rackCapacity', 'rackCapacityU', 'heightU', 'rackPositionU', 'powerDrawWatts', 'portCount'];
 

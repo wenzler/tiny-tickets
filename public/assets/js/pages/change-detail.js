@@ -337,6 +337,8 @@ function editValues(change) {
     implementationPlan: change.implementationPlan || '',
     rollbackPlan: change.rollbackPlan || '',
     testPlan: change.testPlan || '',
+    customerOrganisationId: change.customerOrganisationId || '',
+    contractId: change.contractId || '',
   };
 }
 

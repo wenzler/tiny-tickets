@@ -12,7 +12,7 @@
       "required": true,
       "default": "other",
       "optionsSource": "serviceCatalog",
-      "emptyOption": "Select a catalogue item…"
+      "emptyOption": "Select a catalogue item\u2026"
     },
     {
       "name": "category",
@@ -67,6 +67,55 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "assets"
+    },
+    {
+      "name": "customerOrganisationId",
+      "label": "Customer organisation",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "No customer organisation",
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
+    },
+    {
+      "name": "customerContactId",
+      "label": "Customer contact",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerContacts",
+      "emptyOption": "No customer contact",
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": "Customer site",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "customerSites",
+      "emptyOption": "No site",
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
+    },
+    {
+      "name": "contractId",
+      "label": "Contract / entitlement",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "contracts",
+      "emptyOption": "Auto / no contract",
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      },
+      "help": "Applicable active contract is selected automatically when exactly one matches."
     },
     {
       "name": "requesterName",

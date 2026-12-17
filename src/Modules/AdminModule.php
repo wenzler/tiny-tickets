@@ -90,6 +90,7 @@ final class AdminModule implements ModuleInterface
 
         $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));
         $router->put('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->save($r, $p));
+        $router->put('/api/tenants/{id}/directory/role-mappings', fn (Request $r, array $p) => $tenantDirectoryController->roleMappings($r, $p));
         $router->post('/api/tenants/{id}/directory/test', fn (Request $r, array $p) => $tenantDirectoryController->test($r, $p));
         $router->get('/api/directory/users', fn (Request $r, array $p = []) => $tenantDirectoryController->lookup($r));
 

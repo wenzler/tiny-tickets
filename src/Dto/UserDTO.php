@@ -40,6 +40,8 @@ final class UserDTO
         public bool $apiOnly = false,
         public ?string $phone = null,
         public ?string $location = null,
+        /** @var string[] assignment keys last applied from LDAP/AD group-role mappings */
+        public array $directoryRoleKeys = [],
     ) {
         if (!in_array($this->accountType, ['person', 'service'], true)) {
             $this->accountType = 'person';
@@ -143,6 +145,7 @@ final class UserDTO
             (bool) ($data['apiOnly'] ?? false),
             isset($data['phone']) && $data['phone'] !== '' ? (string) $data['phone'] : null,
             isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
+            array_values(array_filter(array_map('strval', is_array($data['directoryRoleKeys'] ?? null) ? $data['directoryRoleKeys'] : []))),
         );
     }
 
@@ -170,6 +173,7 @@ final class UserDTO
             'apiOnly' => $this->apiOnly,
             'phone' => $this->phone,
             'location' => $this->location,
+            'directoryRoleKeys' => array_values($this->directoryRoleKeys),
         ];
     }
 

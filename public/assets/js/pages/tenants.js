@@ -86,6 +86,7 @@ export async function renderTenantsPage(navCtx) {
         formatter: (value, row) => `<span class="tt-row-actions">
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-directory" data-tenant-id="${escapeHtml(row.id)}" aria-label="Directory settings for ${escapeHtml(row.name)}" title="LDAP / AD directory"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>` : ''}
+          ${(isMaster || row.isCurrent) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-role-mappings" data-tenant-id="${escapeHtml(row.id)}" aria-label="AD role mappings for ${escapeHtml(row.name)}" title="AD / LDAP group → role mappings"><i class="bi bi-person-badge" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} layout" title="Export configuration blueprint (no secrets)"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} full data" title="Export full bundle including transactions and attachments"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Import bundle into ${escapeHtml(row.name)}" title="Import a tenant bundle into this tenant"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
@@ -220,6 +221,72 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  async function openRoleMappings(tenant) {
+    let current = null;
+    try {
+      current = await dataSource.getTenantDirectory(tenant.id);
+    } catch (error) {
+      toast(error.message || 'Unable to load directory settings.', { type: 'danger', title: 'Directory unavailable' });
+      return;
+    }
+    if (!current) {
+      toast('Configure the LDAP / Active Directory connection for this tenant first (master administrator).', { type: 'info', title: 'Directory not configured', delay: 6000 });
+      return;
+    }
+    const roles = (store.state.meta.roles || []).filter((r) => !['master_administrator', 'tenant_administrator'].includes(r.id));
+    const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
+    const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
+      <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
+      <select class="form-select form-select-sm" style="max-width:260px" data-map-role><option value="">Select role…</option>${roleOptions}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="Remove mapping" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>`;
+    const modal = openModal({
+      title: `AD group → role mappings — ${tenant.name}`,
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `
+        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
+          <i class="bi bi-diagram-2 mt-1" aria-hidden="true"></i>
+          <div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>
+        </div>
+        <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'service_requester')}</strong></div>
+        <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save mappings</button>`,
+    });
+    Array.from(modal.el.querySelectorAll('[data-map-role]')).forEach((select, index) => {
+      const mapping = (current.roleMappings || [])[index];
+      if (mapping && mapping.role) select.value = mapping.role;
+    });
+    modal.el.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-add-mapping]')) {
+        modal.el.querySelector('[data-mapping-rows]').insertAdjacentHTML('beforeend', rowHtml({}));
+        return;
+      }
+      const remove = event.target.closest('[data-remove-mapping]');
+      if (remove) {
+        remove.closest('[data-mapping-row]')?.remove();
+        return;
+      }
+      const save = event.target.closest('[data-save-mappings]');
+      if (!save) return;
+      const rows = Array.from(modal.el.querySelectorAll('[data-mapping-row]')).map((row) => ({
+        group: row.querySelector('[data-map-group]').value.trim(),
+        role: row.querySelector('[data-map-role]').value,
+      })).filter((row) => row.group !== '' && row.role !== '');
+      save.disabled = true;
+      try {
+        await dataSource.saveTenantDirectoryRoleMappings(tenant.id, rows);
+        toast(`Saved ${rows.length} AD role mapping${rows.length === 1 ? '' : 's'} for ${tenant.name}.`, { type: 'success', title: 'Role mappings saved' });
+        modal.hide();
+      } catch (error) {
+        toast(error.message || 'Unable to save role mappings.', { type: 'danger', title: 'Save failed' });
+        save.disabled = false;
+      }
+    });
+    modal.show();
+  }
+
   async function openDirectory(tenant) {
     try {
       const current = await dataSource.getTenantDirectory(tenant.id);
@@ -239,11 +306,17 @@ export async function renderTenantsPage(navCtx) {
         titleAttribute: current.titleAttribute || 'title',
         phoneAttribute: current.phoneAttribute || 'telephoneNumber',
         locationAttribute: current.locationAttribute || 'physicalDeliveryOfficeName',
+        autoProvision: current.autoProvision !== false,
+        defaultRole: current.defaultRole || 'service_requester',
+        organisationName: current.organisationName || '',
+        organisationAttribute: current.organisationAttribute ?? 'company',
+        groupAttribute: current.groupAttribute || 'memberOf',
       } : {
         enabled: true, host: '', port: 389, encryption: 'starttls', tlsVerify: true, baseDn: '', bindDn: '', bindPassword: '',
         userFilter: '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
         nameAttribute: 'displayName', emailAttribute: 'mail', idAttribute: 'entryUUID',
         titleAttribute: 'title', phoneAttribute: 'telephoneNumber', locationAttribute: 'physicalDeliveryOfficeName',
+        autoProvision: true, defaultRole: 'service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
       };
       const saved = await openFormModal({
         title: `LDAP / Active Directory — ${tenant.name}`,
@@ -454,6 +527,9 @@ export async function renderTenantsPage(navCtx) {
     } else if (action === 'edit-directory') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) openDirectory(tenant);
+    } else if (action === 'edit-role-mappings') {
+      const tenant = findTenant(button.dataset.tenantId);
+      if (tenant) openRoleMappings(tenant);
     } else if (action === 'switch-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) switchTenant(tenant, button);

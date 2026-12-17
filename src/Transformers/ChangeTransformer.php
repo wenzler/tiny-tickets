@@ -76,6 +76,8 @@ final class ChangeTransformer
             'templateName' => $change->templateName,
             'templateVersion' => $change->templateVersion,
             'preApproved' => $change->preApproved,
+            'customerOrganisationId' => $change->customerOrganisationId,
+            'contractId' => $change->contractId,
             'createdAt' => $change->createdAt,
             'updatedAt' => $change->updatedAt,
             'archived' => $change->archived,

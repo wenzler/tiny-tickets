@@ -16,6 +16,7 @@ final class ChangeInputTransformer
     private const STRING_KEYS = [
         'title', 'description', 'reason', 'type', 'risk', 'impact', 'category',
         'plannedStart', 'plannedEnd', 'implementationPlan', 'rollbackPlan', 'testPlan',
+        'customerOrganisationId', 'contractId',
     ];
 
     /** @return array<string, mixed> */

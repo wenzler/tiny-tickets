@@ -67,6 +67,7 @@ final class ChangeService
         private readonly ?CategoryService $categories = null,
         private readonly ?ChangeTemplateService $templates = null,
         private readonly ?ChangeCalendarWindowService $calendarWindows = null,
+        private readonly ?CustomerService $customers = null,
     ) {
     }
 
@@ -307,6 +308,8 @@ final class ChangeService
             templateName: $template?->name,
             templateVersion: $template?->version,
             preApproved: $preApproved,
+            customerOrganisationId: $clean['customerOrganisationId'],
+            contractId: $clean['contractId'],
         );
         $this->addEvent(
             $change,
@@ -413,6 +416,8 @@ final class ChangeService
             templateName: $existing->templateName,
             templateVersion: $existing->templateVersion,
             preApproved: $existing->preApproved,
+            customerOrganisationId: $clean['customerOrganisationId'],
+            contractId: $clean['contractId'],
         );
         $this->addEvent(
             $change,
@@ -908,6 +913,29 @@ final class ChangeService
             }
         }
 
+        $customerOrganisationId = trim((string) (is_string($raw['customerOrganisationId'] ?? null) ? $raw['customerOrganisationId'] : ''));
+        $customerOrganisationId = $customerOrganisationId !== '' ? $customerOrganisationId : null;
+        $contractId = trim((string) (is_string($raw['contractId'] ?? null) ? $raw['contractId'] : ''));
+        $contractId = $contractId !== '' ? $contractId : null;
+        if ($this->customers !== null) {
+            if ($customerOrganisationId !== null && $this->customers->findOrganisation($tenantId, $customerOrganisationId) === null) {
+                $errors['customerOrganisationId'] = 'Select a customer organisation in this tenant.';
+            }
+            if ($contractId !== null) {
+                $contract = $this->customers->findContract($tenantId, $contractId);
+                if ($contract === null) {
+                    $errors['contractId'] = 'Select a contract in this tenant.';
+                } elseif ($customerOrganisationId !== null && $contract->organisationId !== $customerOrganisationId) {
+                    $errors['contractId'] = 'The selected contract does not belong to the selected customer organisation.';
+                } elseif ($customerOrganisationId === null) {
+                    $customerOrganisationId = $contract->organisationId;
+                }
+            }
+        } else {
+            $customerOrganisationId = null;
+            $contractId = null;
+        }
+
         return [
             'title' => $title,
             'description' => $description,
@@ -922,6 +950,8 @@ final class ChangeService
             'implementationPlan' => $implementationPlan,
             'rollbackPlan' => $rollbackPlan,
             'testPlan' => $testPlan,
+            'customerOrganisationId' => $customerOrganisationId,
+            'contractId' => $contractId,
         ];
     }
 

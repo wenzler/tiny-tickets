@@ -34,6 +34,10 @@ final class TenantDeletionService
         'feedback.json',
         'pirs.json',
         'improvement_actions.json',
+        'customer_organisations.json',
+        'customer_contacts.json',
+        'customer_sites.json',
+        'customer_contracts.json',
     ];
 
     private const COUNTER_BUCKETS = [

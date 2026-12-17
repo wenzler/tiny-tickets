@@ -58,6 +58,8 @@ final class ChangeDTO
         public ?string $templateName = null,
         public ?int $templateVersion = null,
         public bool $preApproved = false,
+        public ?string $customerOrganisationId = null,
+        public ?string $contractId = null,
     ) {
     }
 
@@ -116,6 +118,8 @@ final class ChangeDTO
             templateName: self::nullableString($data, 'templateName'),
             templateVersion: isset($data['templateVersion']) && $data['templateVersion'] !== '' && $data['templateVersion'] !== null ? (int) $data['templateVersion'] : null,
             preApproved: (bool) ($data['preApproved'] ?? false),
+            customerOrganisationId: self::nullableString($data, 'customerOrganisationId'),
+            contractId: self::nullableString($data, 'contractId'),
         );
     }
 
@@ -161,6 +165,8 @@ final class ChangeDTO
             'templateName' => $this->templateName,
             'templateVersion' => $this->templateVersion,
             'preApproved' => $this->preApproved,
+            'customerOrganisationId' => $this->customerOrganisationId,
+            'contractId' => $this->contractId,
         ];
     }
 

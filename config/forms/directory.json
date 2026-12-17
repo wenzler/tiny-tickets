@@ -1,7 +1,7 @@
 {
   "id": "directory",
   "title": "LDAP / Active Directory connection",
-  "description": "Per-tenant directory connection used by master administrators to look up users and verify LDAP/AD sign-in. Only master administrators can change these settings.",
+  "description": "Per-tenant directory connection and identity provisioning. Master administrators configure host/bind/scope; tenant administrators can manage group-to-role mappings for their tenant.",
   "submitLabel": "Save directory connection",
   "fields": [
     {
@@ -144,6 +144,108 @@
       "required": false,
       "default": "title",
       "help": "LDAP attribute mapped to job title."
+    },
+    {
+      "name": "autoProvision",
+      "label": "Provision directory users on login / agent action",
+      "type": "checkbox",
+      "switch": true,
+      "col": 12,
+      "default": true,
+      "help": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically."
+    },
+    {
+      "name": "defaultRole",
+      "label": "Default role for directory users",
+      "type": "select",
+      "col": 6,
+      "default": "service_requester",
+      "options": [
+        {
+          "value": "service_requester",
+          "label": "Service requester"
+        },
+        {
+          "value": "incident_coordinator",
+          "label": "Incident coordinator"
+        },
+        {
+          "value": "incident_manager",
+          "label": "Incident manager"
+        },
+        {
+          "value": "change_coordinator",
+          "label": "Change coordinator"
+        },
+        {
+          "value": "change_manager",
+          "label": "Change manager"
+        },
+        {
+          "value": "problem_coordinator",
+          "label": "Problem coordinator"
+        },
+        {
+          "value": "problem_manager",
+          "label": "Problem manager"
+        },
+        {
+          "value": "service_request_coordinator",
+          "label": "Service request coordinator"
+        },
+        {
+          "value": "service_request_manager",
+          "label": "Service request manager"
+        },
+        {
+          "value": "knowledge_coordinator",
+          "label": "Knowledge coordinator"
+        },
+        {
+          "value": "knowledge_manager",
+          "label": "Knowledge manager"
+        },
+        {
+          "value": "asset_manager",
+          "label": "Asset manager"
+        },
+        {
+          "value": "service_level_manager",
+          "label": "Service level manager"
+        },
+        {
+          "value": "data_administrator",
+          "label": "Data administrator"
+        }
+      ],
+      "help": "Used when no AD/LDAP group-to-role mapping matches."
+    },
+    {
+      "name": "organisationName",
+      "label": "Default customer organisation name",
+      "type": "text",
+      "col": 6,
+      "maxLength": 120,
+      "placeholder": "e.g. Contoso Manufacturing",
+      "help": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name."
+    },
+    {
+      "name": "organisationAttribute",
+      "label": "Organisation attribute",
+      "type": "text",
+      "col": 6,
+      "default": "company",
+      "placeholder": "company",
+      "help": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name."
+    },
+    {
+      "name": "groupAttribute",
+      "label": "Group membership attribute",
+      "type": "text",
+      "col": 6,
+      "default": "memberOf",
+      "placeholder": "memberOf",
+      "help": "LDAP attribute holding the user\u2019s group memberships (AD usually memberOf). Mappings match full DN or CN/group name."
     }
   ]
 }

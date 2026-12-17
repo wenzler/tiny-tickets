@@ -68,6 +68,28 @@
       "optionsSource": "assets"
     },
     {
+      "name": "customerOrganisationId",
+      "label": "Customer organisation",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "No customer organisation",
+      "visibleIf": {
+        "permission": "customers.view"
+      }
+    },
+    {
+      "name": "contractId",
+      "label": "Contract / entitlement",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "contracts",
+      "emptyOption": "No contract",
+      "visibleIf": {
+        "permission": "contracts.view"
+      }
+    },
+    {
       "name": "symptoms",
       "label": "Symptoms",
       "type": "textarea",

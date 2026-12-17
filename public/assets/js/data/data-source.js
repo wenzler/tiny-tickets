@@ -174,6 +174,20 @@ export class HttpDataSource {
   async updateImprovementAction(id, payload) { return (await this.http.patch(`/improvement-actions/${encodeURIComponent(id)}`, payload)).data; }
   async deleteImprovementAction(id) { return (await this.http.delete(`/improvement-actions/${encodeURIComponent(id)}`)).data; }
 
+  // --- Customers, contacts, sites and contracts ---------------------------
+  async listCustomerOrganisations() { return (await this.http.get('/customers/organisations')).data; }
+  async createCustomerOrganisation(payload) { return (await this.http.post('/customers/organisations', payload)).data; }
+  async updateCustomerOrganisation(id, payload) { return (await this.http.patch(`/customers/organisations/${encodeURIComponent(id)}`, payload)).data; }
+  async listCustomerContacts() { return (await this.http.get('/customers/contacts')).data; }
+  async createCustomerContact(payload) { return (await this.http.post('/customers/contacts', payload)).data; }
+  async updateCustomerContact(id, payload) { return (await this.http.patch(`/customers/contacts/${encodeURIComponent(id)}`, payload)).data; }
+  async listCustomerSites() { return (await this.http.get('/customers/sites')).data; }
+  async createCustomerSite(payload) { return (await this.http.post('/customers/sites', payload)).data; }
+  async updateCustomerSite(id, payload) { return (await this.http.patch(`/customers/sites/${encodeURIComponent(id)}`, payload)).data; }
+  async listContracts() { return (await this.http.get('/customers/contracts')).data; }
+  async createContract(payload) { return (await this.http.post('/customers/contracts', payload)).data; }
+  async updateContract(id, payload) { return (await this.http.patch(`/customers/contracts/${encodeURIComponent(id)}`, payload)).data; }
+
   // --- Support groups -----------------------------------------------------
   async listGroups() {
     return this.http.get('/groups');
@@ -234,6 +248,9 @@ export class HttpDataSource {
 
   async saveTenantDirectory(tenantId, payload) {
     return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/directory`, payload)).data;
+  }
+  async saveTenantDirectoryRoleMappings(tenantId, roleMappings) {
+    return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/directory/role-mappings`, { roleMappings })).data;
   }
 
   async searchDirectoryUsers(query) {

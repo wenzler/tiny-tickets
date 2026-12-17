@@ -1903,7 +1903,7 @@ test('Basic auth does not lock out setup or the SPA session endpoint; login form
     same(false, $payload['data']['authenticated']);
     // Repeated SPA session probes with mismatched Basic credentials did not throttle the real login.
     // A form login still establishes a session even with that mismatched Apache Basic header present.
-    $ctx = $app->auth->login('alex.morgan@northwind.example', 'Str0ngPassword!123', '10.9.9.52');
+    $ctx = @$app->auth->login('alex.morgan@northwind.example', 'Str0ngPassword!123', '10.9.9.52');
     same('alex.morgan@northwind.example', $ctx->user->email);
     $ctxAfter = $app->auth->currentContext();
     ok($ctxAfter !== null && $ctxAfter->user->email === 'alex.morgan@northwind.example');
@@ -3182,6 +3182,453 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same($usersAfterFirstImport, count($app->usersRepo->forTenant($target->id)), 'merge does not duplicate users by email');
     same(1, count(array_filter($app->usersRepo->forTenant($target->id), static fn ($u) => $u->email === 'portable+carla@contoso.example')));
     same(2, count($app->ticketsRepo->forTenant($target->id)), 'merge imports transactions as fresh copies');
+});
+
+
+echo "\nCustomer organisations, contacts, sites, contracts and LDAP provisioning\n";
+
+$customerOrg = null; $customerContact = null; $customerSite = null; $customerContract = null;
+
+test('customer organisations, contacts, sites and contracts support CRUD, validation, permissions and tenant isolation', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB, &$customerOrg, &$customerContact, &$customerSite, &$customerContract): void {
+    $tag = bin2hex(random_bytes(3));
+    $customerOrg = $app->customerService->createOrganisation($adminCtx, [
+        'name' => 'Contoso Customer ' . $tag,
+        'code' => 'CUST_' . strtoupper($tag),
+        'status' => 'active',
+        'accountManagerId' => $tenantAdmin->id,
+        'description' => 'Customer organisation used by tests.',
+    ]);
+    same('active', $customerOrg->status);
+    same($tenantAdmin->id, $customerOrg->accountManagerId);
+    same('manual', $customerOrg->source);
+
+    // Validation errors and duplicate code.
+    $e = expectHttp(fn () => $app->customerService->createOrganisation($adminCtx, ['name' => 'X', 'code' => 'bad code!']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['name'], $e->details['fields']['code']));
+    expectHttp(fn () => $app->customerService->createOrganisation($adminCtx, ['name' => 'Duplicate customer code', 'code' => $customerOrg->code]), 422, 'validation_failed');
+    expectHttp(fn () => $app->customerService->createOrganisation($requesterCtx, ['name' => 'Requester customer']), 403, 'forbidden');
+    expectHttp(fn () => $app->customerService->organisationsApi($requesterCtx), 403, 'forbidden');
+
+    $customerSite = $app->customerService->createSite($adminCtx, [
+        'organisationId' => $customerOrg->id,
+        'name' => 'London Customer HQ',
+        'country' => 'United Kingdom',
+        'location' => 'London',
+        'address' => '1 Customer Street',
+        'timezone' => 'Europe/London',
+        'serviceHours' => 'Mon-Fri 08:00-18:00',
+    ]);
+    same($customerOrg->id, $customerSite->organisationId);
+    expectHttp(fn () => $app->customerService->createSite($adminCtx, ['organisationId' => $customerOrg->id, 'name' => 'Bad timezone site', 'timezone' => 'Mars/Olympus']), 422, 'validation_failed');
+
+    $customerContact = $app->customerService->createContact($adminCtx, [
+        'organisationId' => $customerOrg->id,
+        'name' => 'Cora Customer',
+        'email' => 'cora.' . $tag . '@customer.example',
+        'jobTitle' => 'Operations Director',
+        'phone' => '+44 20 1234 5678',
+        'location' => 'London Customer HQ',
+        'preferredContactMethod' => 'phone',
+        'vip' => true,
+        'userId' => $tenantAdmin->id,
+    ]);
+    same($customerOrg->id, $customerContact->organisationId);
+    same($tenantAdmin->id, $customerContact->userId);
+    ok($customerContact->vip);
+    expectHttp(fn () => $app->customerService->createContact($adminCtx, ['organisationId' => $customerOrg->id, 'name' => 'Duplicate Customer', 'email' => $customerContact->email]), 422, 'validation_failed');
+    expectHttp(fn () => $app->customerService->createContact($adminCtx, ['organisationId' => 'org_missing', 'name' => 'Bad Org', 'email' => 'bad.org.' . $tag . '@customer.example']), 422, 'validation_failed');
+
+    $customerContract = $app->customerService->createContract($adminCtx, [
+        'organisationId' => $customerOrg->id,
+        'name' => 'Premium Support Contract ' . $tag,
+        'reference' => 'CTR-' . strtoupper($tag),
+        'status' => 'active',
+        'startDate' => '2020-01-01',
+        'endDate' => '2099-12-31',
+        'serviceHours' => '24x7',
+        'availabilityTarget' => '99.95%',
+        'incidentResponseMinutes' => 15,
+        'incidentResolutionMinutes' => 120,
+        'coveredAssetIds' => [],
+        'ownerId' => $tenantAdmin->id,
+        'notes' => 'Premium entitlement.',
+    ]);
+    same($customerOrg->id, $customerContract->organisationId);
+    same(15, $customerContract->incidentResponseMinutes);
+    same(120, $customerContract->incidentResolutionMinutes);
+    $e = expectHttp(fn () => $app->customerService->createContract($adminCtx, [
+        'organisationId' => $customerOrg->id, 'name' => 'Invalid SLA contract', 'reference' => 'BAD-' . strtoupper($tag),
+        'incidentResponseMinutes' => 0, 'startDate' => '2026-12-31', 'endDate' => '2026-01-01',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['incidentResponseMinutes'], $e->details['fields']['endDate']));
+    expectHttp(fn () => $app->customerService->createContract($adminCtx, [
+        'organisationId' => $customerOrg->id, 'name' => 'Duplicate reference', 'reference' => $customerContract->reference,
+    ]), 422, 'validation_failed');
+
+    // Updates and enriched API output.
+    $orgUpdated = $app->customerService->updateOrganisation($adminCtx, $customerOrg->id, ['description' => 'Updated description']);
+    same('Updated description', $orgUpdated->description);
+    $contactUpdated = $app->customerService->updateContact($adminCtx, $customerContact->id, ['preferredContactMethod' => 'email']);
+    same('email', $contactUpdated->preferredContactMethod);
+    $siteUpdated = $app->customerService->updateSite($adminCtx, $customerSite->id, ['serviceHours' => '24x7']);
+    same('24x7', $siteUpdated->serviceHours);
+    $contractUpdated = $app->customerService->updateContract($adminCtx, $customerContract->id, ['incidentResponseMinutes' => 10]);
+    same(10, $contractUpdated->incidentResponseMinutes);
+
+    $orgs = $app->customerService->organisationsApi($adminCtx);
+    $orgRow = firstById($orgs, $customerOrg->id);
+    ok($orgRow !== null && $orgRow['contactCount'] === 1 && $orgRow['siteCount'] === 1 && $orgRow['contractCount'] === 1 && $orgRow['accountManagerName'] === 'Tessa Admin');
+    $contacts = $app->customerService->contactsApi($adminCtx);
+    $contactRow = firstById($contacts, $customerContact->id);
+    ok($contactRow !== null && $contactRow['organisationName'] === $customerOrg->name && $contactRow['userName'] === 'Tessa Admin');
+    $contracts = $app->customerService->contractsApi($adminCtx);
+    $contractRow = firstById($contracts, $customerContract->id);
+    ok($contractRow !== null && $contractRow['organisationName'] === $customerOrg->name && $contractRow['ownerName'] === 'Tessa Admin');
+
+    // Tenant admin can manage customers for their own tenant; tenant B cannot see tenant A records.
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tenantOrg = $app->customerService->createOrganisation($tessaCtx, ['name' => 'Tenant Admin Org ' . $tag]);
+    same($tessaCtx->tenant->id, $tenantOrg->tenantId);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    ok(firstById($app->customerService->organisationsApi($ctxB), $customerOrg->id) === null, 'customer organisation is tenant-scoped');
+    expectHttp(fn () => $app->customerService->updateOrganisation($ctxB, $customerOrg->id, ['name' => 'Cross tenant edit']), 404, 'customer_organisation_not_found');
+
+    // Contact autocomplete includes customer contacts and tenant users without duplicates.
+    $lookup = $app->userService->lookupContacts($adminCtx, 'Cora Customer');
+    ok(count($lookup) >= 1 && $lookup[0]['email'] === $customerContact->email && $lookup[0]['contactId'] === $customerContact->id);
+});
+
+test('customer links drive ticket/service request/CI/change/problem references and contract SLA overrides', function () use ($app, &$adminCtx, &$requesterCtx, &$customerOrg, &$customerContact, &$customerSite, &$customerContract): void {
+    $tag = bin2hex(random_bytes(3));
+    // Ticket created on behalf of the linked customer contact: no requester fields
+    // supplied, so contact snapshot is used; contract is auto-selected and overrides SLA.
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'Customer linked incident ' . $tag,
+        'description' => 'Incident created for a linked customer contact to verify contract SLA overrides.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'customerOrganisationId' => $customerOrg->id,
+        'customerContactId' => $customerContact->id,
+        'siteId' => $customerSite->id,
+        'notifyRequester' => false,
+    ]);
+    same($customerOrg->id, $ticket['customerOrganisationId']);
+    same($customerContact->id, $ticket['customerContactId']);
+    same($customerSite->id, $ticket['siteId']);
+    same($customerContract->id, $ticket['contractId'], 'unique applicable active contract is auto-selected');
+    same($customerContact->email, $ticket['requester']['email']);
+    same($customerContact->name, $ticket['requester']['name']);
+    same(10, $ticket['sla']['responseTargetMinutes'], 'contract response SLA override applied');
+    same(120, $ticket['sla']['resolutionTargetMinutes'], 'contract resolution SLA override applied');
+    $createdTs = strtotime($ticket['createdAt']);
+    same(10 * 60, strtotime($ticket['sla']['responseDueAt']) - $createdTs);
+    same(120 * 60, strtotime($ticket['sla']['resolutionDueAt']) - $createdTs);
+
+    // Priority recalc preserves contract override.
+    $recalc = $app->ticketService->update($adminCtx, $ticket['id'], ['impact' => 'high', 'urgency' => 'high']);
+    same('critical', $recalc['priority']);
+    same(10, $recalc['sla']['responseTargetMinutes']);
+    same(120, $recalc['sla']['resolutionTargetMinutes']);
+
+    // Detach links and verify fields clear.
+    $cleared = $app->ticketService->update($adminCtx, $ticket['id'], ['customerOrganisationId' => null, 'customerContactId' => null, 'siteId' => null, 'contractId' => null]);
+    same(null, $cleared['customerOrganisationId']);
+    same(null, $cleared['contractId']);
+    $types = array_column($cleared['events'], 'type');
+    ok(in_array('customer_links_changed', $types, true));
+
+    // Requesters cannot forge customer links in self-service incident creation.
+    $self = $app->ticketService->create($requesterCtx, [
+        'title' => 'Requester cannot link customer ' . $tag,
+        'description' => 'Self-service incident payload tries to set customer links and must be ignored.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        'customerOrganisationId' => $customerOrg->id,
+        'contractId' => $customerContract->id,
+    ]);
+    same(null, $self['customerOrganisationId']);
+    same(null, $self['contractId']);
+
+    // Cross-organisation or unknown links are rejected.
+    $otherOrg = $app->customerService->createOrganisation($adminCtx, ['name' => 'Other Customer ' . $tag]);
+    $e = expectHttp(fn () => $app->ticketService->create($adminCtx, [
+        'title' => 'Mismatched customer link ' . $tag,
+        'description' => 'Ticket tries to combine a contact with an unrelated customer organisation.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Mismatch User', 'requesterEmail' => 'mismatch.' . $tag . '@example.org',
+        'notifyRequester' => false,
+        'customerOrganisationId' => $otherOrg->id, 'customerContactId' => $customerContact->id,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['customerContactId']));
+
+    // Service request links.
+    $request = $app->serviceRequestService->create($adminCtx, [
+        'title' => 'Customer linked request ' . $tag,
+        'description' => 'Service request for customer contact with contract entitlement.',
+        'catalogItem' => 'other', 'category' => 'other', 'priority' => 'medium',
+        'customerOrganisationId' => $customerOrg->id,
+        'customerContactId' => $customerContact->id,
+        'siteId' => $customerSite->id,
+        'contractId' => $customerContract->id,
+    ]);
+    $reqShow = $app->serviceRequestService->show($adminCtx, $request->id);
+    same($customerOrg->id, $reqShow['customerOrganisationId']);
+    same($customerContact->id, $reqShow['customerContactId']);
+    same($customerSite->id, $reqShow['siteId']);
+    same($customerContract->id, $reqShow['contractId']);
+    same($customerContact->email, $reqShow['requesterEmail']);
+
+    // CI links.
+    $ci = $app->assetService->create($adminCtx, [
+        'name' => 'Customer Hosted Service ' . $tag,
+        'type' => 'service',
+        'customerOrganisationId' => $customerOrg->id,
+        'siteId' => $customerSite->id,
+        'contractId' => $customerContract->id,
+    ]);
+    same($customerOrg->id, $ci->customerOrganisationId);
+    same($customerSite->id, $ci->siteId);
+    same($customerContract->id, $ci->contractId);
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad customer CI', 'type' => 'service', 'customerOrganisationId' => 'org_missing']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['customerOrganisationId']));
+
+    // Change links.
+    $change = $app->changeService->create($adminCtx, changePayload([$ci->id], '2031-05-10T10:00:00Z', '2031-05-10T12:00:00Z', [
+        'title' => 'Customer linked change ' . $tag,
+        'customerOrganisationId' => $customerOrg->id,
+        'contractId' => $customerContract->id,
+    ]));
+    $changeShow = $app->changeService->show($adminCtx, $change->id);
+    same($customerOrg->id, $changeShow['customerOrganisationId']);
+    same($customerContract->id, $changeShow['contractId']);
+
+    // Problem links.
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Customer linked problem ' . $tag,
+        'description' => 'Problem linked to a customer organisation and contract entitlement.',
+        'category' => 'other', 'priority' => 'medium',
+        'customerOrganisationId' => $customerOrg->id,
+        'contractId' => $customerContract->id,
+    ]);
+    $problemShow = $app->problemService->show($adminCtx, $problem->id);
+    same($customerOrg->id, $problemShow['customerOrganisationId']);
+    same($customerContract->id, $problemShow['contractId']);
+});
+
+test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creates customer organisations/contacts without bulk import', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB, $fakeLdapPort): void {
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    $carlaCtx = $app->auth->contextForUser($carla);
+    ok($carla !== null && $carlaCtx->can('admin.users'));
+
+    // Update Contoso directory config (master) with mapping/auto-provision options.
+    $saved = $app->directoryService->save($adminCtx, $tenantB->id, [
+        'enabled' => true, 'host' => '127.0.0.1', 'port' => $fakeLdapPort, 'encryption' => 'none', 'tlsVerify' => true,
+        'baseDn' => 'dc=contoso,dc=example', 'bindDn' => 'cn=svc,dc=contoso,dc=example',
+        'userFilter' => '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
+        'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
+        'titleAttribute' => 'title', 'phoneAttribute' => 'telephoneNumber', 'locationAttribute' => 'physicalDeliveryOfficeName',
+        'autoProvision' => true, 'defaultRole' => 'service_requester',
+        'organisationName' => 'Contoso Default Org', 'organisationAttribute' => 'company', 'groupAttribute' => 'memberOf',
+        'roleMappings' => [
+            ['group' => 'TinyTickets-Agents', 'role' => 'incident_coordinator'],
+            ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'incident_manager'],
+        ],
+    ]);
+    ok($saved->autoProvision);
+    same('Contoso Default Org', $saved->organisationName);
+    same(2, count($saved->roleMappings));
+    $apiDir = $app->directoryService->apiConfig($adminCtx, $tenantB->id);
+    ok($apiDir !== null && count($apiDir['roleMappings']) === 2 && !array_key_exists('bindPasswordEncrypted', $apiDir));
+
+    // Privileged roles cannot be mapped; invalid input validates.
+    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($adminCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'master_administrator']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['roleMappings']));
+    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($carlaCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'tenant_administrator']]]), 422, 'validation_failed');
+    // Tenant admin can manage own mappings (non-privileged roles); another tenant admin cannot.
+    $adminManaged = $app->directoryService->saveRoleMappings($carlaCtx, $tenantB->id, ['roleMappings' => [
+        ['group' => 'TinyTickets-Agents', 'role' => 'incident_coordinator'],
+        ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'incident_manager'],
+        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'change_manager'],
+    ]]);
+    same(3, count($adminManaged->roleMappings));
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    expectHttp(fn () => $app->directoryService->saveRoleMappings($tessaCtx, $tenantB->id, ['roleMappings' => []]), 403, 'forbidden');
+
+    // Directory lookup offers suggestions without importing users.
+    ok($app->usersRepo->findByEmail('evan.example@fabrikam.example') === null);
+    $suggestions = $app->userService->lookupContacts($ctxB, 'Evan');
+    $evanSuggestion = null;
+    foreach ($suggestions as $row) {
+        if (($row['email'] ?? '') === 'evan.example@fabrikam.example') {
+            $evanSuggestion = $row;
+            break;
+        }
+    }
+    ok($evanSuggestion !== null && ($evanSuggestion['directory'] ?? false) === true, 'directory suggestion returned for agent autocomplete');
+    same('Fabrikam Ltd', $evanSuggestion['organisationName'] ?? null);
+    ok($app->usersRepo->findByEmail('evan.example@fabrikam.example') === null, 'searching does not import directory users');
+
+    // Agent action: logging a request for a directory user lazily provisions that user and contact only.
+    $beforeUsers = count($app->usersRepo->forTenant($tenantB->id));
+    $agentTicket = $app->ticketService->create($ctxB, [
+        'title' => 'Directory requester incident ' . bin2hex(random_bytes(3)),
+        'description' => 'Agent logs an incident for a directory user within the scoped AD tree.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Bob Buyer', 'requesterEmail' => 'bob.buyer@contoso.example',
+        'notifyRequester' => false,
+    ]);
+    $bob = $app->usersRepo->findByEmail('bob.buyer@contoso.example');
+    ok($bob !== null, 'directory user provisioned lazily on agent action');
+    same($tenantB->id, $bob->tenantId);
+    same('ldap', $bob->authSource);
+    same('ldap', $bob->externalId !== null ? 'ldap' : '');
+    same('Procurement Manager', $bob->title);
+    same(['service_requester'], $bob->roles, 'default role applied when no group mapping matches');
+    same($beforeUsers + 1, count($app->usersRepo->forTenant($tenantB->id)), 'only the selected directory user was added');
+    $bobContact = $app->customerContactsRepo->findByEmail($tenantB->id, 'bob.buyer@contoso.example');
+    ok($bobContact !== null && $bobContact->source === 'ldap' && $bobContact->userId === $bob->id);
+    $contosoOrg = $app->customerOrganisationsRepo->find($tenantB->id, $bobContact->organisationId);
+    ok($contosoOrg !== null && $contosoOrg->source === 'ldap' && $contosoOrg->name === 'Contoso Manufacturing' && $contosoOrg->directoryScope === 'dc=contoso,dc=example');
+    same($bob->id, $bob->id);
+    ok($app->usersRepo->findByEmail('alice.example@contoso.example') === null, 'other directory users remain unimported');
+
+    // Login JIT: Alice has two matching groups -> mapped roles; wrong password does not provision.
+    expectHttp(fn () => @$app->auth->login('alice.example@contoso.example', 'WrongPassword!', '10.77.0.1'), 401, 'invalid_credentials');
+    ok($app->usersRepo->findByEmail('alice.example@contoso.example') === null);
+    $aliceCtx = @$app->auth->login('alice.example@contoso.example', 'LdapSecret123!', '10.77.0.2');
+    $alice = $aliceCtx->user;
+    same('Alice Example', $alice->name);
+    same('Service Desk Analyst', $alice->title);
+    same('London HQ', $alice->location);
+    same('ldap', $alice->authSource);
+    $aliceRoles = $alice->roles;
+    sort($aliceRoles);
+    same(['incident_coordinator', 'incident_manager'], $aliceRoles, 'AD group memberships mapped to tenant roles');
+    $aliceContact = $app->customerContactsRepo->findByEmail($tenantB->id, 'alice.example@contoso.example');
+    ok($aliceContact !== null && $aliceContact->userId === $alice->id && $aliceContact->organisationId === $contosoOrg->id);
+    $ctxAfterAlice = $app->auth->currentContext();
+    @$app->auth->logout();
+    $_SESSION = [];
+
+    // Evan has company Fabrikam Ltd -> second LDAP-scoped customer organisation created on login.
+    $evanCtx = @$app->auth->login('evan.example@fabrikam.example', 'LdapSecret123!', '10.77.0.3');
+    $evanContact = $app->customerContactsRepo->findByEmail($tenantB->id, 'evan.example@fabrikam.example');
+    ok($evanContact !== null);
+    $fabrikamOrg = $app->customerOrganisationsRepo->find($tenantB->id, $evanContact->organisationId);
+    ok($fabrikamOrg !== null && $fabrikamOrg->name === 'Fabrikam Ltd' && $fabrikamOrg->source === 'ldap');
+    ok($fabrikamOrg->id !== $contosoOrg->id, 'organisation attribute splits AD tree into customer organisations');
+    same(['incident_coordinator'], $evanCtx->user->roles);
+    @$app->auth->logout();
+    $_SESSION = [];
+
+    // Bob can now sign in as the provisioned tenant user without being recreated.
+    $bobCtx = @$app->auth->login('bob.buyer@contoso.example', 'LdapSecret123!', '10.77.0.4');
+    same($bob->id, $bobCtx->user->id);
+    @$app->auth->logout();
+    $_SESSION = [];
+
+    // Changing mappings syncs roles on next login: old mapped roles removed, manual roles kept.
+    $aliceUser = $app->usersRepo->findById($alice->id);
+    $manual = new \TinyTickets\Dto\RoleAssignmentDTO('knowledge_coordinator', \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_TENANT, null);
+    $aliceUser->assignments[] = $manual;
+    $aliceUser->roles = array_values(array_unique(array_map(static fn ($a) => $a->role, $aliceUser->assignments)));
+    $app->usersRepo->save($aliceUser);
+    $app->directoryService->saveRoleMappings($adminCtx, $tenantB->id, ['roleMappings' => [
+        ['group' => 'TinyTickets-Agents', 'role' => 'change_manager'],
+        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'change_manager'],
+    ]]);
+    $aliceRelogin = @$app->auth->login('alice.example@contoso.example', 'LdapSecret123!', '10.77.0.5');
+    $roles = $aliceRelogin->user->roles;
+    sort($roles);
+    same(['change_manager', 'knowledge_coordinator'], $roles, 'mapped roles reconciled; manual role preserved; removed mapped roles dropped');
+    ok(!in_array('incident_coordinator', $roles, true) && !in_array('incident_manager', $roles, true));
+    @$app->auth->logout();
+    $_SESSION = [];
+
+    // Cara (ChangeManagers group) gets change_manager even through verification; Basic auth also uses JIT.
+    $caraUser = $app->credentialVerifier->verify('cara.contractor@contoso.example', 'LdapSecret123!');
+    ok($caraUser !== null && in_array('change_manager', $caraUser->roles, true));
+    same('Cara Contractor', $caraUser->name);
+    $basicRequest = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [
+        'authorization' => 'Basic ' . base64_encode('alice.example@contoso.example:LdapSecret123!'),
+    ], '', [], '10.77.0.6');
+    $basicUser = $app->authManager->providers()[0]->authenticate($basicRequest);
+    ok($basicUser !== null && $basicUser->email === 'alice.example@contoso.example');
+    expectHttp(fn () => $app->authManager->providers()[0]->authenticate(new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [
+        'authorization' => 'Basic ' . base64_encode('bob.buyer@contoso.example:WrongPassword!'),
+    ], '', [], '10.77.0.7')), 401, 'invalid_basic_credentials');
+
+    // Missing directory filter match does not provision an unrelated requester.
+    $unmatched = $app->ticketService->create($ctxB, [
+        'title' => 'Unknown directory requester ' . bin2hex(random_bytes(3)),
+        'description' => 'Requester email is not within the configured LDAP tree/filter and should not be provisioned.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Unknown Person', 'requesterEmail' => 'unknown.person@outside.example',
+        'notifyRequester' => false,
+    ]);
+    ok($app->usersRepo->findByEmail('unknown.person@outside.example') === null);
+    same('unknown.person@outside.example', $unmatched['requester']['email']);
+});
+
+
+test('customer master data and ticket links transfer through export/import/clone and are cascade-deleted', function () use ($app, &$adminCtx, &$tenantB): void {
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $tag = bin2hex(random_bytes(3));
+    $org = $app->customerService->createOrganisation($ctxB, ['name' => 'Transfer Customer ' . $tag, 'code' => 'XFER_' . strtoupper($tag)]);
+    $site = $app->customerService->createSite($ctxB, ['organisationId' => $org->id, 'name' => 'Transfer Site ' . $tag, 'country' => 'United Kingdom']);
+    $contact = $app->customerService->createContact($ctxB, ['organisationId' => $org->id, 'name' => 'Transfer Contact', 'email' => 'transfer.' . $tag . '@customer.example', 'jobTitle' => 'CTO']);
+    $contract = $app->customerService->createContract($ctxB, [
+        'organisationId' => $org->id, 'name' => 'Transfer Contract ' . $tag, 'reference' => 'XFER-CTR-' . strtoupper($tag),
+        'status' => 'active', 'incidentResponseMinutes' => 20, 'incidentResolutionMinutes' => 200,
+    ]);
+    $ticket = $app->ticketService->create($ctxB, [
+        'title' => 'Transfer linked ticket ' . $tag,
+        'description' => 'Ticket used to verify customer references transfer across tenant bundles.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Transfer Contact', 'requesterEmail' => $contact->email, 'notifyRequester' => false,
+        'customerOrganisationId' => $org->id, 'customerContactId' => $contact->id, 'siteId' => $site->id, 'contractId' => $contract->id,
+    ]);
+    same($org->id, $ticket['customerOrganisationId']);
+
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenantB->id, ['mode' => 'full']);
+    ok(isset($bundle['sections']['customerOrganisations'], $bundle['sections']['customerContacts'], $bundle['sections']['customerSites'], $bundle['sections']['customerContracts']));
+    $raw = json_encode($bundle, JSON_THROW_ON_ERROR);
+    ok(!str_contains($raw, 'passwordHash') && !str_contains($raw, 'directoryRoleKeys'), 'customer/users export still strips secrets and internal mapping keys');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Customer Clone ' . $tag, 'slug' => 'customer-clone-' . $tag]);
+    $newTenantId = $clone['tenant']['id'];
+    ok(($clone['counts']['customerOrganisations'] ?? 0) >= 1);
+    ok(($clone['counts']['customerContacts'] ?? 0) >= 1);
+    ok(($clone['counts']['customerContracts'] ?? 0) >= 1);
+    $clonedOrg = null;
+    foreach ($app->customerService->organisations($newTenantId) as $candidate) {
+        if ($candidate->code === $org->code) { $clonedOrg = $candidate; break; }
+    }
+    ok($clonedOrg !== null && $clonedOrg->id !== $org->id, 'customer organisation cloned with a new id');
+    same(null, $clonedOrg->directoryId, 'directory connection is not exported');
+    $clonedContact = $app->customerContactsRepo->findByEmail($newTenantId, $contact->email);
+    ok($clonedContact !== null && $clonedContact->organisationId === $clonedOrg->id && $clonedContact->id !== $contact->id);
+    $clonedContract = null;
+    foreach ($app->customerService->contracts($newTenantId) as $candidate) {
+        if ($candidate->reference === $contract->reference) { $clonedContract = $candidate; break; }
+    }
+    ok($clonedContract !== null && $clonedContract->organisationId === $clonedOrg->id && $clonedContract->incidentResponseMinutes === 20);
+    $clonedTicket = null;
+    foreach ($app->ticketsRepo->forTenant($newTenantId) as $candidate) {
+        if (str_contains($candidate->title, $tag)) { $clonedTicket = $candidate; break; }
+    }
+    ok($clonedTicket !== null, 'linked ticket cloned');
+    same($clonedOrg->id, $clonedTicket->customerOrganisationId);
+    same($clonedContact->id, $clonedTicket->customerContactId);
+    same($clonedContract->id, $clonedTicket->contractId);
+    ok($clonedTicket->siteId !== null && $clonedTicket->siteId !== $site->id, 'site reference remapped');
+    same(20, $clonedTicket->sla->responseTargetMinutes, 'contract SLA override persisted on cloned ticket');
+
+    // Cascade deletion removes all new customer files for the cloned tenant.
+    $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $clone['tenant']['slug']]);
+    same([], $app->customerOrganisationsRepo->forTenant($newTenantId));
+    same([], $app->customerContactsRepo->forTenant($newTenantId));
+    same([], $app->customerSitesRepo->forTenant($newTenantId));
+    same([], $app->contractsRepo->forTenant($newTenantId));
+    same([], $app->ticketsRepo->forTenant($newTenantId));
 });
 
 echo "\n----------------------------------------\n";

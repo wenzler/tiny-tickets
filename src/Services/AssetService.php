@@ -40,6 +40,7 @@ final class AssetService
         private readonly AssetInputTransformer $input,
         private readonly ItsmConfig $config,
         private readonly ?DataListService $lists = null,
+        private readonly ?CustomerService $customers = null,
     ) {
     }
 
@@ -175,6 +176,9 @@ final class AssetService
             decommissionedById: null,
             createdAt: $now,
             updatedAt: $now,
+            customerOrganisationId: $clean['customerOrganisationId'],
+            siteId: $clean['siteId'],
+            contractId: $clean['contractId'],
         );
         $this->assets->save($asset);
         return $asset;
@@ -259,6 +263,9 @@ final class AssetService
             decommissionedById: null,
             createdAt: $existing->createdAt,
             updatedAt: Dates::now(),
+            customerOrganisationId: $clean['customerOrganisationId'],
+            siteId: $clean['siteId'],
+            contractId: $clean['contractId'],
         );
         $this->assets->save($asset);
         return $asset;
@@ -563,6 +570,30 @@ final class AssetService
             }
         }
 
+        // Customer organisation / site / contract links (optional).
+        $customerOrganisationId = $string('customerOrganisationId', 'Customer organisation', 64);
+        $siteId = $string('siteId', 'Customer site', 64);
+        $contractId = $string('contractId', 'Contract', 64);
+        if ($this->customers !== null) {
+            if ($customerOrganisationId !== null && $this->customers->findOrganisation($tenantId, $customerOrganisationId) === null) {
+                $errors['customerOrganisationId'] = 'Select a customer organisation in this tenant.';
+            }
+            if ($siteId !== null) {
+                $site = $this->customers->findSite($tenantId, $siteId);
+                if ($site === null) $errors['siteId'] = 'Select a customer site in this tenant.';
+                elseif ($customerOrganisationId !== null && $site->organisationId !== $customerOrganisationId) $errors['siteId'] = 'The selected site does not belong to the selected customer organisation.';
+                elseif ($customerOrganisationId === null) $customerOrganisationId = $site->organisationId;
+            }
+            if ($contractId !== null) {
+                $contract = $this->customers->findContract($tenantId, $contractId);
+                if ($contract === null) $errors['contractId'] = 'Select a contract in this tenant.';
+                elseif ($customerOrganisationId !== null && $contract->organisationId !== $customerOrganisationId) $errors['contractId'] = 'The selected contract does not belong to the selected customer organisation.';
+                elseif ($customerOrganisationId === null) $customerOrganisationId = $contract->organisationId;
+            }
+        } else {
+            $customerOrganisationId = null; $siteId = null; $contractId = null;
+        }
+
         // Asset tag must be unique within the tenant when provided.
         if ($assetTag !== null) {
             foreach ($this->assets->forTenant($tenantId) as $other) {
@@ -705,6 +736,9 @@ final class AssetService
             'dependsOnIds' => $dependsOnIds,
             'networkInterfaces' => $networkInterfaces,
             'customFields' => $customFields,
+            'customerOrganisationId' => $customerOrganisationId,
+            'siteId' => $siteId,
+            'contractId' => $contractId,
         ];
     }
 

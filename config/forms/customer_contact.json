@@ -1,0 +1,111 @@
+{
+  "id": "customer_contact",
+  "title": "Customer contact",
+  "submitLabel": "Save contact",
+  "fields": [
+    {
+      "name": "organisationId",
+      "label": "Organisation",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "customerOrganisations",
+      "emptyOption": "Select an organisation\u2026",
+      "requiredMessage": "Select an organisation."
+    },
+    {
+      "name": "userId",
+      "label": "Linked tenant user",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "assignableUsers",
+      "emptyOption": "Not linked",
+      "help": "Optional: link this contact to an existing tenant user (requester/agent)."
+    },
+    {
+      "name": "name",
+      "label": "Full name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a name."
+    },
+    {
+      "name": "email",
+      "label": "Email",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "requiredMessage": "Enter an email."
+    },
+    {
+      "name": "jobTitle",
+      "label": "Job title",
+      "type": "text",
+      "col": 4,
+      "maxLength": 100
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 4,
+      "maxLength": 60
+    },
+    {
+      "name": "location",
+      "label": "Location / office",
+      "type": "text",
+      "col": 4,
+      "maxLength": 120
+    },
+    {
+      "name": "preferredContactMethod",
+      "label": "Preferred contact",
+      "type": "select",
+      "col": 4,
+      "default": "email",
+      "options": [
+        {
+          "value": "email",
+          "label": "Email"
+        },
+        {
+          "value": "phone",
+          "label": "Phone"
+        },
+        {
+          "value": "portal",
+          "label": "Portal"
+        }
+      ]
+    },
+    {
+      "name": "vip",
+      "label": "VIP contact",
+      "type": "checkbox",
+      "switch": true,
+      "col": 4,
+      "default": false
+    },
+    {
+      "name": "active",
+      "label": "Active",
+      "type": "checkbox",
+      "switch": true,
+      "col": 4,
+      "default": true
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 2000
+    }
+  ]
+}
