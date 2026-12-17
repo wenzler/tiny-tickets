@@ -34,13 +34,13 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
   - **CMDB health**: CI refresh/revalidation due (≤90 days), end-of-support/EOL, vendor support end, compliance flag expiry and non-compliant status.
   - **SLO statistics/trends**: per owned service, current year vs last year incident totals, resolved counts, response/resolution SLO compliance %, and nearby backlog counts.
   - **KCS coverage**: published articles linked to each service; services without published coverage are listed as gaps.
-  - **Backlog**: open incidents, active changes, open problems and open service requests affecting owned services, plus CI risk dates.
+  - **Backlog**: all open incidents, active changes, open problems and open service requests affecting owned services (deduplicated), plus CI risk dates. Backlog rows are clickable links to the normal incident/change/problem views or the service-request dialog (`#/service-requests?open=…`).
 
 ## Advanced CMDB, dependencies and DCIM
 - Added CI types: `room`, `rack`, `network`, `switch`, `database`, `application` beside `service`, `software`, `server`.
-- New CI fields: `category`, `refreshDate`, `vendorSupportEndDate`, `complianceStatus`, `complianceExpiry`, `lastVerifiedAt`, `customFields` (JSON object), `dependsOnIds` (CI dependencies), `networkId`, `networkInterfaces` (JSON array with switch/port links).
+- New CI fields: `category`, `country` (rooms; managed country list), `refreshDate`, `vendorSupportEndDate`, `complianceStatus`, `complianceExpiry`, `lastVerifiedAt`, `customFields` (JSON object), `dependsOnIds` (CI dependencies), `networkId`, `networkInterfaces` (JSON array with switch/port links).
 - DCIM fields and validation: rooms (`rackCapacity`), racks (`roomId`, `rackCapacityU`), servers/switches (`rackId`, `heightU`, `rackPositionU`, `powerDrawWatts`, switch `portCount`). Rack capacity, slot overlap, room rack capacity, network/switch references and dependency existence are validated server-side.
-- UI: Assets & CIs form supports the new types/fields; `#/dcim` provides a rack-unit grid and drag/drop moving of servers/switches between rack slots.
+- UI: Assets & CIs form supports the new types/fields; `#/dcim` provides cascading country → location → room filters (plus plain object search), an accurately positioned rack-unit grid (one explicit grid row per U), and drag/drop moving of servers/switches between empty rack slots with a confirmation popup, server-side capacity/overlap validation and visual move highlighting. The DCIM view uses the normal CI visibility scope: tenant asset viewers see the whole register; scoped/owner-only roles see permitted CIs.
 
 ## Tenant data management (categories and option lists)
 - New `data_administrator` role with `admin.categories` (also granted to tenant administrators/master wildcard).

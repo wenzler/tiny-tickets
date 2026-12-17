@@ -2269,7 +2269,9 @@ test('SLA levels are a tenant matrix by criticality and environment; service own
 
 test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fields and change calendar', function () use ($app, &$adminCtx, &$serviceAsset): void {
     $tag = bin2hex(random_bytes(3));
-    $room = $app->assetService->create($adminCtx, ['name' => 'DC Room ' . $tag, 'type' => 'room', 'rackCapacity' => 1, 'location' => 'London DC1', 'category' => 'facility']);
+    $room = $app->assetService->create($adminCtx, ['name' => 'DC Room ' . $tag, 'type' => 'room', 'rackCapacity' => 1, 'location' => 'London DC1', 'country' => 'United Kingdom', 'category' => 'facility']);
+    same('United Kingdom', $room->country);
+    expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad Country Room ' . $tag, 'type' => 'room', 'country' => 'Atlantis']), 422, 'validation_failed');
     $rack = $app->assetService->create($adminCtx, ['name' => 'Rack A ' . $tag, 'type' => 'rack', 'roomId' => $room->id, 'rackCapacityU' => 42]);
     $network = $app->assetService->create($adminCtx, ['name' => 'Core Network ' . $tag, 'type' => 'network', 'vendor' => 'Cisco', 'networkId' => null, 'notes' => '10.20.0.0/24']);
     $switch = $app->assetService->create($adminCtx, ['name' => 'Switch A ' . $tag, 'type' => 'switch', 'rackId' => $rack->id, 'heightU' => 1, 'rackPositionU' => 40, 'portCount' => 48, 'networkId' => $network->id]);
@@ -2374,7 +2376,7 @@ test('data management option lists are tenant-managed, base-immutable and drive 
     ]);
     $listCtx = $app->auth->contextForUser($dataAdmin);
     $descriptors = $app->dataListService->descriptors();
-    foreach (['asset_locations', 'service_hours', 'availability_targets', 'asset_vendors', 'asset_operating_systems', 'environments', 'service_catalog'] as $key) {
+    foreach (['asset_locations', 'asset_countries', 'service_hours', 'availability_targets', 'asset_vendors', 'asset_operating_systems', 'environments', 'service_catalog'] as $key) {
         ok(isset($descriptors[$key]), 'missing option list ' . $key);
     }
     // Base entries are always present and cannot be edited/deactivated.

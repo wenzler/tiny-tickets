@@ -134,6 +134,7 @@ final class AssetService
             ownerId: $clean['ownerId'],
             supportGroupId: $clean['supportGroupId'],
             location: $clean['location'],
+            country: $clean['country'],
             serviceHours: $clean['serviceHours'],
             availabilityTarget: $clean['availabilityTarget'],
             vendor: $clean['vendor'],
@@ -217,6 +218,7 @@ final class AssetService
             ownerId: $clean['ownerId'],
             supportGroupId: $clean['supportGroupId'],
             location: $clean['location'],
+            country: $clean['country'],
             serviceHours: $clean['serviceHours'],
             availabilityTarget: $clean['availabilityTarget'],
             vendor: $clean['vendor'],
@@ -383,6 +385,7 @@ final class AssetService
             }
             if ($rawType !== 'room') {
                 $raw['rackCapacity'] = null;
+                $raw['country'] = null;
             }
             if ($rawType !== 'rack') {
                 $raw['rackCapacityU'] = null;
@@ -456,6 +459,10 @@ final class AssetService
 
         $description = $string('description', 'Description', 2000) ?? '';
         $location = $string('location', 'Location', 120);
+        $country = $rawType === 'room' ? $string('country', 'Country', 80) : null;
+        if ($country !== null && $this->lists !== null && !$this->lists->isValid($tenantId, 'asset_countries', $country) && !($existing !== null && $existing->country === $country)) {
+            $errors['country'] = 'Select a valid country from the managed list.';
+        }
         $serviceHours = $string('serviceHours', 'Service hours', 120);
         $availabilityTarget = $string('availabilityTarget', 'Availability target', 60);
         $vendor = $string('vendor', 'Vendor / manufacturer', 120);
@@ -662,6 +669,7 @@ final class AssetService
             'ownerId' => $ownerId,
             'supportGroupId' => $supportGroupId,
             'location' => $location,
+            'country' => $country,
             'serviceHours' => $serviceHours,
             'availabilityTarget' => $availabilityTarget,
             'vendor' => $vendor,

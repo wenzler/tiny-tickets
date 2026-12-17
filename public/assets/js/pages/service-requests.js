@@ -30,6 +30,9 @@ export async function renderServiceRequestsPage(navCtx) {
       </div>`).join('')}</div>` : '<div class="tt-empty text-center py-5">No service requests visible.</div>';
   }
   render();
+  if (navCtx.query?.open && navCtx.isCurrent()) {
+    openDetail(navCtx.query.open);
+  }
   async function openDetail(id) {
     try {
       const r = await dataSource.getServiceRequest(id);

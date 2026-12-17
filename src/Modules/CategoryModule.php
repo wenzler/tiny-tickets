@@ -56,6 +56,7 @@ final class CategoryModule implements ModuleInterface
         $listOptions = $app->dataListService->optionsAll($tenantId);
         $metaKeys = [
             'asset_locations' => 'assetLocations',
+            'asset_countries' => 'assetCountries',
             'service_hours' => 'serviceHours',
             'availability_targets' => 'availabilityTargets',
             'asset_vendors' => 'assetVendors',

@@ -374,7 +374,7 @@ final class DemoSeeder
             $rooms[] = $this->createAsset([
                 'name' => $name, 'type' => 'room', 'description' => $description,
                 'criticality' => 'high', 'environment' => 'production', 'ownerId' => $ownerInfra,
-                'supportGroupId' => $this->groupId('infrastructure'), 'location' => $location,
+                'supportGroupId' => $this->groupId('infrastructure'), 'location' => $location, 'country' => 'United Kingdom',
                 'category' => 'facility', 'rackCapacity' => $capacity,
                 'goLiveDate' => $this->date(-1460), 'refreshDate' => $this->date(120),
                 'lastVerifiedAt' => $this->date(-14), 'notes' => $description,

@@ -27,6 +27,7 @@ final class AssetDTO
         public ?string $ownerId,
         public ?string $supportGroupId,
         public ?string $location,
+        public ?string $country,
         // Service-specific fields
         public ?string $serviceHours,
         public ?string $availabilityTarget,
@@ -94,6 +95,7 @@ final class AssetDTO
             ownerId: self::nullableString($data, 'ownerId'),
             supportGroupId: self::nullableString($data, 'supportGroupId'),
             location: self::nullableString($data, 'location'),
+            country: self::nullableString($data, 'country'),
             serviceHours: self::nullableString($data, 'serviceHours'),
             availabilityTarget: self::nullableString($data, 'availabilityTarget'),
             vendor: self::nullableString($data, 'vendor'),
@@ -152,6 +154,7 @@ final class AssetDTO
             'ownerId' => $this->ownerId,
             'supportGroupId' => $this->supportGroupId,
             'location' => $this->location,
+            'country' => $this->country,
             'serviceHours' => $this->serviceHours,
             'availabilityTarget' => $this->availabilityTarget,
             'vendor' => $this->vendor,

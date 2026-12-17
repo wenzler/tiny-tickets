@@ -455,6 +455,21 @@
       "emptyOption": "Uncategorised"
     },
     {
+      "name": "country",
+      "label": "Country",
+      "type": "select",
+      "section": "room",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetCountries",
+      "emptyOption": "Not specified",
+      "help": "Country for this data centre room; used by the DCIM country/location/room filters.",
+      "visibleIf": {
+        "field": "type",
+        "equals": "room"
+      }
+    },
+    {
       "name": "roomId",
       "label": "Room",
       "type": "select",

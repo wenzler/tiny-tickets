@@ -15,7 +15,7 @@ final class AssetInputTransformer
 {
     private const STRING_KEYS = [
         'name', 'type', 'description', 'lifecycleStatus', 'criticality', 'environment',
-        'ownerId', 'supportGroupId', 'location', 'serviceHours', 'availabilityTarget',
+        'ownerId', 'supportGroupId', 'location', 'country', 'serviceHours', 'availabilityTarget',
         'vendor', 'version', 'licenseType', 'licenseExpiry',
         'hostname', 'ipAddress', 'operatingSystem', 'model', 'serialNumber', 'assetTag',
         'goLiveDate', 'endOfSupportDate', 'reviewDate', 'notes',

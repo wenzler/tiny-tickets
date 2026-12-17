@@ -72,6 +72,8 @@ final class AssetTransformer
             'supportGroupId' => $asset->supportGroupId,
             'supportGroupName' => $group?->name,
             'location' => $asset->location,
+            'country' => $asset->country,
+            'countryLabel' => $asset->country !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_countries', $asset->country) : $asset->country,
             'locationLabel' => $asset->location !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_locations', $asset->location) : $asset->location,
             'serviceHours' => $asset->serviceHours,
             'serviceHoursLabel' => $asset->serviceHours !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'service_hours', $asset->serviceHours) : $asset->serviceHours,

@@ -32,7 +32,8 @@ final class ReportingService
         $allTickets=$ticketResult->items;
         $allChanges=$this->changes->forTenant($tenantId); $allProblems=$this->problems->forTenant($tenantId); $allRequests=$this->serviceRequests->forTenant($tenantId); $allKnowledge=$this->knowledge->forTenant($tenantId);
         $currentYear=(int)gmdate('Y',strtotime($now)); $lastYear=$currentYear-1;
-        $services=[]; $ownedServiceIds=[]; $backlog=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]];
+        $services=[]; $ownedServiceIds=[]; $backlog=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]]; $backlogSeen=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]];
+        $addBacklog = static function(string $key, array $row) use (&$backlog, &$backlogSeen): void { if (isset($backlogSeen[$key][$row['id']])) return; $backlogSeen[$key][$row['id']]=true; $backlog[$key][]=$row; };
         $openTicketStatuses=['new','assigned','in_progress','on_hold'];
         foreach($owned as $asset){
             if($asset->type==='service'){
@@ -57,10 +58,10 @@ final class ReportingService
                 $requestsAffecting=array_values(array_filter($allRequests,fn($r)=>in_array($asset->id,$r->assetIds,true)&&!in_array($r->status,['fulfilled','rejected','cancelled'],true)));
                 $openIncidents=array_values(array_filter($linked,fn($t)=>in_array($t->status,$openTicketStatuses,true)));
                 $services[]=['id'=>$asset->id,'ciNumber'=>$asset->ciNumber,'name'=>$asset->name,'criticality'=>$asset->criticality,'environment'=>$asset->environment,'slaLevel'=>$sla?->toArray(),'years'=>$stats,'trend'=>['lastYear'=>$lastYear,'currentYear'=>$currentYear,'totalDelta'=>$stats[(string)$currentYear]['total']-$stats[(string)$lastYear]['total'],'resolutionComplianceDelta'=>($stats[(string)$currentYear]['resolutionCompliance']??0)-($stats[(string)$lastYear]['resolutionCompliance']??0)],'kcs'=>['publishedCount'=>count($publishedKb),'published'=>array_map(fn($k)=>['id'=>$k->id,'reference'=>$k->reference,'title'=>$k->title],$publishedKb),'missingCoverage'=>count($publishedKb)===0,'draftCount'=>count($draftKb)],'counts'=>['incidents'=>$linked,'openIncidents'=>count($openIncidents),'activeChanges'=>count($activeChanges),'openProblems'=>count($problemsAffecting),'openServiceRequests'=>count($requestsAffecting)]];
-                foreach(array_slice($openIncidents,0,5) as $t) $backlog['incidents'][]=['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status,'service'=>$asset->ciNumber];
-                foreach(array_slice($activeChanges,0,5) as $c) $backlog['changes'][]=['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status,'service'=>$asset->ciNumber];
-                foreach(array_slice($problemsAffecting,0,5) as $p) $backlog['problems'][]=['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'status'=>$p->status,'service'=>$asset->ciNumber];
-                foreach(array_slice($requestsAffecting,0,5) as $r) $backlog['serviceRequests'][]=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'status'=>$r->status,'service'=>$asset->ciNumber];
+                foreach($openIncidents as $t) $addBacklog('incidents',['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status,'service'=>$asset->ciNumber]);
+                foreach($activeChanges as $c) $addBacklog('changes',['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status,'service'=>$asset->ciNumber]);
+                foreach($problemsAffecting as $p) $addBacklog('problems',['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'status'=>$p->status,'service'=>$asset->ciNumber]);
+                foreach($requestsAffecting as $r) $addBacklog('serviceRequests',['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'status'=>$r->status,'service'=>$asset->ciNumber]);
             }
         }
         return [

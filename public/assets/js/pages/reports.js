@@ -24,7 +24,14 @@ export async function renderReportsPage(navCtx) {
     </div></div>`;
   }).join('');
   const backlog = r.backlog || {};
-  const bList = (label, key) => `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${label} (${backlog[key]?.length || 0})</h2></div><div class="tt-card-body">${(backlog[key]||[]).length ? (backlog[key]||[]).map(x=>`<div class="small mb-1"><strong>${escapeHtml(x.reference)}</strong> · ${escapeHtml(x.title)} <span class="text-body-secondary">(${escapeHtml(x.status||'')}${x.service?', '+escapeHtml(x.service):''})</span></div>`).join('') : '<span class="text-body-secondary small">None</span>'}</div></div>`;
+  const reportHref = (key, id) => {
+    if (key === 'incidents') return `#/tickets/${encodeURIComponent(id)}`;
+    if (key === 'changes') return `#/changes/${encodeURIComponent(id)}`;
+    if (key === 'problems') return `#/problems/${encodeURIComponent(id)}`;
+    if (key === 'serviceRequests') return `#/service-requests?open=${encodeURIComponent(id)}`;
+    return '#/dashboard';
+  };
+  const bList = (label, key) => `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${label} (${backlog[key]?.length || 0})</h2></div><div class="tt-card-body">${(backlog[key]||[]).length ? `<div class="tt-report-list">${(backlog[key]||[]).map(x=>`<a class="tt-report-item" href="${reportHref(key, x.id)}" title="Open ${escapeHtml(x.reference)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference)}</strong> · ${escapeHtml(x.title)} <span class="text-body-secondary">(${escapeHtml((x.status||'').replace(/_/g,' '))}${x.service?', '+escapeHtml(x.service):''})</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
   shell.contentEl.innerHTML = `
     <div class="row g-3 mb-4">
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned CIs</span><span class="tt-stat-icon"><i class="bi bi-hdd-stack"></i></span></div><div class="tt-stat-value">${r.ownedCiCount}</div></div></div>
