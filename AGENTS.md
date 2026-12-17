@@ -4,9 +4,13 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 
 ## AI behaviour preferences
 
+- **Answer-only vs implementation intent.** Questions, analysis, checks, investigations and explanations are **answer-only** — inspect and report, do not edit files, config, docs or data. Requests to **do / make / create / fix / change / remove** authorize implementation. When the owner points out a flaw while asking a question, give the analysis and recommendation; only implement once asked.
 - **Inspect first, answer from the repository.** Answer direct questions against the actual code/config/docs, not assumptions. If something is missing or inconsistent, say so plainly.
-- **Bias to action.** When the owner points out a design flaw, missing guardrail or gap, fix it end-to-end rather than only explaining it: code, validation, permissions, UI, demo data, transfer/deletion, tests and docs.
-- **Keep scope disciplined.** Make targeted changes; preserve unrelated work and existing behaviour. Do not rewrite architecture or rename public APIs unless asked. Match surrounding style.
+- **Bias to action on implementation requests.** When asked to fix a design flaw, missing guardrail or gap, fix it end-to-end rather than only explaining it: code, validation, permissions, UI, demo data, transfer/deletion, tests and docs.
+- **Fix root causes, not symptoms.** Repair flawed designs properly in depth. Do not add compatibility/migration shims to app code to keep an outdated layout working, and do not pile more layers on top to avoid touching the real cause. Extra layers are acceptable only for genuine abstraction or unification, never as a workaround for laziness.
+- **Unify near-duplicate behaviour.** When two essentially identical objects or actions behave differently in minor ways, trigger a code-unification review. Such differences are often unintentional and some are not worth preserving even if unifying them changes behaviour.
+- **Migrate data offline, not at runtime.** Data format changes must **not** add runtime mitigation/fix-up logic inside the app. Instead, generate a migration script that updates existing files to the current generation (offline fixing) and keep the app reading only the current format.
+- **Keep scope disciplined.** Make targeted changes; preserve unrelated work. Do not rewrite architecture or rename public APIs unless asked, except where fixing the root cause or unifying duplicated behaviour clearly requires it. Match surrounding style.
 - **Challenge poor data practice.** Fields representing controlled values must use data-driven selects/option lists with server-side validation, not free text. Reusable business rules belong in services, not only in the UI.
 - **Do not push external infrastructure into core.** Core renders/queues or stores data and exposes APIs. Fetching remote feeds, scheduling, retries, direct SMTP/IMAP and background workers belong to external agents/workers (see backlog #14). Use generic domain objects plus provider interfaces with a concrete example adapter (e.g. vulnerability objects + `NistNvdProvider`).
 - **Use accurate ITIL 4 naming.** A capability belongs to the correct practice (e.g. vulnerability management sits under **Information Security Management**); call supporting processes/capabilities processes, not invented practices. Saved cross-entity search profiles are **Views**.
@@ -56,6 +60,7 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 
 - **Modular monolith, dependency-free core.** No Composer framework, no container library; `src/App.php` is the manual composition root. Shared registries connect modules, forms, metadata and navigation.
 - **JSON file store by default.** Tenant data lives in separate JSON documents via `JsonFileStore`; yearly archiving keeps active files small. Interfaces exist so storage/search/job abstractions can evolve (scale path is backlog #14) — do not drop in a database or job runner ad hoc.
+- **Current-generation data only.** When a persisted format changes, add a `bin/` migration script that rewrites existing files to the new generation and document/run it offline. Do not teach runtime repositories/services to read or heal old formats; keep migration tooling explicit and idempotent where practical.
 - **Data-driven administration.** Tenant `data_administrator` manages categories and option lists; base list entries are immutable, tenant entries are additive/relabelable/deactivatable. Forms and services read the same definitions.
 - **Generic domain objects + adapters for integrations.** Core owns canonical records and live matching/reporting; external systems translate payloads through provider interfaces and call APIs. Examples: `VulnerabilityProviderInterface`/`NistNvdProvider`, `AuthProviderInterface`, CI discovery plugins, mail-agent transport.
 - **Live derived read models.** Reports compute from current domain data (e.g. vulnerability findings are matched live against CI properties so CMDB updates immediately reflect; service reports include owned CIs plus transitive dependency closure). Service-owned CSAT is scoped to incidents linked to that service; improvement-page CSAT is explicitly tenant-wide.
@@ -84,7 +89,8 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 4. Wire configuration/data lists/roles; never hard-code controlled options.
 5. Add demo seed coverage if it makes the feature visible.
 6. Integrate tenant transfer (`TenantTransferService`) and deletion (`TenantDeletionService`) for new files/entities.
-7. Add PHP + DOM tests, including permission/isolation/transfer/delete cases and regression checks.
-8. Update README/docs/test counts; run `npm run test:all`; check `git diff --check`.
-9. Commit and push to `main` when the change is complete.
-10. Update relevant GitHub issues/backlog with implementation notes or enough detail for another agent.
+7. For a persisted-data format change, add an offline migration script under `bin/` to rewrite existing files to the current generation; do not add runtime compatibility fix-ups.
+8. Add PHP + DOM tests, including permission/isolation/transfer/delete cases and regression checks.
+9. Update README/docs/test counts; run `npm run test:all`; check `git diff --check`.
+10. Commit and push to `main` when the change is complete.
+11. Update relevant GitHub issues/backlog with implementation notes or enough detail for another agent.
