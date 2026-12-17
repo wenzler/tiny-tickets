@@ -1,0 +1,107 @@
+{
+  "id": "problem",
+  "title": "Problem",
+  "description": "Record the problem statement, symptoms and affected services/CIs. Workaround and root cause can be refined on the problem page.",
+  "submitLabel": "Save problem",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Problem statement",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "problemCategories",
+      "default": "other"
+    },
+    {
+      "name": "priority",
+      "label": "Priority",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "priorities",
+      "default": "medium",
+      "labelKey": "label"
+    },
+    {
+      "name": "supportGroupId",
+      "label": "Support group",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "groups",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "ownerId",
+      "label": "Problem owner",
+      "type": "select",
+      "col": 12,
+      "required": false,
+      "optionsSource": "assetOwners",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "assetIds",
+      "label": "Affected CIs / services",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "assets"
+    },
+    {
+      "name": "symptoms",
+      "label": "Symptoms",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 4000,
+      "rows": 2
+    },
+    {
+      "name": "workaround",
+      "label": "Workaround",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 4000,
+      "rows": 2
+    },
+    {
+      "name": "rootCause",
+      "label": "Root cause",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 4000,
+      "rows": 2
+    },
+    {
+      "name": "resolutionNotes",
+      "label": "Resolution notes",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 4000,
+      "rows": 2
+    }
+  ]
+}

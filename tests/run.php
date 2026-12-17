@@ -875,7 +875,7 @@ test('asset register creates service, software and server CIs with ITIL fields',
     ok(isset($e->details['fields']['endOfSupportDate']));
     $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'X', 'type' => 'service']), 422, 'validation_failed');
     ok(isset($e->details['fields']['name']));
-    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Unknown class', 'type' => 'database', 'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active']), 422, 'validation_failed');
+    $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Unknown class', 'type' => 'mainframe', 'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active']), 422, 'validation_failed');
     ok(isset($e->details['fields']['type']));
     $e = expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad licence count', 'type' => 'software', 'licenseCount' => -5]), 422, 'validation_failed');
     ok(isset($e->details['fields']['licenseCount']));
@@ -2092,6 +2092,201 @@ test('master administrators are global accounts above tenants, not tenant users'
     // Deactivate the extra global master so test data stays tidy (and last-master safeguard is unaffected).
     $off = $app->userService->deactivate($adminCtx, $second->id);
     same(false, $off->active);
+});
+
+
+echo "\nProblems, service requests, knowledge, SLM, reporting, DCIM and categories\n";
+
+test('category management keeps immutable base sets and allows tenant custom categories via data administrators', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $dataAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Data Admin ' . $tag, 'email' => 'data.admin.' . $tag . '@northwind.example',
+        'roles' => ['data_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $dataCtx = $app->auth->contextForUser($dataAdmin);
+    ok($dataCtx->can('admin.categories') && !$dataCtx->can('assets.manage'));
+    $base = $app->categoryService->listFor($dataCtx, 'problem');
+    ok(count($base) >= 1 && $base[0]['base'] === true, 'base categories always included');
+    $created = $app->categoryService->create($dataCtx, ['objectType' => 'problem', 'id' => 'custom-' . $tag, 'label' => 'Custom Problem ' . $tag, 'description' => 'Tenant custom']);
+    same(false, $created->base);
+    $all = $app->categoryService->listFor($dataCtx, 'problem');
+    ok(in_array($created->id, array_column($all, 'id'), true));
+    expectHttp(fn () => $app->categoryService->create($dataCtx, ['objectType' => 'problem', 'id' => 'other', 'label' => 'Clash with base']), 422, 'validation_failed');
+    expectHttp(fn () => $app->categoryService->update($dataCtx, 'other', ['label' => 'Cannot edit base']), 404, 'category_not_found');
+    expectHttp(fn () => $app->categoryService->create($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), ['objectType' => 'problem', 'label' => 'Nope']), 403, 'forbidden');
+    // Custom category works on problem creation.
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Custom category problem ' . $tag,
+        'description' => 'A problem using a tenant-managed custom category identifier.',
+        'category' => $created->id, 'priority' => 'medium', 'assetIds' => [],
+    ]);
+    same($created->id, $problem->category);
+});
+
+test('problem management lifecycle, known errors, workarounds and links', function () use ($app, &$adminCtx, &$serviceAsset, &$firstTicket): void {
+    $tag = bin2hex(random_bytes(3));
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Problem Manager ' . $tag, 'email' => 'problem.manager.' . $tag . '@northwind.example',
+        'roles' => ['problem_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $coordinator = $app->userService->create($adminCtx, [
+        'name' => 'Problem Coordinator ' . $tag, 'email' => 'problem.coord.' . $tag . '@northwind.example',
+        'roles' => ['problem_coordinator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $mgrCtx = $app->auth->contextForUser($manager);
+    $coordCtx = $app->auth->contextForUser($coordinator);
+    $ticket = $app->ticketService->list($adminCtx, ['limit' => 1])['rows'][0];
+    $change = $app->changeService->overview($adminCtx)['upcoming'][0] ?? $app->changeService->overview($adminCtx)['past'][0] ?? null;
+    $input = [
+        'title' => 'Recurring VPN disconnects ' . $tag,
+        'description' => 'Users report recurring VPN disconnects under load after firmware update.',
+        'category' => 'network', 'priority' => 'high', 'assetIds' => [$serviceAsset->id],
+        'incidentIds' => [$ticket['id']],
+    ];
+    if ($change !== null) { $input['changeIds'] = [$change['id']]; }
+    $problem = $app->problemService->create($coordCtx, $input);
+    ok(str_starts_with($problem->reference, 'PRB-'), 'problem reference allocated');
+    same('identified', $problem->status);
+    expectHttp(fn () => $app->problemService->transition($coordCtx, $problem->id, ['action' => 'known_error']), 422, 'validation_failed');
+    $p = $app->problemService->transition($coordCtx, $problem->id, ['action' => 'investigate']);
+    same('investigating', $p->status);
+    $p = $app->problemService->transition($coordCtx, $problem->id, ['action' => 'known_error', 'workaround' => 'Reconnect using the backup VPN profile.']);
+    same('known_error', $p->status);
+    ok($p->knownErrorAt !== null);
+    $overview = $app->problemService->overview($coordCtx);
+    ok($overview['counts']['knownErrors'] >= 1);
+    expectHttp(fn () => $app->problemService->transition($coordCtx, $problem->id, ['action' => 'resolve', 'rootCause' => '', 'resolutionNotes' => '']), 422, 'validation_failed');
+    $p = $app->problemService->transition($coordCtx, $problem->id, ['action' => 'resolve', 'rootCause' => 'Firmware regression', 'resolutionNotes' => 'Upgraded to fixed firmware release.']);
+    same('resolved', $p->status);
+    expectHttp(fn () => $app->problemService->transition($coordCtx, $problem->id, ['action' => 'close']), 403, 'forbidden');
+    $p = $app->problemService->transition($mgrCtx, $problem->id, ['action' => 'close']);
+    same('closed', $p->status);
+    $detail = $app->problemService->show($mgrCtx, $problem->id);
+    ok(in_array('problem_closed', array_column($detail['events'], 'type'), true));
+});
+
+test('service request lifecycle, approvals, fulfilment and scoped visibility', function () use ($app, &$adminCtx, &$requesterCtx, &$serviceAsset): void {
+    $tag = bin2hex(random_bytes(3));
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'SR Manager ' . $tag, 'email' => 'sr.manager.' . $tag . '@northwind.example',
+        'roles' => ['service_request_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $mgrCtx = $app->auth->contextForUser($manager);
+    $request = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'New starter onboarding ' . $tag,
+        'description' => 'Please provision accounts and a laptop for a new starter starting Monday.',
+        'catalogItem' => 'new-starter', 'priority' => 'medium', 'assetIds' => [$serviceAsset->id],
+    ]);
+    same('SR-000001', $request->reference);
+    same('new', $request->status);
+    same('new-starter', $request->catalogItem);
+    $own = $app->serviceRequestService->overview($requesterCtx);
+    ok(in_array($request->id, array_column($own['items'], 'id'), true));
+    expectHttp(fn () => $app->serviceRequestService->action($requesterCtx, $request->id, ['action' => 'approve']), 403, 'forbidden');
+    $r = $app->serviceRequestService->action($mgrCtx, $request->id, ['action' => 'approve', 'note' => 'Approved for onboarding']);
+    same('approved', $r->status);
+    $r = $app->serviceRequestService->action($mgrCtx, $request->id, ['action' => 'start']);
+    same('in_progress', $r->status);
+    $r = $app->serviceRequestService->action($mgrCtx, $request->id, ['action' => 'fulfill', 'note' => 'Laptop shipped and accounts provisioned']);
+    same('fulfilled', $r->status);
+    ok($r->fulfilledAt !== null);
+    // Reject path
+    $second = $app->serviceRequestService->create($requesterCtx, ['title' => 'Non-catalogue accessory ' . $tag, 'description' => 'Please order a nonstandard adapter.', 'catalogItem' => 'other', 'priority' => 'low']);
+    $r2 = $app->serviceRequestService->action($mgrCtx, $second->id, ['action' => 'reject', 'reason' => 'Out of policy']);
+    same('rejected', $r2->status);
+});
+
+test('knowledge management KCS lifecycle, links and service coverage', function () use ($app, &$adminCtx, &$serviceAsset): void {
+    $tag = bin2hex(random_bytes(3));
+    $knowledge = $app->userService->create($adminCtx, [
+        'name' => 'Knowledge Manager ' . $tag, 'email' => 'kb.manager.' . $tag . '@northwind.example',
+        'roles' => ['knowledge_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $kbCtx = $app->auth->contextForUser($knowledge);
+    $article = $app->knowledgeService->create($kbCtx, [
+        'title' => 'Payroll VPN troubleshooting ' . $tag,
+        'summary' => 'How to recover the payroll VPN connection.',
+        'body' => 'Check the backup profile, verify DNS, then reconnect the VPN client and confirm payroll sync.',
+        'category' => 'troubleshooting', 'assetIds' => [$serviceAsset->id], 'tags' => 'vpn,payroll',
+    ]);
+    same('KB-000001', $article->reference);
+    same('draft', $article->status);
+    $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'submit_review']);
+    same('in_review', $a->status);
+    $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'publish']);
+    same('published', $a->status);
+    $listed = $app->knowledgeService->overview($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')));
+    ok(in_array($article->id, array_column($listed['items'], 'id'), true), 'published articles visible to requesters');
+    expectHttp(fn () => $app->knowledgeService->action($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), $article->id, ['action' => 'archive']), 403, 'forbidden');
+    $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'archive']);
+    same('archived', $a->status);
+});
+
+test('SLA levels are a tenant matrix by criticality and environment; service owner report includes SLO trends, CMDB health, KCS gaps and backlog', function () use ($app, &$adminCtx, &$requesterCtx, &$serviceAsset, &$serviceDeskGroup, &$firstTicket): void {
+    $tag = bin2hex(random_bytes(3));
+    $levels = $app->slaLevelService->listFor($adminCtx);
+    ok(count($levels) >= 20, 'SLA matrix seeded across criticalities and environments: '.count($levels));
+    $level = $app->slaLevelService->findFor($adminCtx->tenant->id, 'critical', 'production');
+    ok($level !== null && $level->responseMinutes === 15 && $level->resolutionMinutes === 240, 'critical production level: '.json_encode($level?->toArray()));
+    expectHttp(fn () => $app->slaLevelService->update($requesterCtx, $level->id, ['responseMinutes' => 10]), 403, 'forbidden');
+    $updated = $app->slaLevelService->update($adminCtx, $level->id, ['responseMinutes' => 10]);
+    same(10, $updated->responseMinutes);
+    $app->slaLevelService->update($adminCtx, $level->id, ['responseMinutes' => 15]);
+
+    // Service owner Tessa owns Payroll Service (critical/production).
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    $tessaCtx = $app->auth->contextForUser($tessa);
+    // Add CMDB health metadata to the owned service.
+    $app->assetService->update($adminCtx, $serviceAsset->id, [
+        'refreshDate' => '2020-01-01', 'vendorSupportEndDate' => '2024-07-01', 'endOfSupportDate' => '2024-06-01',
+        'complianceStatus' => 'compliant', 'complianceExpiry' => '2020-03-01',
+        'customFields' => ['costCentre' => 'FIN-01', 'tier' => 'gold'],
+        'category' => 'business-service',
+    ]);
+    // Ensure a published knowledge article covers the service.
+    $kb = $app->knowledgeService->create($adminCtx, ['title' => 'Payroll Service runbook ' . $tag, 'summary' => 'Runbook', 'body' => 'Steps to operate and recover the payroll service safely.', 'category' => 'howto', 'assetIds' => [$serviceAsset->id]]);
+    $app->knowledgeService->action($adminCtx, $kb->id, ['action' => 'publish']);
+    // Ensure an incident and a problem are linked to the service.
+    $serviceTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Payroll service report test ' . $tag, 'description' => 'Incident linked to the owned payroll service for SLO reporting.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'channel' => 'phone', 'assetIds' => [$serviceAsset->id],
+    ]);
+    $app->problemService->create($adminCtx, ['title' => 'Payroll report problem ' . $tag, 'description' => 'Open problem linked to the owned payroll service for reporting.', 'category' => 'application', 'priority' => 'high', 'assetIds' => [$serviceAsset->id]]);
+    $report = $app->reportingService->serviceOwnerReport($tessaCtx);
+    ok($report['ownedCiCount'] >= 1 && $report['ownedServiceCount'] >= 1, 'owned counts: '.json_encode([$report['ownedCiCount'],$report['ownedServiceCount']]));
+    $serviceReport = null;
+    foreach ($report['services'] as $s) { if ($s['id'] === $serviceAsset->id) { $serviceReport = $s; break; } }
+    ok($serviceReport !== null, 'owned service included in report; owned ids: '.json_encode(array_column($report['ownedStuff'],'id')).' services: '.json_encode(array_column($report['services'],'id')));
+    ok($serviceReport['slaLevel'] !== null && $serviceReport['slaLevel']['criticality'] === 'critical' && $serviceReport['slaLevel']['environment'] === 'production', 'slaLevel: '.json_encode($serviceReport['slaLevel']));
+    ok(isset($serviceReport['years'][(string)(int)gmdate('Y')]) && $serviceReport['trend']['currentYear'] === (int)gmdate('Y'), 'years: '.json_encode($serviceReport['years']).' trend '.json_encode($serviceReport['trend']));
+    ok($serviceReport['kcs']['publishedCount'] >= 1, 'kcs: '.json_encode($serviceReport['kcs']));
+    ok($serviceReport['counts']['openProblems'] >= 1, 'counts: '.json_encode($serviceReport['counts']));
+    ok(count($report['cmdbHealth']['refreshDue']) >= 1 && count($report['cmdbHealth']['eol']) >= 1 && count($report['cmdbHealth']['vendorSupport']) >= 1 && count($report['cmdbHealth']['compliance']) >= 1, 'health: '.json_encode($report['cmdbHealth']));
+    ok(isset($report['backlog']['counts']['incidents']) && count($report['backlog']['problems']) >= 1, 'backlog: '.json_encode($report['backlog']));
+});
+
+test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fields and change calendar', function () use ($app, &$adminCtx, &$serviceAsset): void {
+    $tag = bin2hex(random_bytes(3));
+    $room = $app->assetService->create($adminCtx, ['name' => 'DC Room ' . $tag, 'type' => 'room', 'rackCapacity' => 1, 'location' => 'London DC1', 'category' => 'facility']);
+    $rack = $app->assetService->create($adminCtx, ['name' => 'Rack A ' . $tag, 'type' => 'rack', 'roomId' => $room->id, 'rackCapacityU' => 42]);
+    $network = $app->assetService->create($adminCtx, ['name' => 'Core Network ' . $tag, 'type' => 'network', 'vendor' => 'Cisco', 'networkId' => null, 'notes' => '10.20.0.0/24']);
+    $switch = $app->assetService->create($adminCtx, ['name' => 'Switch A ' . $tag, 'type' => 'switch', 'rackId' => $rack->id, 'heightU' => 1, 'rackPositionU' => 40, 'portCount' => 48, 'networkId' => $network->id]);
+    expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Rack B overflow ' . $tag, 'type' => 'rack', 'roomId' => $room->id]), 422, 'validation_failed');
+    $server = $app->assetService->create($adminCtx, ['name' => 'Rack Server ' . $tag, 'type' => 'server', 'rackId' => $rack->id, 'heightU' => 2, 'rackPositionU' => 1, 'powerDrawWatts' => 350, 'networkId' => $network->id, 'dependsOnIds' => [$network->id, $serviceAsset->id], 'customFields' => ['costCentre' => 'FIN'], 'complianceStatus' => 'pending', 'complianceExpiry' => '2027-01-01', 'refreshDate' => '2026-12-31', 'vendorSupportEndDate' => '2028-12-31', 'networkInterfaces' => [['name' => 'eth0', 'ipAddress' => '10.20.0.10', 'connectedSwitchId' => $switch->id]]]);
+    ok($server->heightU === 2 && $server->rackPositionU === 1 && $server->customFields === ['costCentre' => 'FIN']);
+    ok(in_array($serviceAsset->id, $server->dependsOnIds, true));
+    expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Overlap Server ' . $tag, 'type' => 'server', 'rackId' => $rack->id, 'heightU' => 2, 'rackPositionU' => 2]), 422, 'validation_failed');
+    expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Too Tall Server ' . $tag, 'type' => 'server', 'rackId' => $rack->id, 'heightU' => 4, 'rackPositionU' => 40]), 422, 'validation_failed');
+    // Moving a server within rack capacity works.
+    $moved = $app->assetService->update($adminCtx, $server->id, ['rackPositionU' => 5]);
+    same(5, $moved->rackPositionU);
+    // Change calendar feed contains nearby changes and requires change visibility permissions.
+    $from = '2026-01-01'; $to = '2027-12-31';
+    $calendar = $app->changeService->calendar($adminCtx, $from, $to);
+    ok(array_key_exists('changes', $calendar));
+    expectHttp(fn () => $app->changeService->calendar($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), $from, $to), 403, 'forbidden');
 });
 
 echo "\n----------------------------------------\n";

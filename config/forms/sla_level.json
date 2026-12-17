@@ -1,0 +1,43 @@
+{
+  "id": "sla_level",
+  "title": "SLA level",
+  "description": "Tenant SLA level per business criticality and environment.",
+  "submitLabel": "Save SLA level",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Name",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100
+    },
+    {
+      "name": "responseMinutes",
+      "label": "Response target (minutes)",
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 525600
+    },
+    {
+      "name": "resolutionMinutes",
+      "label": "Resolution target (minutes)",
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 525600
+    },
+    {
+      "name": "availabilityTarget",
+      "label": "Availability target",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 40
+    }
+  ]
+}

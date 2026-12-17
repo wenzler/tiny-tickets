@@ -1,0 +1,71 @@
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { renderShell } from '../ui/shell.js';
+import { openFormModal } from '../ui/modal.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+
+export async function renderProblemDetailPage(navCtx) {
+  const id = navCtx.params.id;
+  let p;
+  try { p = await dataSource.getProblem(id); } catch (e) { if (navCtx.isCurrent()) renderShell({ path: '/problems', title: 'Problem', subtitle: '', contentHtml: pageErrorHtml(e, 'Unable to load problem') }); return; }
+  if (!navCtx.isCurrent()) return;
+  const canManage = store.can('problems.manage');
+  const actions = [];
+  if (canManage) actions.push('<button class="btn btn-outline-secondary" data-action="edit-problem">Edit</button>');
+  if (p.status === 'identified' && canManage) actions.push('<button class="btn btn-primary" data-action="investigate">Start investigation</button>');
+  if (['identified','investigating'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-primary" data-action="known-error">Declare known error</button>');
+  if (['investigating','known_error'].includes(p.status) && canManage) actions.push('<button class="btn btn-success" data-action="resolve">Resolve</button>');
+  if (p.status === 'resolved' && store.can('problems.close')) actions.push('<button class="btn btn-success" data-action="close">Close</button>');
+  if (['resolved','closed','known_error'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-secondary" data-action="reopen">Reopen</button>');
+  if (!['closed','cancelled'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-danger" data-action="cancel">Cancel</button>');
+  actions.push('<a class="btn btn-outline-secondary" href="#/problems">Back</a>');
+  const shell = renderShell({
+    path: '/problems', title: p.title, subtitle: `${p.reference} · ${p.status.replace(/_/g, ' ')} · ${p.priorityLabel}`,
+    actionsHtml: actions.join(' '),
+    contentHtml: `
+      <div class="tt-card mb-3"><div class="tt-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">${badge(p.status.replace(/_/g, ' '), p.status === 'known_error' ? 'warning' : 'info', 'bi-life-preserver')}${p.isKnownError ? badge('Known error', 'warning', 'bi-exclamation-triangle') : ''}</div>
+        <p class="tt-prose">${escapeHtml(p.description)}</p>
+        <dl class="tt-info-list">
+          <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(p.category)}</dd></div>
+          <div class="tt-info-row"><dt>Owner</dt><dd>${escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
+          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<span class="tt-chip me-1">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</span>`).join('') || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Linked incidents</dt><dd>${p.incidentIds.length || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Linked changes</dt><dd>${p.changeIds.length || '—'}</dd></div>
+        </dl>
+      </div></div>
+      ${['symptoms','workaround','rootCause','resolutionNotes'].map((k) => p[k] ? `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml({symptoms:'Symptoms',workaround:'Workaround',rootCause:'Root cause',resolutionNotes:'Resolution notes'}[k])}</h2></div><div class="tt-card-body"><div class="tt-prose">${escapeHtml(p[k])}</div></div></div>` : '').join('')}
+      <div class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clock-history"></i>Timeline</h2></div><div class="tt-card-body">
+        ${(p.events || []).map((e) => `<div class="small mb-2"><span class="text-body-secondary">${escapeHtml(e.at)}</span> · <strong>${escapeHtml(e.actorName || 'System')}</strong> — ${escapeHtml(e.message)}</div>`).join('') || '<span class="text-body-secondary">No events yet.</span>'}
+      </div></div>`,
+  });
+  shell.app.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]'); if (!btn) return;
+    const action = btn.dataset.action;
+    try {
+      if (action === 'edit-problem') {
+        const updated = await openFormModal({ title: `Edit ${p.reference}`, formName: 'problem', values: { ...p, category: p.category, priority: p.priority, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: 'Save problem', onSubmit: (v) => dataSource.updateProblem(id, v) });
+        if (updated) { toast('Problem updated.', { type: 'success' }); location.reload(); }
+        return;
+      }
+      if (action === 'known-error') {
+        const updated = await openFormModal({ title: 'Declare known error', formName: 'problem', values: { ...p, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: 'Save workaround', onSubmit: async (v) => { await dataSource.updateProblem(id, v); return dataSource.transitionProblem(id, { action: 'known_error', workaround: v.workaround }); } });
+        if (updated) location.reload(); return;
+      }
+      if (action === 'resolve') {
+        const updated = await openFormModal({ title: 'Resolve problem', formName: 'problem', values: { ...p, assetIds: p.assetIds || [], ownerId: p.ownerId || '', supportGroupId: p.supportGroupId || '' }, submitLabel: 'Save and resolve', onSubmit: async (v) => { await dataSource.updateProblem(id, v); return dataSource.transitionProblem(id, { action: 'resolve', rootCause: v.rootCause, resolutionNotes: v.resolutionNotes }); } });
+        if (updated) location.reload(); return;
+      }
+      if (action === 'cancel') {
+        const reason = window.prompt('Cancellation reason?'); if (!reason) return;
+        await dataSource.transitionProblem(id, { action: 'cancel', reason }); location.reload(); return;
+      }
+      if (action === 'close' || action === 'investigate' || action === 'reopen') {
+        const ok = await confirmDialog({ title: action === 'close' ? 'Close problem?' : action === 'reopen' ? 'Reopen problem?' : 'Start investigation?', message: 'The timeline will record this transition.' });
+        if (!ok) return;
+        await dataSource.transitionProblem(id, { action }); location.reload();
+      }
+    } catch (err) { toast(err.message || 'Action failed.', { type: 'danger', title: 'Problem action' }); }
+  });
+}

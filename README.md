@@ -17,6 +17,10 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **GDPR-conscious email.** All outbound mail is no-reply and points generically to the incident. Customer email is sent only to the requester for notifications/status changes and for staff public replies **explicitly marked as via email**; internal notes, resolution notes and sensitive details are never emailed. Customers also receive staff new-incident/update notifications (generic pointers, never note bodies). Every customer mail carries an unsubscribe link and a link to the privacy page.
 - **CI discovery / autoregistration CLI.** `bin/ci-discovery` accepts IP ranges, location, owner, tenant hints and CI defaults, runs a plugin (example `plugins/nmap_discover.py` using nmap OS/service fingerprinting) or reads JSON/stdin for host self-registration (Puppet/post-install), and submits full CI JSON definitions with a least-privilege API token (`ci_register` for new only, `ci_register_update` for register/update). See [`docs/ci-discovery.md`](docs/ci-discovery.md).
 - **Basic asset management (CMDB).** Configuration items (CIs) for **services**, **software** and **servers** with common ITIL attributes (CI number, name, type, lifecycle status, criticality, environment, owner, support group, location, go-live/end-of-support/review dates, notes) and a few type-specific fields (service hours/availability; vendor/version/licence details; hostname/IP/OS/model/serial/asset tag). Incidents can be linked to one or more CIs from the incident form, and CIs can be **decommissioned** with a recorded reason and timestamp (blocked while open incidents remain linked, historical links kept, reversible by reactivation).
+- **ITIL problems, service requests and knowledge (KCS).** Problem lifecycle with known errors/workarounds/root causes and links to incidents/changes/CIs; service request catalogue with approvals and fulfilment; KCS knowledge articles with draft/review/published/archived lifecycle and service coverage. New roles: `problem_manager`, `problem_coordinator`, `problem_user`, `service_request_manager`, `service_request_coordinator`, `service_request_user`, `knowledge_manager`, `knowledge_coordinator`, `knowledge_user`, `data_administrator`, `service_level_manager`.
+- **Service level management and owner reporting.** One tenant SLA matrix by CI business criticality × environment (`sla_levels.json`), plus a service-owner report with CMDB health (CI refresh, EOL, vendor support, compliance expiry), current vs last-year SLO trends, KCS coverage gaps and backlog. UI: `#/admin/sla`, `#/reports`.
+- **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; a rack-grid DCIM page with drag/drop moves (`#/dcim`).
+- **Tenant category management and change calendar.** `data_administrator` can add tenant custom categories per object type while the base catalogue stays immutable; change creation shows an eight-day nearby-change calendar day strip.
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`.
 - **JavaScript-assembled UI.** The server returns only a minimal HTML shell; navigation, pages, tables, modals and the shell are assembled in the browser from ES modules.
@@ -534,6 +538,19 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/agent/mail/inbound` | Skeleton inbound reply submission; only appends requester public replies matching notification Message-ID refs (`mail.agent`). |
 | GET | `/api/notifications` | Outbox list with masked recipients; query `offset`, `limit`, `sort`, `order`, `search` (`admin.notifications`). |
 | POST | `/api/notifications/{id}/retry` | Requeue a non-sent outbox message (`queued`) for agent delivery (`admin.notifications`). |
+| GET/POST/PATCH/DELETE | `/api/categories` / `/api/categories/{id}` | Tenant custom categories per object type; base catalogue immutable (`admin.categories`). |
+| GET/PATCH | `/api/sla-levels` / `/api/sla-levels/{id}` | Tenant SLA matrix by criticality/environment; list read, edit `admin.sla`. |
+| GET/POST | `/api/problems` | Grouped problem overview (`open`, `knownErrors`, `past`, `counts`) / create problem. |
+| GET/PATCH | `/api/problems/{id}` | Problem detail/edit (`problems.manage`). |
+| POST | `/api/problems/{id}/transition` | Problem action: `investigate`, `known_error` (workaround required), `resolve` (rootCause + resolutionNotes), `close` (`problems.close`), `reopen`, `cancel`. |
+| GET/POST | `/api/service-requests` | Scoped service request list/catalogue / create request. |
+| GET | `/api/service-requests/{id}` | Service request detail and timeline. |
+| POST | `/api/service-requests/{id}/action` | `approve`/`reject` (`service_requests.approve`), `start`, `fulfill`, `cancel`, `reopen`. |
+| GET/POST | `/api/knowledge` | Knowledge overview/search / create draft article. |
+| GET/PATCH | `/api/knowledge/{id}` | Article detail/update (manage permissions). |
+| POST | `/api/knowledge/{id}/action` | `submit_review`, `publish` (`knowledge.publish`), `archive`/`reopen` (`knowledge.archive`). |
+| GET | `/api/reports/service-owner` | Owner report: owned CIs/services, CMDB health, SLO current-vs-last-year trends, KCS gaps and backlog. |
+| GET | `/api/changes/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` | Nearby changes for change calendar/day view (`changes.viewAll`). |
 | POST | `/api/privacy/unsubscribe` | Public (session + CSRF still required); body `{token}`; withdraws email updates for the incident. |
 
 Successful creates return `201`. Setup must be complete before authenticated endpoints; common error codes include `setup_required` (428), `validation_failed` (422), `invalid_credentials` / `unauthorized` / `invalid_basic_credentials` / `basic_credentials_missing` (401), `forbidden` / `cannot_approve_own_change` (403), `csrf_failed` (403), `login_throttled` (429), `version_conflict` (409), `already_sent` (409), `ticket_cancelled` (409), `asset_in_use` / `asset_decommissioned` / `already_decommissioned` / `asset_not_decommissioned` / `lease_mismatch` (409), `change_collision` / `change_not_editable` / `change_not_submittable` / `change_not_pending_approval` / `change_not_approved` / `change_not_in_progress` / `change_not_cancellable` (409), `ticket_not_found` / `asset_not_found` / `change_not_found` / `mail_queue_not_found` / `message_not_found` / `directory_not_configured` (404/409 as applicable) and `server_error` (500).
@@ -544,7 +561,7 @@ Successful creates return `201`. Setup must be complete before authenticated end
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 62 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 68 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -560,6 +577,7 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Tokens and directory: Bearer API token auth, token types/abilities/revocation, SHA-256 token hash storage and omission from API output, `ci_register` vs `ci_register_update` asset permissions, master-only per-tenant directory config, AES-GCM encryption of bind passwords, LDAP user provisioning rules, setup wizard LDAP directory persistence and default mail queue.
 - Mail agent/message gateway: queue rendering and no-reply payloads, customer acknowledgement + staff new-incident/update notifications, customer `viaEmail` opt-in replies, atomic leases/no double-lease, ack/fail/requeue, timeline delivery/failure markers, DSN bounce matching by Message-ID, skeleton inbound reference/sender matching, filter plugin accept/drop/replace protocol, MIME and DSN parser helpers, and local queue updates. (SMTP/IMAP socket clients are pure PHP; tests cover protocol helpers/config flow rather than live mail servers.)
 - CI discovery: context/default merging and full CI JSON definitions overriding defaults; example nmap plugin is syntax-checked and documented.
+- Problems, service requests, knowledge/KCS, SLA matrix, owner reporting, advanced DCIM CMDB validation/dependencies/compliance/custom fields, category management, and change calendar feed.
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 
 ## Extending
@@ -583,15 +601,15 @@ Known limitations:
 - JSON files are suitable for small teams. Every mutation rewrites a whole document under a lock; there is no high-concurrency clustering, external database or cache.
 - Core has no direct SMTP/IMAP transports and no background retry worker; mail delivery requires a configured `bin/mail-agent` process. No automatic data retention purge and no self-service password reset. Inbound email ticket creation/parsing is intentionally only the not-recommended skeleton; provider extensions (aliases, custom mail backends) live in agents/plugins.
 - LDAP/AD integration supports one directory connection per tenant using simple bind + subtree search over LDAPS/StartTLS (no SASL/Kerberos/OAuth or live group-sync daemon; users/service accounts are provisioned explicitly from directory entries and verified present). Apache/AD group mapping is not automatic. Service accounts in LDAP tenants are linked to a directory entry for identity provenance but authenticate at runtime with local Tiny Tickets API tokens, not LDAP binds.
-- **Backlog:** LDAP-tenant configuration area to map AD/LDAP groups to roles and automatically create users discovered in a configured directory tree/subtree.
+- **Backlog:** LDAP-tenant configuration area to map AD/LDAP groups to roles and automatically create users discovered in a configured directory tree/subtree; SLA alerts to queue owners; change blackout calendars; KB feedback/KCS quality metrics; report exports; cable/patch-panel DCIM and capacity heatmaps.
 - API tokens are per-user with a fixed set of token types (`full`, `mail_gateway`, `ci_register`, `ci_register_update`); there is no OAuth/OIDC authorization server.
 - Asset management is intentionally a basic CI register: CIs are not related to each other (no service dependency map or CI-to-CI relationships), there are no attachments or contract/cost fields, and decommission history is cleared on reactivation. CI types are limited to service, software and server unless extended in `config/itsm.json`. The example nmap plugin requires nmap and appropriate privileges.
 - Change management is intentionally lightweight: one approving change manager (four-eyes) rather than a multi-member CAB workflow with voting/delegation; no change calendar UI or automatic blackout windows; collision checks consider shared affected CIs and planned windows (not staff availability, maintenance calendars or CI dependencies). Decommissioning an asset does not yet check for linked upcoming changes. Backlog: SLA alerts to queue owners.
 - Single-process PHP built-in server is for development; use Apache/Nginx with PHP-FPM for real deployments.
 
-## Foreseeing problem management (next release)
+## ITIL modules, reporting and DCIM
 
-Problem management is **not implemented yet**. The architecture and integration plan for the next release — problem records, known errors, root-cause analysis, workarounds, linking incidents and changes to problems, `problem_manager`/`problem_agent` roles, permissions, lifecycle, API endpoints, UI pages and how it plugs into the existing repository/service/transformer and event patterns — is documented in [`docs/problem-management-next-release.md`](docs/problem-management-next-release.md). The existing incident/change event style, CI ownership model and role union already provide the hooks that design relies on.
+Problem management, service requests, KCS knowledge, tenant SLA levels, service-owner reporting, advanced CMDB/DCIM, tenant category management and the change calendar are documented in [`docs/itsm-modules.md`](docs/itsm-modules.md). Problem management is now implemented (the earlier forward-looking design is retained in [`docs/problem-management-next-release.md`](docs/problem-management-next-release.md) for historical context).
 
 ## Security notes
 

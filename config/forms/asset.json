@@ -28,6 +28,36 @@
       "id": "server",
       "title": "Server details",
       "description": "Host, network and hardware attributes for physical or virtual servers."
+    },
+    {
+      "id": "room",
+      "title": "Data centre room details",
+      "description": "Capacity for racks in this room."
+    },
+    {
+      "id": "rack",
+      "title": "Rack details",
+      "description": "Rack capacity in rack units and the room that contains it."
+    },
+    {
+      "id": "network",
+      "title": "Network details",
+      "description": "Subnet/VLAN and site attributes."
+    },
+    {
+      "id": "switch",
+      "title": "Switch details",
+      "description": "Rack position, ports and uplinks."
+    },
+    {
+      "id": "compliance",
+      "title": "Refresh, support & compliance",
+      "description": "Dates and compliance flags used by service-owner reporting and CMDB health."
+    },
+    {
+      "id": "relationships",
+      "title": "Dependencies & custom fields",
+      "description": "CI dependency links, custom fields and network interfaces."
     }
   ],
   "fields": [
@@ -99,7 +129,18 @@
       "maxLength": 120,
       "placeholder": "e.g. Microsoft, Dell, in-house",
       "help": "Vendor, supplier or manufacturer (software and servers).",
-      "visibleIf": { "any": [{ "field": "type", "equals": "software" }, { "field": "type", "equals": "server" }] }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "software"
+          },
+          {
+            "field": "type",
+            "equals": "server"
+          }
+        ]
+      }
     },
     {
       "name": "description",
@@ -189,7 +230,10 @@
       "required": false,
       "maxLength": 120,
       "placeholder": "e.g. 24×7 or Mon–Fri 08:00–18:00",
-      "visibleIf": { "field": "type", "equals": "service" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "service"
+      }
     },
     {
       "name": "availabilityTarget",
@@ -200,7 +244,10 @@
       "required": false,
       "maxLength": 60,
       "placeholder": "e.g. 99.9% monthly",
-      "visibleIf": { "field": "type", "equals": "service" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "service"
+      }
     },
     {
       "name": "version",
@@ -211,7 +258,10 @@
       "required": false,
       "maxLength": 60,
       "placeholder": "e.g. 2026.1",
-      "visibleIf": { "field": "type", "equals": "software" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "software"
+      }
     },
     {
       "name": "licenseType",
@@ -222,7 +272,10 @@
       "required": false,
       "optionsSource": "licenseTypes",
       "emptyOption": "Not applicable / unknown",
-      "visibleIf": { "field": "type", "equals": "software" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "software"
+      }
     },
     {
       "name": "licenseCount",
@@ -234,7 +287,10 @@
       "min": 0,
       "max": 1000000,
       "help": "Users, devices or cores covered.",
-      "visibleIf": { "field": "type", "equals": "software" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "software"
+      }
     },
     {
       "name": "licenseExpiry",
@@ -243,7 +299,10 @@
       "section": "software",
       "col": 4,
       "required": false,
-      "visibleIf": { "field": "type", "equals": "software" }
+      "visibleIf": {
+        "field": "type",
+        "equals": "software"
+      }
     },
     {
       "name": "hostname",
@@ -254,7 +313,18 @@
       "required": false,
       "maxLength": 255,
       "placeholder": "e.g. srv-payroll-01.corp.example",
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
     },
     {
       "name": "ipAddress",
@@ -265,7 +335,18 @@
       "required": false,
       "maxLength": 45,
       "placeholder": "e.g. 10.20.0.15 or 2001:db8::1",
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
     },
     {
       "name": "operatingSystem",
@@ -276,7 +357,18 @@
       "required": false,
       "maxLength": 120,
       "placeholder": "e.g. Ubuntu 24.04 LTS",
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
     },
     {
       "name": "model",
@@ -287,7 +379,18 @@
       "required": false,
       "maxLength": 120,
       "placeholder": "e.g. PowerEdge R660",
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
     },
     {
       "name": "serialNumber",
@@ -297,7 +400,18 @@
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
     },
     {
       "name": "assetTag",
@@ -309,7 +423,270 @@
       "maxLength": 120,
       "placeholder": "e.g. SRV-0042",
       "help": "Optional unique tag within this tenant.",
-      "visibleIf": { "field": "type", "equals": "server" }
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "category",
+      "label": "CI category",
+      "type": "select",
+      "section": "identity",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetCategories",
+      "emptyOption": "Uncategorised"
+    },
+    {
+      "name": "roomId",
+      "label": "Room",
+      "type": "select",
+      "section": "rack",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetRooms",
+      "emptyOption": "No room",
+      "visibleIf": {
+        "field": "type",
+        "equals": "rack"
+      }
+    },
+    {
+      "name": "rackCapacityU",
+      "label": "Rack capacity (U)",
+      "type": "number",
+      "section": "rack",
+      "col": 6,
+      "required": false,
+      "default": 42,
+      "min": 1,
+      "max": 100,
+      "visibleIf": {
+        "field": "type",
+        "equals": "rack"
+      }
+    },
+    {
+      "name": "rackCapacity",
+      "label": "Rack capacity (number of racks)",
+      "type": "number",
+      "section": "room",
+      "col": 6,
+      "required": false,
+      "min": 1,
+      "max": 10000,
+      "visibleIf": {
+        "field": "type",
+        "equals": "room"
+      }
+    },
+    {
+      "name": "rackId",
+      "label": "Rack",
+      "type": "select",
+      "section": "server",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetRacks",
+      "emptyOption": "Not rack-mounted",
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heightU",
+      "label": "Height (U)",
+      "type": "number",
+      "section": "server",
+      "col": 2,
+      "required": false,
+      "default": 1,
+      "min": 1,
+      "max": 100,
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rackPositionU",
+      "label": "Rack position (start U)",
+      "type": "number",
+      "section": "server",
+      "col": 2,
+      "required": false,
+      "min": 1,
+      "max": 100,
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "powerDrawWatts",
+      "label": "Power draw (W)",
+      "type": "number",
+      "section": "server",
+      "col": 2,
+      "required": false,
+      "min": 0,
+      "max": 1000000,
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          }
+        ]
+      }
+    },
+    {
+      "name": "networkId",
+      "label": "Network",
+      "type": "select",
+      "section": "relationships",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assetNetworks",
+      "emptyOption": "No network",
+      "visibleIf": {
+        "any": [
+          {
+            "field": "type",
+            "equals": "server"
+          },
+          {
+            "field": "type",
+            "equals": "switch"
+          },
+          {
+            "field": "type",
+            "equals": "network"
+          }
+        ]
+      }
+    },
+    {
+      "name": "portCount",
+      "label": "Switch ports",
+      "type": "number",
+      "section": "switch",
+      "col": 6,
+      "required": false,
+      "min": 1,
+      "max": 4096,
+      "visibleIf": {
+        "field": "type",
+        "equals": "switch"
+      }
+    },
+    {
+      "name": "refreshDate",
+      "label": "CI refresh / revalidation date",
+      "type": "date",
+      "section": "compliance",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "vendorSupportEndDate",
+      "label": "Vendor support end date",
+      "type": "date",
+      "section": "compliance",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "lastVerifiedAt",
+      "label": "Last verified",
+      "type": "date",
+      "section": "compliance",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "complianceStatus",
+      "label": "Compliance status",
+      "type": "select",
+      "section": "compliance",
+      "col": 4,
+      "required": false,
+      "optionsSource": "complianceStatuses",
+      "emptyOption": "Not set"
+    },
+    {
+      "name": "complianceExpiry",
+      "label": "Compliance flag expiry",
+      "type": "date",
+      "section": "compliance",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "dependsOnIds",
+      "label": "Depends on CIs",
+      "type": "checkbox-group",
+      "section": "relationships",
+      "col": 12,
+      "optionsSource": "assets"
+    },
+    {
+      "name": "networkInterfaces",
+      "label": "Network interfaces (JSON array)",
+      "type": "textarea",
+      "section": "relationships",
+      "col": 12,
+      "required": false,
+      "rows": 2,
+      "placeholder": "[{\"name\":\"eth0\",\"mac\":\"...\",\"ipAddress\":\"10.0.0.10\",\"speedMbps\":1000,\"connectedSwitchId\":\"ast_...\",\"switchPort\":\"Gi1/0/1\"}]"
+    },
+    {
+      "name": "customFields",
+      "label": "Custom fields (JSON object)",
+      "type": "textarea",
+      "section": "relationships",
+      "col": 12,
+      "required": false,
+      "rows": 2,
+      "placeholder": "{\"costCentre\":\"FIN-01\",\"assetCustodian\":\"Payroll team\"}"
     }
   ]
 }

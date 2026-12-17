@@ -711,4 +711,10 @@ final class ItsmConfig
         }
         return null;
     }
+
+    /** @return string[] */
+    public function complianceStatusIds(): array
+    {
+        return array_map(static fn (array $c): string => (string) $c['id'], $this->data['complianceStatuses'] ?? []);
+    }
 }

@@ -23,6 +23,14 @@ final class ChangeController
         return Response::json(['data' => $this->changes->overview($ctx)]);
     }
 
+    public function calendar(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $from = $request->queryString('from', '') ?? '';
+        $to = $request->queryString('to', '') ?? '';
+        return Response::json(['data' => $this->changes->calendar($ctx, $from, $to)]);
+    }
+
     public function show(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();

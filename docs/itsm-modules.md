@@ -1,0 +1,57 @@
+# ITIL modules: problems, service requests, knowledge, SLM, reporting, advanced CMDB/DCIM
+
+This release adds the next layer of ITIL process objects on top of incidents, changes and the CMDB.
+
+## Problem management
+- Data: `problems.json`, references `PRB-000001` per tenant.
+- Lifecycle: `identified → investigating → known_error → resolved → closed`, plus `reopened` and `cancelled`.
+- Fields: statement, description, category (tenant-extensible), priority, owner, support group, affected CIs/services, linked incidents, linked changes, symptoms, workaround, root cause, resolution notes and timeline events.
+- Roles: `problem_manager` (manage + close), `problem_coordinator` (manage) and `problem_user` (view/create); tenant administrators and incident managers also get view/manage permissions.
+- APIs: `GET/POST /api/problems`, `GET/PATCH /api/problems/{id}`, `POST /api/problems/{id}/transition`.
+- UI: `#/problems`, `#/problems/:id`.
+
+## Service requests
+- Data: `service_requests.json`, references `SR-000001` per tenant; catalogue items from `serviceCatalog` in `config/itsm.json`.
+- Lifecycle: `new → approved/rejected`; `new|approved → in_progress → fulfilled`; cancellable/reopenable where applicable.
+- Requester is captured from the signed-in user (or on-behalf fields for staff with `service_requests.createOnBehalf`); optional fulfilment group/assignee, related CIs and fulfilment/decision notes.
+- Roles: `service_request_manager` (approve/manage), `service_request_coordinator` (manage), `service_request_user` (create/view own); requesters can create/view their own.
+- APIs: `GET/POST /api/service-requests`, `GET /api/service-requests/{id}`, `POST /api/service-requests/{id}/action`.
+- UI: `#/service-requests`.
+
+## Knowledge management (KCS)
+- Data: `knowledge.json`, references `KB-000001` per tenant.
+- Lifecycle: `draft → in_review → published → archived` (reopen archived to draft), with tags, category and linked service/CIs.
+- Roles: `knowledge_manager` (publish/archive/manage), `knowledge_coordinator` (manage), `knowledge_user` (create/view all); all authenticated users can read published articles and authors can see their drafts.
+- APIs: `GET/POST /api/knowledge`, `GET/PATCH /api/knowledge/{id}`, `POST /api/knowledge/{id}/action`.
+- UI: `#/knowledge`.
+
+## Service level management and SLO reporting
+- One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).
+- Response/resolution targets and optional availability targets are editable per level by `admin.sla` (`service_level_manager`, tenant administrator, master).
+- `GET /api/sla-levels`, `PATCH /api/sla-levels/{id}`; UI `#/admin/sla`.
+- Service-owner reporting endpoint `GET /api/reports/service-owner` and UI `#/reports`:
+  - **Owned stuff**: all CIs where `ownerId` is the signed-in user, with owned services highlighted.
+  - **CMDB health**: CI refresh/revalidation due (≤90 days), end-of-support/EOL, vendor support end, compliance flag expiry and non-compliant status.
+  - **SLO statistics/trends**: per owned service, current year vs last year incident totals, resolved counts, response/resolution SLO compliance %, and nearby backlog counts.
+  - **KCS coverage**: published articles linked to each service; services without published coverage are listed as gaps.
+  - **Backlog**: open incidents, active changes, open problems and open service requests affecting owned services, plus CI risk dates.
+
+## Advanced CMDB, dependencies and DCIM
+- Added CI types: `room`, `rack`, `network`, `switch`, `database`, `application` beside `service`, `software`, `server`.
+- New CI fields: `category`, `refreshDate`, `vendorSupportEndDate`, `complianceStatus`, `complianceExpiry`, `lastVerifiedAt`, `customFields` (JSON object), `dependsOnIds` (CI dependencies), `networkId`, `networkInterfaces` (JSON array with switch/port links).
+- DCIM fields and validation: rooms (`rackCapacity`), racks (`roomId`, `rackCapacityU`), servers/switches (`rackId`, `heightU`, `rackPositionU`, `powerDrawWatts`, switch `portCount`). Rack capacity, slot overlap, room rack capacity, network/switch references and dependency existence are validated server-side.
+- UI: Assets & CIs form supports the new types/fields; `#/dcim` provides a rack-unit grid and drag/drop moving of servers/switches between rack slots.
+
+## Tenant category management
+- New `data_administrator` role with `admin.categories` (also granted to tenant administrators/master wildcard).
+- Base categories from `config/itsm.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`.
+- APIs: `GET /api/categories?objectType=…`, `POST /api/categories`, `PATCH/DELETE /api/categories/{id}`. UI `#/admin/categories`.
+
+## Change calendar day view
+- `GET /api/changes/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` returns in-scope changes overlapping a UTC date range with summary/collision data.
+- The change creation page shows an eight-day strip around the planned start, with nearby changes and a warning when a change shares selected affected CIs.
+
+## Backlog / next ideas
+- Problem/SR/KB ↔ incident two-way detail cards and automated problem creation from recurring incidents.
+- LDAP group-to-role mapping + auto-provisioning of users discovered in a directory tree (tracked in README/roles docs).
+- SLA alerts to queue owners; change blackout calendars; KB feedback/KCS article quality metrics; reporting exports/CSV; full DCIM cable/patch panel management and capacity heatmaps; service request approval chains and catalogue item forms.

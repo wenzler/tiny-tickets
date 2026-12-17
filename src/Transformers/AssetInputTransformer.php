@@ -19,7 +19,10 @@ final class AssetInputTransformer
         'vendor', 'version', 'licenseType', 'licenseExpiry',
         'hostname', 'ipAddress', 'operatingSystem', 'model', 'serialNumber', 'assetTag',
         'goLiveDate', 'endOfSupportDate', 'reviewDate', 'notes',
+        'category', 'refreshDate', 'vendorSupportEndDate', 'complianceStatus',
+        'complianceExpiry', 'lastVerifiedAt', 'roomId', 'rackId', 'networkId',
     ];
+    private const INT_KEYS = ['rackCapacity', 'rackCapacityU', 'heightU', 'rackPositionU', 'powerDrawWatts', 'portCount'];
 
     public function createRaw(array $input): array
     {
@@ -32,6 +35,12 @@ final class AssetInputTransformer
         $raw['criticality'] = ($raw['criticality'] !== '') ? $raw['criticality'] : 'medium';
         $raw['environment'] = ($raw['environment'] !== '') ? $raw['environment'] : 'production';
         $raw['licenseCount'] = array_key_exists('licenseCount', $input) ? $input['licenseCount'] : null;
+        foreach (self::INT_KEYS as $key) {
+            $raw[$key] = array_key_exists($key, $input) ? $input[$key] : null;
+        }
+        $raw['dependsOnIds'] = self::normalizeList($input['dependsOnIds'] ?? []);
+        $raw['networkInterfaces'] = self::normalizeJsonArray($input['networkInterfaces'] ?? []);
+        $raw['customFields'] = self::normalizeJsonObject($input['customFields'] ?? []);
         return $raw;
     }
 
@@ -52,18 +61,72 @@ final class AssetInputTransformer
                 $changes[$key] = $value; // Invalid type; AssetService reports it.
             }
         }
-        if (array_key_exists('licenseCount', $input)) {
-            $value = $input['licenseCount'];
+        foreach (array_merge(['licenseCount'], self::INT_KEYS) as $key) {
+            if (!array_key_exists($key, $input)) {
+                continue;
+            }
+            $value = $input[$key];
             if ($value === null || (is_string($value) && trim($value) === '')) {
-                $changes['licenseCount'] = null;
+                $changes[$key] = null;
             } elseif (is_int($value)) {
-                $changes['licenseCount'] = $value;
+                $changes[$key] = $value;
             } elseif (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) {
-                $changes['licenseCount'] = (int) trim($value);
+                $changes[$key] = (int) trim($value);
             } else {
-                $changes['licenseCount'] = $value; // Invalid; reported by validation.
+                $changes[$key] = $value; // Invalid; reported by validation.
             }
         }
+        if (array_key_exists('dependsOnIds', $input)) {
+            $changes['dependsOnIds'] = self::normalizeList($input['dependsOnIds']);
+        }
+        if (array_key_exists('networkInterfaces', $input)) {
+            $changes['networkInterfaces'] = self::normalizeJsonArray($input['networkInterfaces']);
+        }
+        if (array_key_exists('customFields', $input)) {
+            $changes['customFields'] = self::normalizeJsonObject($input['customFields']);
+        }
         return $changes;
+    }
+
+    /** @return string[] */
+    private static function normalizeList(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $raw = $decoded;
+            } else {
+                $raw = preg_split('/[\s,]+/', trim($raw)) ?: [];
+            }
+        }
+        $out = [];
+        if (is_array($raw)) {
+            foreach ($raw as $value) {
+                if (is_string($value) && trim($value) !== '' && !in_array(trim($value), $out, true)) {
+                    $out[] = trim($value);
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private static function normalizeJsonArray(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        return is_array($raw) ? array_values(array_filter($raw, 'is_array')) : [];
+    }
+
+    /** @return array<string, mixed> */
+    private static function normalizeJsonObject(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        return is_array($raw) ? $raw : [];
     }
 }

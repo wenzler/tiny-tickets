@@ -48,6 +48,28 @@ final class AssetDTO
         public ?string $endOfSupportDate,
         public ?string $reviewDate,
         public ?string $notes,
+        // Extended CMDB / DCIM / compliance / custom fields
+        public ?string $category,
+        public ?string $refreshDate,
+        public ?string $vendorSupportEndDate,
+        public ?string $complianceStatus,
+        public ?string $complianceExpiry,
+        public ?string $lastVerifiedAt,
+        public ?int $rackCapacity,
+        public ?int $rackCapacityU,
+        public ?int $heightU,
+        public ?int $rackPositionU,
+        public ?int $powerDrawWatts,
+        public ?int $portCount,
+        public ?string $roomId,
+        public ?string $rackId,
+        public ?string $networkId,
+        /** @var string[] */
+        public array $dependsOnIds,
+        /** @var array<int, array<string, mixed>> */
+        public array $networkInterfaces,
+        /** @var array<string, mixed> */
+        public array $customFields,
         // Decommission record
         public ?string $decommissionedAt,
         public ?string $decommissionReason,
@@ -89,6 +111,24 @@ final class AssetDTO
             endOfSupportDate: self::nullableString($data, 'endOfSupportDate'),
             reviewDate: self::nullableString($data, 'reviewDate'),
             notes: self::nullableString($data, 'notes'),
+            category: self::nullableString($data, 'category'),
+            refreshDate: self::nullableString($data, 'refreshDate'),
+            vendorSupportEndDate: self::nullableString($data, 'vendorSupportEndDate'),
+            complianceStatus: self::nullableString($data, 'complianceStatus'),
+            complianceExpiry: self::nullableString($data, 'complianceExpiry'),
+            lastVerifiedAt: self::nullableString($data, 'lastVerifiedAt'),
+            rackCapacity: isset($data['rackCapacity']) && $data['rackCapacity'] !== '' && $data['rackCapacity'] !== null ? (int) $data['rackCapacity'] : null,
+            rackCapacityU: isset($data['rackCapacityU']) && $data['rackCapacityU'] !== '' && $data['rackCapacityU'] !== null ? (int) $data['rackCapacityU'] : null,
+            heightU: isset($data['heightU']) && $data['heightU'] !== '' && $data['heightU'] !== null ? (int) $data['heightU'] : null,
+            rackPositionU: isset($data['rackPositionU']) && $data['rackPositionU'] !== '' && $data['rackPositionU'] !== null ? (int) $data['rackPositionU'] : null,
+            powerDrawWatts: isset($data['powerDrawWatts']) && $data['powerDrawWatts'] !== '' && $data['powerDrawWatts'] !== null ? (int) $data['powerDrawWatts'] : null,
+            portCount: isset($data['portCount']) && $data['portCount'] !== '' && $data['portCount'] !== null ? (int) $data['portCount'] : null,
+            roomId: self::nullableString($data, 'roomId'),
+            rackId: self::nullableString($data, 'rackId'),
+            networkId: self::nullableString($data, 'networkId'),
+            dependsOnIds: self::stringList($data['dependsOnIds'] ?? []),
+            networkInterfaces: is_array($data['networkInterfaces'] ?? null) ? array_values($data['networkInterfaces']) : [],
+            customFields: is_array($data['customFields'] ?? null) ? $data['customFields'] : [],
             decommissionedAt: self::nullableString($data, 'decommissionedAt'),
             decommissionReason: self::nullableString($data, 'decommissionReason'),
             decommissionedById: self::nullableString($data, 'decommissionedById'),
@@ -129,6 +169,24 @@ final class AssetDTO
             'endOfSupportDate' => $this->endOfSupportDate,
             'reviewDate' => $this->reviewDate,
             'notes' => $this->notes,
+            'category' => $this->category,
+            'refreshDate' => $this->refreshDate,
+            'vendorSupportEndDate' => $this->vendorSupportEndDate,
+            'complianceStatus' => $this->complianceStatus,
+            'complianceExpiry' => $this->complianceExpiry,
+            'lastVerifiedAt' => $this->lastVerifiedAt,
+            'rackCapacity' => $this->rackCapacity,
+            'rackCapacityU' => $this->rackCapacityU,
+            'heightU' => $this->heightU,
+            'rackPositionU' => $this->rackPositionU,
+            'powerDrawWatts' => $this->powerDrawWatts,
+            'portCount' => $this->portCount,
+            'roomId' => $this->roomId,
+            'rackId' => $this->rackId,
+            'networkId' => $this->networkId,
+            'dependsOnIds' => array_values($this->dependsOnIds),
+            'networkInterfaces' => array_values($this->networkInterfaces),
+            'customFields' => $this->customFields,
             'decommissionedAt' => $this->decommissionedAt,
             'decommissionReason' => $this->decommissionReason,
             'decommissionedById' => $this->decommissionedById,
@@ -145,5 +203,20 @@ final class AssetDTO
     private static function nullableString(array $data, string $key): ?string
     {
         return isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
+    }
+
+    /** @return string[] */
+    private static function stringList(mixed $raw): array
+    {
+        $out = [];
+        if (!is_array($raw)) {
+            return $out;
+        }
+        foreach ($raw as $value) {
+            if (is_string($value) && $value !== '' && !in_array($value, $out, true)) {
+                $out[] = $value;
+            }
+        }
+        return $out;
     }
 }

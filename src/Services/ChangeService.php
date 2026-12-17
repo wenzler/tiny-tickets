@@ -64,6 +64,7 @@ final class ChangeService
         private readonly ItsmConfig $config,
         private readonly ChangeInputTransformer $input,
         private readonly ChangeTransformer $transformer,
+        private readonly ?CategoryService $categories = null,
     ) {
     }
 
@@ -172,6 +173,52 @@ final class ChangeService
         }
 
         throw HttpException::notFound('Change not found.', 'change_not_found');
+    }
+
+    /**
+     * Calendar feed of changes overlapping a date range (UTC), used by the
+     * change-creation day/week view to spot collision-free windows.
+     *
+     * @return array{from:string, to:string, changes:array<int, array<string, mixed>>}
+     */
+    public function calendar(AuthContextDTO $ctx, string $from, string $to): array
+    {
+        if (!$ctx->can('changes.viewAll')) {
+            throw HttpException::forbidden('You do not need permission to view the change calendar.');
+        }
+        $fromDate = $this->calendarDate($from);
+        $toDate = $this->calendarDate($to);
+        if ($fromDate === null || $toDate === null || $toDate <= $fromDate) {
+            throw HttpException::validation(['from' => 'Provide a valid UTC date range (YYYY-MM-DD) with to after from.']);
+        }
+        $fromIso = $fromDate . 'T00:00:00.000Z';
+        $toIso = $toDate . 'T23:59:59.999Z';
+        $refs = $this->refs($ctx->tenant->id);
+        $rows = [];
+        foreach ($this->changes->forTenant($ctx->tenant->id) as $change) {
+            if (!$this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
+                continue;
+            }
+            if ($change->plannedStart >= $toIso || $change->plannedEnd <= $fromIso) {
+                continue;
+            }
+            $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                ? $this->collisions($change, $refs['assetsById'])
+                : [];
+            $rows[] = $this->transformer->toSummary($change, $refs, $collisions);
+        }
+        usort($rows, static fn (array $a, array $b): int => [$a['plannedStart'], $a['id']] <=> [$b['plannedStart'], $b['id']]);
+        return ['from' => $fromDate, 'to' => $toDate, 'changes' => $rows];
+    }
+
+    private function calendarDate(string $value): ?string
+    {
+        $value = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return null;
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value ? $value : null;
     }
 
     public function create(AuthContextDTO $ctx, array $input): ChangeDTO
@@ -708,7 +755,7 @@ final class ChangeService
             $errors['impact'] = 'Select a valid impact level.';
         }
         $category = is_string($raw['category'] ?? null) ? trim($raw['category']) : '';
-        if (!in_array($category, $this->config->changeCategoryIds(), true)) {
+        if (!($this->categories !== null ? $this->categories->isValid($tenantId, 'change', $category) : in_array($category, $this->config->changeCategoryIds(), true))) {
             $errors['category'] = 'Select a valid change category.';
         }
 

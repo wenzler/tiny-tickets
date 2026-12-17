@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Services;
+use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Contracts\KnowledgeRepositoryInterface; use TinyTickets\Contracts\ProblemRepositoryInterface;
+use TinyTickets\Contracts\ServiceRequestRepositoryInterface; use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\TicketFilterDTO;
+use TinyTickets\Support\Dates;
+final class ReportingService
+{
+    public function __construct(
+        private readonly AssetRepositoryInterface $assets, private readonly TicketRepositoryInterface $tickets,
+        private readonly ChangeRepositoryInterface $changes, private readonly ProblemRepositoryInterface $problems,
+        private readonly ServiceRequestRepositoryInterface $serviceRequests, private readonly KnowledgeRepositoryInterface $knowledge,
+        private readonly SlaLevelService $slaLevels,
+    ) {}
+    public function serviceOwnerReport(AuthContextDTO $ctx): array {
+        $tenantId=$ctx->tenant->id; $userId=$ctx->user->id;
+        $allAssets=$this->assets->forTenant($tenantId);
+        $owned=array_values(array_filter($allAssets,fn($a)=>$a->ownerId===$userId));
+        $ownedById=[]; foreach($owned as $a) $ownedById[$a->id]=$a;
+        $now=Dates::now(); $today=substr($now,0,10); $in90=gmdate('Y-m-d',strtotime($today.' +90 days'));
+        $health=['refreshDue'=>[],'eol'=>[],'vendorSupport'=>[],'compliance'=>[]];
+        $soon=static function(?string $date) use($today,$in90): ?array { if($date===null||$date==='') return null; $days=(int)floor((strtotime($date.' 00:00:00 UTC')-strtotime($today.' 00:00:00 UTC'))/86400); if($days<=90) return ['daysUntil'=>$days,'overdue'=>$days<0,'dueSoon'=>$days>=0]; return null; };
+        foreach($owned as $a){
+            $base=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name,'type'=>$a->type,'criticality'=>$a->criticality,'environment'=>$a->environment];
+            foreach(['refreshDate'=>'refreshDue','endOfSupportDate'=>'eol','vendorSupportEndDate'=>'vendorSupport','complianceExpiry'=>'compliance'] as $field=>$bucket){ $d=$a->$field; $info=$d!==null?$soon($d):null; if($info!==null) $health[$bucket][]=$base+['date'=>$d]+$info; }
+            if($a->complianceStatus==='non_compliant') $health['compliance'][]=$base+['date'=>$a->complianceExpiry,'daysUntil'=>null,'overdue'=>true,'status'=>$a->complianceStatus];
+        }
+        foreach($health as &$rows){ usort($rows,fn($x,$y)=>strcmp((string)($x['date']??'9999'),(string)($y['date']??'9999'))); } unset($rows);
+        $ticketResult=$this->tickets->search(new TicketFilterDTO(tenantId:$tenantId,scope:'all'),0,1_000_000);
+        $allTickets=$ticketResult->items;
+        $allChanges=$this->changes->forTenant($tenantId); $allProblems=$this->problems->forTenant($tenantId); $allRequests=$this->serviceRequests->forTenant($tenantId); $allKnowledge=$this->knowledge->forTenant($tenantId);
+        $currentYear=(int)gmdate('Y',strtotime($now)); $lastYear=$currentYear-1;
+        $services=[]; $ownedServiceIds=[]; $backlog=['incidents'=>[],'changes'=>[],'problems'=>[],'serviceRequests'=>[]];
+        $openTicketStatuses=['new','assigned','in_progress','on_hold'];
+        foreach($owned as $asset){
+            if($asset->type==='service'){
+                $ownedServiceIds[]=$asset->id;
+                $sla=$this->slaLevels->findFor($tenantId,$asset->criticality,$asset->environment);
+                $linked=array_values(array_filter($allTickets,fn($t)=>in_array($asset->id,$t->assetIds,true)));
+                $stats=[];
+                foreach([$lastYear,$currentYear] as $year){
+                    $rows=array_values(array_filter($linked,fn($t)=>(int)substr($t->createdAt,0,4)===$year));
+                    $responseTotal=0;$responseMet=0;$resolutionTotal=0;$resolutionMet=0;$resolved=0;$breached=0;
+                    foreach($rows as $t){
+                        if($t->sla->firstResponseAt!==null){ $responseTotal++; if($t->sla->firstResponseAt<=$t->sla->responseDueAt) $responseMet++; }
+                        if($t->resolvedAt!==null){ $resolved++; $resolutionTotal++; if($t->resolvedAt<=$t->sla->resolutionDueAt) $resolutionMet++; } elseif(Dates::isPast($t->sla->resolutionDueAt,$now)) $breached++;
+                    }
+                    $stats[(string)$year]=['total'=>count($rows),'open'=>count(array_filter($rows,fn($t)=>in_array($t->status,$openTicketStatuses,true))),'resolved'=>$resolved,'breached'=>$breached,'responseCompliance'=>$responseTotal>0?(int)round($responseMet/$responseTotal*100):null,'resolutionCompliance'=>$resolutionTotal>0?(int)round($resolutionMet/$resolutionTotal*100):null,'responseMet'=>$responseMet,'responseTotal'=>$responseTotal,'resolutionMet'=>$resolutionMet,'resolutionTotal'=>$resolutionTotal];
+                }
+                $publishedKb=array_values(array_filter($allKnowledge,fn($k)=>$k->status==='published'&&in_array($asset->id,$k->assetIds,true)));
+                $draftKb=array_values(array_filter($allKnowledge,fn($k)=>in_array($k->status,['draft','in_review'],true)&&in_array($asset->id,$k->assetIds,true)));
+                $serviceChanges=array_values(array_filter($allChanges,fn($c)=>in_array($asset->id,$c->assetIds,true)));
+                $activeChanges=array_values(array_filter($serviceChanges,fn($c)=>in_array($c->status,['draft','submitted','approved','in_progress'],true)));
+                $problemsAffecting=array_values(array_filter($allProblems,fn($p)=>in_array($asset->id,$p->assetIds,true)&&!in_array($p->status,['closed','cancelled'],true)));
+                $requestsAffecting=array_values(array_filter($allRequests,fn($r)=>in_array($asset->id,$r->assetIds,true)&&!in_array($r->status,['fulfilled','rejected','cancelled'],true)));
+                $openIncidents=array_values(array_filter($linked,fn($t)=>in_array($t->status,$openTicketStatuses,true)));
+                $services[]=['id'=>$asset->id,'ciNumber'=>$asset->ciNumber,'name'=>$asset->name,'criticality'=>$asset->criticality,'environment'=>$asset->environment,'slaLevel'=>$sla?->toArray(),'years'=>$stats,'trend'=>['lastYear'=>$lastYear,'currentYear'=>$currentYear,'totalDelta'=>$stats[(string)$currentYear]['total']-$stats[(string)$lastYear]['total'],'resolutionComplianceDelta'=>($stats[(string)$currentYear]['resolutionCompliance']??0)-($stats[(string)$lastYear]['resolutionCompliance']??0)],'kcs'=>['publishedCount'=>count($publishedKb),'published'=>array_map(fn($k)=>['id'=>$k->id,'reference'=>$k->reference,'title'=>$k->title],$publishedKb),'missingCoverage'=>count($publishedKb)===0,'draftCount'=>count($draftKb)],'counts'=>['incidents'=>$linked,'openIncidents'=>count($openIncidents),'activeChanges'=>count($activeChanges),'openProblems'=>count($problemsAffecting),'openServiceRequests'=>count($requestsAffecting)]];
+                foreach(array_slice($openIncidents,0,5) as $t) $backlog['incidents'][]=['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status,'service'=>$asset->ciNumber];
+                foreach(array_slice($activeChanges,0,5) as $c) $backlog['changes'][]=['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status,'service'=>$asset->ciNumber];
+                foreach(array_slice($problemsAffecting,0,5) as $p) $backlog['problems'][]=['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'status'=>$p->status,'service'=>$asset->ciNumber];
+                foreach(array_slice($requestsAffecting,0,5) as $r) $backlog['serviceRequests'][]=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'status'=>$r->status,'service'=>$asset->ciNumber];
+            }
+        }
+        return [
+            'generatedAt'=>$now,'owner'=>['id'=>$ctx->user->id,'name'=>$ctx->user->name],
+            'ownedCiCount'=>count($owned),'ownedServiceCount'=>count($services),
+            'ownedStuff'=>array_map(fn($a)=>['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name,'type'=>$a->type,'criticality'=>$a->criticality,'environment'=>$a->environment,'lifecycleStatus'=>$a->lifecycleStatus],$owned),
+            'cmdbHealth'=>$health,
+            'services'=>$services,
+            'kcsMissingCoverage'=>array_values(array_map(fn($s)=>['id'=>$s['id'],'ciNumber'=>$s['ciNumber'],'name'=>$s['name']],array_filter($services,fn($s)=>$s['kcs']['missingCoverage']))),
+            'backlog'=>array_merge(['counts'=>['incidents'=>count($backlog['incidents']),'changes'=>count($backlog['changes']),'problems'=>count($backlog['problems']),'serviceRequests'=>count($backlog['serviceRequests'])]],$backlog),
+        ];
+    }
+}

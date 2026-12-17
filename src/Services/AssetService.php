@@ -150,6 +150,24 @@ final class AssetService
             endOfSupportDate: $clean['endOfSupportDate'],
             reviewDate: $clean['reviewDate'],
             notes: $clean['notes'],
+            category: $clean['category'],
+            refreshDate: $clean['refreshDate'],
+            vendorSupportEndDate: $clean['vendorSupportEndDate'],
+            complianceStatus: $clean['complianceStatus'],
+            complianceExpiry: $clean['complianceExpiry'],
+            lastVerifiedAt: $clean['lastVerifiedAt'],
+            rackCapacity: $clean['rackCapacity'],
+            rackCapacityU: $clean['rackCapacityU'],
+            heightU: $clean['heightU'],
+            rackPositionU: $clean['rackPositionU'],
+            powerDrawWatts: $clean['powerDrawWatts'],
+            portCount: $clean['portCount'],
+            roomId: $clean['roomId'],
+            rackId: $clean['rackId'],
+            networkId: $clean['networkId'],
+            dependsOnIds: $clean['dependsOnIds'],
+            networkInterfaces: $clean['networkInterfaces'],
+            customFields: $clean['customFields'],
             decommissionedAt: null,
             decommissionReason: null,
             decommissionedById: null,
@@ -215,6 +233,24 @@ final class AssetService
             endOfSupportDate: $clean['endOfSupportDate'],
             reviewDate: $clean['reviewDate'],
             notes: $clean['notes'],
+            category: $clean['category'],
+            refreshDate: $clean['refreshDate'],
+            vendorSupportEndDate: $clean['vendorSupportEndDate'],
+            complianceStatus: $clean['complianceStatus'],
+            complianceExpiry: $clean['complianceExpiry'],
+            lastVerifiedAt: $clean['lastVerifiedAt'],
+            rackCapacity: $clean['rackCapacity'],
+            rackCapacityU: $clean['rackCapacityU'],
+            heightU: $clean['heightU'],
+            rackPositionU: $clean['rackPositionU'],
+            powerDrawWatts: $clean['powerDrawWatts'],
+            portCount: $clean['portCount'],
+            roomId: $clean['roomId'],
+            rackId: $clean['rackId'],
+            networkId: $clean['networkId'],
+            dependsOnIds: $clean['dependsOnIds'],
+            networkInterfaces: $clean['networkInterfaces'],
+            customFields: $clean['customFields'],
             decommissionedAt: null,
             decommissionReason: null,
             decommissionedById: null,
@@ -333,7 +369,7 @@ final class AssetService
                 $raw['licenseCount'] = null;
                 $raw['licenseExpiry'] = null;
             }
-            if ($rawType !== 'server') {
+            if (!in_array($rawType, ['server', 'switch', 'network'], true)) {
                 $raw['hostname'] = null;
                 $raw['ipAddress'] = null;
                 $raw['operatingSystem'] = null;
@@ -343,6 +379,23 @@ final class AssetService
             }
             if ($rawType === 'service') {
                 $raw['vendor'] = null;
+            }
+            if ($rawType !== 'room') {
+                $raw['rackCapacity'] = null;
+            }
+            if ($rawType !== 'rack') {
+                $raw['rackCapacityU'] = null;
+                $raw['roomId'] = null;
+            }
+            if (!in_array($rawType, ['server', 'switch'], true)) {
+                $raw['rackId'] = null;
+                $raw['heightU'] = null;
+                $raw['rackPositionU'] = null;
+                $raw['powerDrawWatts'] = null;
+                $raw['portCount'] = null;
+            }
+            if (!in_array($rawType, ['server', 'switch', 'network'], true)) {
+                $raw['networkId'] = null;
             }
         }
 
@@ -492,6 +545,92 @@ final class AssetService
             }
         }
 
+        $category = $string('category', 'CI category', 60);
+        $refreshDate = $date('refreshDate', 'Refresh date');
+        $vendorSupportEndDate = $date('vendorSupportEndDate', 'Vendor support end date');
+        $complianceExpiry = $date('complianceExpiry', 'Compliance expiry');
+        $lastVerifiedAt = $date('lastVerifiedAt', 'Last verified date');
+        $complianceStatus = $string('complianceStatus', 'Compliance status', 40);
+        if ($complianceStatus !== null && !in_array($complianceStatus, $this->config->complianceStatusIds(), true)) {
+            $errors['complianceStatus'] = 'Select a valid compliance status.';
+        }
+        $intField = function (string $key, string $label, int $min, int $max, bool $required = false) use (&$raw, &$errors): ?int {
+            $value = $raw[$key] ?? null;
+            if ($value === null || $value === '') {
+                if ($required) $errors[$key] = $label . ' is required.';
+                return null;
+            }
+            if (is_int($value)) $n = $value;
+            elseif (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) $n = (int) trim($value);
+            else { $errors[$key] = $label . ' must be a whole number.'; return null; }
+            if ($n < $min || $n > $max) { $errors[$key] = sprintf('%s must be between %d and %d.', $label, $min, $max); return null; }
+            return $n;
+        };
+        $rackCapacity = $rawType === 'room' ? $intField('rackCapacity', 'Rack capacity', 1, 10000) : null;
+        $rackCapacityU = $rawType === 'rack' ? ($intField('rackCapacityU', 'Rack capacity (U)', 1, 100) ?? 42) : null;
+        $heightU = in_array($rawType, ['server', 'switch'], true) ? ($intField('heightU', 'Height (U)', 1, 100) ?? 1) : null;
+        $rackPositionU = in_array($rawType, ['server', 'switch'], true) ? $intField('rackPositionU', 'Rack position (U)', 1, 100) : null;
+        $powerDrawWatts = in_array($rawType, ['server', 'switch'], true) ? $intField('powerDrawWatts', 'Power draw (W)', 0, 1000000) : null;
+        $portCount = $rawType === 'switch' ? $intField('portCount', 'Switch ports', 1, 4096) : null;
+        $roomId = $rawType === 'rack' ? $string('roomId', 'Room', 64) : null;
+        $rackId = in_array($rawType, ['server', 'switch'], true) ? $string('rackId', 'Rack', 64) : null;
+        $networkId = in_array($rawType, ['server', 'switch', 'network'], true) ? $string('networkId', 'Network', 64) : null;
+        $dependsOnIds = array_values(array_unique(array_filter(array_map('strval', is_array($raw['dependsOnIds'] ?? null) ? $raw['dependsOnIds'] : []), static fn($v) => $v !== '')));
+        $networkInterfaces = is_array($raw['networkInterfaces'] ?? null) ? $raw['networkInterfaces'] : [];
+        $customFields = is_array($raw['customFields'] ?? null) ? $raw['customFields'] : [];
+        $allAssets = $this->assets->forTenant($tenantId);
+        $assetById = [];
+        foreach ($allAssets as $a) $assetById[$a->id] = $a;
+        if ($roomId !== null) {
+            $room = $assetById[$roomId] ?? null;
+            if ($room === null || $room->type !== 'room') $errors['roomId'] = 'Select an existing data centre room CI.';
+            elseif ($room->rackCapacity !== null && $room->id !== $existing?->id) {
+                $count = 0; foreach ($allAssets as $a) { if ($a->type === 'rack' && $a->roomId === $room->id && $a->id !== $existing?->id && !$a->isDecommissioned()) $count++; }
+                if ($count >= $room->rackCapacity) $errors['roomId'] = 'The selected room has reached its rack capacity.';
+            }
+        }
+        $rack = null;
+        if ($rackId !== null) {
+            $rack = $assetById[$rackId] ?? null;
+            if ($rack === null || $rack->type !== 'rack') $errors['rackId'] = 'Select an existing rack CI.';
+            elseif ($rack->isDecommissioned()) $errors['rackId'] = 'Cannot place a CI in a decommissioned rack.';
+        }
+        if ($networkId !== null) {
+            $net = $assetById[$networkId] ?? null;
+            if ($net === null || $net->type !== 'network') $errors['networkId'] = 'Select an existing network CI.';
+        }
+        if ($rack !== null && !isset($errors['rackId']) && $heightU !== null && $rackPositionU !== null) {
+            $capacity = $rack->rackCapacityU ?? 42;
+            if ($rackPositionU + $heightU - 1 > $capacity) {
+                $errors['rackPositionU'] = sprintf('This CI does not fit in the rack (rack capacity %dU).', $capacity);
+            } else {
+                foreach ($allAssets as $other) {
+                    if ($other->id === $existing?->id || $other->isDecommissioned()) continue;
+                    if (!in_array($other->type, ['server', 'switch'], true) || $other->rackId !== $rack->id) continue;
+                    $oStart = $other->rackPositionU ?? 1; $oEnd = $oStart + ($other->heightU ?? 1) - 1;
+                    $nStart = $rackPositionU; $nEnd = $rackPositionU + $heightU - 1;
+                    if ($nStart <= $oEnd && $oStart <= $nEnd) { $errors['rackPositionU'] = sprintf('Slot overlaps with %s (%s).', $other->ciNumber, $other->name); break; }
+                }
+            }
+        }
+        foreach ($dependsOnIds as $depId) {
+            if ($depId === ($existing?->id ?? '')) { $errors['dependsOnIds'] = 'A CI cannot depend on itself.'; break; }
+            if (!isset($assetById[$depId])) { $errors['dependsOnIds'] = 'One or more dependency CIs do not exist in this tenant.'; break; }
+        }
+        if (count($networkInterfaces) > 64) $errors['networkInterfaces'] = 'At most 64 network interfaces are supported.';
+        foreach ($networkInterfaces as $iface) {
+            if (isset($iface['connectedSwitchId']) && is_string($iface['connectedSwitchId']) && $iface['connectedSwitchId'] !== '') {
+                $sw = $assetById[$iface['connectedSwitchId']] ?? null;
+                if ($sw === null || $sw->type !== 'switch') { $errors['networkInterfaces'] = 'A network interface references a switch CI that does not exist.'; break; }
+            }
+        }
+        if (count($customFields) > 50) $errors['customFields'] = 'At most 50 custom fields are supported.';
+        foreach ($customFields as $k => $v) {
+            if (!is_string($k) || trim($k) === '' || mb_strlen($k) > 60) { $errors['customFields'] = 'Custom field keys must be non-empty strings of at most 60 characters.'; break; }
+            if (!is_scalar($v) && $v !== null) { $errors['customFields'] = 'Custom field values must be text, numbers or booleans.'; break; }
+            if (mb_strlen((string)$v) > 500) { $errors['customFields'] = 'Custom field values must be 500 characters or fewer.'; break; }
+        }
+
         return [
             'name' => $name,
             'type' => $type,
@@ -519,6 +658,24 @@ final class AssetService
             'endOfSupportDate' => $endOfSupportDate,
             'reviewDate' => $reviewDate,
             'notes' => $notes,
+            'category' => $category,
+            'refreshDate' => $refreshDate,
+            'vendorSupportEndDate' => $vendorSupportEndDate,
+            'complianceStatus' => $complianceStatus,
+            'complianceExpiry' => $complianceExpiry,
+            'lastVerifiedAt' => $lastVerifiedAt,
+            'rackCapacity' => $rackCapacity,
+            'rackCapacityU' => $rackCapacityU,
+            'heightU' => $heightU,
+            'rackPositionU' => $rackPositionU,
+            'powerDrawWatts' => $powerDrawWatts,
+            'portCount' => $portCount,
+            'roomId' => $roomId,
+            'rackId' => $rackId,
+            'networkId' => $networkId,
+            'dependsOnIds' => $dependsOnIds,
+            'networkInterfaces' => $networkInterfaces,
+            'customFields' => $customFields,
         ];
     }
 

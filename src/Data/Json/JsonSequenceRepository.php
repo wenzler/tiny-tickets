@@ -12,13 +12,16 @@ use TinyTickets\Contracts\SequenceRepositoryInterface;
 final class JsonSequenceRepository implements SequenceRepositoryInterface
 {
     private const FILE = 'counters.json';
-    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => []];
+    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => [], 'problemCounters' => [], 'serviceRequestCounters' => [], 'knowledgeCounters' => []];
 
     public function __construct(
         private readonly JsonFileStore $store,
         private readonly string $prefix = 'INC-',
         private readonly string $assetPrefix = 'CI-',
         private readonly string $changePrefix = 'CHG-',
+        private readonly string $problemPrefix = 'PRB-',
+        private readonly string $serviceRequestPrefix = 'SR-',
+        private readonly string $knowledgePrefix = 'KB-',
     ) {
     }
 
@@ -35,6 +38,21 @@ final class JsonSequenceRepository implements SequenceRepositoryInterface
     public function nextChangeNumber(string $tenantId): string
     {
         return $this->next('changeCounters', $tenantId, $this->changePrefix);
+    }
+
+    public function nextProblemNumber(string $tenantId): string
+    {
+        return $this->next('problemCounters', $tenantId, $this->problemPrefix);
+    }
+
+    public function nextServiceRequestNumber(string $tenantId): string
+    {
+        return $this->next('serviceRequestCounters', $tenantId, $this->serviceRequestPrefix);
+    }
+
+    public function nextKnowledgeNumber(string $tenantId): string
+    {
+        return $this->next('knowledgeCounters', $tenantId, $this->knowledgePrefix);
     }
 
     private function next(string $bucket, string $tenantId, string $prefix): string

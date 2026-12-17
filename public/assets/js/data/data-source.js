@@ -269,6 +269,36 @@ export class HttpDataSource {
     return (await this.http.post(`/notifications/${encodeURIComponent(id)}/retry`, {})).data;
   }
 
+  // --- Problems ------------------------------------------------------------
+  async listProblems() { return (await this.http.get('/problems')).data; }
+  async getProblem(id) { return (await this.http.get(`/problems/${encodeURIComponent(id)}`)).data; }
+  async createProblem(payload) { return (await this.http.post('/problems', payload)).data; }
+  async updateProblem(id, payload) { return (await this.http.patch(`/problems/${encodeURIComponent(id)}`, payload)).data; }
+  async transitionProblem(id, payload) { return (await this.http.post(`/problems/${encodeURIComponent(id)}/transition`, payload)).data; }
+
+  // --- Service requests ----------------------------------------------------
+  async listServiceRequests() { return (await this.http.get('/service-requests')).data; }
+  async getServiceRequest(id) { return (await this.http.get(`/service-requests/${encodeURIComponent(id)}`)).data; }
+  async createServiceRequest(payload) { return (await this.http.post('/service-requests', payload)).data; }
+  async actionServiceRequest(id, payload) { return (await this.http.post(`/service-requests/${encodeURIComponent(id)}/action`, payload)).data; }
+
+  // --- Knowledge -----------------------------------------------------------
+  async listKnowledge(params = {}) { return (await this.http.get('/knowledge', params)).data; }
+  async getKnowledge(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}`)).data; }
+  async createKnowledge(payload) { return (await this.http.post('/knowledge', payload)).data; }
+  async updateKnowledge(id, payload) { return (await this.http.patch(`/knowledge/${encodeURIComponent(id)}`, payload)).data; }
+  async actionKnowledge(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/action`, payload)).data; }
+
+  // --- Reporting, SLA levels, categories, change calendar ------------------
+  async getServiceOwnerReport() { return (await this.http.get('/reports/service-owner')).data; }
+  async listSlaLevels() { return (await this.http.get('/sla-levels')).data; }
+  async updateSlaLevel(id, payload) { return (await this.http.patch(`/sla-levels/${encodeURIComponent(id)}`, payload)).data; }
+  async listCategories(objectType) { return (await this.http.get('/categories', { objectType })).data; }
+  async createCategory(payload) { return (await this.http.post('/categories', payload)).data; }
+  async updateCategory(id, payload) { return (await this.http.patch(`/categories/${encodeURIComponent(id)}`, payload)).data; }
+  async deactivateCategory(id) { return (await this.http.delete(`/categories/${encodeURIComponent(id)}`)).data; }
+  async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
+
   // --- Privacy (public) ----------------------------------------------------
   async unsubscribe(token) {
     return (await this.http.post('/privacy/unsubscribe', { token })).data;

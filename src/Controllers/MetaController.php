@@ -17,7 +17,7 @@ use TinyTickets\Services\SetupService;
  */
 final class MetaController
 {
-    private const FORMS = ['setup', 'ticket_create', 'ticket_update', 'comment', 'user', 'group', 'routing_rule', 'routing_test', 'tenant', 'asset', 'decommission_asset', 'change', 'change_reason', 'change_complete', 'mail_queue', 'directory'];
+    private const FORMS = ['setup', 'ticket_create', 'ticket_update', 'comment', 'user', 'group', 'routing_rule', 'routing_test', 'tenant', 'asset', 'decommission_asset', 'change', 'change_reason', 'change_complete', 'mail_queue', 'directory', 'problem', 'service_request', 'knowledge', 'category', 'sla_level'];
 
     public function __construct(
         private readonly AuthService $auth,

@@ -1,11 +1,14 @@
 {
   "app": {
     "name": "Tiny Tickets",
-    "version": "1.3.0",
+    "version": "1.5.0",
     "ticketPrefix": "INC-",
     "majorIncidentPriority": "critical",
     "assetPrefix": "CI-",
-    "changePrefix": "CHG-"
+    "changePrefix": "CHG-",
+    "problemPrefix": "PRB-",
+    "serviceRequestPrefix": "SR-",
+    "knowledgePrefix": "KB-"
   },
   "roles": [
     {
@@ -33,11 +36,35 @@
       "permission": "changes.approve"
     },
     {
+      "id": "problem_manager",
+      "label": "Problem Manager",
+      "description": "Owns the problem process, closes problems and publishes known errors.",
+      "rank": 41,
+      "color": "danger",
+      "permission": "problems.close"
+    },
+    {
       "id": "incident_manager",
       "label": "Incident Manager",
       "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox.",
       "rank": 40,
       "color": "info"
+    },
+    {
+      "id": "service_request_manager",
+      "label": "Service Request Manager",
+      "description": "Manages the service request catalogue, approves and closes service requests.",
+      "rank": 39,
+      "color": "danger",
+      "permission": "service_requests.approve"
+    },
+    {
+      "id": "knowledge_manager",
+      "label": "Knowledge Manager",
+      "description": "Owns the knowledge process, reviews, publishes and archives KCS articles.",
+      "rank": 38,
+      "color": "danger",
+      "permission": "knowledge.publish"
     },
     {
       "id": "change_coordinator",
@@ -48,12 +75,52 @@
       "permission": "changes.manage"
     },
     {
+      "id": "problem_coordinator",
+      "label": "Problem Coordinator",
+      "description": "Investigates problems, links incidents/changes/CIs and records workarounds and root causes.",
+      "rank": 35,
+      "color": "primary",
+      "permission": "problems.manage"
+    },
+    {
+      "id": "service_request_coordinator",
+      "label": "Service Request Coordinator",
+      "description": "Fulfils service requests and coordinates queues.",
+      "rank": 33,
+      "color": "primary",
+      "permission": "service_requests.manage"
+    },
+    {
+      "id": "knowledge_coordinator",
+      "label": "Knowledge Coordinator",
+      "description": "Creates and edits knowledge articles and KCS drafts.",
+      "rank": 32,
+      "color": "primary",
+      "permission": "knowledge.manage"
+    },
+    {
       "id": "asset_manager",
       "label": "Asset Manager",
       "description": "Maintains configuration items in the CMDB: registers, updates, decommissions and reactivates CIs.",
       "rank": 30,
       "color": "primary",
       "permission": "assets.manage"
+    },
+    {
+      "id": "service_level_manager",
+      "label": "Service Level Manager",
+      "description": "Maintains the tenant SLA levels by CI business criticality and environment and owns SLO targets.",
+      "rank": 29,
+      "color": "info",
+      "permission": "admin.sla"
+    },
+    {
+      "id": "data_administrator",
+      "label": "Data Administrator",
+      "description": "Maintains tenant category management per object type on top of the immutable base catalogue.",
+      "rank": 28,
+      "color": "primary",
+      "permission": "admin.categories"
     },
     {
       "id": "incident_coordinator",
@@ -63,12 +130,33 @@
       "color": "success"
     },
     {
+      "id": "problem_user",
+      "label": "Problem User",
+      "description": "Creates and follows problem investigations.",
+      "rank": 24,
+      "color": "info"
+    },
+    {
+      "id": "service_request_user",
+      "label": "Service Request User",
+      "description": "Creates service requests from the catalogue.",
+      "rank": 23,
+      "color": "info"
+    },
+    {
       "id": "message_gateway",
       "label": "Message Gateway",
       "description": "Application role for the mail agent. API tokens for this user can pull queued mail and report delivery results.",
       "rank": 22,
       "color": "info",
       "permission": "mail.agent"
+    },
+    {
+      "id": "knowledge_user",
+      "label": "Knowledge User",
+      "description": "Contributes knowledge articles and views the knowledge base.",
+      "rank": 22,
+      "color": "info"
     },
     {
       "id": "ci_discovery",
@@ -91,49 +179,81 @@
       "*"
     ],
     "tenant_administrator": [
-      "tickets.viewAll",
+      "admin.categories",
+      "admin.groups",
+      "admin.mail",
+      "admin.notifications",
+      "admin.routing",
+      "admin.sla",
+      "admin.tenant",
+      "admin.users",
+      "assets.manage",
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.archive",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.publish",
+      "knowledge.viewAll",
+      "problems.close",
+      "problems.create",
+      "problems.manage",
+      "problems.viewAll",
+      "service_requests.approve",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.viewAll",
+      "tickets.assign",
+      "tickets.commentInternal",
       "tickets.create",
       "tickets.createOnBehalf",
       "tickets.update",
-      "tickets.commentInternal",
-      "tickets.assign",
-      "admin.users",
-      "admin.groups",
-      "admin.routing",
-      "admin.notifications",
-      "admin.tenant",
-      "admin.mail",
-      "assets.view",
-      "assets.manage",
-      "changes.viewBasic"
+      "tickets.viewAll"
     ],
     "incident_manager": [
-      "tickets.viewAll",
+      "admin.groups",
+      "admin.notifications",
+      "admin.routing",
+      "assets.manage",
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.viewAll",
+      "problems.create",
+      "problems.manage",
+      "problems.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.viewAll",
+      "tickets.assign",
+      "tickets.commentInternal",
       "tickets.create",
       "tickets.createOnBehalf",
       "tickets.update",
-      "tickets.commentInternal",
-      "tickets.assign",
-      "admin.groups",
-      "admin.routing",
-      "admin.notifications",
-      "assets.view",
-      "assets.manage",
-      "changes.viewBasic"
+      "tickets.viewAll"
     ],
     "incident_coordinator": [
-      "tickets.viewGroup",
+      "assets.view",
+      "changes.viewBasic",
+      "knowledge.viewPublished",
+      "service_requests.create",
+      "service_requests.viewOwn",
+      "tickets.assign",
+      "tickets.commentInternal",
       "tickets.create",
       "tickets.createOnBehalf",
       "tickets.update",
-      "tickets.commentInternal",
-      "tickets.assign",
-      "assets.view",
-      "changes.viewBasic"
+      "tickets.viewGroup"
     ],
     "service_requester": [
-      "tickets.create",
-      "changes.viewBasic"
+      "changes.viewBasic",
+      "knowledge.viewPublished",
+      "service_requests.create",
+      "service_requests.viewOwn",
+      "tickets.create"
     ],
     "change_manager": [
       "changes.viewAll",
@@ -155,6 +275,60 @@
     "ci_discovery": [
       "ci.register",
       "ci.updateAny"
+    ],
+    "problem_manager": [
+      "problems.viewAll",
+      "problems.create",
+      "problems.manage",
+      "problems.close"
+    ],
+    "problem_coordinator": [
+      "problems.viewAll",
+      "problems.create",
+      "problems.manage"
+    ],
+    "problem_user": [
+      "problems.viewAll",
+      "problems.create"
+    ],
+    "service_request_manager": [
+      "service_requests.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage",
+      "service_requests.approve"
+    ],
+    "service_request_coordinator": [
+      "service_requests.viewAll",
+      "service_requests.create",
+      "service_requests.createOnBehalf",
+      "service_requests.manage"
+    ],
+    "service_request_user": [
+      "service_requests.viewOwn",
+      "service_requests.create"
+    ],
+    "knowledge_manager": [
+      "knowledge.viewAll",
+      "knowledge.create",
+      "knowledge.manage",
+      "knowledge.publish",
+      "knowledge.archive"
+    ],
+    "knowledge_coordinator": [
+      "knowledge.viewAll",
+      "knowledge.create",
+      "knowledge.manage"
+    ],
+    "knowledge_user": [
+      "knowledge.viewAll",
+      "knowledge.create"
+    ],
+    "data_administrator": [
+      "admin.categories"
+    ],
+    "service_level_manager": [
+      "admin.sla"
     ]
   },
   "statuses": [
@@ -547,6 +721,48 @@
       "description": "A physical or virtual server, appliance or hosted compute instance.",
       "color": "warning",
       "icon": "bi-hdd-rack"
+    },
+    {
+      "id": "room",
+      "label": "Data centre room",
+      "description": "A physical room or data hall containing racks.",
+      "color": "info",
+      "icon": "bi-building"
+    },
+    {
+      "id": "rack",
+      "label": "Rack / cabinet",
+      "description": "A rack with fixed unit capacity inside a room, containing servers and switches.",
+      "color": "secondary",
+      "icon": "bi-hdd-rack-fill"
+    },
+    {
+      "id": "network",
+      "label": "Network",
+      "description": "A network segment/VLAN with subnet and site attributes.",
+      "color": "primary",
+      "icon": "bi-diagram-2"
+    },
+    {
+      "id": "switch",
+      "label": "Network switch",
+      "description": "A rack-mounted switch providing network interfaces/ports.",
+      "color": "warning",
+      "icon": "bi-ethernet"
+    },
+    {
+      "id": "database",
+      "label": "Database / data store",
+      "description": "A database instance or managed data store.",
+      "color": "primary",
+      "icon": "bi-database"
+    },
+    {
+      "id": "application",
+      "label": "Application / workload",
+      "description": "A logical application or workload deployed on infrastructure.",
+      "color": "info",
+      "icon": "bi-window"
     }
   ],
   "assetLifecycleStatuses": [
@@ -901,5 +1117,202 @@
     "Asia/Tokyo",
     "Australia/Sydney",
     "Pacific/Auckland"
-  ]
+  ],
+  "complianceStatuses": [
+    {
+      "id": "compliant",
+      "label": "Compliant",
+      "color": "success"
+    },
+    {
+      "id": "non_compliant",
+      "label": "Non-compliant",
+      "color": "danger"
+    },
+    {
+      "id": "pending",
+      "label": "Pending / in assessment",
+      "color": "warning"
+    },
+    {
+      "id": "exception",
+      "label": "Exception approved",
+      "color": "info"
+    }
+  ],
+  "problemCategories": [
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure"
+    },
+    {
+      "id": "application",
+      "label": "Application"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "security",
+      "label": "Security"
+    },
+    {
+      "id": "process",
+      "label": "Process / service"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "serviceRequestCategories": [
+    {
+      "id": "access",
+      "label": "Access & accounts"
+    },
+    {
+      "id": "hardware",
+      "label": "Hardware & devices"
+    },
+    {
+      "id": "software",
+      "label": "Software & licences"
+    },
+    {
+      "id": "service",
+      "label": "New service / onboarding"
+    },
+    {
+      "id": "change",
+      "label": "Standard change request"
+    },
+    {
+      "id": "information",
+      "label": "Information request"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "knowledgeCategories": [
+    {
+      "id": "howto",
+      "label": "How-to article"
+    },
+    {
+      "id": "troubleshooting",
+      "label": "Troubleshooting"
+    },
+    {
+      "id": "known-error",
+      "label": "Known error / workaround"
+    },
+    {
+      "id": "policy",
+      "label": "Policy / process"
+    },
+    {
+      "id": "faq",
+      "label": "FAQ"
+    }
+  ],
+  "assetCategories": [
+    {
+      "id": "compute",
+      "label": "Compute"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "storage",
+      "label": "Storage"
+    },
+    {
+      "id": "facility",
+      "label": "Facility / DCIM"
+    },
+    {
+      "id": "business-service",
+      "label": "Business service"
+    },
+    {
+      "id": "application",
+      "label": "Application"
+    },
+    {
+      "id": "security",
+      "label": "Security"
+    },
+    {
+      "id": "other",
+      "label": "Other"
+    }
+  ],
+  "serviceCatalog": [
+    {
+      "id": "access-request",
+      "label": "Access request",
+      "description": "Request access to a system or role.",
+      "category": "access"
+    },
+    {
+      "id": "new-laptop",
+      "label": "New laptop / device",
+      "description": "Request a standard end-user device.",
+      "category": "hardware"
+    },
+    {
+      "id": "software-install",
+      "label": "Software installation",
+      "description": "Install approved software.",
+      "category": "software"
+    },
+    {
+      "id": "new-starter",
+      "label": "New starter onboarding",
+      "description": "Provision accounts, devices and access for a new joiner.",
+      "category": "service"
+    },
+    {
+      "id": "standard-change",
+      "label": "Standard change",
+      "description": "Pre-approved routine change.",
+      "category": "change"
+    },
+    {
+      "id": "other",
+      "label": "Other request",
+      "description": "A service request not listed above.",
+      "category": "other"
+    }
+  ],
+  "slaBaseMinutes": {
+    "critical": {
+      "response": 15,
+      "resolution": 240
+    },
+    "high": {
+      "response": 30,
+      "resolution": 480
+    },
+    "medium": {
+      "response": 120,
+      "resolution": 1440
+    },
+    "low": {
+      "response": 480,
+      "resolution": 2880
+    }
+  },
+  "slaEnvironmentFactors": {
+    "production": 1.0,
+    "disaster_recovery": 1.0,
+    "staging": 2.0,
+    "test": 4.0,
+    "development": 8.0
+  }
 }

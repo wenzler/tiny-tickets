@@ -1,0 +1,70 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Services;
+use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\SequenceRepositoryInterface; use TinyTickets\Contracts\ServiceRequestRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface; use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ServiceRequestDTO; use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig;
+final class ServiceRequestService
+{
+    public function __construct(
+        private readonly ServiceRequestRepositoryInterface $requests, private readonly SequenceRepositoryInterface $sequences,
+        private readonly AssetRepositoryInterface $assets, private readonly UserRepositoryInterface $users,
+        private readonly GroupRepositoryInterface $groups, private readonly ItsmConfig $config,
+        private readonly ?CategoryService $categories = null,
+    ) {}
+    private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('service_requests.viewAll'); }
+    private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
+        return $ctx->tenantCan('service_requests.viewAll') || $ctx->tenantCan('service_requests.viewOwn') || $ctx->tenantCan('service_requests.manage')
+            || $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email)
+            || ($r->assigneeId!==null&&$r->assigneeId===$ctx->user->id) || ($r->supportGroupId!==null&&in_array($r->supportGroupId,$ctx->user->groupIds,true));
+    }
+    public function overview(AuthContextDTO $ctx): array {
+        $rows=[]; foreach($this->requests->forTenant($ctx->tenant->id) as $r){ if($this->canView($ctx,$r)) $rows[]=$this->transform($r); }
+        usort($rows,fn($a,$b)=>strcmp($b['createdAt'],$a['createdAt']));
+        $counts=['total'=>count($rows)]; foreach(['new','approved','in_progress','fulfilled','rejected','cancelled'] as $s){ $counts[$s]=count(array_filter($rows,fn($x)=>$x['status']===$s)); }
+        return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$this->config->all()['serviceCatalog']??[]];
+    }
+    public function show(AuthContextDTO $ctx,string $id): array { $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $this->transform($r,true); }
+    public function create(AuthContextDTO $ctx,array $input): ServiceRequestDTO {
+        if(!$ctx->can('service_requests.create')&&!$ctx->can('service_requests.manage')) throw HttpException::forbidden('You do not have permission to create service requests.');
+        $errors=[]; $title=trim((string)($input['title']??'')); $desc=trim((string)($input['description']??''));
+        if(mb_strlen($title)<5||mb_strlen($title)>160) $errors['title']='Title must be between 5 and 160 characters.';
+        if(mb_strlen($desc)<10||mb_strlen($desc)>5000) $errors['description']='Description must be between 10 and 5000 characters.';
+        $catalog=trim((string)($input['catalogItem']??'other')); $catalogRow=null; foreach(($this->config->all()['serviceCatalog']??[]) as $c){ if((string)$c['id']===$catalog){ $catalogRow=$c; break; } } if($catalogRow===null) $errors['catalogItem']='Select a valid catalogue item.';
+        $category=trim((string)($input['category']??($catalogRow['category']??'other'))); if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'service_request',$category) : !in_array($category,array_column($this->config->all()['serviceRequestCategories']??[],'id'),true)) $category='other';
+        $priority=trim((string)($input['priority']??'medium')); if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
+        $assetIds=Input::stringList($input['assetIds']??[]); foreach($assetIds as $aid){ if($this->assets->find($ctx->tenant->id,$aid)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
+        $canOnBehalf=$ctx->can('service_requests.createOnBehalf');
+        $reqName=$ctx->user->name; $reqEmail=$ctx->user->email;
+        if($canOnBehalf){ $rn=trim((string)($input['requesterName']??'')); $re=strtolower(trim((string)($input['requesterEmail']??''))); if($rn!=='') $reqName=$rn; if($re!=='') $reqEmail=$re; }
+        if(mb_strlen($reqName)<2||mb_strlen($reqName)>100) $errors['requesterName']='Enter a requester name.';
+        if(!Input::isEmail($reqEmail)) $errors['requesterEmail']='Enter a valid requester email.';
+        $groupId=trim((string)($input['supportGroupId']??'')); if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
+        if($errors!==[]) throw HttpException::validation($errors);
+        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now);
+        $this->event($r,'service_request_created',$ctx,'Service request created.'); $this->requests->save($r); return $r;
+    }
+    public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
+        $r=$this->findOrFail($ctx,$id); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('service_requests.manage');
+        switch($action){
+            case 'approve': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
+            case 'reject': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
+            case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); $r->status='in_progress'; if(isset($input['assigneeId'])&&is_string($input['assigneeId'])){ $u=$this->users->findById($input['assigneeId']); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); $r->assigneeId=$u->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
+            case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
+            case 'cancel': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot cancel this service request.'); if(in_array($r->status,['fulfilled','rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be cancelled.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a cancellation reason.']); $r->status='cancelled'; $r->cancelledAt=$now; $r->decisionNote=$note; $this->event($r,'service_request_cancelled',$ctx,'Service request cancelled.'); break;
+            case 'reopen': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot reopen this service request.'); if(!in_array($r->status,['rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be reopened.','service_request_invalid_transition'); $r->status='new'; $r->cancelledAt=null; $this->event($r,'service_request_reopened',$ctx,'Service request reopened.'); break;
+            default: throw HttpException::validation(['action'=>'Select a valid service request action.']);
+        }
+        $r->updatedAt=$now; $this->requests->save($r); return $r;
+    }
+    private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
+    private function transform(ServiceRequestDTO $r,bool $detail=false): array {
+        $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
+        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
+        return $d;
+    }
+    private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,[]); }
+}

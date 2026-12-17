@@ -27,6 +27,14 @@ import { renderRoutingPage } from './pages/routing.js';
 import { renderTenantsPage } from './pages/tenants.js';
 import { renderNotificationsPage } from './pages/notifications.js';
 import { renderMailPage } from './pages/mail.js';
+import { renderProblemsPage } from './pages/problems.js';
+import { renderProblemDetailPage } from './pages/problem-detail.js';
+import { renderServiceRequestsPage } from './pages/service-requests.js';
+import { renderKnowledgePage } from './pages/knowledge.js';
+import { renderReportsPage } from './pages/reports.js';
+import { renderCategoriesPage } from './pages/categories.js';
+import { renderSlaPage } from './pages/sla.js';
+import { renderDcimPage } from './pages/dcim.js';
 import { renderPrivacyPage } from './pages/privacy.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
@@ -129,7 +137,15 @@ router
   .add('/admin/routing', guard(renderRoutingPage, ['admin.routing']))
   .add('/admin/tenants', guard(renderTenantsPage, ['admin.tenants', 'admin.tenant']))
   .add('/admin/notifications', guard(renderNotificationsPage, ['admin.notifications']))
-  .add('/admin/mail', guard(renderMailPage, ['admin.mail', 'admin.notifications']));
+  .add('/admin/mail', guard(renderMailPage, ['admin.mail', 'admin.notifications']))
+  .add('/problems', guard(renderProblemsPage, ['problems.viewAll', 'problems.create', 'problems.manage']))
+  .add('/problems/:id', guard(renderProblemDetailPage, ['problems.viewAll', 'problems.create', 'problems.manage']))
+  .add('/service-requests', guard(renderServiceRequestsPage, ['service_requests.viewAll', 'service_requests.viewOwn', 'service_requests.create', 'service_requests.manage']))
+  .add('/knowledge', guard(renderKnowledgePage, ['knowledge.viewAll', 'knowledge.viewPublished', 'knowledge.create', 'knowledge.manage']))
+  .add('/reports', guard(renderReportsPage))
+  .add('/dcim', guard(renderDcimPage, ['assets.view']))
+  .add('/admin/categories', guard(renderCategoriesPage, ['admin.categories']))
+  .add('/admin/sla', guard(renderSlaPage, ['admin.sla']));
 
 http.setUnauthorizedHandler(() => {
   if (!store.state.authenticated) return;

@@ -50,6 +50,7 @@ final class TicketService
         private readonly SlaService $sla,
         private readonly NotificationService $notifications,
         private readonly ItsmConfig $config,
+        private readonly ?CategoryService $categories = null,
     ) {
     }
 
@@ -376,7 +377,7 @@ final class TicketService
         if (array_key_exists('category', $changes)) {
             $value = $this->requireString($changes['category'], 'category', 'Category', $errors);
             if ($value !== null) {
-                if ($this->config->category($value) === null) {
+                if ($this->config->category($value) === null && !($this->categories?->isValid($ctx->tenant->id, 'incident', $value) ?? false)) {
                     $errors['category'] = 'Select a valid category.';
                 } elseif ($value !== $old->category) {
                     $oldLabel = $this->config->categoryLabel($old->category);
@@ -1173,7 +1174,7 @@ final class TicketService
         if (!Input::isEmail($ticket->requester->email)) {
             $errors['requesterEmail'] = 'Enter a valid requester email address.';
         }
-        if ($this->config->category($ticket->category) === null) {
+        if ($this->config->category($ticket->category) === null && !($this->categories?->isValid($ticket->tenantId, 'incident', $ticket->category) ?? false)) {
             $errors['category'] = 'Select a valid category.';
         } elseif ($ticket->subcategory !== null && $this->config->subcategory($ticket->category, $ticket->subcategory) === null) {
             $errors['subcategory'] = 'Select a subcategory that belongs to the chosen category.';

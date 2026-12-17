@@ -1,0 +1,67 @@
+{
+  "id": "category",
+  "title": "Category",
+  "description": "Custom category on top of the immutable base catalogue. Base categories are always included and cannot be edited or deleted.",
+  "submitLabel": "Save category",
+  "fields": [
+    {
+      "name": "objectType",
+      "label": "Object type",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "options": [
+        {
+          "value": "incident",
+          "label": "Incidents"
+        },
+        {
+          "value": "change",
+          "label": "Changes"
+        },
+        {
+          "value": "asset",
+          "label": "Assets / CIs"
+        },
+        {
+          "value": "problem",
+          "label": "Problems"
+        },
+        {
+          "value": "service_request",
+          "label": "Service requests"
+        },
+        {
+          "value": "knowledge",
+          "label": "Knowledge"
+        }
+      ]
+    },
+    {
+      "name": "id",
+      "label": "Key (optional)",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 40,
+      "help": "Lowercase slug; generated from label if blank."
+    },
+    {
+      "name": "label",
+      "label": "Label",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 80
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 200
+    }
+  ]
+}

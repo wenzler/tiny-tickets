@@ -1,0 +1,112 @@
+{
+  "id": "service_request",
+  "title": "Service request",
+  "description": "Raise a request from the service catalogue. A service request is separate from an incident and follows approval and fulfilment.",
+  "submitLabel": "Submit request",
+  "fields": [
+    {
+      "name": "catalogItem",
+      "label": "Catalogue item",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "default": "other",
+      "options": [
+        {
+          "value": "access-request",
+          "label": "Access request"
+        },
+        {
+          "value": "new-laptop",
+          "label": "New laptop / device"
+        },
+        {
+          "value": "software-install",
+          "label": "Software installation"
+        },
+        {
+          "value": "new-starter",
+          "label": "New starter onboarding"
+        },
+        {
+          "value": "standard-change",
+          "label": "Standard change"
+        },
+        {
+          "value": "other",
+          "label": "Other request"
+        }
+      ]
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "serviceRequestCategories",
+      "default": "other"
+    },
+    {
+      "name": "title",
+      "label": "Summary",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160
+    },
+    {
+      "name": "description",
+      "label": "Details",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3
+    },
+    {
+      "name": "priority",
+      "label": "Priority",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "priorities",
+      "default": "medium",
+      "labelKey": "label"
+    },
+    {
+      "name": "supportGroupId",
+      "label": "Fulfilment group",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "groups",
+      "emptyOption": "Auto / unassigned"
+    },
+    {
+      "name": "assetIds",
+      "label": "Related CIs",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "assets"
+    },
+    {
+      "name": "requesterName",
+      "label": "Requester name (on behalf)",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 100
+    },
+    {
+      "name": "requesterEmail",
+      "label": "Requester email (on behalf)",
+      "type": "email",
+      "col": 6,
+      "required": false,
+      "maxLength": 190
+    }
+  ]
+}

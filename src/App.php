@@ -12,13 +12,19 @@ use TinyTickets\Auth\LocalUserDirectoryProvider;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Controllers\AssetController;
 use TinyTickets\Controllers\AuthController;
+use TinyTickets\Controllers\CategoryController;
 use TinyTickets\Controllers\ChangeController;
 use TinyTickets\Controllers\GroupController;
+use TinyTickets\Controllers\KnowledgeController;
 use TinyTickets\Controllers\MailAgentController;
 use TinyTickets\Controllers\MailQueueController;
 use TinyTickets\Controllers\TenantDirectoryController;
 use TinyTickets\Controllers\MetaController;
 use TinyTickets\Controllers\NotificationController;
+use TinyTickets\Controllers\ProblemController;
+use TinyTickets\Controllers\ReportingController;
+use TinyTickets\Controllers\ServiceRequestController;
+use TinyTickets\Controllers\SlaLevelController;
 use TinyTickets\Controllers\PrivacyController;
 use TinyTickets\Controllers\RoutingRuleController;
 use TinyTickets\Controllers\SetupController;
@@ -31,12 +37,17 @@ use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
 use TinyTickets\Core\Session;
 use TinyTickets\Data\Json\JsonAssetRepository;
+use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Json\JsonGroupRepository;
+use TinyTickets\Data\Json\JsonKnowledgeRepository;
 use TinyTickets\Data\Json\JsonMailQueueRepository;
 use TinyTickets\Data\Json\JsonOutboxRepository;
+use TinyTickets\Data\Json\JsonProblemRepository;
 use TinyTickets\Data\Json\JsonRoutingRuleRepository;
+use TinyTickets\Data\Json\JsonServiceRequestRepository;
+use TinyTickets\Data\Json\JsonSlaLevelRepository;
 use TinyTickets\Data\Json\JsonSequenceRepository;
 use TinyTickets\Data\Json\JsonTenantRepository;
 use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
@@ -45,15 +56,21 @@ use TinyTickets\Data\Json\JsonUserRepository;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\ChangeService;
 use TinyTickets\Services\DirectoryService;
 use TinyTickets\Services\MailAgentService;
 use TinyTickets\Services\MailQueueService;
 use TinyTickets\Services\GroupService;
+use TinyTickets\Services\KnowledgeService;
 use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\NotificationService;
 use TinyTickets\Services\PrivacyService;
+use TinyTickets\Services\ProblemService;
+use TinyTickets\Services\ReportingService;
+use TinyTickets\Services\ServiceRequestService;
+use TinyTickets\Services\SlaLevelService;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
@@ -97,6 +114,11 @@ final class App
     public readonly JsonSequenceRepository $sequenceRepo;
     public readonly JsonMailQueueRepository $mailQueuesRepo;
     public readonly JsonTenantDirectoryRepository $directoriesRepo;
+    public readonly JsonCategoryRepository $categoriesRepo;
+    public readonly JsonSlaLevelRepository $slaLevelsRepo;
+    public readonly JsonProblemRepository $problemsRepo;
+    public readonly JsonServiceRequestRepository $serviceRequestsRepo;
+    public readonly JsonKnowledgeRepository $knowledgeRepo;
 
     public readonly SlaService $sla;
     public readonly CredentialVerifier $credentialVerifier;
@@ -118,6 +140,12 @@ final class App
     public readonly DirectoryService $directoryService;
     public readonly MailQueueService $mailQueueService;
     public readonly MailAgentService $mailAgentService;
+    public readonly CategoryService $categoryService;
+    public readonly SlaLevelService $slaLevelService;
+    public readonly ProblemService $problemService;
+    public readonly ServiceRequestService $serviceRequestService;
+    public readonly KnowledgeService $knowledgeService;
+    public readonly ReportingService $reportingService;
 
     public readonly string $baseUrl;
     public readonly string $basePath;
@@ -145,10 +173,21 @@ final class App
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
-        $prefix = (string) ($this->itsm->get('app')['ticketPrefix'] ?? 'INC-');
-        $assetPrefix = (string) ($this->itsm->get('app')['assetPrefix'] ?? 'CI-');
-        $changePrefix = (string) ($this->itsm->get('app')['changePrefix'] ?? 'CHG-');
-        $this->sequenceRepo = new JsonSequenceRepository($this->store, $prefix, $assetPrefix, $changePrefix);
+        $this->categoriesRepo = new JsonCategoryRepository($this->store);
+        $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
+        $this->problemsRepo = new JsonProblemRepository($this->store);
+        $this->serviceRequestsRepo = new JsonServiceRequestRepository($this->store);
+        $this->knowledgeRepo = new JsonKnowledgeRepository($this->store);
+        $appConfig = $this->itsm->get('app', []);
+        $this->sequenceRepo = new JsonSequenceRepository(
+            $this->store,
+            (string) ($appConfig['ticketPrefix'] ?? 'INC-'),
+            (string) ($appConfig['assetPrefix'] ?? 'CI-'),
+            (string) ($appConfig['changePrefix'] ?? 'CHG-'),
+            (string) ($appConfig['problemPrefix'] ?? 'PRB-'),
+            (string) ($appConfig['serviceRequestPrefix'] ?? 'SR-'),
+            (string) ($appConfig['knowledgePrefix'] ?? 'KB-')
+        );
 
         // --- Domain services -------------------------------------------------
         $this->sla = new SlaService($this->itsm);
@@ -197,6 +236,8 @@ final class App
         );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
+        $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
+        $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo);
         $this->assetService = new AssetService(
             $this->assetsRepo,
@@ -215,7 +256,8 @@ final class App
             $this->usersRepo,
             $this->itsm,
             new ChangeInputTransformer(),
-            $changeTransformer
+            $changeTransformer,
+            $this->categoryService
         );
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories);
@@ -231,7 +273,8 @@ final class App
             new TicketTransformer($this->itsm, $this->sla),
             $this->sla,
             $this->notifications,
-            $this->itsm
+            $this->itsm,
+            $this->categoryService
         );
         $changeController = new ChangeController($this->changeService, $this->auth);
         $assetTransformer = new AssetTransformer($this->itsm);
@@ -242,8 +285,14 @@ final class App
             $this->assetsRepo,
             new GroupTransformer($this->itsm),
             $assetTransformer,
-            $this->directoriesRepo
+            $this->directoriesRepo,
+            $this->categoryService
         );
+
+        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService);
+        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
 
         // --- Controllers / transformers --------------------------------------
         $userTransformer = new UserTransformer($this->itsm);
@@ -281,6 +330,12 @@ final class App
         $mailQueueController = new MailQueueController($this->mailQueueService, $this->auth);
         $mailAgentController = new MailAgentController($this->mailAgentService, $this->auth);
         $tenantDirectoryController = new TenantDirectoryController($this->directoryService, $this->userDirectories, $this->tenantsRepo, $this->auth);
+        $categoryController = new CategoryController($this->categoryService, $this->auth);
+        $slaLevelController = new SlaLevelController($this->slaLevelService, $this->auth);
+        $problemController = new ProblemController($this->problemService, $this->auth);
+        $serviceRequestController = new ServiceRequestController($this->serviceRequestService, $this->auth);
+        $knowledgeController = new KnowledgeController($this->knowledgeService, $this->auth);
+        $reportingController = new ReportingController($this->reportingService, $this->auth);
 
         // --- Routes ----------------------------------------------------------
         $router = new Router();
@@ -299,6 +354,28 @@ final class App
 
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
 
+        $router->get('/api/categories', fn (Request $r, array $p = []) => $categoryController->index($r));
+        $router->post('/api/categories', fn (Request $r, array $p = []) => $categoryController->create($r));
+        $router->patch('/api/categories/{id}', fn (Request $r, array $p) => $categoryController->update($r, $p));
+        $router->delete('/api/categories/{id}', fn (Request $r, array $p) => $categoryController->deactivate($r, $p));
+        $router->get('/api/sla-levels', fn (Request $r, array $p = []) => $slaLevelController->index($r));
+        $router->patch('/api/sla-levels/{id}', fn (Request $r, array $p) => $slaLevelController->update($r, $p));
+        $router->get('/api/problems', fn (Request $r, array $p = []) => $problemController->index($r));
+        $router->post('/api/problems', fn (Request $r, array $p = []) => $problemController->create($r));
+        $router->get('/api/problems/{id}', fn (Request $r, array $p) => $problemController->show($r, $p));
+        $router->patch('/api/problems/{id}', fn (Request $r, array $p) => $problemController->update($r, $p));
+        $router->post('/api/problems/{id}/transition', fn (Request $r, array $p) => $problemController->transition($r, $p));
+        $router->get('/api/service-requests', fn (Request $r, array $p = []) => $serviceRequestController->index($r));
+        $router->post('/api/service-requests', fn (Request $r, array $p = []) => $serviceRequestController->create($r));
+        $router->get('/api/service-requests/{id}', fn (Request $r, array $p) => $serviceRequestController->show($r, $p));
+        $router->post('/api/service-requests/{id}/action', fn (Request $r, array $p) => $serviceRequestController->action($r, $p));
+        $router->get('/api/knowledge', fn (Request $r, array $p = []) => $knowledgeController->index($r));
+        $router->post('/api/knowledge', fn (Request $r, array $p = []) => $knowledgeController->create($r));
+        $router->get('/api/knowledge/{id}', fn (Request $r, array $p) => $knowledgeController->show($r, $p));
+        $router->patch('/api/knowledge/{id}', fn (Request $r, array $p) => $knowledgeController->update($r, $p));
+        $router->post('/api/knowledge/{id}/action', fn (Request $r, array $p) => $knowledgeController->action($r, $p));
+        $router->get('/api/reports/service-owner', fn (Request $r, array $p = []) => $reportingController->serviceOwner($r));
+
         $router->get('/api/tickets', fn (Request $r, array $p = []) => $ticketController->index($r));
         $router->post('/api/tickets', fn (Request $r, array $p = []) => $ticketController->create($r));
         $router->get('/api/tickets/dashboard', fn (Request $r, array $p = []) => $ticketController->dashboard($r));
@@ -308,6 +385,7 @@ final class App
 
         $router->get('/api/changes', fn (Request $r, array $p = []) => $changeController->index($r));
         $router->post('/api/changes', fn (Request $r, array $p = []) => $changeController->create($r));
+        $router->get('/api/changes/calendar', fn (Request $r, array $p = []) => $changeController->calendar($r));
         $router->get('/api/changes/{id}', fn (Request $r, array $p) => $changeController->show($r, $p));
         $router->patch('/api/changes/{id}', fn (Request $r, array $p) => $changeController->update($r, $p));
         $router->post('/api/changes/{id}/submit', fn (Request $r, array $p) => $changeController->submit($r, $p));
