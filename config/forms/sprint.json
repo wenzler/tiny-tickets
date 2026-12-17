@@ -1,0 +1,13 @@
+{
+  "id": "sprint",
+  "title": "Sprint",
+  "description": "Time-box a scrum sprint with a clear goal, dates and team capacity.",
+  "submitLabel": "Save sprint",
+  "fields": [
+    { "name": "name", "label": "Sprint name", "type": "text", "col": 8, "required": true, "minLength": 2, "maxLength": 100, "placeholder": "Sprint 1" },
+    { "name": "capacityPoints", "label": "Capacity (points)", "type": "number", "col": 4, "min": 0, "max": 10000, "step": 1 },
+    { "name": "startDate", "label": "Start date", "type": "date", "col": 6, "required": true },
+    { "name": "endDate", "label": "End date", "type": "date", "col": 6, "required": true },
+    { "name": "goal", "label": "Sprint goal", "type": "textarea", "col": 12, "maxLength": 1000, "rows": 2 }
+  ]
+}

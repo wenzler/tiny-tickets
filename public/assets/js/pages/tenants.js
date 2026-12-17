@@ -28,6 +28,10 @@ export async function renderTenantsPage(navCtx) {
           ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
           : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>
       </div>
+      <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
+        <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-plugins-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins</h2><p class="tt-card-subtitle">Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.</p></div></div>
+        <div class="tt-card-body" id="workspace-plugins-host"></div>
+      </section>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
         <div class="tt-card-head">
           <div>
@@ -504,10 +508,49 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  async function loadPlugins() {
+    const card = shell.app.querySelector('#workspace-plugins-card');
+    const host = shell.app.querySelector('#workspace-plugins-host');
+    if (!card || !host) return;
+    try {
+      const result = await dataSource.listWorkspacePlugins();
+      if (!result?.canManage) { card.hidden = true; return; }
+      card.hidden = false;
+      const plugins = result.plugins || [];
+      host.innerHTML = plugins.length ? `<div class="tt-plugin-grid">${plugins.map((plugin) => `<div class="tt-plugin-card" data-plugin-id="${escapeHtml(plugin.id)}">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+          <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong>${escapeHtml(plugin.brand || plugin.label || plugin.id)}</strong>${plugin.enabled ? badge('Enabled', 'success', 'bi-check2-circle') : badge('Disabled', 'secondary', 'bi-slash-circle')}</div>
+            <p class="small text-body-secondary mb-0">${escapeHtml(plugin.description || '')}</p>
+          </div>
+          <button type="button" class="btn btn-sm ${plugin.enabled ? 'btn-outline-danger' : 'btn-primary'}" data-action="toggle-plugin" data-plugin-id="${escapeHtml(plugin.id)}" data-enabled="${plugin.enabled ? '1' : '0'}"><i class="bi ${plugin.enabled ? 'bi-slash-circle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>${plugin.enabled ? 'Disable' : 'Enable'}</button>
+        </div>
+      </div>`).join('')}</div>` : '<span class="small text-body-secondary">No workspace plugins are available.</span>';
+    } catch (error) {
+      card.hidden = true;
+    }
+  }
+
+  async function togglePlugin(button) {
+    const pluginId = button.dataset.pluginId;
+    const enable = button.dataset.enabled !== '1';
+    setButtonLoading(button, true, enable ? 'Enabling…' : 'Disabling…');
+    try {
+      await dataSource.updateWorkspacePlugin(pluginId, enable);
+      await refreshContext();
+      toast(`${pluginId === 'scope_crepe' ? 'Scope Crepe' : pluginId} ${enable ? 'enabled' : 'disabled'} for this workspace.`, { type: 'success', title: 'Workspace plugin updated' });
+      await loadPlugins();
+    } catch (error) {
+      toast(error.message || 'Unable to update workspace plugin.', { type: 'danger', title: 'Plugin update failed' });
+      setButtonLoading(button, false);
+    }
+  }
+
   shell.app.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    if (action === 'toggle-plugin') { togglePlugin(button); return; }
     if (action === 'add-tenant') openCreate();
     else if (action === 'add-demo-tenant') openCreateDemo();
     else if (action === 'clone-bundle') openTransferModal('clone');
@@ -537,4 +580,5 @@ export async function renderTenantsPage(navCtx) {
   });
 
   await loadTenants();
+  await loadPlugins();
 }

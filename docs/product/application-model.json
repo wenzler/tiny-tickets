@@ -572,6 +572,45 @@
       "scope": "tenant",
       "purpose": "Self-service user who reports incidents and follows up on their own tickets.",
       "mapsToOrgRoles": []
+    },
+    {
+      "id": "project_manager",
+      "type": "project",
+      "scope": "project/tenant",
+      "purpose": "Owns Scope Crepe delivery projects, methodology configuration, work items, sprints and team membership.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "product_owner",
+        "product_area_owner"
+      ]
+    },
+    {
+      "id": "project_product_owner",
+      "type": "project",
+      "scope": "project/tenant",
+      "purpose": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
+      "mapsToOrgRoles": [
+        "product_owner"
+      ]
+    },
+    {
+      "id": "project_coordinator",
+      "type": "project",
+      "scope": "project/tenant",
+      "purpose": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work moving.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead",
+        "service_operations_manager"
+      ]
+    },
+    {
+      "id": "project_member",
+      "type": "project",
+      "scope": "project/tenant",
+      "purpose": "Updates work items, comments and prepares standup notes for assigned delivery work.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ]
     }
   ],
   "components": [
@@ -1717,6 +1756,95 @@
         "gap_monitoring_ingestion",
         "gap_ai_sidecar",
         "gap_sql_scale_search_jobs"
+      ]
+    },
+    {
+      "id": "project_delivery",
+      "name": "Scope Crepe project delivery workspace plugin",
+      "specVersion": "1.0.0",
+      "status": "implemented",
+      "responsibility": "Tenant-configurable workspace plugin for methodology-driven project delivery: projects, work items, epics, sprints, boards, roadmap, live standup preparation/facilitation, ceremony panels, project-scoped roles and one-way incident/problem pointers.",
+      "owns": [
+        "project plugin enablement per tenant",
+        "projects/work items/sprints/standups/ceremony sessions",
+        "project-local secondary navigation tree",
+        "project-scoped role assignments and access checks",
+        "methodology ceremony definitions and panels",
+        "project-local roadmap and work-item breadcrumbs"
+      ],
+      "doesNotOwn": [
+        "ITSM incident/problem lifecycle",
+        "two-way ticket synchronization",
+        "Scope Crepe legacy data migration",
+        "organization role personas"
+      ],
+      "entities": [
+        {
+          "name": "ProjectDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/ProjectDTO.php"
+        },
+        {
+          "name": "WorkItemDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/WorkItemDTO.php"
+        },
+        {
+          "name": "SprintDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SprintDTO.php"
+        },
+        {
+          "name": "StandupDTO/StandupSessionDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/StandupDTO.php"
+        },
+        {
+          "name": "CeremonySessionDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/CeremonySessionDTO.php"
+        },
+        {
+          "name": "WorkspacePluginService",
+          "contractVersion": "1",
+          "source": "src/Services/WorkspacePluginService.php"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/projects, /api/work-items, /api/sprints, /api/workspace/plugins"
+        },
+        {
+          "kind": "config",
+          "names": [
+            "config/itsm/projects.json",
+            "config/forms/project.json",
+            "config/forms/work_item.json",
+            "config/forms/sprint.json",
+            "config/forms/standup.json"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "platform_core"
+      ],
+      "capabilities": [
+        "project_delivery_workspace"
+      ],
+      "docs": [
+        "docs/project-management.md"
+      ],
+      "sourcePaths": [
+        "src/Modules/ProjectModule.php",
+        "src/Services/ProjectService.php",
+        "src/Services/WorkItemService.php",
+        "src/Services/SprintService.php",
+        "src/Services/StandupService.php",
+        "src/Services/CeremonyService.php",
+        "src/Services/ProjectAccessService.php",
+        "src/Services/WorkspacePluginService.php",
+        "public/assets/js/pages/project-ceremonies.js"
       ]
     }
   ],
@@ -2924,6 +3052,31 @@
       "gapIds": [
         "gap_team_capacity_workload"
       ]
+    },
+    {
+      "id": "project_delivery_workspace",
+      "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
+      "status": "implemented",
+      "componentId": "project_delivery",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "projects_workspace"
+      ],
+      "sourcePaths": [
+        "src/Services/WorkspacePluginService.php",
+        "src/Services/ProjectAccessService.php",
+        "src/Services/StandupService.php",
+        "src/Services/CeremonyService.php",
+        "config/itsm/projects.json"
+      ]
     }
   ],
   "views": [
@@ -3617,6 +3770,34 @@
         "portfolio_manager": 2,
         "strategic_product_manager": 1,
         "people_manager_team_lead": 3
+      }
+    },
+    {
+      "id": "projects_workspace",
+      "label": "Scope Crepe project workspace",
+      "route": "#/projects",
+      "status": "implemented",
+      "componentIds": [
+        "project_delivery"
+      ],
+      "description": "Tenant-optional plugin workspace with project-local navigation tree, portfolio, project overview/roadmap/backlog/board/sprints/planning, live standup preparation and shared-screen ceremony facilitation.",
+      "contentSections": [
+        "tenant plugin enablement",
+        "portfolio of methodology projects",
+        "project-local navigation tree (Project / Sprint / Ceremonies)",
+        "work item breadcrumbs",
+        "private standup prep notes, team-decided order, speaker timer and focused current-speaker view",
+        "methodology-specific ceremony panels with persisted steps, votes, decisions and work-item refinement",
+        "linked incidents/problems as why-work-exists pointers"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 4,
+        "product_area_owner": 3,
+        "portfolio_manager": 2,
+        "strategic_product_manager": 1,
+        "people_manager_team_lead": 4
       }
     }
   ],
@@ -4403,6 +4584,38 @@
         "product_area_owner",
         "portfolio_manager",
         "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-014",
+      "title": "Scope Crepe delivery is a tenant-configurable workspace plugin with project-local navigation and scoped roles",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Scope Crepe contained useful project delivery work but was a rebranded fork with top-level nav, tenant-wide project permissions and static ceremony/standup aids.",
+      "decision": "Port it into Tiny Tickets as an optional workspace plugin branded Scope Crepe in the topbar context, with a project-local secondary navigation tree and work-item breadcrumbs, project-scoped role assignments (project_product_owner replacing the colliding product_owner role), private standup preparation plus team-decided order/timer/focused speaker view, configurable methodology ceremony panels that persist sessions and refine work items, and one-way incident/problem pointers into projects.",
+      "rationale": "Keeps Tiny Tickets as the umbrella product while letting tenants enable project delivery, protects project data per membership/project scope, and makes ceremonies live facilitator tools rather than static aids without forcing Scrum rituals onto Waterfall/PRINCE2-style delivery.",
+      "alternatives": [
+        "Keep Scope Crepe as a separate sibling app",
+        "Top-level Projects/Roadmap nav without a project tree",
+        "Tenant-wide projects.view permissions",
+        "Static ceremony descriptions with client-local voting widgets"
+      ],
+      "consequences": [
+        "Workspace plugin setting controls nav, routes, metadata and APIs; disabled plugins disappear",
+        "Project roles must be assigned with project scope (or tenant scope for all-project oversight)",
+        "Incident/problem pointers are one-way to projects; no project-to-ticket coupling or legacy data migration required",
+        "Ceremony definitions live in config/itsm/projects.json; ceremony sessions persist separately"
+      ],
+      "components": [
+        "project_delivery"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
         "people_manager_team_lead"
       ]
     }

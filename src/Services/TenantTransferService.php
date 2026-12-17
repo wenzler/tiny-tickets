@@ -25,6 +25,13 @@ use TinyTickets\Dto\KnowledgeArticleDTO;
 use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\PirDTO;
 use TinyTickets\Dto\ProblemDTO;
+use TinyTickets\Dto\ProjectDTO;
+use TinyTickets\Dto\SprintDTO;
+use TinyTickets\Dto\StandupDTO;
+use TinyTickets\Dto\StandupSessionDTO;
+use TinyTickets\Dto\CeremonySessionDTO;
+use TinyTickets\Dto\WorkItemDTO;
+use TinyTickets\Dto\CommentDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\RoutingRuleDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
@@ -122,7 +129,12 @@ final class TenantTransferService
             'mailQueues' => array_map(static fn (MailQueueDTO $m): array => $m->toArray(), $this->app->mailQueuesRepo->forTenant($tenantId)),
             'views' => array_map(static fn ($v): array => $v->toArray(), $this->app->viewsRepo->forTenant($tenantId)),
             'vulnerabilities' => array_map(static fn ($v): array => $v->toArray(), $this->app->vulnerabilitiesRepo->forTenant($tenantId)),
+            'projects' => array_map(static fn ($p): array => $p->toArray(), $this->app->projectsRepo->forTenant($tenantId)),
+            'sprints' => array_map(static fn ($s): array => $s->toArray(), $this->app->sprintsRepo->forTenant($tenantId)),
+            'workItems' => array_map(static fn ($w): array => $w->toArray(), $this->app->workItemsRepo->forTenant($tenantId)),
         ];
+        $pluginDoc = $this->app->store->readTenant($tenantId, 'workspace_plugins.json', ['version' => 1, 'enabled' => []]);
+        $sections['workspacePlugins'] = array_values(array_map('strval', is_array($pluginDoc['enabled'] ?? null) ? $pluginDoc['enabled'] : []));
 
         if ($mode === 'full') {
             $sections['tickets'] = array_map(static fn (TicketDTO $t): array => $t->toArray(), $this->app->ticketsRepo->forTenant($tenantId));
@@ -132,6 +144,9 @@ final class TenantTransferService
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
+            $sections['standups'] = array_map(static fn (StandupDTO $s): array => $s->toArray(), $this->app->standupsRepo->forTenant($tenantId));
+            $sections['standupSessions'] = array_map(static fn (StandupSessionDTO $s): array => $s->toArray(), $this->app->standupSessionsRepo->forTenant($tenantId));
+            $sections['ceremonySessions'] = array_map(static fn (CeremonySessionDTO $s): array => $s->toArray(), $this->app->ceremonySessionsRepo->forTenant($tenantId));
             $warnings[] = 'Archived cold records and outbox email bodies are not included in exports.';
 
             $attachments = [];
@@ -398,6 +413,27 @@ final class TenantTransferService
             $assetRows[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw];
         }
 
+        // --- Pre-plan project ids (users can carry project-scoped roles) ---
+        $existingProjectsByKey = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->projectsRepo->forTenant($realTarget) as $p) {
+                $existingProjectsByKey[strtoupper($p->key)] = $p;
+            }
+        }
+        $projectMap = [];
+        $projectRows = [];
+        foreach (($sections['projects'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = (string) $raw['id'];
+            $key = strtoupper(trim((string) ($raw['key'] ?? '')));
+            $existing = $key !== '' ? ($existingProjectsByKey[$key] ?? null) : null;
+            $newId = $existing?->id ?? Ids::new('prj');
+            $projectMap[$oldId] = $newId;
+            $projectRows[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw];
+        }
+
         // --- Users --------------------------------------------------------
         $userMap = [];
         $plannedUsers = [];
@@ -538,6 +574,11 @@ final class TenantTransferService
                     if ($scopeId === null) {
                         continue;
                     }
+                } elseif ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PROJECT && $assignment->scopeId !== null) {
+                    $scopeId = $projectMap[$assignment->scopeId] ?? null;
+                    if ($scopeId === null) {
+                        continue;
+                    }
                 }
                 $assignments[$assignment->role . '|' . $assignment->scopeType . '|' . ($scopeId ?? '')] = new RoleAssignmentDTO($assignment->role, $assignment->scopeType, $scopeId);
             }
@@ -582,6 +623,101 @@ final class TenantTransferService
         }
         if ($importedLocalUserWarning) {
             $warnings[] = 'Imported local users have unguessable passwords; an administrator must set a new password before they can sign in.';
+        }
+
+        // --- Projects, sprints and work items (Scope Crepe plugin) --------
+        $counts['projects'] = 0;
+        foreach ($projectRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['leadId'] = $this->mapId($raw['leadId'] ?? null, $userMap);
+            $raw['memberIds'] = $this->mapList($raw['memberIds'] ?? [], $userMap);
+            if ($existing !== null) {
+                $raw['key'] = $existing->key;
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $raw['updatedAt'] = Dates::now();
+            $counts['projects']++;
+            if (!$dry) {
+                $this->app->projectsRepo->save(ProjectDTO::fromArray($raw));
+            }
+        }
+        $sprintMap = [];
+        $counts['sprints'] = 0;
+        foreach (($sections['sprints'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+            $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+            if ($mappedProject === null) {
+                continue;
+            }
+            $newId = Ids::new('spr');
+            if ($oldId !== null) {
+                $sprintMap[$oldId] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['projectId'] = $mappedProject;
+            $raw['archived'] = false;
+            $counts['sprints']++;
+            if (!$dry) {
+                $this->app->sprintsRepo->save(SprintDTO::fromArray($raw));
+            }
+        }
+        $workItemMap = [];
+        $counts['workItems'] = 0;
+        foreach (($sections['workItems'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+            $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+            if ($mappedProject === null) {
+                continue;
+            }
+            $newId = Ids::new('wi');
+            if ($oldId !== null) {
+                $workItemMap[$oldId] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['projectId'] = $mappedProject;
+            $raw['reporterId'] = $this->mapId($raw['reporterId'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+            $raw['epicId'] = $this->mapId($raw['epicId'] ?? null, $workItemMap);
+            $raw['parentId'] = $this->mapId($raw['parentId'] ?? null, $workItemMap);
+            $raw['sprintId'] = $this->mapId($raw['sprintId'] ?? null, $sprintMap);
+            $comments = [];
+            foreach (($raw['comments'] ?? []) as $comment) {
+                if (!is_array($comment)) {
+                    continue;
+                }
+                $comment['id'] = Ids::new('cmt');
+                $comment['authorId'] = $this->mapId($comment['authorId'] ?? null, $userMap) ?? $ctx->user->id;
+                $comments[] = $comment;
+            }
+            $raw['comments'] = $comments;
+            $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+            $raw['archived'] = false;
+            $counts['workItems']++;
+            if (!$dry) {
+                $this->app->workItemsRepo->save(WorkItemDTO::fromArray($raw));
+            }
+        }
+        if (is_array($sections['workspacePlugins'] ?? null)) {
+            $enabledPlugins = array_values(array_unique(array_map('strval', array_filter($sections['workspacePlugins'], 'is_string'))));
+            $counts['workspacePlugins'] = count($enabledPlugins);
+            if (!$dry && $realTarget !== '') {
+                $this->app->store->mutateTenant($realTarget, 'workspace_plugins.json', static function (array &$doc) use ($enabledPlugins): void {
+                    $doc['version'] = 1;
+                    $doc['enabled'] = $enabledPlugins;
+                    $doc['updatedAt'] = Dates::now();
+                }, ['version' => 1, 'enabled' => []]);
+            }
         }
 
         // --- Assets -------------------------------------------------------
@@ -1018,6 +1154,8 @@ final class TenantTransferService
                 $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
                 $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
                 $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
                 if (is_array($raw['comments'] ?? null)) {
                     foreach ($raw['comments'] as &$comment) {
                         if (is_array($comment)) {
@@ -1081,6 +1219,8 @@ final class TenantTransferService
                 $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
                 $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
                 $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
                 $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
                 $raw['archived'] = false;
                 $counts['problems']++;
@@ -1181,6 +1321,97 @@ final class TenantTransferService
                 $counts['improvementActions']++;
                 if (!$dry) {
                     $this->app->improvementActionsRepo->save(ImprovementActionDTO::fromArray($raw));
+                }
+            }
+            $counts['standups'] = 0;
+            foreach (($sections['standups'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                $mappedUser = $this->mapId($raw['userId'] ?? null, $userMap);
+                if ($mappedProject === null || $mappedUser === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('std');
+                $raw['tenantId'] = $realTarget;
+                $raw['projectId'] = $mappedProject;
+                $raw['userId'] = $mappedUser;
+                $counts['standups']++;
+                if (!$dry) {
+                    $this->app->standupsRepo->save(StandupDTO::fromArray($raw));
+                }
+            }
+            $counts['standupSessions'] = 0;
+            foreach (($sections['standupSessions'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                if ($mappedProject === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('stds');
+                $raw['tenantId'] = $realTarget;
+                $raw['projectId'] = $mappedProject;
+                $raw['speakingOrder'] = $this->mapList($raw['speakingOrder'] ?? [], $userMap);
+                $raw['spokenUserIds'] = $this->mapList($raw['spokenUserIds'] ?? [], $userMap);
+                $raw['currentSpeakerId'] = $this->mapId($raw['currentSpeakerId'] ?? null, $userMap);
+                $counts['standupSessions']++;
+                if (!$dry) {
+                    $this->app->standupSessionsRepo->save(StandupSessionDTO::fromArray($raw));
+                }
+            }
+            $counts['ceremonySessions'] = 0;
+            foreach (($sections['ceremonySessions'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                if ($mappedProject === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('cer');
+                $raw['tenantId'] = $realTarget;
+                $raw['projectId'] = $mappedProject;
+                $raw['facilitatorId'] = $this->mapId($raw['facilitatorId'] ?? null, $userMap);
+                if (isset($raw['contextId']) && isset($sprintMap[(string) $raw['contextId']])) {
+                    $raw['contextId'] = $sprintMap[(string) $raw['contextId']];
+                }
+                $stepStates = [];
+                foreach (($raw['stepStates'] ?? []) as $stepKey => $state) {
+                    if (!is_string($stepKey) || !is_array($state)) {
+                        continue;
+                    }
+                    if (is_array($state['estimates'] ?? null)) {
+                        $mappedEstimates = [];
+                        foreach ($state['estimates'] as $oldItemId => $value) {
+                            if (isset($workItemMap[(string) $oldItemId])) {
+                                $mappedEstimates[$workItemMap[(string) $oldItemId]] = $value;
+                            }
+                        }
+                        $state['estimates'] = $mappedEstimates;
+                    }
+                    $stepStates[$stepKey] = $state;
+                }
+                $raw['stepStates'] = $stepStates;
+                $decisions = [];
+                foreach (($raw['decisionLog'] ?? []) as $entry) {
+                    if (!is_array($entry)) {
+                        continue;
+                    }
+                    $entry['id'] = Ids::new('dec');
+                    $entry['byId'] = $this->mapId($entry['byId'] ?? null, $userMap);
+                    if (($entry['type'] ?? '') === 'item_refined') {
+                        $entry['itemId'] = $this->mapId($entry['itemId'] ?? null, $workItemMap);
+                        $entry['sprintId'] = $this->mapId($entry['sprintId'] ?? null, $sprintMap);
+                    }
+                    $decisions[] = $entry;
+                }
+                $raw['decisionLog'] = $decisions;
+                $counts['ceremonySessions']++;
+                if (!$dry) {
+                    $this->app->ceremonySessionsRepo->save(CeremonySessionDTO::fromArray($raw));
                 }
             }
         } elseif ($full && !$includeTransactions) {

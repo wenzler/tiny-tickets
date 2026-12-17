@@ -52,6 +52,8 @@ final class TicketDTO
         public ?string $customerContactId = null,
         public ?string $siteId = null,
         public ?string $contractId = null,
+        public ?string $projectId = null,
+        public ?string $workItemId = null,
     ) {
     }
 
@@ -111,6 +113,8 @@ final class TicketDTO
             isset($data['customerContactId']) && $data['customerContactId'] !== '' ? (string) $data['customerContactId'] : null,
             isset($data['siteId']) && $data['siteId'] !== '' ? (string) $data['siteId'] : null,
             isset($data['contractId']) && $data['contractId'] !== '' ? (string) $data['contractId'] : null,
+            isset($data['projectId']) && $data['projectId'] !== '' ? (string) $data['projectId'] : null,
+            isset($data['workItemId']) && $data['workItemId'] !== '' ? (string) $data['workItemId'] : null,
         );
     }
 
@@ -151,6 +155,8 @@ final class TicketDTO
             'customerContactId' => $this->customerContactId,
             'siteId' => $this->siteId,
             'contractId' => $this->contractId,
+            'projectId' => $this->projectId,
+            'workItemId' => $this->workItemId,
         ];
     }
 

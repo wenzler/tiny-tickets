@@ -1,0 +1,44 @@
+{
+  "id": "standup",
+  "title": "Standup preparation notes",
+  "description": "Prepare private notes for the dated standup. Only you can see them until your turn starts on the shared screen.",
+  "submitLabel": "Save private notes",
+  "fields": [
+    {
+      "name": "date",
+      "label": "Date",
+      "type": "date",
+      "col": 4,
+      "required": true
+    },
+    {
+      "name": "yesterday",
+      "label": "Yesterday",
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000,
+      "rows": 2,
+      "placeholder": "What did you complete yesterday?"
+    },
+    {
+      "name": "today",
+      "label": "Today",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 2000,
+      "rows": 2,
+      "placeholder": "What will you work on today?"
+    },
+    {
+      "name": "blockers",
+      "label": "Blockers / risks",
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000,
+      "rows": 2,
+      "placeholder": "Anything blocking progress?"
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import admin from './admin.js';
 import assets from './assets.js';
 import categories from './categories.js';
 import privacy from './privacy.js';
+import projects from './projects.js';
 
 export const MODULES = [
   incidents,
@@ -31,4 +32,22 @@ export const MODULES = [
   assets,
   categories,
   privacy,
+  projects,
 ];
+
+export function moduleEnabled(module, meta) {
+  if (!module || !module.plugin) return true;
+  const plugins = meta?.workspacePlugins?.available || {};
+  return Boolean(plugins[module.plugin]?.enabled);
+}
+export function brandForPath(path, meta) {
+  for (const module of MODULES) {
+    if (!module.brand || !moduleEnabled(module, meta)) continue;
+    const matches = [...(module.routes || []).map((r) => r.path), ...(module.nav || []).map((n) => n.item?.match).filter(Boolean)];
+    for (const route of matches) {
+      const prefix = route.replace(/\/[^/]*:.*$/, '');
+      if (path === route || path.startsWith(prefix + '/') || (route.includes(':') && path.startsWith(prefix))) return module.brand;
+    }
+  }
+  return null;
+}

@@ -7,6 +7,7 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { NAV_SECTIONS, isNavItemActive } from '../config/navigation.js';
+import { brandForPath } from '../modules/index.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 
@@ -25,7 +26,13 @@ function freshAppRoot() {
   return next;
 }
 
+function pluginEnabled(pluginId) {
+  if (!pluginId) return true;
+  return Boolean(store.state.meta?.workspacePlugins?.available?.[pluginId]?.enabled);
+}
+
 function canSeeItem(item) {
+  if (item.plugin && !pluginEnabled(item.plugin)) return false;
   if (item.ownerOnly) {
     const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
     return !store.can('assets.view') && ownedAssets.length > 0;
@@ -121,7 +128,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
-              <span class="text-body-secondary">${escapeHtml(store.state.meta?.app?.name || 'Tiny Tickets')}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets')}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">

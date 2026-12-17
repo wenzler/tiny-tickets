@@ -22,7 +22,7 @@ final class TicketInputTransformer
     private const PATCH_STRING_FIELDS = [
         'title', 'description', 'category', 'subcategory', 'impact', 'urgency',
         'channel', 'status', 'groupId', 'assigneeId', 'resolutionCode', 'resolutionNotes',
-        'customerOrganisationId', 'customerContactId', 'siteId', 'contractId',
+        'customerOrganisationId', 'customerContactId', 'siteId', 'contractId', 'projectId', 'workItemId',
     ];
 
     public function __construct(private readonly ItsmConfig $config)
@@ -130,6 +130,8 @@ final class TicketInputTransformer
             customerContactId: $staffLinks ? $link('customerContactId') : null,
             siteId: $staffLinks ? $link('siteId') : null,
             contractId: $staffLinks ? $link('contractId') : null,
+            projectId: $staffLinks ? (trim((string) ($input['projectId'] ?? '')) ?: null) : null,
+            workItemId: $staffLinks ? (trim((string) ($input['workItemId'] ?? '')) ?: null) : null,
         );
     }
 

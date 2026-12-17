@@ -41,6 +41,13 @@ final class TenantDeletionService
         'vulnerabilities.json',
         'views.json',
         'view_preferences.json',
+        'workspace_plugins.json',
+        'projects.json',
+        'work_items.json',
+        'sprints.json',
+        'standups.json',
+        'standup_sessions.json',
+        'ceremony_sessions.json',
     ];
 
     public function __construct(

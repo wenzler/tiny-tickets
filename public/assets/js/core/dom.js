@@ -205,9 +205,19 @@ export function confirmDialog({ title = 'Please confirm', message = 'Are you sur
     document.body.appendChild(wrapper);
     const modal = new window.bootstrap.Modal(wrapper, { backdrop: 'static' });
     let confirmed = false;
+    let shown = false;
+    wrapper.addEventListener('shown.bs.modal', () => { shown = true; });
+    const hideModal = () => {
+      if (shown) {
+        modal.hide();
+        return;
+      }
+      // Bootstrap ignores hide() while the show transition is still running.
+      wrapper.addEventListener('shown.bs.modal', () => modal.hide(), { once: true });
+    };
     wrapper.querySelector('[data-confirm]').addEventListener('click', () => {
       confirmed = true;
-      modal.hide();
+      hideModal();
     });
     wrapper.addEventListener('hidden.bs.modal', () => {
       wrapper.remove();

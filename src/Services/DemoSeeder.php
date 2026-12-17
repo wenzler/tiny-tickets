@@ -262,6 +262,113 @@ final class DemoSeeder
         $this->seedKnowledge();
         $this->seedAttachments();
         $this->seedContinualImprovement();
+        $this->seedProjects();
+    }
+
+    /** Seed a small Scope Crepe delivery workspace for the demo tenant. */
+    private function seedProjects(): void
+    {
+        try {
+            $this->app->store->mutateTenant($this->tenantId, 'workspace_plugins.json', static function (array &$doc): void {
+                $doc['version'] = 1;
+                $doc['enabled'] = ['scope_crepe'];
+                $doc['updatedAt'] = Dates::now();
+            }, ['version' => 1, 'enabled' => []]);
+            $demoId = $this->userId('demo');
+            $mayaId = $this->userId('maya');
+            $oliverId = $this->userId('oliver');
+            $ctx = $this->ctx;
+            $start = $this->date(-7);
+            $end = $this->date(7);
+            $project = $this->app->projectService->create($ctx, [
+                'key' => 'NSP',
+                'name' => 'Northwind Service Portal',
+                'description' => 'Improve the customer service portal experience and self-service status tracking.',
+                'type' => 'scrum',
+                'status' => 'active',
+                'leadId' => $mayaId,
+                'memberIds' => array_values(array_filter([$demoId, $mayaId, $oliverId])),
+                'startDate' => $this->date(-30),
+                'targetDate' => $this->date(75),
+                'sprintLengthDays' => 14,
+            ]);
+            $epic = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Give customers clear request status and updates',
+                'type' => 'epic',
+                'status' => 'in_progress',
+                'priority' => 'high',
+                'description' => 'Customers should see the latest state of their request without contacting the desk.',
+                'startDate' => $this->date(-14),
+                'dueDate' => $this->date(45),
+            ]);
+            $story = $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Show latest request status on the portal',
+                'type' => 'story',
+                'status' => 'ready',
+                'priority' => 'high',
+                'epicId' => $epic->id,
+                'assigneeId' => $oliverId,
+                'storyPoints' => 5,
+                'description' => 'Display the current state and next expected update for a customer\'s open requests.',
+                'acceptanceCriteria' => 'Status is visible on mobile and desktop; last updated time is shown.',
+                'labels' => ['portal', 'customer'],
+            ]);
+            $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Reduce repeat status-check contacts',
+                'type' => 'task',
+                'status' => 'backlog',
+                'priority' => 'medium',
+                'epicId' => $epic->id,
+                'estimateHours' => 12,
+                'description' => 'Add a proactive portal notification when an incident is assigned or resolved.',
+            ]);
+            $sprint = $this->app->sprintService->create($ctx, $project->id, [
+                'name' => 'Sprint 1 · Portal status',
+                'goal' => 'Let customers see reliable request status on the portal.',
+                'startDate' => $start,
+                'endDate' => $end,
+                'capacityPoints' => 20,
+            ]);
+            $this->app->workItemService->update($ctx, $story->id, ['sprintId' => $sprint->id]);
+            $this->app->sprintService->start($ctx, $sprint->id);
+            $today = $this->date(0);
+            $this->app->standupService->save($ctx, $project->id, [
+                'date' => $today,
+                'yesterday' => 'Finished the status card layout review with the service desk.',
+                'today' => 'Connect the status card to the request timeline API.',
+                'blockers' => '',
+            ]);
+            if ($mayaId !== null) {
+                // Seed a second team member's private preparation note directly.
+                $this->app->standupsRepo->save(new \TinyTickets\Dto\StandupDTO(
+                    Ids::new('std'), $this->tenantId, $project->id, $today, $mayaId,
+                    'Reviewed customer feedback on status updates.',
+                    'Agree acceptance criteria for the notification story with the team.',
+                    '', Dates::now(), Dates::now()
+                ));
+                $this->app->standupService->setOrder($ctx, $project->id, [
+                    'date' => $today,
+                    'speakingOrder' => array_values(array_filter([$mayaId, $oliverId, $demoId])),
+                    'timerSeconds' => 120,
+                ]);
+            }
+            // One-way pointers from an incident and a problem to why this work exists.
+            $incidents = $this->app->ticketsRepo->forTenant($this->tenantId);
+            if ($incidents !== []) {
+                $incident = $incidents[0];
+                $incident->projectId = $project->id;
+                $incident->workItemId = $story->id;
+                $this->app->ticketsRepo->save($incident);
+            }
+            $problems = $this->app->problemsRepo->forTenant($this->tenantId);
+            if ($problems !== []) {
+                $problem = $problems[0];
+                $problem->projectId = $project->id;
+                $this->app->problemsRepo->save($problem);
+            }
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional project demo data cannot be created.
+        }
     }
 
     /** @return array<string, mixed> */
@@ -290,6 +397,8 @@ final class DemoSeeder
             'feedback' => count($this->app->feedbackRepo->forTenant($this->tenantId)),
             'pirs' => count($this->app->pirRepo->forTenant($this->tenantId)),
             'improvementActions' => count($this->app->improvementActionsRepo->forTenant($this->tenantId)),
+            'projects' => count($this->app->projectsRepo->forTenant($this->tenantId)),
+            'workItems' => count($this->app->workItemsRepo->forTenant($this->tenantId)),
         ];
     }
 

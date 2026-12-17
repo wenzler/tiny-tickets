@@ -1,0 +1,25 @@
+{
+  "id": "work_item",
+  "title": "Work item",
+  "description": "Capture an epic, user story, task, bug or sub-task with acceptance criteria, estimate and planning fields.",
+  "submitLabel": "Save work item",
+  "fields": [
+    { "name": "title", "label": "Title", "type": "text", "col": 12, "required": true, "minLength": 3, "maxLength": 200 },
+    { "name": "type", "label": "Type", "type": "select", "col": 4, "required": true, "optionsSource": "workItemTypes", "default": "story" },
+    { "name": "status", "label": "Status", "type": "select", "col": 4, "required": true, "optionsSource": "workItemStatuses", "default": "backlog" },
+    { "name": "priority", "label": "Priority", "type": "select", "col": 4, "required": true, "optionsSource": "priorities", "labelKey": "label", "default": "medium" },
+    { "name": "epicId", "label": "Epic", "type": "select", "col": 6, "optionsSource": "projectEpics", "emptyOption": "No epic" },
+    { "name": "parentId", "label": "Parent item (for sub-tasks)", "type": "select", "col": 6, "optionsSource": "parentItems", "emptyOption": "No parent" },
+    { "name": "assigneeId", "label": "Assignee", "type": "select", "col": 4, "optionsSource": "projectUsers", "emptyOption": "Unassigned" },
+    { "name": "sprintId", "label": "Sprint", "type": "select", "col": 4, "optionsSource": "projectSprints", "emptyOption": "Backlog (no sprint)" },
+    { "name": "storyPoints", "label": "Story points", "type": "number", "col": 4, "min": 0, "max": 100, "step": 1 },
+    { "name": "estimateHours", "label": "Estimate (hours)", "type": "number", "col": 4, "min": 0, "max": 10000, "step": 0.5 },
+    { "name": "remainingHours", "label": "Remaining (hours)", "type": "number", "col": 4, "min": 0, "max": 10000, "step": 0.5 },
+    { "name": "startDate", "label": "Start date", "type": "date", "col": 4 },
+    { "name": "dueDate", "label": "Due date", "type": "date", "col": 4 },
+    { "name": "phase", "label": "Waterfall phase", "type": "select", "col": 4, "optionsSource": "waterfallPhases", "emptyOption": "No specific phase" },
+    { "name": "labels", "label": "Labels", "type": "text", "col": 8, "placeholder": "frontend, payments, security", "help": "Comma-separated labels." },
+    { "name": "description", "label": "Description", "type": "textarea", "col": 12, "maxLength": 10000, "rows": 4 },
+    { "name": "acceptanceCriteria", "label": "Acceptance criteria", "type": "textarea", "col": 12, "maxLength": 5000, "rows": 3 }
+  ]
+}

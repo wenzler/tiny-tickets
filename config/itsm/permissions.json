@@ -43,7 +43,11 @@
       "contracts.manage",
       "views.manage",
       "vulnerabilities.view",
-      "vulnerabilities.manage"
+      "vulnerabilities.manage",
+      "projects.ceremonies",
+      "projects.manage",
+      "projects.view",
+      "projects.work"
     ],
     "incident_manager": [
       "admin.groups",
@@ -220,6 +224,26 @@
       "vulnerabilities.view",
       "vulnerabilities.manage",
       "views.manage"
+    ],
+    "project_manager": [
+      "projects.ceremonies",
+      "projects.manage",
+      "projects.view",
+      "projects.work"
+    ],
+    "project_product_owner": [
+      "projects.ceremonies",
+      "projects.view",
+      "projects.work"
+    ],
+    "project_coordinator": [
+      "projects.ceremonies",
+      "projects.view",
+      "projects.work"
+    ],
+    "project_member": [
+      "projects.view",
+      "projects.work"
     ]
   }
 }

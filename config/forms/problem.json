@@ -124,6 +124,26 @@
       "required": false,
       "maxLength": 4000,
       "rows": 2
+    },
+    {
+      "name": "projectId",
+      "label": "Why this work exists (project)",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "projects",
+      "emptyOption": "No linked project",
+      "help": "Optional one-way pointer to a Scope Crepe delivery project."
+    },
+    {
+      "name": "workItemId",
+      "label": "Linked project work item",
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "projectWorkItems",
+      "emptyOption": "No linked work item",
+      "help": "Optional work item delivering the change needed to resolve this record."
     }
   ]
 }

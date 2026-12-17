@@ -9,6 +9,7 @@ use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\MetaController;
 use TinyTickets\Controllers\PrivacyController;
 use TinyTickets\Controllers\SetupController;
+use TinyTickets\Controllers\WorkspacePluginController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
@@ -34,6 +35,7 @@ final class CoreModule implements ModuleInterface
         $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $privacyController = new PrivacyController($app->privacy);
+        $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
             'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now(), 'storage' => $app->storageCapabilities->toArray()],
@@ -47,5 +49,7 @@ final class CoreModule implements ModuleInterface
         $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
         $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $privacyController->unsubscribe($r));
+        $router->get('/api/workspace/plugins', fn (Request $r, array $p = []) => $pluginController->index($r));
+        $router->patch('/api/workspace/plugins/{id}', fn (Request $r, array $p) => $pluginController->update($r, $p));
     }
 }

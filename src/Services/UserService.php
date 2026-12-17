@@ -8,6 +8,7 @@ use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\AuthContextDTO;
@@ -37,7 +38,7 @@ final class UserService
         private readonly ?UserDirectoryManager $directoryManager = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryService $directoryService = null,
-    ) {
+        private readonly ?ProjectRepositoryInterface $projects = null,) {
     }
 
     /** @return UserDTO[] */
@@ -520,6 +521,11 @@ final class UserService
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_CI && !isset($validAssets[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped configuration items do not exist in this tenant.';
+                return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PROJECT
+                && ($this->projects === null || $assignment->scopeId === null || $this->projects->find($ctx->tenant->id, $assignment->scopeId) === null)) {
+                $errors[$field] = 'One or more scoped projects do not exist in this tenant.';
                 return [];
             }
             $out[$assignment->key()] = $assignment;

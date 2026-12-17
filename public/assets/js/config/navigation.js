@@ -14,11 +14,11 @@ export const NAV_SECTIONS = SECTIONS.map((section) => {
   const entries = [];
   for (const module of MODULES) {
     for (const entry of module.nav || []) {
-      if (entry.section === section.id) entries.push(entry);
+      if (entry.section === section.id) entries.push({ ...entry, plugin: entry.plugin || module.plugin || entry.item?.plugin || null });
     }
   }
   entries.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
-  return { ...section, items: entries.map((entry) => entry.item) };
+  return { ...section, items: entries.map((entry) => ({ ...entry.item, plugin: entry.plugin || entry.item?.plugin || null })) };
 });
 
 export function isNavItemActive(item, path) {

@@ -91,6 +91,8 @@ final class TicketTransformer
             'customerContactId' => $ticket->customerContactId,
             'siteId' => $ticket->siteId,
             'contractId' => $ticket->contractId,
+            'projectId' => $ticket->projectId,
+            'workItemId' => $ticket->workItemId,
             'groupId' => $ticket->groupId,
             'groupName' => $group?->name,
             'assigneeId' => $ticket->assigneeId,

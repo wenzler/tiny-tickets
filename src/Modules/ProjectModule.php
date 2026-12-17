@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Modules;
+
+use TinyTickets\App;
+use TinyTickets\Controllers\ProjectController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Router;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Support\ProjectCatalog;
+
+/**
+ * Scope Crepe product delivery: projects (Scrum, Kanban, Waterfall), work
+ * items (epics, stories, tasks, bugs, sub-tasks), sprints, planning, review,
+ * standups and roadmap.
+ */
+final class ProjectModule implements ModuleInterface
+{
+    public function id(): string
+    {
+        return 'projects';
+    }
+
+    public function registerRoutes(Router $router, App $app): void
+    {
+        $controller = new ProjectController(
+            $app->projectService,
+            $app->workItemService,
+            $app->sprintService,
+            $app->standupService,
+            $app->auth,
+            $app->workspacePlugins,
+            $app->ceremonyService
+        );
+
+        // Projects
+        $router->get('/api/projects', fn (Request $r, array $p = []) => $controller->index($r));
+        $router->post('/api/projects', fn (Request $r, array $p = []) => $controller->create($r));
+        $router->get('/api/projects/roadmap', fn (Request $r, array $p = []) => $controller->roadmap($r));
+        $router->get('/api/projects/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
+        $router->patch('/api/projects/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
+        $router->post('/api/projects/{id}/archive', fn (Request $r, array $p) => $controller->archive($r, $p));
+        $router->post('/api/projects/{id}/restore', fn (Request $r, array $p) => $controller->restore($r, $p));
+        $router->get('/api/projects/{id}/forecast', fn (Request $r, array $p) => $controller->forecast($r, $p));
+        $router->get('/api/projects/{id}/board', fn (Request $r, array $p) => $controller->board($r, $p));
+        $router->get('/api/projects/{id}/backlog', fn (Request $r, array $p) => $controller->backlog($r, $p));
+
+        // Work items
+        $router->get('/api/work-items', fn (Request $r, array $p = []) => $controller->listItems($r));
+        $router->post('/api/projects/{id}/work-items', fn (Request $r, array $p) => $controller->createItem($r, $p));
+        $router->get('/api/work-items/{id}', fn (Request $r, array $p) => $controller->showItem($r, $p));
+        $router->patch('/api/work-items/{id}', fn (Request $r, array $p) => $controller->updateItem($r, $p));
+        $router->post('/api/work-items/{id}/move', fn (Request $r, array $p) => $controller->moveItem($r, $p));
+        $router->post('/api/work-items/{id}/comments', fn (Request $r, array $p) => $controller->addComment($r, $p));
+        $router->delete('/api/work-items/{id}', fn (Request $r, array $p) => $controller->deleteItem($r, $p));
+
+        // Sprints
+        $router->get('/api/projects/{id}/sprints', fn (Request $r, array $p) => $controller->sprints($r, $p));
+        $router->get('/api/projects/{id}/planning', fn (Request $r, array $p) => $controller->planning($r, $p));
+        $router->post('/api/projects/{id}/sprints', fn (Request $r, array $p) => $controller->createSprint($r, $p));
+        $router->patch('/api/sprints/{id}', fn (Request $r, array $p) => $controller->updateSprint($r, $p));
+        $router->post('/api/sprints/{id}/start', fn (Request $r, array $p) => $controller->startSprint($r, $p));
+        $router->post('/api/sprints/{id}/complete', fn (Request $r, array $p) => $controller->completeSprint($r, $p));
+        $router->get('/api/sprints/{id}/review', fn (Request $r, array $p) => $controller->reviewSprint($r, $p));
+        $router->delete('/api/sprints/{id}', fn (Request $r, array $p) => $controller->deleteSprint($r, $p));
+
+        // Daily standup: private prep notes plus live session order/turn control
+        $router->get('/api/projects/{id}/standup', fn (Request $r, array $p) => $controller->standup($r, $p));
+        $router->post('/api/projects/{id}/standup', fn (Request $r, array $p) => $controller->saveStandup($r, $p));
+        $router->post('/api/projects/{id}/standup/order', fn (Request $r, array $p) => $controller->setStandupOrder($r, $p));
+        $router->post('/api/projects/{id}/standup/session', fn (Request $r, array $p) => $controller->standupSession($r, $p));
+
+        // Methodology-driven ceremony facilitation
+        $router->get('/api/projects/{id}/ceremonies', fn (Request $r, array $p) => $controller->ceremonies($r, $p));
+        $router->post('/api/projects/{id}/ceremonies/{ceremonyId}', fn (Request $r, array $p) => $controller->ceremonyAction($r, $p));
+    }
+
+    /**
+     * Expose the project-management catalogs and the option lists used by the
+     * project, work-item, sprint and standup forms.
+     */
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, \TinyTickets\Services\WorkspacePluginService::PROJECTS)) {
+            return $meta;
+        }
+        $catalog = new ProjectCatalog($app->itsm);
+        $meta['projectTypes'] = $catalog->projectTypes();
+        $meta['projectStatuses'] = $catalog->projectStatuses();
+        $meta['workItemTypes'] = $catalog->workItemTypes();
+        $meta['workItemStatuses'] = $catalog->workItemStatuses();
+        $meta['waterfallPhases'] = $catalog->waterfallPhases();
+        $meta['sprintStatuses'] = $catalog->sprintStatuses();
+        $meta['planningTechniques'] = $catalog->planningTechniques();
+        $meta['sprintReviewChecklist'] = $catalog->sprintReviewChecklist();
+        $meta['retrospectivePrompts'] = $catalog->retrospectivePrompts();
+        $meta['standupChecklist'] = $catalog->standupChecklist();
+        $meta['definitionOfDone'] = $catalog->definitionOfDone();
+        $meta['costForecast'] = $catalog->costForecast();
+
+        $tenantId = $ctx->tenant->id;
+        $users = [];
+        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+            if (!$user->active) {
+                continue;
+            }
+            $users[] = ['id' => $user->id, 'label' => $user->name, 'name' => $user->name, 'active' => $user->active];
+        }
+        usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        $meta['projectUsers'] = $users;
+
+        $projects = [];
+        foreach ($app->projectsRepo->forTenant($tenantId) as $project) {
+            if (!$project->archived && $app->projectAccess->canView($ctx, $project->id)) {
+                $projects[$project->id] = $project;
+            }
+        }
+        $epics = [];
+        $parents = [];
+        $sprints = [];
+        $workItemOptions = [];
+        foreach ($app->workItemsRepo->forTenant($tenantId) as $item) {
+            if ($item->archived || !isset($projects[$item->projectId])) {
+                continue;
+            }
+            $workItemOptions[] = [
+                'id' => $item->id,
+                'label' => $item->reference . ' · ' . $item->title,
+                'projectId' => $item->projectId,
+                'projectName' => $projects[$item->projectId]->name,
+                'active' => true,
+            ];
+            if ($item->type === 'epic') {
+                $epics[] = [
+                    'id' => $item->id,
+                    'label' => $item->reference . ' · ' . $item->title,
+                    'projectId' => $item->projectId,
+                    'active' => true,
+                ];
+            } elseif (in_array($item->type, ['story', 'task', 'bug'], true)) {
+                $parents[] = [
+                    'id' => $item->id,
+                    'label' => $item->reference . ' · ' . $item->title,
+                    'projectId' => $item->projectId,
+                    'active' => true,
+                ];
+            }
+        }
+        foreach ($app->sprintsRepo->forTenant($tenantId) as $sprint) {
+            if ($sprint->archived || $sprint->status === 'completed' || !isset($projects[$sprint->projectId])) {
+                continue;
+            }
+            $sprints[] = [
+                'id' => $sprint->id,
+                'label' => sprintf('%s · %s (%s)', $projects[$sprint->projectId]->key, $sprint->name, $sprint->status),
+                'projectId' => $sprint->projectId,
+                'active' => true,
+            ];
+        }
+        $meta['projectEpics'] = $epics;
+        $meta['parentItems'] = $parents;
+        $meta['projectSprints'] = $sprints;
+        $meta['projects'] = array_values(array_map(static fn ($p): array => [
+            'id' => $p->id,
+            'label' => $p->key . ' · ' . $p->name,
+            'key' => $p->key,
+            'name' => $p->name,
+        ], $projects));
+        $meta['projectWorkItems'] = $workItemOptions;
+        $meta['projectCeremonyDefinitions'] = $catalog->ceremonyDefinitions();
+
+        return $meta;
+    }
+}

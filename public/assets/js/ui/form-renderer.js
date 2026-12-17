@@ -460,12 +460,15 @@ export class FormRenderer {
       const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
       return assets.map((asset) => ({ value: String(asset.id), label: asset.label || `${asset.ciNumber || asset.id} · ${asset.name || ''}` }));
     }
+    if (scopeType === 'project') {
+      return (this.meta.projects || []).map((project) => ({ value: String(project.id), label: project.label || `${project.key || project.id} · ${project.name || ''}` }));
+    }
     return [];
   }
 
   assignmentRowHtml(item = {}) {
     const roles = (this.meta.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${String(item.role || '') === String(role.id) ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
-    const scopeType = ['tenant', 'queue', 'ci'].includes(item.scopeType) ? item.scopeType : 'tenant';
+    const scopeType = ['tenant', 'queue', 'ci', 'project'].includes(item.scopeType) ? item.scopeType : 'tenant';
     const scopeOptions = this.assignmentScopeOptions(scopeType);
     const scopeSelect = scopeType === 'tenant'
       ? '<select class="form-select form-select-sm" data-assignment-field="scopeId" disabled><option value="">Whole tenant</option></select>'
@@ -476,6 +479,7 @@ export class FormRenderer {
         <option value="tenant"${scopeType === 'tenant' ? ' selected' : ''}>Tenant</option>
         <option value="queue"${scopeType === 'queue' ? ' selected' : ''}>Support queue</option>
         <option value="ci"${scopeType === 'ci' ? ' selected' : ''}>Configuration item</option>
+        <option value="project"${scopeType === 'project' ? ' selected' : ''}>Project</option>
       </select>
       ${scopeSelect}
       <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-assignment-remove aria-label="Remove assignment" title="Remove assignment"><i class="bi bi-x-lg" aria-hidden="true"></i></button>

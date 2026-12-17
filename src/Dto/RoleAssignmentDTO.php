@@ -16,7 +16,8 @@ final class RoleAssignmentDTO
     public const SCOPE_TENANT = 'tenant';
     public const SCOPE_QUEUE = 'queue';
     public const SCOPE_CI = 'ci';
-    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI];
+    public const SCOPE_PROJECT = 'project';
+    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI, self::SCOPE_PROJECT];
 
     public function __construct(
         public string $role,

@@ -1,0 +1,838 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
+
+let dom = createDom();
+installGlobals(dom);
+
+const { store } = await import('../../public/assets/js/core/store.js');
+const { dataSource } = await import('../../public/assets/js/data/index.js');
+const { renderProjectsPage } = await import('../../public/assets/js/pages/projects.js');
+const { renderProjectOverviewPage } = await import('../../public/assets/js/pages/project-overview.js');
+const { renderProjectBacklogPage } = await import('../../public/assets/js/pages/project-backlog.js');
+const { renderProjectBoardPage } = await import('../../public/assets/js/pages/project-board.js');
+const { renderProjectPlanningPage } = await import('../../public/assets/js/pages/project-planning.js');
+const { renderProjectStandupPage } = await import('../../public/assets/js/pages/project-standup.js');
+const { renderSprintReviewPage } = await import('../../public/assets/js/pages/sprint-review.js');
+const { renderRoadmapPage } = await import('../../public/assets/js/pages/roadmap.js');
+const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
+const { renderProjectCeremoniesPage } = await import('../../public/assets/js/pages/project-ceremonies.js');
+const { brandForPath } = await import('../../public/assets/js/modules/index.js');
+const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
+
+const readForm = (name) => JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'));
+const forms = {
+  project: readForm('project'),
+  work_item: readForm('work_item'),
+  sprint: readForm('sprint'),
+  standup: readForm('standup'),
+};
+
+const originalMethods = {};
+function stubDataSource(methods) {
+  for (const [name, impl] of Object.entries(methods)) {
+    if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
+    dataSource[name] = impl;
+  }
+}
+
+function baseMeta() {
+  return {
+    app: { name: 'Tiny Tickets', version: '1.6.0' },
+    workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true } }, enabled: ['scope_crepe'], canManage: true },
+    roles: [],
+    groups: [],
+    assignableUsers: [],
+    assets: [],
+    ownedAssets: [],
+    timezones: ['UTC'],
+    assetTypes: [],
+    categories: [],
+    complianceStatuses: [],
+    projectTypes: [
+      { id: 'scrum', label: 'Scrum', color: 'primary', icon: 'bi-arrow-repeat' },
+      { id: 'kanban', label: 'Kanban', color: 'info', icon: 'bi-columns-gap' },
+      { id: 'waterfall', label: 'Waterfall', color: 'warning', icon: 'bi-water' },
+    ],
+    projectStatuses: [
+      { id: 'active', label: 'Active', color: 'success', icon: 'bi-play-circle' },
+      { id: 'on_hold', label: 'On hold', color: 'warning', icon: 'bi-pause-circle' },
+      { id: 'completed', label: 'Completed', color: 'info', icon: 'bi-check2-circle' },
+      { id: 'archived', label: 'Archived', color: 'secondary', icon: 'bi-archive' },
+    ],
+    workItemTypes: [
+      { id: 'epic', label: 'Epic', color: 'purple', icon: 'bi-lightning-charge' },
+      { id: 'story', label: 'User story', color: 'success', icon: 'bi-bookmark-star' },
+      { id: 'task', label: 'Task', color: 'info', icon: 'bi-check2-square' },
+      { id: 'bug', label: 'Bug', color: 'danger', icon: 'bi-bug' },
+      { id: 'subtask', label: 'Sub-task', color: 'secondary', icon: 'bi-list-nested' },
+    ],
+    workItemStatuses: [
+      { id: 'backlog', label: 'Backlog', category: 'todo', column: false, color: 'secondary', icon: 'bi-inbox' },
+      { id: 'ready', label: 'Ready', category: 'todo', column: true, color: 'info', icon: 'bi-check-circle' },
+      { id: 'in_progress', label: 'In progress', category: 'doing', column: true, color: 'primary', icon: 'bi-play-circle' },
+      { id: 'review', label: 'In review', category: 'doing', column: true, color: 'warning', icon: 'bi-eye' },
+      { id: 'done', label: 'Done', category: 'done', column: true, color: 'success', icon: 'bi-check2-all' },
+    ],
+    priorities: [
+      { id: 'low', label: 'Low', shortLabel: 'Low', color: 'secondary', icon: 'bi-flag', rank: 3 },
+      { id: 'medium', label: 'Medium', shortLabel: 'Medium', color: 'info', icon: 'bi-flag', rank: 2 },
+      { id: 'high', label: 'High', shortLabel: 'High', color: 'danger', icon: 'bi-flag-fill', rank: 1 },
+    ],
+    waterfallPhases: [
+      { id: 'requirements', label: 'Requirements', order: 1, description: 'Capture requirements.' },
+      { id: 'design', label: 'Design', order: 2, description: 'Detailed design.' },
+      { id: 'build', label: 'Build', order: 3, description: 'Implement.' },
+    ],
+    projectUsers: [
+      { id: 'usr_demo', name: 'Dana Demo', label: 'Dana Demo', active: true },
+      { id: 'usr_milo', name: 'Milo Member', label: 'Milo Member', active: true },
+    ],
+    projectEpics: [{ id: 'wi_epic', label: 'ATL-1 · Portal epic', projectId: 'prj_1', active: true }],
+    parentItems: [{ id: 'wi_1', label: 'ATL-2 · Story', projectId: 'prj_1', active: true }],
+    projectSprints: [{ id: 'spr_1', label: 'ATL · Sprint 1 (active)', projectId: 'prj_1', active: true }],
+  };
+}
+
+function projectHeader(overrides = {}) {
+  return {
+    id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum', typeLabel: 'Scrum', typeIcon: 'bi-arrow-repeat', typeColor: 'primary',
+    status: 'active', statusLabel: 'Active', statusColor: 'success', statusIcon: 'bi-play-circle',
+    archived: false, capabilities: { sprints: true, wipLimits: false, phases: false, roadmap: true }, ...overrides,
+  };
+}
+
+function workRow(overrides = {}) {
+  return {
+    id: 'wi_1', projectId: 'prj_1', projectKey: 'ATL', projectName: 'Atlas Replatform', reference: 'ATL-2', title: 'Customer sees request status',
+    type: 'story', typeLabel: 'User story', typeIcon: 'bi-bookmark-star', typeColor: 'success',
+    status: 'in_progress', statusLabel: 'In progress', statusIcon: 'bi-play-circle', statusColor: 'primary', statusCategory: 'doing', isDone: false,
+    priority: 'high', priorityLabel: 'High', priorityShortLabel: 'High', priorityColor: 'danger', priorityIcon: 'bi-flag-fill',
+    assigneeId: 'usr_milo', assigneeName: 'Milo Member', reporterId: 'usr_demo', reporterName: 'Dana Demo',
+    epicId: 'wi_epic', epicReference: 'ATL-1', epicTitle: 'Portal epic', parentId: null, sprintId: 'spr_1', sprintName: 'Sprint 1',
+    storyPoints: 5, estimateHours: 16, remainingHours: 8, startDate: '2026-02-01', dueDate: '2026-02-12',
+    labels: ['portal', 'customer'], acceptanceCriteria: 'Status is visible on mobile.', description: 'Show the latest request state.',
+    phase: null, phaseLabel: null, rank: 1, completedAt: null, commentCount: 1, archived: false,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  dom.window.close();
+  dom = createDom();
+  installGlobals(dom);
+  resetDomState(dom, store);
+  store.state.meta = baseMeta();
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator' };
+});
+
+afterEach(() => {
+  for (const [name, impl] of Object.entries(originalMethods)) {
+    dataSource[name] = impl;
+    delete originalMethods[name];
+  }
+});
+
+test('projects module routes load their exported page functions and nav entries', async () => {
+  assert.equal(projectsModule.id, 'projects');
+  assert.equal(projectsModule.routes.length, 10);
+  assert.equal(projectsModule.plugin, 'scope_crepe');
+  assert.equal(projectsModule.brand, 'Scope Crepe');
+  for (const route of projectsModule.routes) {
+    const mod = await route.load();
+    assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
+    assert.deepEqual(route.permissions, ['projects.view']);
+  }
+  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
+  assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('projects.view')));
+  assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
+  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getRoadmap']) {
+    assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
+  }
+});
+
+test('projects portfolio renders cards, filters through the hash router and creates a Scrum project in the modal', async () => {
+  const projects = [
+    {
+      ...projectHeader(), id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', leadName: 'Dana Demo', targetDate: '2026-06-30',
+      description: 'Replatform the customer portal.', members: [{ id: 'usr_demo', name: 'Dana Demo' }],
+      stats: { total: 4, done: 1, inProgress: 1, todo: 2, progress: 25, pointsTotal: 13, pointsDone: 3, activeSprint: { name: 'Sprint 1', doneCount: 1, itemCount: 3 } },
+      forecast: { forecastCost: 2550, currency: 'GBP' },
+    },
+    {
+      ...projectHeader({ type: 'kanban', typeLabel: 'Kanban', status: 'on_hold', statusLabel: 'On hold' }), id: 'prj_2', key: 'OPS', name: 'Operations Flow',
+      stats: { total: 2, done: 0, inProgress: 1, todo: 1, progress: 0, pointsTotal: 0, pointsDone: 0 }, forecast: { forecastCost: 0, currency: 'GBP' },
+      members: [],
+    },
+    {
+      ...projectHeader({ type: 'waterfall', typeLabel: 'Waterfall', status: 'archived', statusLabel: 'Archived', archived: true }),
+      id: 'prj_3', key: 'ERP', name: 'ERP Migration', currentPhaseLabel: 'Design', stats: {}, forecast: {}, members: [],
+    },
+  ];
+  const listCalls = [];
+  let createdPayload = null;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listProjects: async (params) => { listCalls.push(params); return { projects, total: projects.length, counts: { scrum: 1, kanban: 1, waterfall: 1 } }; },
+    createProject: async (payload) => { createdPayload = payload; return { id: 'prj_new', key: payload.key, name: payload.name }; },
+  });
+  await renderProjectsPage({ query: {}, params: {}, isCurrent: () => true });
+  const cards = await waitFor(() => document.querySelectorAll('.tt-project-card'));
+  assert.equal(cards.length, 3);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Atlas Replatform/);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Forecast £2,550/);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Sprint 1 · 1\/3 done/);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Operations Flow/);
+  const archivedCard = document.querySelector('[data-project-id="prj_3"]');
+  assert.match(archivedCard.textContent, /Archived/);
+  assert.ok(!archivedCard.querySelector('a[href="#/projects/prj_3/board"]'), 'archived project hides working views');
+  assert.ok(document.querySelector('[data-project-id="prj_1"] a[href="#/projects/prj_1/planning"]'));
+
+  const typeSelect = document.querySelector('#projects-type');
+  typeSelect.value = 'kanban';
+  typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/projects?type=kanban');
+
+  document.querySelector('[data-action="new-project"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('input[name="name"]').value, '');
+  assert.equal(modal.querySelector('select[name="type"]').value, 'scrum');
+  assert.equal(modal.querySelector('select[name="status"]').value, 'active');
+  modal.querySelector('input[name="name"]').value = 'Orbit Delivery';
+  modal.querySelector('input[name="key"]').value = 'ORBIT';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdPayload !== null);
+  assert.equal(createdPayload.name, 'Orbit Delivery');
+  assert.equal(createdPayload.key, 'ORBIT');
+  assert.equal(createdPayload.type, 'scrum');
+  await waitFor(() => window.location.hash === '#/projects/prj_new');
+  assert.equal(listCalls.length, 1);
+});
+
+test('project overview renders stats, forecast, ceremonies and creates a work item from the header action', async () => {
+  const project = {
+    ...projectHeader(), description: 'Replatform the customer portal.', leadId: 'usr_demo', leadName: 'Dana Demo',
+    startDate: '2026-01-05', targetDate: '2026-06-30', sprintLengthDays: 10,
+    memberIds: ['usr_demo', 'usr_milo'], members: [{ id: 'usr_demo', name: 'Dana Demo' }, { id: 'usr_milo', name: 'Milo Member' }],
+    stats: { total: 5, done: 1, inProgress: 2, todo: 2, progress: 20, pointsTotal: 13, pointsDone: 3, activeSprint: { id: 'spr_1', name: 'Sprint 1', goal: 'Ship portal status.', startDate: '2026-02-01', endDate: '2026-02-10', capacityPoints: 20, committedPoints: 8, itemCount: 3, doneCount: 1 } },
+    forecast: { totalHours: 34, completedHours: 6, remainingHours: 28, forecastCost: 2550, completedCost: 450, remainingCost: 2100, hourlyRate: 75, currency: 'GBP', pointsToHours: 4, unestimatedItems: 1, note: 'Planning estimate only.' },
+    ceremonies: ['standup', 'sprint_planning', 'sprint_review', 'retrospective'],
+    methodology: {
+      planningTechniques: [{ id: 'hands_of_five', label: 'Hands of Five', description: 'Finger vote' }],
+      definitionOfDone: ['Tested and reviewed'],
+    },
+    allowedStatuses: ['backlog', 'ready', 'in_progress', 'review', 'done'], phases: [],
+    permissions: { canManage: true, canWork: true, canCeremonies: true },
+  };
+  let created = null;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getProject: async (id) => { assert.equal(id, 'prj_1'); return project; },
+    createWorkItem: async (projectId, payload) => { created = { projectId, payload }; return { id: 'wi_new', reference: 'ATL-7', title: payload.title }; },
+  });
+  await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]').textContent.length > 100 && document.querySelector('[data-page-body]'));
+  assert.match(body.textContent, /Atlas Replatform/);
+  assert.match(body.textContent, /Forecast cost/);
+  assert.match(body.textContent, /£2,550/);
+  assert.match(body.textContent, /Planning estimate only/);
+  assert.match(body.textContent, /Hands of Five/);
+  assert.match(body.textContent, /Tested and reviewed/);
+  assert.match(body.textContent, /Ship portal status/);
+  assert.match(body.textContent, /Sprint 1/);
+  assert.match(body.textContent, /Milo Member/);
+  assert.ok(body.querySelector('a[href="#/projects/prj_1/planning"]'));
+  assert.ok(body.querySelector('a[href="#/roadmap?projectId=prj_1"]'));
+
+  document.querySelector('[data-action="new-item"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('select[name="type"]').value, 'story');
+  assert.equal(modal.querySelector('select[name="status"]').value, 'backlog');
+  assert.equal(modal.querySelector('select[name="priority"]').value, 'medium');
+  modal.querySelector('input[name="title"]').value = 'Add request audit trail';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => created !== null);
+  assert.equal(created.projectId, 'prj_1');
+  assert.equal(created.payload.title, 'Add request audit trail');
+  await waitFor(() => window.location.hash === '#/work-items/wi_new');
+});
+
+test('project backlog renders epics and work items, filters client-side and prefills the edit modal', async () => {
+  const epic = workRow({ id: 'wi_epic', reference: 'ATL-1', type: 'epic', typeLabel: 'Epic', title: 'Portal epic', status: 'in_progress', statusLabel: 'In progress', description: 'Epic outcome', storyPoints: 8, dueDate: '2026-04-30' });
+  const story = workRow();
+  const bug = workRow({ id: 'wi_bug', reference: 'ATL-3', type: 'bug', typeLabel: 'Bug', title: 'Search clears category', status: 'backlog', statusLabel: 'Backlog', statusColor: 'secondary', priority: 'low', priorityLabel: 'Low', storyPoints: 2, estimateHours: null, dueDate: null, labels: [], assigneeName: 'Dana Demo', epicReference: null, epicTitle: null });
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getProjectBacklog: async (id) => {
+      assert.equal(id, 'prj_1');
+      return { project: projectHeader(), epics: [epic], items: [story, bug], capabilities: { workItemTypes: ['epic', 'story', 'task', 'bug', 'subtask'] } };
+    },
+  });
+  await renderProjectBacklogPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const list = await waitFor(() => document.querySelector('[data-backlog-items]'));
+  assert.match(list.textContent, /Customer sees request status/);
+  assert.match(list.textContent, /Search clears category/);
+  assert.match(document.querySelector('.tt-pm-epic-grid').textContent, /Portal epic/);
+  assert.ok(document.querySelector('.tt-pm-epic-grid a[href="#/work-items/wi_epic"]'));
+  assert.equal(document.querySelector('[data-backlog-count]').textContent, '2');
+
+  const typeSelect = document.querySelector('#backlog-type');
+  typeSelect.value = 'bug';
+  typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('[data-backlog-count]').textContent, '1');
+  assert.match(list.textContent, /Search clears category/);
+  assert.doesNotMatch(list.textContent, /Customer sees request status/);
+  const search = document.querySelector('#backlog-search');
+  search.value = 'nothing-matches';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.match(list.textContent, /No work items match/);
+  search.value = '';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  typeSelect.value = '';
+  typeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(document.querySelector('[data-backlog-count]').textContent, '2');
+
+  document.querySelector('[data-edit-item="wi_1"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Customer sees request status');
+  assert.equal(modal.querySelector('select[name="type"]').value, 'story');
+  assert.equal(modal.querySelector('select[name="epicId"]').value, 'wi_epic');
+  assert.equal(modal.querySelector('input[name="labels"]').value, 'portal, customer');
+  assert.equal(modal.querySelector('input[name="storyPoints"]').value, '5');
+});
+
+test('Kanban board renders WIP columns, warns over limit and moves items via the status select', async () => {
+  const item1 = workRow({ id: 'wi_1', sprintId: null, sprintName: null, status: 'in_progress', statusLabel: 'In progress' });
+  const item2 = workRow({ id: 'wi_2', reference: 'ATL-5', title: 'Configure firewall rules', type: 'task', typeLabel: 'Task', status: 'in_progress', statusLabel: 'In progress', priority: 'medium', priorityLabel: 'Medium', storyPoints: null, estimateHours: 4, epicReference: null });
+  const moves = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getProjectBoard: async (id) => {
+      assert.equal(id, 'prj_2');
+      return {
+        project: projectHeader({ id: 'prj_2', key: 'OPS', name: 'Operations Flow', type: 'kanban', typeLabel: 'Kanban' }),
+        activeSprint: null,
+        capabilities: { sprints: false, wipLimits: true },
+        total: 2, unboarded: 3, statuses: baseMeta().workItemStatuses,
+        columns: [
+          { id: 'in_progress', label: 'In progress', description: 'Being worked on now.', color: 'primary', count: 2, wipLimit: 1, overLimit: true, points: 5, items: [item1, item2] },
+          { id: 'review', label: 'In review', description: 'Awaiting review.', color: 'warning', count: 0, wipLimit: 2, overLimit: false, points: 0, items: [] },
+          { id: 'done', label: 'Done', description: 'Completed.', color: 'success', count: 0, wipLimit: null, overLimit: false, points: 0, items: [] },
+        ],
+      };
+    },
+    moveWorkItem: async (itemId, payload) => { moves.push({ itemId, payload }); return { reference: 'ATL-2', statusLabel: 'In review' }; },
+  });
+  await renderProjectBoardPage({ params: { id: 'prj_2' }, query: {}, isCurrent: () => true });
+  const board = await waitFor(() => document.querySelector('[data-board]'));
+  assert.equal(board.querySelectorAll('.tt-board-column').length, 3);
+  assert.match(board.textContent, /Customer sees request status/);
+  assert.match(board.textContent, /Configure firewall rules/);
+  assert.match(board.textContent, /Over WIP limit/);
+  assert.match(board.textContent, /2 \/ 1/);
+  assert.match(document.querySelector('[data-page-body]').textContent, /3 in backlog\/not on board/);
+  assert.ok(board.querySelector('.tt-board-column.is-over-limit[data-column="in_progress"]'));
+  const tree = document.querySelector('.tt-project-tree');
+  assert.ok(tree, 'project-local tree rendered');
+  assert.match(tree.textContent, /Project/);
+  assert.match(tree.textContent, /Backlog & Epics/);
+  assert.match(tree.textContent, /Ceremonies/);
+  assert.ok(tree.querySelector('a[href="#/roadmap?projectId=prj_2"]'));
+  assert.ok(tree.querySelector('a[href="#/projects/prj_2/standup"]'));
+
+  const select = board.querySelector('[data-move-item="wi_1"]');
+  select.value = 'review';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => moves.length === 1);
+  assert.deepEqual(moves[0], { itemId: 'wi_1', payload: { status: 'review' } });
+
+  document.querySelector('[data-action="new-item"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('select[name="status"]').value, 'in_progress');
+  assert.equal(modal.querySelector('select[name="sprintId"]').value, '');
+});
+
+test('sprint planning renders sprints, backlog, techniques and facilitated ceremony link, and pushes backlog work into a sprint', async () => {
+  const activeSprint = { id: 'spr_1', projectId: 'prj_1', name: 'Sprint 1', goal: 'Ship portal status.', status: 'active', statusLabel: 'Active', statusColor: 'primary', startDate: '2026-02-01', endDate: '2026-02-10', capacityPoints: 20, committedPoints: 5, completedPoints: 0, itemCount: 1, doneCount: 0, items: [workRow()] };
+  const plannedSprint = { id: 'spr_2', projectId: 'prj_1', name: 'Sprint 2', goal: 'Polish filters.', status: 'planned', statusLabel: 'Planned', statusColor: 'secondary', startDate: '2026-02-11', endDate: '2026-02-20', capacityPoints: 16, committedPoints: 0, completedPoints: 0, itemCount: 0, doneCount: 0, items: [] };
+  const completedSprint = { id: 'spr_0', projectId: 'prj_1', name: 'Sprint 0', status: 'completed', statusLabel: 'Completed', startDate: '2026-01-20', endDate: '2026-01-30', committedPoints: 8, completedPoints: 8, itemCount: 2, doneCount: 2 };
+  const backlogRow = workRow({ id: 'wi_b', reference: 'ATL-8', title: 'Add audit export', status: 'backlog', statusLabel: 'Backlog', statusColor: 'secondary', sprintId: null, sprintName: null, assigneeName: null });
+  const updates = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getPlanning: async (id) => {
+      assert.equal(id, 'prj_1');
+      return {
+        project: projectHeader(), activeSprint, plannedSprints: [plannedSprint], completedSprints: [completedSprint], backlog: [backlogRow],
+        planningTechniques: [
+          { id: 'hands_of_five', label: 'Hands of Five', bestFor: 'Quick confidence checks', description: 'Vote with fingers.', steps: ['Ask the question', 'Vote 0–5'] },
+          { id: 'planning_poker', label: 'Planning Poker', bestFor: 'Relative sizing', description: 'Compare estimates.', steps: ['Reveal cards'] },
+        ],
+        definitionOfDone: ['Acceptance criteria met', { label: 'Reviewed by a peer' }], sprintLengthDays: 10, totalBacklog: 1,
+      };
+    },
+    updateWorkItem: async (id, payload) => { updates.push({ id, payload }); return { reference: 'ATL-8', sprintName: 'Sprint 2' }; },
+  });
+  await renderProjectPlanningPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Sprint 2 —') || body.textContent.includes('Sprint 2'));
+  assert.match(body.textContent, /Sprint 1/);
+  assert.match(body.textContent, /Ship portal status/);
+  assert.match(body.textContent, /Sprint 2/);
+  assert.match(body.textContent, /Polish filters/);
+  assert.match(body.textContent, /Add audit export/);
+  assert.match(body.textContent, /Hands of Five/);
+  assert.match(body.textContent, /Planning Poker/);
+  assert.match(body.textContent, /Reviewed by a peer/);
+  assert.match(body.textContent, /Sprint 0/);
+  assert.ok(body.querySelector('a[href="#/sprints/spr_1/review"]'));
+  assert.ok(body.querySelector('a[href="#/sprints/spr_0/review"]'));
+
+  assert.equal(body.querySelector('[data-hands-widget] [data-hands-vote]'), null, 'client-local vote widget replaced by persisted ceremony panel');
+  assert.match(body.textContent, /Facilitated planning session/);
+  assert.ok(body.querySelector('a[href="#/projects/prj_1/ceremonies?ceremonyId=sprint_planning&sprintId=spr_1"]'));
+
+  const push = body.querySelector('[data-push-item="wi_b"]');
+  assert.ok(Array.from(push.options).some((o) => o.value === 'spr_1'));
+  assert.ok(Array.from(push.options).some((o) => o.value === 'spr_2'));
+  push.value = 'spr_2';
+  push.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => updates.length === 1);
+  assert.deepEqual(updates[0], { id: 'wi_b', payload: { sprintId: 'spr_2' } });
+
+  document.querySelector('[data-action="new-sprint"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('input[name="name"]').value, 'Sprint 2');
+  assert.ok(modal.querySelector('input[name="startDate"]').value);
+  assert.ok(modal.querySelector('input[name="endDate"]').value);
+});
+
+test('daily standup shows private prep notes, team-decided order, focused current-speaker notes and session controls', async () => {
+  const own = { id: 'std_2', userId: 'usr_demo', userName: 'Dana Demo', date: '2026-04-15', yesterday: 'Groomed backlog.', today: 'Reviewing increment.', blockers: '', hasBlockers: false };
+  const currentNotes = { id: 'std_1', userId: 'usr_milo', userName: 'Milo Member', date: '2026-04-15', yesterday: 'Finished API.', today: 'Building UI.', blockers: 'Needs copy review.', hasBlockers: true };
+  const team = [
+    { id: 'usr_demo', name: 'Dana Demo', prepared: true, isMember: true, isCurrent: false, isSpoken: false },
+    { id: 'usr_milo', name: 'Milo Member', prepared: true, isMember: true, isCurrent: true, isSpoken: false },
+  ];
+  const session = {
+    id: 'stds_1', projectId: 'prj_1', date: '2026-04-15', currentSpeakerId: 'usr_milo', currentSpeakerName: 'Milo Member',
+    speakingOrder: [
+      { userId: 'usr_milo', name: 'Milo Member', prepared: true, isCurrent: true, isSpoken: false, position: 1 },
+      { userId: 'usr_demo', name: 'Dana Demo', prepared: true, isCurrent: false, isSpoken: false, position: 2 },
+    ],
+    suggestedOrder: ['usr_demo', 'usr_milo'], spokenUserIds: [], timerSeconds: 90, status: 'active', preparedCount: 2, team,
+  };
+  const saves = [];
+  const orders = [];
+  const sessions = [];
+  let currentSession = session;
+  let currentNotesData = currentNotes;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getStandupBoard: async (id, params) => {
+      assert.equal(id, 'prj_1');
+      assert.deepEqual(params, { date: '2026-04-15' });
+      return {
+        project: projectHeader(), date: '2026-04-15',
+        checklist: [{ id: 'yesterday', label: 'Yesterday', placeholder: 'What did you complete?' }, { id: 'today', label: 'Today', placeholder: 'What will you do?' }],
+        own, currentNotes: currentNotesData, session: currentSession, team,
+        totalPrepared: 2, recent: [{ ...own, updatedAt: '2026-04-15T09:00:00Z' }],
+        permissions: { canPrepare: true, canModerate: true, canSetOrder: true },
+      };
+    },
+    saveStandup: async (id, payload) => { saves.push({ id, payload }); return { id: 'std_2', date: '2026-04-15' }; },
+    setStandupOrder: async (id, payload) => { orders.push({ id, payload }); return { date: payload.date }; },
+    standupSession: async (id, payload) => { sessions.push({ id, payload }); return { date: payload.date }; },
+  });
+  await renderProjectStandupPage({ params: { id: 'prj_1' }, query: { date: '2026-04-15' }, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelectorAll('.tt-order-row').length === 2);
+  assert.match(body.textContent, /Shared-screen facilitator/);
+  assert.match(body.textContent, /Milo Member/);
+  assert.match(body.textContent, /Building UI/);
+  assert.match(body.textContent, /Needs copy review/);
+  assert.match(body.textContent, /My private prep notes/);
+  assert.match(body.textContent, /Reviewing increment/);
+  assert.match(body.textContent, /Team preparation/);
+  assert.match(body.textContent, /Speak order/);
+  assert.match(body.textContent, /What did you complete\?/);
+  assert.ok(body.querySelector('.tt-order-row.is-current[data-order-user="usr_milo"]'));
+  assert.ok(body.querySelector('.tt-project-tree'));
+  assert.match(body.textContent, /01:30/);
+
+  const dateInput = body.querySelector('#standup-date');
+  dateInput.value = '2026-04-16';
+  dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/projects/prj_1/standup?date=2026-04-16');
+
+  // Team-decided order reorder
+  body.querySelector('[data-order-down="usr_milo"]').click();
+  await waitFor(() => orders.length === 1);
+  assert.deepEqual(orders[0], { id: 'prj_1', payload: { date: '2026-04-15', speakingOrder: ['usr_demo', 'usr_milo'], timerSeconds: 90 } });
+
+  // Shared-screen session controls
+  body.querySelector('[data-session-action="advance"]').click();
+  await waitFor(() => sessions.length === 1);
+  assert.deepEqual(sessions[0], { id: 'prj_1', payload: { date: '2026-04-15', action: 'advance' } });
+
+  const toggle = body.querySelector('[data-timer-toggle]');
+  toggle.click();
+  assert.match(toggle.textContent, /Pause timer/);
+  body.querySelector('[data-timer-reset]').click();
+  assert.match(toggle.textContent, /Start timer/);
+
+  // Private prep notes modal
+  document.querySelector('[data-action="prepare-notes"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('input[name="date"]').value, '2026-04-15');
+  assert.equal(modal.querySelector('textarea[name="today"]').value, 'Reviewing increment.');
+  modal.querySelector('textarea[name="today"]').value = 'Reviewing increment and drafting retro.';
+  modal.querySelector('textarea[name="blockers"]').value = 'None.';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => saves.length === 1);
+  assert.equal(saves[0].id, 'prj_1');
+  assert.equal(saves[0].payload.date, '2026-04-15');
+  assert.equal(saves[0].payload.today, 'Reviewing increment and drafting retro.');
+  assert.equal(saves[0].payload.blockers, 'None.');
+  assert.equal(saves[0].payload.yesterday, 'Groomed backlog.');
+
+  // Current speaker notes stay hidden until the facilitator selects their turn.
+  currentSession = { ...session, status: 'planned', currentSpeakerId: null, currentSpeakerName: null, speakingOrder: session.speakingOrder.map((r) => ({ ...r, isCurrent: false })) };
+  currentNotesData = null;
+  await renderProjectStandupPage({ params: { id: 'prj_1' }, query: { date: '2026-04-15' }, isCurrent: () => true });
+  const plannedBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => plannedBody.textContent.includes('Waiting to start'));
+  assert.doesNotMatch(plannedBody.querySelector('[data-current-notes]').textContent, /Building UI/);
+  assert.match(plannedBody.querySelector('[data-current-notes]').textContent, /remain private/);
+});
+
+test('sprint review shows metrics, checklist and prompts, completes with editable payload and renders completed read-only view', async () => {
+  const review = {
+    id: 'spr_1', name: 'Sprint 1', goal: 'Ship portal status.', status: 'active', statusLabel: 'Active', statusColor: 'primary',
+    startDate: '2026-02-01', endDate: '2026-02-10', capacityPoints: 20, reviewNotes: '', retrospective: '', startedAt: '2026-02-01T09:00:00Z', completedAt: null,
+    metrics: { itemCount: 3, doneCount: 1, committedPoints: 12, completedPoints: 3, completionPercent: 25, capacityPoints: 20 },
+    items: [workRow(), workRow({ id: 'wi_done', reference: 'ATL-4', title: 'Portal theme configured', type: 'task', typeLabel: 'Task', status: 'done', statusLabel: 'Done', isDone: true }), workRow({ id: 'wi_3', reference: 'ATL-6', title: 'Prepare release notes', type: 'task', typeLabel: 'Task', status: 'review', statusLabel: 'In review' })],
+    checklist: [
+      { id: 'increment_demo', label: 'Increment demonstrated', description: 'Show working software.', checked: false, notes: '' },
+      { id: 'stakeholder_feedback', label: 'Feedback captured', description: 'Record feedback.', checked: true, notes: 'Positive from support.' },
+    ],
+    checkedCount: 1, checklistTotal: 2,
+    retrospectivePrompts: ['What went well?', 'What slowed us down?'],
+    availableCarryoverSprints: [{ id: 'spr_2', name: 'Sprint 2', startDate: '2026-02-11', endDate: '2026-02-20' }],
+    project: projectHeader(),
+    permissions: { canManage: true },
+  };
+  const completions = [];
+  stubDataSource({
+    getSprintReview: async (id) => { assert.equal(id, 'spr_1'); return review; },
+    completeSprint: async (id, payload) => { completions.push({ id, payload }); return {}; },
+  });
+  await renderSprintReviewPage({ params: { id: 'spr_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Sprint review checklist'));
+  assert.match(body.textContent, /1 \/ 3/);
+  assert.match(body.textContent, /3 \/ 12/);
+  assert.match(body.textContent, /25%/);
+  assert.match(body.textContent, /Increment demonstrated/);
+  assert.match(body.textContent, /Positive from support/);
+  assert.match(body.textContent, /What went well\?/);
+  assert.match(body.textContent, /What slowed us down\?/);
+  assert.match(body.textContent, /Move unfinished items to/);
+  assert.ok(body.querySelector('select[data-review-carryover] option[value="spr_2"]'));
+
+  const check = body.querySelector('[data-review-check="increment_demo"]');
+  check.checked = true;
+  body.querySelector('[data-review-notes="increment_demo"]').value = 'Demo accepted.';
+  body.querySelector('[data-review-notes-all]').value = 'Stakeholders accepted the increment.';
+  body.querySelector('[data-review-retro]').value = 'Start review prep earlier.';
+  body.querySelector('[data-review-carryover]').value = 'spr_2';
+  body.querySelector('[data-action="complete-sprint"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => completions.length === 1);
+  assert.equal(completions[0].id, 'spr_1');
+  assert.deepEqual(completions[0].payload, {
+    reviewChecklist: {
+      increment_demo: { checked: true, notes: 'Demo accepted.' },
+      stakeholder_feedback: { checked: true, notes: 'Positive from support.' },
+    },
+    reviewNotes: 'Stakeholders accepted the increment.',
+    retrospective: 'Start review prep earlier.',
+    carryoverSprintId: 'spr_2',
+  });
+
+  // Completed sprints are locked and show the captured notes without edit controls.
+  const completed = {
+    ...review, status: 'completed', statusLabel: 'Completed', statusColor: 'success', completedAt: '2026-02-10T16:30:00Z',
+    reviewNotes: 'Stakeholders accepted the increment.', retrospective: 'Start review prep earlier.',
+    checklist: [
+      { ...review.checklist[0], checked: true, notes: 'Demo accepted.' },
+      { ...review.checklist[1], checked: true, notes: 'Positive from support.' },
+    ],
+    checkedCount: 2, permissions: { canManage: false },
+  };
+  stubDataSource({ getSprintReview: async () => completed });
+  await renderSprintReviewPage({ params: { id: 'spr_1' }, query: {}, isCurrent: () => true });
+  const doneBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => doneBody.textContent.includes('Captured review'));
+  assert.match(doneBody.textContent, /Stakeholders accepted the increment/);
+  assert.match(doneBody.textContent, /Start review prep earlier/);
+  assert.match(doneBody.textContent, /Demo accepted/);
+  assert.equal(doneBody.querySelector('[data-action="complete-sprint"]'), null);
+  assert.equal(doneBody.querySelector('[data-review-check]'), null);
+  assert.equal(document.querySelector('[data-action="complete-sprint"]'), null);
+});
+
+test('roadmap renders epic timeline bars, undated epics, project filtering and epic creation', async () => {
+  const epics = [
+    {
+      ...workRow({ id: 'wi_epic', reference: 'ATL-1', type: 'epic', typeLabel: 'Epic', title: 'Portal epic', status: 'in_progress', statusLabel: 'In progress', typeColor: 'purple' }),
+      startDate: '2026-01-05', dueDate: '2026-03-31', projectName: 'Atlas Replatform', progress: 50, childCount: 2, doneChildren: 1, childPoints: 8, donePoints: 3, storyPoints: 13,
+    },
+    {
+      ...workRow({ id: 'wi_epic2', reference: 'OPS-1', projectId: 'prj_2', projectKey: 'OPS', projectName: 'Operations Flow', type: 'epic', typeLabel: 'Epic', title: 'Undated platform epic', status: 'ready', statusLabel: 'Ready', startDate: null, dueDate: null, assigneeName: null }),
+      progress: 0, childCount: 0, doneChildren: 0, childPoints: 0, donePoints: 0, storyPoints: null,
+    },
+  ];
+  const projects = [{ id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', permissions: { canWork: true } }, { id: 'prj_2', key: 'OPS', name: 'Operations Flow', permissions: { canWork: true } }];
+  const created = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getRoadmap: async (params) => { assert.deepEqual(params, {}); return { projects, epics, range: { from: '2026-01-05', to: '2026-03-31' }, total: 2 }; },
+    createWorkItem: async (projectId, payload) => { created.push({ projectId, payload }); return { id: 'wi_new', reference: 'ATL-9', title: payload.title }; },
+  });
+  await renderRoadmapPage({ params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelectorAll('.tt-roadmap-row').length === 2);
+  assert.match(body.textContent, /Portal epic/);
+  assert.match(body.textContent, /Undated platform epic/);
+  assert.match(body.textContent, /1 \/ 2 children done/);
+  assert.match(body.textContent, /50%/);
+  assert.match(body.textContent, /No dates scheduled/);
+  assert.match(body.textContent, /5 Jan 2026/);
+  assert.match(body.textContent, /31 Mar 2026/);
+  assert.ok(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic"] .tt-roadmap-bar'));
+  assert.equal(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic2"] .tt-roadmap-bar'), null);
+  assert.ok(body.querySelector('a[href="#/roadmap?projectId=prj_1"]'));
+
+  const filter = body.querySelector('#roadmap-project');
+  filter.value = 'prj_1';
+  filter.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/roadmap?projectId=prj_1');
+
+  document.querySelector('[data-action="new-epic"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('select[name="type"]').value, 'epic');
+  assert.equal(modal.querySelector('select[name="status"]').value, 'backlog');
+  assert.equal(modal.querySelector('select[name="priority"]').value, 'high');
+  modal.querySelector('input[name="title"]').value = 'Launch customer insights';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].projectId, 'prj_1');
+  assert.equal(created[0].payload.type, 'epic');
+  assert.equal(created[0].payload.title, 'Launch customer insights');
+});
+
+test('work item detail renders planning fields, child links, comments and timeline and handles move, comment, edit and delete actions', async () => {
+  const item = {
+    ...workRow(),
+    epic: { id: 'wi_epic', reference: 'ATL-1', title: 'Portal epic', status: 'in_progress' },
+    parent: null,
+    sprint: { id: 'spr_1', name: 'Sprint 1', status: 'active' },
+    project: projectHeader(),
+    children: [{ id: 'wi_sub', reference: 'ATL-5', title: 'Add empty state illustration', type: 'subtask', status: 'backlog', statusLabel: 'Backlog', statusColor: 'secondary' }],
+    comments: [{ id: 'cmt_1', authorId: 'usr_milo', authorName: 'Milo Member', authorRole: 'project_member', body: 'Ready for review.', visibility: 'public', createdAt: '2026-02-04T10:15:00Z' }],
+    events: [{ id: 'evt_1', type: 'work_item_moved', at: '2026-02-03T09:00:00Z', actorName: 'Milo Member', message: 'Moved from Ready to In progress.', visibility: 'public' }],
+    permissions: { canEdit: true, canDelete: true, canComment: true },
+  };
+  const project = { ...projectHeader(), allowedStatuses: ['backlog', 'ready', 'in_progress', 'review', 'done'] };
+  const calls = { moves: [], comments: [], updates: [], deletes: [] };
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getWorkItem: async (id) => { assert.equal(id, 'wi_1'); return item; },
+    getProject: async (id) => { assert.equal(id, 'prj_1'); return project; },
+    moveWorkItem: async (id, payload) => { calls.moves.push({ id, payload }); return { reference: 'ATL-2', statusLabel: 'In review' }; },
+    addWorkItemComment: async (id, payload) => { calls.comments.push({ id, payload }); return { id: 'cmt_2' }; },
+    updateWorkItem: async (id, payload) => { calls.updates.push({ id, payload }); return { id, reference: 'ATL-2' }; },
+    deleteWorkItem: async (id) => { calls.deletes.push(id); return { deleted: 1 }; },
+  });
+  await renderWorkItemDetailPage({ params: { id: 'wi_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Customer sees request status'));
+  assert.match(body.textContent, /Show the latest request state/);
+  assert.match(body.textContent, /Status is visible on mobile/);
+  assert.match(body.textContent, /Add empty state illustration/);
+  assert.match(body.textContent, /Milo Member/);
+  assert.match(body.textContent, /Ready for review/);
+  assert.match(body.textContent, /Moved from Ready to In progress/);
+  assert.match(body.textContent, /Sprint 1/);
+  assert.match(body.textContent, /portal/);
+  const breadcrumb = body.querySelector('.tt-breadcrumb').textContent.replace(/\s+/g, ' ');
+  assert.match(breadcrumb, /Projects\s*\/\s*ATL · Atlas Replatform\s*\/\s*Sprint 1\s*\/\s*ATL-1 · Portal epic\s*\/\s*ATL-2/);
+  assert.ok(body.querySelector('a[href="#/work-items/wi_epic"]'));
+  assert.ok(body.querySelector('a[href="#/work-items/wi_sub"]'));
+  assert.ok(body.querySelector('a[href="#/sprints/spr_1/review"]'));
+  assert.ok(body.querySelector('a[href="#/projects/prj_1/board"]'));
+
+  const statusSelect = body.querySelector('[data-move-status]');
+  assert.equal(statusSelect.value, 'in_progress');
+  statusSelect.value = 'review';
+  statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => calls.moves.length === 1);
+  assert.deepEqual(calls.moves[0], { id: 'wi_1', payload: { status: 'review' } });
+
+  body.querySelector('#wi-comment').value = 'Looks good on staging.';
+  body.querySelector('[data-action="add-comment"]').click();
+  await waitFor(() => calls.comments.length === 1);
+  assert.deepEqual(calls.comments[0], { id: 'wi_1', payload: { body: 'Looks good on staging.' } });
+
+  document.querySelector('[data-action="edit-item"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Customer sees request status');
+  assert.equal(modal.querySelector('select[name="type"]').value, 'story');
+  assert.equal(modal.querySelector('select[name="status"]').value, 'in_progress');
+  assert.equal(modal.querySelector('select[name="epicId"]').value, 'wi_epic');
+  assert.equal(modal.querySelector('select[name="assigneeId"]').value, 'usr_milo');
+  assert.equal(modal.querySelector('select[name="sprintId"]').value, 'spr_1');
+  assert.equal(modal.querySelector('input[name="storyPoints"]').value, '5');
+  assert.equal(modal.querySelector('input[name="labels"]').value, 'portal, customer');
+  modal.querySelector('input[name="title"]').value = 'Customer tracks request status';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => calls.updates.length === 1);
+  assert.equal(calls.updates[0].id, 'wi_1');
+  assert.equal(calls.updates[0].payload.title, 'Customer tracks request status');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-action="delete-item"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => calls.deletes.length === 1);
+  assert.equal(calls.deletes[0], 'wi_1');
+  await waitFor(() => window.location.hash === '#/projects/prj_1/backlog');
+
+  // Read-only users see the item and comments/timeline without edit controls.
+  const readOnlyItem = { ...item, permissions: { canEdit: false, canDelete: false, canComment: false } };
+  stubDataSource({ getWorkItem: async () => readOnlyItem });
+  await renderWorkItemDetailPage({ params: { id: 'wi_1' }, query: {}, isCurrent: () => true });
+  const roBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => roBody.textContent.includes('Customer sees request status'));
+  assert.equal(roBody.querySelector('[data-move-status]'), null);
+  assert.equal(roBody.querySelector('[data-action="edit-item"]'), null);
+  assert.equal(roBody.querySelector('[data-action="delete-item"]'), null);
+  assert.equal(roBody.querySelector('[data-action="add-comment"]'), null);
+  assert.match(roBody.textContent, /Comments are read-only for your role/);
+});
+
+
+test('topbar Scope Crepe brand resolves only for enabled project plugin routes', async () => {
+  const metaOn = { ...baseMeta(), workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', brand: 'Scope Crepe', enabled: true } }, enabled: ['scope_crepe'], canManage: true } };
+  const metaOff = { ...baseMeta(), workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', brand: 'Scope Crepe', enabled: false } }, enabled: [], canManage: true } };
+  assert.equal(brandForPath('/projects/prj_1', metaOn), 'Scope Crepe');
+  assert.equal(brandForPath('/projects/prj_1/ceremonies', metaOn), 'Scope Crepe');
+  assert.equal(brandForPath('/tickets', metaOn), null);
+  assert.equal(brandForPath('/projects/prj_1', metaOff), null);
+  assert.equal(brandForPath('/projects/prj_1', baseMeta()), 'Scope Crepe');
+});
+
+test('ceremony panel renders methodology steps, saves votes/checklists and refines work items into the session', async () => {
+  const item = workRow({ id: 'wi_b', reference: 'ATL-8', title: 'Status one-liner', status: 'backlog', statusLabel: 'Backlog', sprintId: null, sprintName: null, description: 'One-liner', acceptanceCriteria: '', storyPoints: null });
+  const baseDefinition = {
+    id: 'sprint_planning', label: 'Sprint planning', description: 'Facilitate sprint planning.', defaultMinutes: 90,
+    steps: [
+      { id: 'goal', label: 'Set the sprint goal', kind: 'discussion', prompt: 'What outcome should this sprint achieve?', notesLabel: 'Sprint goal' },
+      { id: 'confidence', label: 'Confidence vote', kind: 'vote', scale: 5, prompt: 'How confident is everyone?', notesLabel: 'Concerns' },
+      { id: 'refine', label: 'Refine and estimate items', kind: 'estimate', prompt: 'Refine one-liners into sprint-ready items.' },
+      { id: 'commit', label: 'Commit to the sprint', kind: 'checklist', prompt: 'Confirm readiness.', checklistItems: [{ id: 'goal_clear', label: 'Sprint goal is clear' }, { id: 'capacity_checked', label: 'Capacity checked' }] },
+    ],
+  };
+  const makePayload = (overrides = {}) => ({
+    project: projectHeader(),
+    ceremonyId: 'sprint_planning',
+    definition: baseDefinition,
+    definitions: [{ id: 'sprint_planning', label: 'Sprint planning', description: '', stepCount: 4, defaultMinutes: 90 }, { id: 'retrospective', label: 'Retrospective', description: '', stepCount: 6, defaultMinutes: 60 }],
+    contextId: 'spr_1', sprintId: 'spr_1',
+    session: {
+      id: 'cer_1', projectId: 'prj_1', ceremonyId: 'sprint_planning', contextId: 'spr_1', status: 'active', currentStepIndex: 2,
+      stepStates: { goal: { notes: 'Sprint goal notes' }, confidence: { vote: 4, notes: 'Lowest score 4' }, commit: { checklist: { goal_clear: true } } },
+      decisionLog: [{ id: 'dec_1', type: 'decision', text: 'Agree the sprint goal', byName: 'Dana Demo' }], summary: '', timerSeconds: 600,
+    },
+    items: [item],
+    sprints: [{ id: 'spr_1', name: 'Sprint 1', goal: 'Goal', status: 'active', startDate: '2026-02-01', endDate: '2026-02-10' }],
+    permissions: { canFacilitate: true, canRefineItems: true },
+    ...overrides,
+  });
+  const actions = [];
+  let payload = makePayload();
+  stubDataSource({
+    getCeremonies: async (projectId, params) => { assert.equal(projectId, 'prj_1'); assert.equal(params.ceremonyId, 'sprint_planning'); assert.equal(params.sprintId, 'spr_1'); return payload; },
+    ceremonyAction: async (projectId, ceremonyId, actionPayload) => { actions.push({ projectId, ceremonyId, payload: actionPayload }); return payload; },
+  });
+
+  // Estimate/refine step
+  await renderProjectCeremoniesPage({ params: { id: 'prj_1' }, query: { ceremonyId: 'sprint_planning', sprintId: 'spr_1' }, isCurrent: () => true });
+  let body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-ceremony-item="wi_b"]'));
+  assert.match(body.textContent, /Shared-screen facilitation/);
+  assert.match(body.textContent, /Step 3 of 4/);
+  assert.match(body.textContent, /Refine one-liners into sprint-ready items/);
+  assert.match(body.textContent, /Sprint 1/);
+  assert.ok(body.querySelector('.tt-project-tree a[href="#/projects/prj_1/ceremonies?ceremonyId=retrospective&sprintId=spr_1"]'));
+  const refineForm = body.querySelector('[data-ceremony-item="wi_b"]');
+  refineForm.querySelector('[name="title"]').value = 'Refined portal status story';
+  refineForm.querySelector('[name="storyPoints"]').value = '8';
+  refineForm.querySelector('[name="description"]').value = 'Refined one-liner';
+  refineForm.querySelector('[name="acceptanceCriteria"]').value = 'Shown on mobile';
+  refineForm.querySelector('[data-ceremony-commit-item]').click();
+  await waitFor(() => actions.length === 1);
+  assert.equal(actions[0].projectId, 'prj_1');
+  assert.equal(actions[0].ceremonyId, 'sprint_planning');
+  assert.deepEqual(actions[0].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'commitItem', itemId: 'wi_b', stepId: 'refine',
+    title: 'Refined portal status story', description: 'Refined one-liner', acceptanceCriteria: 'Shown on mobile', storyPoints: 8,
+  });
+
+  // Vote step: vote + notes persisted through saveState
+  payload = makePayload({
+    session: { ...makePayload().session, currentStepIndex: 1, stepStates: { goal: { notes: 'Sprint goal notes' } } },
+  });
+  await renderProjectCeremoniesPage({ params: { id: 'prj_1' }, query: { ceremonyId: 'sprint_planning', sprintId: 'spr_1' }, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-ceremony-vote="4"]'));
+  body.querySelector('[data-ceremony-vote="4"]').click();
+  body.querySelector('[data-ceremony-notes]').value = 'Team comfortable with scope';
+  body.querySelector('[data-ceremony-save-step]').click();
+  await waitFor(() => actions.length === 2);
+  assert.deepEqual(actions[1].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'saveState', stepId: 'confidence', state: { notes: 'Team comfortable with scope', vote: 4 },
+  });
+
+  // Checklist step + decision log + next action
+  payload = makePayload({
+    session: { ...makePayload().session, currentStepIndex: 3, stepStates: { commit: { checklist: { goal_clear: true } } } },
+  });
+  await renderProjectCeremoniesPage({ params: { id: 'prj_1' }, query: { ceremonyId: 'sprint_planning', sprintId: 'spr_1' }, isCurrent: () => true });
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-ceremony-check="capacity_checked"]'));
+  assert.ok(body.querySelector('[data-ceremony-check="goal_clear"]').checked);
+  body.querySelector('[data-ceremony-check="capacity_checked"]').checked = true;
+  body.querySelector('[data-ceremony-notes]').value = 'Team ready to commit';
+  body.querySelector('[data-ceremony-save-step]').click();
+  await waitFor(() => actions.length === 3);
+  assert.deepEqual(actions[2].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'saveState', stepId: 'commit', state: { notes: 'Team ready to commit', checklist: { goal_clear: true, capacity_checked: true } },
+  });
+  body.querySelector('[data-ceremony-decision-text]').value = 'Commit story to Sprint 1';
+  body.querySelector('[data-ceremony-add-decision]').click();
+  await waitFor(() => actions.length === 4);
+  assert.deepEqual(actions[3].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'addDecision', text: 'Commit story to Sprint 1',
+  });
+  body.querySelector('[data-ceremony-action="next"]').click();
+  await waitFor(() => actions.length === 5);
+  assert.equal(actions[4].payload.action, 'next');
+});

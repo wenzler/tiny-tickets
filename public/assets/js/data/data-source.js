@@ -361,8 +361,43 @@ export class HttpDataSource {
   async updateKnowledge(id, payload) { return (await this.http.patch(`/knowledge/${encodeURIComponent(id)}`, payload)).data; }
   async actionKnowledge(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/action`, payload)).data; }
 
+  // --- Projects, work items, sprints and standups --------------------------
+  async listProjects(params = {}) { return (await this.http.get('/projects', params)).data; }
+  async getProject(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}`)).data; }
+  async createProject(payload) { return (await this.http.post('/projects', payload)).data; }
+  async updateProject(id, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(id)}`, payload)).data; }
+  async archiveProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/archive`, {})).data; }
+  async restoreProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/restore`, {})).data; }
+  async getProjectForecast(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast`)).data; }
+  async getProjectBoard(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/board`)).data; }
+  async getProjectBacklog(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/backlog`)).data; }
+  async listWorkItems(params = {}) { return (await this.http.get('/work-items', params)).data; }
+  async createWorkItem(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/work-items`, payload)).data; }
+  async getWorkItem(id) { return (await this.http.get(`/work-items/${encodeURIComponent(id)}`)).data; }
+  async updateWorkItem(id, payload) { return (await this.http.patch(`/work-items/${encodeURIComponent(id)}`, payload)).data; }
+  async moveWorkItem(id, payload) { return (await this.http.post(`/work-items/${encodeURIComponent(id)}/move`, payload)).data; }
+  async addWorkItemComment(id, payload) { return (await this.http.post(`/work-items/${encodeURIComponent(id)}/comments`, payload)).data; }
+  async deleteWorkItem(id) { return (await this.http.delete(`/work-items/${encodeURIComponent(id)}`)).data; }
+  async listProjectSprints(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/sprints`)).data; }
+  async getPlanning(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/planning`)).data; }
+  async createSprint(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/sprints`, payload)).data; }
+  async updateSprint(id, payload) { return (await this.http.patch(`/sprints/${encodeURIComponent(id)}`, payload)).data; }
+  async startSprint(id) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/start`, {})).data; }
+  async completeSprint(id, payload) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/complete`, payload)).data; }
+  async getSprintReview(id) { return (await this.http.get(`/sprints/${encodeURIComponent(id)}/review`)).data; }
+  async deleteSprint(id) { return (await this.http.delete(`/sprints/${encodeURIComponent(id)}`)).data; }
+  async getStandupBoard(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/standup`, params)).data; }
+  async saveStandup(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup`, payload)).data; }
+  async setStandupOrder(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup/order`, payload)).data; }
+  async standupSession(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup/session`, payload)).data; }
+  async getCeremonies(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies`, params)).data; }
+  async ceremonyAction(id, ceremonyId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/ceremonies/${encodeURIComponent(ceremonyId)}`, payload)).data; }
+  async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
+
   // --- Reporting, SLA levels, categories, change calendar ------------------
   async getServiceOwnerReport() { return (await this.http.get('/reports/service-owner')).data; }
+  async listWorkspacePlugins() { return (await this.http.get('/workspace/plugins')).data; }
+  async updateWorkspacePlugin(id, enabled) { return (await this.http.patch(`/workspace/plugins/${encodeURIComponent(id)}`, { enabled })).data; }
   async listServiceProfiles() { return (await this.http.get('/services')).data; }
   async getServiceProfile(id) { return (await this.http.get(`/services/${encodeURIComponent(id)}/profile`)).data; }
   async getOperationsDashboard() { return (await this.http.get('/operations/dashboard')).data; }

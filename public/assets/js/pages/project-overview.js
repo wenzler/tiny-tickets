@@ -1,0 +1,213 @@
+/**
+ * Project detail: delivery stats, active sprint, cost forecast, configured
+ * methodology, team and quick links into backlog, board, planning and standup.
+ */
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { renderShell } from '../ui/shell.js';
+import { openFormModal } from '../ui/modal.js';
+import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+import {
+  projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
+} from '../ui/project-widgets.js';
+
+function statCard(label, value, hint, tone, iconName) {
+  return `<div class="tt-stat-card tt-stat-${tone}">
+    <div class="tt-stat-top"><span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span><span class="tt-stat-label">${escapeHtml(label)}</span></div>
+    <div class="tt-stat-value">${escapeHtml(String(value))}</div>
+    <div class="tt-stat-hint">${escapeHtml(hint)}</div>
+  </div>`;
+}
+
+function detailRow(label, value) {
+  return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
+}
+
+function projectFormValues(project) {
+  return {
+    name: project.name || '',
+    key: project.key || '',
+    type: project.type || 'scrum',
+    status: project.status || 'active',
+    leadId: project.leadId || '',
+    memberIds: project.memberIds || [],
+    startDate: project.startDate || '',
+    targetDate: project.targetDate || '',
+    sprintLengthDays: project.sprintLengthDays ?? 10,
+    currentPhase: project.currentPhase || '',
+    wipLimits: project.wipLimits || {},
+    description: project.description || '',
+  };
+}
+
+export async function renderProjectOverviewPage(navCtx) {
+  const id = navCtx.params.id;
+  let project;
+  try {
+    project = await dataSource.getProject(id);
+  } catch (error) {
+    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Project', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load project') });
+    return;
+  }
+  if (!navCtx.isCurrent()) return;
+
+  const perms = project.permissions || {};
+  const stats = project.stats || {};
+  const forecast = project.forecast || {};
+  const methods = project.methodology || {};
+  const active = stats.activeSprint;
+  const actions = [];
+  if ((perms.canWork || store.can('projects.work')) && !project.archived) actions.push('<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>');
+  if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-project"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>');
+  if (perms.canManage) actions.push(project.archived
+    ? '<button type="button" class="btn btn-outline-success" data-action="restore-project"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore</button>'
+    : '<button type="button" class="btn btn-outline-danger" data-action="archive-project"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archive</button>');
+
+  const shell = renderShell({
+    path: '/projects',
+    title: project.name,
+    subtitle: `${project.key} · ${project.typeLabel} · ${project.statusLabel}`,
+    actionsHtml: actions.join(' '),
+    contentHtml: '',
+  });
+
+  const ceremonies = (project.ceremonies || []).map((c) => badge(String(c).replace(/_/g, ' '), 'info', 'bi-stars')).join(' ');
+  const techniques = (methods.planningTechniques || []).map((t) => `<div class="tt-chip" title="${escapeHtml(t.description || '')}"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t.label || t.id)}</div>`).join('');
+  const members = (project.members || []).map((m) => `<span class="tt-chip"><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(m.name)}</span>`).join('');
+  const done = methods.definitionOfDone || [];
+  const wip = project.type === 'kanban' && project.wipLimits && Object.keys(project.wipLimits).length
+    ? Object.entries(project.wipLimits).map(([k, v]) => `<span class="tt-chip">${escapeHtml(k.replace(/_/g, ' '))}: ${escapeHtml(String(v))}</span>`).join('')
+    : '—';
+
+  const overviewLinks = [
+    ['Backlog', `#/projects/${encodeURIComponent(project.id)}/backlog`, 'Prioritise epics, stories, tasks and bugs.', 'bi-list-task', 'View backlog'],
+    ['Board', `#/projects/${encodeURIComponent(project.id)}/board`, project.type === 'kanban' ? 'Pull work through columns with WIP limits.' : 'See work move across status columns.', 'bi-kanban', 'Open board'],
+  ];
+  if (project.type === 'scrum') overviewLinks.push(['Sprint planning', `#/projects/${encodeURIComponent(project.id)}/planning`, 'Groom the backlog, estimate and commit to a sprint goal.', 'bi-calendar2-range', 'Plan sprints']);
+  overviewLinks.push(['Ceremonies', `#/projects/${encodeURIComponent(project.id)}/ceremonies`, (project.ceremonies || []).length ? `Facilitate: ${(project.ceremonies || []).join(', ').replace(/_/g, ' ')}.` : 'Run methodology-specific ceremonies.', 'bi-easel', 'Open ceremonies']);
+  overviewLinks.push(['Daily standup', `#/projects/${encodeURIComponent(project.id)}/standup`, 'Prepare private notes and run the live round.', 'bi-people', 'Open standup']);
+  if (project.capabilities?.roadmap) overviewLinks.push(['Roadmap', `#/roadmap?projectId=${encodeURIComponent(project.id)}`, 'Track epic outcomes and delivery dates.', 'bi-signpost-split', 'View roadmap']);
+
+  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null })}
+    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only. Restore it to create or move work.</div>' : ''}
+    <div class="tt-pm-stat-grid mb-4">
+      ${statCard('Work items', stats.total ?? 0, `${stats.done ?? 0} done · ${stats.inProgress ?? 0} in progress`, 'primary', 'bi-list-check')}
+      ${statCard('Delivery progress', `${stats.progress ?? 0}%`, stats.pointsTotal ? `${stats.pointsDone ?? 0}/${stats.pointsTotal} story points` : 'Based on completed items', 'success', 'bi-graph-up-arrow')}
+      ${statCard('Forecast cost', formatMoney(forecast.forecastCost, forecast.currency), `${formatHours(forecast.totalHours)} total · ${formatHours(forecast.remainingHours)} remaining`, 'warning', 'bi-cash-coin')}
+      ${statCard('Active sprint', active ? active.name : 'None', active ? `${active.itemCount ?? 0} items · ${active.doneCount ?? 0} done` : (project.type === 'scrum' ? 'Start a sprint in planning' : 'Sprint cadence not used'), 'primary', 'bi-lightning-charge')}
+    </div>
+    <div class="row g-4">
+      <div class="col-xl-8">
+        <section class="tt-card mb-4" aria-labelledby="overview-method">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-method"><i class="bi bi-diagram-3" aria-hidden="true"></i>Methodology &amp; ceremonies</h2><p class="tt-card-subtitle">${escapeHtml(project.typeLabel)} way of working configured for this project.</p></div></div>
+          <div class="tt-card-body">
+            <div class="mb-3"><div class="small text-body-secondary mb-1">Ceremonies</div><div class="d-flex flex-wrap gap-2">${ceremonies || '<span class="text-body-secondary">None configured</span>'}</div></div>
+            <div class="mb-3"><div class="small text-body-secondary mb-1">Planning techniques</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
+            <div class="mb-3"><div class="small text-body-secondary mb-1">Definition of done</div><ul class="small mb-0">${done.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>—</li>'}</ul></div>
+            ${active ? `<div class="alert alert-primary mb-0" role="note"><strong>${escapeHtml(active.name)}</strong>${active.goal ? ` — ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(formatDate(active.startDate))} to ${escapeHtml(formatDate(active.endDate))} · Capacity ${escapeHtml(String(active.capacityPoints ?? '—'))} pts · Committed ${escapeHtml(String(active.committedPoints ?? 0))} pts</div></div>` : ''}
+          </div>
+        </section>
+        <section class="tt-card mb-4" aria-labelledby="overview-forecast">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-forecast"><i class="bi bi-calculator" aria-hidden="true"></i>Cost forecast</h2><p class="tt-card-subtitle">Rough order-of-magnitude planning stub, updated from work item estimates.</p></div></div>
+          <div class="tt-card-body">
+            <dl class="tt-info-list">
+              ${detailRow('Total effort', `${escapeHtml(formatHours(forecast.totalHours))} (${escapeHtml(String(forecast.totalHours ?? 0))} h)`)}
+              ${detailRow('Completed effort', `${escapeHtml(formatHours(forecast.completedHours))} · ${escapeHtml(formatMoney(forecast.completedCost, forecast.currency))}`)}
+              ${detailRow('Remaining effort', `${escapeHtml(formatHours(forecast.remainingHours))} · ${escapeHtml(formatMoney(forecast.remainingCost, forecast.currency))}`)}
+              ${detailRow('Blended rate', `${escapeHtml(formatMoney(forecast.hourlyRate, forecast.currency))} / hour · ${escapeHtml(String(forecast.pointsToHours ?? 4))} h per story point`)}
+              ${detailRow('Total forecast', `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(String(forecast.unestimatedItems))} unestimated item(s)</span>` : ''}`)}
+            </dl>
+            ${forecast.note ? `<p class="small text-body-secondary mb-0 mt-2">${escapeHtml(forecast.note)}</p>` : ''}
+          </div>
+        </section>
+        <section class="tt-card" aria-labelledby="overview-delivery">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-delivery"><i class="bi bi-compass" aria-hidden="true"></i>Delivery views</h2><p class="tt-card-subtitle">Jump into the board, backlog, ceremonies or roadmap.</p></div></div>
+          <div class="tt-card-body">
+            <div class="row g-3">${overviewLinks.map(([label, href, desc, iconName, cta]) => `<div class="col-md-6"><a class="tt-pm-view-card" href="${href}"><span class="tt-pm-view-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span><span><strong class="d-block">${escapeHtml(label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(desc)}</span><span class="small text-primary">${escapeHtml(cta)} <i class="bi bi-arrow-right" aria-hidden="true"></i></span></span></a></div>`).join('')}</div>
+          </div>
+        </section>
+        <section class="tt-card mt-4" aria-labelledby="overview-why">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-why"><i class="bi bi-link-45deg" aria-hidden="true"></i>Why this work exists</h2><p class="tt-card-subtitle">Incidents and problems pointing at this project (one-way pointers from Tiny Tickets).</p></div></div>
+          <div class="tt-card-body">
+            <div class="small text-body-secondary mb-1">Linked incidents</div>
+            ${(project.linkedIncidents || []).length ? `<div class="mb-3">${project.linkedIncidents.map((inc) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.number)}</a><a class="fw-semibold" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.title)}</a></div><span class="small text-body-secondary">${escapeHtml(String(inc.status || '').replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary mb-3">No incidents reference this project yet.</div>'}
+            <div class="small text-body-secondary mb-1">Linked problems</div>
+            ${(project.linkedProblems || []).length ? `<div>${project.linkedProblems.map((prb) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/problems/${encodeURIComponent(prb.id)}">${escapeHtml(prb.reference)}</a><a class="fw-semibold" href="#/problems/${encodeURIComponent(prb.id)}">${escapeHtml(prb.title)}</a></div><span class="small text-body-secondary">${escapeHtml(String(prb.status || '').replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary">No problems reference this project yet.</div>'}
+          </div>
+        </section>
+      </div>
+      <div class="col-xl-4">
+        <section class="tt-card mb-4" aria-labelledby="overview-details">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-details"><i class="bi bi-info-circle" aria-hidden="true"></i>Project details</h2></div></div>
+          <div class="tt-card-body">
+            <dl class="tt-info-list">
+              ${detailRow('Key', `<span class="tt-mono">${escapeHtml(project.key)}</span>`)}
+              ${detailRow('Methodology', `${projectStatusBadgeInline(project)}`)}
+              ${detailRow('Lead', project.leadName ? escapeHtml(project.leadName) : 'Unassigned')}
+              ${detailRow('Start', escapeHtml(formatDate(project.startDate)))}
+              ${detailRow('Target', escapeHtml(formatDate(project.targetDate)))}
+              ${project.type === 'scrum' ? detailRow('Sprint length', `${escapeHtml(String(project.sprintLengthDays ?? 10))} days`) : ''}
+              ${project.type === 'waterfall' ? detailRow('Current phase', escapeHtml(project.currentPhaseLabel || 'Not set')) : ''}
+              ${project.type === 'kanban' ? detailRow('WIP limits', wip) : ''}
+              ${detailRow('Team', members || '—')}
+            </dl>
+            ${progressBarHtml(stats.progress ?? 0, 'success', 'Delivery progress')}
+          </div>
+        </section>
+        ${project.type === 'waterfall' ? `<section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-water" aria-hidden="true"></i>Waterfall phases</h2></div><div class="tt-card-body"><ol class="tt-pm-phase-list">${(project.phases || []).map((phase) => `<li class="${phase.id === project.currentPhase ? 'active' : ''}"><strong>${escapeHtml(phase.label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(phase.description || '')}</span></li>`).join('')}</ol></div></section>` : ''}
+      </div>
+    </div>`;
+
+  function projectStatusBadgeInline(p) {
+    return badge(p.typeLabel || p.type, p.typeColor || 'primary', p.typeIcon || 'bi-kanban');
+  }
+
+  shell.app.addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    try {
+      if (action === 'edit-project') {
+        const updated = await openFormModal({
+          title: `Edit ${project.key}`,
+          formName: 'project',
+          values: projectFormValues(project),
+          submitLabel: 'Save project',
+          onSubmit: (values) => dataSource.updateProject(project.id, values),
+        });
+        if (updated) { toast('Project updated.', { type: 'success', title: 'Saved' }); location.reload(); }
+        return;
+      }
+      if (action === 'new-item') {
+        const created = await openFormModal({
+          title: `New work item in ${project.key}`,
+          formName: 'work_item',
+          values: { type: 'story', status: project.allowedStatuses?.[0] || 'backlog', priority: 'medium' },
+          submitLabel: 'Create work item',
+          onSubmit: (values) => dataSource.createWorkItem(project.id, values),
+        });
+        if (created && created.id) {
+          toast(`${created.reference} created.`, { type: 'success', title: 'Work item created' });
+          window.location.hash = `#/work-items/${encodeURIComponent(created.id)}`;
+        }
+        return;
+      }
+      if (action === 'archive-project') {
+        const ok = await confirmDialog({ title: 'Archive project?', message: `${project.name} will become read-only. Work items are kept and can be restored with the project.`, confirmLabel: 'Archive project' });
+        if (!ok) return;
+        await dataSource.archiveProject(project.id);
+        toast('Project archived.', { type: 'success' });
+        location.reload();
+        return;
+      }
+      if (action === 'restore-project') {
+        await dataSource.restoreProject(project.id);
+        toast('Project restored.', { type: 'success' });
+        location.reload();
+      }
+    } catch (error) {
+      toast(error.message || 'Action failed.', { type: 'danger', title: 'Project action' });
+    }
+  });
+}

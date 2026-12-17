@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\ProjectRepositoryInterface;
+use TinyTickets\Contracts\WorkItemRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
@@ -55,6 +57,8 @@ final class TicketService
         private readonly ?PirService $pirs = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
+        private readonly ?ProjectRepositoryInterface $projects = null,
+        private readonly ?WorkItemRepositoryInterface $workItems = null,
     ) {
     }
 
@@ -187,6 +191,7 @@ final class TicketService
 
         $errors = $this->validateNewTicket($ticket);
         $assetErrors = $this->validateAssetIds($ticket->assetIds, [], $ctx->tenant->id);
+        $this->applyProjectPointer($ctx, $ticket, $ticket->projectId, $ticket->workItemId, $ctx->user->id, Dates::now(), $errors);
         if ($errors !== [] || $assetErrors !== []) {
             throw HttpException::validation(array_merge($errors, $assetErrors));
         }
@@ -810,6 +815,17 @@ final class TicketService
             }
         }
 
+        if (array_key_exists('projectId', $changes) || array_key_exists('workItemId', $changes)) {
+            $projectId = array_key_exists('projectId', $changes) ? (is_string($changes['projectId']) && trim($changes['projectId']) !== '' ? trim($changes['projectId']) : null) : $ticket->projectId;
+            $workItemId = array_key_exists('workItemId', $changes) ? (is_string($changes['workItemId']) && trim($changes['workItemId']) !== '' ? trim($changes['workItemId']) : null) : $ticket->workItemId;
+            if (!isset($errors['projectId']) && !isset($errors['workItemId'])) {
+                $this->applyProjectPointer($ctx, $ticket, $projectId, $workItemId, $old->projectId, $old->workItemId, $errors);
+                if (!isset($errors['projectId']) && !isset($errors['workItemId']) && ($ticket->projectId !== $old->projectId || $ticket->workItemId !== $old->workItemId)) {
+                    $this->addEvent($ticket, 'project_pointer_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Project pointer updated.', ['projectId' => $ticket->projectId, 'workItemId' => $ticket->workItemId], $now);
+                }
+            }
+        }
+
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -1270,6 +1286,38 @@ final class TicketService
      * @param string[] $existingIds
      * @return array<string, string>
      */
+    /**
+     * Validate and assign the one-way pointer from an incident to a project
+     * (and optionally a work item) explaining why the delivery work exists.
+     *
+     * @param array<string, string> $errors
+     */
+    private function applyProjectPointer(AuthContextDTO $ctx, TicketDTO $ticket, ?string $projectId, ?string $workItemId, mixed $oldProjectId, mixed $oldWorkItemId, array &$errors): void
+    {
+        $projectId = $projectId !== null && trim($projectId) !== '' ? trim($projectId) : null;
+        $workItemId = $workItemId !== null && trim($workItemId) !== '' ? trim($workItemId) : null;
+        if ($projectId !== null && $this->projects !== null && $this->projects->find($ctx->tenant->id, $projectId) === null) {
+            $errors['projectId'] = 'Select a project from this tenant.';
+            return;
+        }
+        if ($workItemId !== null && $this->workItems !== null) {
+            $item = $this->workItems->find($ctx->tenant->id, $workItemId);
+            if ($item === null) {
+                $errors['workItemId'] = 'Select a project work item from this tenant.';
+                return;
+            }
+            if ($projectId !== null && $item->projectId !== $projectId) {
+                $errors['workItemId'] = 'The selected work item does not belong to the selected project.';
+                return;
+            }
+            if ($projectId === null) {
+                $projectId = $item->projectId;
+            }
+        }
+        $ticket->projectId = $projectId;
+        $ticket->workItemId = $projectId === null ? null : $workItemId;
+    }
+
     private function validateAssetIds(array $proposedIds, array $existingIds, string $tenantId): array
     {
         foreach ($proposedIds as $assetId) {

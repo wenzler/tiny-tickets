@@ -648,7 +648,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 93 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 94 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -682,8 +682,9 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Application model: machine-readable role/component/capability/view/gap/decision model validates internally, covers all seven organization roles and matches the configured system-role catalogue.
 - Operations dashboard: cross-service metrics (majors, SLA breaches, unassigned), risk/workload/service health aggregation, priority incident flags/links, ticket visibility and tenant isolation; DOM rendering.
 - Service profiles: service-centric profile/read model composition (ownership, SLA/contracts, dependencies, CSAT, vulnerabilities, CMDB risks, PIRs/improvement actions, backlog/recent), visibility/scoping/404 isolation and consistency with the service-owner report; DOM list/profile rendering.
+- Scope Crepe project delivery plugin: tenant-configurable enablement and metadata gating, project-scoped role assignments (including `project_product_owner`, invalid project scope rejection and removal of broad `projects.*` grants), scoped project/work-item/sprint access, private live standup notes with team-decided order/current-speaker/timer privacy, methodology-driven ceremony definitions and persisted sessions (planning state/votes/decisions/work-item refinement, retrospective checklist/notes, Waterfall phase gate), one-way incident/problem project/work-item pointers, transfer/clone pointer and role remapping, and demo seeding.
 
-The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **21 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
+The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs` + `tests/dom/projects.test.mjs`, **33 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.
 - modal lifecycle: form submit/close and hash-link navigation closing the modal first.
 - regression: knowledge cards open article modals with attachments; service request cards open detail dialogs.
@@ -699,6 +700,7 @@ The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **21 tes
 - Views, CSAT and vulnerability report: Views page default loading, grouped section results, sidebar switching and personal default pinning; service report NIST NVD findings table with CVE links, severity/CVSS, matched product/version and per-service vulnerability summary, plus owned-scope and per-service customer satisfaction.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
+- Scope Crepe project plugin: project-local navigation tree and work-item breadcrumbs, topbar Scope Crepe brand resolution only when enabled, portfolio/overview/backlog/board/planning/roadmap/work-item pages, live standup private prep notes/team-decided order/current-speaker focus/timer, ceremony panel steps/votes/checklists/decision log/work-item refinement, and scoped project permissions in route guards.
 
 ## Extending
 

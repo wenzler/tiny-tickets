@@ -1,0 +1,20 @@
+{
+  "id": "project",
+  "title": "Project",
+  "description": "Define a delivery project and choose its methodology. Scrum supports sprints and ceremonies; Kanban supports WIP limits; Waterfall tracks phases and gates.",
+  "submitLabel": "Save project",
+  "fields": [
+    { "name": "name", "label": "Project name", "type": "text", "col": 8, "required": true, "minLength": 2, "maxLength": 100 },
+    { "name": "key", "label": "Project key", "type": "text", "col": 4, "required": true, "pattern": "[A-Z][A-Z0-9]{1,9}", "placeholder": "CREPE", "help": "2-10 uppercase letters or digits, used as the work item prefix." },
+    { "name": "type", "label": "Methodology", "type": "select", "col": 4, "required": true, "optionsSource": "projectTypes", "default": "scrum" },
+    { "name": "status", "label": "Status", "type": "select", "col": 4, "required": true, "optionsSource": "projectStatuses", "default": "active" },
+    { "name": "leadId", "label": "Project lead", "type": "select", "col": 4, "optionsSource": "projectUsers", "emptyOption": "Unassigned" },
+    { "name": "memberIds", "label": "Project members", "type": "checkbox-group", "col": 12, "optionsSource": "projectUsers" },
+    { "name": "startDate", "label": "Start date", "type": "date", "col": 4 },
+    { "name": "targetDate", "label": "Target date", "type": "date", "col": 4 },
+    { "name": "sprintLengthDays", "label": "Sprint length (days)", "type": "number", "col": 4, "min": 1, "max": 60, "default": 10 },
+    { "name": "currentPhase", "label": "Waterfall phase", "type": "select", "col": 6, "optionsSource": "waterfallPhases", "emptyOption": "Select a phase", "visibleIf": { "field": "type", "equals": "waterfall" } },
+    { "name": "wipLimits", "label": "Kanban WIP limits per status", "type": "key-value", "col": 6, "valuePlaceholder": "Limit", "visibleIf": { "field": "type", "equals": "kanban" } },
+    { "name": "description", "label": "Description", "type": "textarea", "col": 12, "maxLength": 4000, "rows": 3 }
+  ]
+}

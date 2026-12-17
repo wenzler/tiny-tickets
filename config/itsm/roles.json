@@ -169,6 +169,38 @@
       "description": "Self-service user who can report incidents and follow up on their own tickets.",
       "rank": 10,
       "color": "secondary"
+    },
+    {
+      "id": "project_manager",
+      "label": "Project Manager",
+      "description": "Owns delivery projects: configures methodology, work items, sprints, roadmap and team membership.",
+      "rank": 37,
+      "color": "primary",
+      "permission": "projects.manage"
+    },
+    {
+      "id": "project_coordinator",
+      "label": "Project Coordinator",
+      "description": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work items moving.",
+      "rank": 31,
+      "color": "primary",
+      "permission": "projects.ceremonies"
+    },
+    {
+      "id": "project_member",
+      "label": "Project Member",
+      "description": "Updates assigned work items, comments and posts daily standup updates.",
+      "rank": 21,
+      "color": "success",
+      "permission": "projects.work"
+    },
+    {
+      "id": "project_product_owner",
+      "label": "Project Product Owner",
+      "description": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
+      "rank": 34,
+      "color": "info",
+      "permission": "projects.ceremonies"
     }
   ]
 }

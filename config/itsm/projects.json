@@ -1,0 +1,802 @@
+{
+  "projectTypes": [
+    {
+      "id": "scrum",
+      "label": "Scrum",
+      "description": "Time-boxed sprints, a prioritised backlog and regular ceremonies: sprint planning, daily standup, sprint review and retrospective.",
+      "icon": "bi-arrow-repeat",
+      "color": "primary",
+      "capabilities": {
+        "sprints": true,
+        "backlog": true,
+        "wipLimits": false,
+        "phases": false,
+        "storyPoints": true,
+        "roadmap": true,
+        "ceremonies": [
+          "standup",
+          "sprint_planning",
+          "sprint_review",
+          "retrospective"
+        ]
+      },
+      "statuses": [
+        "backlog",
+        "ready",
+        "in_progress",
+        "review",
+        "done"
+      ]
+    },
+    {
+      "id": "kanban",
+      "label": "Kanban",
+      "description": "Continuous flow with visible work-in-progress limits. Pull work when capacity allows instead of committing to fixed sprints.",
+      "icon": "bi-columns-gap",
+      "color": "info",
+      "capabilities": {
+        "sprints": false,
+        "backlog": true,
+        "wipLimits": true,
+        "phases": false,
+        "storyPoints": false,
+        "roadmap": true,
+        "ceremonies": [
+          "standup",
+          "flow_review",
+          "retrospective"
+        ]
+      },
+      "statuses": [
+        "backlog",
+        "ready",
+        "in_progress",
+        "review",
+        "done"
+      ]
+    },
+    {
+      "id": "waterfall",
+      "label": "Waterfall",
+      "description": "Sequential phases with explicit gates. Work is tracked against requirements, design, build, test and deployment phases.",
+      "icon": "bi-water",
+      "color": "warning",
+      "capabilities": {
+        "sprints": false,
+        "backlog": true,
+        "wipLimits": false,
+        "phases": true,
+        "storyPoints": false,
+        "roadmap": true,
+        "ceremonies": [
+          "standup",
+          "phase_gate",
+          "lessons_learned"
+        ]
+      },
+      "statuses": [
+        "backlog",
+        "in_progress",
+        "review",
+        "done"
+      ]
+    }
+  ],
+  "projectStatuses": [
+    {
+      "id": "active",
+      "label": "Active",
+      "color": "success",
+      "icon": "bi-play-circle"
+    },
+    {
+      "id": "on_hold",
+      "label": "On hold",
+      "color": "warning",
+      "icon": "bi-pause-circle"
+    },
+    {
+      "id": "completed",
+      "label": "Completed",
+      "color": "info",
+      "icon": "bi-check2-circle"
+    },
+    {
+      "id": "archived",
+      "label": "Archived",
+      "color": "secondary",
+      "icon": "bi-archive"
+    }
+  ],
+  "workItemTypes": [
+    {
+      "id": "epic",
+      "label": "Epic",
+      "description": "A large body of work spanning stories and tasks, planned on the roadmap.",
+      "icon": "bi-lightning-charge",
+      "color": "purple",
+      "level": 0,
+      "isEpic": true,
+      "allowedParentTypes": []
+    },
+    {
+      "id": "story",
+      "label": "User story",
+      "description": "A user-facing increment of value written as a story.",
+      "icon": "bi-bookmark-star",
+      "color": "success",
+      "level": 1,
+      "allowedParentTypes": []
+    },
+    {
+      "id": "task",
+      "label": "Task",
+      "description": "A concrete unit of delivery work.",
+      "icon": "bi-check2-square",
+      "color": "info",
+      "level": 1,
+      "allowedParentTypes": []
+    },
+    {
+      "id": "bug",
+      "label": "Bug",
+      "description": "A defect that needs fixing.",
+      "icon": "bi-bug",
+      "color": "danger",
+      "level": 1,
+      "allowedParentTypes": []
+    },
+    {
+      "id": "subtask",
+      "label": "Sub-task",
+      "description": "A small step belonging to a story, task or bug.",
+      "icon": "bi-list-nested",
+      "color": "secondary",
+      "level": 2,
+      "allowedParentTypes": [
+        "story",
+        "task",
+        "bug"
+      ]
+    }
+  ],
+  "workItemStatuses": [
+    {
+      "id": "backlog",
+      "label": "Backlog",
+      "category": "todo",
+      "column": false,
+      "color": "secondary",
+      "icon": "bi-inbox",
+      "description": "Not yet scheduled."
+    },
+    {
+      "id": "ready",
+      "label": "Ready",
+      "category": "todo",
+      "column": true,
+      "color": "info",
+      "icon": "bi-check-circle",
+      "description": "Refined and ready to be pulled into work."
+    },
+    {
+      "id": "in_progress",
+      "label": "In progress",
+      "category": "doing",
+      "column": true,
+      "color": "primary",
+      "icon": "bi-play-circle",
+      "description": "Being worked on now."
+    },
+    {
+      "id": "review",
+      "label": "In review",
+      "category": "doing",
+      "column": true,
+      "color": "warning",
+      "icon": "bi-eye",
+      "description": "Awaiting review or acceptance."
+    },
+    {
+      "id": "done",
+      "label": "Done",
+      "category": "done",
+      "column": true,
+      "color": "success",
+      "icon": "bi-check2-all",
+      "description": "Completed and accepted."
+    }
+  ],
+  "waterfallPhases": [
+    {
+      "id": "requirements",
+      "label": "Requirements",
+      "order": 1,
+      "description": "Capture, agree and sign off requirements."
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "order": 2,
+      "description": "Architecture and detailed design."
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "order": 3,
+      "description": "Implement and configure the solution."
+    },
+    {
+      "id": "test",
+      "label": "Test",
+      "order": 4,
+      "description": "Verify against requirements and acceptance criteria."
+    },
+    {
+      "id": "deploy",
+      "label": "Deploy",
+      "order": 5,
+      "description": "Release to production and hand over."
+    }
+  ],
+  "sprintStatuses": [
+    {
+      "id": "planned",
+      "label": "Planned",
+      "color": "secondary",
+      "icon": "bi-calendar"
+    },
+    {
+      "id": "active",
+      "label": "Active",
+      "color": "primary",
+      "icon": "bi-play-circle"
+    },
+    {
+      "id": "completed",
+      "label": "Completed",
+      "color": "success",
+      "icon": "bi-check2-circle"
+    }
+  ],
+  "planningTechniques": [
+    {
+      "id": "hands_of_five",
+      "label": "Hands of Five",
+      "description": "Quick consensus check: each participant shows 0-5 fingers for confidence or agreement. Use it to confirm everyone is aligned before committing.",
+      "bestFor": "Consensus and confidence checks",
+      "steps": [
+        "State the question, story or sprint goal clearly.",
+        "Ask everyone to show 0-5 fingers at the same time (0 = blocked or strongly disagree, 5 = fully confident).",
+        "Give the lowest scorers a moment to explain their concern.",
+        "Discuss, refine the scope or split the item, then re-vote until the team is comfortable.",
+        "Record the decision and move on quickly."
+      ]
+    },
+    {
+      "id": "planning_poker",
+      "label": "Planning Poker",
+      "description": "Estimate relative size independently, then converge on a shared estimate using a Fibonacci-style scale.",
+      "bestFor": "Story point estimation",
+      "steps": [
+        "Read the acceptance criteria aloud and answer clarifying questions.",
+        "Each estimator privately chooses a card (1, 2, 3, 5, 8, 13, 21, ?).",
+        "Reveal all cards at once.",
+        "If estimates differ, the highest and lowest estimators explain their reasoning.",
+        "Re-estimate until the team agrees; capture the final points on the item."
+      ]
+    },
+    {
+      "id": "dot_voting",
+      "label": "Dot Voting",
+      "description": "Give each participant a limited number of votes to prioritise backlog items or decide between options.",
+      "bestFor": "Prioritisation and scope selection",
+      "steps": [
+        "Display the candidate items or options.",
+        "Give each participant a fixed number of votes (often 3-5).",
+        "Vote silently in parallel.",
+        "Count the votes and discuss the top items.",
+        "Confirm the ordered shortlist and the sprint commitment."
+      ]
+    },
+    {
+      "id": "affinity_estimation",
+      "label": "Affinity Sizing",
+      "description": "Group similar items together and size buckets relative to each other, useful for a large backlog.",
+      "bestFor": "Fast sizing of many items",
+      "steps": [
+        "Place one reference item in each size column.",
+        "Compare each new item against the references and place it in the closest column.",
+        "Discuss only items that are hard to place.",
+        "Assign the column size as story points and refine outliers."
+      ]
+    }
+  ],
+  "sprintReviewChecklist": [
+    {
+      "id": "increment_demo",
+      "label": "Demonstrated the completed increment to stakeholders",
+      "description": "Show what was actually built and accepted, not just a status readout."
+    },
+    {
+      "id": "accepted_stories",
+      "label": "Confirmed accepted stories and remaining scope",
+      "description": "Check every committed item against its definition of done and acceptance criteria."
+    },
+    {
+      "id": "stakeholder_feedback",
+      "label": "Captured stakeholder feedback and decisions",
+      "description": "Record feedback and any decisions that change the backlog."
+    },
+    {
+      "id": "metrics_review",
+      "label": "Reviewed sprint metrics and carry-over",
+      "description": "Compare committed versus completed points and note what carried over."
+    },
+    {
+      "id": "backlog_updated",
+      "label": "Updated the backlog and epic roadmap",
+      "description": "Refine, reorder or add items based on the review."
+    },
+    {
+      "id": "next_goal_agreed",
+      "label": "Agreed the next sprint goal",
+      "description": "Confirm the objective for the next planning session."
+    }
+  ],
+  "retrospectivePrompts": [
+    "What went well that we should keep doing?",
+    "What slowed us down or caused friction?",
+    "What will we try differently in the next sprint?",
+    "What action owner and due date will we commit to?"
+  ],
+  "standupChecklist": [
+    {
+      "id": "yesterday",
+      "label": "What did I complete yesterday?",
+      "placeholder": "Finished items or progress since the last standup"
+    },
+    {
+      "id": "today",
+      "label": "What will I work on today?",
+      "placeholder": "The next item or outcome you are aiming for"
+    },
+    {
+      "id": "blockers",
+      "label": "Any blockers or risks?",
+      "placeholder": "Anything that needs another person or decision to unblock"
+    }
+  ],
+  "definitionOfDone": [
+    "Acceptance criteria met and reviewed",
+    "Code or configuration reviewed by a peer",
+    "Automated checks pass",
+    "Documentation updated where needed"
+  ],
+  "costForecast": {
+    "currency": "GBP",
+    "hourlyRate": 75,
+    "pointsToHours": 4,
+    "note": "Forecast = (explicit estimate hours or story points × hours per point) × blended hourly rate."
+  },
+  "ceremonyDefinitions": [
+    {
+      "id": "sprint_planning",
+      "label": "Sprint planning",
+      "projectTypes": [
+        "scrum"
+      ],
+      "defaultMinutes": 90,
+      "description": "Facilitator asks, the team answers and together you refine backlog one-liners into sprint-ready items with agreed estimates.",
+      "steps": [
+        {
+          "id": "goal",
+          "label": "Set the sprint goal",
+          "kind": "discussion",
+          "prompt": "Facilitator asks: what outcome should this sprint achieve, and why does it matter now?",
+          "notesLabel": "Sprint goal and rationale"
+        },
+        {
+          "id": "refine",
+          "label": "Refine and estimate items",
+          "kind": "estimate",
+          "prompt": "Take a backlog one-liner, ask clarifying questions and refine it into a sprint-ready item. Record the agreed estimate and acceptance criteria."
+        },
+        {
+          "id": "confidence",
+          "label": "Confidence vote",
+          "kind": "vote",
+          "scale": 5,
+          "prompt": "Hands of Five: how confident is everyone in the goal and committed scope? Record the lowest score and the concern behind it.",
+          "notesLabel": "Lowest score and concerns"
+        },
+        {
+          "id": "commit",
+          "label": "Commit to the sprint",
+          "kind": "checklist",
+          "prompt": "Confirm the team is ready to commit.",
+          "checklistItems": [
+            {
+              "id": "goal_clear",
+              "label": "Sprint goal is clear and valuable"
+            },
+            {
+              "id": "items_sized",
+              "label": "Committed items are refined and estimated"
+            },
+            {
+              "id": "capacity_checked",
+              "label": "Team capacity and availability are checked"
+            },
+            {
+              "id": "dod_agreed",
+              "label": "Definition of Done is agreed"
+            }
+          ]
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions",
+          "kind": "notes",
+          "prompt": "Capture decisions, open questions and follow-ups for the sprint.",
+          "notesLabel": "Planning notes and decisions"
+        }
+      ]
+    },
+    {
+      "id": "standup",
+      "label": "Daily standup",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 15,
+      "description": "Short daily round focused on flow, blockers and helping each other. Use the dedicated live standup tool for private prep notes and speaker timing.",
+      "steps": [
+        {
+          "id": "board",
+          "label": "Walk the board",
+          "kind": "discussion",
+          "prompt": "Look at the board together: what moved, what is stuck and what changed since yesterday?",
+          "notesLabel": "Board observations"
+        },
+        {
+          "id": "round",
+          "label": "Team round",
+          "kind": "discussion",
+          "prompt": "Open the live standup tool: each speaker shares their prepared notes in the team-decided order. Keep each turn short.",
+          "notesLabel": "Round notes"
+        },
+        {
+          "id": "blockers",
+          "label": "Blockers and help",
+          "kind": "checklist",
+          "prompt": "Make blockers visible and agree who will help.",
+          "checklistItems": [
+            {
+              "id": "blockers_surfaced",
+              "label": "Blockers surfaced and owners agreed"
+            },
+            {
+              "id": "help_offered",
+              "label": "Team agreed who will help unblock"
+            },
+            {
+              "id": "parking",
+              "label": "Side topics parked for after the standup"
+            }
+          ]
+        },
+        {
+          "id": "actions",
+          "label": "Follow-ups",
+          "kind": "notes",
+          "prompt": "Capture follow-ups and owners.",
+          "notesLabel": "Follow-ups"
+        }
+      ]
+    },
+    {
+      "id": "sprint_review",
+      "label": "Sprint review",
+      "projectTypes": [
+        "scrum"
+      ],
+      "defaultMinutes": 60,
+      "description": "Inspect the working increment with stakeholders, capture feedback and decide what changes in the backlog.",
+      "steps": [
+        {
+          "id": "increment",
+          "label": "Inspect the increment",
+          "kind": "checklist",
+          "prompt": "Walk through what was actually completed and accepted.",
+          "checklistItems": [
+            {
+              "id": "increment_demo",
+              "label": "Demonstrated the completed increment"
+            },
+            {
+              "id": "accepted_stories",
+              "label": "Confirmed accepted stories and remaining scope"
+            },
+            {
+              "id": "metrics_review",
+              "label": "Reviewed sprint metrics and carry-over"
+            }
+          ]
+        },
+        {
+          "id": "feedback",
+          "label": "Stakeholder feedback",
+          "kind": "notes",
+          "prompt": "Capture stakeholder feedback and decisions.",
+          "notesLabel": "Feedback and decisions"
+        },
+        {
+          "id": "backlog",
+          "label": "Backlog changes",
+          "kind": "decision",
+          "prompt": "Agree backlog changes, new items and priorities arising from the review.",
+          "notesLabel": "Backlog changes"
+        },
+        {
+          "id": "retro",
+          "label": "Retrospective input",
+          "kind": "notes",
+          "prompt": "Note observations to carry into the retrospective.",
+          "notesLabel": "Notes for retrospective"
+        }
+      ]
+    },
+    {
+      "id": "retrospective",
+      "label": "Retrospective",
+      "projectTypes": [
+        "scrum",
+        "kanban"
+      ],
+      "defaultMinutes": 60,
+      "description": "Checklist, sprint items and notes/documentation: reflect on how the team worked and agree improvements.",
+      "steps": [
+        {
+          "id": "stage",
+          "label": "Set the stage",
+          "kind": "discussion",
+          "prompt": "Agree the focus and ground rules for the retrospective.",
+          "notesLabel": "Focus and ground rules"
+        },
+        {
+          "id": "data",
+          "label": "Review data and items",
+          "kind": "checklist",
+          "prompt": "Review the sprint items, metrics and documentation together.",
+          "checklistItems": [
+            {
+              "id": "items_reviewed",
+              "label": "Reviewed sprint items and completed work"
+            },
+            {
+              "id": "blockers_reviewed",
+              "label": "Looked at blockers, risks and metrics"
+            },
+            {
+              "id": "docs_reviewed",
+              "label": "Checked documentation and decisions captured"
+            }
+          ]
+        },
+        {
+          "id": "well",
+          "label": "What went well",
+          "kind": "notes",
+          "prompt": "What went well that we should keep doing?",
+          "notesLabel": "What went well"
+        },
+        {
+          "id": "improve",
+          "label": "What to improve",
+          "kind": "notes",
+          "prompt": "What slowed us down or caused friction?",
+          "notesLabel": "What slowed us down"
+        },
+        {
+          "id": "actions",
+          "label": "Actions and owners",
+          "kind": "decision",
+          "prompt": "Agree a small number of improvements with owners and due dates.",
+          "notesLabel": "Agreed actions"
+        },
+        {
+          "id": "document",
+          "label": "Document outcomes",
+          "kind": "notes",
+          "prompt": "Record what the team wants to remember and share.",
+          "notesLabel": "Documentation and notes"
+        }
+      ]
+    },
+    {
+      "id": "flow_review",
+      "label": "Flow review",
+      "projectTypes": [
+        "kanban"
+      ],
+      "defaultMinutes": 45,
+      "description": "Review flow, work-in-progress limits, blockers and service policies with the team.",
+      "steps": [
+        {
+          "id": "flow",
+          "label": "Review flow",
+          "kind": "discussion",
+          "prompt": "Look at throughput, cycle time, WIP limits and queue age.",
+          "notesLabel": "Flow observations"
+        },
+        {
+          "id": "blockers",
+          "label": "Blockers and policies",
+          "kind": "checklist",
+          "prompt": "Check blocked work and whether policies need adjusting.",
+          "checklistItems": [
+            {
+              "id": "blocked_reviewed",
+              "label": "Blocked items reviewed and owners agreed"
+            },
+            {
+              "id": "wip_respected",
+              "label": "WIP limits respected or adjusted"
+            },
+            {
+              "id": "dependencies",
+              "label": "Dependencies and policies reviewed"
+            }
+          ]
+        },
+        {
+          "id": "feedback",
+          "label": "Team notes",
+          "kind": "notes",
+          "prompt": "What is helping flow and what is getting in the way?",
+          "notesLabel": "Team notes"
+        },
+        {
+          "id": "actions",
+          "label": "Actions",
+          "kind": "decision",
+          "prompt": "Agree actions, owners and follow-ups.",
+          "notesLabel": "Agreed actions"
+        }
+      ]
+    },
+    {
+      "id": "phase_gate",
+      "label": "Phase gate / stage review",
+      "projectTypes": [
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "PRINCE2-style end-stage or phase gate: check deliverables, tolerance and readiness before the next phase.",
+      "steps": [
+        {
+          "id": "deliverables",
+          "label": "Deliverables and tolerance",
+          "kind": "checklist",
+          "prompt": "Check the phase deliverables and tolerances with the project board.",
+          "checklistItems": [
+            {
+              "id": "deliverables_complete",
+              "label": "Phase deliverables complete and accepted"
+            },
+            {
+              "id": "requirements_traced",
+              "label": "Requirements and acceptance criteria traced"
+            },
+            {
+              "id": "risks_reviewed",
+              "label": "Risks, issues and changes reviewed"
+            },
+            {
+              "id": "docs_updated",
+              "label": "Documentation and handover notes updated"
+            }
+          ]
+        },
+        {
+          "id": "readiness",
+          "label": "Readiness vote",
+          "kind": "vote",
+          "scale": 5,
+          "prompt": "Ask the board: how ready are we to pass this gate? Record the lowest score and conditions.",
+          "notesLabel": "Concerns and conditions"
+        },
+        {
+          "id": "exceptions",
+          "label": "Exceptions and open items",
+          "kind": "notes",
+          "prompt": "Capture exceptions, open items and conditions for approval.",
+          "notesLabel": "Exceptions and open items"
+        },
+        {
+          "id": "decision",
+          "label": "Gate decision",
+          "kind": "decision",
+          "prompt": "Record the gate decision, approvers and any actions.",
+          "notesLabel": "Gate decision"
+        },
+        {
+          "id": "handover",
+          "label": "Handover notes",
+          "kind": "notes",
+          "prompt": "Document lessons, handover notes and next-phase readiness.",
+          "notesLabel": "Handover notes"
+        }
+      ]
+    },
+    {
+      "id": "lessons_learned",
+      "label": "Lessons learned",
+      "projectTypes": [
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "End-of-stage or end-of-project lessons learned with documentation and agreed actions.",
+      "steps": [
+        {
+          "id": "stage",
+          "label": "Set the stage",
+          "kind": "discussion",
+          "prompt": "Agree the scope of the review and the ground rules.",
+          "notesLabel": "Focus and ground rules"
+        },
+        {
+          "id": "data",
+          "label": "Review items and deliverables",
+          "kind": "checklist",
+          "prompt": "Review deliverables, changes, risks and documentation.",
+          "checklistItems": [
+            {
+              "id": "items_reviewed",
+              "label": "Reviewed project items and deliverable status"
+            },
+            {
+              "id": "changes_reviewed",
+              "label": "Reviewed changes, risks and issues"
+            },
+            {
+              "id": "docs_reviewed",
+              "label": "Reviewed documentation and acceptance records"
+            }
+          ]
+        },
+        {
+          "id": "well",
+          "label": "What went well",
+          "kind": "notes",
+          "prompt": "What worked well and should be repeated?",
+          "notesLabel": "What went well"
+        },
+        {
+          "id": "improve",
+          "label": "What to improve",
+          "kind": "notes",
+          "prompt": "What should be done differently next time?",
+          "notesLabel": "What to improve"
+        },
+        {
+          "id": "actions",
+          "label": "Actions and owners",
+          "kind": "decision",
+          "prompt": "Agree actions, owners and due dates.",
+          "notesLabel": "Agreed actions"
+        },
+        {
+          "id": "document",
+          "label": "Document lessons",
+          "kind": "notes",
+          "prompt": "Document lessons learned for future stages and audits.",
+          "notesLabel": "Lessons documentation"
+        }
+      ]
+    }
+  ]
+}

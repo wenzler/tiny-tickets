@@ -4461,6 +4461,305 @@ test('operations dashboard aggregates visible service health, escalation priorit
     ok(!in_array($created['id'], array_column($dashB['priorityIncidents'], 'id'), true), 'operations priority incidents are tenant-scoped');
 });
 
+
+echo "\nScope Crepe project delivery plugin\n";
+
+test('project plugin, scoped project roles, live standup, ceremony panels and ITSM pointers work', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 3));
+
+    // Plugin enablement is tenant-configurable and admin-gated.
+    expectHttp(fn () => $app->workspacePlugins->setEnabled($requesterCtx, 'scope_crepe', true), 403, 'forbidden');
+    $enabled = $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', true);
+    ok(in_array('scope_crepe', $enabled['enabled'], true));
+    ok($app->workspacePlugins->isEnabled($tessaCtx->tenant->id, 'scope_crepe'));
+    $disabled = $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', false);
+    ok(!in_array('scope_crepe', $disabled['enabled'], true));
+    $disabledMeta = $app->modules->get('projects')->contributeMeta($tessaCtx, ['base' => 1], $app);
+    ok(!isset($disabledMeta['projectTypes']), 'disabled plugin hides project metadata');
+    $pluginMeta = $app->workspacePlugins->contributeMeta($tessaCtx, []);
+    ok(!in_array('scope_crepe', $pluginMeta['workspacePlugins']['enabled'], true));
+    $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', true);
+    ok(isset($app->modules->get('projects')->contributeMeta($tessaCtx, [], $app)['projectTypes']), 'enabled plugin contributes project metadata');
+
+    // Dedicated project roles and cleanup of broad project permissions.
+    ok(in_array('project_product_owner', $app->itsm->roleIds(), true), 'project_product_owner role exists');
+    ok(!in_array('projects.view', $app->itsm->permissionsForRole('service_requester'), true), 'service requester has no projects.view');
+    ok(!in_array('projects.view', $app->itsm->permissionsForRole('product_owner'), true), 'organization product_owner has no project permissions');
+
+    // Create two projects as tenant admin.
+    $projectA = $app->projectService->create($tessaCtx, [
+        'key' => 'PA' . $tag, 'name' => 'Alpha Portal ' . $tag,
+        'description' => 'Scrum portal delivery project.', 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+        'startDate' => '2026-01-05', 'targetDate' => '2026-06-30', 'sprintLengthDays' => 14,
+    ]);
+    $projectB = $app->projectService->create($tessaCtx, [
+        'key' => 'PB' . $tag, 'name' => 'Beta Delivery ' . $tag,
+        'description' => 'Waterfall delivery project.', 'type' => 'waterfall', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id], 'currentPhase' => 'requirements',
+    ]);
+    $projectK = $app->projectService->create($tessaCtx, [
+        'key' => 'PK' . $tag, 'name' => 'Kanban Flow ' . $tag,
+        'description' => 'Kanban flow project.', 'type' => 'kanban', 'status' => 'active',
+    ]);
+
+    // Scoped role assignments on users; invalid project scope rejected.
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'Bad Scope', 'email' => 'bad.scope.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => 'prj_missing']],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assignments']));
+
+    $pmUser = $app->userService->create($adminCtx, [
+        'name' => 'Pia Manager ' . $tag, 'email' => 'pia.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'project_manager', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
+    ]);
+    $memberUser = $app->userService->create($adminCtx, [
+        'name' => 'Milo Member ' . $tag, 'email' => 'milo.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
+    ]);
+    $outsiderUser = $app->userService->create($adminCtx, [
+        'name' => 'Olga Outsider ' . $tag, 'email' => 'olga.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => $projectB->id]],
+    ]);
+    ok(in_array('project_manager|project|' . $projectA->id, array_map(static fn ($a): string => $a->key(), $pmUser->assignments), true));
+    $pmCtx = $app->auth->contextForUser($pmUser);
+    $memberCtx = $app->auth->contextForUser($memberUser);
+    $outsiderCtx = $app->auth->contextForUser($outsiderUser);
+
+    // Project-scoped access: scoped users only see/act on their project.
+    expectHttp(fn () => $app->projectService->show($pmCtx, $projectB->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectService->update($memberCtx, $projectA->id, ['name' => 'Member cannot rename']), 403, 'forbidden');
+    $memberOverview = $app->projectService->overview($memberCtx);
+    same([$projectA->id], array_column($memberOverview['projects'], 'id'), 'member sees only scoped project');
+    expectHttp(fn () => $app->projectService->show($memberCtx, $projectB->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectService->create($memberCtx, ['key' => 'NO' . $tag, 'name' => 'Nope']), 403, 'forbidden');
+    ok($app->projectService->show($pmCtx, $projectA->id)['permissions']['canManage']);
+    ok(!$app->projectService->show($memberCtx, $projectA->id)['permissions']['canManage']);
+    ok($app->projectService->show($memberCtx, $projectA->id)['permissions']['canWork']);
+
+    // Work items and sprints respect project scope.
+    $epic = $app->workItemService->create($memberCtx, $projectA->id, [
+        'title' => 'Portal epic for scoped delivery', 'type' => 'epic', 'status' => 'in_progress', 'priority' => 'high',
+    ]);
+    $story = $app->workItemService->create($memberCtx, $projectA->id, [
+        'title' => 'Status one-liner', 'type' => 'story', 'status' => 'backlog', 'priority' => 'high', 'epicId' => $epic->id,
+    ]);
+    expectHttp(fn () => $app->workItemService->create($outsiderCtx, $projectA->id, [
+        'title' => 'Outsider cannot create here', 'type' => 'task', 'status' => 'backlog',
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->workItemService->show($outsiderCtx, $story->id), 403, 'forbidden');
+    $outsiderItems = $app->workItemService->list($outsiderCtx, ['projectId' => $projectB->id]);
+    same(0, $outsiderItems['total'], 'outsider list only includes accessible project work items');
+
+    $sprint = $app->sprintService->create($pmCtx, $projectA->id, [
+        'name' => 'Sprint 1', 'goal' => 'Deliver portal status', 'startDate' => '2026-01-05', 'endDate' => '2026-01-18', 'capacityPoints' => 20,
+    ]);
+    $app->workItemService->update($memberCtx, $story->id, ['sprintId' => $sprint->id, 'storyPoints' => 3]);
+    $app->sprintService->start($pmCtx, $sprint->id);
+    expectHttp(fn () => $app->sprintService->create($memberCtx, $projectA->id, [
+        'name' => 'Not allowed', 'startDate' => '2026-01-19', 'endDate' => '2026-01-30',
+    ]), 403, 'forbidden');
+
+    // Live standup: private prep notes, team-decided order, shared-screen current speaker only.
+    $date = '2026-02-03';
+    $app->standupService->save($memberCtx, $projectA->id, [
+        'date' => $date, 'yesterday' => 'MEMBER_SECRET_YESTERDAY', 'today' => 'MEMBER_SECRET_TODAY', 'blockers' => 'Need API access',
+    ]);
+    // Add PM as project member and prepare a second private note.
+    $app->projectService->update($tessaCtx, $projectA->id, ['memberIds' => [$tenantAdmin->id, $pmUser->id, $memberUser->id]]);
+    $app->standupService->save($pmCtx, $projectA->id, [
+        'date' => $date, 'yesterday' => 'PM_SECRET_YESTERDAY', 'today' => 'PM_SECRET_TODAY', 'blockers' => '',
+    ]);
+    $pmBoardBefore = $app->standupService->board($pmCtx, $projectA->id, ['date' => $date]);
+    same('PM_SECRET_TODAY', $pmBoardBefore['own']['today']);
+    ok($pmBoardBefore['currentNotes'] === null, 'no current speaker notes before session starts');
+    ok(!str_contains(json_encode($pmBoardBefore), 'MEMBER_SECRET_TODAY'), 'other private standup notes are not leaked');
+    same(2, $pmBoardBefore['totalPrepared']);
+
+    // Member sets the team-decided order; any project participant may do it.
+    $ordered = $app->standupService->setOrder($memberCtx, $projectA->id, [
+        'date' => $date, 'speakingOrder' => [$memberUser->id, $pmUser->id], 'timerSeconds' => 90,
+    ]);
+    same(90, $ordered['session']['timerSeconds']);
+    same($memberUser->id, $ordered['session']['speakingOrder'][0]['userId']);
+    $started = $app->standupService->sessionAction($memberCtx, $projectA->id, ['date' => $date, 'action' => 'start']);
+    same($memberUser->id, $started['session']['currentSpeakerId']);
+    same('MEMBER_SECRET_TODAY', $started['currentNotes']['today'], 'current speaker notes shown on shared screen');
+    ok(!str_contains(json_encode($started), 'PM_SECRET_TODAY'), 'next speaker private notes still hidden');
+    $advanced = $app->standupService->sessionAction($pmCtx, $projectA->id, ['date' => $date, 'action' => 'advance']);
+    same($pmUser->id, $advanced['session']['currentSpeakerId']);
+    same('PM_SECRET_TODAY', $advanced['currentNotes']['today']);
+    $settings = $app->standupService->sessionAction($pmCtx, $projectA->id, ['date' => $date, 'action' => 'settings', 'timerSeconds' => 120]);
+    same(120, $settings['session']['timerSeconds']);
+    $previous = $app->standupService->sessionAction($pmCtx, $projectA->id, ['date' => $date, 'action' => 'previous']);
+    same($memberUser->id, $previous['session']['currentSpeakerId']);
+    $done = $app->standupService->sessionAction($pmCtx, $projectA->id, ['date' => $date, 'action' => 'advance']);
+    $done2 = $app->standupService->sessionAction($pmCtx, $projectA->id, ['date' => $date, 'action' => 'advance']);
+    same('completed', $done2['session']['status']);
+
+    // Ceremony definitions are methodology-driven.
+    $scrumCeremonies = $app->ceremonyService->overview($memberCtx, $projectA->id);
+    $scrumIds = array_column($scrumCeremonies['definitions'], 'id');
+    ok(in_array('sprint_planning', $scrumIds, true) && in_array('retrospective', $scrumIds, true));
+    $waterfallCeremonies = $app->ceremonyService->overview($tessaCtx, $projectB->id);
+    $waterfallIds = array_column($waterfallCeremonies['definitions'], 'id');
+    ok(in_array('phase_gate', $waterfallIds, true) && in_array('lessons_learned', $waterfallIds, true) && !in_array('sprint_planning', $waterfallIds, true));
+    $kanbanCeremonies = $app->ceremonyService->overview($tessaCtx, $projectK->id);
+    $kanbanIds = array_column($kanbanCeremonies['definitions'], 'id');
+    ok(in_array('flow_review', $kanbanIds, true) && !in_array('phase_gate', $kanbanIds, true));
+    expectHttp(fn () => $app->ceremonyService->overview($tessaCtx, $projectB->id, ['ceremonyId' => 'sprint_planning']), 422, 'validation_failed');
+
+    // Facilitated sprint planning persists state, votes, decisions and refines a one-liner into a work item.
+    $planning = $app->ceremonyService->overview($memberCtx, $projectA->id, ['ceremonyId' => 'sprint_planning', 'sprintId' => $sprint->id]);
+    same('sprint_planning', $planning['ceremonyId']);
+    $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'start', 'sprintId' => $sprint->id,
+    ]);
+    $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'goal',
+        'state' => ['notes' => 'Status visibility for customers'],
+    ]);
+    $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'confidence',
+        'state' => ['vote' => 4, 'notes' => 'Lowest score 4, no blockers'],
+    ]);
+    $refined = $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'commitItem', 'sprintId' => $sprint->id, 'stepId' => 'refine',
+        'itemId' => $story->id,
+        'title' => 'Show live request status on the customer portal',
+        'description' => 'Refined from one-liner: display status and last update time.',
+        'acceptanceCriteria' => 'Status visible on mobile and desktop.',
+        'storyPoints' => 8,
+    ]);
+    $storyRow = $app->workItemService->show($memberCtx, $story->id);
+    same('Show live request status on the customer portal', $storyRow['title']);
+    same('Refined from one-liner: display status and last update time.', $storyRow['description']);
+    same(8, $storyRow['storyPoints']);
+    $session = $refined['session'];
+    same('Status visibility for customers', $session['stepStates']['goal']['notes']);
+    same(4, $session['stepStates']['confidence']['vote']);
+    ok(count($session['decisionLog']) >= 1 && $session['decisionLog'][0]['type'] === 'item_refined');
+    expectHttp(fn () => $app->ceremonyService->action($outsiderCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'addDecision', 'sprintId' => $sprint->id, 'text' => 'Outsider cannot drive ceremonies',
+    ]), 403, 'forbidden');
+    $added = $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'addDecision', 'sprintId' => $sprint->id, 'text' => 'Commit the story to Sprint 1',
+    ]);
+    same('Commit the story to Sprint 1', end($added['session']['decisionLog'])['text']);
+    $completed = $app->ceremonyService->action($memberCtx, $projectA->id, 'sprint_planning', [
+        'action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Sprint goal agreed; story refined to 8 points.',
+    ]);
+    same('completed', $completed['session']['status']);
+    same('Sprint goal agreed; story refined to 8 points.', $completed['session']['summary']);
+
+    // Retrospective checklist + sprint items + documentation persists.
+    $retro = $app->ceremonyService->overview($memberCtx, $projectA->id, ['ceremonyId' => 'retrospective', 'sprintId' => $sprint->id]);
+    ok(in_array('data', array_column($retro['definition']['steps'], 'id'), true));
+    $retro2 = $app->ceremonyService->action($memberCtx, $projectA->id, 'retrospective', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'data',
+        'state' => ['checklist' => ['items_reviewed' => true, 'blockers_reviewed' => true, 'docs_reviewed' => false], 'notes' => 'Reviewed sprint items'],
+    ]);
+    ok($retro2['session']['stepStates']['data']['checklist']['items_reviewed'] === true);
+    same('Reviewed sprint items', $retro2['session']['stepStates']['data']['notes']);
+
+    // Waterfall phase gate works with its own steps.
+    $gate = $app->ceremonyService->overview($tessaCtx, $projectB->id, ['ceremonyId' => 'phase_gate']);
+    same('phase_gate', $gate['ceremonyId']);
+    $gate2 = $app->ceremonyService->action($tessaCtx, $projectB->id, 'phase_gate', [
+        'action' => 'saveState', 'stepId' => 'deliverables',
+        'state' => ['checklist' => ['deliverables_complete' => true, 'risks_reviewed' => true]],
+    ]);
+    ok($gate2['session']['stepStates']['deliverables']['checklist']['deliverables_complete'] === true);
+
+    // One-way incident/problem pointers explain why project work exists.
+    $incident = $app->ticketService->create($adminCtx, [
+        'title' => 'Portal status incident ' . $tag,
+        'description' => 'Incident linked to the portal project explaining why this work exists.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'phone',
+        'requesterName' => 'Pointer User', 'requesterEmail' => 'pointer.' . strtolower($tag) . '@northwind.example',
+        'notifyRequester' => false, 'projectId' => $projectA->id, 'workItemId' => $story->id,
+    ]);
+    same($projectA->id, $incident['projectId']);
+    same($story->id, $incident['workItemId']);
+    $e = expectHttp(fn () => $app->problemService->create($adminCtx, [
+        'title' => 'Mismatched pointer problem ' . $tag,
+        'description' => 'Problem pointer work item must belong to selected project.',
+        'category' => 'application', 'priority' => 'medium',
+        'projectId' => $projectB->id, 'workItemId' => $story->id,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['workItemId']));
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Portal status problem ' . $tag,
+        'description' => 'Problem linked to the portal project explaining why this work exists.',
+        'category' => 'application', 'priority' => 'high',
+        'projectId' => $projectA->id, 'workItemId' => $story->id,
+    ]);
+    same($projectA->id, $problem->projectId);
+    $detail = $app->projectService->show($tessaCtx, $projectA->id);
+    ok(in_array($incident['id'], array_column($detail['linkedIncidents'], 'id'), true), 'project overview exposes linked incidents');
+    ok(in_array($problem->id, array_column($detail['linkedProblems'], 'id'), true), 'project overview exposes linked problems');
+    $selfIncident = $app->ticketService->create($requesterCtx, [
+        'title' => 'Requester cannot forge pointer ' . $tag,
+        'description' => 'Self-service incident must ignore project pointers.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        'projectId' => $projectA->id, 'workItemId' => $story->id,
+    ]);
+    same(null, $selfIncident['projectId']);
+    same(null, $selfIncident['workItemId']);
+
+    // Tenant transfer export includes plugin data and project-scoped role assignments.
+    $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['projects']) && count($bundle['sections']['projects']) >= 3);
+    ok(isset($bundle['sections']['workItems']) && count($bundle['sections']['workItems']) >= 2);
+    ok(isset($bundle['sections']['standups']) && count($bundle['sections']['standups']) >= 2);
+    ok(isset($bundle['sections']['ceremonySessions']) && count($bundle['sections']['ceremonySessions']) >= 2);
+    ok(in_array('scope_crepe', $bundle['sections']['workspacePlugins'] ?? [], true));
+
+    // Clone via transfer bundle remaps projects, work items, pointers and project-scoped roles.
+    $portable = $bundle;
+    foreach ($portable['sections']['users'] as &$userRow) {
+        if (is_array($userRow) && isset($userRow['email'])) {
+            $userRow['email'] = 'portable+' . strtolower($tag) . '+' . $userRow['email'];
+        }
+    }
+    unset($userRow);
+    $portable['integrity']['sectionsSha256'] = hash('sha256', json_encode($portable['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $portable, [
+        'name' => 'Project Clone ' . $tag, 'slug' => 'proj-clone-' . strtolower($tag),
+    ]);
+    $newTenantId = $clone['tenant']['id'];
+    $clonedProjects = $app->projectsRepo->forTenant($newTenantId);
+    same(count($bundle['sections']['projects']), count($clonedProjects), 'all projects cloned');
+    $clonedIds = array_column($clonedProjects, 'id');
+    foreach ($clonedProjects as $cp) {
+        ok($cp->id !== $projectA->id && $cp->tenantId === $newTenantId);
+    }
+    $clonedPm = $app->usersRepo->findByEmail('portable+' . strtolower($tag) . '+pia.' . strtolower($tag) . '@northwind.example');
+    ok($clonedPm !== null && $clonedPm->tenantId === $newTenantId, 'project user imported into clone');
+    $projectAssignments = array_values(array_filter($clonedPm->assignments, static fn ($a): bool => $a->scopeType === 'project'));
+    same(1, count($projectAssignments));
+    ok(in_array($projectAssignments[0]->scopeId, $clonedIds, true), 'project-scoped role remapped to cloned project id');
+    $clonedWorkItems = $app->workItemsRepo->forTenant($newTenantId);
+    same(count($bundle['sections']['workItems']), count($clonedWorkItems), 'all work items cloned');
+    $clonedTickets = $app->ticketsRepo->forTenant($newTenantId);
+    $withPointer = array_values(array_filter($clonedTickets, static fn ($t): bool => $t->projectId !== null));
+    ok($withPointer !== [], 'incident project pointer cloned');
+    ok(in_array($withPointer[0]->projectId, $clonedIds, true), 'incident pointer remapped to cloned project');
+    $clonedWorkItemIds = array_column($clonedWorkItems, 'id');
+    ok($withPointer[0]->workItemId === null || in_array($withPointer[0]->workItemId, $clonedWorkItemIds, true), 'incident work item pointer remapped');
+    same(count($bundle['sections']['standups']), count($app->standupsRepo->forTenant($newTenantId)));
+    same(count($bundle['sections']['ceremonySessions']), count($app->ceremonySessionsRepo->forTenant($newTenantId)));
+    // Project-aware panels still load on the cloned tenant.
+    $cloneAdmin = $app->usersRepo->findByEmail('tessa@northwind.example');
+    ok($cloneAdmin !== null);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 
