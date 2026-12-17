@@ -91,6 +91,31 @@ final class LdapClient
         return $this->normalizeEntry($entry, $login);
     }
 
+    /** Check that a specific DN exists in the directory (base-object search). */
+    public function entryExists(string $dn): bool
+    {
+        $dn = trim($dn);
+        if ($dn === '') {
+            return false;
+        }
+        $socket = $this->connect();
+        try {
+            $this->bind($socket, (string) $this->config['bindDn'], (string) $this->config['bindPassword']);
+            try {
+                $entries = $this->searchOn($socket, $dn, '(objectClass=*)', ['1.1'], 1, 0);
+                return $entries !== [];
+            } catch (LdapException $e) {
+                // 32 noSuchObject, 34 invalidDNSyntax
+                if (in_array($e->resultCode, [32, 34], true)) {
+                    return false;
+                }
+                throw $e;
+            }
+        } finally {
+            $this->close($socket);
+        }
+    }
+
     /**
      * Look up directory users for the provisioning UI.
      *
@@ -240,14 +265,14 @@ final class LdapClient
      * @param string[] $attributes
      * @return array<int, array{dn:string, attributes:array<string,string[]>}>
      */
-    private function searchOn($socket, string $baseDn, string $filter, array $attributes, int $limit): array
+    private function searchOn($socket, string $baseDn, string $filter, array $attributes, int $limit, int $scope = 2): array
     {
         $attrs = '';
         foreach ($attributes as $attribute) {
             $attrs .= self::octet($attribute);
         }
         $op = self::octet($baseDn)
-            . self::enumerated(2)
+            . self::enumerated($scope)
             . self::enumerated(0)
             . self::integer(max(1, $limit))
             . self::integer(8)

@@ -181,6 +181,21 @@ final class DirectoryService
         }
     }
 
+    /** Verify that a provisioned directory DN actually exists in the tenant directory. */
+    public function entryExists(TenantDirectoryDTO $directory, string $externalId): bool
+    {
+        $externalId = trim($externalId);
+        if ($externalId === '') {
+            return false;
+        }
+        try {
+            return $this->client($directory)->entryExists($externalId);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] LDAP entry verification failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     /** @return array<string, mixed> */
     public function sanitize(TenantDirectoryDTO $directory): array
     {

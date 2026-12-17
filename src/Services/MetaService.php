@@ -50,7 +50,7 @@ final class MetaService
             foreach ($this->groups->forTenant($tenantId) as $group) {
                 $count = 0;
                 foreach ($tenantUsers as $user) {
-                    if (!$user->active || $user->apiOnly || $user->accountType === 'service' || !$user->isMemberOf($group->id)) {
+                    if (!$user->active || !$user->isMemberOf($group->id)) {
                         continue;
                     }
                     $permissions = $this->config->permissionsForRoles($user->roles);
@@ -66,9 +66,6 @@ final class MetaService
         $assignable = [];
         if ($canAssign) {
             foreach ($tenantUsers as $user) {
-                if ($user->apiOnly || $user->accountType === 'service') {
-                    continue;
-                }
                 $permissions = $this->config->permissionsForRoles($user->roles);
                 if (!in_array('*', $permissions, true) && !in_array('tickets.update', $permissions, true)) {
                     continue;
@@ -110,9 +107,6 @@ final class MetaService
         $assetOwners = [];
         if ($ctx->can('assets.view') || $ctx->can('assets.manage')) {
             foreach ($tenantUsers as $user) {
-                if ($user->apiOnly || $user->accountType === 'service') {
-                    continue;
-                }
                 $role = $user->primaryRole();
                 $assetOwners[] = [
                     'id' => $user->id,

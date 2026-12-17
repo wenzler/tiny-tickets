@@ -32,6 +32,13 @@ $config['debug'] = true;
 
 $app = new App($config);
 
+// Minimal local LDAP stub used to verify directory-entry presence checks.
+$fakeLdapProc = proc_open([PHP_BINARY, __DIR__ . '/fake_ldap_server.php'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $fakeLdapPipes);
+$fakeLdapPort = 0;
+if (is_resource($fakeLdapProc)) {
+    $fakeLdapPort = (int) trim((string) fgets($fakeLdapPipes[1]));
+}
+
 $passed = 0;
 $failed = 0;
 $failures = [];
@@ -1610,15 +1617,15 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $app->auth->setRequest(null);
 });
 
-test('per-tenant directory config is master-only, encrypted and supports wizard setup', function () use ($app, $config, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+test('per-tenant directory config is master-only, encrypted and supports wizard setup', function () use ($app, $config, &$adminCtx, &$tenantAdmin, &$tenantB, $fakeLdapPort): void {
     same(null, $app->directoryService->apiConfig($adminCtx, $tenantB->id));
     $saved = $app->directoryService->save($adminCtx, $tenantB->id, [
-        'enabled' => true, 'host' => 'ldap.contoso.example', 'port' => 636, 'encryption' => 'ldaps',
+        'enabled' => true, 'host' => '127.0.0.1', 'port' => $fakeLdapPort, 'encryption' => 'none',
         'tlsVerify' => true, 'baseDn' => 'dc=contoso,dc=example', 'bindDn' => 'cn=svc,dc=contoso,dc=example',
         'bindPassword' => 'BindSecret123!', 'userFilter' => '(|(mail={login})(uid={login}))',
         'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
     ]);
-    same('ldap.contoso.example', $saved->host);
+    same('127.0.0.1', $saved->host);
     $api = $app->directoryService->apiConfig($adminCtx, $tenantB->id);
     ok($api !== null && $api['hasBindPassword'] === true && !array_key_exists('bindPassword', $api) && !array_key_exists('bindPasswordEncrypted', $api));
     $raw = (string) file_get_contents($app->store->directory() . '/tenant_directories.json');
@@ -1911,9 +1918,11 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     ok($app->userDirectories->providerForUser($adminCtx->user) instanceof \TinyTickets\Contracts\UserDirectoryProviderInterface);
 
     // Local tenant service account: no password needed, forced API-key-only.
+    $firstGroup = $app->groupsRepo->forTenant($adminCtx->tenant->id)[0];
     $localService = $app->userService->create($adminCtx, [
         'name' => 'Local CI Bot ' . $tag, 'email' => 'local.svc.' . $tag . '@northwind.example',
-        'accountType' => 'service', 'roles' => ['ci_discovery'], 'active' => true,
+        'accountType' => 'service', 'roles' => ['ci_discovery', 'incident_coordinator'],
+        'groupIds' => [$firstGroup->id], 'active' => true,
     ]);
     same('service', $localService->accountType);
     ok($localService->apiOnly);
@@ -1988,10 +1997,26 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     $app->auth->setRequest(null);
     $_SESSION = [];
 
-    // Service accounts are never exposed as assignees or CI owners.
+    // Service accounts are ordinary users-derived-by-flags: if their roles/groups qualify they can be
+    // assigned incidents, be routing candidates, own CIs and count as support-group members.
     $meta = $app->metaService->build($adminCtx);
-    ok(!in_array($localService->id, array_column($meta['assignableUsers'] ?? [], 'id'), true));
-    ok(!in_array($localService->id, array_column($meta['assetOwners'] ?? [], 'id'), true));
+    ok(in_array($localService->id, array_column($meta['assignableUsers'] ?? [], 'id'), true), 'AI/service agent is assignable when role permits');
+    ok(in_array($localService->id, array_column($meta['assetOwners'] ?? [], 'id'), true), 'service account can own CIs');
+    $groupOption = $app->groupsRepo->find($adminCtx->tenant->id, $firstGroup->id);
+    ok($groupOption !== null);
+    $groupMeta = array_values(array_filter($meta['groups'] ?? [], fn ($g) => ($g['id'] ?? null) === $firstGroup->id))[0] ?? null;
+    ok($groupMeta !== null && ($groupMeta['memberCount'] ?? 0) >= 1, 'service account counts as active group member');
+    // A service account can be an incident assignee and CI owner if role/membership allows.
+    $assignedTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'AI agent assignment check ' . $tag,
+        'description' => 'A service account with incident coordinator permissions can be assigned incidents.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example', 'channel' => 'phone',
+    ]);
+    $assignedTicket = $app->ticketService->update($adminCtx, $assignedTicket['id'], ['assigneeId' => $localService->id]);
+    same($localService->id, $assignedTicket['assigneeId']);
+    $ownedCi = $app->assetService->create($adminCtx, ['name' => 'Service Account Owned CI ' . $tag, 'type' => 'service', 'ownerId' => $localService->id]);
+    same($localService->id, $ownedCi->ownerId);
 
     // Tenant administrators in an LDAP tenant can provision non-admin directory accounts (but still cannot grant tenant administrator).
     $carla = $app->usersRepo->findByEmail('carla@contoso.example');
@@ -2041,6 +2066,20 @@ test('master administrators are global accounts above tenants, not tenant users'
     ok(isset($e->details['fields']['assignments']));
     // In an LDAP tenant, a tenant administrator is a normal directory-provisioned tenant user (not local-only).
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    // Directory presence is verified: a DN that does not exist in the directory is rejected,
+    // including for service / API-only accounts.
+    $e = expectHttp(fn () => $app->userService->create($ctxB, [
+        'name' => 'Missing Entry ' . $tag, 'email' => 'missing.entry.' . $tag . '@contoso.example',
+        'roles' => ['service_requester'], 'authSource' => 'ldap',
+        'externalId' => 'cn=missing.' . $tag . ',dc=contoso,dc=example', 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['externalId']));
+    $e = expectHttp(fn () => $app->userService->create($ctxB, [
+        'name' => 'Missing Service ' . $tag, 'email' => 'missing.service.' . $tag . '@contoso.example',
+        'roles' => ['message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
+        'externalId' => 'cn=missing.service.' . $tag . ',dc=contoso,dc=example', 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['externalId']));
     $ldapTenantAdmin = $app->userService->create($ctxB, [
         'name' => 'LDAP Tenant Admin ' . $tag, 'email' => 'ldap.tenant.admin.' . $tag . '@contoso.example',
         'roles' => ['tenant_administrator'], 'authSource' => 'ldap',
@@ -2057,6 +2096,17 @@ test('master administrators are global accounts above tenants, not tenant users'
 
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
+
+// Stop the fake LDAP test server.
+if (isset($fakeLdapProc) && is_resource($fakeLdapProc)) {
+    foreach ($fakeLdapPipes ?? [] as $pipe) {
+        if (is_resource($pipe)) {
+            @fclose($pipe);
+        }
+    }
+    @proc_terminate($fakeLdapProc);
+    @proc_close($fakeLdapProc);
+}
 
 // Clean up the temporary data directory.
 $iterator = new RecursiveIteratorIterator(

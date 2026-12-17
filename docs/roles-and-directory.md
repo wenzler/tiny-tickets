@@ -51,7 +51,7 @@ Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterf
 **One namespace per tenant:**
 
 - **Local tenant** (no configured directory): all accounts are local (`authSource: local`).
-- **LDAP tenant** (a directory connection is configured): every tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update.
+- **LDAP tenant** (a directory connection is configured): every tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
 - **Master administrators** are **not tenant users**: they live globally above tenants (`tenantId: null`), are always local installation-level break-glass accounts, are excluded from tenant user lists/groups/CI ownership, and switch between tenant contexts after login. Their `master_administrator` assignment has scope `global`; they cannot hold tenant roles. The tenant namespace rule applies only to tenant accounts.
 - Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Only master administrators configure the directory and appoint tenant/master administrators; tenant administrators can provision non-admin directory accounts in their tenant.
 - Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
@@ -70,10 +70,15 @@ Rules:
 - Choosing `accountType: service` forces `apiOnly: true` and clears any password hash; it cannot be switched off while the account is a service account.
 - An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_…` API tokens.
 - In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless tenant record. Master administrators are global above tenants and are never service accounts.
-- Service accounts are excluded from assignable agents, routing candidates, CI owner selectors and support-group member counts.
+- Service accounts are ordinary tenant users defined by `accountType`/`apiOnly` flags only. If their roles and support-group membership qualify, they can be assigned incidents, act as routing candidates, own CIs and count as active group members; only interactive authentication is disabled.
 - Tokens remain hashed in the user record; the plaintext token is shown once. Token types restrict capabilities: `full`, `mail_gateway` (`mail.agent`), `ci_register` (`ci.register`), `ci_register_update` (`ci.register` + `ci.updateAny`).
 - Service accounts can hold the same role assignments/scopes as people (for example `message_gateway @ tenant`, `ci_discovery @ tenant`).
 
 ## API tokens
 
 Any account can have hashed API tokens (managed from **Users & roles → API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_…`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type. Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.
+
+
+## Backlog
+
+- **LDAP group-to-role mapping and tree auto-discovery:** per-tenant LDAP configuration area to map AD/LDAP groups to roles/scoped assignments and automatically create/provision users discovered in a configured directory tree/subtree, with scheduled/on-login sync and removal/deactivation policy.

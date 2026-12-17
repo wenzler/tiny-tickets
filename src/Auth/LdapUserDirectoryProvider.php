@@ -64,6 +64,8 @@ final class LdapUserDirectoryProvider implements UserDirectoryProviderInterface
         }
         if ($externalId === null || $externalId === '') {
             $errors['externalId'] = 'Select a directory user / service account entry (LDAP DN) to provision.';
+        } elseif (!isset($errors['externalId']) && !$this->directoryService->entryExists($directory, $externalId)) {
+            $errors['externalId'] = 'The selected user / service account was not found in the configured LDAP / Active Directory.';
         }
         return ['authSource' => 'ldap', 'externalId' => $externalId, 'directoryId' => $directory->id];
     }

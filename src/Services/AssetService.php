@@ -464,8 +464,8 @@ final class AssetService
         $ownerId = $string('ownerId', 'Owner', 64);
         if ($ownerId !== null) {
             $owner = $this->users->findById($ownerId);
-            if ($owner === null || $owner->tenantId !== $tenantId || $owner->apiOnly || $owner->accountType === 'service') {
-                $errors['ownerId'] = 'Select a person from this tenant.';
+            if ($owner === null || $owner->tenantId !== $tenantId) {
+                $errors['ownerId'] = 'Select a user from this tenant.';
             } elseif (!$owner->active && $ownerId !== $existing?->ownerId) {
                 $errors['ownerId'] = 'Select an active user.';
             }
