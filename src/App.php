@@ -56,6 +56,7 @@ use TinyTickets\Transformers\ChangeTransformer;
 use TinyTickets\Transformers\GroupTransformer;
 use TinyTickets\Transformers\TicketInputTransformer;
 use TinyTickets\Transformers\TicketTransformer;
+use TinyTickets\Services\ArchiveService;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AttachmentService;
 use TinyTickets\Services\AuthService;
@@ -85,6 +86,7 @@ use TinyTickets\Services\TicketService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Support\AttachmentStorage;
 use TinyTickets\Support\Dates;
+use TinyTickets\Support\JsonArchiveStore;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\ItsmConfig;
 
@@ -106,6 +108,7 @@ final class App
     public readonly JsonAssetRepository $assetsRepo;
     public readonly JsonAttachmentRepository $attachmentsRepo;
     public readonly AttachmentStorage $attachmentStorage;
+    public readonly JsonArchiveStore $archiveStore;
     public readonly JsonChangeRepository $changesRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
@@ -152,6 +155,7 @@ final class App
     public readonly ReportingService $reportingService;
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly DemoSeeder $demoSeeder;
+    public readonly ArchiveService $archiveService;
 
     public readonly string $baseUrl;
     public readonly string $basePath;
@@ -176,19 +180,20 @@ final class App
         $this->assetsRepo = new JsonAssetRepository($this->store);
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
         $this->attachmentStorage = new AttachmentStorage($this->store->directory());
+        $this->archiveStore = new JsonArchiveStore($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
-        $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm);
-        $this->changesRepo = new JsonChangeRepository($this->store);
+        $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
+        $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
-        $this->problemsRepo = new JsonProblemRepository($this->store);
-        $this->serviceRequestsRepo = new JsonServiceRequestRepository($this->store);
+        $this->problemsRepo = new JsonProblemRepository($this->store, $this->archiveStore);
+        $this->serviceRequestsRepo = new JsonServiceRequestRepository($this->store, $this->archiveStore);
         $this->knowledgeRepo = new JsonKnowledgeRepository($this->store);
         $appConfig = $this->itsm->get('app', []);
         $this->sequenceRepo = new JsonSequenceRepository(
@@ -322,6 +327,7 @@ final class App
         $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
+        $this->archiveService = new ArchiveService($this->store);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();

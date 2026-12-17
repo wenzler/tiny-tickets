@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
+import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
@@ -67,6 +68,7 @@ export async function renderTicketNewPage(navCtx) {
     },
   });
   renderer.mount(host);
+  attachRequesterAutocomplete(renderer);
 
   // Side panel: priority matrix, SLA targets and privacy notes.
   const impacts = meta.impacts || [];

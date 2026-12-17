@@ -16,10 +16,12 @@ final class ProblemService
         private readonly ChangeRepositoryInterface $changes, private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
     ) {}
-    public function overview(AuthContextDTO $ctx): array {
+    public function overview(AuthContextDTO $ctx, array $params = []): array {
         if(!$ctx->can('problems.viewAll') && !$ctx->can('problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
+        $openedByMe = ($params['openedBy'] ?? '') === 'me';
         $refs=$this->refs($ctx->tenant->id); $buckets=['open'=>[],'knownErrors'=>[],'past'=>[]];
         foreach($this->problems->forTenant($ctx->tenant->id) as $p){
+            if($openedByMe && $p->createdById!==$ctx->user->id) continue;
             $item=$this->transform($p,$refs);
             if(in_array($p->status,['identified','investigating'],true)) $buckets['open'][]=$item;
             elseif($p->status==='known_error'){ $buckets['open'][]=$item; $buckets['knownErrors'][]=$item; }
@@ -29,7 +31,10 @@ final class ProblemService
     }
     public function show(AuthContextDTO $ctx,string $id): array {
         if(!$ctx->can('problems.viewAll') && !$ctx->can('problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
-        $p=$this->findOrFail($ctx,$id); return $this->transform($p,$this->refs($ctx->tenant->id),true);
+        $p=$this->findOrFail($ctx,$id); $data=$this->transform($p,$this->refs($ctx->tenant->id),true);
+        $data['linkedIncidents']=[]; foreach($p->incidentIds as $tid){ $t=$this->tickets->find($ctx->tenant->id,$tid); if($t!==null) $data['linkedIncidents'][]=['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status]; }
+        $data['linkedChanges']=[]; foreach($p->changeIds as $cid){ $c=$this->changes->find($ctx->tenant->id,$cid); if($c!==null) $data['linkedChanges'][]=['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status]; }
+        return $data;
     }
     public function create(AuthContextDTO $ctx,array $input): ProblemDTO {
         if(!$ctx->can('problems.create') && !$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to create problems.');
@@ -39,14 +44,14 @@ final class ProblemService
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
         if(!$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
-        $p=$this->findOrFail($ctx,$id); if(in_array($p->status,['closed','cancelled'],true)) throw HttpException::conflict('Closed or cancelled problems cannot be edited.','problem_not_editable');
+        $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); if(in_array($p->status,['closed','cancelled'],true)) throw HttpException::conflict('Closed or cancelled problems cannot be edited.','problem_not_editable');
         $raw=array_merge($p->toArray(),$input); $errors=[]; $clean=$this->validate($ctx,$raw,$p,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p->title=$clean['title']; $p->description=$clean['description']; $p->category=$clean['category']; $p->priority=$clean['priority']; $p->ownerId=$clean['ownerId']; $p->supportGroupId=$clean['supportGroupId']; $p->assetIds=$clean['assetIds']; $p->incidentIds=$clean['incidentIds']; $p->changeIds=$clean['changeIds']; $p->symptoms=$clean['symptoms']; $p->workaround=$clean['workaround']; $p->rootCause=$clean['rootCause']; $p->resolutionNotes=$clean['resolutionNotes'];
         $now=Dates::now(); $p->updatedAt=$now; $this->event($p,'problem_updated',$ctx,'Problem updated.',$now); $this->problems->save($p); return $p;
     }
     public function transition(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
         if(!$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
-        $p=$this->findOrFail($ctx,$id); $action=strtolower(trim((string)($input['action']??''))); $now=Dates::now(); $reason=trim((string)($input['reason']??''));
+        $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $now=Dates::now(); $reason=trim((string)($input['reason']??''));
         $set = function(string $status,string $msg,string $type='problem_transitioned') use (&$p,$ctx,$now): void { $p->status=$status; $p->updatedAt=$now; $this->event($p,$type,$ctx,$msg,$now); };
         switch($action){
             case 'investigate': if($p->status!=='identified') throw HttpException::conflict('Only identified problems can start investigation.','problem_invalid_transition'); $set('investigating','Problem investigation started.'); break;
@@ -90,7 +95,7 @@ final class ProblemService
     private function refs(string $tenantId): array { $u=[]; foreach($this->users->forTenant($tenantId) as $x) $u[$x->id]=$x; $a=[]; foreach($this->assets->forTenant($tenantId) as $x) $a[$x->id]=$x; return ['usersById'=>$u,'assetsById'=>$a]; }
     private function transform(ProblemDTO $p,array $refs,bool $detail=false): array {
         $assets=[]; foreach($p->assetIds as $id){ $a=$refs['assetsById'][$id]??null; if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $data=['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'description'=>$p->description,'category'=>$p->category,'priority'=>$p->priority,'priorityLabel'=>$this->config->priorityLabel($p->priority),'status'=>$p->status,'ownerId'=>$p->ownerId,'ownerName'=>$p->ownerId!==null?($refs['usersById'][$p->ownerId]?->name??null):null,'supportGroupId'=>$p->supportGroupId,'assetIds'=>$p->assetIds,'assets'=>$assets,'incidentIds'=>$p->incidentIds,'changeIds'=>$p->changeIds,'isKnownError'=>$p->status==='known_error','workaround'=>$p->workaround,'symptoms'=>$p->symptoms,'knownErrorAt'=>$p->knownErrorAt,'resolvedAt'=>$p->resolvedAt,'closedAt'=>$p->closedAt,'createdAt'=>$p->createdAt,'updatedAt'=>$p->updatedAt];
+        $data=['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'description'=>$p->description,'category'=>$p->category,'priority'=>$p->priority,'priorityLabel'=>$this->config->priorityLabel($p->priority),'status'=>$p->status,'ownerId'=>$p->ownerId,'ownerName'=>$p->ownerId!==null?($refs['usersById'][$p->ownerId]?->name??null):null,'supportGroupId'=>$p->supportGroupId,'assetIds'=>$p->assetIds,'assets'=>$assets,'incidentIds'=>$p->incidentIds,'changeIds'=>$p->changeIds,'isKnownError'=>$p->status==='known_error','workaround'=>$p->workaround,'symptoms'=>$p->symptoms,'knownErrorAt'=>$p->knownErrorAt,'resolvedAt'=>$p->resolvedAt,'closedAt'=>$p->closedAt,'createdAt'=>$p->createdAt,'updatedAt'=>$p->updatedAt,'archived'=>$p->archived];
         if($detail){ $data['rootCause']=$p->rootCause; $data['resolutionNotes']=$p->resolutionNotes; $data['events']=array_map(fn($e)=>$e->toArray(),$p->events); $data['permissions']=['canEdit'=>$p->status!=='closed'&&$p->status!=='cancelled','canClose'=>$p->status==='resolved','canTransition'=>true]; }
         return $data;
     }

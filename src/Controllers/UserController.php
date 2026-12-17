@@ -57,6 +57,21 @@ final class UserController
     }
 
 
+    public function lookup(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $query = $request->queryString('search', '') ?? ($request->queryString('q', '') ?? '');
+        $rows = $this->users->lookupContacts($ctx, $query);
+        return Response::json(['total' => count($rows), 'rows' => $rows]);
+    }
+
+    public function contact(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $user = $this->users->contact($ctx, (string) $params['id']);
+        return Response::json(['data' => $this->transformer->toContact($user, $this->groupsById($ctx->tenant->id))]);
+    }
+
     public function tokens(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();

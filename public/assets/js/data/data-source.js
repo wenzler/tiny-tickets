@@ -109,8 +109,8 @@ export class HttpDataSource {
   }
 
   // --- Change management --------------------------------------------------
-  async listChanges() {
-    return (await this.http.get('/changes')).data;
+  async listChanges(params = {}) {
+    return (await this.http.get('/changes', params)).data;
   }
 
   async getChange(id) {
@@ -167,6 +167,12 @@ export class HttpDataSource {
   }
 
   // --- Users ---------------------------------------------------------------
+  async lookupContacts(query) {
+    return this.http.get('/users/lookup', { search: query });
+  }
+  async getContact(id) {
+    return (await this.http.get(`/users/${encodeURIComponent(id)}/contact`)).data;
+  }
   async listUsers() {
     return this.http.get('/users');
   }
@@ -276,14 +282,14 @@ export class HttpDataSource {
   }
 
   // --- Problems ------------------------------------------------------------
-  async listProblems() { return (await this.http.get('/problems')).data; }
+  async listProblems(params = {}) { return (await this.http.get('/problems', params)).data; }
   async getProblem(id) { return (await this.http.get(`/problems/${encodeURIComponent(id)}`)).data; }
   async createProblem(payload) { return (await this.http.post('/problems', payload)).data; }
   async updateProblem(id, payload) { return (await this.http.patch(`/problems/${encodeURIComponent(id)}`, payload)).data; }
   async transitionProblem(id, payload) { return (await this.http.post(`/problems/${encodeURIComponent(id)}/transition`, payload)).data; }
 
   // --- Service requests ----------------------------------------------------
-  async listServiceRequests() { return (await this.http.get('/service-requests')).data; }
+  async listServiceRequests(params = {}) { return (await this.http.get('/service-requests', params)).data; }
   async getServiceRequest(id) { return (await this.http.get(`/service-requests/${encodeURIComponent(id)}`)).data; }
   async createServiceRequest(payload) { return (await this.http.post('/service-requests', payload)).data; }
   async actionServiceRequest(id, payload) { return (await this.http.post(`/service-requests/${encodeURIComponent(id)}/action`, payload)).data; }

@@ -5,6 +5,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { contactButton } from '../ui/contacts.js';
 
 export async function renderProblemDetailPage(navCtx) {
   const id = navCtx.params.id;
@@ -30,10 +31,10 @@ export async function renderProblemDetailPage(navCtx) {
         <p class="tt-prose">${escapeHtml(p.description)}</p>
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(p.category)}</dd></div>
-          <div class="tt-info-row"><dt>Owner</dt><dd>${escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
-          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<span class="tt-chip me-1">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</span>`).join('') || '—'}</dd></div>
-          <div class="tt-info-row"><dt>Linked incidents</dt><dd>${p.incidentIds.length || '—'}</dd></div>
-          <div class="tt-info-row"><dt>Linked changes</dt><dd>${p.changeIds.length || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Owner</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || 'Unknown') : escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
+          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<a class="tt-chip me-1" href="#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('') || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Linked incidents</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> · ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '—')}</dd></div>
+          <div class="tt-info-row"><dt>Linked changes</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> · ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '—')}</dd></div>
         </dl>
       </div></div>
       ${['symptoms','workaround','rootCause','resolutionNotes'].map((k) => p[k] ? `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml({symptoms:'Symptoms',workaround:'Workaround',rootCause:'Root cause',resolutionNotes:'Resolution notes'}[k])}</h2></div><div class="tt-card-body"><div class="tt-prose">${escapeHtml(p[k])}</div></div></div>` : '').join('')}

@@ -55,6 +55,42 @@
       }
     },
     {
+      "name": "requesterJobTitle",
+      "label": "Job title / role",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 100,
+      "placeholder": "e.g. Finance Analyst",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
+      "name": "requesterPhone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "Contact phone",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
+      "name": "requesterLocation",
+      "label": "Location / office",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "Office or site",
+      "visibleIf": {
+        "permission": "tickets.createOnBehalf"
+      }
+    },
+    {
       "name": "category",
       "label": "Category",
       "type": "select",

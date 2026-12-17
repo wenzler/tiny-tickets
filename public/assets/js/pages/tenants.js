@@ -233,10 +233,14 @@ export async function renderTenantsPage(navCtx) {
         nameAttribute: current.nameAttribute || 'displayName',
         emailAttribute: current.emailAttribute || 'mail',
         idAttribute: current.idAttribute || 'entryUUID',
+        titleAttribute: current.titleAttribute || 'title',
+        phoneAttribute: current.phoneAttribute || 'telephoneNumber',
+        locationAttribute: current.locationAttribute || 'physicalDeliveryOfficeName',
       } : {
         enabled: true, host: '', port: 389, encryption: 'starttls', tlsVerify: true, baseDn: '', bindDn: '', bindPassword: '',
         userFilter: '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
         nameAttribute: 'displayName', emailAttribute: 'mail', idAttribute: 'entryUUID',
+        titleAttribute: 'title', phoneAttribute: 'telephoneNumber', locationAttribute: 'physicalDeliveryOfficeName',
       };
       const saved = await openFormModal({
         title: `LDAP / Active Directory — ${tenant.name}`,

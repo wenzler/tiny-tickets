@@ -89,6 +89,7 @@ export async function openFormModal({
   busyLabel = 'Saving…',
   onSubmit,
   intro = null,
+  onRenderer = null,
 }) {
   const template = await dataSource.getForm(formName);
   const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
@@ -133,6 +134,7 @@ export async function openFormModal({
     });
 
     renderer.mount(host);
+    if (typeof onRenderer === 'function') onRenderer(renderer, controller);
     controller.el.addEventListener('tt:busy', (event) => {
       const busy = Boolean(event.detail && event.detail.busy);
       submitButton.disabled = busy;

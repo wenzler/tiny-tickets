@@ -61,3 +61,15 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - Problem/SR/KB ↔ incident two-way detail cards and automated problem creation from recurring incidents.
 - LDAP group-to-role mapping + auto-provisioning of users discovered in a directory tree (tracked in README/roles docs).
 - SLA alerts to queue owners; change blackout calendars; KB feedback/KCS article quality metrics; reporting exports/CSV; full DCIM cable/patch panel management and capacity heatmaps; service request approval chains and catalogue item forms.
+
+
+## Contacts, requester autofill and opened-by views
+
+- Users have job title, phone and location contact fields. LDAP/AD directory mappings include configurable `titleAttribute`, `phoneAttribute` and `locationAttribute` (defaults `title`, `telephoneNumber`, `physicalDeliveryOfficeName`).
+- Tenant contact lookup (`GET /api/users/lookup?search=…`) powers requester autocomplete on the incident create form and service-request dialog for staff with on-behalf rights. Selecting a suggestion fills name, email, job title, phone and location; ticket/service-request records store requester job title, phone and location.
+- User names in detail views/timelines with a user id open a contact card (`GET /api/users/{id}/contact`): job title, email link, phone link, location, roles, support groups, identity source and active status. CI chips/links open the CI detail; problem linked incidents/changes open their normal pages; report backlog/KCS/service/health links open their records.
+- Workspaces include **Opened by me** filters (tickets, changes, problems, service requests) and **Authored by me** for knowledge. Requester incident views are simplified: status/search plus their own incidents only.
+
+## Lifecycle archiving
+
+Closed history grows without bound in any ITSM. `bin/archive-records` moves terminal incidents, changes, problems and service requests older than N days into `data/archive/<year>/<type>.json` (partitioned by terminal year). Active lists exclude archived records; details remain resolvable by id but read-only; incidents expose `archived=hide|include|only`; reports include archived incidents for prior-year SLO trends. See [`docs/archiving.md`](archiving.md).

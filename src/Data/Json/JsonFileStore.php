@@ -146,8 +146,13 @@ final class JsonFileStore
 
     private function path(string $file): string
     {
-        if (preg_match('/^[a-zA-Z0-9._-]+$/', $file) !== 1) {
+        if (preg_match('#^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$#', $file) !== 1) {
             throw new RuntimeException('Invalid data file name.');
+        }
+        foreach (explode('/', $file) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                throw new RuntimeException('Invalid data file name.');
+            }
         }
         return $this->directory . '/' . $file;
     }

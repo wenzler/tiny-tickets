@@ -20,7 +20,7 @@ final class ChangeController
     public function index(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->changes->overview($ctx)]);
+        return Response::json(['data' => $this->changes->overview($ctx, $request->query)]);
     }
 
     public function calendar(Request $request): Response

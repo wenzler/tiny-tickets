@@ -38,6 +38,8 @@ final class UserDTO
         public array $apiTokens = [],
         public string $accountType = 'person',
         public bool $apiOnly = false,
+        public ?string $phone = null,
+        public ?string $location = null,
     ) {
         if (!in_array($this->accountType, ['person', 'service'], true)) {
             $this->accountType = 'person';
@@ -139,6 +141,8 @@ final class UserDTO
             $apiTokens,
             (string) ($data['accountType'] ?? 'person'),
             (bool) ($data['apiOnly'] ?? false),
+            isset($data['phone']) && $data['phone'] !== '' ? (string) $data['phone'] : null,
+            isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
         );
     }
 
@@ -164,6 +168,8 @@ final class UserDTO
             'apiTokens' => array_map(static fn (ApiTokenDTO $t): array => $t->toArray(), $this->apiTokens),
             'accountType' => $this->accountType,
             'apiOnly' => $this->apiOnly,
+            'phone' => $this->phone,
+            'location' => $this->location,
         ];
     }
 

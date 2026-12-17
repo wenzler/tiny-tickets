@@ -15,6 +15,7 @@ import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { contactButton } from '../ui/contacts.js';
 
 function changeStatusBadge(vm) {
   return badge(vm.statusLabel, vm.statusColor, vm.statusIcon);
@@ -122,13 +123,13 @@ function fullDetailHtml(vm) {
   }
 
   const approvalRows = [
-    infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + escapeHtml(vm.createdByName) : ''}`),
-    vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + escapeHtml(vm.submittedByName) : ''}`) : '',
-    vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}`) : '',
+    infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + contactButton(vm.createdById, vm.createdByName) : ''}`),
+    vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + contactButton(vm.submittedById, vm.submittedByName) : ''}`) : '',
+    vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}`) : '',
     vm.decidedAt && vm.decisionNote ? infoRow(vm.status === 'rejected' ? 'Rejection reason' : 'Approval note', escapeHtml(vm.decisionNote)) : '',
-    vm.startedAt ? infoRow('Implementation started', `${escapeHtml(vm.startedLabel)}${vm.startedByName ? ' by ' + escapeHtml(vm.startedByName) : ''}`) : '',
+    vm.startedAt ? infoRow('Implementation started', `${escapeHtml(vm.startedLabel)}${vm.startedByName ? ' by ' + contactButton(vm.startedById, vm.startedByName) : ''}`) : '',
     vm.actualEndAt ? infoRow(vm.status === 'failed' ? 'Failed / rolled back' : 'Completed', escapeHtml(vm.actualEndLabel)) : '',
-    vm.cancelledAt ? infoRow('Cancelled', `${escapeHtml(vm.cancelledLabel)}${vm.cancelledByName ? ' by ' + escapeHtml(vm.cancelledByName) : ''}`) : '',
+    vm.cancelledAt ? infoRow('Cancelled', `${escapeHtml(vm.cancelledLabel)}${vm.cancelledByName ? ' by ' + contactButton(vm.cancelledById, vm.cancelledByName) : ''}`) : '',
   ].filter(Boolean).join('');
 
   return `

@@ -21,8 +21,13 @@ final class ServiceRequestService
             || $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email)
             || ($r->assigneeId!==null&&$r->assigneeId===$ctx->user->id) || ($r->supportGroupId!==null&&in_array($r->supportGroupId,$ctx->user->groupIds,true));
     }
-    public function overview(AuthContextDTO $ctx): array {
-        $rows=[]; foreach($this->requests->forTenant($ctx->tenant->id) as $r){ if($this->canView($ctx,$r)) $rows[]=$this->transform($r); }
+    public function overview(AuthContextDTO $ctx, array $params = []): array {
+        $openedByMe = ($params['openedBy'] ?? '') === 'me';
+        $rows=[]; foreach($this->requests->forTenant($ctx->tenant->id) as $r){
+            if(!$this->canView($ctx,$r)) continue;
+            if($openedByMe && $r->requestedById!==$ctx->user->id && strtolower($r->requesterEmail)!==strtolower($ctx->user->email)) continue;
+            $rows[]=$this->transform($r);
+        }
         usort($rows,fn($a,$b)=>strcmp($b['createdAt'],$a['createdAt']));
         $counts=['total'=>count($rows)]; foreach(['new','approved','in_progress','fulfilled','rejected','cancelled'] as $s){ $counts[$s]=count(array_filter($rows,fn($x)=>$x['status']===$s)); }
         return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$this->lists !== null ? $this->lists->optionsFor($ctx->tenant->id, DataListService::SERVICE_CATALOG) : ($this->config->all()['serviceCatalog']??[])];
@@ -41,17 +46,25 @@ final class ServiceRequestService
         $priority=trim((string)($input['priority']??'medium')); if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
         $assetIds=Input::stringList($input['assetIds']??[]); foreach($assetIds as $aid){ if($this->assets->find($ctx->tenant->id,$aid)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
         $canOnBehalf=$ctx->can('service_requests.createOnBehalf');
-        $reqName=$ctx->user->name; $reqEmail=$ctx->user->email;
-        if($canOnBehalf){ $rn=trim((string)($input['requesterName']??'')); $re=strtolower(trim((string)($input['requesterEmail']??''))); if($rn!=='') $reqName=$rn; if($re!=='') $reqEmail=$re; }
+        $reqName=$ctx->user->name; $reqEmail=$ctx->user->email; $reqPhone=$ctx->user->phone; $reqLocation=$ctx->user->location; $reqJobTitle=$ctx->user->title!==''?$ctx->user->title:null;
+        if($canOnBehalf){
+            $rn=trim((string)($input['requesterName']??'')); $re=strtolower(trim((string)($input['requesterEmail']??''))); if($rn!=='') $reqName=$rn; if($re!=='') $reqEmail=$re;
+            if(array_key_exists('requesterPhone',$input)){ $v=trim((string)($input['requesterPhone']??'')); $reqPhone=$v!==''?$v:null; }
+            if(array_key_exists('requesterLocation',$input)){ $v=trim((string)($input['requesterLocation']??'')); $reqLocation=$v!==''?$v:null; }
+            if(array_key_exists('requesterJobTitle',$input)){ $v=trim((string)($input['requesterJobTitle']??'')); $reqJobTitle=$v!==''?$v:null; }
+        }
         if(mb_strlen($reqName)<2||mb_strlen($reqName)>100) $errors['requesterName']='Enter a requester name.';
         if(!Input::isEmail($reqEmail)) $errors['requesterEmail']='Enter a valid requester email.';
+        if($reqPhone!==null&&mb_strlen($reqPhone)>60) $errors['requesterPhone']='Requester phone must be 60 characters or fewer.';
+        if($reqLocation!==null&&mb_strlen($reqLocation)>120) $errors['requesterLocation']='Requester location must be 120 characters or fewer.';
+        if($reqJobTitle!==null&&mb_strlen($reqJobTitle)>100) $errors['requesterJobTitle']='Requester job title must be 100 characters or fewer.';
         $groupId=trim((string)($input['supportGroupId']??'')); if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
         if($errors!==[]) throw HttpException::validation($errors);
-        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now);
+        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle);
         $this->event($r,'service_request_created',$ctx,'Service request created.'); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
-        $r=$this->findOrFail($ctx,$id); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('service_requests.manage');
+        $r=$this->findOrFail($ctx,$id); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('service_requests.manage');
         switch($action){
             case 'approve': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
             case 'reject': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
@@ -66,7 +79,7 @@ final class ServiceRequestService
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

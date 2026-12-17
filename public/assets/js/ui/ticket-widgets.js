@@ -3,6 +3,7 @@
  * view models (plain data) and return escaped HTML strings.
  */
 import { badge, escapeHtml, icon } from '../core/dom.js';
+import { contactButton } from './contacts.js';
 
 export function statusBadge(ticket) {
   return badge(ticket.statusLabel, ticket.statusColor, ticket.statusIcon);
@@ -69,7 +70,7 @@ export function timelineItemHtml(item) {
         <span class="tt-timeline-marker ${markerClass}">${icon(markerIcon)}</span>
         <div class="tt-timeline-content">
           <div class="tt-timeline-meta">
-            <strong>${escapeHtml(item.actorName)}</strong>
+            <strong>${contactButton(item.actorId, item.actorName)}</strong>
             ${roleChip}
             ${flag}
             <span class="tt-timeline-at" title="${escapeHtml(item.atLabel)}">${escapeHtml(item.atRelative)}</span>
@@ -86,7 +87,7 @@ export function timelineItemHtml(item) {
       <span class="tt-timeline-marker ${markerClass}">${icon(item.eventIcon)}</span>
       <div class="tt-timeline-content">
         <div class="tt-timeline-meta">
-          <strong>${escapeHtml(item.actorName || 'System')}</strong>
+          <strong>${contactButton(item.actorId, item.actorName || 'System')}</strong>
           <span>${escapeHtml(item.eventTitle)}</span>
           <span class="tt-timeline-at" title="${escapeHtml(item.atLabel)}">${escapeHtml(item.atRelative)}</span>
         </div>

@@ -73,9 +73,10 @@ final class ChangeService
      *
      * @return array<string, mixed>
      */
-    public function overview(AuthContextDTO $ctx): array
+    public function overview(AuthContextDTO $ctx, array $params = []): array
     {
         $tenantId = $ctx->tenant->id;
+        $openedByMe = ($params['openedBy'] ?? '') === 'me';
         $refs = $this->refs($tenantId);
         $all = $this->changes->forTenant($tenantId);
         $buckets = ['current' => [], 'upcoming' => [], 'past' => []];
@@ -85,6 +86,9 @@ final class ChangeService
         if ($ctx->can('changes.viewAll')) {
             $scope = 'full';
             foreach ($all as $change) {
+                if ($openedByMe && $change->createdById !== $ctx->user->id) {
+                    continue;
+                }
                 if (!$this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
                     continue;
                 }
@@ -105,6 +109,9 @@ final class ChangeService
             }
             $ownedCiCount = count($ownedIds);
             foreach ($all as $change) {
+                if ($openedByMe && $change->createdById !== $ctx->user->id) {
+                    continue;
+                }
                 if (!in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
                     continue;
                 }
@@ -626,6 +633,9 @@ final class ChangeService
         if (!$ctx->can('changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage changes.');
         }
+        if ($change !== null && $change->archived) {
+            throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
+        }
         $scopeAssets = $assetIds ?? ($change?->assetIds ?? []);
         if ($scopeAssets !== [] && !$this->canActOnScope($ctx, 'changes.manage', $scopeAssets)) {
             throw HttpException::forbidden('You do not have permission to manage changes in this scope.');
@@ -636,6 +646,9 @@ final class ChangeService
     {
         if (!$ctx->can('changes.approve')) {
             throw HttpException::forbidden('Only change managers can approve or reject changes.');
+        }
+        if ($change !== null && $change->archived) {
+            throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
         }
         if ($change !== null && !$this->canActOnScope($ctx, 'changes.approve', $change->assetIds)) {
             throw HttpException::forbidden('You do not have permission to approve changes in this scope.');

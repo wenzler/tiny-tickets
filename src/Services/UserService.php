@@ -59,6 +59,14 @@ final class UserService
         if (mb_strlen($title) > 100) {
             $errors['title'] = 'Job title must be 100 characters or fewer.';
         }
+        $phone = trim(Input::str($input, 'phone', '') ?? '');
+        if (mb_strlen($phone) > 60) {
+            $errors['phone'] = 'Phone must be 60 characters or fewer.';
+        }
+        $location = trim(Input::str($input, 'location', '') ?? '');
+        if (mb_strlen($location) > 120) {
+            $errors['location'] = 'Location must be 120 characters or fewer.';
+        }
 
         $assignments = $this->resolveAssignments($ctx, $input, null, $errors);
         $assignmentField = array_key_exists('assignments', $input)
@@ -147,6 +155,8 @@ final class UserService
             directoryId: $directoryId,
             accountType: $accountType,
             apiOnly: $apiOnly,
+            phone: $phone !== '' ? $phone : null,
+            location: $location !== '' ? $location : null,
         );
         $this->users->save($user);
         return $user;
@@ -179,6 +189,14 @@ final class UserService
         $title = Input::has($input, 'title') ? (Input::str($input, 'title', '') ?? '') : $user->title;
         if (mb_strlen($title) > 100) {
             $errors['title'] = 'Job title must be 100 characters or fewer.';
+        }
+        $phone = Input::has($input, 'phone') ? trim(Input::str($input, 'phone', '') ?? '') : ($user->phone ?? '');
+        if (mb_strlen($phone) > 60) {
+            $errors['phone'] = 'Phone must be 60 characters or fewer.';
+        }
+        $location = Input::has($input, 'location') ? trim(Input::str($input, 'location', '') ?? '') : ($user->location ?? '');
+        if (mb_strlen($location) > 120) {
+            $errors['location'] = 'Location must be 120 characters or fewer.';
         }
 
         $assignments = $this->resolveAssignments($ctx, $input, $user, $errors);
@@ -302,6 +320,8 @@ final class UserService
         $user->name = $name;
         $user->email = $email;
         $user->title = $title;
+        $user->phone = $phone !== '' ? $phone : null;
+        $user->location = $location !== '' ? $location : null;
         $user->assignments = $assignments;
         $user->roles = array_values(array_unique(array_map(static fn (RoleAssignmentDTO $a): string => $a->role, $assignments)));
         $user->groupIds = $groupIds;
@@ -615,5 +635,55 @@ final class UserService
             }
         }
         return $groupIds;
+    }
+
+    /**
+     * Search active tenant users for requester/contact autocomplete.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function lookupContacts(AuthContextDTO $ctx, string $query): array
+    {
+        $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
+            'tickets.createOnBehalf', 'service_requests.createOnBehalf', 'tickets.update',
+            'admin.users', 'admin.groups', 'changes.viewAll', 'problems.viewAll',
+            'service_requests.viewAll', 'knowledge.viewAll', 'assets.view',
+        ]);
+        if (!$allowed) {
+            throw HttpException::forbidden('You do not have permission to search tenant contacts.');
+        }
+        $q = mb_strtolower(trim($query));
+        $out = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            if (!$user->active) {
+                continue;
+            }
+            $hay = mb_strtolower(implode(' ', [$user->name, $user->email, $user->title, (string) $user->phone, (string) $user->location]));
+            if ($q !== '' && !str_contains($hay, $q)) {
+                continue;
+            }
+            $out[] = [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'title' => $user->title,
+                'phone' => $user->phone,
+                'location' => $user->location,
+            ];
+            if (count($out) >= 20) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /** Contact details for a tenant user, visible to authenticated tenant members. */
+    public function contact(AuthContextDTO $ctx, string $id): UserDTO
+    {
+        $user = $this->users->findById($id);
+        if ($user === null || $user->tenantId === null || $user->tenantId !== $ctx->tenant->id) {
+            throw HttpException::notFound('Contact not found.', 'contact_not_found');
+        }
+        return $user;
     }
 }

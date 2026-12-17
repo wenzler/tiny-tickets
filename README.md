@@ -21,6 +21,9 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Service level management and owner reporting.** One tenant SLA matrix by CI business criticality × environment (`sla_levels.json`), plus a service-owner report with CMDB health (CI refresh, EOL, vendor support, compliance expiry), current vs last-year SLO trends, KCS coverage gaps and a complete deduplicated backlog. Every incident/change/problem/service-request backlog row links to its normal detail view (or service-request dialog). UI: `#/admin/sla`, `#/reports`.
 - **Advanced CMDB / DCIM.** CI types for rooms, racks, networks, switches, databases and applications; CI dependencies; network IDs/interfaces; custom fields; compliance flags and expiry dates; rack/room capacity and slot-overlap validation; room country plus cascading **country → location → room** DCIM filters and plain object search; accurate rack-unit grid placement; drag/drop server/switch moves with a confirmation popup and visual move feedback (`#/dcim`). Network interfaces and custom fields are editable as add/remove rows (custom fields as name/value lines) and displayed readably in CI details, while still persisted as JSON for APIs/reporting.
 - **Tenant data management and change calendar.** `data_administrator` manages tenant custom categories per object type and tenant option lists (locations, countries, service hours, availability/SLA targets, vendors, operating systems, environments and service catalogue items) while the base catalogue/lists stay immutable; change creation shows an eight-day nearby-change calendar day strip.
+- **Contacts, requester autocomplete and people links.** Tenant users have job title, phone and location (LDAP attributes `title`, `telephoneNumber` and `physicalDeliveryOfficeName` are mapped by default and configurable per directory). Requester name/email fields on staff-created incidents/service requests autocomplete from active tenant users and fill contact fields; names throughout detail views/timeline link to a contact card. Requirements contact details (job title, phone, location) are stored on incidents and service requests.
+- **Opened-by-me filters and client-friendly views.** Incidents have an **Opened by me** filter plus an **Archived** scope selector; changes, problems, service requests and knowledge have equivalent **Opened by me / Authored by me** controls. Requester incident lists are simplified to status/search and their own incidents.
+- **Yearly archive for closed history.** Terminal incidents/changes/problems/service requests older than a retention window move to `data/archive/<year>/<type>.json` via `php bin/archive-records [--days=90] [--dry-run]`, keeping active JSON files small. Archived records remain openable by link but are read-only; incident lists default to hiding archived rows. See [`docs/archiving.md`](docs/archiving.md).
 - **Protected attachments.** Incidents, changes, problems, service requests, knowledge articles and configuration items support allow-listed file attachments stored privately outside the web root, with entity/tenant authorization, content/MIME verification, SHA-256 integrity checks on download, CSRF protection, safe `attachment` download headers, sanitised filenames and uploader/manager-only deletion. See [`docs/attachments.md`](docs/attachments.md).
 - **Dark mode by default** with a persistent light-mode toggle.
 - **Data-driven JSON forms.** Form layouts, validation hints, options and conditional visibility come from per-type files in `config/forms/*.json` and are rendered in the browser by `ui/form-renderer.js`. New form files are auto-discovered by `FormRegistry`; there is no hardcoded form allow-list.
@@ -129,6 +132,7 @@ bin/
   mail-inbound-agent    optional NOT RECOMMENDED skeleton inbound agent
   ci-discovery          CI discovery / autoregistration CLI
   seed-demo             seed the full ~100-server demo tenant (demo / demo login)
+  archive-records       move old closed records into data/archive/<year>/ (cron-friendly)
 plugins/
   nmap_discover.py      example discovery plugin using nmap OS/service fingerprinting
 public/                 web root
@@ -214,6 +218,7 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `knowledge.json` | KCS knowledge articles: title, summary, body, category, tags, linked CIs, lifecycle state and events. |
 | `sla_levels.json` | Per-tenant SLA matrix by CI business criticality and environment (response/resolution minutes and availability target). |
 | `tenant_categories.json` | Tenant custom categories per object type; immutable base categories come from `config/itsm/*.json`. |
+| `archive/<year>/*.json` | Archived closed/cancelled/completed records partitioned by terminal year; excluded from normal active searches but resolvable by id and read-only. |
 | `attachments.json` | Attachment metadata: id, tenant, entity type/id, sanitised filename, MIME, extension, size, SHA-256, description, uploader and timestamp. Binary blobs live in `attachments/` with generated ids and deny-all `.htaccess` (never committed). |
 | `tenant_value_lists.json` | Tenant custom option-list entries (locations, service hours, availability targets, vendors, operating systems, environments, service catalogue); base entries come from `config/itsm/*.json`. |
 | `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
@@ -524,6 +529,8 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/groups` | Create group (`admin.groups`). |
 | PATCH | `/api/groups/{id}` | Update group (`admin.groups`). |
 | DELETE | `/api/groups/{id}` | Deactivate group (`admin.groups`). |
+| GET | `/api/users/lookup?search=…` | Active tenant contact lookup for requester autocomplete (staff/on-behalf permissions). |
+| GET | `/api/users/{id}/contact` | Tenant contact card data for a user (job title, email, phone, location, groups, roles). |
 | GET | `/api/users` | List tenant users (`admin.users`) with scoped assignments and token metadata (never hashes/passwords). |
 | POST | `/api/users` | Create a tenant user (`admin.users`; assignments scoped tenant/queue/ci) or, when the master_administrator role is assigned by a global master, a global master account (`tenantId: null`, local interactive only). Supports `accountType: person|service`, `apiOnly`, `authSource: local|ldap`, `externalId`; all tenant accounts in an LDAP tenant must come from the directory. |
 | PATCH | `/api/users/{id}` | Update user roles/assignments, groups, account type/api-only flag, profile/password (`admin.users`; privileged role changes master-only; self role/assignment changes forbidden; service/api-only accounts cannot set a password). |
@@ -580,7 +587,7 @@ Successful creates return `201`. Setup must be complete before authenticated end
 php tests/run.php
 ```
 
-The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 73 tests covering:
+The suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 75 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -601,6 +608,8 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - Attachments: all six workspace entity types, tenant/entity authorization, requester upload vs delete rules, path/filename sanitisation, allow-list/MIME/magic-byte rejection of active/spoofed content, empty/binary text checks, tenant isolation and SHA-256 tamper detection.
 - Read-only demo mode: mutating API calls rejected with `read_only` while reads/login work and the JSON store refuses direct mutation.
 - Demo tenant lifecycle: adding a separate demo tenant to an existing installation, demo credentials and tenant isolation, duplicate-demo protection, active/last-tenant/confirmation safeguards on deletion, and cascade purge of tenant records, users, counters and attachment blobs.
+- Archiving: yearly archive files for old terminal records, active-search exclusion, include/only scopes, archived detail resolution/read-only conflicts, and report history inclusion.
+- Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 
@@ -614,6 +623,7 @@ The suite is dependency-free and runs against a temporary data directory, so it 
 - **Onboard newcomers with a demo tenant:** use the setup-wizard checkbox, **Tenants → Add demo tenant**, or `php bin/seed-demo --tenant`; remove it from **Tenants** with the trash action (cascade-deletes all tenant data). See [`docs/demo.md`](docs/demo.md).
 - **Lock a demo deployment read-only:** set `TINY_TICKETS_READ_ONLY=1`; mutating API calls return 403 `read_only`, while login, listing and downloads work without writing auth metadata. Combine with read-only data-directory permissions (`chmod`) after seeding for defence in depth; see [`docs/demo.md`](docs/demo.md).
 - **Add or change attachment rules:** edit `config/itsm/attachments.json` (`attachments.allowed` MIME/extension specs and per-entity size/count limits). See [`docs/attachments.md`](docs/attachments.md) for the security model.
+- **Archive policy:** run `php bin/archive-records --days=90` from cron; retention is controlled by `--days` and the terminal timestamp/year fields documented in [`docs/archiving.md`](docs/archiving.md).
 - **Add a routing strategy:** add its definition to `routingStrategies` in `config/itsm/routing.json`, then implement the assignment branch in `RoutingEngine::route()` (`src/Routing/RoutingEngine.php`). Rules store their own strategy. A rule with `strategy: "group_default"` resolves to the target group's `routingStrategy` (configured on the group form); any other rule strategy overrides the group default for that rule. Update the `least_load`/`round_robin`-style member selection and the groups' default options as needed.
 - **Add or change a change type, risk, impact, category or status:** edit `config/itsm/changes.json`. Statuses carry a `group` (`current`, `upcoming`, `past`) used by the overview; the workflow rules themselves are enforced in `ChangeService` (see `approve()`, `start()`, `complete()`, `cancel()`), so update those methods when adding new transitions.
 - **Add an authentication provider (SSO/OIDC/SAML):** implement `TinyTickets\Auth\AuthProviderInterface` (`name()`, `credentialsFingerprint(Request)`, `authenticate(Request): ?UserDTO`). Return/provision a `secrets.json` `UserDTO` so roles, tenants, scoped assignments, sessions and CSRF continue to work. Register the provider in `App::makeAuthManager()`; no controller or UI changes are needed. Per-tenant LDAP/AD is already built in via `DirectoryService`/`LdapClient`.

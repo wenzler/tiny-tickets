@@ -16,6 +16,7 @@ import { renderLoginPage } from './pages/login.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES } from './modules/index.js';
+import { initContactLinks } from './ui/contacts.js';
 
 const router = new Router({ fallback: () => renderNotFoundPage() });
 
@@ -120,6 +121,8 @@ http.setUnauthorizedHandler(() => {
   dataSource.clearFormCache();
   router.navigate('/login', { replace: true });
 });
+
+initContactLinks();
 
 async function boot() {
   try {

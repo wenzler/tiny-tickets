@@ -20,7 +20,7 @@ final class LdapClient
      *   host:string, port:int, encryption:string, tlsVerify:bool,
      *   baseDn:string, bindDn:string, bindPassword:string,
      *   userFilter:string, nameAttribute:string, emailAttribute:string,
-     *   idAttribute:string
+     *   idAttribute:string, titleAttribute?:string, phoneAttribute?:string, locationAttribute?:string
      * } $config
      */
     public function __construct(private readonly array $config)
@@ -48,7 +48,7 @@ final class LdapClient
         }
     }
 
-    /** @return array{dn:string, name:string, email:string}|null */
+    /** @return array{dn:string, name:string, email:string, title:string, phone:string, location:string}|null */
     public function authenticate(string $login, string $password): ?array
     {
         if (trim($login) === '' || $password === '') {
@@ -62,7 +62,10 @@ final class LdapClient
                 (string) $this->config['nameAttribute'],
                 (string) $this->config['emailAttribute'],
                 (string) $this->config['idAttribute'],
-                'displayName', 'cn', 'mail', 'userPrincipalName',
+                (string) ($this->config['titleAttribute'] ?? 'title'),
+                (string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'),
+                (string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
+                'displayName', 'cn', 'mail', 'userPrincipalName', 'title', 'telephoneNumber', 'physicalDeliveryOfficeName',
             ])));
             $entries = $this->searchOn($socket, $this->baseDn(), $filter, $attrs, 1);
         } catch (LdapException $e) {
@@ -119,7 +122,7 @@ final class LdapClient
     /**
      * Look up directory users for the provisioning UI.
      *
-     * @return array<int, array{dn:string, name:string, email:string}>
+     * @return array<int, array{dn:string, name:string, email:string, title:string, phone:string, location:string}>
      */
     public function lookup(string $query, int $limit = 20): array
     {
@@ -139,7 +142,10 @@ final class LdapClient
                 (string) $this->config['nameAttribute'],
                 (string) $this->config['emailAttribute'],
                 (string) $this->config['idAttribute'],
-                'displayName', 'cn', 'mail', 'userPrincipalName', 'sAMAccountName',
+                (string) ($this->config['titleAttribute'] ?? 'title'),
+                (string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'),
+                (string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
+                'displayName', 'cn', 'mail', 'userPrincipalName', 'sAMAccountName', 'title', 'telephoneNumber', 'physicalDeliveryOfficeName',
             ])));
             $entries = $this->searchOn($socket, $this->baseDn(), $filter, $attrs, max(1, min(100, $limit)));
         } finally {
@@ -151,14 +157,14 @@ final class LdapClient
             if ($normalized['email'] === '' && $normalized['name'] === '') {
                 continue;
             }
-            $out[] = ['dn' => $normalized['dn'], 'name' => $normalized['name'], 'email' => $normalized['email']];
+            $out[] = ['dn' => $normalized['dn'], 'name' => $normalized['name'], 'email' => $normalized['email'], 'title' => $normalized['title'], 'phone' => $normalized['phone'], 'location' => $normalized['location']];
         }
         return $out;
     }
 
     /**
      * @param array{dn:string, attributes:array<string,string[]>} $entry
-     * @return array{dn:string, name:string, email:string}
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string}
      */
     private function normalizeEntry(array $entry, string $fallbackLogin): array
     {
@@ -180,7 +186,10 @@ final class LdapClient
         if ($name === '') {
             $name = explode('@', $email)[0] ?: $fallbackLogin;
         }
-        return ['dn' => $entry['dn'], 'name' => $name, 'email' => $email];
+        $title = $first((string) ($this->config['titleAttribute'] ?? 'title'), ['title', 'description']);
+        $phone = $first((string) ($this->config['phoneAttribute'] ?? 'telephoneNumber'), ['telephoneNumber', 'mobile', 'ipPhone']);
+        $location = $first((string) ($this->config['locationAttribute'] ?? 'physicalDeliveryOfficeName'), ['physicalDeliveryOfficeName', 'office', 'l']);
+        return ['dn' => $entry['dn'], 'name' => $name, 'email' => $email, 'title' => $title, 'phone' => $phone, 'location' => $location];
     }
 
     private function baseDn(): string

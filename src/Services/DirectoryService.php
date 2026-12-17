@@ -78,6 +78,9 @@ final class DirectoryService
             nameAttribute: $data['nameAttribute'],
             emailAttribute: $data['emailAttribute'],
             idAttribute: $data['idAttribute'],
+            titleAttribute: $data['titleAttribute'],
+            phoneAttribute: $data['phoneAttribute'],
+            locationAttribute: $data['locationAttribute'],
             createdAt: $now,
             updatedAt: $now,
         );
@@ -110,6 +113,9 @@ final class DirectoryService
             nameAttribute: $data['nameAttribute'],
             emailAttribute: $data['emailAttribute'],
             idAttribute: $data['idAttribute'],
+            titleAttribute: $data['titleAttribute'],
+            phoneAttribute: $data['phoneAttribute'],
+            locationAttribute: $data['locationAttribute'],
             createdAt: $existing?->createdAt ?? $now,
             updatedAt: $now,
         );
@@ -166,9 +172,16 @@ final class DirectoryService
                 return false;
             }
             $changed = false;
-            if ($result['name'] !== '' && $result['name'] !== $user->name) {
+            if (($result['name'] ?? '') !== '' && $result['name'] !== $user->name) {
                 $user->name = $result['name'];
                 $changed = true;
+            }
+            foreach (['title', 'phone', 'location'] as $field) {
+                $value = trim((string) ($result[$field] ?? ''));
+                if ($value !== '' && $value !== ($user->$field ?? '')) {
+                    $user->$field = $field === 'title' ? $value : ($value !== '' ? $value : null);
+                    $changed = true;
+                }
             }
             if ($changed) {
                 $user->updatedAt = Dates::now();
@@ -214,6 +227,9 @@ final class DirectoryService
             'nameAttribute' => $directory->nameAttribute,
             'emailAttribute' => $directory->emailAttribute,
             'idAttribute' => $directory->idAttribute,
+            'titleAttribute' => $directory->titleAttribute,
+            'phoneAttribute' => $directory->phoneAttribute,
+            'locationAttribute' => $directory->locationAttribute,
             'createdAt' => $directory->createdAt,
             'updatedAt' => $directory->updatedAt,
         ];
@@ -287,6 +303,9 @@ final class DirectoryService
         $nameAttribute = $attr('nameAttribute', 'displayName', $existing?->nameAttribute);
         $emailAttribute = $attr('emailAttribute', 'mail', $existing?->emailAttribute);
         $idAttribute = $attr('idAttribute', 'entryUUID', $existing?->idAttribute);
+        $titleAttribute = $attr('titleAttribute', 'title', $existing?->titleAttribute);
+        $phoneAttribute = $attr('phoneAttribute', 'telephoneNumber', $existing?->phoneAttribute);
+        $locationAttribute = $attr('locationAttribute', 'physicalDeliveryOfficeName', $existing?->locationAttribute);
 
         return [
             'tenantId' => $tenantId,
@@ -302,6 +321,9 @@ final class DirectoryService
             'nameAttribute' => $nameAttribute,
             'emailAttribute' => $emailAttribute,
             'idAttribute' => $idAttribute,
+            'titleAttribute' => $titleAttribute,
+            'phoneAttribute' => $phoneAttribute,
+            'locationAttribute' => $locationAttribute,
         ];
     }
 
@@ -323,6 +345,9 @@ final class DirectoryService
             'nameAttribute' => (string) $data['nameAttribute'],
             'emailAttribute' => (string) $data['emailAttribute'],
             'idAttribute' => (string) $data['idAttribute'],
+            'titleAttribute' => (string) ($data['titleAttribute'] ?? 'title'),
+            'phoneAttribute' => (string) ($data['phoneAttribute'] ?? 'telephoneNumber'),
+            'locationAttribute' => (string) ($data['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
         ];
     }
 

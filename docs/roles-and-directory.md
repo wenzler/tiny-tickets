@@ -82,3 +82,16 @@ Any account can have hashed API tokens (managed from **Users & roles → API tok
 ## Backlog
 
 - **LDAP group-to-role mapping and tree auto-discovery:** per-tenant LDAP configuration area to map AD/LDAP groups to roles/scoped assignments and automatically create/provision users discovered in a configured directory tree/subtree, with scheduled/on-login sync and removal/deactivation policy.
+
+
+## Directory-mapped contact attributes
+
+Per-tenant LDAP / Active Directory configuration can map directory attributes to user contact fields:
+
+| Field | Default LDAP attribute |
+| --- | --- |
+| Job title | `titleAttribute` → `title` |
+| Phone | `phoneAttribute` → `telephoneNumber` |
+| Location / office | `locationAttribute` → `physicalDeliveryOfficeName` |
+
+These are configured alongside name/email/unique-id attributes in the tenant directory form. Authenticated LDAP logins refresh these fields when present, and newly provisioned directory users copy them into their local contact record. Local accounts can edit phone and location directly in **Users & roles**.

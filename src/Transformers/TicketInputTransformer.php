@@ -36,12 +36,27 @@ final class TicketInputTransformer
 
         $requesterName = $ctx->user->name;
         $requesterEmail = $ctx->user->email;
+        $requesterPhone = $ctx->user->phone;
+        $requesterLocation = $ctx->user->location;
+        $requesterJobTitle = $ctx->user->title !== '' ? $ctx->user->title : null;
         if ($canOnBehalf) {
             $inputName = Input::str($input, 'requesterName', '') ?? '';
             $inputEmail = strtolower(Input::str($input, 'requesterEmail', '') ?? '');
             if ($inputName !== '' || $inputEmail !== '') {
                 $requesterName = $inputName;
                 $requesterEmail = $inputEmail;
+            }
+            if (array_key_exists('requesterPhone', $input)) {
+                $candidate = trim(Input::str($input, 'requesterPhone', '') ?? '');
+                $requesterPhone = $candidate !== '' ? $candidate : null;
+            }
+            if (array_key_exists('requesterLocation', $input)) {
+                $candidate = trim(Input::str($input, 'requesterLocation', '') ?? '');
+                $requesterLocation = $candidate !== '' ? $candidate : null;
+            }
+            if (array_key_exists('requesterJobTitle', $input)) {
+                $candidate = trim(Input::str($input, 'requesterJobTitle', '') ?? '');
+                $requesterJobTitle = $candidate !== '' ? $candidate : null;
             }
         }
 
@@ -55,6 +70,9 @@ final class TicketInputTransformer
             notifyRequester: $notify,
             emailPreferenceUpdatedAt: $now,
             emailPreferenceSource: $requesterEmail === $ctx->user->email ? 'self_service' : 'agent',
+            phone: $requesterPhone !== '' ? $requesterPhone : null,
+            location: $requesterLocation !== '' ? $requesterLocation : null,
+            jobTitle: $requesterJobTitle !== '' ? $requesterJobTitle : null,
         );
 
         $channel = 'portal';

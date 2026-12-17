@@ -17,6 +17,9 @@ final class RequesterDTO
         public bool $notifyRequester = true,
         public ?string $emailPreferenceUpdatedAt = null,
         public ?string $emailPreferenceSource = null,
+        public ?string $phone = null,
+        public ?string $location = null,
+        public ?string $jobTitle = null,
     ) {
     }
 
@@ -28,6 +31,9 @@ final class RequesterDTO
             (bool) ($data['notifyRequester'] ?? true),
             isset($data['emailPreferenceUpdatedAt']) ? (string) $data['emailPreferenceUpdatedAt'] : null,
             isset($data['emailPreferenceSource']) ? (string) $data['emailPreferenceSource'] : null,
+            isset($data['phone']) && $data['phone'] !== '' ? (string) $data['phone'] : null,
+            isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
+            isset($data['jobTitle']) && $data['jobTitle'] !== '' ? (string) $data['jobTitle'] : null,
         );
     }
 
@@ -39,6 +45,9 @@ final class RequesterDTO
             'notifyRequester' => $this->notifyRequester,
             'emailPreferenceUpdatedAt' => $this->emailPreferenceUpdatedAt,
             'emailPreferenceSource' => $this->emailPreferenceSource,
+            'phone' => $this->phone,
+            'location' => $this->location,
+            'jobTitle' => $this->jobTitle,
         ];
     }
 }

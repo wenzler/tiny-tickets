@@ -9,6 +9,7 @@ use TinyTickets\Dto\TicketDTO;
 use TinyTickets\Dto\TicketFilterDTO;
 use TinyTickets\Dto\TicketSearchResultDTO;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\JsonArchiveStore;
 
 /**
  * JSON-file implementation of the ticket repository. Filtering, searching,
@@ -24,17 +25,30 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     public function __construct(
         private readonly JsonFileStore $store,
         private readonly ItsmConfig $config,
+        private readonly ?JsonArchiveStore $archive = null,
     ) {
     }
 
     public function search(TicketFilterDTO $filter, int $offset = 0, int $limit = 25): TicketSearchResultDTO
     {
         $items = [];
-        foreach ($this->rawItems() as $raw) {
+        $sources = [];
+        if ($filter->archiveScope !== 'only') {
+            foreach ($this->rawItems() as $raw) {
+                $sources[] = [$raw, false];
+            }
+        }
+        if ($filter->archiveScope !== 'exclude' && $this->archive !== null) {
+            foreach ($this->archive->forType('tickets') as $raw) {
+                $sources[] = [$raw, true];
+            }
+        }
+        foreach ($sources as [$raw, $isArchived]) {
             if (!is_array($raw) || ($raw['tenantId'] ?? null) !== $filter->tenantId) {
                 continue;
             }
             $ticket = TicketDTO::fromArray($raw);
+            $ticket->archived = $isArchived || (bool) ($raw['archived'] ?? false);
             if ($this->matches($ticket, $filter)) {
                 $items[] = $ticket;
             }
@@ -55,6 +69,14 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         foreach ($this->rawItems() as $raw) {
             if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
                 return TicketDTO::fromArray($raw);
+            }
+        }
+        if ($this->archive !== null) {
+            $found = $this->archive->find('tickets', $tenantId, $id);
+            if ($found !== null) {
+                $ticket = TicketDTO::fromArray($found);
+                $ticket->archived = true;
+                return $ticket;
             }
         }
         return null;
@@ -170,6 +192,9 @@ final class JsonTicketRepository implements TicketRepositoryInterface
             return false;
         }
         if ($filter->unassigned && $ticket->assigneeId !== null) {
+            return false;
+        }
+        if ($filter->reportedById !== null && $filter->reportedById !== '' && $ticket->reportedById !== $filter->reportedById) {
             return false;
         }
         if ($filter->majorIncident && !$ticket->majorIncident) {

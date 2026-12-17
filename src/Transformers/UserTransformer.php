@@ -76,6 +76,8 @@ final class UserTransformer
             'name' => $user->name,
             'email' => $user->email,
             'title' => $user->title,
+            'phone' => $user->phone,
+            'location' => $user->location,
             'role' => $role,
             'roleLabel' => $this->config->roleLabel($role),
             'roleColor' => $this->config->roleColor($role),
@@ -94,6 +96,37 @@ final class UserTransformer
             'createdAt' => $user->createdAt,
             'updatedAt' => $user->updatedAt,
             'lastLoginAt' => $user->lastLoginAt,
+        ];
+    }
+
+    /**
+     * Minimal contact-directory view for clickable people links.
+     *
+     * @param array<string, GroupDTO> $groupsById
+     * @return array<string, mixed>
+     */
+    public function toContact(UserDTO $user, array $groupsById = []): array
+    {
+        $groups = [];
+        foreach ($user->groupIds as $groupId) {
+            if (isset($groupsById[$groupId])) {
+                $groups[] = ['id' => $groupId, 'name' => $groupsById[$groupId]->name];
+            }
+        }
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'title' => $user->title,
+            'phone' => $user->phone,
+            'location' => $user->location,
+            'active' => $user->active,
+            'accountType' => $user->accountType,
+            'authSource' => $user->authSource,
+            'authSourceLabel' => $user->authSource === 'ldap' ? 'LDAP / Active Directory' : 'Local account',
+            'roleLabel' => $this->config->roleLabel($user->primaryRole()),
+            'roleLabels' => array_map(fn (string $r): string => $this->config->roleLabel($r), $user->roles),
+            'groups' => $groups,
         ];
     }
 }

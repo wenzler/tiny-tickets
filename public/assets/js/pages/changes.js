@@ -79,9 +79,10 @@ export async function renderChangesPage(navCtx) {
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading changes…</div></div>`,
   });
 
+  const openedBy = navCtx.query?.openedBy === 'me' ? 'me' : '';
   let data;
   try {
-    data = await dataSource.listChanges();
+    data = await dataSource.listChanges(openedBy === 'me' ? { openedBy: 'me' } : {});
   } catch (error) {
     if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load changes');
     return;
@@ -136,6 +137,15 @@ export async function renderChangesPage(navCtx) {
       </div>`;
 
   shell.contentEl.innerHTML = `
+    ${full ? `<div class="tt-filter-bar" role="search" aria-label="Filter changes">
+      <div class="tt-filter">
+        <label for="changes-opened-by">Opened by</label>
+        <select class="form-select" id="changes-opened-by">
+          <option value="">Anyone</option>
+          <option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option>
+        </select>
+      </div>
+    </div>` : ''}
     ${statsHtml}
     <div id="changes-board"></div>`;
 
@@ -178,4 +188,10 @@ export async function renderChangesPage(navCtx) {
     activeTab = tab.dataset.changeTab;
     renderBoard();
   });
+  const openedEl = shell.app.querySelector('#changes-opened-by');
+  if (openedEl) {
+    openedEl.addEventListener('change', () => {
+      window.location.hash = openedEl.value === 'me' ? '#/changes?openedBy=me' : '#/changes';
+    });
+  }
 }

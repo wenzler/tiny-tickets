@@ -6,14 +6,17 @@ namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Dto\ChangeDTO;
+use TinyTickets\Support\JsonArchiveStore;
 
 final class JsonChangeRepository implements ChangeRepositoryInterface
 {
     private const FILE = 'changes.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
-    {
+    public function __construct(
+        private readonly JsonFileStore $store,
+        private readonly ?JsonArchiveStore $archive = null,
+    ) {
     }
 
     public function forTenant(string $tenantId): array
@@ -31,6 +34,14 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
     {
         foreach ($this->forTenant($tenantId) as $change) {
             if ($change->id === $id) {
+                return $change;
+            }
+        }
+        if ($this->archive !== null) {
+            $found = $this->archive->find('changes', $tenantId, $id);
+            if ($found !== null) {
+                $change = ChangeDTO::fromArray($found);
+                $change->archived = true;
                 return $change;
             }
         }

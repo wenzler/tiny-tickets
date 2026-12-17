@@ -11,6 +11,7 @@ import { toTicketDetailView } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast } from '../core/dom.js';
 import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { contactButton } from '../ui/contacts.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 
 function formatTarget(minutes) {
@@ -232,11 +233,12 @@ function detailHtml(vm) {
               ${priorityBadge(vm)}
               ${vm.isMajor ? majorBadge() : ''}
               ${sla ? badge(sla.badgeLabel, sla.tone, sla.badgeIcon) : ''}
+              ${vm.archived ? badge('Archived · read-only', 'secondary', 'bi-archive') : ''}
               ${!vm.requester.notifyRequester ? badge('Requester emails off', 'secondary', 'bi-envelope-slash') : ''}
             </div>
             <div class="tt-detail-meta">
               <span><i class="bi bi-hash" aria-hidden="true"></i><span class="tt-mono">${escapeHtml(vm.number)}</span></span>
-              <span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.requesterName)}</span>
+              <span><i class="bi bi-person" aria-hidden="true"></i>${contactButton(vm.requesterUserId, vm.requesterName)}</span>
               <span><i class="bi bi-clock" aria-hidden="true"></i>Created ${escapeHtml(vm.createdLabel)}</span>
               <span><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Updated ${escapeHtml(vm.updatedFull)}</span>
             </div>
@@ -270,15 +272,18 @@ function detailHtml(vm) {
             <div class="tt-person mb-3">
               ${avatar(vm.requesterName, 'accent', 'lg')}
               <div class="min-w-0">
-                <div class="tt-person-name">${escapeHtml(vm.requesterName)}</div>
+                <div class="tt-person-name">${contactButton(vm.requesterUserId, vm.requesterName)}</div>
                 <div class="tt-person-sub">${escapeHtml(vm.requesterEmail)}</div>
+                ${vm.requesterJobTitle ? `<div class="tt-person-sub">${escapeHtml(vm.requesterJobTitle)}</div>` : ''}
+                ${vm.requesterPhone ? `<div class="tt-person-sub"><i class="bi bi-telephone me-1" aria-hidden="true"></i>${escapeHtml(vm.requesterPhone)}</div>` : ''}
+                ${vm.requesterLocation ? `<div class="tt-person-sub"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>${escapeHtml(vm.requesterLocation)}</div>` : ''}
                 <div class="mt-1">${badge(requesterNotify ? 'Update emails on' : 'Update emails off', requesterNotify ? 'success' : 'secondary', requesterNotify ? 'bi-envelope-check' : 'bi-envelope-slash')}</div>
               </div>
             </div>
             <div class="mb-3">
               <div class="small text-body-secondary mb-1">Assignee</div>
               ${vm.assigneeId
-                ? `<div class="tt-person">${avatar(vm.assigneeName || '?', 'accent')}<div class="min-w-0"><div class="tt-person-name">${escapeHtml(vm.assigneeName || 'Unknown')}</div>${vm.assigneeEmail ? `<div class="tt-person-sub">${escapeHtml(vm.assigneeEmail)}</div>` : ''}</div></div>`
+                ? `<div class="tt-person">${avatar(vm.assigneeName || '?', 'accent')}<div class="min-w-0"><div class="tt-person-name">${contactButton(vm.assigneeId, vm.assigneeName || 'Unknown')}</div>${vm.assigneeEmail ? `<div class="tt-person-sub">${escapeHtml(vm.assigneeEmail)}</div>` : ''}</div></div>`
                 : '<div class="text-body-secondary small"><i class="bi bi-person-dash me-1" aria-hidden="true"></i>Unassigned — waiting for an agent</div>'}
             </div>
             <div class="tt-info-list">

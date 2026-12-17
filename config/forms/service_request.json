@@ -74,7 +74,11 @@
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 100
+      "maxLength": 100,
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      },
+      "help": "Only used when raising a request on behalf of someone else."
     },
     {
       "name": "requesterEmail",
@@ -82,7 +86,44 @@
       "type": "email",
       "col": 6,
       "required": false,
-      "maxLength": 190
+      "maxLength": 190,
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      },
+      "help": "Only used when raising a request on behalf of someone else."
+    },
+    {
+      "name": "requesterJobTitle",
+      "label": "Requester job title",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 100,
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
+    },
+    {
+      "name": "requesterPhone",
+      "label": "Requester phone",
+      "type": "tel",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
+    },
+    {
+      "name": "requesterLocation",
+      "label": "Requester location",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 120,
+      "visibleIf": {
+        "permission": "service_requests.createOnBehalf"
+      }
     }
   ]
 }

@@ -30,10 +30,12 @@ export async function renderTicketsPage(navCtx) {
   }
   if (isStaff && (query.unassigned === '1' || query.unassigned === 'true')) initialAssignee = 'unassigned';
   const initialSearch = typeof query.search === 'string' ? query.search : '';
+  const initialOpenedBy = isStaff && query.openedBy === 'me' ? 'me' : '';
+  const initialArchived = ['include', 'only'].includes(query.archived) ? query.archived : '';
 
   const shell = renderShell({
     path,
-    title: 'Incidents',
+    title: isStaff ? 'Incidents' : 'My incidents',
     subtitle: isStaff
       ? 'Every incident in your scope. Search, filter and open an incident to work its timeline.'
       : 'Incidents you have reported. Open one to follow progress or reply to the service desk.',
@@ -49,13 +51,21 @@ export async function renderTicketsPage(navCtx) {
             ${statuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === initialStatus ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
         </div>
+        ${isStaff ? `
+        <div class="tt-filter">
+          <label for="filter-opened-by">Opened by</label>
+          <select class="form-select" id="filter-opened-by">
+            <option value="">Anyone</option>
+            <option value="me"${initialOpenedBy === 'me' ? ' selected' : ''}>Opened by me</option>
+          </select>
+        </div>
         <div class="tt-filter">
           <label for="filter-priority">Priority</label>
           <select class="form-select" id="filter-priority">
             <option value="">All priorities</option>
             ${priorities.map((p) => `<option value="${escapeHtml(p.id)}"${p.id === initialPriority ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
           </select>
-        </div>
+        </div>` : ''}
         ${isStaff && groups.length ? `
         <div class="tt-filter">
           <label for="filter-group">Support group</label>
@@ -74,6 +84,14 @@ export async function renderTicketsPage(navCtx) {
             ${assignable.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === initialAssignee ? ' selected' : ''}>${escapeHtml(u.name)}${u.active === false ? ' (inactive)' : ''}</option>`).join('')}
           </select>
         </div>` : ''}
+        <div class="tt-filter">
+          <label for="filter-archived">Archived</label>
+          <select class="form-select" id="filter-archived">
+            <option value="">Hide archived</option>
+            <option value="include"${initialArchived === 'include' ? ' selected' : ''}>Include archived</option>
+            <option value="only"${initialArchived === 'only' ? ' selected' : ''}>Archived only</option>
+          </select>
+        </div>
         <div class="tt-filter-actions">
           <button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
         </div>
@@ -84,7 +102,7 @@ export async function renderTicketsPage(navCtx) {
             <h2 class="tt-card-title" id="queue-title"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Incident queue</h2>
             <p class="tt-card-subtitle">${isStaff ? 'Agents see incidents assigned to them, routed to their support groups, or requested by them unless they can view all.' : 'Only incidents requested with your email address are shown.'}</p>
           </div>
-          ${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch ? badge('Filtered view', 'info', 'bi-funnel-fill') : ''}
+          ${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge('Filtered view', 'info', 'bi-funnel-fill') : ''}
         </div>
         <div class="tt-card-body tt-card-body-flush">
           <table id="tickets-table" aria-label="Incidents"></table>
@@ -93,6 +111,8 @@ export async function renderTicketsPage(navCtx) {
   });
 
   const statusEl = shell.app.querySelector('#filter-status');
+  const openedByEl = shell.app.querySelector('#filter-opened-by');
+  const archivedEl = shell.app.querySelector('#filter-archived');
   const priorityEl = shell.app.querySelector('#filter-priority');
   const groupEl = shell.app.querySelector('#filter-group');
   const assigneeEl = shell.app.querySelector('#filter-assignee');
@@ -101,6 +121,8 @@ export async function renderTicketsPage(navCtx) {
   const activeFilters = () => {
     const filters = {};
     if (statusEl && statusEl.value) filters.status = statusEl.value;
+    if (openedByEl && openedByEl.value) filters.openedBy = openedByEl.value;
+    if (archivedEl && archivedEl.value) filters.archived = archivedEl.value;
     if (priorityEl && priorityEl.value) filters.priority = priorityEl.value;
     if (groupEl && groupEl.value) filters.groupId = groupEl.value;
     if (assigneeEl && assigneeEl.value) {
@@ -119,7 +141,7 @@ export async function renderTicketsPage(navCtx) {
       formatter: (value, row) => {
         const vm = toTicketView(row);
         const href = `#/tickets/${encodeURIComponent(row.id)}`;
-        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>
+        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ' <span class="tt-chip ms-1">Archived</span>' : ''}
           <span class="d-block mt-1"><a class="tt-ticket-link" href="${href}">${vm.isMajor ? '<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>' : ''}${escapeHtml(vm.title)}</a></span>
           <span class="tt-cell-sub">${escapeHtml(vm.requesterName)} · ${escapeHtml(vm.categoryFullLabel)}</span>`;
       },
@@ -211,12 +233,12 @@ export async function renderTicketsPage(navCtx) {
     else $table.bootstrapTable('refresh');
   };
 
-  [statusEl, priorityEl, groupEl, assigneeEl].filter(Boolean).forEach((el) => {
+  [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl].filter(Boolean).forEach((el) => {
     el.addEventListener('change', reload);
   });
 
   clearBtn.addEventListener('click', () => {
-    [statusEl, priorityEl, groupEl, assigneeEl].filter(Boolean).forEach((el) => { el.value = ''; });
+    [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl].filter(Boolean).forEach((el) => { el.value = ''; });
     const $table = window.jQuery('#tickets-table');
     if ($table.data('bootstrap.table')) {
       const searchInput = $table.closest('.bootstrap-table').find('.fixed-table-toolbar input').first();

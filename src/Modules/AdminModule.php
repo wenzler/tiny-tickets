@@ -54,6 +54,8 @@ final class AdminModule implements ModuleInterface
         $router->delete('/api/groups/{id}', fn (Request $r, array $p) => $groupController->deactivate($r, $p));
 
         $router->get('/api/users', fn (Request $r, array $p = []) => $userController->index($r));
+        $router->get('/api/users/lookup', fn (Request $r, array $p = []) => $userController->lookup($r));
+        $router->get('/api/users/{id}/contact', fn (Request $r, array $p) => $userController->contact($r, $p));
         $router->post('/api/users', fn (Request $r, array $p = []) => $userController->create($r));
         $router->patch('/api/users/{id}', fn (Request $r, array $p) => $userController->update($r, $p));
         $router->delete('/api/users/{id}', fn (Request $r, array $p) => $userController->deactivate($r, $p));

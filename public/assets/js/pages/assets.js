@@ -16,6 +16,7 @@ import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { emptyState, statusBadge, priorityBadge } from '../ui/ticket-widgets.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { contactButton } from '../ui/contacts.js';
 
 function infoRow(label, valueHtml, muted = false) {
   return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd${muted ? ' class="fw-normal text-body-secondary"' : ''}>${valueHtml}</dd></div>`;
@@ -178,7 +179,7 @@ function assetDetailHtml(asset) {
             ${infoRow('Criticality', assetCriticalityBadge(asset))}
             ${infoRow('Environment', escapeHtml(asset.environmentLabel))}
             ${infoRow('Location', valueOrDash(asset.locationLabel || asset.location))}
-            ${infoRow('CI owner', valueOrDash(asset.ownerName))}
+            ${infoRow('CI owner', asset.ownerName ? contactButton(asset.ownerId, asset.ownerName) : valueOrDash(null))}
             ${infoRow('Support group', valueOrDash(asset.supportGroupName))}
           </dl>
         </div>

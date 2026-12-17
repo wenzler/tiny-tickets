@@ -36,6 +36,28 @@
       "autocomplete": "off"
     },
     {
+      "name": "location",
+      "label": "Location / office",
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120,
+      "placeholder": "e.g. London office / Manchester DC2",
+      "autocomplete": "off",
+      "help": "Office or primary work location shown in contact cards."
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 6,
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "e.g. +44 20 7946 0958",
+      "autocomplete": "off",
+      "help": "Contact phone shown in contact cards and requester autofill."
+    },
+    {
       "name": "accountType",
       "label": "Account type",
       "type": "select",

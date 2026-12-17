@@ -44,6 +44,13 @@ final class TicketTransformer
         $assignee = $ticket->assigneeId !== null ? ($refs['usersById'][$ticket->assigneeId] ?? null) : null;
         $assets = $this->assetsSummary($ticket->assetIds, $refs['assetsById'] ?? []);
         $slaState = $this->sla->describe($ticket->sla, $ticket, $now);
+        $requesterUserId = null;
+        foreach (($refs['usersById'] ?? []) as $refUser) {
+            if (strcasecmp($refUser->email, $ticket->requester->email) === 0) {
+                $requesterUserId = $refUser->id;
+                break;
+            }
+        }
 
         return [
             'id' => $ticket->id,
@@ -73,6 +80,10 @@ final class TicketTransformer
             'channelIcon' => $this->config->channelIcon($ticket->channel),
             'requesterName' => $ticket->requester->name,
             'requesterEmail' => $ticket->requester->email,
+            'requesterUserId' => $requesterUserId,
+            'requesterPhone' => $ticket->requester->phone,
+            'requesterLocation' => $ticket->requester->location,
+            'requesterJobTitle' => $ticket->requester->jobTitle,
             'assetIds' => array_values($ticket->assetIds),
             'assets' => $assets,
             'assetCount' => count($assets),
@@ -85,6 +96,7 @@ final class TicketTransformer
             'resolvedAt' => $ticket->resolvedAt,
             'closedAt' => $ticket->closedAt,
             'version' => $ticket->version,
+            'archived' => $ticket->archived,
             'sla' => $slaState,
         ];
     }
@@ -170,6 +182,7 @@ final class TicketTransformer
                 'id' => $comment['id'],
                 'kind' => 'comment',
                 'type' => 'comment_' . $comment['visibility'],
+                'actorId' => $comment['authorId'],
                 'at' => $comment['createdAt'],
                 'actorId' => $comment['authorId'],
                 'actorName' => $comment['authorName'],
@@ -195,6 +208,10 @@ final class TicketTransformer
         $data['requester'] = [
             'name' => $ticket->requester->name,
             'email' => $ticket->requester->email,
+            'userId' => $data['requesterUserId'],
+            'phone' => $ticket->requester->phone,
+            'location' => $ticket->requester->location,
+            'jobTitle' => $ticket->requester->jobTitle,
             'notifyRequester' => $ticket->requester->notifyRequester,
             'emailPreferenceUpdatedAt' => $ticket->requester->emailPreferenceUpdatedAt,
             'emailPreferenceSource' => $ticket->requester->emailPreferenceSource,
@@ -207,10 +224,10 @@ final class TicketTransformer
         $data['allowedTransitions'] = $transitions;
         $data['statusOptions'] = $statusOptions;
         $data['permissions'] = [
-            'canUpdate' => $actor->can('tickets.update') && $transitions !== [],
-            'canComment' => $notCancelled,
-            'canCommentInternal' => $canInternal && $notCancelled,
-            'canAssign' => $actor->can('tickets.assign') && $notCancelled,
+            'canUpdate' => !$ticket->archived && $actor->can('tickets.update') && $transitions !== [],
+            'canComment' => !$ticket->archived && $notCancelled,
+            'canCommentInternal' => !$ticket->archived && $canInternal && $notCancelled,
+            'canAssign' => !$ticket->archived && $actor->can('tickets.assign') && $notCancelled,
         ];
         $data['comments'] = $comments;
         $data['events'] = $events;

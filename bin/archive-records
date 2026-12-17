@@ -1,0 +1,52 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Architecture note: move terminal records older than N days into yearly
+ * archive files under data/archive/<year>/. This keeps active JSON files lean
+ * so normal list/search requests do not decode years of closed history.
+ *
+ * Usage:
+ *   php bin/archive-records [--days=90] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Services\ArchiveService;
+
+$days = 90;
+$dryRun = false;
+$help = false;
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--dry-run') {
+        $dryRun = true;
+    } elseif (str_starts_with($arg, '--days=')) {
+        $days = (int) substr($arg, 7);
+    } elseif ($arg === '--help' || $arg === '-h') {
+        $help = true;
+    }
+}
+if ($help) {
+    echo "Usage: php bin/archive-records [--days=90] [--dry-run]\n";
+    echo "Moves closed/cancelled/completed items older than N days into data/archive/<year>/.\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+$app = new App($config);
+try {
+    $summary = (new ArchiveService($app->store))->run($days, $dryRun);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Archive failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+echo ($dryRun ? 'Archive dry run' : 'Archive complete') . " (older than {$summary['olderThanDays']} days):\n";
+foreach ($summary['moved'] as $type => $count) {
+    echo sprintf("  %-16s %d\n", $type, $count);
+}
+if ($summary['archivedYears'] !== []) {
+    echo '  Years: ' . implode(', ', $summary['archivedYears']) . "\n";
+}

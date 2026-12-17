@@ -301,6 +301,7 @@ final class TicketService
             throw HttpException::forbidden('You do not have permission to update incidents.');
         }
         $ticket = $this->findAccessible($ctx, $id);
+        if ($ticket->archived) throw HttpException::conflict('Archived incidents are read-only.', 'record_archived');
         if (!$this->canWorkTicket($ctx, $ticket, 'tickets.update')) {
             throw HttpException::forbidden('You do not have permission to update this incident.');
         }
@@ -775,6 +776,7 @@ final class TicketService
     public function addComment(AuthContextDTO $ctx, string $id, array $input): array
     {
         $ticket = $this->findAccessible($ctx, $id);
+        if ($ticket->archived) throw HttpException::conflict('Archived incidents are read-only.', 'record_archived');
         if ($ticket->status === 'cancelled') {
             throw HttpException::conflict('Cancelled incidents cannot receive new comments.', 'ticket_cancelled');
         }
@@ -1035,6 +1037,9 @@ final class TicketService
         }
         $assetId = is_string($params['assetId'] ?? null) ? trim((string) $params['assetId']) : '';
         $search = is_string($params['search'] ?? null) ? trim((string) $params['search']) : '';
+        $openedBy = is_string($params['openedBy'] ?? null) ? trim((string) $params['openedBy']) : '';
+        $archivedParam = is_string($params['archived'] ?? null) ? strtolower(trim((string) $params['archived'])) : '';
+        $archiveScope = in_array($archivedParam, ['include', 'only'], true) ? $archivedParam : 'exclude';
         $sort = is_string($params['sort'] ?? null) && $params['sort'] !== '' ? (string) $params['sort'] : 'updatedAt';
         $order = is_string($params['order'] ?? null) && strtolower((string) $params['order']) === 'asc' ? 'asc' : 'desc';
 
@@ -1056,6 +1061,8 @@ final class TicketService
             sort: $sort,
             order: $order,
             assetScopeIds: $assetScopeIds,
+            reportedById: $openedBy === 'me' ? $ctx->user->id : null,
+            archiveScope: $archiveScope,
         );
     }
 
@@ -1173,6 +1180,15 @@ final class TicketService
         }
         if (!Input::isEmail($ticket->requester->email)) {
             $errors['requesterEmail'] = 'Enter a valid requester email address.';
+        }
+        if ($ticket->requester->phone !== null && mb_strlen($ticket->requester->phone) > 60) {
+            $errors['requesterPhone'] = 'Requester phone must be 60 characters or fewer.';
+        }
+        if ($ticket->requester->location !== null && mb_strlen($ticket->requester->location) > 120) {
+            $errors['requesterLocation'] = 'Requester location must be 120 characters or fewer.';
+        }
+        if ($ticket->requester->jobTitle !== null && mb_strlen($ticket->requester->jobTitle) > 100) {
+            $errors['requesterJobTitle'] = 'Requester job title must be 100 characters or fewer.';
         }
         if ($this->config->category($ticket->category) === null && !($this->categories?->isValid($ticket->tenantId, 'incident', $ticket->category) ?? false)) {
             $errors['category'] = 'Select a valid category.';

@@ -53,6 +53,7 @@ final class ChangeDTO
         public array $events,
         public string $createdAt,
         public string $updatedAt,
+        public bool $archived = false,
     ) {
     }
 
@@ -106,6 +107,7 @@ final class ChangeDTO
             events: $events,
             createdAt: (string) ($data['createdAt'] ?? ''),
             updatedAt: (string) ($data['updatedAt'] ?? ''),
+            archived: (bool) ($data['archived'] ?? false),
         );
     }
 
@@ -146,6 +148,7 @@ final class ChangeDTO
             'events' => array_map(static fn (TimelineEventDTO $e): array => $e->toArray(), $this->events),
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'archived' => $this->archived,
         ];
     }
 

@@ -28,7 +28,7 @@ final class ReportingService
             if($a->complianceStatus==='non_compliant') $health['compliance'][]=$base+['date'=>$a->complianceExpiry,'daysUntil'=>null,'overdue'=>true,'status'=>$a->complianceStatus];
         }
         foreach($health as &$rows){ usort($rows,fn($x,$y)=>strcmp((string)($x['date']??'9999'),(string)($y['date']??'9999'))); } unset($rows);
-        $ticketResult=$this->tickets->search(new TicketFilterDTO(tenantId:$tenantId,scope:'all'),0,1_000_000);
+        $ticketResult=$this->tickets->search(new TicketFilterDTO(tenantId:$tenantId,scope:'all',archiveScope:'include'),0,1_000_000);
         $allTickets=$ticketResult->items;
         $allChanges=$this->changes->forTenant($tenantId); $allProblems=$this->problems->forTenant($tenantId); $allRequests=$this->serviceRequests->forTenant($tenantId); $allKnowledge=$this->knowledge->forTenant($tenantId);
         $currentYear=(int)gmdate('Y',strtotime($now)); $lastYear=$currentYear-1;

@@ -71,6 +71,7 @@ final class ChangeTransformer
             'hasCollisions' => $collisions !== [],
             'createdAt' => $change->createdAt,
             'updatedAt' => $change->updatedAt,
+            'archived' => $change->archived,
         ];
     }
 
@@ -98,15 +99,18 @@ final class ChangeTransformer
         $data['implementationPlan'] = $change->implementationPlan;
         $data['rollbackPlan'] = $change->rollbackPlan;
         $data['testPlan'] = $change->testPlan;
+        $data['submittedById'] = $change->submittedById;
         $data['submittedByName'] = $userName($change->submittedById);
         $data['decidedById'] = $change->decidedById;
         $data['decidedByName'] = $userName($change->decidedById);
         $data['startedAt'] = $change->startedAt;
+        $data['startedById'] = $change->startedById;
         $data['startedByName'] = $userName($change->startedById);
         $data['actualEndAt'] = $change->actualEndAt;
         $data['outcome'] = $change->outcome;
         $data['implementationNotes'] = $change->implementationNotes;
         $data['cancelledAt'] = $change->cancelledAt;
+        $data['cancelledById'] = $change->cancelledById;
         $data['cancelledByName'] = $userName($change->cancelledById);
         $data['cancelReason'] = $change->cancelReason;
         $data['collisions'] = array_values($collisions);

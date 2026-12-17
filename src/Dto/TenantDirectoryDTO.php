@@ -25,6 +25,9 @@ final class TenantDirectoryDTO
         public string $nameAttribute,
         public string $emailAttribute,
         public string $idAttribute,
+        public string $titleAttribute,
+        public string $phoneAttribute,
+        public string $locationAttribute,
         public string $createdAt,
         public string $updatedAt,
     ) {
@@ -47,6 +50,9 @@ final class TenantDirectoryDTO
             (string) ($data['nameAttribute'] ?? 'displayName'),
             (string) ($data['emailAttribute'] ?? 'mail'),
             (string) ($data['idAttribute'] ?? 'entryUUID'),
+            (string) ($data['titleAttribute'] ?? 'title'),
+            (string) ($data['phoneAttribute'] ?? 'telephoneNumber'),
+            (string) ($data['locationAttribute'] ?? 'physicalDeliveryOfficeName'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
         );
@@ -69,6 +75,9 @@ final class TenantDirectoryDTO
             'nameAttribute' => $this->nameAttribute,
             'emailAttribute' => $this->emailAttribute,
             'idAttribute' => $this->idAttribute,
+            'titleAttribute' => $this->titleAttribute,
+            'phoneAttribute' => $this->phoneAttribute,
+            'locationAttribute' => $this->locationAttribute,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];

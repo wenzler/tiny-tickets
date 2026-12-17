@@ -47,6 +47,7 @@ final class TicketDTO
         public string $updatedAt,
         public ?string $resolvedAt,
         public ?string $closedAt,
+        public bool $archived = false,
     ) {
     }
 
@@ -101,6 +102,7 @@ final class TicketDTO
             (string) ($data['updatedAt'] ?? ''),
             isset($data['resolvedAt']) && $data['resolvedAt'] !== '' ? (string) $data['resolvedAt'] : null,
             isset($data['closedAt']) && $data['closedAt'] !== '' ? (string) $data['closedAt'] : null,
+            (bool) ($data['archived'] ?? false),
         );
     }
 
@@ -136,6 +138,7 @@ final class TicketDTO
             'updatedAt' => $this->updatedAt,
             'resolvedAt' => $this->resolvedAt,
             'closedAt' => $this->closedAt,
+            'archived' => $this->archived,
         ];
     }
 

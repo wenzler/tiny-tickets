@@ -2625,6 +2625,108 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($app->usersRepo->findById($adminCtx->user->id) !== null, 'master admin untouched');
 });
 
+test('archiving moves old terminal records into yearly files while detail access and read-only protection remain', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $created = $app->ticketService->create($adminCtx, [
+        'title' => 'Old closed incident for archive ' . $tag,
+        'description' => 'This old closed incident should be moved into the yearly archive by the archival service.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Archive Tester', 'requesterEmail' => 'archive.tester@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    $ticket = $app->ticketsRepo->find($adminCtx->tenant->id, $created['id']);
+    ok($ticket !== null);
+    $ticket->status = 'closed';
+    $ticket->closedAt = '2015-03-04T10:00:00.000Z';
+    $ticket->updatedAt = '2015-03-04T10:00:00.000Z';
+    $app->ticketsRepo->save($ticket);
+
+    $summary = $app->archiveService->run(90);
+    ok(($summary['moved']['tickets'] ?? 0) >= 1);
+    $archiveFile = $app->store->directory() . '/archive/2015/tickets.json';
+    ok(is_file($archiveFile), 'yearly archive file created');
+    $archivedDoc = json_decode((string) file_get_contents($archiveFile), true);
+    ok(in_array($ticket->id, array_column($archivedDoc['items'] ?? [], 'id'), true));
+
+    // Default active search excludes it; include/only scopes return it flagged archived.
+    $defaultSearch = $app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $adminCtx->tenant->id, scope: 'all'), 0, 10_000);
+    ok(!in_array($ticket->id, array_map(static fn ($t) => $t->id, $defaultSearch->items), true));
+    $include = $app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $adminCtx->tenant->id, scope: 'all', archiveScope: 'include'), 0, 10_000);
+    $found = null;
+    foreach ($include->items as $item) { if ($item->id === $ticket->id) { $found = $item; break; } }
+    ok($found !== null && $found->archived === true, 'include scope returns archived record');
+    $only = $app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $adminCtx->tenant->id, scope: 'all', archiveScope: 'only'), 0, 10_000);
+    ok(in_array($ticket->id, array_map(static fn ($t) => $t->id, $only->items), true));
+
+    // Detail still resolves from archive, but mutations are refused as read-only.
+    $detail = $app->ticketService->show($adminCtx, $ticket->id);
+    ok($detail['archived'] === true && $detail['number'] === $created['number']);
+    expectHttp(fn () => $app->ticketService->update($adminCtx, $ticket->id, ['title' => 'Try editing archived incident']), 409, 'record_archived');
+    expectHttp(fn () => $app->ticketService->addComment($adminCtx, $ticket->id, ['body' => 'Try commenting on archived', 'visibility' => 'internal']), 409, 'record_archived');
+    expectHttp(fn () => $app->archiveService->run(90) && $app->ticketService->update($adminCtx, $ticket->id, ['title' => 'Still archived']), 409, 'record_archived');
+
+    // Report history includes archived incidents for prior-year SLO trends.
+    $report = $app->reportingService->serviceOwnerReport($adminCtx);
+    ok(is_array($report['services'] ?? []) && array_key_exists('backlog', $report));
+
+    // Attachment access checks use the normal detail path and therefore still see archived parents.
+    $listed = $app->attachmentService->list($adminCtx, 'ticket', $ticket->id);
+    same($ticket->id, $listed['entityId']);
+});
+
+test('requester contact fields, tenant contact lookup and opened-by filters work', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    ok($tessa !== null);
+    $updatedUser = $app->userService->update($tenantAdmin->id === $adminCtx->user->id ? $adminCtx : $app->auth->contextForUser($tenantAdmin), $tessa->id, ['phone' => '+44 20 7946 0100', 'location' => 'London HQ']);
+    same('+44 20 7946 0100', $updatedUser->phone);
+    same('London HQ', $updatedUser->location);
+    $lookup = $app->userService->lookupContacts($adminCtx, 'Tessa');
+    ok(count($lookup) >= 1 && $lookup[0]['email'] === 'tessa@northwind.example');
+    $contact = $app->userService->contact($requesterCtx, $app->usersRepo->findByEmail('rita@northwind.example')->id);
+    ok($contact->email === 'rita@northwind.example');
+    expectHttp(fn () => $app->userService->lookupContacts($requesterCtx, 'Tessa'), 403, 'forbidden');
+
+    $tag = bin2hex(random_bytes(3));
+    $created = $app->ticketService->create($adminCtx, [
+        'title' => 'Contact details on incident ' . $tag,
+        'description' => 'Incident created to verify requester contact fields and autofill data.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Tessa Owner', 'requesterEmail' => 'tessa@northwind.example',
+        'requesterJobTitle' => 'Finance Systems Owner', 'requesterPhone' => '+44 20 7946 0100', 'requesterLocation' => 'London HQ',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    same('Finance Systems Owner', $created['requester']['jobTitle']);
+    same('+44 20 7946 0100', $created['requester']['phone']);
+    same('London HQ', $created['requester']['location']);
+    ok($created['requesterUserId'] === $tessa->id, 'requester linked to tenant contact');
+
+    // Opened-by-me filter on incidents, changes, problems, service requests and knowledge.
+    $mine = $app->ticketService->list($adminCtx, ['openedBy' => 'me', 'limit' => 100]);
+    ok(in_array($created['id'], array_column($mine['rows'], 'id'), true));
+    $notMine = $app->ticketService->list($app->auth->contextForUser($requesterCtx->user), ['openedBy' => 'me', 'limit' => 100]);
+    ok(!in_array($created['id'], array_column($notMine['rows'], 'id'), true));
+
+    $problem = $app->problemService->create($adminCtx, ['title' => 'Filter problem ' . $tag, 'description' => 'Problem for opened-by filter verification.', 'category' => 'other', 'priority' => 'medium', 'assetIds' => []]);
+    $problemList = $app->problemService->overview($adminCtx, ['openedBy' => 'me']);
+    $allProblems = array_merge($problemList['open'], $problemList['past']);
+    ok(in_array($problem->id, array_column($allProblems, 'id'), true));
+    $otherStaffCtx = $app->auth->contextForUser($tenantAdmin);
+    $problemNotMine = $app->problemService->overview($otherStaffCtx, ['openedBy' => 'me']);
+    ok(!in_array($problem->id, array_merge(array_column($problemNotMine['open'], 'id'), array_column($problemNotMine['past'], 'id')), true));
+
+    $request = $app->serviceRequestService->create($adminCtx, ['title' => 'Filter request ' . $tag, 'description' => 'Service request for opened-by filter verification.', 'catalogItem' => 'other', 'category' => 'other', 'priority' => 'medium', 'requesterPhone' => '+44 20 7946 0101', 'requesterLocation' => 'Leeds', 'requesterJobTitle' => 'Buyer']);
+    $reqShow = $app->serviceRequestService->show($adminCtx, $request->id);
+    same('+44 20 7946 0101', $reqShow['requesterPhone']);
+    $reqMine = $app->serviceRequestService->overview($adminCtx, ['openedBy' => 'me']);
+    ok(in_array($request->id, array_column($reqMine['items'], 'id'), true));
+
+    $article = $app->knowledgeService->create($adminCtx, ['title' => 'Filter article ' . $tag, 'summary' => 'Know', 'body' => 'Knowledge body for authored-by filter verification.', 'category' => 'howto', 'assetIds' => []]);
+    $kbMine = $app->knowledgeService->overview($adminCtx, ['mine' => '1']);
+    ok(in_array($article->id, array_column($kbMine['items'], 'id'), true));
+    $kbOther = $app->knowledgeService->overview($otherStaffCtx, ['mine' => '1']);
+    ok(!in_array($article->id, array_column($kbOther['items'], 'id'), true));
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

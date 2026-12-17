@@ -2737,3 +2737,14 @@ a.tt-asset-linked:hover {
 .tt-rack-node.tt-dragging { opacity: .4; transform: scale(.98); }
 .tt-rack-node.tt-rack-node-moved { animation: tt-rack-flash 2.2s ease-out; }
 @keyframes tt-rack-flash { 0% { background: rgba(25,135,84,.55); border-color: var(--bs-success); } 55% { background: rgba(25,135,84,.35); } 100% { background: rgba(79,140,255,.2); } }
+
+
+/* Contact links and requester autocomplete */
+.tt-contact-link { border: 0; background: none; padding: 0; color: var(--bs-link-color); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; text-align: left; }
+.tt-contact-link:hover, .tt-contact-link:focus { color: var(--bs-link-hover-color); }
+.tt-suggest-menu { position: absolute; z-index: 1065; max-height: 280px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--tt-border-strong, #334155); border-radius: .55rem; box-shadow: 0 12px 30px rgba(0,0,0,.35); padding: .25rem; }
+.tt-suggest-item { display: block; width: 100%; border: 0; background: transparent; text-align: left; padding: .45rem .6rem; border-radius: .4rem; color: var(--bs-body-color); }
+.tt-suggest-item:hover, .tt-suggest-item.active { background: rgba(79,140,255,.14); }
+.tt-suggest-name { display: block; font-weight: 600; }
+.tt-suggest-meta { display: block; font-size: .76rem; color: var(--tt-text-muted, #94a3b8); }
+.tt-suggest-empty { padding: .5rem .6rem; font-size: .82rem; color: var(--tt-text-muted, #94a3b8); }

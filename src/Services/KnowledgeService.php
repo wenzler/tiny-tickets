@@ -16,10 +16,11 @@ final class KnowledgeService
         return $ctx->can('knowledge.create') && $a->authorId===$ctx->user->id && in_array($a->status,['draft','in_review'],true);
     }
     public function overview(AuthContextDTO $ctx,array $params=[]): array {
-        $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??'');
+        $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??''); $mine=in_array((string)($params['mine']??''),['1','me','true'],true);
         $viewAll=$this->canViewAll($ctx); $rows=[];
         foreach($this->articles->forTenant($ctx->tenant->id) as $a){
             if(!$viewAll && $a->status!=='published' && $a->authorId!==$ctx->user->id) continue;
+            if($mine && $a->authorId!==$ctx->user->id) continue;
             if($status!==''&&$a->status!==$status) continue; if($category!==''&&$a->category!==$category) continue;
             if($search!==''&&!str_contains(mb_strtolower($a->title.' '.$a->summary.' '.$a->body.' '.implode(' ',$a->tags)),$search)) continue;
             $rows[]=$this->transform($a,$viewAll); }
