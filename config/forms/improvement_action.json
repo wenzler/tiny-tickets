@@ -1,0 +1,18 @@
+{
+  "id": "improvement_action",
+  "title": "Improvement action",
+  "submitLabel": "Save action",
+  "fields": [
+    { "name": "title", "label": "Action title", "type": "text", "col": 8, "required": true, "minLength": 5, "maxLength": 160, "requiredMessage": "Enter an action title." },
+    { "name": "sourceType", "label": "Source", "type": "select", "col": 4, "default": "other", "options": [ { "value": "pir", "label": "Post-incident review" }, { "value": "problem", "label": "Problem / known error" }, { "value": "feedback", "label": "Customer feedback" }, { "value": "change_failure", "label": "Failed change / rollback" }, { "value": "audit", "label": "Audit / compliance finding" }, { "value": "other", "label": "Other" } ] },
+    { "name": "sourceLabel", "label": "Source reference", "type": "text", "col": 6, "maxLength": 160, "placeholder": "e.g. PIR-… or INC-000123" },
+    { "name": "sourceId", "label": "Source record id", "type": "text", "col": 6, "maxLength": 100, "help": "Optional internal id of the PIR, problem, ticket or change." },
+    { "name": "priority", "label": "Priority", "type": "select", "col": 4, "default": "medium", "options": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" } ] },
+    { "name": "status", "label": "Status", "type": "select", "col": 4, "default": "open", "options": [ { "value": "open", "label": "Open" }, { "value": "in_progress", "label": "In progress" }, { "value": "done", "label": "Done" }, { "value": "cancelled", "label": "Cancelled" } ] },
+    { "name": "ownerId", "label": "Owner", "type": "select", "col": 4, "optionsSource": "assignableUsers", "emptyOption": "Unassigned" },
+    { "name": "dueDate", "label": "Due date", "type": "date", "col": 4 },
+    { "name": "benefit", "label": "Expected benefit", "type": "text", "col": 8, "maxLength": 1000, "placeholder": "e.g. Reduce repeat incidents by 30%" },
+    { "name": "description", "label": "Description", "type": "textarea", "col": 12, "rows": 2, "maxLength": 5000 },
+    { "name": "progressNotes", "label": "Progress notes", "type": "textarea", "col": 12, "rows": 2, "maxLength": 4000 }
+  ]
+}

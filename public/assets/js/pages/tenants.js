@@ -7,7 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
-import { openFormModal } from '../ui/modal.js';
+import { openFormModal, openModal } from '../ui/modal.js';
 import { toTenantRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
@@ -20,13 +20,13 @@ export async function renderTenantsPage(navCtx) {
     subtitle: isMaster
       ? 'Every tenant is an isolated workspace with its own incidents, users, support groups, routing rules and branding.'
       : 'Branding, timezone and service desk contact details for your organisation.',
-    actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
+    actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>Clone from bundle</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-buildings mt-1" aria-hidden="true"></i>
         <div>${isMaster
-          ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records.'
-          : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces.'}</div>
+          ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
+          : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
         <div class="tt-card-head">
@@ -86,6 +86,9 @@ export async function renderTenantsPage(navCtx) {
         formatter: (value, row) => `<span class="tt-row-actions">
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-directory" data-tenant-id="${escapeHtml(row.id)}" aria-label="Directory settings for ${escapeHtml(row.name)}" title="LDAP / AD directory"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} layout" title="Export configuration blueprint (no secrets)"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
+          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} full data" title="Export full bundle including transactions and attachments"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
+          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Import bundle into ${escapeHtml(row.name)}" title="Import a tenant bundle into this tenant"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit tenant"><i class="bi bi-pencil" aria-hidden="true"></i></button>
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.name)}" title="Delete tenant and all its data"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
         </span>`,
@@ -260,6 +263,160 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  function downloadJson(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  }
+
+  function transferSummaryHtml(result) {
+    const counts = Object.entries(result.counts || {}).filter(([, value]) => Number(value) > 0).map(([key, value]) => `<span class="tt-chip me-1 mb-1">${escapeHtml(key)}: ${escapeHtml(String(value))}</span>`).join('');
+    return `
+      <div class="alert ${result.dryRun ? 'alert-info' : 'alert-success'} small mb-2">
+        <strong>${result.dryRun ? 'Validation passed (dry run — nothing was written).' : 'Import completed.'}</strong>
+        ${result.tenant ? `<div class="mt-1">Target: <strong>${escapeHtml(result.tenant.name || '')}</strong>${result.tenant.slug ? ` (<span class="tt-mono">${escapeHtml(result.tenant.slug)}</span>)` : ''}</div>` : ''}
+        <div class="mt-2">${counts || '<span class="text-body-secondary">No records to transfer.</span>'}</div>
+        ${result.warnings && result.warnings.length ? `<ul class="mb-0 mt-2 ps-3">${result.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
+      </div>`;
+  }
+
+  function openTransferModal(kind, tenant = null) {
+    const isClone = kind === 'clone';
+    const title = isClone ? 'Clone tenant from bundle' : `Import bundle into ${tenant.name}`;
+    const modal = openModal({
+      title,
+      size: 'modal-xl',
+      scrollable: true,
+      bodyHtml: `
+        <div class="alert alert-warning small d-flex gap-2 align-items-start" role="note">
+          <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
+          <div>Bundles are integrity-checked JSON exports. They never contain password hashes, API tokens or LDAP bind secrets. Imported local users receive unguessable passwords and must have a password set by an administrator before signing in. Imported records are re-keyed and references remapped; master roles are stripped. ${isClone ? 'Cloning creates a brand-new tenant; if you cancel or an error occurs the new tenant is rolled back.' : 'Importing merges/upserts into this existing tenant; dry-run first to preview counts and warnings.'}</div>
+        </div>
+        ${isClone ? `<div class="row g-3 mb-3">
+          <div class="col-md-6"><label class="form-label tt-label" for="transfer-name">New tenant name</label><input class="form-control" id="transfer-name" placeholder="e.g. Northwind (staging)"></div>
+          <div class="col-md-6"><label class="form-label tt-label" for="transfer-slug">Slug (optional)</label><input class="form-control" id="transfer-slug" placeholder="northwind-staging"><div class="form-text">Lowercase letters, numbers and hyphens; leave blank to derive automatically.</div></div>
+        </div>` : ''}
+        <div class="mb-3">
+          <label class="form-label tt-label" for="transfer-file">Bundle file</label>
+          <input class="form-control" type="file" id="transfer-file" accept="application/json,.json">
+          <div class="form-text">Or paste the export JSON below.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label tt-label" for="transfer-json">Bundle JSON</label>
+          <textarea class="form-control tt-mono" id="transfer-json" rows="7" placeholder='{"format":"tiny-tickets-tenant","schemaVersion":1,...}'></textarea>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-users" checked><label class="form-check-label" for="transfer-users">Include users (unmatched by email)</label></div></div>
+          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-transactions" checked><label class="form-check-label" for="transfer-transactions">Include transactional records if bundle is full</label></div></div>
+        </div>
+        <div data-transfer-result></div>
+        <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-outline-primary" data-transfer-action="validate"><i class="bi bi-search me-1" aria-hidden="true"></i>Validate (dry run)</button>
+          <button type="button" class="btn btn-primary" data-transfer-action="run"><i class="bi ${isClone ? 'bi-copy' : 'bi-upload'} me-1" aria-hidden="true"></i>${isClone ? 'Clone tenant' : 'Run import'}</button>
+        </div>`,
+    });
+    const fileInput = modal.el.querySelector('#transfer-file');
+    const jsonInput = modal.el.querySelector('#transfer-json');
+    const resultHost = modal.el.querySelector('[data-transfer-result]');
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      try {
+        jsonInput.value = await file.text();
+      } catch (error) {
+        toast('Unable to read the selected file.', { type: 'danger' });
+      }
+    });
+    const parseAndRead = () => {
+      if (!jsonInput.value.trim()) {
+        resultHost.innerHTML = '<div class="alert alert-danger small mb-0">Choose a bundle file or paste the export JSON first.</div>';
+        return null;
+      }
+      try {
+        return JSON.parse(jsonInput.value);
+      } catch (error) {
+        resultHost.innerHTML = '<div class="alert alert-danger small mb-0">The bundle is not valid JSON. Check that the whole export file was selected.</div>';
+        return null;
+      }
+    };
+    const runTransfer = async (dryRun) => {
+      const bundle = parseAndRead();
+      if (!bundle) return;
+      const payload = {
+        bundle,
+        dryRun,
+        includeUsers: modal.el.querySelector('#transfer-users').checked,
+        includeTransactions: modal.el.querySelector('#transfer-transactions').checked,
+      };
+      if (isClone) {
+        payload.name = modal.el.querySelector('#transfer-name').value.trim();
+        payload.slug = modal.el.querySelector('#transfer-slug').value.trim();
+      }
+      const buttons = modal.el.querySelectorAll('[data-transfer-action]');
+      buttons.forEach((b) => { b.disabled = true; });
+      resultHost.innerHTML = '<div class="small text-body-secondary py-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Reading bundle…</div>';
+      try {
+        if (!dryRun) {
+          const confirmed = await confirmDialog({
+            title: isClone ? 'Clone tenant from this bundle?' : `Import bundle into ${tenant.name}?`,
+            message: isClone
+              ? 'A new isolated tenant and its records will be created. If importing fails partway, the new tenant and all partial data are purged automatically.'
+              : 'Records will be merged into this tenant with new identifiers. Existing users are matched by email; groups by code; CIs by CI number. This changes data in the selected tenant.',
+            confirmLabel: isClone ? 'Clone tenant' : 'Run import',
+            variant: 'primary',
+            iconName: isClone ? 'bi-copy' : 'bi-upload',
+          });
+          if (!confirmed) {
+            buttons.forEach((b) => { b.disabled = false; });
+            resultHost.innerHTML = '';
+            return;
+          }
+        }
+        const result = isClone
+          ? await dataSource.cloneTenant(payload)
+          : await dataSource.importTenant(tenant.id, payload);
+        resultHost.innerHTML = transferSummaryHtml(result);
+        if (!dryRun) {
+          toast(isClone
+            ? `Tenant “${result.tenant?.name || 'copy'}” created from bundle.`
+            : `Bundle merged into “${result.tenant?.name || tenant.name}”.`, { type: 'success', title: isClone ? 'Tenant cloned' : 'Import complete', delay: 7000 });
+          await refreshContext();
+          await loadTenants();
+        }
+      } catch (error) {
+        resultHost.innerHTML = `<div class="alert alert-danger small mb-0"><strong>Transfer failed.</strong><div class="mt-1">${escapeHtml(error.message || 'The bundle could not be processed.')}</div></div>`;
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
+      }
+    };
+    modal.el.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-transfer-action]');
+      if (!button) return;
+      runTransfer(button.dataset.transferAction === 'validate');
+    });
+    modal.show();
+  }
+
+  async function exportTenant(tenant, mode, button) {
+    setButtonLoading(button, true, '');
+    try {
+      const bundle = await dataSource.exportTenant(tenant.id, { mode, attachments: '1' });
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJson(`${tenant.slug}-${mode}-${stamp}.json`, bundle);
+      toast(`${mode === 'full' ? 'Full data' : 'Configuration blueprint'} for “${tenant.name}” exported. Secrets were excluded.`, { type: 'success', title: 'Export ready', delay: 6000 });
+    } catch (error) {
+      toast(error.message || 'Unable to export the tenant.', { type: 'danger', title: 'Export failed' });
+      setButtonLoading(button, false);
+    }
+  }
+
   async function switchTenant(tenant, button) {
     setButtonLoading(button, true, 'Switching…');
     try {
@@ -280,7 +437,14 @@ export async function renderTenantsPage(navCtx) {
     const action = button.dataset.action;
     if (action === 'add-tenant') openCreate();
     else if (action === 'add-demo-tenant') openCreateDemo();
-    else if (action === 'delete-tenant') {
+    else if (action === 'clone-bundle') openTransferModal('clone');
+    else if (action === 'export-tenant') {
+      const tenant = findTenant(button.dataset.tenantId);
+      if (tenant) exportTenant(tenant, button.dataset.mode || 'blueprint', button);
+    } else if (action === 'import-tenant') {
+      const tenant = findTenant(button.dataset.tenantId);
+      if (tenant) openTransferModal('import', tenant);
+    } else if (action === 'delete-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) deleteTenant(tenant);
     }

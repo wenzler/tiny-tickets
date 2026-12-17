@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '../..');
 const bootstrapJs = fs.readFileSync(path.join(root, 'public/assets/vendor/bootstrap/bootstrap.bundle.min.js'), 'utf8');
+const jqueryJs = fs.readFileSync(path.join(root, 'public/assets/vendor/jquery/jquery.min.js'), 'utf8');
+const bootstrapTableJs = fs.readFileSync(path.join(root, 'public/assets/vendor/bootstrap-table/bootstrap-table.min.js'), 'utf8');
 
 export const sleep = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -34,7 +36,9 @@ export function createDom() {
     { url: 'http://localhost/', pretendToBeVisual: true, runScripts: 'dangerously' },
   );
   const { window } = dom;
+  window.eval(jqueryJs);
   window.eval(bootstrapJs);
+  window.eval(bootstrapTableJs);
   if (!window.matchMedia) {
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   }

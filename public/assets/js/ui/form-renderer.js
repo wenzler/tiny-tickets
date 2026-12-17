@@ -667,6 +667,82 @@ export class FormRenderer {
     return this.formEl;
   }
 
+  /**
+   * Update one or more field values after mount (used by change templates,
+   * quick-fill actions and dependent editors). Values are normalised as if
+   * they had been provided to the constructor.
+   */
+  setValues(values = {}) {
+    this.syncFromDom();
+    Object.entries(values).forEach(([name, rawValue]) => {
+      const field = this.fields.find((candidate) => candidate.name === name);
+      if (!field || field.type === 'computed') return;
+      const wrapper = this.wrappers[name];
+      if (!wrapper) return;
+      if (field.type === 'checkbox') {
+        const checked = Boolean(rawValue);
+        this.values[name] = checked;
+        const input = wrapper.querySelector('input[type="checkbox"]');
+        if (input) input.checked = checked;
+        return;
+      }
+      if (field.type === 'checkbox-group') {
+        const selected = Array.isArray(rawValue) ? rawValue.map(String) : [];
+        this.values[name] = selected;
+        wrapper.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+          input.checked = selected.includes(String(input.value));
+        });
+        return;
+      }
+      if (field.type === 'role-assignments') {
+        this.values[name] = Array.isArray(rawValue) ? rawValue.filter((item) => item && typeof item === 'object') : [];
+        this.renderAssignmentRows(wrapper, field);
+        return;
+      }
+      if (field.type === 'key-value') {
+        let obj = rawValue;
+        if (typeof rawValue === 'string') {
+          try { obj = rawValue.trim() ? JSON.parse(rawValue) : {}; } catch (error) { obj = {}; }
+        }
+        this.values[name] = obj && typeof obj === 'object' && !Array.isArray(obj)
+          ? Object.entries(obj).map(([key, value]) => ({ key, value: value === null || value === undefined ? '' : String(value) }))
+          : [];
+        this.renderKeyValueRows(wrapper, field);
+        return;
+      }
+      if (field.type === 'list') {
+        let arr = rawValue;
+        if (typeof rawValue === 'string') {
+          try { arr = rawValue.trim() ? JSON.parse(rawValue) : []; } catch (error) { arr = []; }
+        }
+        this.values[name] = Array.isArray(arr) ? arr.filter((item) => item && typeof item === 'object') : [];
+        this.renderListRows(wrapper, field);
+        return;
+      }
+      const text = rawValue === null || rawValue === undefined
+        ? ''
+        : (field.type === 'datetime-local' ? String(rawValue).slice(0, 16) : String(rawValue));
+      if (field.type === 'select') {
+        this.values[name] = text;
+        this.refreshDependentOptions(field);
+        return;
+      }
+      this.values[name] = text;
+      const control = wrapper.querySelector('input, textarea, select');
+      if (control) control.value = text;
+    });
+    this.fields.forEach((field) => {
+      if (field.parentField && Object.prototype.hasOwnProperty.call(values, field.parentField)) {
+        this.refreshDependentOptions(field);
+      }
+    });
+    this.applyConditions();
+    this.updateComputed();
+    if (typeof this.options.onValuesChange === 'function') {
+      this.options.onValuesChange(this.getValues());
+    }
+  }
+
   syncFromDom() {
     this.fields.forEach((field) => {
       if (field.type === 'computed') return;

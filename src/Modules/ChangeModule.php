@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Controllers\ChangeCalendarWindowController;
 use TinyTickets\Controllers\ChangeController;
+use TinyTickets\Controllers\ChangeTemplateController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
@@ -34,5 +36,17 @@ final class ChangeModule implements ModuleInterface
         $router->post('/api/changes/{id}/start', fn (Request $r, array $p) => $controller->start($r, $p));
         $router->post('/api/changes/{id}/complete', fn (Request $r, array $p) => $controller->complete($r, $p));
         $router->post('/api/changes/{id}/cancel', fn (Request $r, array $p) => $controller->cancel($r, $p));
+
+        $templates = new ChangeTemplateController($app->changeTemplateService, $app->auth);
+        $router->get('/api/change-templates', fn (Request $r, array $p = []) => $templates->index($r));
+        $router->post('/api/change-templates', fn (Request $r, array $p = []) => $templates->create($r));
+        $router->patch('/api/change-templates/{id}', fn (Request $r, array $p) => $templates->update($r, $p));
+        $router->delete('/api/change-templates/{id}', fn (Request $r, array $p) => $templates->deactivate($r, $p));
+
+        $windows = new ChangeCalendarWindowController($app->calendarWindowService, $app->auth);
+        $router->get('/api/change-calendar/windows', fn (Request $r, array $p = []) => $windows->index($r));
+        $router->post('/api/change-calendar/windows', fn (Request $r, array $p = []) => $windows->create($r));
+        $router->patch('/api/change-calendar/windows/{id}', fn (Request $r, array $p) => $windows->update($r, $p));
+        $router->delete('/api/change-calendar/windows/{id}', fn (Request $r, array $p) => $windows->delete($r, $p));
     }
 }

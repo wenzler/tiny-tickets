@@ -51,6 +51,8 @@ final class TicketService
         private readonly NotificationService $notifications,
         private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
+        private readonly ?FeedbackService $feedback = null,
+        private readonly ?PirService $pirs = null,
     ) {
     }
 
@@ -82,7 +84,7 @@ final class TicketService
     public function show(AuthContextDTO $ctx, string $id): array
     {
         $ticket = $this->findAccessible($ctx, $id);
-        return $this->transformer->toApi($ticket, $ctx, $this->buildRefs($ctx->tenant->id));
+        return $this->decorateDetail($this->transformer->toApi($ticket, $ctx, $this->buildRefs($ctx->tenant->id)), $ctx, $ticket->id);
     }
 
     /**
@@ -713,11 +715,17 @@ final class TicketService
         }
 
         // --- Requester notification on public status changes --------------
+        $feedbackToken = null;
+        if ($statusChanged && in_array($targetStatus, ['resolved', 'closed'], true) && $this->feedback !== null) {
+            $ensured = $this->feedback->ensureForTicket($ticket);
+            $feedbackToken = $this->feedback->tokenFor($ensured['feedback']);
+        }
         if ($statusChanged) {
             if ($ticket->requester->notifyRequester) {
                 $message = $this->notifications->queue($ticket, $ctx->tenant, 'status_changed', [
                     'toStatus' => $targetStatus,
                     'reopened' => $reopened,
+                    'feedbackToken' => $feedbackToken,
                 ]);
                 if ($message !== null) {
                     $ticket->events[] = $this->notificationEvent($message, 'status_changed');
@@ -763,6 +771,13 @@ final class TicketService
         $ticket->version = $old->version + 1;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
+
+        if ($statusChanged && in_array($targetStatus, ['resolved', 'closed'], true) && $this->pirs !== null) {
+            $freshTicket = $this->tickets->find($ctx->tenant->id, $ticket->id);
+            if ($freshTicket !== null) {
+                $this->pirs->ensureDraftForTicket($freshTicket, $ctx);
+            }
+        }
 
         return $this->detailFor($ctx, $ticket->id);
     }
@@ -935,7 +950,42 @@ final class TicketService
         if ($fresh === null) {
             throw HttpException::notFound('Incident not found.', 'ticket_not_found');
         }
-        return $this->transformer->toApi($fresh, $ctx, $this->buildRefs($ctx->tenant->id));
+        return $this->decorateDetail($this->transformer->toApi($fresh, $ctx, $this->buildRefs($ctx->tenant->id)), $ctx, $fresh->id);
+    }
+
+    /**
+     * Add post-closure feedback and PIR summaries for staff detail views.
+     *
+     * @param array<string, mixed> $detail
+     * @return array<string, mixed>
+     */
+    private function decorateDetail(array $detail, AuthContextDTO $ctx, string $ticketId): array
+    {
+        if (!$ctx->canAny(['tickets.update', 'tickets.viewAll'])) {
+            return $detail;
+        }
+        if ($this->feedback !== null) {
+            $feedback = $this->feedback->forTicket($ctx->tenant->id, $ticketId);
+            if ($feedback !== null) {
+                $detail['feedback'] = [
+                    'id' => $feedback->id,
+                    'status' => $feedback->status,
+                    'score' => $feedback->score,
+                    'resolved' => $feedback->resolved,
+                    'comment' => $feedback->comment,
+                    'consentContact' => $feedback->consentContact,
+                    'submittedAt' => $feedback->submittedAt,
+                    'expiresAt' => $feedback->expiresAt,
+                ];
+            }
+        }
+        if ($this->pirs !== null) {
+            $pir = $this->pirs->findForTicket($ctx->tenant->id, $ticketId);
+            if ($pir !== null) {
+                $detail['pir'] = ['id' => $pir->id, 'status' => $pir->status, 'title' => $pir->title];
+            }
+        }
+        return $detail;
     }
 
     private function findAccessible(AuthContextDTO $ctx, string $id): TicketDTO

@@ -18,6 +18,7 @@ export async function renderChangeNewPage(navCtx) {
     contentHtml: `
       <div class="row g-4">
         <div class="col-xl-8">
+          <div id="change-template-picker" class="mb-4"></div>
           <div class="tt-card tt-card-body" id="new-change-card">
             <div class="tt-skeleton tt-skeleton-lg mb-3" style="width:40%"></div>
             <div class="tt-skeleton mb-2"></div>
@@ -77,6 +78,7 @@ export async function renderChangeNewPage(navCtx) {
   const host = document.createElement('div');
   card.replaceChildren(host);
 
+  let activeTemplateId = '';
   const renderer = new FormRenderer({
     form: template,
     meta: store.state.meta,
@@ -86,13 +88,110 @@ export async function renderChangeNewPage(navCtx) {
     busyLabel: 'Creating draft…',
     onValuesChange: () => scheduleCalendar(),
     onSubmit: async (values) => {
-      const created = await dataSource.createChange(values);
-      toast(`${created.reference} was created as a draft. Submit it for approval when ready.`, { type: 'success', title: 'Change created' });
+      const payload = activeTemplateId ? { ...values, templateId: activeTemplateId } : values;
+      const created = await dataSource.createChange(payload);
+      const message = created.status === 'approved'
+        ? `${created.reference} was created and pre-approved by its standard change template.`
+        : `${created.reference} was created as a draft. Submit it for approval when ready.`;
+      toast(message, { type: 'success', title: 'Change created' });
       window.location.hash = `#/changes/${encodeURIComponent(created.id)}`;
       return created;
     },
   });
   renderer.mount(host);
+
+  // --- Change templates: pick and apply prefilled content/window ----------
+  function replacePlaceholders(text, vars) {
+    return String(text || '')
+      .replace(/\$\{date\}/g, vars.date)
+      .replace(/\$\{service\}/g, vars.service)
+      .replace(/\$\{title\}/g, vars.title);
+  }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function nextTemplateWindow(tpl) {
+    if (tpl.scheduleDay === null || tpl.scheduleDay === undefined || !tpl.scheduleStartTime || !tpl.scheduleDurationMinutes) return null;
+    const [hour, minute] = String(tpl.scheduleStartTime).split(':').map(Number);
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, minute, 0));
+    const delta = ((Number(tpl.scheduleDay) - now.getUTCDay()) + 7) % 7;
+    if (delta === 0 && start <= now) start.setUTCDate(start.getUTCDate() + 7);
+    else start.setUTCDate(start.getUTCDate() + delta);
+    start.setUTCSeconds(0, 0);
+    const end = new Date(start.getTime() + Number(tpl.scheduleDurationMinutes) * 60000);
+    const fmt = (d) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+    return { start: fmt(start), end: fmt(end) };
+  }
+  function applyTemplate(tpl) {
+    activeTemplateId = tpl.id;
+    const current = renderer.getValues();
+    const assetList = (store.state.meta.assets || []).filter((a) => (current.assetIds || []).includes(a.id)).map((a) => a.name);
+    const vars = {
+      date: new Date().toISOString().slice(0, 10),
+      service: assetList.length ? assetList.join(', ') : 'Affected service',
+      title: current.title || tpl.titleTemplate || '',
+    };
+    const patch = {
+      type: tpl.changeType,
+      risk: tpl.risk,
+      impact: tpl.impact,
+      category: tpl.category,
+      title: replacePlaceholders(tpl.titleTemplate, vars).slice(0, 160),
+      description: replacePlaceholders(tpl.descriptionTemplate, vars),
+      reason: replacePlaceholders(tpl.reasonTemplate, vars),
+      implementationPlan: replacePlaceholders(tpl.implementationPlan, vars),
+      rollbackPlan: replacePlaceholders(tpl.rollbackPlan, vars),
+      testPlan: replacePlaceholders(tpl.testPlan, vars),
+    };
+    const window = nextTemplateWindow(tpl);
+    if (window) {
+      patch.plannedStart = window.start;
+      patch.plannedEnd = window.end;
+    }
+    renderer.setValues(patch);
+    const notice = shell.app.querySelector('#change-template-notice');
+    if (notice) {
+      notice.innerHTML = `<i class="bi ${tpl.preApproved ? 'bi-shield-check' : 'bi-file-earmark-text'} me-1" aria-hidden="true"></i><strong>${escapeHtml(tpl.name)}</strong> v${escapeHtml(String(tpl.version || 1))} applied.${tpl.preApproved ? ' This standard change is pre-approved; it is created approved unless the window falls in a change freeze.' : ' Review and edit the prefilled content before saving.'}${window ? ` Planned window set to ${escapeHtml(window.start.replace('T', ' '))}–${escapeHtml(window.end.slice(11))} UTC.` : ''}`;
+    }
+    scheduleCalendar();
+  }
+  async function initTemplates() {
+    let templates = [];
+    try {
+      templates = await dataSource.listChangeTemplates();
+    } catch (error) {
+      return; // Templates are optional; the change form still works.
+    }
+    if (!navCtx.isCurrent() || !Array.isArray(templates) || !templates.length) return;
+    const picker = shell.app.querySelector('#change-template-picker');
+    if (!picker) return;
+    picker.innerHTML = `
+      <div class="tt-card">
+        <div class="tt-card-body">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-7">
+              <label class="form-label tt-label" for="change-template-select"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Start from a change template</label>
+              <select class="form-select" id="change-template-select">
+                <option value="">Blank change request</option>
+                ${templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}${t.preApproved ? ' · pre-approved standard' : ''}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-md-5">
+              <div class="form-text mb-0">Templates prefill classification, plans and an optional weekly UTC window. You can still edit every field.</div>
+            </div>
+          </div>
+          <div class="small mt-3 d-none" id="change-template-notice" role="status"></div>
+        </div>
+      </div>`;
+    const select = picker.querySelector('#change-template-select');
+    const notice = picker.querySelector('#change-template-notice');
+    select.addEventListener('change', () => {
+      const tpl = templates.find((t) => t.id === select.value);
+      if (notice) notice.classList.toggle('d-none', !tpl);
+      if (tpl) applyTemplate(tpl);
+      else { activeTemplateId = ''; if (notice) notice.classList.add('d-none'); }
+    });
+  }
+  initTemplates();
 
   // Calendar day/week strip showing nearby changes to help pick a collision-free window.
   const calCard = document.createElement('div');
@@ -114,14 +213,17 @@ export async function renderChangeNewPage(navCtx) {
     try {
       const data = await dataSource.getChangeCalendar(from, to);
       const changes = data.changes || [];
+      const windows = data.windows || [];
       const days = [];
       for (let i = 0; i < 8; i++) {
         const day = addDays(start, i);
         const dayChanges = changes.filter((c) => c.plannedStart.slice(0, 10) <= day && c.plannedEnd.slice(0, 10) >= day);
-        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? ' · planned start' : ''}</div>${dayChanges.length ? dayChanges.map((c) => {
+        const dayWindows = windows.filter((w) => w.start.slice(0, 10) <= day && w.end.slice(0, 10) >= day);
+        const blocked = dayWindows.some((w) => w.type === 'freeze');
+        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? ' · planned start' : ''}</div>${dayWindows.map((w) => `<div class="small mb-1">${badge(w.type === 'freeze' ? 'Freeze' : 'Maintenance', w.type === 'freeze' ? 'danger' : 'info', w.type === 'freeze' ? 'bi-snow' : 'bi-tools')} <span class="${w.type === 'freeze' ? 'text-danger' : 'text-body-secondary'}">${escapeHtml(w.name)}</span></div>`).join('')}${dayChanges.length ? dayChanges.map((c) => {
           const shared = selectedAssets.length && Array.isArray(c.assetIds) && c.assetIds.some((id) => selectedAssets.includes(id));
-          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${badge(c.statusLabel || c.status, c.statusColor || 'secondary')} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ' <span class="text-danger">⚠ shared CI</span>' : ''} <span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
-        }).join('') : '<div class="small text-body-secondary">Free</div>'}</div>`);
+          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${badge(c.statusLabel || c.status, c.statusColor || 'secondary')} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ' <span class="text-danger">⚠ shared CI</span>' : ''} ${c.hasFreezeConflict ? '<span class="text-danger">⚠ freeze</span> ' : ''}<span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
+        }).join('') : (blocked ? '<div class="small text-danger">Change freeze — avoid scheduling</div>' : '<div class="small text-body-secondary">Free</div>')}</div>`);
       }
       calHost.innerHTML = days.join('');
     } catch (error) {

@@ -54,6 +54,10 @@ final class ChangeDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
+        public ?string $templateId = null,
+        public ?string $templateName = null,
+        public ?int $templateVersion = null,
+        public bool $preApproved = false,
     ) {
     }
 
@@ -108,6 +112,10 @@ final class ChangeDTO
             createdAt: (string) ($data['createdAt'] ?? ''),
             updatedAt: (string) ($data['updatedAt'] ?? ''),
             archived: (bool) ($data['archived'] ?? false),
+            templateId: self::nullableString($data, 'templateId'),
+            templateName: self::nullableString($data, 'templateName'),
+            templateVersion: isset($data['templateVersion']) && $data['templateVersion'] !== '' && $data['templateVersion'] !== null ? (int) $data['templateVersion'] : null,
+            preApproved: (bool) ($data['preApproved'] ?? false),
         );
     }
 
@@ -149,6 +157,10 @@ final class ChangeDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'archived' => $this->archived,
+            'templateId' => $this->templateId,
+            'templateName' => $this->templateName,
+            'templateVersion' => $this->templateVersion,
+            'preApproved' => $this->preApproved,
         ];
     }
 

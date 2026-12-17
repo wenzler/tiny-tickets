@@ -99,16 +99,16 @@ function fullDetailHtml(vm) {
 
   let statusAlert = '';
   if (vm.status === 'draft') {
-    statusAlert = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-pencil-square mt-1" aria-hidden="true"></i><div><strong>Draft.</strong> Review the plan, then submit the change for approval by a change manager.</div></div>`;
+    statusAlert = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-pencil-square mt-1" aria-hidden="true"></i><div><strong>Draft.</strong> Review the plan, then submit the change for approval by a change manager.${vm.hasFreezeConflict ? ' The planned window currently overlaps a change freeze and cannot be submitted until moved.' : ''}</div></div>`;
   } else if (vm.status === 'submitted') {
     statusAlert = `<div class="alert ${vm.hasCollisions ? 'alert-danger' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-hourglass-split mt-1" aria-hidden="true"></i>
-      <div><strong>Awaiting change manager approval.</strong>${isOwn ? ' You created this change, so another change manager must approve or reject it.' : ''}${vm.hasCollisions ? ' Approval is currently blocked by the collision(s) below.' : ''}</div>
+      <div><strong>Awaiting change manager approval.</strong>${isOwn ? ' You created this change, so another change manager must approve or reject it.' : ''}${vm.hasCollisions ? ' Approval is currently blocked by the collision(s) below.' : ''}${vm.hasFreezeConflict ? ' Approval is currently blocked by a change freeze.' : ''}</div>
     </div>`;
   } else if (vm.status === 'approved') {
     statusAlert = `<div class="alert ${vm.hasCollisions ? 'alert-danger' : 'alert-success'} small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-check-circle mt-1" aria-hidden="true"></i>
-      <div><strong>Approved${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> Implementation can start when ready.${vm.hasCollisions ? ' Starting is currently blocked by the collision(s) below.' : ''}</div>
+      <div><strong>Approved${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> Implementation can start when ready.${vm.hasCollisions ? ' Starting is currently blocked by the collision(s) below.' : ''}${vm.hasFreezeConflict ? ' Starting is currently blocked by a change freeze.' : ''}</div>
     </div>`;
   } else if (vm.status === 'rejected') {
     statusAlert = `<div class="alert alert-danger small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-x-circle mt-1" aria-hidden="true"></i><div><strong>Rejected${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> ${escapeHtml(vm.decisionNote || 'No reason was recorded.')}<div class="mt-1">Edit the change to return it to draft, then resubmit it for approval.</div></div></div>`;
@@ -123,6 +123,7 @@ function fullDetailHtml(vm) {
   }
 
   const approvalRows = [
+    vm.templateName ? infoRow('Template', `${escapeHtml(vm.templateName)} <span class="tt-chip">v${escapeHtml(String(vm.templateVersion || 1))}</span>${vm.preApproved ? ' ' + badge('Pre-approved standard change', 'success', 'bi-shield-check') : ''}`) : '',
     infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + contactButton(vm.createdById, vm.createdByName) : ''}`),
     vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + contactButton(vm.submittedById, vm.submittedByName) : ''}`) : '',
     vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}`) : '',
@@ -145,6 +146,9 @@ function fullDetailHtml(vm) {
               ${badge(`Impact: ${vm.impactShortLabel}`, 'secondary', 'bi-speedometer2')}
               ${badge(vm.categoryLabel, 'secondary', 'bi-tags')}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
+              ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
+              ${vm.templateName ? badge(`Template: ${vm.templateName} v${vm.templateVersion || 1}`, 'info', 'bi-file-earmark-text') : ''}
+              ${vm.preApproved ? badge('Pre-approved standard', 'success', 'bi-shield-check') : ''}
             </div>
             <div class="tt-detail-meta mb-3">
               <span><span class="tt-mono">${escapeHtml(vm.reference)}</span></span>
@@ -228,6 +232,19 @@ function fullDetailHtml(vm) {
             ${collisionsHtml(vm)}
           </div>
         </section>
+
+        <section class="tt-card mb-4" aria-labelledby="change-freezes-title">
+          <div class="tt-card-head">
+            <div>
+              <h2 class="tt-card-title" id="change-freezes-title"><i class="bi bi-snow" aria-hidden="true"></i>Change freezes</h2>
+              <p class="tt-card-subtitle">Global or CI-specific freeze windows that overlap this change.</p>
+            </div>
+          </div>
+          <div class="tt-card-body pt-1">
+            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}</div>`).join('') : '<div class="tt-empty small py-3">No change freeze overlaps the planned window.</div>'}
+            <a class="small" href="#/change-calendar">Open change calendar →</a>
+          </div>
+        </section>
       </div>
     </div>`;
 }
@@ -287,13 +304,13 @@ function headerActions(vm) {
     parts.push('<button type="button" class="btn btn-primary" data-action="submit-change"><i class="bi bi-send me-1" aria-hidden="true"></i>Submit for approval</button>');
   }
   if (permissions.canApprove) {
-    parts.push(`<button type="button" class="btn btn-success" data-action="approve-change"${vm.hasCollisions ? ' disabled title="Resolve collisions before approving"' : ''}><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Approve</button>`);
+    parts.push(`<button type="button" class="btn btn-success" data-action="approve-change"${vm.hasCollisions || vm.hasFreezeConflict ? ' disabled title="Resolve collisions or change freezes before approving"' : ''}><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Approve</button>`);
   }
   if (permissions.canReject) {
     parts.push('<button type="button" class="btn btn-outline-danger" data-action="reject-change"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Reject</button>');
   }
   if (permissions.canStart) {
-    parts.push(`<button type="button" class="btn btn-primary" data-action="start-change"${vm.hasCollisions ? ' disabled title="Resolve collisions before starting"' : ''}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Start implementation</button>`);
+    parts.push(`<button type="button" class="btn btn-primary" data-action="start-change"${vm.hasCollisions || vm.hasFreezeConflict ? ' disabled title="Resolve collisions or change freezes before starting"' : ''}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Start implementation</button>`);
   }
   if (permissions.canComplete) {
     parts.push('<button type="button" class="btn btn-primary" data-action="complete-change"><i class="bi bi-flag me-1" aria-hidden="true"></i>Record outcome</button>');

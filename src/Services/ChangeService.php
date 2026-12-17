@@ -65,6 +65,8 @@ final class ChangeService
         private readonly ChangeInputTransformer $input,
         private readonly ChangeTransformer $transformer,
         private readonly ?CategoryService $categories = null,
+        private readonly ?ChangeTemplateService $templates = null,
+        private readonly ?ChangeCalendarWindowService $calendarWindows = null,
     ) {
     }
 
@@ -95,9 +97,12 @@ final class ChangeService
                 $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                     ? $this->collisions($change, $refs['assetsById'])
                     : [];
+                $freezes = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                    ? $this->freezeConflicts($change, $refs['assetsById'])
+                    : [];
                 $buckets[$this->config->changeStatusGroup($change->status)][] = [
                     'sort' => $change->plannedStart,
-                    'item' => $this->transformer->toSummary($change, $refs, $collisions),
+                    'item' => $this->transformer->toSummary($change, $refs, $collisions, $freezes),
                 ];
             }
         } else {
@@ -164,7 +169,10 @@ final class ChangeService
             $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->collisions($change, $refs['assetsById'])
                 : [];
-            return $this->transformer->toApi($change, $ctx, $refs, $collisions);
+            $freezes = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                ? $this->freezeConflicts($change, $refs['assetsById'])
+                : [];
+            return $this->transformer->toApi($change, $ctx, $refs, $collisions, $freezes);
         }
 
         if (in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
@@ -212,10 +220,16 @@ final class ChangeService
             $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->collisions($change, $refs['assetsById'])
                 : [];
-            $rows[] = $this->transformer->toSummary($change, $refs, $collisions);
+            $freezes = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
+                ? $this->freezeConflicts($change, $refs['assetsById'])
+                : [];
+            $rows[] = $this->transformer->toSummary($change, $refs, $collisions, $freezes);
         }
         usort($rows, static fn (array $a, array $b): int => [$a['plannedStart'], $a['id']] <=> [$b['plannedStart'], $b['id']]);
-        return ['from' => $fromDate, 'to' => $toDate, 'changes' => $rows];
+        $windows = $this->calendarWindows !== null
+            ? $this->calendarWindows->rowsForRange($ctx->tenant->id, $fromIso, $toIso)
+            : [];
+        return ['from' => $fromDate, 'to' => $toDate, 'changes' => $rows, 'windows' => $windows];
     }
 
     private function calendarDate(string $value): ?string
@@ -231,6 +245,21 @@ final class ChangeService
     public function create(AuthContextDTO $ctx, array $input): ChangeDTO
     {
         $now = Dates::now();
+        $template = null;
+        $templateId = Input::str($input, 'templateId', '') ?? '';
+        if ($templateId !== '' && $this->templates !== null) {
+            $template = $this->templates->requireActive($ctx->tenant->id, $templateId);
+            $input = $this->templates->prefill($template, $input);
+            if ((trim((string) ($input['plannedStart'] ?? '')) === '' || trim((string) ($input['plannedEnd'] ?? '')) === '')) {
+                $window = $this->templates->nextWindow($template, $now);
+                if ($window !== null) {
+                    $input['plannedStart'] = $input['plannedStart'] ?? $window['start'];
+                    $input['plannedEnd'] = $input['plannedEnd'] ?? $window['end'];
+                }
+            }
+        } elseif ($templateId !== '') {
+            throw HttpException::validation(['templateId' => 'Select an active change template.']);
+        }
         $errors = [];
         $clean = $this->cleanAndValidate($this->input->createRaw($input), $ctx->tenant->id, null, $errors);
         if ($errors !== []) {
@@ -238,6 +267,7 @@ final class ChangeService
         }
         $this->requireManage($ctx, null, $clean['assetIds']);
 
+        $preApproved = $template !== null && $template->preApproved && $clean['type'] === 'standard';
         $change = new ChangeDTO(
             id: Ids::new('chg'),
             tenantId: $ctx->tenant->id,
@@ -273,8 +303,47 @@ final class ChangeService
             events: [],
             createdAt: $now,
             updatedAt: $now,
+            templateId: $template?->id,
+            templateName: $template?->name,
+            templateVersion: $template?->version,
+            preApproved: $preApproved,
         );
-        $this->addEvent($change, 'change_created', $ctx, 'Change created as draft.', [], $now);
+        $this->addEvent(
+            $change,
+            'change_created',
+            $ctx,
+            $template !== null
+                ? sprintf('Change created from template “%s” v%d.', $template->name, $template->version)
+                : 'Change created as draft.',
+            $template !== null ? ['templateId' => $template->id, 'templateVersion' => $template->version] : [],
+            $now
+        );
+        if ($preApproved) {
+            $freezes = $this->freezeConflicts($change);
+            if ($freezes === []) {
+                $change->status = 'approved';
+                $change->decidedAt = $now;
+                $change->decidedById = null;
+                $change->decisionNote = sprintf('Pre-approved standard change template: %s v%d.', $template->name, $template->version);
+                $this->addEvent(
+                    $change,
+                    'change_preapproved',
+                    $ctx,
+                    'Standard change pre-approved by template: ' . $template->name . ' v' . $template->version . '.',
+                    ['templateId' => $template->id, 'templateVersion' => $template->version],
+                    $now
+                );
+            } else {
+                $this->addEvent(
+                    $change,
+                    'change_preapproval_blocked',
+                    $ctx,
+                    'Standard change template is pre-approved, but the planned window falls inside a change freeze: ' . $freezes[0]['name'] . '.',
+                    ['freezes' => $freezes],
+                    $now
+                );
+            }
+        }
         $this->changes->save($change);
         return $change;
     }
@@ -340,6 +409,10 @@ final class ChangeService
             events: $existing->events,
             createdAt: $existing->createdAt,
             updatedAt: $now,
+            templateId: $existing->templateId,
+            templateName: $existing->templateName,
+            templateVersion: $existing->templateVersion,
+            preApproved: $existing->preApproved,
         );
         $this->addEvent(
             $change,
@@ -365,6 +438,7 @@ final class ChangeService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
         $change->status = 'submitted';
@@ -405,6 +479,7 @@ final class ChangeService
                 ['collisions' => $collisions]
             );
         }
+        $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
         $change->status = 'approved';
@@ -468,6 +543,7 @@ final class ChangeService
                 ['collisions' => $collisions]
             );
         }
+        $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
         $change->status = 'in_progress';
@@ -613,6 +689,36 @@ final class ChangeService
             return [$aRank, $a['plannedStart'], $a['reference']] <=> [$bRank, $b['plannedStart'], $b['reference']];
         });
         return $collisions;
+    }
+
+    /**
+     * Active change freeze windows overlapping this change.
+     *
+     * @param array<string,AssetDTO>|null $assetsById
+     * @return array<int, array<string, mixed>>
+     */
+    public function freezeConflicts(ChangeDTO $candidate, ?array $assetsById = null): array
+    {
+        return $this->calendarWindows !== null
+            ? $this->calendarWindows->freezeConflicts($candidate, $assetsById)
+            : [];
+    }
+
+    private function assertNoFreezeConflict(ChangeDTO $change): void
+    {
+        $freezes = $this->freezeConflicts($change);
+        if ($freezes !== []) {
+            throw HttpException::conflict(
+                sprintf(
+                    'This change overlaps a change freeze: %s (%s to %s UTC). Move the planned window outside the freeze before continuing.',
+                    $freezes[0]['name'],
+                    $freezes[0]['start'],
+                    $freezes[0]['end']
+                ),
+                'change_freeze',
+                ['freezes' => $freezes]
+            );
+        }
     }
 
     // ---------------------------------------------------------------------

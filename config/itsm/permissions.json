@@ -34,7 +34,9 @@
       "tickets.create",
       "tickets.createOnBehalf",
       "tickets.update",
-      "tickets.viewAll"
+      "tickets.viewAll",
+      "improvement.view",
+      "improvement.manage"
     ],
     "incident_manager": [
       "admin.groups",
@@ -58,7 +60,9 @@
       "tickets.create",
       "tickets.createOnBehalf",
       "tickets.update",
-      "tickets.viewAll"
+      "tickets.viewAll",
+      "improvement.view",
+      "improvement.manage"
     ],
     "incident_coordinator": [
       "assets.view",
@@ -83,11 +87,14 @@
     "change_manager": [
       "changes.viewAll",
       "changes.manage",
-      "changes.approve"
+      "changes.approve",
+      "improvement.view",
+      "improvement.manage"
     ],
     "change_coordinator": [
       "changes.viewAll",
-      "changes.manage"
+      "changes.manage",
+      "improvement.view"
     ],
     "asset_manager": [
       "assets.view",
@@ -105,12 +112,15 @@
       "problems.viewAll",
       "problems.create",
       "problems.manage",
-      "problems.close"
+      "problems.close",
+      "improvement.view",
+      "improvement.manage"
     ],
     "problem_coordinator": [
       "problems.viewAll",
       "problems.create",
-      "problems.manage"
+      "problems.manage",
+      "improvement.view"
     ],
     "problem_user": [
       "problems.viewAll",
@@ -121,13 +131,16 @@
       "service_requests.create",
       "service_requests.createOnBehalf",
       "service_requests.manage",
-      "service_requests.approve"
+      "service_requests.approve",
+      "improvement.view",
+      "improvement.manage"
     ],
     "service_request_coordinator": [
       "service_requests.viewAll",
       "service_requests.create",
       "service_requests.createOnBehalf",
-      "service_requests.manage"
+      "service_requests.manage",
+      "improvement.view"
     ],
     "service_request_user": [
       "service_requests.viewOwn",
@@ -138,7 +151,9 @@
       "knowledge.create",
       "knowledge.manage",
       "knowledge.publish",
-      "knowledge.archive"
+      "knowledge.archive",
+      "improvement.view",
+      "improvement.manage"
     ],
     "knowledge_coordinator": [
       "knowledge.viewAll",

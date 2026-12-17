@@ -28,9 +28,10 @@ final class ChangeTransformer
     /**
      * @param array{usersById?:array<string,UserDTO>, assetsById?:array<string,AssetDTO>} $refs
      * @param array<int, array<string, mixed>> $collisions
+     * @param array<int, array<string, mixed>> $freezes
      * @return array<string, mixed>
      */
-    public function toSummary(ChangeDTO $change, array $refs = [], array $collisions = []): array
+    public function toSummary(ChangeDTO $change, array $refs = [], array $collisions = [], array $freezes = []): array
     {
         $refs = $this->normalizeRefs($refs);
         $creator = $refs['usersById'][$change->createdById] ?? null;
@@ -69,6 +70,12 @@ final class ChangeTransformer
             'decisionNote' => $change->decisionNote,
             'collisionCount' => count($collisions),
             'hasCollisions' => $collisions !== [],
+            'freezeCount' => count($freezes),
+            'hasFreezeConflict' => $freezes !== [],
+            'templateId' => $change->templateId,
+            'templateName' => $change->templateName,
+            'templateVersion' => $change->templateVersion,
+            'preApproved' => $change->preApproved,
             'createdAt' => $change->createdAt,
             'updatedAt' => $change->updatedAt,
             'archived' => $change->archived,
@@ -78,12 +85,13 @@ final class ChangeTransformer
     /**
      * @param array{usersById?:array<string,UserDTO>, assetsById?:array<string,AssetDTO>} $refs
      * @param array<int, array<string, mixed>> $collisions
+     * @param array<int, array<string, mixed>> $freezes
      * @return array<string, mixed>
      */
-    public function toApi(ChangeDTO $change, AuthContextDTO $actor, array $refs = [], array $collisions = []): array
+    public function toApi(ChangeDTO $change, AuthContextDTO $actor, array $refs = [], array $collisions = [], array $freezes = []): array
     {
         $refs = $this->normalizeRefs($refs);
-        $data = $this->toSummary($change, $refs, $collisions);
+        $data = $this->toSummary($change, $refs, $collisions, $freezes);
         $userName = static function (?string $id) use ($refs): ?string {
             if ($id === null) {
                 return null;
@@ -114,6 +122,7 @@ final class ChangeTransformer
         $data['cancelledByName'] = $userName($change->cancelledById);
         $data['cancelReason'] = $change->cancelReason;
         $data['collisions'] = array_values($collisions);
+        $data['freezeConflicts'] = array_values($freezes);
         $data['events'] = array_map(static fn ($event): array => $event->toArray(), $change->events);
         $data['permissions'] = [
             'canEdit' => $canManage && in_array($change->status, ['draft', 'submitted', 'rejected'], true),

@@ -64,6 +64,12 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         return new TicketSearchResultDTO($page, $total);
     }
 
+    /** @return TicketDTO[] all active (non-archived) tickets for a tenant */
+    public function forTenant(string $tenantId): array
+    {
+        return $this->search(new TicketFilterDTO(tenantId: $tenantId, scope: 'all', archiveScope: 'exclude'), 0, 1_000_000)->items;
+    }
+
     public function find(string $tenantId, string $id): ?TicketDTO
     {
         foreach ($this->rawItems() as $raw) {

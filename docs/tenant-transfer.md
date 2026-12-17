@@ -1,0 +1,63 @@
+# Tenant export, import and clone
+
+Master administrators (and tenant administrators for their own tenant's export) can move tenant layouts between installations or clone a configured workspace as an integrity-checked JSON bundle. The UI is on **Tenants** (`#/admin/tenants`): export buttons per row (blueprint/full for master; blueprint for own tenant admin), **Import** per row for master, and **Clone from bundle** in the header. API routes: `GET /api/tenants/{id}/export`, `POST /api/tenants/{id}/import`, `POST /api/tenants/clone`.
+
+## Bundle format (schemaVersion 1)
+
+```json
+{
+  "format": "tiny-tickets-tenant",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-17T10:00:00.000Z",
+  "mode": "blueprint",
+  "source": {"tenantId": "ten_…", "name": "Contoso", "slug": "contoso"},
+  "warnings": [],
+  "counts": {"users": 2, "groups": 1, "…": 0},
+  "sections": {
+    "tenant": {"name": "…", "slug": "…", "supportEmail": "…", "timezone": "UTC", "brandColor": "#4f8cff"},
+    "users": [], "groups": [], "routingRules": [], "assets": [], "categories": [],
+    "valueLists": [], "slaLevels": [], "knowledge": [], "changeTemplates": [],
+    "calendarWindows": [], "mailQueues": []
+  },
+  "integrity": {"algorithm": "sha256", "sectionsSha256": "…"}
+}
+```
+
+- **`mode: "blueprint"`** contains tenant settings, users, support groups, routing rules, CIs, custom categories, tenant option lists, SLA matrix, knowledge articles, change templates, calendar windows and mail queues.
+- **`mode: "full"`** adds `tickets`, `changes`, `problems`, `serviceRequests`, `feedback`, `pirs`, `improvementActions`, `attachments` (metadata plus base64 content and SHA-256) and per-tenant `counters`.
+- `integrity.sectionsSha256` is the SHA-256 of the canonical JSON encoding of `sections`. Import/clone verifies it and rejects modified or truncated files with `422 validation_failed`.
+- Archived cold records and outbox email bodies are **not** exported; full export adds a warning saying so.
+
+## Secrets and identity rules
+
+Exports deliberately **never** include:
+
+- `passwordHash`, `apiTokens`, `lastLoginAt` or directory ids for users;
+- application secret, session data or API token hashes;
+- LDAP bind passwords (directory credentials are not exported);
+- outbox bodies or rate-limit data.
+
+On import:
+
+- A `master_administrator` role assignment is stripped from imported tenant users. If no tenant role remains, the user is imported as `service_requester`.
+- New local users receive a random unguessable password hash (their old password hash is never exported). An administrator must set a new password before they can sign in; the result lists this warning.
+- Users are matched globally by email. When importing into an existing tenant where the email already belongs to that tenant, the account is updated in place (password hash, API tokens, ID and timestamps preserved). If the email belongs to **another tenant**, the user is skipped with a warning and references to that user become `null` rather than crossing tenants.
+- Option flags: `includeUsers` (default `true`) and `includeTransactions` (default `true`). Blueprint bundles never add transactions.
+
+## Clone vs merge import
+
+**Clone** (`POST /api/tenants/clone`) is master-only and creates a new tenant (`name`/`slug` optional; slug auto-derived if blank), then imports the bundle with all identifiers remapped. It is wrapped in a rollback: if any step fails, the new tenant and all partially written records/blobs are purged and the tenant row is deleted. `dryRun: true` validates and counts without writing.
+
+**Merge import** (`POST /api/tenants/{id}/import`) is master-only and merges into an existing tenant:
+
+- support groups match by `code`; CIs by `ciNumber`; users by email; SLA levels by `criticality + environment`; routing rules by name; change templates by name; calendar windows by `name + start`; categories by `objectType + id`; value lists by `listKey + id`; mail queues by email;
+- knowledge articles, calendar windows/transactions always get new ids/references; transaction records are imported as fresh copies (re-importing a full bundle duplicates transactions, while configuration stays idempotent);
+- ticket/change/problem/service-request references use fresh per-tenant counters (`INC-…`, `CHG-…`, `PRB-…`, `SR-…`, `KB-…`); counters are merged with `max()` so future numbering never regresses;
+- cross-references are remapped: group memberships, routing rule groups, CI owners/support groups/dependencies/DCIM parents, ticket/change/problem/request/feedback/PIR links, role-assignment queue/CI scopes, comment/event actor ids, attachment parent ids;
+- attachments have their content SHA-256 checked before storage and receive new ids;
+- `dryRun: true` returns counts and warnings without writing anything;
+- custom value-list entries colliding with immutable base ids are skipped with a warning.
+
+`GET /api/tenants/{id}/export?mode=blueprint|full&attachments=1` returns `{data: bundle}`. Full export skips missing or integrity-failed attachment blobs with warnings rather than exporting corrupt bytes.
+
+All transfer operations are authenticated, tenant-isolated and blocked in read-only deployments (mutations return `403 read_only`; export is read-only).

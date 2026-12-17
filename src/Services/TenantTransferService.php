@@ -1,0 +1,1066 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+use TinyTickets\App;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AssetDTO;
+use TinyTickets\Dto\AttachmentDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\CategoryDTO;
+use TinyTickets\Dto\ChangeCalendarWindowDTO;
+use TinyTickets\Dto\ChangeDTO;
+use TinyTickets\Dto\ChangeTemplateDTO;
+use TinyTickets\Dto\DataListEntryDTO;
+use TinyTickets\Dto\FeedbackDTO;
+use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\ImprovementActionDTO;
+use TinyTickets\Dto\KnowledgeArticleDTO;
+use TinyTickets\Dto\MailQueueDTO;
+use TinyTickets\Dto\PirDTO;
+use TinyTickets\Dto\ProblemDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Dto\RoutingRuleDTO;
+use TinyTickets\Dto\ServiceRequestDTO;
+use TinyTickets\Dto\SlaLevelDTO;
+use TinyTickets\Dto\TenantDTO;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Dto\UserDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Ids;
+use TinyTickets\Support\Input;
+
+/**
+ * Versioned tenant export / import / clone bundles.
+ *
+ * Security properties:
+ *  - exports never include password hashes, API tokens, app secrets, outbox
+ *    bodies or LDAP bind passwords;
+ *  - importing local users creates unguessable password hashes so they must
+ *    have a password set by an administrator before they can sign in;
+ *  - master roles are stripped from imported tenant users;
+ *  - every imported record is re-keyed and cross-references are remapped;
+ *  - bundles carry a SHA-256 integrity hash over their sections;
+ *  - clone/import require a master administrator (export also allows the
+ *    tenant's own administrator), and clone rolls back on failure.
+ */
+final class TenantTransferService
+{
+    public const FORMAT = 'tiny-tickets-tenant';
+    public const SCHEMA_VERSION = 1;
+    private const COUNTER_BUCKETS = [
+        'ticketCounters', 'assetCounters', 'changeCounters',
+        'problemCounters', 'serviceRequestCounters', 'knowledgeCounters',
+    ];
+    private const FULL_SECTIONS = [
+        'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'pirs', 'improvementActions', 'attachments',
+    ];
+
+    public function __construct(private readonly App $app)
+    {
+    }
+
+    /**
+     * Export a tenant layout (blueprint) or blueprint plus transactional data.
+     *
+     * @return array<string, mixed>
+     */
+    public function export(AuthContextDTO $ctx, string $tenantId, array $opts = []): array
+    {
+        $tenant = $this->app->tenantsRepo->find($tenantId);
+        if ($tenant === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        if (!$ctx->isMasterAdmin() && !($ctx->can('admin.tenant') && $ctx->tenant->id === $tenantId)) {
+            throw HttpException::forbidden('You may only export your own organisation or, as a master administrator, any tenant.');
+        }
+        $mode = Input::str($opts, 'mode', 'blueprint') ?? 'blueprint';
+        if (!in_array($mode, ['blueprint', 'full'], true)) {
+            throw HttpException::validation(['mode' => 'Select blueprint or full export mode.']);
+        }
+        $includeAttachments = Input::bool($opts['includeAttachments'] ?? true, true);
+        $warnings = [];
+
+        $users = [];
+        foreach ($this->app->usersRepo->forTenant($tenantId) as $user) {
+            $raw = $user->toArray();
+            unset($raw['passwordHash'], $raw['apiTokens'], $raw['lastLoginAt'], $raw['directoryId']);
+            $users[] = $raw;
+        }
+
+        $sections = [
+            'tenant' => [
+                'name' => $tenant->name,
+                'slug' => $tenant->slug,
+                'supportEmail' => $tenant->supportEmail,
+                'timezone' => $tenant->timezone,
+                'brandColor' => $tenant->brandColor,
+            ],
+            'users' => $users,
+            'groups' => array_map(static fn (GroupDTO $g): array => $g->toArray(), $this->app->groupsRepo->forTenant($tenantId)),
+            'routingRules' => array_map(static fn (RoutingRuleDTO $r): array => $r->toArray(), $this->app->rulesRepo->forTenant($tenantId)),
+            'assets' => array_map(static fn (AssetDTO $a): array => $a->toArray(), $this->app->assetsRepo->forTenant($tenantId)),
+            'categories' => array_values(array_map(static fn (CategoryDTO $c): array => $c->toArray(), array_filter(
+                $this->app->categoriesRepo->forTenant($tenantId),
+                static fn (CategoryDTO $c): bool => !$c->base
+            ))),
+            'valueLists' => array_map(static fn (DataListEntryDTO $v): array => $v->toArray(), $this->app->dataListsRepo->forTenant($tenantId)),
+            'slaLevels' => array_map(static fn (SlaLevelDTO $s): array => $s->toArray(), $this->app->slaLevelsRepo->forTenant($tenantId)),
+            'knowledge' => array_map(static fn (KnowledgeArticleDTO $k): array => $k->toArray(), $this->app->knowledgeRepo->forTenant($tenantId)),
+            'changeTemplates' => array_map(static fn (ChangeTemplateDTO $t): array => $t->toArray(), $this->app->changeTemplatesRepo->forTenant($tenantId)),
+            'calendarWindows' => array_map(static fn (ChangeCalendarWindowDTO $w): array => $w->toArray(), $this->app->calendarWindowsRepo->forTenant($tenantId)),
+            'mailQueues' => array_map(static fn (MailQueueDTO $m): array => $m->toArray(), $this->app->mailQueuesRepo->forTenant($tenantId)),
+        ];
+
+        if ($mode === 'full') {
+            $sections['tickets'] = array_map(static fn (TicketDTO $t): array => $t->toArray(), $this->app->ticketsRepo->forTenant($tenantId));
+            $sections['changes'] = array_map(static fn (ChangeDTO $c): array => $c->toArray(), $this->app->changesRepo->forTenant($tenantId));
+            $sections['problems'] = array_map(static fn (ProblemDTO $p): array => $p->toArray(), $this->app->problemsRepo->forTenant($tenantId));
+            $sections['serviceRequests'] = array_map(static fn (ServiceRequestDTO $s): array => $s->toArray(), $this->app->serviceRequestsRepo->forTenant($tenantId));
+            $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
+            $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
+            $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
+            $warnings[] = 'Archived cold records and outbox email bodies are not included in exports.';
+
+            $attachments = [];
+            if ($includeAttachments) {
+                foreach ($this->app->attachmentsRepo->forTenant($tenantId) as $attachment) {
+                    $bytes = $this->app->attachmentStorage->read($attachment->id);
+                    if ($bytes === null) {
+                        $warnings[] = sprintf('Attachment %s (%s) is missing from storage and was skipped.', $attachment->id, $attachment->filename);
+                        continue;
+                    }
+                    if (strlen($bytes) !== $attachment->sizeBytes || !hash_equals($attachment->sha256, hash('sha256', $bytes))) {
+                        $warnings[] = sprintf('Attachment %s (%s) failed its integrity check and was skipped.', $attachment->id, $attachment->filename);
+                        continue;
+                    }
+                    $row = $attachment->toArray();
+                    $row['contentBase64'] = base64_encode($bytes);
+                    $attachments[] = $row;
+                }
+            }
+            $sections['attachments'] = $attachments;
+
+            $countersDoc = $this->app->store->read('counters.json', ['version' => 1]);
+            $counters = [];
+            foreach (self::COUNTER_BUCKETS as $bucket) {
+                if (isset($countersDoc[$bucket][$tenantId])) {
+                    $counters[$bucket] = (int) $countersDoc[$bucket][$tenantId];
+                }
+            }
+            $sections['counters'] = $counters;
+        }
+
+        $counts = [];
+        foreach ($sections as $name => $value) {
+            if ($name === 'tenant') {
+                continue;
+            }
+            $counts[$name] = is_array($value) ? count($value) : 0;
+        }
+
+        return [
+            'format' => self::FORMAT,
+            'schemaVersion' => self::SCHEMA_VERSION,
+            'exportedAt' => Dates::now(),
+            'mode' => $mode,
+            'source' => ['tenantId' => $tenant->id, 'name' => $tenant->name, 'slug' => $tenant->slug],
+            'warnings' => $warnings,
+            'counts' => $counts,
+            'sections' => $sections,
+            'integrity' => [
+                'algorithm' => 'sha256',
+                'sectionsSha256' => $this->checksum($sections),
+            ],
+        ];
+    }
+
+    /**
+     * Create a brand-new tenant from a bundle and import its data with all
+     * identifiers remapped.
+     *
+     * @return array<string, mixed>
+     */
+    public function cloneTenant(AuthContextDTO $ctx, array $bundle, array $opts = []): array
+    {
+        if (!$ctx->isMasterAdmin()) {
+            throw HttpException::forbidden('Only master administrators can clone tenants.');
+        }
+        $sections = $this->validateBundle($bundle);
+        $sourceTenant = is_array($sections['tenant'] ?? null) ? $sections['tenant'] : [];
+        $name = Input::str($opts, 'name', '') ?? '';
+        if ($name === '') {
+            $name = ((string) ($sourceTenant['name'] ?? 'Imported')) . ' (copy)';
+        }
+        $slug = Input::str($opts, 'slug', '') ?? '';
+        if ($slug === '') {
+            $base = Input::slugify(((string) ($sourceTenant['slug'] ?? 'tenant')) . '-copy');
+            $slug = $base !== '' ? $base : 'tenant-copy';
+            $suffix = 2;
+            while ($this->app->tenantsRepo->findBySlug($slug) !== null) {
+                $slug = substr($base, 0, 28) . '-' . $suffix;
+                $suffix++;
+            }
+        }
+        $dryRun = Input::bool($opts['dryRun'] ?? false, false);
+        $payload = [
+            'name' => $name,
+            'slug' => $slug,
+            'supportEmail' => $sourceTenant['supportEmail'] ?? null,
+            'timezone' => $sourceTenant['timezone'] ?? 'UTC',
+            'brandColor' => $sourceTenant['brandColor'] ?? '#4f8cff',
+        ];
+
+        if ($dryRun) {
+            // Validate tenant fields via a throw-away DTO check without writing.
+            $errors = [];
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 100) {
+                $errors['name'] = 'Tenant name must be between 2 and 100 characters.';
+            }
+            if (!Input::isSlug(strtolower($slug))) {
+                $errors['slug'] = 'Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
+            } elseif ($this->app->tenantsRepo->findBySlug(strtolower($slug)) !== null) {
+                $errors['slug'] = 'This slug is already used by another tenant.';
+            }
+            if ($errors !== []) {
+                throw HttpException::validation($errors);
+            }
+            $result = $this->applySections('dry-run', $sections, $ctx, true, $opts);
+            $result['dryRun'] = true;
+            $result['tenant'] = ['name' => $name, 'slug' => strtolower($slug)];
+            return $result;
+        }
+
+        $tenant = $this->app->tenantService->create($ctx, $payload);
+        try {
+            $result = $this->applySections($tenant->id, $sections, $ctx, false, $opts);
+        } catch (\Throwable $e) {
+            $this->app->tenantDeletionService->purgeTenantData($tenant->id);
+            $this->app->tenantsRepo->delete($tenant->id);
+            throw $e;
+        }
+        $result['dryRun'] = false;
+        $result['tenant'] = ['id' => $tenant->id, 'name' => $tenant->name, 'slug' => $tenant->slug];
+        return $result;
+    }
+
+    /**
+     * Merge a bundle into an existing tenant. Supports dry-run analysis.
+     *
+     * @return array<string, mixed>
+     */
+    public function importInto(AuthContextDTO $ctx, string $targetTenantId, array $bundle, array $opts = []): array
+    {
+        if (!$ctx->isMasterAdmin()) {
+            throw HttpException::forbidden('Only master administrators can import tenant bundles.');
+        }
+        $target = $this->app->tenantsRepo->find($targetTenantId);
+        if ($target === null) {
+            throw HttpException::notFound('Target tenant not found.', 'tenant_not_found');
+        }
+        $sections = $this->validateBundle($bundle);
+        $dryRun = Input::bool($opts['dryRun'] ?? false, false);
+        $result = $this->applySections($targetTenantId, $sections, $ctx, $dryRun, $opts);
+        $result['dryRun'] = $dryRun;
+        $result['tenant'] = ['id' => $target->id, 'name' => $target->name, 'slug' => $target->slug];
+        return $result;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function validateBundle(array $bundle): array
+    {
+        $errors = [];
+        if (($bundle['format'] ?? null) !== self::FORMAT) {
+            $errors['bundle'] = 'This file is not a Tiny Tickets tenant export.';
+        }
+        if ((int) ($bundle['schemaVersion'] ?? 0) !== self::SCHEMA_VERSION) {
+            $errors['bundle'] = 'Unsupported export schema version.';
+        }
+        $sections = $bundle['sections'] ?? null;
+        if (!is_array($sections)) {
+            $errors['bundle'] = 'The export file has no data sections.';
+        }
+        $mode = $bundle['mode'] ?? null;
+        if (!in_array($mode, ['blueprint', 'full'], true)) {
+            $errors['bundle'] = 'The export file has an invalid mode.';
+        }
+        if (!isset($errors['bundle']) && is_array($sections)) {
+            $integrity = $bundle['integrity'] ?? null;
+            $expected = is_array($integrity) ? ($integrity['sectionsSha256'] ?? '') : '';
+            if (!is_string($expected) || $expected === '' || !hash_equals($expected, $this->checksum($sections))) {
+                $errors['bundle'] = 'Bundle integrity check failed: the file was modified or truncated.';
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        return $sections;
+    }
+
+    /** @param array<string, mixed> $sections */
+    private function checksum(array $sections): string
+    {
+        return hash('sha256', json_encode($sections, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Core merge/remap engine shared by clone and merge import.
+     *
+     * @param array<string, mixed> $sections
+     * @return array{counts:array<string,int>,warnings:array<int,string>}
+     */
+    private function applySections(string $targetTenantId, array $sections, AuthContextDTO $ctx, bool $dryRun, array $opts): array
+    {
+        $counts = [];
+        $warnings = [];
+        $dry = $dryRun;
+        $includeUsers = Input::bool($opts['includeUsers'] ?? true, true);
+        $includeTransactions = Input::bool($opts['includeTransactions'] ?? true, true);
+        $isDryPlaceholder = $dryRun && $targetTenantId === 'dry-run';
+        $realTarget = $dryRun ? ($targetTenantId === 'dry-run' ? '' : $targetTenantId) : $targetTenantId;
+
+        // --- Groups -------------------------------------------------------
+        $existingGroups = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->groupsRepo->forTenant($realTarget) as $g) {
+                $existingGroups[$g->code] = $g;
+            }
+        }
+        $groupMap = [];
+        $counts['groups'] = 0;
+        foreach (($sections['groups'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = (string) $raw['id'];
+            $code = strtoupper(trim((string) ($raw['code'] ?? '')));
+            if ($code === '') {
+                $code = strtoupper(Input::slugify((string) ($raw['name'] ?? $oldId)));
+            }
+            $existing = $existingGroups[$code] ?? null;
+            $newId = $existing?->id ?? Ids::new('grp');
+            $groupMap[$oldId] = $newId;
+            if ($existing === null) {
+                $existingGroups[$code] = GroupDTO::fromArray($raw);
+            }
+            $sameTarget = (string) ($existing?->tenantId ?? '') === $realTarget;
+            $group = new GroupDTO(
+                id: $newId,
+                tenantId: $realTarget,
+                name: trim((string) ($raw['name'] ?? 'Support group')),
+                code: $code,
+                description: (string) ($raw['description'] ?? ''),
+                email: isset($raw['email']) && $raw['email'] !== '' ? strtolower((string) $raw['email']) : null,
+                routingStrategy: (string) ($raw['routingStrategy'] ?? 'round_robin'),
+                routingCursor: $existing !== null && $sameTarget ? $existing->routingCursor : 0,
+                active: (bool) ($raw['active'] ?? true),
+                createdAt: $existing !== null && $sameTarget ? $existing->createdAt : (string) ($raw['createdAt'] ?? Dates::now()),
+                updatedAt: Dates::now(),
+            );
+            $counts['groups']++;
+            if (!$dry) {
+                $this->app->groupsRepo->save($group);
+            }
+        }
+
+        // --- Pre-plan asset ids (users need CI scope ids) ------------------
+        $existingAssetsByCi = [];
+        $existingAssetIds = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->assetsRepo->forTenant($realTarget) as $a) {
+                $existingAssetsByCi[strtolower($a->ciNumber)] = $a;
+                $existingAssetIds[$a->id] = true;
+            }
+        }
+        $assetMap = [];
+        $assetRows = [];
+        foreach (($sections['assets'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = (string) $raw['id'];
+            $ciNumber = (string) ($raw['ciNumber'] ?? '');
+            $existing = $ciNumber !== '' ? ($existingAssetsByCi[strtolower($ciNumber)] ?? null) : null;
+            $newId = $existing?->id ?? Ids::new('ast');
+            $assetMap[$oldId] = $newId;
+            $assetRows[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw];
+        }
+
+        // --- Users --------------------------------------------------------
+        $userMap = [];
+        $plannedUsers = [];
+        $counts['users'] = 0;
+        $importedLocalUserWarning = false;
+        if ($includeUsers) {
+            foreach (($sections['users'] ?? []) as $raw) {
+                if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                    continue;
+                }
+                $oldId = (string) $raw['id'];
+                $email = strtolower(trim((string) ($raw['email'] ?? '')));
+                if ($email === '') {
+                    $warnings[] = 'Skipped a user without an email address.';
+                    continue;
+                }
+                $existing = $this->app->usersRepo->findByEmail($email);
+                if ($existing !== null && (!$isDryPlaceholder) && $existing->tenantId !== $realTarget) {
+                    $warnings[] = sprintf('Skipped user %s: this email already belongs to another tenant.', $email);
+                    continue;
+                }
+                $newId = $existing !== null && !$isDryPlaceholder ? $existing->id : Ids::new('usr');
+                $userMap[$oldId] = $newId;
+                $plannedUsers[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw, 'email' => $email];
+            }
+        }
+
+        foreach ($plannedUsers as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $groupIds = [];
+            foreach (($raw['groupIds'] ?? []) as $oldGroupId) {
+                if (is_string($oldGroupId) && isset($groupMap[$oldGroupId]) && !in_array($groupMap[$oldGroupId], $groupIds, true)) {
+                    $groupIds[] = $groupMap[$oldGroupId];
+                }
+            }
+            $assignments = [];
+            $rawAssignments = is_array($raw['assignments'] ?? null) ? $raw['assignments'] : [];
+            if ($rawAssignments === [] && is_array($raw['roles'] ?? null)) {
+                foreach ($raw['roles'] as $role) {
+                    $rawAssignments[] = ['role' => (string) $role, 'scopeType' => 'tenant', 'scopeId' => null];
+                }
+            }
+            foreach ($rawAssignments as $ra) {
+                $assignment = RoleAssignmentDTO::fromArray($ra);
+                if ($assignment === null) {
+                    continue;
+                }
+                if ($assignment->role === 'master_administrator') {
+                    continue; // Never import global master privileges into a tenant.
+                }
+                $scopeId = null;
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && $assignment->scopeId !== null) {
+                    $scopeId = $groupMap[$assignment->scopeId] ?? null;
+                    if ($scopeId === null) {
+                        continue;
+                    }
+                } elseif ($assignment->scopeType === RoleAssignmentDTO::SCOPE_CI && $assignment->scopeId !== null) {
+                    $scopeId = $assetMap[$assignment->scopeId] ?? null;
+                    if ($scopeId === null) {
+                        continue;
+                    }
+                }
+                $assignments[$assignment->role . '|' . $assignment->scopeType . '|' . ($scopeId ?? '')] = new RoleAssignmentDTO($assignment->role, $assignment->scopeType, $scopeId);
+            }
+            if ($assignments === []) {
+                $assignments['service_requester|tenant|'] = new RoleAssignmentDTO('service_requester', RoleAssignmentDTO::SCOPE_TENANT, null);
+            }
+            $authSource = in_array(($raw['authSource'] ?? 'local'), ['local', 'ldap'], true) ? (string) $raw['authSource'] : 'local';
+            $passwordHash = $existing !== null && !$isDryPlaceholder
+                ? $existing->passwordHash
+                : password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT);
+            $accountType = in_array(($raw['accountType'] ?? 'person'), ['person', 'service'], true) ? (string) $raw['accountType'] : 'person';
+            $user = new UserDTO(
+                id: $entry['newId'],
+                tenantId: $realTarget,
+                name: trim((string) ($raw['name'] ?? $entry['email'])),
+                email: $entry['email'],
+                title: (string) ($raw['title'] ?? ''),
+                passwordHash: $passwordHash,
+                roles: [],
+                groupIds: $groupIds,
+                active: (bool) ($raw['active'] ?? true),
+                createdAt: $existing !== null && !$isDryPlaceholder ? $existing->createdAt : (string) ($raw['createdAt'] ?? Dates::now()),
+                updatedAt: Dates::now(),
+                lastLoginAt: $existing !== null && !$isDryPlaceholder ? $existing->lastLoginAt : null,
+                assignments: array_values($assignments),
+                authSource: $authSource,
+                externalId: isset($raw['externalId']) && $raw['externalId'] !== '' ? (string) $raw['externalId'] : null,
+                directoryId: null,
+                apiTokens: $existing !== null && !$isDryPlaceholder ? $existing->apiTokens : [],
+                accountType: $accountType,
+                apiOnly: (bool) ($raw['apiOnly'] ?? ($accountType === 'service')),
+                phone: isset($raw['phone']) && $raw['phone'] !== '' ? (string) $raw['phone'] : null,
+                location: isset($raw['location']) && $raw['location'] !== '' ? (string) $raw['location'] : null,
+            );
+            $counts['users']++;
+            if ($authSource === 'local' && $existing === null && !$dry) {
+                $importedLocalUserWarning = true;
+            }
+            if (!$dry) {
+                $this->app->usersRepo->save($user);
+            }
+        }
+        if ($importedLocalUserWarning) {
+            $warnings[] = 'Imported local users have unguessable passwords; an administrator must set a new password before they can sign in.';
+        }
+
+        // --- Assets -------------------------------------------------------
+        $counts['assets'] = 0;
+        foreach ($assetRows as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['ciNumber'] = $existing?->ciNumber ?? (string) ($raw['ciNumber'] ?? '');
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+            $raw['roomId'] = $this->mapId($raw['roomId'] ?? null, $assetMap);
+            $raw['rackId'] = $this->mapId($raw['rackId'] ?? null, $assetMap);
+            $raw['networkId'] = $this->mapId($raw['networkId'] ?? null, $assetMap);
+            $raw['decommissionedById'] = $this->mapId($raw['decommissionedById'] ?? null, $userMap);
+            $deps = [];
+            foreach (($raw['dependsOnIds'] ?? []) as $dep) {
+                if (is_string($dep) && isset($assetMap[$dep]) && !in_array($assetMap[$dep], $deps, true)) {
+                    $deps[] = $assetMap[$dep];
+                }
+            }
+            $raw['dependsOnIds'] = $deps;
+            if ($existing !== null && $realTarget !== '') {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['assets']++;
+            if (!$dry) {
+                $this->app->assetsRepo->save(AssetDTO::fromArray($raw));
+            }
+        }
+
+        // --- Categories ---------------------------------------------------
+        $counts['categories'] = 0;
+        $existingCategories = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->categoriesRepo->forTenant($realTarget) as $c) {
+                $existingCategories[$c->objectType . '|' . $c->id] = $c;
+            }
+        }
+        foreach (($sections['categories'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $objectType = (string) ($raw['objectType'] ?? '');
+            $existing = $existingCategories[$objectType . '|' . $raw['id']] ?? null;
+            $raw['tenantId'] = $realTarget;
+            $raw['base'] = false;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['categories']++;
+            if (!$dry) {
+                $this->app->categoriesRepo->save(CategoryDTO::fromArray($raw));
+            }
+        }
+
+        // --- Value lists --------------------------------------------------
+        $counts['valueLists'] = 0;
+        $existingValues = [];
+        $validListKeys = $this->app->dataListService->listKeys();
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->dataListsRepo->forTenant($realTarget) as $v) {
+                $existingValues[$v->listKey . '|' . $v->id] = $v;
+            }
+        }
+        foreach (($sections['valueLists'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $listKey = (string) ($raw['listKey'] ?? '');
+            if (!in_array($listKey, $validListKeys, true)) {
+                $warnings[] = sprintf('Skipped value-list entry %s: unknown list %s.', (string) $raw['id'], $listKey);
+                continue;
+            }
+            $reserved = false;
+            foreach ($this->app->dataListService->baseEntries($listKey) as $base) {
+                if ($base->id === $raw['id']) {
+                    $reserved = true;
+                    break;
+                }
+            }
+            if ($reserved) {
+                $warnings[] = sprintf('Skipped value-list entry %s/%s: id is reserved by the immutable base list.', $listKey, (string) $raw['id']);
+                continue;
+            }
+            $existing = $existingValues[$listKey . '|' . $raw['id']] ?? null;
+            $raw['tenantId'] = $realTarget;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['valueLists']++;
+            if (!$dry) {
+                $this->app->dataListsRepo->save(DataListEntryDTO::fromArray($raw));
+            }
+        }
+
+        // --- SLA levels ---------------------------------------------------
+        $counts['slaLevels'] = 0;
+        $existingSla = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->slaLevelsRepo->forTenant($realTarget) as $s) {
+                $existingSla[$s->criticality . '|' . $s->environment] = $s;
+            }
+        }
+        foreach (($sections['slaLevels'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $key = ((string) ($raw['criticality'] ?? 'medium')) . '|' . ((string) ($raw['environment'] ?? 'production'));
+            $existing = $existingSla[$key] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('sla');
+            $raw['tenantId'] = $realTarget;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['slaLevels']++;
+            if (!$dry) {
+                $this->app->slaLevelsRepo->save(SlaLevelDTO::fromArray($raw));
+            }
+        }
+
+        // --- Routing rules ------------------------------------------------
+        $counts['routingRules'] = 0;
+        $existingRules = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->rulesRepo->forTenant($realTarget) as $r) {
+                $existingRules[$r->name] = $r;
+            }
+        }
+        foreach (($sections['routingRules'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $groupId = $this->mapId($raw['groupId'] ?? null, $groupMap);
+            if ($groupId === null) {
+                $warnings[] = sprintf('Skipped routing rule “%s”: target support group was not imported.', (string) ($raw['name'] ?? ''));
+                continue;
+            }
+            $existing = $existingRules[(string) ($raw['name'] ?? '')] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('rule');
+            $raw['tenantId'] = $realTarget;
+            $raw['groupId'] = $groupId;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['routingCursor'] = 0;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['routingRules']++;
+            if (!$dry) {
+                $this->app->rulesRepo->save(RoutingRuleDTO::fromArray($raw));
+            }
+        }
+
+        // --- Mail queues --------------------------------------------------
+        $counts['mailQueues'] = 0;
+        $existingQueues = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->mailQueuesRepo->forTenant($realTarget) as $q) {
+                $existingQueues[strtolower($q->email)] = $q;
+            }
+        }
+        foreach (($sections['mailQueues'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $email = strtolower(trim((string) ($raw['email'] ?? '')));
+            if ($email === '' || !Input::isEmail($email)) {
+                $warnings[] = 'Skipped a mail queue with an invalid email address.';
+                continue;
+            }
+            $existing = $existingQueues[$email] ?? null;
+            if ($existing !== null && !$isDryPlaceholder && $existing->tenantId !== $realTarget) {
+                $warnings[] = sprintf('Skipped mail queue %s: address is used by another tenant.', $email);
+                continue;
+            }
+            $raw['id'] = $existing?->id ?? Ids::new('mq');
+            $raw['tenantId'] = $realTarget;
+            $raw['email'] = $email;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['mailQueues']++;
+            if (!$dry) {
+                $this->app->mailQueuesRepo->save(MailQueueDTO::fromArray($raw));
+            }
+        }
+
+        // --- Change templates --------------------------------------------
+        $counts['changeTemplates'] = 0;
+        $existingTemplates = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->changeTemplatesRepo->forTenant($realTarget) as $t) {
+                $existingTemplates[mb_strtolower($t->name)] = $t;
+            }
+        }
+        $templateMap = [];
+        foreach (($sections['changeTemplates'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $name = trim((string) ($raw['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $existing = $existingTemplates[mb_strtolower($name)] ?? null;
+            $newId = $existing?->id ?? Ids::new('ctpl');
+            if (is_string($raw['id'] ?? null)) {
+                $templateMap[$raw['id']] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['updatedById'] = $this->mapId($raw['updatedById'] ?? null, $userMap) ?? $ctx->user->id;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['changeTemplates']++;
+            if (!$dry) {
+                $this->app->changeTemplatesRepo->save(ChangeTemplateDTO::fromArray($raw));
+            }
+        }
+
+        // --- Calendar windows --------------------------------------------
+        $counts['calendarWindows'] = 0;
+        $existingWindows = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->calendarWindowsRepo->forTenant($realTarget) as $w) {
+                $existingWindows[$w->name . '|' . $w->start] = $w;
+            }
+        }
+        foreach (($sections['calendarWindows'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $key = ((string) ($raw['name'] ?? '')) . '|' . ((string) ($raw['start'] ?? ''));
+            $existing = $existingWindows[$key] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('cw');
+            $raw['tenantId'] = $realTarget;
+            $assetIds = [];
+            foreach (($raw['assetIds'] ?? []) as $oldAssetId) {
+                if (is_string($oldAssetId) && isset($assetMap[$oldAssetId]) && !in_array($assetMap[$oldAssetId], $assetIds, true)) {
+                    $assetIds[] = $assetMap[$oldAssetId];
+                }
+            }
+            $raw['assetIds'] = $assetIds;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['calendarWindows']++;
+            if (!$dry) {
+                $this->app->calendarWindowsRepo->save(ChangeCalendarWindowDTO::fromArray($raw));
+            }
+        }
+
+        // --- Knowledge ----------------------------------------------------
+        $counts['knowledge'] = 0;
+        $knowledgeMap = [];
+        foreach (($sections['knowledge'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $newId = Ids::new('kb');
+            if (is_string($raw['id'] ?? null)) {
+                $knowledgeMap[$raw['id']] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'KB-000000') : $this->app->sequenceRepo->nextKnowledgeNumber($realTarget);
+            $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['reviewerId'] = $this->mapId($raw['reviewerId'] ?? null, $userMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+            $counts['knowledge']++;
+            if (!$dry) {
+                $this->app->knowledgeRepo->save(KnowledgeArticleDTO::fromArray($raw));
+            }
+        }
+
+        // --- Full transactional data -------------------------------------
+        $ticketMap = [];
+        $ticketNumberMap = [];
+        $changeMap = [];
+        $problemMap = [];
+        $serviceRequestMap = [];
+        $feedbackMap = [];
+        $pirMap = [];
+        $full = ($sections['counters'] ?? null) !== null || array_key_exists('tickets', $sections) || array_key_exists('changes', $sections);
+        if ($full && $includeTransactions) {
+            // Tickets first (problems/changes reference them; feedback/PIR attach to them).
+            $counts['tickets'] = 0;
+            foreach (($sections['tickets'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newId = Ids::new('tkt');
+                $newNumber = $dry ? (string) ($raw['number'] ?? 'INC-000000') : $this->app->sequenceRepo->nextTicketNumber($realTarget);
+                if ($oldId !== null) {
+                    $ticketMap[$oldId] = $newId;
+                    $ticketNumberMap[$oldId] = $newNumber;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['number'] = $newNumber;
+                $raw['reportedById'] = $this->mapId($raw['reportedById'] ?? null, $userMap);
+                $raw['groupId'] = $this->mapId($raw['groupId'] ?? null, $groupMap);
+                $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                if (is_array($raw['comments'] ?? null)) {
+                    foreach ($raw['comments'] as &$comment) {
+                        if (is_array($comment)) {
+                            $comment['authorId'] = $this->mapId($comment['authorId'] ?? null, $userMap) ?? (string) ($comment['authorId'] ?? '');
+                        }
+                    }
+                    unset($comment);
+                }
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['tickets']++;
+                if (!$dry) {
+                    $this->app->ticketsRepo->save(TicketDTO::fromArray($raw));
+                }
+            }
+
+            $counts['changes'] = 0;
+            foreach (($sections['changes'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = Ids::new('chg');
+                if (is_string($raw['id'] ?? null)) {
+                    $changeMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'CHG-000000') : $this->app->sequenceRepo->nextChangeNumber($realTarget);
+                foreach (['createdById', 'submittedById', 'decidedById', 'startedById', 'cancelledById'] as $key) {
+                    $raw[$key] = $this->mapId($raw[$key] ?? null, $userMap);
+                }
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['templateId'] = $this->mapId($raw['templateId'] ?? null, $templateMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['changes']++;
+                if (!$dry) {
+                    $this->app->changesRepo->save(ChangeDTO::fromArray($raw));
+                }
+            }
+
+            $counts['problems'] = 0;
+            foreach (($sections['problems'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = Ids::new('prb');
+                if (is_string($raw['id'] ?? null)) {
+                    $problemMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'PRB-000000') : $this->app->sequenceRepo->nextProblemNumber($realTarget);
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['incidentIds'] = $this->mapList($raw['incidentIds'] ?? [], $ticketMap);
+                $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['problems']++;
+                if (!$dry) {
+                    $this->app->problemsRepo->save(ProblemDTO::fromArray($raw));
+                }
+            }
+
+            $counts['serviceRequests'] = 0;
+            foreach (($sections['serviceRequests'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = Ids::new('srv');
+                if (is_string($raw['id'] ?? null)) {
+                    $serviceRequestMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'SR-000000') : $this->app->sequenceRepo->nextServiceRequestNumber($realTarget);
+                $raw['requestedById'] = $this->mapId($raw['requestedById'] ?? null, $userMap) ?? '';
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['serviceRequests']++;
+                if (!$dry) {
+                    $this->app->serviceRequestsRepo->save(ServiceRequestDTO::fromArray($raw));
+                }
+            }
+
+            $counts['feedback'] = 0;
+            foreach (($sections['feedback'] ?? []) as $raw) {
+                if (!is_array($raw) || !is_string($raw['ticketId'] ?? null) || !isset($ticketMap[$raw['ticketId']])) {
+                    continue;
+                }
+                $oldFeedbackId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newFeedbackId = Ids::new('fbk');
+                if ($oldFeedbackId !== null) {
+                    $feedbackMap[$oldFeedbackId] = $newFeedbackId;
+                }
+                $raw['id'] = $newFeedbackId;
+                $raw['tenantId'] = $realTarget;
+                $raw['ticketId'] = $ticketMap[$raw['ticketId']];
+                $raw['ticketNumber'] = $ticketNumberMap[$raw['ticketId']] ?? (string) ($raw['ticketNumber'] ?? '');
+                $counts['feedback']++;
+                if (!$dry) {
+                    $this->app->feedbackRepo->save(FeedbackDTO::fromArray($raw));
+                }
+            }
+
+            $counts['pirs'] = 0;
+            foreach (($sections['pirs'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = Ids::new('pir');
+                if (is_string($raw['id'] ?? null)) {
+                    $pirMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $oldPirTicketId = is_string($raw['ticketId'] ?? null) ? $raw['ticketId'] : null;
+                $raw['ticketId'] = $this->mapId($raw['ticketId'] ?? null, $ticketMap);
+                if ($oldPirTicketId !== null && isset($ticketNumberMap[$oldPirTicketId])) {
+                    $raw['ticketNumber'] = $ticketNumberMap[$oldPirTicketId];
+                }
+                $raw['facilitatorId'] = $this->mapId($raw['facilitatorId'] ?? null, $userMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $counts['pirs']++;
+                if (!$dry) {
+                    $this->app->pirRepo->save(PirDTO::fromArray($raw));
+                }
+            }
+
+            $counts['improvementActions'] = 0;
+            foreach (($sections['improvementActions'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('imp');
+                $raw['tenantId'] = $realTarget;
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $sourceMap = match ((string) ($raw['sourceType'] ?? '')) {
+                    'pir' => $pirMap,
+                    'problem' => $problemMap,
+                    'change_failure' => $changeMap,
+                    'feedback' => $feedbackMap,
+                    default => [],
+                };
+                $raw['sourceId'] = $this->mapId($raw['sourceId'] ?? null, $sourceMap);
+                $counts['improvementActions']++;
+                if (!$dry) {
+                    $this->app->improvementActionsRepo->save(ImprovementActionDTO::fromArray($raw));
+                }
+            }
+        } elseif ($full && !$includeTransactions) {
+            $counts['transactionsSkipped'] = 1;
+        }
+
+        // --- Attachments --------------------------------------------------
+        $counts['attachments'] = 0;
+        $entityMaps = [
+            'ticket' => $ticketMap,
+            'change' => $changeMap,
+            'problem' => $problemMap,
+            'service_request' => $serviceRequestMap,
+            'knowledge' => $knowledgeMap,
+            'asset' => $assetMap,
+        ];
+        foreach (($sections['attachments'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $entityType = (string) ($raw['entityType'] ?? '');
+            $oldEntityId = (string) ($raw['entityId'] ?? '');
+            $newEntityId = $entityMaps[$entityType][$oldEntityId] ?? null;
+            if ($newEntityId === null) {
+                continue;
+            }
+            $encoded = (string) ($raw['contentBase64'] ?? '');
+            $bytes = base64_decode($encoded, true);
+            if ($bytes === false || $bytes === '' || !hash_equals((string) ($raw['sha256'] ?? ''), hash('sha256', $bytes))) {
+                $warnings[] = sprintf('Skipped attachment %s: content checksum does not match.', (string) ($raw['filename'] ?? 'unknown'));
+                continue;
+            }
+            $newAttachmentId = Ids::new('att');
+            $raw['id'] = $newAttachmentId;
+            $raw['tenantId'] = $realTarget;
+            $raw['entityId'] = $newEntityId;
+            $raw['sizeBytes'] = strlen($bytes);
+            $raw['uploadedById'] = $this->mapId($raw['uploadedById'] ?? null, $userMap) ?? $ctx->user->id;
+            unset($raw['contentBase64']);
+            $counts['attachments']++;
+            if (!$dry) {
+                $this->app->attachmentStorage->write($newAttachmentId, $bytes);
+                $this->app->attachmentsRepo->save(AttachmentDTO::fromArray($raw));
+            }
+        }
+
+        // --- Counters (merge max so future numbering never regresses) ----
+        if (!$dry && is_array($sections['counters'] ?? null)) {
+            $this->app->store->mutate('counters.json', static function (array &$doc) use ($sections, $realTarget): void {
+                foreach (self::COUNTER_BUCKETS as $bucket) {
+                    if (!isset($sections['counters'][$bucket])) {
+                        continue;
+                    }
+                    $doc[$bucket] = is_array($doc[$bucket] ?? null) ? $doc[$bucket] : [];
+                    $doc[$bucket][$realTarget] = max((int) ($doc[$bucket][$realTarget] ?? 0), (int) $sections['counters'][$bucket]);
+                }
+            }, ['version' => 1]);
+        }
+
+        return ['counts' => $counts, 'warnings' => array_values(array_unique($warnings))];
+    }
+
+    /** @param array<string,string> $map */
+    private function mapId(mixed $oldId, array $map): ?string
+    {
+        if (!is_string($oldId) || $oldId === '') {
+            return null;
+        }
+        return $map[$oldId] ?? null;
+    }
+
+    /** @param array<string,string> $map @return string[] */
+    private function mapList(mixed $ids, array $map): array
+    {
+        $out = [];
+        if (!is_array($ids)) {
+            return $out;
+        }
+        foreach ($ids as $oldId) {
+            if (is_string($oldId) && isset($map[$oldId]) && !in_array($map[$oldId], $out, true)) {
+                $out[] = $map[$oldId];
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string,string> $userMap @return array<int, array<string, mixed>> */
+    private function mapEvents(mixed $events, array $userMap): array
+    {
+        $out = [];
+        if (!is_array($events)) {
+            return $out;
+        }
+        foreach ($events as $event) {
+            if (!is_array($event)) {
+                continue;
+            }
+            if (isset($event['actorId']) && is_string($event['actorId']) && $event['actorId'] !== '') {
+                $event['actorId'] = $this->mapId($event['actorId'], $userMap) ?? $event['actorId'];
+            }
+            $out[] = $event;
+        }
+        return $out;
+    }
+}

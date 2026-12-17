@@ -80,6 +80,10 @@ final class NotificationService
         $supportEmail = $tenant->supportEmail ?? 'the service desk';
         $composed = $this->compose($ticket, $tenant, $kind, $context);
 
+        $feedbackUrl = '';
+        if (is_string($context['feedbackToken'] ?? null) && $context['feedbackToken'] !== '') {
+            $feedbackUrl = $base . '/#/feedback?token=' . rawurlencode((string) $context['feedbackToken']);
+        }
         if ($isAgent) {
             $templateVars = [
                 'tenantName' => $tenant->name,
@@ -109,6 +113,7 @@ final class NotificationService
                 'portalUrl' => $base . '/',
                 'privacyUrl' => $base . '/#/privacy',
                 'unsubscribeUrl' => $base . '/#/unsubscribe?token=' . rawurlencode($token),
+                'feedbackUrl' => $feedbackUrl,
             ];
             $textBody = $this->render('update.text.php', $templateVars);
             $htmlBody = $this->render('update.html.php', $templateVars);
@@ -220,6 +225,18 @@ final class NotificationService
                 'headline' => 'We received your incident',
                 'intro' => sprintf(
                     'Thank you for contacting %s. Your incident has been logged and our team will respond according to its priority.',
+                    $tenant->name
+                ),
+                'comment' => null,
+            ];
+        }
+
+        if ($kind === 'feedback_request') {
+            return [
+                'subject' => sprintf('[%s] How did we do?', $ticket->number),
+                'headline' => 'Tell us how we did',
+                'intro' => sprintf(
+                    'Your incident has been resolved. Please take a moment to rate the support you received from %s — it helps us improve.',
                     $tenant->name
                 ),
                 'comment' => null,

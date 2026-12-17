@@ -13,7 +13,7 @@ final class JsonCategoryRepository implements CategoryRepositoryInterface
     public function find(string $tenantId,string $id): ?CategoryDTO { foreach($this->forTenant($tenantId) as $c){ if($c->id===$id) return $c; } return null; }
     public function save(CategoryDTO $category): void {
         $this->store->mutate(self::FILE,static function(array &$doc) use($category): void {
-            $doc['items']=$doc['items']??[]; foreach($doc['items'] as $idx=>$i){ if(is_array($i)&&($i['id']??null)===$category->id){ $doc['items'][$idx]=$category->toArray(); return; } }
+            $doc['items']=$doc['items']??[]; foreach($doc['items'] as $idx=>$i){ if(is_array($i)&&($i['id']??null)===$category->id&&($i['tenantId']??null)===$category->tenantId){ $doc['items'][$idx]=$category->toArray(); return; } }
             $doc['items'][]=$category->toArray();
         },self::DEFAULT_DOC);
     }

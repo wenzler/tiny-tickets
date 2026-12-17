@@ -15,6 +15,7 @@
  * @var string      $portalUrl
  * @var string      $privacyUrl
  * @var string      $unsubscribeUrl
+ * @var string      $feedbackUrl
  */
 
 use TinyTickets\Support\Html;
@@ -60,6 +61,11 @@ use TinyTickets\Support\Html;
                 <td style="border-radius:8px;background-color:#2563eb;">
                   <a href="<?= Html::e($portalUrl) ?>" style="display:inline-block;padding:11px 20px;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;">Open the service desk</a>
                 </td>
+                <?php if (($feedbackUrl ?? '') !== ''): ?>
+                <td style="padding-left:10px;border-radius:8px;background-color:#f1f5f9;">
+                  <a href="<?= Html::e($feedbackUrl) ?>" style="display:inline-block;padding:11px 20px;color:#1d4ed8;text-decoration:none;font-weight:600;font-size:14px;">Rate our support</a>
+                </td>
+                <?php endif; ?>
               </tr>
             </table>
             <div style="border-top:1px solid #e5e7eb;padding-top:16px;font-size:12px;line-height:1.65;color:#6b7280;">

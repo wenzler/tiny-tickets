@@ -25,6 +25,7 @@ use TinyTickets\Modules\ChangeModule;
 use TinyTickets\Modules\CoreModule;
 use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
+use TinyTickets\Modules\ImprovementModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\ServiceRequestModule;
@@ -34,6 +35,11 @@ use TinyTickets\Data\Json\JsonAttachmentRepository;
 use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
+use TinyTickets\Data\Json\JsonChangeTemplateRepository;
+use TinyTickets\Data\Json\JsonChangeCalendarWindowRepository;
+use TinyTickets\Data\Json\JsonFeedbackRepository;
+use TinyTickets\Data\Json\JsonPirRepository;
+use TinyTickets\Data\Json\JsonImprovementActionRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonKnowledgeRepository;
@@ -63,6 +69,11 @@ use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
+use TinyTickets\Services\ChangeTemplateService;
+use TinyTickets\Services\ChangeCalendarWindowService;
+use TinyTickets\Services\FeedbackService;
+use TinyTickets\Services\PirService;
+use TinyTickets\Services\ImprovementActionService;
 use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\DirectoryService;
 use TinyTickets\Services\MailAgentService;
@@ -81,6 +92,7 @@ use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
 use TinyTickets\Services\TenantService;
+use TinyTickets\Services\TenantTransferService;
 use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\UserService;
@@ -110,6 +122,11 @@ final class App
     public readonly AttachmentStorage $attachmentStorage;
     public readonly JsonArchiveStore $archiveStore;
     public readonly JsonChangeRepository $changesRepo;
+    public readonly JsonChangeTemplateRepository $changeTemplatesRepo;
+    public readonly JsonChangeCalendarWindowRepository $calendarWindowsRepo;
+    public readonly JsonFeedbackRepository $feedbackRepo;
+    public readonly JsonPirRepository $pirRepo;
+    public readonly JsonImprovementActionRepository $improvementActionsRepo;
     public readonly JsonTenantRepository $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
@@ -132,12 +149,18 @@ final class App
     public readonly AssetService $assetService;
     public readonly AttachmentService $attachmentService;
     public readonly ChangeService $changeService;
+    public readonly ChangeTemplateService $changeTemplateService;
+    public readonly ChangeCalendarWindowService $calendarWindowService;
+    public readonly FeedbackService $feedbackService;
+    public readonly PirService $pirService;
+    public readonly ImprovementActionService $improvementActionService;
     public readonly PrivacyService $privacy;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
     public readonly SetupService $setup;
     public readonly AuthService $auth;
     public readonly TenantService $tenantService;
+    public readonly TenantTransferService $tenantTransferService;
     public readonly GroupService $groupService;
     public readonly UserService $userService;
     public readonly RoutingRuleService $routingRuleService;
@@ -186,6 +209,11 @@ final class App
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
         $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
+        $this->changeTemplatesRepo = new JsonChangeTemplateRepository($this->store);
+        $this->calendarWindowsRepo = new JsonChangeCalendarWindowRepository($this->store);
+        $this->feedbackRepo = new JsonFeedbackRepository($this->store);
+        $this->pirRepo = new JsonPirRepository($this->store);
+        $this->improvementActionsRepo = new JsonImprovementActionRepository($this->store);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
@@ -270,6 +298,8 @@ final class App
             $this->dataListService
         );
         $changeTransformer = new ChangeTransformer($this->itsm);
+        $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService);
+        $this->calendarWindowService = new ChangeCalendarWindowService($this->calendarWindowsRepo, $this->assetsRepo);
         $this->changeService = new ChangeService(
             $this->changesRepo,
             $this->sequenceRepo,
@@ -278,8 +308,13 @@ final class App
             $this->itsm,
             new ChangeInputTransformer(),
             $changeTransformer,
-            $this->categoryService
+            $this->categoryService,
+            $this->changeTemplateService,
+            $this->calendarWindowService
         );
+        $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo);
+        $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo);
+        $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
@@ -295,7 +330,9 @@ final class App
             $this->sla,
             $this->notifications,
             $this->itsm,
-            $this->categoryService
+            $this->categoryService,
+            $this->feedbackService,
+            $this->pirService
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
@@ -309,6 +346,7 @@ final class App
         $this->modules->register(new AssetModule());
         $this->modules->register(new CategoryModule());
         $this->modules->register(new AttachmentModule());
+        $this->modules->register(new ImprovementModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -328,6 +366,7 @@ final class App
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);
+        $this->tenantTransferService = new TenantTransferService($this);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();
@@ -358,7 +397,9 @@ final class App
                 throw new HttpException(428, 'setup_required', 'Tiny Tickets has not been set up yet. Complete the setup wizard to continue.');
             }
 
-            if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request)) {
+            $publicTokenPost = $request->method === 'POST'
+                && preg_match('#^/api/feedback/[^/]+$#', $request->path) === 1;
+            if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request) && !$publicTokenPost) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {
                     throw new HttpException(403, 'csrf_failed', 'Your session token is missing or has expired. Refresh the page and try again.');

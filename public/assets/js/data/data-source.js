@@ -149,6 +149,31 @@ export class HttpDataSource {
     return (await this.http.post(`/changes/${encodeURIComponent(id)}/cancel`, payload)).data;
   }
 
+  // --- Change templates & calendar windows --------------------------------
+  async listChangeTemplates(includeInactive = false) {
+    return (await this.http.get('/change-templates', includeInactive ? { includeInactive: '1' } : {})).data;
+  }
+  async createChangeTemplate(payload) { return (await this.http.post('/change-templates', payload)).data; }
+  async updateChangeTemplate(id, payload) { return (await this.http.patch(`/change-templates/${encodeURIComponent(id)}`, payload)).data; }
+  async deactivateChangeTemplate(id) { return (await this.http.delete(`/change-templates/${encodeURIComponent(id)}`)).data; }
+  async listCalendarWindows(params = {}) { return (await this.http.get('/change-calendar/windows', params)).data; }
+  async createCalendarWindow(payload) { return (await this.http.post('/change-calendar/windows', payload)).data; }
+  async updateCalendarWindow(id, payload) { return (await this.http.patch(`/change-calendar/windows/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteCalendarWindow(id) { return (await this.http.delete(`/change-calendar/windows/${encodeURIComponent(id)}`)).data; }
+
+  // --- Feedback, PIRs and continual improvement ---------------------------
+  async listFeedback(params = {}) { return (await this.http.get('/feedback', params)).data; }
+  async getFeedback(token) { return (await this.http.get(`/feedback/${encodeURIComponent(token)}`)).data; }
+  async submitFeedback(token, payload) { return (await this.http.post(`/feedback/${encodeURIComponent(token)}`, payload)).data; }
+  async listPirs() { return (await this.http.get('/pirs')).data; }
+  async getPir(id) { return (await this.http.get(`/pirs/${encodeURIComponent(id)}`)).data; }
+  async createPir(payload) { return (await this.http.post('/pirs', payload)).data; }
+  async updatePir(id, payload) { return (await this.http.patch(`/pirs/${encodeURIComponent(id)}`, payload)).data; }
+  async listImprovementActions(params = {}) { return (await this.http.get('/improvement-actions', params)).data; }
+  async createImprovementAction(payload) { return (await this.http.post('/improvement-actions', payload)).data; }
+  async updateImprovementAction(id, payload) { return (await this.http.patch(`/improvement-actions/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteImprovementAction(id) { return (await this.http.delete(`/improvement-actions/${encodeURIComponent(id)}`)).data; }
+
   // --- Support groups -----------------------------------------------------
   async listGroups() {
     return this.http.get('/groups');
@@ -270,6 +295,15 @@ export class HttpDataSource {
   }
   async deleteTenant(id, payload) {
     return (await this.http.post(`/tenants/${encodeURIComponent(id)}/delete`, payload)).data;
+  }
+  async exportTenant(id, params = {}) {
+    return (await this.http.get(`/tenants/${encodeURIComponent(id)}/export`, params)).data;
+  }
+  async importTenant(id, payload) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(id)}/import`, payload)).data;
+  }
+  async cloneTenant(payload) {
+    return (await this.http.post('/tenants/clone', payload)).data;
   }
 
   // --- Email outbox --------------------------------------------------------

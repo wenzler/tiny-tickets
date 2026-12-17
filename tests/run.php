@@ -2727,6 +2727,463 @@ test('requester contact fields, tenant contact lookup and opened-by filters work
     ok(!in_array($article->id, array_column($kbOther['items'], 'id'), true));
 });
 
+
+echo "\nChange templates and freeze / maintenance calendar\n";
+
+test('standard change templates prefill fields, schedule next window, snapshot versions and pre-approve safely', function () use ($app, &$adminCtx, &$changeAgentCtx, &$changeManagerCtx, &$requesterCtx): void {
+    $ci = $app->assetService->create($adminCtx, ['name' => 'Template Patching Service', 'type' => 'service', 'criticality' => 'medium']);
+    $base = [
+        'name' => 'Monthly OS patching window',
+        'description' => 'Standard monthly patching for managed servers.',
+        'changeType' => 'standard',
+        'risk' => 'low',
+        'impact' => 'low',
+        'category' => 'infrastructure',
+        'titleTemplate' => 'Monthly OS patching — production servers',
+        'descriptionTemplate' => 'Apply the approved monthly OS patch baseline on ${date}.',
+        'reasonTemplate' => 'Keep servers within vendor security patch compliance.',
+        'implementationPlan' => 'Drain from load balancer, install approved updates, reboot if required, restore to service.',
+        'rollbackPlan' => 'Restore the pre-patch snapshot and reattach the server to the load balancer.',
+        'testPlan' => 'Verify monitoring heartbeats, application health checks and event log cleanliness.',
+        'scheduleDay' => 6,
+        'scheduleStartTime' => '22:00',
+        'scheduleDurationMinutes' => 240,
+        'preApproved' => true,
+    ];
+    $template = $app->changeTemplateService->create($changeAgentCtx, $base);
+    same(1, $template->version);
+    same('standard', $template->changeType);
+    ok($template->preApproved, 'standard templates can be pre-approved');
+    ok($template->id !== '', 'template id generated');
+
+    // Only standard changes may be pre-approved; requesters cannot manage templates.
+    $bad = $base;
+    $bad['name'] = 'Invalid pre-approved normal change';
+    $bad['changeType'] = 'normal';
+    $e = expectHttp(fn () => $app->changeTemplateService->create($changeAgentCtx, $bad), 422, 'validation_failed');
+    ok(isset($e->details['fields']['preApproved']));
+    expectHttp(fn () => $app->changeTemplateService->create($requesterCtx, $base), 403, 'forbidden');
+
+    // Create a change from the template without supplying prefilled content or dates.
+    $created = $app->changeService->create($changeAgentCtx, [
+        'templateId' => $template->id,
+        'assetIds' => [$ci->id],
+    ]);
+    same('approved', $created->status, 'pre-approved standard change is created approved');
+    ok($created->preApproved, 'change records preApproved snapshot');
+    same($template->id, $created->templateId);
+    same('Monthly OS patching window', $created->templateName);
+    same(1, $created->templateVersion);
+    same('Monthly OS patching — production servers', $created->title);
+    ok(str_contains($created->description, 'Apply the approved monthly OS patch baseline on ' . gmdate('Y-m-d')), 'date placeholder replaced');
+    ok($created->plannedStart !== '' && $created->plannedEnd !== '', 'next scheduled window applied');
+    same(240, (int) round((strtotime($created->plannedEnd) - strtotime($created->plannedStart)) / 60));
+    same(6, (int) gmdate('w', strtotime($created->plannedStart)), 'window starts on configured UTC weekday');
+    ok(str_contains($created->plannedStart, 'T22:00'), 'window starts at configured UTC time');
+    $detail = $app->changeService->show($changeAgentCtx, $created->id);
+    same('Pre-approved standard change template: Monthly OS patching window v1.', $detail['decisionNote']);
+    $types = array_column($detail['events'], 'type');
+    ok(in_array('change_preapproved', $types, true), 'pre-approval audit event recorded');
+    ok(!in_array('change_submitted', $types, true), 'pre-approved flow skips manual submission');
+
+    // Updating the template increments its version but never rewrites the existing change snapshot.
+    $updatedTemplate = $app->changeTemplateService->update($changeAgentCtx, $template->id, ['name' => 'Monthly OS patching window', 'description' => 'Updated template description']);
+    same(2, $updatedTemplate->version);
+    $again = $app->changeService->show($changeAgentCtx, $created->id);
+    same(1, $again['templateVersion']);
+    same('Monthly OS patching window', $again['templateName']);
+    ok(isset($again['freezeConflicts']) && is_array($again['freezeConflicts']));
+    same(0, count($again['freezeConflicts']));
+});
+
+test('change freeze windows block submission/approval/pre-approval and maintenance windows appear on the calendar', function () use ($app, &$adminCtx, &$changeAgentCtx, &$changeManagerCtx): void {
+    $ci = $app->assetService->create($adminCtx, ['name' => 'Freeze Target Service', 'type' => 'service', 'criticality' => 'medium']);
+    $otherCi = $app->assetService->create($adminCtx, ['name' => 'Unrelated Service', 'type' => 'service', 'criticality' => 'low']);
+    $template = $app->changeTemplateService->create($changeAgentCtx, [
+        'name' => 'Year-end freeze template',
+        'description' => 'Standard change used to test pre-approval blocking inside a freeze.',
+        'changeType' => 'standard', 'risk' => 'low', 'impact' => 'low', 'category' => 'infrastructure',
+        'titleTemplate' => 'Year-end standard maintenance',
+        'descriptionTemplate' => 'Apply approved maintenance during the year-end period.',
+        'reasonTemplate' => 'Routine maintenance.',
+        'implementationPlan' => 'Run the documented maintenance procedure and verify health checks.',
+        'rollbackPlan' => 'Back out using the documented rollback procedure.',
+        'testPlan' => 'Verify service health checks and monitoring after the change.',
+        'preApproved' => true,
+    ]);
+    // Global freeze 2028-03-01..2028-03-05 UTC.
+    $freeze = $app->calendarWindowService->create($changeAgentCtx, [
+        'name' => 'Year-end change freeze',
+        'type' => 'freeze',
+        'start' => '2028-03-01T00:00:00Z',
+        'end' => '2028-03-05T00:00:00Z',
+        'description' => 'No production changes during the year-end close.',
+        'assetIds' => [],
+    ]);
+    $maintenance = $app->calendarWindowService->create($changeAgentCtx, [
+        'name' => 'Monthly patching window',
+        'type' => 'maintenance',
+        'start' => '2028-03-11T22:00:00Z',
+        'end' => '2028-03-12T02:00:00Z',
+        'assetIds' => [$ci->id],
+    ]);
+    same('freeze', $freeze->type);
+    same('Monthly patching window', $maintenance->name);
+    expectHttp(fn () => $app->calendarWindowService->create($changeAgentCtx, ['name' => 'Bad window', 'type' => 'freeze', 'start' => '2028-03-05T00:00:00Z', 'end' => '2028-03-01T00:00:00Z']), 422, 'validation_failed');
+    expectHttp(fn () => $app->calendarWindowService->create($changeAgentCtx, ['name' => 'Bad asset freeze', 'type' => 'freeze', 'start' => '2028-03-01T00:00:00Z', 'end' => '2028-03-02T00:00:00Z', 'assetIds' => ['ast_missing']]), 422, 'validation_failed');
+
+    // CI-specific freeze does not block an unrelated CI.
+    $specific = $app->calendarWindowService->create($changeAgentCtx, [
+        'name' => 'Server-only freeze', 'type' => 'freeze',
+        'start' => '2028-04-01T00:00:00Z', 'end' => '2028-04-02T00:00:00Z',
+        'assetIds' => [$otherCi->id],
+    ]);
+    $unrelated = $app->changeService->create($changeAgentCtx, changePayload([$ci->id], '2028-04-01T10:00:00Z', '2028-04-01T12:00:00Z'));
+    same(0, count($app->changeService->freezeConflicts($unrelated)), 'CI-specific freeze does not apply to a different CI');
+
+    // Global freeze blocks submission of an overlapping draft.
+    $draft = $app->changeService->create($changeAgentCtx, changePayload([$ci->id], '2028-03-02T10:00:00Z', '2028-03-02T12:00:00Z', ['title' => 'Change during year-end freeze']));
+    $draftDetail = $app->changeService->show($changeAgentCtx, $draft->id);
+    same(true, $draftDetail['hasFreezeConflict']);
+    same(1, $draftDetail['freezeCount']);
+    same('Year-end change freeze', $draftDetail['freezeConflicts'][0]['name']);
+    $e = expectHttp(fn () => $app->changeService->submit($changeAgentCtx, $draft->id), 409, 'change_freeze');
+    ok(isset($e->details['freezes'][0]['name']));
+    // Moving the window outside the freeze allows submission.
+    $moved = $app->changeService->update($changeAgentCtx, $draft->id, [
+        'plannedStart' => '2028-03-07T10:00:00Z', 'plannedEnd' => '2028-03-07T12:00:00Z',
+    ]);
+    $submitted = $app->changeService->submit($changeAgentCtx, $moved->id);
+    same('submitted', $submitted->status);
+
+    // Pre-approved template creation inside a freeze stays a draft with a visible audit event.
+    $blocked = $app->changeService->create($changeAgentCtx, [
+        'templateId' => $template->id,
+        'assetIds' => [$ci->id],
+        'plannedStart' => '2028-03-03T10:00:00Z',
+        'plannedEnd' => '2028-03-03T12:00:00Z',
+    ]);
+    same('draft', $blocked->status, 'freeze blocks automatic pre-approval');
+    ok($blocked->preApproved, 'template still records that it is a pre-approved model');
+    $blockedDetail = $app->changeService->show($changeAgentCtx, $blocked->id);
+    ok(in_array('change_preapproval_blocked', array_column($blockedDetail['events'], 'type'), true));
+
+    // Calendar feed returns changes and active windows, and maintenance windows are editable/deletable.
+    $cal = $app->changeService->calendar($changeManagerCtx, '2028-03-01', '2028-03-31');
+    same('2028-03-01', $cal['from']);
+    ok(count($cal['changes']) >= 2);
+    $windowNames = array_column($cal['windows'], 'name');
+    ok(in_array('Year-end change freeze', $windowNames, true));
+    ok(in_array('Monthly patching window', $windowNames, true));
+    $updatedWindow = $app->calendarWindowService->update($changeAgentCtx, $specific->id, ['name' => 'Server-only freeze (updated)']);
+    same('Server-only freeze (updated)', $updatedWindow->name);
+    $app->calendarWindowService->delete($changeAgentCtx, $specific->id);
+    ok(!in_array($specific->id, array_map(static fn ($w) => $w->id, $app->calendarWindowService->allForTenant($adminCtx->tenant->id)), true));
+});
+
+echo "\nPost-closure feedback, PIRs and continual improvement\n";
+
+test('post-closure feedback invitation is emailed, accepts one anonymous response and feeds CSAT summary', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'Feedback test incident ' . $tag,
+        'description' => 'Incident created to verify post-closure feedback invitations and submission.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Feedback User', 'requesterEmail' => 'feedback.' . $tag . '@northwind.example',
+        'notifyRequester' => true, 'assetIds' => [],
+    ]);
+    $app->ticketService->update($adminCtx, $ticket['id'], ['status' => 'in_progress']);
+    $resolved = $app->ticketService->update($adminCtx, $ticket['id'], [
+        'status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Applied the fix and confirmed with the requester.',
+    ]);
+    ok(isset($resolved['feedback']), 'staff incident detail includes feedback invitation state');
+    same('pending', $resolved['feedback']['status']);
+
+    $outbox = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'desc', 0, 100);
+    $closedMail = null;
+    foreach ($outbox['items'] as $m) {
+        if ($m->kind === 'status_changed' && str_contains($m->subject, '[' . $resolved['number'] . ']') && str_contains($m->textBody, '#/feedback?token=')) {
+            $closedMail = $m;
+            break;
+        }
+    }
+    ok($closedMail !== null, 'closure email contains the tokenised feedback link');
+    same(1, preg_match('#\#/feedback\?token=([A-Za-z0-9._%\-]+)#', $closedMail->textBody, $match));
+    $token = rawurldecode($match[1]);
+    $view = $app->feedbackService->publicView($token);
+    same($resolved['number'], $view['ticketNumber']);
+    same(false, $view['alreadySubmitted']);
+
+    $e = expectHttp(fn () => $app->feedbackService->submit($token, ['score' => 9]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['score']));
+    $submitted = $app->feedbackService->submit($token, [
+        'score' => 4, 'resolved' => true, 'comment' => 'Quick and clear fix.', 'consentContact' => true,
+    ]);
+    same(true, $submitted['submitted']);
+    same(4, $submitted['score']);
+    expectHttp(fn () => $app->feedbackService->submit($token, ['score' => 5]), 409, 'feedback_already_submitted');
+    $after = $app->feedbackService->publicView($token);
+    same(true, $after['alreadySubmitted']);
+    same(4, $after['score']);
+    expectHttp(fn () => $app->feedbackService->publicView('not-a-valid-token'), 404, 'invalid_feedback_token');
+
+    $staffView = $app->ticketService->show($adminCtx, $ticket['id']);
+    same('submitted', $staffView['feedback']['status']);
+    same(4, $staffView['feedback']['score']);
+    same('Quick and clear fix.', $staffView['feedback']['comment']);
+    $overview = $app->feedbackService->staffOverview($adminCtx);
+    ok($overview['summary']['responses'] >= 1);
+    ok($overview['summary']['averageScore'] !== null);
+    $row = firstById($overview['items'], $resolved['feedback']['id']);
+    ok($row !== null && $row['consentContact'] === true && $row['expired'] === false);
+
+    // Expired invitations return 410 and cannot be submitted.
+    $expired = $app->feedbackRepo->findForTicket($adminCtx->tenant->id, $ticket['id']);
+    ok($expired !== null);
+    $expired->expiresAt = '2020-01-01T00:00:00.000Z';
+    $expired->status = 'pending';
+    $app->feedbackRepo->save($expired);
+    expectHttp(fn () => $app->feedbackService->publicView($token), 410, 'feedback_expired');
+});
+
+test('post-incident reviews auto-create for major incidents and improvement actions track owners, due dates and overdue state', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $major = $app->ticketService->create($adminCtx, [
+        'title' => 'Major incident for PIR ' . $tag,
+        'description' => 'A major incident created to verify automatic draft PIR creation on resolution.',
+        'category' => 'network', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'majorIncident' => true,
+        'requesterName' => 'PIR Requester', 'requesterEmail' => 'pir.' . $tag . '@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    $app->ticketService->update($adminCtx, $major['id'], ['status' => 'in_progress']);
+    $resolved = $app->ticketService->update($adminCtx, $major['id'], [
+        'status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Restored the failed core link and confirmed redundancy.',
+    ]);
+    $pir = $app->pirService->findForTicket($adminCtx->tenant->id, $major['id']);
+    ok($pir !== null, 'major incident resolution auto-created a draft PIR');
+    same('draft', $pir->status);
+    same($major['number'], $pir->ticketNumber);
+    ok(isset($resolved['pir']) && $resolved['pir']['id'] === $pir->id, 'ticket detail links the PIR');
+
+    expectHttp(fn () => $app->pirService->create($adminCtx, ['ticketId' => $major['id'], 'title' => 'Duplicate PIR']), 409, 'pir_exists');
+    $open = $app->ticketService->create($adminCtx, [
+        'title' => 'Open incident cannot have PIR ' . $tag,
+        'description' => 'This open incident is used to verify that PIRs require resolved or closed incidents.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Open User', 'requesterEmail' => 'open.' . $tag . '@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    $e = expectHttp(fn () => $app->pirService->create($adminCtx, ['ticketId' => $open['id'], 'title' => 'Premature PIR']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ticketId']));
+    expectHttp(fn () => $app->pirService->listApi($requesterCtx), 403, 'forbidden');
+
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    ok($tessa !== null);
+    $updatedPir = $app->pirService->update($adminCtx, $pir->id, [
+        'status' => 'published', 'title' => 'PIR — core link failure ' . $tag,
+        'summary' => 'Core link failed after an unplanned configuration change.',
+        'timelineNotes' => 'Alert at 09:10, declared major at 09:20, link restored at 10:05.',
+        'rootCause' => 'A stale interface configuration was pushed without validation.',
+        'whatWentWell' => 'Monitoring alerted quickly and the rollback worked.',
+        'whatWentPoorly' => 'The change was not reviewed against the network standard.',
+        'lessonsLearned' => 'Add configuration validation to the standard change template.',
+        'facilitatorId' => $tessa->id,
+    ]);
+    same('published', $updatedPir->status);
+    ok($updatedPir->publishedAt !== null);
+    same($tessa->id, $updatedPir->facilitatorId);
+
+    $action = $app->improvementActionService->create($adminCtx, [
+        'title' => 'Add network configuration validation gate',
+        'description' => 'Validate pushed interface configuration against the network standard before deployment.',
+        'sourceType' => 'pir', 'sourceId' => $pir->id, 'sourceLabel' => $pir->ticketNumber,
+        'priority' => 'high', 'status' => 'open', 'ownerId' => $tessa->id, 'dueDate' => '2020-01-31',
+        'benefit' => 'Prevent repeat core link outages.',
+    ]);
+    ok($action->id !== '');
+    $overview = $app->improvementActionService->overview($adminCtx);
+    $row = firstById($overview['items'], $action->id);
+    ok($row !== null && $row['overdue'] === true && $row['ownerName'] === 'Tessa Admin');
+    same('pir', $row['sourceType']);
+    ok($overview['summary']['overdue'] >= 1);
+    ok(isset($overview['summary']['bySource']['pir']));
+
+    // Validation, status transitions and deletion.
+    $e = expectHttp(fn () => $app->improvementActionService->create($adminCtx, ['title' => 'Bad', 'ownerId' => 'usr_missing']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['title'], $e->details['fields']['ownerId']));
+    $e2 = expectHttp(fn () => $app->improvementActionService->create($adminCtx, ['title' => 'Invalid due date action', 'dueDate' => '2026-02-31']), 422, 'validation_failed');
+    ok(isset($e2->details['fields']['dueDate']));
+    expectHttp(fn () => $app->improvementActionService->create($requesterCtx, ['title' => 'Requester cannot create action']), 403, 'forbidden');
+    $done = $app->improvementActionService->update($adminCtx, $action->id, ['status' => 'done', 'progressNotes' => 'Validation pipeline added.']);
+    same('done', $done->status);
+    ok($done->completedAt !== null);
+    $detailDone = firstById($app->improvementActionService->overview($adminCtx)['items'], $action->id);
+    same(false, $detailDone['overdue']);
+    $reopened = $app->improvementActionService->update($adminCtx, $action->id, ['status' => 'in_progress']);
+    same(null, $reopened->completedAt);
+    $app->improvementActionService->delete($adminCtx, $action->id);
+    ok(firstById($app->improvementActionService->overview($adminCtx)['items'], $action->id) === null);
+});
+
+echo "\nTenant export, import and clone\n";
+
+test('tenant bundles strip secrets, verify integrity, clone with remapped references and import via dry-run merge', function () use ($app, &$adminCtx, &$tenantB, &$ticketB): void {
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    // Give the Contoso incident group/assignee references so export/import must remap them.
+    $contosoGroup = $app->groupsRepo->forTenant($tenantB->id)[0];
+    $contosoUser = $app->usersRepo->findByEmail('carla@contoso.example');
+    $contosoAsset = $app->assetsRepo->forTenant($tenantB->id)[0];
+    $app->assetService->update($ctxB, $contosoAsset->id, ['ownerId' => $contosoUser->id, 'supportGroupId' => $contosoGroup->id]);
+    $app->ticketService->update($ctxB, $ticketB['id'], ['groupId' => $contosoGroup->id, 'assigneeId' => $contosoUser->id]);
+    // Add an attachment to the Contoso incident so full export covers binary blobs.
+    $tmpFile = tempnam(sys_get_temp_dir(), 'tt-att-');
+    file_put_contents($tmpFile, "Contoso attachment verification content.\n");
+    $upload = $app->attachmentService->upload($ctxB, 'ticket', $ticketB['id'], [
+        'name' => 'contoso-note.txt', 'type' => 'text/plain', 'tmp_name' => $tmpFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile),
+    ], 'Export test attachment');
+    @unlink($tmpFile);
+
+    $blueprint = $app->tenantTransferService->export($adminCtx, $tenantB->id, ['mode' => 'blueprint']);
+    same(TinyTickets\Services\TenantTransferService::FORMAT, $blueprint['format']);
+    same(1, $blueprint['schemaVersion']);
+    same('blueprint', $blueprint['mode']);
+    ok(!isset($blueprint['sections']['tickets']), 'blueprint omits transactional records');
+    ok(count($blueprint['sections']['users']) >= 1);
+    ok(count($blueprint['sections']['groups']) >= 1);
+    ok(count($blueprint['sections']['assets']) >= 1);
+    $rawJson = json_encode($blueprint, JSON_THROW_ON_ERROR);
+    ok(!str_contains($rawJson, 'passwordHash'), 'export never includes password hashes');
+    ok(!str_contains($rawJson, 'apiTokens'), 'export never includes API token records');
+    ok(!str_contains($rawJson, $app->usersRepo->appSecret()), 'export never includes the application secret');
+    foreach ($blueprint['sections']['users'] as $userRow) {
+        ok(!array_key_exists('passwordHash', $userRow));
+        ok(!array_key_exists('apiTokens', $userRow));
+    }
+
+    // Tenant admins can export only their own tenant; requesters cannot export.
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    $carlaCtx = $app->auth->contextForUser($carla);
+    $ownExport = $app->tenantTransferService->export($carlaCtx, $tenantB->id, ['mode' => 'blueprint']);
+    same('contoso', $ownExport['source']['slug']);
+    $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
+    $tessaCtx = $app->auth->contextForUser($tessa);
+    expectHttp(fn () => $app->tenantTransferService->export($tessaCtx, $tenantB->id), 403, 'forbidden');
+    $rita = $app->usersRepo->findByEmail('rita@northwind.example');
+    expectHttp(fn () => $app->tenantTransferService->export($app->auth->contextForUser($rita), $tenantB->id), 403, 'forbidden');
+
+    $full = $app->tenantTransferService->export($adminCtx, $tenantB->id, ['mode' => 'full']);
+    same('full', $full['mode']);
+    ok(isset($full['sections']['tickets']) && count($full['sections']['tickets']) === 1);
+    ok(count($full['sections']['attachments']) === 1);
+    ok(isset($full['sections']['attachments'][0]['contentBase64']));
+    same(hash('sha256', "Contoso attachment verification content.\n"), $full['sections']['attachments'][0]['sha256']);
+
+    // Tampered bundles fail integrity validation.
+    $tampered = $full;
+    $tampered['sections']['tickets'][0]['title'] = 'Tampered title';
+    expectHttp(fn () => $app->tenantTransferService->cloneTenant($adminCtx, $tampered, ['name' => 'Tampered Clone', 'slug' => 'tampered-clone']), 422, 'validation_failed');
+
+    // Dry-run clone writes nothing.
+    $tenantsBefore = count($app->tenantsRepo->all());
+    $dry = $app->tenantTransferService->cloneTenant($adminCtx, $full, ['name' => 'Contoso Dry Clone', 'slug' => 'contoso-dry-clone', 'dryRun' => true]);
+    same(true, $dry['dryRun']);
+    same($tenantsBefore, count($app->tenantsRepo->all()), 'dry-run clone must not create a tenant');
+    ok(($dry['counts']['tickets'] ?? 0) === 1);
+    ok(($dry['counts']['attachments'] ?? 0) === 1);
+
+    // Direct clone into the same installation: existing user emails belong to
+    // another tenant, so users are skipped with a warning, while groups, CIs
+    // and transactions are still cloned with remapped references.
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $full, ['name' => 'Contoso Clone', 'slug' => 'contoso-clone']);
+    same(false, $clone['dryRun']);
+    $newTenantId = $clone['tenant']['id'];
+    ok($newTenantId !== $tenantB->id);
+    same('contoso-clone', $clone['tenant']['slug']);
+    same(1, $clone['counts']['groups']);
+    same(1, $clone['counts']['assets']);
+    same(1, $clone['counts']['tickets']);
+    same(1, $clone['counts']['attachments']);
+    same(0, $clone['counts']['users']);
+    ok(count($clone['warnings']) >= 1 && str_contains(implode(' ', $clone['warnings']), 'another tenant'));
+    $clonedGroups = $app->groupsRepo->forTenant($newTenantId);
+    same(1, count($clonedGroups));
+    ok($clonedGroups[0]->id !== $app->groupsRepo->forTenant($tenantB->id)[0]->id, 'group ids are remapped');
+    $clonedTickets = $app->ticketsRepo->forTenant($newTenantId);
+    same(1, count($clonedTickets));
+    ok($clonedTickets[0]->id !== $ticketB['id'], 'ticket ids are remapped');
+    same('INC-000001', $clonedTickets[0]->number, 'imported ticket receives a fresh per-tenant number and counters are merged');
+    same($clonedGroups[0]->id, $clonedTickets[0]->groupId, 'group reference remapped');
+    $clonedAssets = $app->assetsRepo->forTenant($newTenantId);
+    same(1, count($clonedAssets));
+    ok($clonedAssets[0]->id !== $app->assetsRepo->forTenant($tenantB->id)[0]->id, 'asset ids remapped');
+    ok($clonedTickets[0]->assigneeId === null, 'skipped foreign-tenant assignee reference is cleared');
+    ok($clonedAssets[0]->ownerId === null, 'skipped foreign-tenant user reference is cleared');
+    $clonedAttachments = $app->attachmentsRepo->forTenant($newTenantId);
+    same(1, count($clonedAttachments));
+    ok($clonedAttachments[0]->id !== $upload->id, 'attachment id remapped');
+    same($clonedTickets[0]->id, $clonedAttachments[0]->entityId, 'attachment parent reference remapped');
+    $newCtx = $app->auth->contextForUser($adminCtx->user, $newTenantId);
+    $download = $app->attachmentService->download($newCtx, $clonedAttachments[0]->id);
+    same("Contoso attachment verification content.\n", $download['bytes'], 'attachment blob transferred and integrity verified');
+
+    // Simulate a cross-install bundle with non-conflicting emails: users are
+    // imported, references are remapped, roles are sanitised and passwords are unusable.
+    $portable = $full;
+    foreach ($portable['sections']['users'] as &$u) {
+        $u['email'] = 'portable+' . $u['email'];
+        $u['roles'] = ['master_administrator', 'tenant_administrator'];
+        $u['assignments'] = [
+            ['role' => 'master_administrator', 'scopeType' => 'global', 'scopeId' => null],
+            ['role' => 'tenant_administrator', 'scopeType' => 'tenant', 'scopeId' => null],
+        ];
+    }
+    unset($u);
+    $portable['integrity']['sectionsSha256'] = hash('sha256', json_encode($portable['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $target = $app->tenantService->create($adminCtx, ['name' => 'Delta Import', 'slug' => 'delta-import']);
+    $dryImport = $app->tenantTransferService->importInto($adminCtx, $target->id, $portable, ['dryRun' => true]);
+    same(true, $dryImport['dryRun']);
+    same(0, count($app->groupsRepo->forTenant($target->id)), 'dry-run import writes nothing');
+    $import = $app->tenantTransferService->importInto($adminCtx, $target->id, $portable, []);
+    same(false, $import['dryRun']);
+    ok(($import['counts']['users'] ?? 0) >= 1);
+    same(1, $import['counts']['tickets']);
+    same(1, $import['counts']['groups']);
+    same(1, $import['counts']['assets']);
+    same(1, $import['counts']['attachments']);
+    $importedUser = $app->usersRepo->findByEmail('portable+carla@contoso.example');
+    ok($importedUser !== null, 'portable user imported');
+    same($target->id, $importedUser->tenantId);
+    ok(!$importedUser->hasRole('master_administrator'), 'master role stripped from imported tenant user');
+    ok($importedUser->hasRole('tenant_administrator'));
+    ok(!password_verify('Str0ngPassword!123', $importedUser->passwordHash), 'exported password cannot be reused; imported user needs a password reset');
+    ok($importedUser->apiTokens === [], 'API tokens are not imported');
+    $importedTicket = $app->ticketsRepo->forTenant($target->id)[0];
+    same($importedUser->id, $importedTicket->assigneeId, 'assignee reference remapped to imported user');
+    $importedAsset = $app->assetsRepo->forTenant($target->id)[0];
+    same($importedUser->id, $importedAsset->ownerId, 'asset owner remapped to imported user');
+    $importedAttachment = $app->attachmentsRepo->forTenant($target->id)[0];
+    same($importedTicket->id, $importedAttachment->entityId);
+
+    // Non-master actors cannot import or clone; bad schema is rejected.
+    expectHttp(fn () => $app->tenantTransferService->importInto($tessaCtx, $target->id, $blueprint, ['dryRun' => true]), 403, 'forbidden');
+    expectHttp(fn () => $app->tenantTransferService->cloneTenant($carlaCtx, $blueprint), 403, 'forbidden');
+    $badVersion = $full;
+    $badVersion['schemaVersion'] = 99;
+    $e = expectHttp(fn () => $app->tenantTransferService->importInto($adminCtx, $target->id, $badVersion, ['dryRun' => true]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['bundle']));
+
+    // Re-import merge matches users/groups/CIs by natural keys and maps transactions fresh.
+    $usersAfterFirstImport = count($app->usersRepo->forTenant($target->id));
+    ok($usersAfterFirstImport >= 1);
+    $second = $app->tenantTransferService->importInto($adminCtx, $target->id, $portable, []);
+    same(1, count($app->groupsRepo->forTenant($target->id)), 'merge does not duplicate groups by code');
+    same(1, count($app->assetsRepo->forTenant($target->id)), 'merge does not duplicate CIs by CI number');
+    same($usersAfterFirstImport, count($app->usersRepo->forTenant($target->id)), 'merge does not duplicate users by email');
+    same(1, count(array_filter($app->usersRepo->forTenant($target->id), static fn ($u) => $u->email === 'portable+carla@contoso.example')));
+    same(2, count($app->ticketsRepo->forTenant($target->id)), 'merge imports transactions as fresh copies');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

@@ -13,6 +13,9 @@ Tiny Tickets is a small, self-hosted ITSM incident ticketing web application. It
 - **Local accounts, per-tenant LDAP/AD and identity providers.** The setup wizard chooses **Local accounts** or **LDAP / Active Directory** for the first tenant. Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterface` with `LocalUserDirectoryProvider`, `LdapUserDirectoryProvider` and `UserDirectoryManager`. Each tenant uses one namespace: all tenant users (including tenant administrators and service accounts) come from local accounts or LDAP according to the tenant mode. `master_administrator` accounts exist globally **above tenants** (`tenantId: null`) and are never part of a tenant user list or group; they remain local installation-level break-glass accounts. Directory connections are stored per tenant, configured only by master administrators (bind password encrypted with AES-256-GCM), and LDAP/AD users are provisioned with an external DN and authenticate by directory simple bind (LDAPS/StartTLS via a dependency-free PHP LDAP client). Master administrators create tenants, configure directories and appoint `tenant_administrator`s; tenant administrators manage tenant data and (in LDAP tenants) provision non-admin directory users.
 - **Authentication providers (Basic, Apache Basic), service accounts and API tokens.** HTTP Basic (`Authorization: Basic …`) and Apache Basic Auth (`REMOTE_USER` + forwarded Basic password with `CGIPassAuth On`) verify against the user's identity provider via `CredentialVerifier` (local password hash or LDAP bind). `AuthProviderInterface`/`AuthManager` remain pluggable. Accounts have `accountType: person|service` and an `apiOnly` hard switch: service accounts (and any API-key-only account) have no interactive login and authenticate only with hashed per-user API tokens (`Authorization: Bearer tt_…`), restricted by token type (`full`, `mail_gateway`, `ci_register`, `ci_register_update`). Bearer requests bypass CSRF because they are not ambient cookies.
 - **ITIL change management.** Change requests with type, risk, impact, category, schedule window, affected CIs, implementation/rollback/test plans and an audit timeline. Workflow: draft → submitted → approved/rejected (four-eyes approval by a `change_manager`, creators cannot approve/reject their own changes) → in_progress → completed/failed; draft/submitted/approved can be cancelled. **Collision handling** blocks approval and start of overlapping or concurrent changes on shared CIs. The overview groups changes into **Current / Upcoming / Past**. Change roles (`change_coordinator`, `change_manager`), within assignment scope, see full change detail; CI owners get detailed CI data in **My CIs** and basic information about approved/past changes affecting only their own CIs.
+- **Change templates and freeze / maintenance calendar.** Tenant change templates (`config/forms/change_template.json`, `#/change-templates`) prefill classification, plans and an optional weekly UTC schedule; repeatable low-risk standard changes can be marked pre-approved, create directly as approved with a `change_preapproved` audit event, and snapshot the template name/version on each change. Change calendar (`#/change-calendar`) shows monthly changes plus freeze/blackout and maintenance windows; global or CI-specific freezes appear as `freezeConflicts` and block submission, approval and start with `409 change_freeze`. See [`docs/change-templates-and-calendar.md`](docs/change-templates-and-calendar.md).
+- **Post-closure feedback, PIR and continual improvement.** Resolved/closed incidents create a tokenised 30-day CSAT invitation emailed with the closure notification (`#/feedback` public page; average/satisfaction metrics in `#/improvement`). Major incidents automatically get a draft post-incident review (PIR) on resolution/closure; any resolved/closed incident can be reviewed. Owned improvement actions track source, owner, due date, priority and overdue state in one register. See [`docs/continual-improvement.md`](docs/continual-improvement.md).
+- **Tenant export, import and clone.** Master administrators and tenant administrators (own tenant) export integrity-checked JSON bundles (`blueprint` configuration or `full` with transactions and attachments) without password hashes, API tokens or LDAP secrets. Master administrators can merge-import into an existing tenant (dry-run preview, natural-key matching, reference remapping) or clone into a new tenant with automatic rollback on failure. See [`docs/tenant-transfer.md`](docs/tenant-transfer.md).
 - **Mail agent + message gateway queues.** Core renders and queues email notifications against tenant **mail queues** (1:1 queue ↔ mailbox email) and never talks SMTP/IMAP. A separate CLI `bin/mail-agent` (configured on the command line with API token, SMTP/IMAP account credentials, SASL/TLS and optional filter plugins) leases queued messages, delivers them, retries transient failures, reports sent/failed states and checks IMAP only for mail-daemon DSN/bounce messages. A separate **not-recommended skeleton** `bin/mail-inbound-agent` isolates optional whitelisted-domain inbound handling. See [`docs/mail-agent.md`](docs/mail-agent.md).
 - **GDPR-conscious email.** All outbound mail is no-reply and points generically to the incident. Customer email is sent only to the requester for notifications/status changes and for staff public replies **explicitly marked as via email**; internal notes, resolution notes and sensitive details are never emailed. Customers also receive staff new-incident/update notifications (generic pointers, never note bodies). Every customer mail carries an unsubscribe link and a link to the privacy page.
 - **CI discovery / autoregistration CLI.** `bin/ci-discovery` accepts IP ranges, location, owner, tenant hints and CI defaults, runs a plugin (example `plugins/nmap_discover.py` using nmap OS/service fingerprinting) or reads JSON/stdin for host self-registration (Puppet/post-install), and submits full CI JSON definitions with a least-privilege API token (`ci_register` for new only, `ci_register_update` for register/update). See [`docs/ci-discovery.md`](docs/ci-discovery.md).
@@ -176,7 +179,8 @@ src/                    PSR-4-style namespace TinyTickets (src/Autoload.php)
   Support/              Dates, Html, Ids, Input, ItsmConfig, Roles, Crypto
 tests/run.php           dependency-free test suite
 docs/                   mail-agent.md, ci-discovery.md, roles-and-directory.md,
-                        problem-management-next-release.md
+                        problem-management-next-release.md, archiving.md, attachments.md,
+                        change-templates-and-calendar.md, continual-improvement.md, tenant-transfer.md
 data/                   runtime JSON documents and locks (not web-served)
 ```
 
@@ -213,6 +217,11 @@ Everything is stored in the data directory (`data/` by default). Each JSON file 
 | `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
 | `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
 | `changes.json` | Change requests: classification, plans, schedule window, affected `assetIds`, workflow status, approval/implementation/cancellation fields and audit events. |
+| `change_templates.json` | Tenant change templates / standard change models: defaults, prefilled plans, optional weekly UTC schedule, `preApproved`, active flag and version. |
+| `change_calendar_windows.json` | Change freeze/blackout and maintenance windows: name, type, UTC start/end, description, optional CI ids and active flag. |
+| `feedback.json` | Post-closure CSAT invitations/responses: ticket snapshot, status, expiration, score, resolved flag, comment, contact consent and submission timestamp. |
+| `pirs.json` | Post-incident reviews: linked incident, status, summary, timeline notes, root cause, what went well/poorly, lessons learned, facilitator and publish date. |
+| `improvement_actions.json` | Continual improvement register: source, owner, priority, status, due date, benefit, progress notes and completion timestamp. |
 | `problems.json` | Problem records: statement, category, priority, owner/group, linked incidents/changes/CIs, workaround, root cause, resolution notes and timeline events. |
 | `service_requests.json` | Service request records: catalogue item, requester, approval/fulfilment state, notes and timeline events. |
 | `knowledge.json` | KCS knowledge articles: title, summary, body, category, tags, linked CIs, lifecycle state and events. |
@@ -511,6 +520,13 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | POST | `/api/tickets/{id}/comments` | Add public reply or internal note (`tickets.commentInternal` required for internal). Staff public replies only email the customer when `viaEmail: true`; internal notes are never emailed. |
 | GET | `/api/changes` | Grouped change overview `{scope, ownedCiCount, current, upcoming, past, counts}`. Full for `changes.viewAll`; basic owner-limited projection otherwise. |
 | POST | `/api/changes` | Create a draft change (`changes.manage`). Required: title, description, reason, type, risk, impact, category, plannedStart/End (UTC ISO), at least one affected `assetIds`, implementationPlan, rollbackPlan, testPlan. |
+| GET | `/api/changes/calendar` | Calendar feed `{from, to, changes, windows}` for UTC date range; includes active freeze/maintenance windows. |
+| GET/POST/PATCH/DELETE | `/api/change-templates`, `/api/change-templates/{id}` | List (`includeInactive=1`), create, update/version and deactivate change templates (`changes.manage`); `POST /api/changes` accepts `templateId` for prefill, snapshot and optional standard pre-approval. |
+| GET/POST/PATCH/DELETE | `/api/change-calendar/windows`, `/api/change-calendar/windows/{id}` | List, create, update and delete freeze/maintenance windows (`changes.manage`). |
+| GET | `/api/feedback` | Staff post-closure feedback list and CSAT summary (`improvement.view` or `tickets.viewAll`). |
+| GET/POST | `/api/feedback/{token}` | Public tokenised feedback view/submission (one response, 30-day expiry; POST rejected in read-only mode). |
+| GET/POST/PATCH | `/api/pirs`, `/api/pirs/{id}` | Post-incident reviews: list/view (`improvement.view`, `problems.viewAll` or `tickets.viewAll`), create/update (`improvement.manage`, `problems.manage` or `tickets.viewAll`). |
+| GET/POST/PATCH/DELETE | `/api/improvement-actions`, `/api/improvement-actions/{id}` | Continual improvement register with summary counts, filters, owner/due date validation and delete. |
 | GET | `/api/changes/{id}` | Full change detail incl. plans, approvals, collisions, events and permissions (`changes.viewAll`), or basic owner projection for approved/past changes affecting owned CIs; otherwise `404 change_not_found`. |
 | PATCH | `/api/changes/{id}` | Edit a draft, submitted or rejected change (`changes.manage`); editing a rejected change returns it to draft. Past/approved/in-progress changes return `409 change_not_editable`. |
 | POST | `/api/changes/{id}/submit` | Submit draft/rejected change for approval (`changes.manage`). |
@@ -546,6 +562,11 @@ Validation errors use HTTP 422, code `validation_failed`, with `details.fields` 
 | GET | `/api/tenants` | Master admin sees all tenants; a user with `admin.tenant` sees only their own. |
 | POST | `/api/tenants` | Create tenant (master administrator only). |
 | PATCH | `/api/tenants/{id}` | Update tenant (master administrator, or `admin.tenant` for own tenant). |
+| POST | `/api/tenants/{id}/delete` | Permanently delete a tenant and cascade-purge all tenant data and blobs (`master administrator`, requires `confirmSlug`). |
+| POST | `/api/tenants/demo` | Create the sample demo tenant (`master administrator`; one generated demo tenant at a time). |
+| GET | `/api/tenants/{id}/export` | Export tenant bundle (`mode=blueprint|full`, `attachments=0|1`); master or own tenant admin; secrets excluded. |
+| POST | `/api/tenants/{id}/import` | Merge-import bundle into a tenant (master only; `dryRun`, `includeUsers`, `includeTransactions`). |
+| POST | `/api/tenants/clone` | Clone bundle into a new tenant with rollback on failure (master only; `name`, `slug`, `dryRun`, options). |
 | GET/PUT | `/api/tenants/{id}/directory` | Read sanitized / save LDAP-AD connection (`PUT` master administrator only; bind password encrypted at rest). |
 | POST | `/api/tenants/{id}/directory/test` | Test LDAP bind/search with supplied or saved config (`master administrator`). |
 | GET | `/api/directory/users?search=…` | Search the tenant directory for provisioning (`master administrator` or `admin.users` when an enabled directory exists). |
@@ -595,7 +616,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 75 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 80 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -617,9 +638,12 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Read-only demo mode: mutating API calls rejected with `read_only` while reads/login work and the JSON store refuses direct mutation.
 - Demo tenant lifecycle: adding a separate demo tenant to an existing installation, demo credentials and tenant isolation, duplicate-demo protection, active/last-tenant/confirmation safeguards on deletion, and cascade purge of tenant records, users, counters and attachment blobs.
 - Archiving: yearly archive files for old terminal records, active-search exclusion, include/only scopes, archived detail resolution/read-only conflicts, and report history inclusion.
+- Change templates and calendar: template version snapshots, placeholder prefill, next UTC window, standard-only pre-approval, pre-approval blocking inside a freeze, global vs CI-specific freeze conflicts on submit/approve/start, and maintenance window CRUD/calendar range.
+- Continual improvement: closure email feedback link, anonymous feedback submission once/expiry/validation, CSAT summary, automatic major-incident PIR drafts, PIR lifecycle/publication, improvement action owners/due dates/overdue transitions/deletion and permissions.
+- Tenant transfer: blueprint vs full export, secret stripping, attachment content export/verification, integrity tamper rejection, clone dry-run/remapping/counters, foreign-email user skipping, portable import with stripped master roles/unusable imported passwords, merge idempotency for configuration, and authorization checks.
 - Contacts and filters: user phone/location fields, tenant contact lookup permissions, incident requester contact fields, and opened-by/authored-by filters across workspaces.
 
-The DOM suite (`tests/dom/ui.test.mjs`, **8 tests**) runs the real page/component ES modules in jsdom with the bundled Bootstrap JS and stubs only the data-source boundary. It covers:
+The DOM suite (`tests/dom/ui.test.mjs` + `tests/dom/features.test.mjs`, **14 tests**) runs the real page/component ES modules in jsdom with the bundled jQuery, Bootstrap JS and Bootstrap Table and stubs only the data-source boundary. It covers:
 - `FormRenderer`: required validation, select option resolution, preserving legacy select values, conditional visibility, key-value custom-field rows, repeatable list rows and serialization.
 - modal lifecycle: form submit/close and hash-link navigation closing the modal first.
 - regression: knowledge cards open article modals with attachments; service request cards open detail dialogs.
@@ -627,6 +651,10 @@ The DOM suite (`tests/dom/ui.test.mjs`, **8 tests**) runs the real page/componen
 - requester autocomplete: debounce lookup, suggestion selection filling name/email/job title/phone/location.
 - contact links: contact card modal with mailto/tel/contact fields.
 - DCIM: country → location → room cascade, explicit rack-unit grid rows, drag-over visual state, confirmation popup before update, and visual move to the new rack/U.
+- Change templates/calendar: template picker in New change applying prefilled fields/placeholders/next UTC window/freeze hint and submitting `templateId`; templates page edit modal; month calendar grid with freeze/maintenance windows and window creation modal.
+- Continual improvement: CSAT/PIR/register rendering, overdue highlighting, editing an improvement action, and creating a PIR from resolved/closed incidents populated in the modal select.
+- Public feedback: client-side score validation, score/resolved/comment/consent submission, thank-you and already-submitted states, and expired-link error state.
+- Tenant transfer: export button download call, clone modal pasted-JSON validation, dry-run preview, and confirmed clone execution/result summary.
 - Module registries and per-domain configuration: backend module registry/duplicate rejection, form auto-discovery/programmatic registration, config fragment merging/duplicate detection, and option metadata for new module roles. Architecture: [`docs/architecture-modules.md`](docs/architecture-modules.md).
 - User directory providers and service accounts: local/LDAP provider selection, tenant namespace enforcement (LDAP tenants require directory-sourced tenant accounts and verify entry existence, including for service accounts), global master accounts live above tenants with `tenantId: null`, passwordless service accounts with API-key-only hard switch rejecting form/Basic/session auth, bearer token auth for service accounts, service accounts usable as assignees/group members/CI owners when their roles qualify, tenant-admin directory provisioning, and global-master isolation/safeguards.
 

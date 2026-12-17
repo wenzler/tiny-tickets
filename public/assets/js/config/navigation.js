@@ -26,7 +26,7 @@ export function isNavItemActive(item, path) {
     return path === '/tickets' || path.startsWith('/tickets/');
   }
   if (item.match === '/changes') {
-    return path === '/changes' || path.startsWith('/changes/');
+    return path === '/changes' || path.startsWith('/changes/') || path.startsWith('/change-templates') || path.startsWith('/change-calendar');
   }
   return path === item.match || path.startsWith(item.match + '/');
 }

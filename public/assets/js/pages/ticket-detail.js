@@ -314,6 +314,8 @@ function detailHtml(vm) {
 
         ${slaCardHtml(vm)}
 
+        ${improvementHtml(vm)}
+
         <section class="tt-card" aria-labelledby="audit-title">
           <div class="tt-card-head">
             <h2 class="tt-card-title" id="audit-title"><i class="bi bi-fingerprint" aria-hidden="true"></i>Audit details</h2>
@@ -326,6 +328,21 @@ function detailHtml(vm) {
         </section>
       </div>
     </div>`;
+}
+
+function improvementHtml(vm) {
+  if (!vm.feedback && !vm.pir) return '';
+  const feedback = vm.feedback;
+  const score = feedback && feedback.score ? `${feedback.score} / 5` : null;
+  const feedbackHtml = feedback
+    ? `<div class="tt-info-row"><dt>Feedback</dt><dd>${feedback.status === 'submitted'
+        ? `${badge(score, feedback.score >= 4 ? 'success' : feedback.score === 3 ? 'warning' : 'danger', 'bi-star-fill')}${feedback.resolved === true ? ' <span class="small text-success">Resolved first time</span>' : feedback.resolved === false ? ' <span class="small text-warning">Not fully resolved</span>' : ''}<div class="small text-body-secondary mt-1">${escapeHtml(feedback.submittedAt ? formatDateTime(feedback.submittedAt, store.timezone()) : '')}</div>${feedback.comment ? `<div class="small mt-1">${escapeHtml(feedback.comment)}</div>` : ''}${feedback.consentContact ? '<div class="small text-success mt-1">Requester consented to follow-up contact</div>' : ''}`
+        : `${badge(feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'Invitation expired' : 'Awaiting response', feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'secondary' : 'info', 'bi-chat-heart')}<div class="small text-body-secondary mt-1">Link expires ${escapeHtml(feedback.expiresAt ? formatDateTime(feedback.expiresAt, store.timezone()) : '—')}</div>`}</dd></div>`
+    : '';
+  const pirHtml = vm.pir
+    ? `<div class="tt-info-row"><dt>PIR</dt><dd><a href="#/improvement" class="text-decoration-none">${badge(vm.pir.status ? vm.pir.status.replace('_', ' ') : 'draft', vm.pir.status === 'published' ? 'success' : 'info', 'bi-journal-text')} <span class="small">${escapeHtml(vm.pir.title || 'Post-incident review')}</span></a></dd></div>`
+    : '';
+  return `<section class="tt-card mb-4" aria-labelledby="improvement-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="improvement-title"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Feedback &amp; improvement</h2><p class="tt-card-subtitle">Post-closure CSAT and post-incident review.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list mb-0">${feedbackHtml}${pirHtml}${vm.permissions && (vm.permissions.canUpdate || vm.resolutionCode) ? '<div class="mt-2"><a class="small" href="#/improvement">Open continual improvement →</a></div>' : ''}</dl></div></section>`;
 }
 
 function headerActions(vm) {

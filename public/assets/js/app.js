@@ -14,6 +14,7 @@ import { escapeHtml } from './core/dom.js';
 import { renderSetupPage } from './pages/setup.js';
 import { renderLoginPage } from './pages/login.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
+import { renderFeedbackPage } from './pages/feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
@@ -97,6 +98,10 @@ router
   .add('/unsubscribe', safe(async (ctx) => {
     if (!store.state.initialized) return redirect('/setup');
     return renderUnsubscribePage(ctx);
+  }))
+  .add('/feedback', safe(async (ctx) => {
+    if (!store.state.initialized) return redirect('/setup');
+    return renderFeedbackPage(ctx);
   }));
 
 // Module routes are registered from the shared frontend registry. Each page is

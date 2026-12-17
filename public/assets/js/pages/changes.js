@@ -25,6 +25,9 @@ function changeCard(vm, scope) {
   const collisionBadge = full && vm.hasCollisions
     ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill')
     : '';
+  const freezeBadge = full && vm.hasFreezeConflict
+    ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow')
+    : '';
   const meta = [
     `<span><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(vm.windowLabel)}</span>`,
     full ? `<span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.createdByName || 'Unknown creator')}</span>` : '',
@@ -40,6 +43,7 @@ function changeCard(vm, scope) {
           ${badge(vm.statusLabel, vm.statusColor, vm.statusIcon)}
           ${full ? badge(`Risk: ${vm.riskLabel}`, vm.riskColor, vm.riskIcon) : ''}
           ${collisionBadge}
+          ${freezeBadge}
         </div>
         <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
       </div>
@@ -73,8 +77,8 @@ export async function renderChangesPage(navCtx) {
     subtitle: full
       ? 'Current implementations, upcoming schedule and past outcomes — with approval and collision handling.'
       : 'Basic information about approved and past changes affecting the configuration items you own.',
-    actionsHtml: full && store.can('changes.manage')
-      ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>'
+    actionsHtml: full
+      ? `${store.can('changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> ${store.can('changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
       : '',
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading changes…</div></div>`,
   });

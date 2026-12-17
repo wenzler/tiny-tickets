@@ -11,6 +11,7 @@ use TinyTickets\Controllers\MailQueueController;
 use TinyTickets\Controllers\NotificationController;
 use TinyTickets\Controllers\RoutingRuleController;
 use TinyTickets\Controllers\TenantController;
+use TinyTickets\Controllers\TenantTransferController;
 use TinyTickets\Controllers\TenantDirectoryController;
 use TinyTickets\Controllers\UserController;
 use TinyTickets\Core\Request;
@@ -43,6 +44,7 @@ final class AdminModule implements ModuleInterface
         $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth);
         $ruleController = new RoutingRuleController($app->routingRuleService, $app->groupsRepo, $ruleTransformer, $app->auth);
         $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
+        $transferController = new TenantTransferController($app->tenantTransferService, $app->auth);
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
@@ -72,6 +74,9 @@ final class AdminModule implements ModuleInterface
         $router->get('/api/tenants', fn (Request $r, array $p = []) => $tenantController->index($r));
         $router->post('/api/tenants', fn (Request $r, array $p = []) => $tenantController->create($r));
         $router->post('/api/tenants/demo', fn (Request $r, array $p = []) => $tenantController->createDemo($r));
+        $router->post('/api/tenants/clone', fn (Request $r, array $p = []) => $transferController->cloneTenant($r));
+        $router->get('/api/tenants/{id}/export', fn (Request $r, array $p) => $transferController->export($r, $p));
+        $router->post('/api/tenants/{id}/import', fn (Request $r, array $p) => $transferController->import($r, $p));
         $router->post('/api/tenants/{id}/delete', fn (Request $r, array $p) => $tenantController->delete($r, $p));
         $router->patch('/api/tenants/{id}', fn (Request $r, array $p) => $tenantController->update($r, $p));
 

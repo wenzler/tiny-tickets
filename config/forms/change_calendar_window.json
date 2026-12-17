@@ -1,0 +1,14 @@
+{
+  "id": "change_calendar_window",
+  "title": "Change calendar window",
+  "description": "Freeze windows block changes overlapping them; maintenance windows are planning aids.",
+  "submitLabel": "Save window",
+  "fields": [
+    { "name": "name", "label": "Name", "type": "text", "col": 8, "required": true, "minLength": 3, "maxLength": 120, "requiredMessage": "Enter a window name.", "placeholder": "e.g. Year-end change freeze" },
+    { "name": "type", "label": "Window type", "type": "select", "col": 4, "required": true, "options": [ { "value": "freeze", "label": "Change freeze / blackout" }, { "value": "maintenance", "label": "Maintenance window" } ], "default": "freeze" },
+    { "name": "start", "label": "Start (UTC)", "type": "datetime-local", "col": 6, "required": true, "requiredMessage": "Enter a start date and time." },
+    { "name": "end", "label": "End (UTC)", "type": "datetime-local", "col": 6, "required": true, "requiredMessage": "Enter an end date and time." },
+    { "name": "assetIds", "label": "Applies to CIs (leave empty for every CI)", "type": "checkbox-group", "col": 12, "optionsSource": "assets", "activeOnly": true, "help": "A freeze with no CIs selected is global. Otherwise it applies only when a change affects one of the selected CIs." },
+    { "name": "description", "label": "Description / reason", "type": "textarea", "col": 12, "maxLength": 1000, "rows": 2 }
+  ]
+}
