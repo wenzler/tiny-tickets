@@ -17,6 +17,7 @@ const { renderCustomersPage } = await import('../../public/assets/js/pages/custo
 const { renderDcimPage } = await import('../../public/assets/js/pages/dcim.js');
 const { renderViewsPage } = await import('../../public/assets/js/pages/views.js');
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
+const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/pages/services.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -854,4 +855,88 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
   assert.match(csatSection.textContent, /4.5 \/ 5 avg/);
   assert.match(csatSection.textContent, /CI-000001 · Payroll Service: 100% \(2 responses\)/);
   assert.match(document.body.textContent, /Service satisfaction \(linked incidents\)/);
+});
+
+
+test('services list and service profile workspace render commitments, risks, dependencies, CSAT and linked actions', async () => {
+  store.state.meta = baseMeta();
+  const profile = {
+    generatedAt: '2026-12-17T10:00:00.000Z',
+    service: {
+      id: 'ast_svc', ciNumber: 'CI-000100', name: 'Payments & Payroll', description: 'Payments processing and payroll service.',
+      criticality: 'critical', environment: 'production', lifecycleStatus: 'active', location: 'London DC1', country: 'United Kingdom', category: 'business-service',
+      owner: { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@northwind.example' },
+      supportGroup: { id: 'grp_1', name: 'Service Desk', code: 'SERVICEDESK' },
+      serviceHours: '24x7', serviceHoursLabel: '24×7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly',
+    },
+    commitments: {
+      slaLevel: { name: 'Critical · Production', criticality: 'critical', environment: 'production', responseMinutes: 15, resolutionMinutes: 240, availabilityTarget: '99.95% monthly' },
+      serviceHoursLabel: '24×7', availabilityTargetLabel: '99.9% monthly',
+      customerOrganisation: { id: 'org_1', name: 'Northwind Technology Group', code: 'NORTHWIND' },
+      site: { id: 'site_1', name: 'London DC1', location: 'London', country: 'United Kingdom', serviceHours: '24x7' },
+      contract: { id: 'ctr_1', name: 'Internal IT Service Agreement', reference: 'NW-IT-2026', status: 'active', serviceHours: '24x7', serviceHoursLabel: '24×7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly', incidentResponseMinutes: 60, incidentResolutionMinutes: 480 },
+    },
+    satisfaction: { total: 2, responses: 2, pending: 0, averageScore: 4.5, satisfactionPercent: 100, byScore: {} },
+    years: { 2025: { total: 10, resolutionCompliance: 80 }, 2026: { total: 24, resolutionCompliance: 92 } },
+    trend: { lastYear: 2025, currentYear: 2026 },
+    kcs: { publishedCount: 1, missingCoverage: false, published: [{ id: 'kb_1', reference: 'KB-000001', title: 'Payroll runbook' }], draft: [] },
+    counts: { incidentsTotal: 24, openIncidents: 1, activeChanges: 2, openProblems: 1, openServiceRequests: 1, knowledgePublished: 1, knowledgeDraft: 0 },
+    vulnerabilities: {
+      summary: { total: 3, bySeverity: { critical: 1, high: 2, medium: 0, low: 0, unknown: 0 }, affectedCiCount: 2 },
+      findings: [{ cveId: 'CVE-2026-1001', title: 'Windows Server 2022 SMB RCE', severity: 'critical', cvssScore: 9.8, asset: { id: 'ast_srv', ciNumber: 'CI-000010', name: 'srv-app-01' } }],
+    },
+    dependencies: {
+      dependsOn: [{ id: 'ast_srv', ciNumber: 'CI-000010', name: 'srv-app-01', type: 'server', criticality: 'high', lifecycleStatus: 'active' }],
+      dependents: [{ id: 'ast_portal', ciNumber: 'CI-000200', name: 'Customer Portal', type: 'service', criticality: 'critical', lifecycleStatus: 'active' }],
+    },
+    risks: [
+      { type: 'eol', severity: 'high', title: 'End of support approaching', detail: 'srv-app-01 (CI-000010) · 2020-01-01' },
+      { type: 'vulnerability', severity: 'high', title: 'Vulnerability exposure', detail: '1 critical and 2 high findings across the service and its dependencies.' },
+    ],
+    backlog: {
+      incidents: [{ id: 'tkt_9', reference: 'INC-000123', title: 'Payroll batch failure', status: 'in_progress', priority: 'critical', majorIncident: true }],
+      changes: [{ id: 'chg_1', reference: 'CHG-000007', title: 'Database patch', status: 'approved' }],
+      problems: [{ id: 'prb_1', reference: 'PRB-000002', title: 'Recurring batch failure', status: 'known_error' }],
+      serviceRequests: [{ id: 'sr_1', reference: 'SR-000004', title: 'Access request', status: 'new' }],
+    },
+    recent: {
+      incidents: [{ id: 'tkt_9', reference: 'INC-000123', title: 'Payroll batch failure', status: 'in_progress', updatedAt: '2026-12-17T09:00:00.000Z' }],
+      changes: [], problems: [], serviceRequests: [], pirs: [{ id: 'pir_1', title: 'Payroll failure PIR', status: 'published', ticketNumber: 'INC-000123' }],
+    },
+    improvementActions: [
+      { id: 'imp_1', title: 'Add payroll batch file-lock alert', description: 'Alert on stale lock.', sourceType: 'problem', sourceLabel: 'PRB-000002', priority: 'high', status: 'open', ownerName: 'Tessa Admin', dueDate: '2020-01-31', overdue: true },
+    ],
+  };
+  stubDataSource({
+    listServiceProfiles: async () => ({ items: [{
+      id: 'ast_svc', ciNumber: 'CI-000100', name: 'Payments & Payroll', criticality: 'critical', environment: 'production', lifecycleStatus: 'active',
+      ownerName: 'Tessa Admin', supportGroupName: 'Service Desk', openIncidents: 1, activeChanges: 2, openProblems: 1, openServiceRequests: 1,
+      resolutionCompliance: 92, satisfactionPercent: 100, satisfactionResponses: 2, vulnerabilityCount: 3, kcsMissingCoverage: false,
+    }] }),
+    getServiceProfile: async (id) => { assert.equal(id, 'ast_svc'); return profile; },
+  });
+  await renderServicesPage({ query: {}, params: {}, isCurrent: () => true });
+  const list = await waitFor(() => document.querySelector('[data-service-profile-list]'));
+  assert.match(list.textContent, /Payments & Payroll/);
+  assert.match(list.textContent, /92%/);
+  assert.match(list.textContent, /3 vulnerability findings/);
+  assert.ok(list.querySelector('a[href="#/services/ast_svc"]'));
+
+  await renderServiceProfilePage({ query: {}, params: { id: 'ast_svc' }, isCurrent: () => true });
+  const root = await waitFor(() => document.querySelector('[data-service-profile]'));
+  assert.match(document.body.textContent, /Payments & Payroll/);
+  assert.match(root.textContent, /Tessa Admin/);
+  assert.match(root.textContent, /Internal IT Service Agreement/);
+  assert.match(root.textContent, /92%/);
+  assert.match(root.textContent, /100%/);
+  assert.match(root.textContent, /srv-app-01/);
+  assert.match(root.textContent, /Customer Portal/);
+  assert.match(root.textContent, /End of support approaching/);
+  assert.match(root.textContent, /Vulnerability exposure/);
+  assert.match(root.textContent, /Add payroll batch file-lock alert/);
+  assert.match(root.textContent, /Payroll failure PIR/);
+  assert.match(root.textContent, /Payroll batch failure/);
+  assert.ok(root.querySelector('a[href="#/services/ast_portal"]'));
+  assert.ok(root.querySelector('a[href="#/tickets/tkt_9"]'));
+  assert.ok(root.querySelector('a[href="#/improvement"]'));
 });

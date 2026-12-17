@@ -100,6 +100,7 @@ use TinyTickets\Services\NotificationService;
 use TinyTickets\Services\PrivacyService;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
+use TinyTickets\Services\ServiceProfileService;
 use TinyTickets\Services\ServiceRequestService;
 use TinyTickets\Services\SlaLevelService;
 use TinyTickets\Services\RoutingRuleService;
@@ -199,6 +200,7 @@ final class App
     public readonly ProblemService $problemService;
     public readonly ServiceRequestService $serviceRequestService;
     public readonly KnowledgeService $knowledgeService;
+    public readonly ServiceProfileService $serviceProfileService;
     public readonly ReportingService $reportingService;
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly DemoSeeder $demoSeeder;
@@ -434,7 +436,27 @@ final class App
             $this->store
         );
         $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo);
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->knowledgeRepo, $this->slaLevelService, $this->vulnerabilityService, $this->feedbackRepo);
+        $this->serviceProfileService = new ServiceProfileService(
+            $this->assetsRepo,
+            $this->ticketsRepo,
+            $this->changesRepo,
+            $this->problemsRepo,
+            $this->serviceRequestsRepo,
+            $this->knowledgeRepo,
+            $this->feedbackRepo,
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->customerOrganisationsRepo,
+            $this->customerSitesRepo,
+            $this->contractsRepo,
+            $this->improvementActionsRepo,
+            $this->pirRepo,
+            $this->slaLevelService,
+            $this->assetService,
+            $this->vulnerabilityService,
+            $this->dataListService
+        );
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);

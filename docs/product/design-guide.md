@@ -82,10 +82,10 @@ Each role also lists `detailsNotNeeded`, acknowledging where more data is not be
 
 | Role | Main question | Highlights now | Priority gaps |
 | --- | --- | --- | --- |
-| Service manager | Is this service meeting its commitments, and what needs attention? | Service-owner report, SLA matrix, incidents/changes/problems, contracts, CSAT/PIR/actions, CMDB/compliance | Consolidated service profile/risk workspace, unified SLA calendars, KPI suite, risk register |
-| Service operations manager | Are services operating reliably across the organization? | Incident/change/problem queues, routing, major-incident flag, change calendar/freeze, SLA clocks, vulnerabilities | Operations dashboard, major incident command/comms, monitoring ingestion, workload view, knowledge quality |
+| Service manager | Is this service meeting its commitments, and what needs attention? | Service profile workspace (implemented), service-owner report, SLA matrix, incidents/changes/problems, contracts, CSAT/PIR/actions, CMDB/compliance | Unified SLA calendars, KPI suite, risk register |
+| Service operations manager | Are services operating reliably across the organization? | Incident/change/problem queues, routing, major-incident flag, change calendar/freeze, SLA clocks, vulnerabilities, service profiles | Operations dashboard, major incident command/comms, monitoring ingestion, workload view, knowledge quality |
 | Product owner | What should the team improve next, and did delivered work achieve its outcome? | Change templates/calendar, service requests, CSAT/PIR/actions, knowledge, saved views | Product goals/backlog/roadmap/outcomes, rich catalogue, portal, releases, shared tasks/approvals |
-| Product area owner | How do products or services in this area fit together? | CMDB dependencies, service report, contracts, change/SLA context | Product area hierarchy/overview, cross-product risks/investment/outcomes, service profile |
+| Product area owner | How do products or services in this area fit together? | CMDB dependencies, service profile workspace, service report, contracts, change/SLA context | Product area hierarchy/overview, cross-product risks/investment/outcomes |
 | Portfolio manager | Where should investment and capacity go across the portfolio? | CMDB/lifecycle data, contracts, service report, vulnerabilities, tenant governance | Portfolio inventory/cost/chargeback/demand/prioritisation, KPI suite, risk register |
 | Strategic product manager | Are products and services moving toward the intended strategic outcomes? | Service-owner trends/CSAT/vulnerability exposure | Strategy-to-product traceability, outcome measures, roadmap themes/assumptions |
 | People manager / team lead | Does the team have the capacity, ownership and information to do the work? | Group/queue operations, incidents/changes/problems/requests, saved views, CSAT/PIR/actions | Team workload/capacity/skills/handoffs, operations dashboard, shared tasks/approvals |
@@ -124,9 +124,11 @@ The PHP suite validates internal references: every role capability/gap, capabili
 5. **Significant design decision:** append a `DEC-###` entry with context/decision/rationale/alternatives/consequences/components/roles; supersede rather than rewrite history.
 6. **Role model:** existing `systemRoles` are mapped as hints; do not grant permissions merely because a view fit exists. Permission changes follow normal security review.
 
-## Open decisions for the product owner
+## Decisions accepted (2026-12-17)
 
-1. **Should the seven organization roles become first-class RBAC roles/permissions or stay product personas mapped to existing operational roles?** Recommended: first add scoped governance views/read models (service manager, portfolio manager, team lead) and introduce real roles only when action permissions differ.
-2. **HTTP API versioning:** keep `/api/...` unversioned while DTO/contract versions + deploy-together clients are enough, or introduce `/api/v1` before the separate service-catalogue/self-service portal client is built? Recommended: version DTO/interfaces now; add URL versioning with the external portal client.
-3. **Which governance gap should be the first product slice?** Candidates: service profile workspace (service manager + area owner), operations dashboard (operations manager/team lead), or product delivery workspace (product owner). Recommended next: service profile workspace because it composes existing data and delivers immediate value across service, area and portfolio roles.
-4. **Fit scale:** is the 0–4 numeric fit scale suitable, or do you prefer named tiers only (`none/context/oversight/operational/primary`)? The model can keep numeric ratings and render labels either way.
+1. **Organization roles are product personas** mapped to existing RBAC roles for now. Scoped governance read views come first; real dedicated roles/permissions are introduced only when a persona needs actions that differ from current operational roles (`DEC-009`).
+2. **Keep `/api/...` unversioned for now.** Contract versioning lives in component `specVersion`, DTO/interface `contractVersion` and offline data generations; introduce `/api/v1` when the separate self-service portal client starts (`DEC-010`).
+3. **First governance slice: Service profile workspace** (`DEC-011`). It is implemented at `#/services` / `#/services/:id` via `GET /api/services` and `GET /api/services/{id}/profile`; see [`service-profiles.md`](../service-profiles.md). It composes existing components through a shared `ServiceProfileService` read model reused by the service-owner report.
+4. **Fit scale: numeric 0–4 plus labels** (`DEC-012`) — `not_applicable`, `context`, `oversight`, `operational`, `primary`, with matching detail semantics as documented above.
+
+Remaining priority product gaps after this slice: dedicated service risk register, operations dashboard, product goals/backlog/roadmap/outcomes, product area overview, portfolio inventory/cost/demand, strategy traceability, team capacity/workload, unified SLA calendars, KPI suite, rich catalogue/portal/releases, shared tasks/approvals.

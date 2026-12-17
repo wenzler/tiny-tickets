@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.17.1",
+  "modelVersion": "2026.12.17.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -94,7 +94,6 @@
           "Full engineering implementation detail beyond change/test/rollback summaries"
         ],
         "gapIds": [
-          "gap_service_profile_workspace",
           "gap_service_risk_register",
           "gap_unified_sla_calendars",
           "gap_kpi_reporting_exports"
@@ -223,7 +222,6 @@
         ],
         "gapIds": [
           "gap_product_area_ownership",
-          "gap_service_profile_workspace",
           "gap_product_goals_backlog_roadmap",
           "gap_kpi_reporting_exports",
           "gap_shared_tasks_approvals"
@@ -1237,21 +1235,25 @@
       "capabilities": [
         "service_sla_matrix",
         "service_owner_report",
-        "csat_service_reporting"
+        "csat_service_reporting",
+        "service_profile_and_ownership"
       ],
       "docs": [
         "docs/itsm-modules.md",
         "docs/continual-improvement.md",
-        "docs/vulnerabilities.md"
+        "docs/vulnerabilities.md",
+        "docs/service-profiles.md"
       ],
       "sourcePaths": [
         "src/Services/SlaLevelService.php",
         "src/Services/ReportingService.php",
-        "public/assets/js/pages/reports.js"
+        "public/assets/js/pages/reports.js",
+        "src/Services/ServiceProfileService.php",
+        "src/Controllers/ServiceProfileController.php",
+        "public/assets/js/pages/services.js"
       ],
       "gapIds": [
         "gap_kpi_reporting_exports",
-        "gap_service_profile_workspace",
         "gap_operations_dashboard"
       ]
     },
@@ -2747,7 +2749,7 @@
     {
       "id": "service_profile_and_ownership",
       "label": "Service profile and ownership workspace",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "slm_reporting",
       "summary": "Single service-centric profile joining owner, commitments/SLA, contracts, incidents, changes, risks, performance, feedback and improvement actions.",
       "roles": [
@@ -2760,9 +2762,19 @@
         "service_profile",
         "service_report"
       ],
-      "sourcePaths": [],
-      "gapIds": [
-        "gap_service_profile_workspace"
+      "sourcePaths": [
+        "src/Services/ServiceProfileService.php",
+        "src/Controllers/ServiceProfileController.php",
+        "public/assets/js/pages/services.js",
+        "src/Modules/SlaModule.php"
+      ],
+      "gapIds": [],
+      "docs": [
+        "docs/service-profiles.md",
+        "docs/product/design-guide.md"
+      ],
+      "issues": [
+        "#23"
       ]
     },
     {
@@ -3302,21 +3314,23 @@
     {
       "id": "service_profile",
       "label": "Service profile & risk workspace",
-      "status": "planned",
+      "status": "implemented",
       "componentIds": [
         "slm_reporting",
         "assets_dcim",
         "customers_contracts",
         "continual_improvement"
       ],
-      "description": "One service-centric workspace joining profile, owner, commitments/SLAs, incidents, changes, risks, performance, customers/contracts and improvement actions.",
+      "description": "Service-centric workspace (#/services and #/services/:id) joining profile/ownership, commitments/SLAs, contracts, live health/trends, risks, dependencies, KCS/PIRs, CSAT, vulnerabilities, backlog/recent activity and linked improvement actions.",
       "contentSections": [
-        "service identity and ownership",
-        "commitments/SLA/contracts",
-        "health and trends",
-        "risks/compliance",
-        "linked changes/incidents/problems",
-        "improvement actions"
+        "service identity/ownership/support group/customer/site/contract",
+        "SLA commitments and contract overrides",
+        "open counts/SLO trends/CSAT",
+        "CMDB health and attention risks",
+        "dependency map",
+        "vulnerability exposure",
+        "KCS/PIRs and improvement actions",
+        "backlog and recent activity"
       ],
       "roleFit": {
         "service_manager": 4,
@@ -3326,7 +3340,8 @@
         "portfolio_manager": 2,
         "strategic_product_manager": 2,
         "people_manager_team_lead": 1
-      }
+      },
+      "route": "#/services"
     },
     {
       "id": "operations_dashboard",
@@ -3852,7 +3867,7 @@
     {
       "id": "gap_service_profile_workspace",
       "title": "No consolidated service profile workspace",
-      "description": "Service data is spread across CI details, service report, contracts, incidents and improvement pages; there is no one service profile/ownership/risk workspace for service managers.",
+      "description": "Implemented service-centric workspace and read model joining identity/ownership, commitments/contracts, live health/SLO trends, CSAT, vulnerabilities, CMDB risks, dependencies, backlog/recent activity and linked improvement actions; shared aggregation with service-owner report.",
       "affectedRoles": [
         "service_manager",
         "product_area_owner",
@@ -3866,9 +3881,9 @@
         "continual_improvement"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
-        "#12"
+        "#23"
       ]
     },
     {
@@ -4226,6 +4241,124 @@
         "service_operations_manager",
         "product_owner",
         "product_area_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-009",
+      "title": "Organization roles remain product personas mapped to existing RBAC until actions differ",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "The seven service/product/governance/people roles describe responsibilities and views, while current RBAC models process/tool capabilities and scoped assignments.",
+      "decision": "Keep organization roles as product personas mapped to existing RBAC roles; build scoped governance read views first. Introduce dedicated roles/permissions only where a persona needs actions that differ from current operational roles.",
+      "rationale": "Avoids premature role proliferation and permission drift while making role-oriented views available through existing scoped access rules.",
+      "alternatives": [
+        "Create seven new RBAC roles immediately",
+        "Ignore organization roles in product design"
+      ],
+      "consequences": [
+        "Service profile and future governance views reuse AssetService/report visibility rules",
+        "Dedicated permissions require normal security review when action differences appear"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity",
+        "slm_reporting"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-010",
+      "title": "Keep /api unversioned; introduce URL versioning with the external portal client",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Core SPA and API deploy together; adding /api/v1 now would add churn without an external client compatibility window.",
+      "decision": "Keep /api/... unversioned while component specVersion, DTO/interface contractVersion and offline data migrations provide versioning; introduce /api/v1 when the separate service-catalogue/self-service portal client starts.",
+      "rationale": "Versioning effort goes where compatibility actually matters; internal contracts remain explicit and tested.",
+      "alternatives": [
+        "Introduce /api/v1 immediately",
+        "Never version HTTP API"
+      ],
+      "consequences": [
+        "External portal must align with API versioning/DTO contracts before launch",
+        "Internal breaking changes still require contract updates, tests and offline migrations"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "product_owner",
+        "service_operations_manager",
+        "service_manager"
+      ]
+    },
+    {
+      "id": "DEC-011",
+      "title": "Service profile workspace is the first governance slice",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Service managers, area owners and portfolio/strategy roles lack one service-centric workspace; existing data already spans CMDB, contracts, incidents, changes, problems, requests, KCS, CSAT, vulnerabilities and actions.",
+      "decision": "Implement the service profile workspace as the first governance slice, composing existing components through a shared ServiceProfileService read model reused by the service-owner report.",
+      "rationale": "Delivers immediate cross-role value with existing data, validates the role-first/read-view approach and creates a reusable aggregation seam for later risk/area/portfolio slices.",
+      "alternatives": [
+        "Operations dashboard first",
+        "Product delivery workspace first"
+      ],
+      "consequences": [
+        "Service profile view is implemented and service-owner report shares its aggregation",
+        "Risk register, operations dashboard and product/portfolio workspaces remain explicit follow-up gaps"
+      ],
+      "components": [
+        "slm_reporting",
+        "assets_dcim",
+        "customers_contracts",
+        "continual_improvement",
+        "vulnerabilities"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-012",
+      "title": "Role/view fit uses numeric 0–4 ratings rendered with labels",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "Role scope needs to distinguish primary ownership from oversight/context without hiding detail scope in prose.",
+      "decision": "Keep numeric 0–4 fit ratings plus labels/detail semantics in viewFitScale: not_applicable, context/headline, oversight/summary_trends, operational/scoped_detail, primary/owner_detail.",
+      "rationale": "Machine-sortable ratings support matrix generation and gap analysis; labels keep human/UI interpretation explicit.",
+      "alternatives": [
+        "Labels only",
+        "Free-text suitability notes"
+      ],
+      "consequences": [
+        "Views must supply fit for all seven organization roles",
+        "Details-not-needed lists complement ratings for each role"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
         "people_manager_team_lead"
       ]
     }

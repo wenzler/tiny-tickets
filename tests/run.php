@@ -4317,6 +4317,101 @@ test('application model JSON is internally consistent and aligned with role cata
     }
 });
 
+
+test('service profile workspace composes commitments, health, risks, dependencies, CSAT and linked actions within scope', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB, &$serviceDeskGroup): void {
+    $tag = bin2hex(random_bytes(3));
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $server = $app->assetService->create($adminCtx, [
+        'name' => 'Profile Server ' . $tag, 'type' => 'server', 'vendor' => 'Dell',
+        'operatingSystem' => 'Windows Server 2022', 'criticality' => 'high', 'environment' => 'production',
+        'ownerId' => $tenantAdmin->id, 'supportGroupId' => $serviceDeskGroup->id,
+        'endOfSupportDate' => '2020-01-01', 'complianceStatus' => 'non_compliant', 'complianceExpiry' => '2020-01-01',
+    ]);
+    $service = $app->assetService->create($adminCtx, [
+        'name' => 'Profile Service ' . $tag, 'type' => 'service', 'description' => 'Service profile aggregation fixture.',
+        'criticality' => 'critical', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+        'supportGroupId' => $serviceDeskGroup->id, 'serviceHours' => '24x7', 'availabilityTarget' => '99.9% monthly',
+        'dependsOnIds' => [$server->id], 'category' => 'business-service',
+    ]);
+    // Resolved incident with 5/5 CSAT + an open major incident + linked problem/action + published KCS.
+    $resolved = $app->ticketService->create($adminCtx, [
+        'title' => 'Profile resolved incident ' . $tag, 'description' => 'Resolved incident linked to service profile for CSAT.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    $app->ticketService->update($adminCtx, $resolved['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($adminCtx, $resolved['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Service restored and verified.']);
+    $fb = $app->feedbackRepo->findForTicket($adminCtx->tenant->id, $resolved['id']);
+    ok($fb !== null);
+    $app->feedbackService->submit($app->feedbackService->tokenFor($fb), ['score' => 5, 'resolved' => true, 'comment' => 'Great service.']);
+    $openMajor = $app->ticketService->create($adminCtx, [
+        'title' => 'Profile open major incident ' . $tag, 'description' => 'Open major incident linked to service profile.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'majorIncident' => true,
+        'channel' => 'phone', 'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Profile problem ' . $tag, 'description' => 'Open problem linked to service profile.',
+        'category' => 'application', 'priority' => 'high', 'assetIds' => [$service->id],
+    ]);
+    $app->improvementActionService->create($adminCtx, [
+        'title' => 'Profile improvement action ' . $tag, 'description' => 'Improve service reliability.',
+        'sourceType' => 'problem', 'sourceId' => $problem->id, 'sourceLabel' => $problem->reference,
+        'priority' => 'high', 'status' => 'open', 'ownerId' => $tenantAdmin->id, 'dueDate' => '2020-01-01',
+        'benefit' => 'Reduce repeat incidents.',
+    ]);
+    $kb = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Profile runbook ' . $tag, 'summary' => 'Service profile runbook', 'body' => 'Steps to operate and recover the service profile fixture safely.',
+        'category' => 'howto', 'assetIds' => [$service->id],
+    ]);
+    $app->knowledgeService->action($adminCtx, $kb->id, ['action' => 'publish']);
+    $cveId = 'CVE-2099-' . strtoupper($tag);
+    $app->vulnerabilityService->importVulnerabilities($adminCtx->tenant->id, [[
+        'identifier' => $cveId, 'title' => 'Profile server vulnerability ' . $tag,
+        'severity' => 'critical', 'cvssScore' => 9.4, 'source' => 'profile-test',
+        'affectedProducts' => [['vendor' => 'microsoft', 'product' => 'windows_server', 'version' => '2022']],
+    ]]);
+
+    $profile = $app->serviceProfileService->profile($tessaCtx, $service->id);
+    same($service->id, $profile['service']['id']);
+    same('Profile Service ' . $tag, $profile['service']['name']);
+    same('Tessa Admin', $profile['service']['owner']['name'] ?? null);
+    same('Service Desk', $profile['service']['supportGroup']['name'] ?? null);
+    same('24×7', $profile['service']['serviceHoursLabel']);
+    same('99.9% monthly', $profile['service']['availabilityTargetLabel']);
+    ok($profile['commitments']['slaLevel'] !== null && $profile['commitments']['slaLevel']['criticality'] === 'critical');
+    ok($profile['counts']['openIncidents'] >= 1 && $profile['counts']['openProblems'] >= 1);
+    same(1, $profile['satisfaction']['responses']);
+    same(5.0, $profile['satisfaction']['averageScore']);
+    same(100, $profile['satisfaction']['satisfactionPercent']);
+    ok($profile['kcs']['publishedCount'] >= 1 && $profile['kcs']['missingCoverage'] === false);
+    $depIds = array_column($profile['dependencies']['dependsOn'], 'id');
+    ok(in_array($server->id, $depIds, true), 'service dependencies included');
+    $riskTypes = array_column($profile['risks'], 'type');
+    ok(in_array('eol', $riskTypes, true) && in_array('compliance', $riskTypes, true) && in_array('vulnerability', $riskTypes, true) && in_array('major_incident', $riskTypes, true), 'profile risks aggregate CMDB, vulnerabilities and major incidents: ' . json_encode($riskTypes));
+    ok($profile['vulnerabilities']['summary']['total'] >= 1, 'vulnerability exposure included');
+    $actionTitles = array_column($profile['improvementActions'], 'title');
+    ok(in_array('Profile improvement action ' . $tag, $actionTitles, true), 'linked improvement action appears on service profile');
+    ok(in_array($openMajor['number'], array_column($profile['backlog']['incidents'], 'reference'), true), 'open major incident in backlog');
+    ok(in_array($resolved['number'], array_column($profile['recent']['incidents'], 'reference'), true), 'linked incidents in recent activity');
+    $listed = array_column($app->serviceProfileService->listServices($tessaCtx)['items'], 'id');
+    ok(in_array($service->id, $listed, true), 'service appears in services list');
+
+    // Non-service CIs, unscoped requesters and other tenants cannot open the profile.
+    expectHttp(fn () => $app->serviceProfileService->profile($adminCtx, $server->id), 404, 'service_not_found');
+    expectHttp(fn () => $app->serviceProfileService->profile($requesterCtx, $service->id), 404, 'asset_not_found');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->serviceProfileService->profile($ctxB, $service->id), 404, 'asset_not_found');
+    // Existing service-owner report still returns the shared aggregation.
+    $report = $app->reportingService->serviceOwnerReport($tessaCtx);
+    $row = null;
+    foreach ($report['services'] as $candidate) {
+        if ($candidate['id'] === $service->id) { $row = $candidate; break; }
+    }
+    ok($row !== null && $row['satisfaction']['responses'] === 1 && $row['vulnerabilities']['summary']['total'] >= 1);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 
