@@ -153,7 +153,10 @@ test('setup creates tenant, group, master admin and secrets.json', function () u
     same('northwind', $setupResult['tenant']->slug);
     same('alex.morgan@northwind.example', $setupResult['user']->email);
     same(['master_administrator'], $setupResult['user']->roles);
-    same([$setupResult['group']->id], $setupResult['user']->groupIds);
+    same(null, $setupResult['user']->tenantId, 'master administrators are global accounts above tenants');
+    same([], $setupResult['user']->groupIds, 'master administrators are not members of tenant support groups');
+    same('global', $setupResult['user']->assignments[0]->scopeType);
+    same([], $app->usersRepo->forTenant($setupResult['tenant']->id), 'master administrators are not listed as tenant users');
     same('SERVICE-DESK', $setupResult['group']->code);
 
     $secretsPath = $app->store->directory() . '/secrets.json';
@@ -171,6 +174,10 @@ test('setup creates tenant, group, master admin and secrets.json', function () u
     $adminCtx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
     ok($adminCtx->can('admin.tenants'), 'master has wildcard permission');
     ok($adminCtx->isMasterAdmin());
+    // Master context works on the active tenant without being tenant-bound.
+    $autoCtx = $app->auth->contextForUser($setupResult['user']);
+    same($setupResult['tenant']->id, $autoCtx->tenant->id, 'global master defaults to the first tenant context');
+    ok(!in_array($setupResult['user']->id, array_column($app->userService->list($adminCtx), 'id'), true), 'tenant user list excludes global masters');
     $serviceDeskGroup = $setupResult['group'];
 });
 
@@ -773,7 +780,7 @@ $serverAsset = null;
 $legacyAsset = null;
 $linkedAssetTicket = null;
 
-test('asset register creates service, software and server CIs with ITIL fields', function () use ($app, &$adminCtx, &$serviceAsset, &$softwareAsset, &$serverAsset, &$legacyAsset): void {
+test('asset register creates service, software and server CIs with ITIL fields', function () use ($app, &$adminCtx, &$serviceDeskGroup, &$serviceAsset, &$softwareAsset, &$serverAsset, &$legacyAsset): void {
     $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
     $serviceAsset = $app->assetService->create($adminCtx, [
         'name' => 'Payroll Service',
@@ -782,7 +789,7 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'criticality' => 'critical',
         'environment' => 'production',
         'ownerId' => $tessa->id,
-        'supportGroupId' => $adminCtx->user->groupIds[0],
+        'supportGroupId' => $serviceDeskGroup->id,
         'location' => 'HQ / Finance',
         'serviceHours' => 'Mon–Fri 08:00–18:00',
         'availabilityTarget' => '99.9% monthly',
@@ -2001,6 +2008,51 @@ test('user directory provider abstraction and API-key-only service accounts enfo
         'externalId' => 'cn=bad,dc=contoso,dc=example', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['roles']));
+});
+
+
+
+test('master administrators are global accounts above tenants, not tenant users', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    $second = $app->userService->create($adminCtx, [
+        'name' => 'Global Master ' . $tag, 'email' => 'global.master.' . $tag . '@northwind.example',
+        'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    same(null, $second->tenantId);
+    same(['master_administrator'], $second->roles);
+    same('global', $second->assignments[0]->scopeType);
+    same([], $second->groupIds);
+    same('person', $second->accountType);
+    ok(!$second->apiOnly && $second->passwordHash !== '');
+    ok(!in_array($second->id, array_column($app->usersRepo->forTenant($adminCtx->tenant->id), 'id'), true));
+    ok(!in_array($second->id, array_column($app->usersRepo->forTenant($tenantB->id), 'id'), true));
+    $secondCtx = $app->auth->contextForUser($second, $tenantB->id);
+    ok($secondCtx->isMasterAdmin() && $secondCtx->can('admin.tenants'));
+    same($tenantB->id, $secondCtx->tenant->id, 'a global master can act in any tenant context');
+    // Tenant administrators cannot edit or deactivate global masters.
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    expectHttp(fn () => $app->userService->update($tenantCtx, $adminCtx->user->id, ['name' => 'Hijacked']), 403, 'forbidden');
+    expectHttp(fn () => $app->userService->deactivate($tenantCtx, $adminCtx->user->id), 403, 'forbidden');
+    // A master account cannot be combined with tenant roles or converted from a tenant account.
+    $e = expectHttp(fn () => $app->userService->create($adminCtx, [
+        'name' => 'Mixed Master ' . $tag, 'email' => 'mixed.master.' . $tag . '@northwind.example',
+        'roles' => ['master_administrator', 'incident_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assignments']));
+    // In an LDAP tenant, a tenant administrator is a normal directory-provisioned tenant user (not local-only).
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $ldapTenantAdmin = $app->userService->create($ctxB, [
+        'name' => 'LDAP Tenant Admin ' . $tag, 'email' => 'ldap.tenant.admin.' . $tag . '@contoso.example',
+        'roles' => ['tenant_administrator'], 'authSource' => 'ldap',
+        'externalId' => 'cn=tenant-admin.' . $tag . ',dc=contoso,dc=example', 'active' => true,
+    ]);
+    same('ldap', $ldapTenantAdmin->authSource);
+    same($tenantB->id, $ldapTenantAdmin->tenantId);
+    same(['tenant_administrator'], $ldapTenantAdmin->roles);
+    ok($ldapTenantAdmin->directoryId !== null && $ldapTenantAdmin->passwordHash === '');
+    // Deactivate the extra global master so test data stays tidy (and last-master safeguard is unaffected).
+    $off = $app->userService->deactivate($adminCtx, $second->id);
+    same(false, $off->active);
 });
 
 echo "\n----------------------------------------\n";

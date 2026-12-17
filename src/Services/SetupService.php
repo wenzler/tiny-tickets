@@ -11,6 +11,7 @@ use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\GroupDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\UserDTO;
@@ -202,19 +203,22 @@ final class SetupService
                 updatedAt: $now,
             );
 
+            // Master administrators are global installation accounts above
+            // tenants; they are not members of the first tenant or its group.
             $admin = new UserDTO(
                 id: Ids::new('usr'),
-                tenantId: $tenant->id,
+                tenantId: null,
                 name: $adminName,
                 email: $adminEmail,
                 title: '',
                 passwordHash: password_hash($adminPassword, PASSWORD_DEFAULT),
                 roles: [Roles::MASTER],
-                groupIds: [$group->id],
+                groupIds: [],
                 active: true,
                 createdAt: $now,
                 updatedAt: $now,
                 lastLoginAt: null,
+                assignments: [new RoleAssignmentDTO(Roles::MASTER, RoleAssignmentDTO::SCOPE_GLOBAL, null)],
             );
 
             $this->tenants->save($tenant);

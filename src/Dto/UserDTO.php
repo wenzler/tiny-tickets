@@ -20,7 +20,7 @@ final class UserDTO
      */
     public function __construct(
         public string $id,
-        public string $tenantId,
+        public ?string $tenantId,
         public string $name,
         public string $email,
         public string $title,
@@ -97,9 +97,31 @@ final class UserDTO
             $authSource = 'local';
         }
 
+        $assignmentList = array_values($assignments);
+        $hasMasterRole = false;
+        foreach ($assignmentList as $assignment) {
+            if ($assignment->role === Roles::MASTER) {
+                $hasMasterRole = true;
+                break;
+            }
+        }
+        $tenantId = isset($data['tenantId']) && $data['tenantId'] !== '' ? (string) $data['tenantId'] : null;
+        $externalId = isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null;
+        $directoryId = isset($data['directoryId']) && $data['directoryId'] !== '' ? (string) $data['directoryId'] : null;
+        if ($hasMasterRole) {
+            // Master administrators always live globally above tenants; normalise
+            // older records that were stored tenant-bound.
+            $tenantId = null;
+            $groupIds = [];
+            $assignmentList = [new RoleAssignmentDTO(Roles::MASTER, RoleAssignmentDTO::SCOPE_GLOBAL, null)];
+            $authSource = 'local';
+            $externalId = null;
+            $directoryId = null;
+        }
+
         return new self(
             (string) ($data['id'] ?? ''),
-            (string) ($data['tenantId'] ?? ''),
+            $tenantId,
             (string) ($data['name'] ?? ''),
             strtolower((string) ($data['email'] ?? '')),
             (string) ($data['title'] ?? ''),
@@ -110,10 +132,10 @@ final class UserDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             isset($data['lastLoginAt']) && $data['lastLoginAt'] !== '' ? (string) $data['lastLoginAt'] : null,
-            array_values($assignments),
+            $assignmentList,
             $authSource,
-            isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null,
-            isset($data['directoryId']) && $data['directoryId'] !== '' ? (string) $data['directoryId'] : null,
+            $externalId,
+            $directoryId,
             $apiTokens,
             (string) ($data['accountType'] ?? 'person'),
             (bool) ($data['apiOnly'] ?? false),

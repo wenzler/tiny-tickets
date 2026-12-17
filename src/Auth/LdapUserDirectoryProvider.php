@@ -11,10 +11,10 @@ use TinyTickets\Dto\UserDTO;
 use TinyTickets\Services\DirectoryService;
 
 /**
- * LDAP / Active Directory identity source. All non-master accounts in a
- * tenant with a configured directory must be provisioned from this provider,
- * including service accounts that will only be allowed to authenticate with
- * API tokens after provisioning.
+ * LDAP / Active Directory identity source. All tenant accounts in a tenant
+ * with a configured directory must be provisioned from this provider,
+ * including tenant administrators and service accounts (which may only use
+ * API tokens after provisioning). Master administrators are global above tenants.
  */
 final class LdapUserDirectoryProvider implements UserDirectoryProviderInterface
 {
@@ -56,7 +56,7 @@ final class LdapUserDirectoryProvider implements UserDirectoryProviderInterface
         }
         $requested = isset($input['authSource']) && is_string($input['authSource']) ? strtolower(trim($input['authSource'])) : '';
         if ($requested !== '' && $requested !== 'ldap') {
-            $errors['authSource'] = 'This tenant uses LDAP / Active Directory; all non-master accounts must come from the directory.';
+            $errors['authSource'] = 'This tenant uses LDAP / Active Directory; all tenant accounts (people and service accounts) must come from the directory.';
         }
         $externalId = isset($input['externalId']) && is_string($input['externalId']) ? trim($input['externalId']) : null;
         if (($externalId === null || $externalId === '') && $existing !== null && $existing->authSource === 'ldap') {

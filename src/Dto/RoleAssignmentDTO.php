@@ -12,10 +12,11 @@ use TinyTickets\Support\Roles;
  */
 final class RoleAssignmentDTO
 {
+    public const SCOPE_GLOBAL = 'global';
     public const SCOPE_TENANT = 'tenant';
     public const SCOPE_QUEUE = 'queue';
     public const SCOPE_CI = 'ci';
-    public const SCOPE_TYPES = [self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI];
+    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI];
 
     public function __construct(
         public string $role,
@@ -23,6 +24,13 @@ final class RoleAssignmentDTO
         public ?string $scopeId = null,
     ) {
         $this->role = Roles::canonical($this->role);
+        if ($this->role === Roles::MASTER) {
+            $this->scopeType = self::SCOPE_GLOBAL;
+            $this->scopeId = null;
+        } elseif ($this->scopeType === self::SCOPE_GLOBAL) {
+            $this->scopeType = self::SCOPE_TENANT;
+            $this->scopeId = null;
+        }
     }
 
     public static function fromArray(mixed $data): ?self
@@ -41,7 +49,7 @@ final class RoleAssignmentDTO
         $scopeId = isset($data['scopeId']) && is_string($data['scopeId']) && trim($data['scopeId']) !== ''
             ? trim($data['scopeId'])
             : null;
-        if ($scopeType === self::SCOPE_TENANT) {
+        if ($scopeType === self::SCOPE_TENANT || $scopeType === self::SCOPE_GLOBAL) {
             $scopeId = null;
         }
         return new self(Roles::canonical((string) $data['role']), $scopeType, $scopeId);
@@ -52,7 +60,7 @@ final class RoleAssignmentDTO
         return [
             'role' => $this->role,
             'scopeType' => $this->scopeType,
-            'scopeId' => $this->scopeType === self::SCOPE_TENANT ? null : $this->scopeId,
+            'scopeId' => ($this->scopeType === self::SCOPE_TENANT || $this->scopeType === self::SCOPE_GLOBAL) ? null : $this->scopeId,
         ];
     }
 

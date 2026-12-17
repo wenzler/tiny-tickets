@@ -8,8 +8,8 @@ Roles are capability bundles defined in `config/itsm.json`. Users can hold sever
 
 | Role | Typical scope | Summary |
 | --- | --- | --- |
-| `master_administrator` | Global/active tenant | Owns the installation; only this role creates tenants, configures per-tenant LDAP/AD connections, appoints/revokes tenant administrators and manages master administrators. Wildcard permissions. |
-| `tenant_administrator` | Tenant | Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings. Cannot create tenants or grant tenant/master administrator or change directory settings. |
+| `master_administrator` | Global (above tenants) | Owns the installation; only this role creates tenants, configures per-tenant LDAP/AD connections, appoints/revokes tenant administrators and manages master administrators. Wildcard permissions. Records have `tenantId: null` and are not part of any tenant. |
+| `tenant_administrator` | Tenant | A normal tenant user (local in local tenants, LDAP in LDAP tenants). Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings. Cannot create tenants or grant tenant/master administrator or change directory settings. |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes: creators cannot approve their own), manages change process and full change visibility. |
@@ -51,9 +51,9 @@ Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterf
 **One namespace per tenant:**
 
 - **Local tenant** (no configured directory): all accounts are local (`authSource: local`).
-- **LDAP tenant** (a directory connection is configured): every non-master account — people and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local non-master accounts are rejected on create/update.
-- **Master administrators** are the only local-only exception and remain break-glass local accounts even in an LDAP tenant.
-- Tenant administrators in an LDAP tenant can provision non-admin directory accounts; only master administrators configure the directory, appoint tenant administrators and manage master administrators.
+- **LDAP tenant** (a directory connection is configured): every tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update.
+- **Master administrators** are **not tenant users**: they live globally above tenants (`tenantId: null`), are always local installation-level break-glass accounts, are excluded from tenant user lists/groups/CI ownership, and switch between tenant contexts after login. Their `master_administrator` assignment has scope `global`; they cannot hold tenant roles. The tenant namespace rule applies only to tenant accounts.
+- Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Only master administrators configure the directory and appoint tenant/master administrators; tenant administrators can provision non-admin directory accounts in their tenant.
 - Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
 
 The first-run wizard asks for **Authentication source: Local accounts or LDAP / Active Directory**. If LDAP is chosen, host/port/encryption/TLS verification/base DN/bind DN/bind password/user filter are stored for the first tenant; the first master administrator remains local.
@@ -69,7 +69,7 @@ Rules:
 
 - Choosing `accountType: service` forces `apiOnly: true` and clears any password hash; it cannot be switched off while the account is a service account.
 - An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_…` API tokens.
-- In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless record.
+- In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless tenant record. Master administrators are global above tenants and are never service accounts.
 - Service accounts are excluded from assignable agents, routing candidates, CI owner selectors and support-group member counts.
 - Tokens remain hashed in the user record; the plaintext token is shown once. Token types restrict capabilities: `full`, `mail_gateway` (`mail.agent`), `ci_register` (`ci.register`), `ci_register_update` (`ci.register` + `ci.updateAny`).
 - Service accounts can hold the same role assignments/scopes as people (for example `message_gateway @ tenant`, `ci_discovery @ tenant`).

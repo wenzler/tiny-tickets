@@ -57,11 +57,7 @@ final class LocalUserDirectoryProvider implements UserDirectoryProviderInterface
     {
         $requested = isset($input['authSource']) && is_string($input['authSource']) ? strtolower(trim($input['authSource'])) : '';
         if ($requested !== '' && $requested !== 'local') {
-            $errors['authSource'] = 'This tenant uses local accounts; LDAP / Active Directory is not configured.';
-        }
-        $assignments = $existing?->assignments ?? [];
-        if ($requested === '' && $existing !== null && $existing->authSource === 'ldap') {
-            $errors['authSource'] = 'Only master administrators can be local accounts in an LDAP-managed tenant.';
+            $errors['authSource'] = 'This account uses local authentication; LDAP / Active Directory is not configured.';
         }
         return ['authSource' => 'local', 'externalId' => null, 'directoryId' => null];
     }

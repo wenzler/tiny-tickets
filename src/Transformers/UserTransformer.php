@@ -41,6 +41,7 @@ final class UserTransformer
         $role = $user->primaryRole();
         $assignments = array_map(static function (RoleAssignmentDTO $a) use ($groupsById): array {
             $scopeLabel = match ($a->scopeType) {
+                RoleAssignmentDTO::SCOPE_GLOBAL => 'Global (above tenants)',
                 RoleAssignmentDTO::SCOPE_TENANT => 'Tenant',
                 RoleAssignmentDTO::SCOPE_QUEUE => $groupsById[$a->scopeId ?? '']->name ?? 'Support queue',
                 RoleAssignmentDTO::SCOPE_CI => $a->scopeId ?? 'CI',

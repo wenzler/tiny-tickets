@@ -22,10 +22,10 @@ use TinyTickets\Support\Roles;
 /**
  * User administration backed by the secrets.json user repository.
  *
- * Roles are assigned with scopes (tenant, support queue or CI). Directory
- * (LDAP/AD) connections and tenant administrator appointments are controlled
- * by master administrators; tenant administrators manage local users and
- * non-administrative roles inside their tenant.
+ * Roles are assigned with scopes (tenant, support queue or CI). Master
+ * administrators are global accounts above tenants (`tenantId: null`) and
+ * always local. Tenant users stay inside one tenant namespace (local or LDAP)
+ * and tenant administrators manage non-administrative users in their tenant.
  */
 final class UserService
 {
@@ -68,7 +68,23 @@ final class UserService
             $this->assertCanAssignRoles($ctx, $assignments, [], $errors, $assignmentField);
         }
 
-        $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
+        $isMasterAccount = $this->hasRoleInAssignments($assignments, Roles::MASTER);
+        if ($isMasterAccount) {
+            if ($ctx->isMasterAdmin()) {
+                // Master administrators are global accounts above tenants.
+                $errors['assignments'] = $this->validateMasterAssignments($assignments) ?? '';
+                if ($errors['assignments'] === '') {
+                    unset($errors['assignments']);
+                }
+            } else {
+                $errors[$assignmentField] = 'Only master administrators can grant the master administrator role.';
+            }
+        }
+
+        $groupIds = $isMasterAccount ? [] : $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
+        if ($isMasterAccount && Input::has($input, 'groupIds') && Input::stringList($input['groupIds'] ?? []) !== []) {
+            $errors['groupIds'] = 'Master administrators are global accounts and cannot belong to tenant support groups.';
+        }
 
         $accountType = strtolower(trim((string) ($input['accountType'] ?? 'person')));
         if (!in_array($accountType, ['person', 'service'], true)) {
@@ -78,6 +94,16 @@ final class UserService
         $apiOnly = $accountType === 'service'
             ? true
             : Input::bool($input['apiOnly'] ?? $input['apiKeyOnly'] ?? false, false);
+        if ($isMasterAccount) {
+            if ($accountType !== 'person') {
+                $errors['accountType'] = 'Master administrators must be interactive person accounts.';
+            }
+            if ($apiOnly) {
+                $errors['apiOnly'] = 'Master administrators cannot be API-key-only accounts.';
+            }
+            $accountType = 'person';
+            $apiOnly = false;
+        }
 
         $source = $this->directoryManager !== null
             ? $this->directoryManager->resolveSource($ctx, $input, null, $assignments, $errors)
@@ -104,13 +130,13 @@ final class UserService
 
         $user = new UserDTO(
             id: Ids::new('usr'),
-            tenantId: $ctx->tenant->id,
+            tenantId: $isMasterAccount ? null : $ctx->tenant->id,
             name: $name,
             email: $email,
             title: $title,
             passwordHash: $passwordHash,
             roles: [],
-            groupIds: $groupIds,
+            groupIds: $isMasterAccount ? [] : $groupIds,
             active: $active,
             createdAt: $now,
             updatedAt: $now,
@@ -130,14 +156,20 @@ final class UserService
     {
         $this->requireManage($ctx);
         $user = $this->users->findById($id);
-        if ($user === null || $user->tenantId !== $ctx->tenant->id) {
+        if ($user === null) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
-
         $isSelf = $user->id === $ctx->user->id;
         $targetIsMaster = $user->hasRole(Roles::MASTER);
+        if ($targetIsMaster) {
+            if (!$ctx->isMasterAdmin()) {
+                throw HttpException::forbidden('Only master administrators can edit a master administrator.');
+            }
+        } elseif ($user->tenantId !== $ctx->tenant->id) {
+            throw HttpException::notFound('User not found.', 'user_not_found');
+        }
         $targetIsTenantAdmin = $user->hasRole(Roles::TENANT_ADMIN);
-        if (($targetIsMaster || $targetIsTenantAdmin) && !$ctx->isMasterAdmin() && !$isSelf) {
+        if ($targetIsTenantAdmin && !$ctx->isMasterAdmin() && !$isSelf) {
             throw HttpException::forbidden('Only master administrators can edit administrative accounts.');
         }
 
@@ -158,10 +190,19 @@ final class UserService
             $assignments = $user->assignments;
         } else {
             $this->assertCanAssignRoles($ctx, $assignments, $user->assignments, $errors, $assignmentsErrorKey);
+            $targetMaster = $this->hasRoleInAssignments($assignments, Roles::MASTER);
             if (isset($errors[$assignmentsErrorKey])) {
                 $assignments = $user->assignments;
-            } elseif ($user->active && !$this->hasRoleInAssignments($assignments, Roles::MASTER)
-                && $this->users->countActiveWithRole(Roles::MASTER) <= 1) {
+            } elseif ($targetIsMaster && !$targetMaster) {
+                $errors[$assignmentsErrorKey] = 'Master administrators exist above tenants and cannot be demoted to tenant roles. Deactivate the account instead.';
+                $assignments = $user->assignments;
+            } elseif (!$targetIsMaster && $targetMaster) {
+                $errors[$assignmentsErrorKey] = 'Master administrators are global accounts; create a separate master administrator account instead.';
+                $assignments = $user->assignments;
+            } elseif ($targetMaster && ($message = $this->validateMasterAssignments($assignments)) !== null) {
+                $errors[$assignmentsErrorKey] = $message;
+                $assignments = $user->assignments;
+            } elseif ($user->active && !$targetMaster && $this->users->countActiveWithRole(Roles::MASTER) <= 1) {
                 $errors[$assignmentsErrorKey] = 'At least one active master administrator is required.';
                 $assignments = $user->assignments;
             }
@@ -184,6 +225,16 @@ final class UserService
             $apiOnly = false;
         } else {
             $apiOnly = $user->apiOnly;
+        }
+        if ($targetIsMaster) {
+            if ($accountType !== 'person') {
+                $errors['accountType'] = 'Master administrators must be interactive person accounts.';
+            }
+            if ($apiOnly) {
+                $errors['apiOnly'] = 'Master administrators cannot be API-key-only accounts.';
+            }
+            $accountType = 'person';
+            $apiOnly = false;
         }
 
         $source = $this->directoryManager !== null
@@ -208,9 +259,15 @@ final class UserService
             }
         }
 
-        $groupIds = $user->groupIds;
+        $groupIds = $targetIsMaster ? [] : $user->groupIds;
         if (Input::has($input, 'groupIds')) {
-            $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
+            if ($targetIsMaster) {
+                if (Input::stringList($input['groupIds'] ?? []) !== []) {
+                    $errors['groupIds'] = 'Master administrators are global accounts and cannot belong to tenant support groups.';
+                }
+            } else {
+                $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
+            }
         }
 
         $passwordHash = $user->passwordHash;
@@ -253,6 +310,8 @@ final class UserService
         $user->authSource = $authSource;
         $user->externalId = $externalId;
         $user->directoryId = $directoryId;
+        $user->tenantId = $targetIsMaster ? null : $user->tenantId;
+        $user->groupIds = $targetIsMaster ? [] : $groupIds;
         $user->accountType = $accountType;
         $user->apiOnly = $apiOnly;
         $user->updatedAt = Dates::now();
@@ -282,7 +341,7 @@ final class UserService
     public function createApiToken(AuthContextDTO $ctx, string $userId, array $input): array
     {
         $user = $this->users->findById($userId);
-        if ($user === null || $user->tenantId !== $ctx->tenant->id) {
+        if ($user === null || !$this->canAccessUserForToken($ctx, $user)) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
         if ($user->id !== $ctx->user->id) {
@@ -337,7 +396,7 @@ final class UserService
     public function listApiTokens(AuthContextDTO $ctx, string $userId): array
     {
         $user = $this->users->findById($userId);
-        if ($user === null || $user->tenantId !== $ctx->tenant->id) {
+        if ($user === null || !$this->canAccessUserForToken($ctx, $user)) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
         if ($user->id !== $ctx->user->id) {
@@ -349,7 +408,7 @@ final class UserService
     public function revokeApiToken(AuthContextDTO $ctx, string $userId, string $tokenId): UserDTO
     {
         $user = $this->users->findById($userId);
-        if ($user === null || $user->tenantId !== $ctx->tenant->id) {
+        if ($user === null || !$this->canAccessUserForToken($ctx, $user)) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
         if ($user->id !== $ctx->user->id) {
@@ -429,6 +488,10 @@ final class UserService
                 $errors[$field] = 'Select a valid role scope.';
                 return [];
             }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_GLOBAL && $assignment->role !== Roles::MASTER) {
+                $errors[$field] = 'Only the master administrator role can have global scope above tenants.';
+                return [];
+            }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && !isset($validGroups[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped support queues do not exist in this tenant.';
                 return [];
@@ -472,6 +535,23 @@ final class UserService
                 }
             }
         }
+    }
+
+    private function canAccessUserForToken(AuthContextDTO $ctx, UserDTO $user): bool
+    {
+        if ($user->hasRole(Roles::MASTER)) {
+            return $ctx->isMasterAdmin();
+        }
+        return $user->tenantId !== null && $user->tenantId === $ctx->tenant->id;
+    }
+
+    /** @param RoleAssignmentDTO[] $assignments */
+    private function validateMasterAssignments(array $assignments): ?string
+    {
+        if (count($assignments) !== 1 || $assignments[0]->role !== Roles::MASTER) {
+            return 'Master administrators are global accounts above tenants and cannot hold tenant roles or scopes.';
+        }
+        return null;
     }
 
     /** @param RoleAssignmentDTO[] $assignments */

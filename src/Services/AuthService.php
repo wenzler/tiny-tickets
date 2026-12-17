@@ -85,7 +85,7 @@ final class AuthService
         $user->updatedAt = $now;
         $this->users->save($user);
 
-        return $this->establishSession($user, $user->tenantId);
+        return $this->establishSession($user, $this->activeTenantIdFor($user, null));
     }
 
     /** Rotate the session and CSRF token, then sign the user in. */
@@ -166,10 +166,10 @@ final class AuthService
         }
         $user = $sessionUser;
 
-        $activeTenantId = $this->session->get('active_tenant_id');
-        $activeTenantId = is_string($activeTenantId) && $activeTenantId !== '' ? $activeTenantId : $user->tenantId;
-        if (!$user->hasRole(Roles::MASTER) || $this->tenants->find($activeTenantId) === null) {
-            $activeTenantId = $user->tenantId;
+        $storedTenantId = $this->session->get('active_tenant_id');
+        $storedTenantId = is_string($storedTenantId) && $storedTenantId !== '' ? $storedTenantId : null;
+        $activeTenantId = $this->activeTenantIdFor($user, $storedTenantId);
+        if ($storedTenantId !== $activeTenantId) {
             $this->session->set('active_tenant_id', $activeTenantId);
         }
 
@@ -206,8 +206,12 @@ final class AuthService
         ?array $tokenAbilities = null,
         ?string $tokenId = null,
     ): AuthContextDTO {
-        $tenantId = $user->hasRole(Roles::MASTER) && $activeTenantId !== null ? $activeTenantId : $user->tenantId;
-        $tenant = $this->tenants->find($tenantId) ?? $this->tenants->find($user->tenantId);
+        if ($user->hasRole(Roles::MASTER)) {
+            $tenantId = $this->activeTenantIdFor($user, $activeTenantId);
+        } else {
+            $tenantId = (string) $user->tenantId;
+        }
+        $tenant = $this->tenants->find($tenantId);
         if ($tenant === null) {
             throw new \RuntimeException('The user is not attached to an existing tenant.');
         }
@@ -235,6 +239,26 @@ final class AuthService
             tokenId: $tokenId,
             rolePermissionsByRole: $rolePermissionsByRole,
         );
+    }
+
+    /**
+     * Resolve the active tenant for an authenticated user. Tenant-bound users
+     * always use their own tenant; global master administrators can switch
+     * between tenants and default to the first tenant when none is stored.
+     */
+    private function activeTenantIdFor(UserDTO $user, ?string $requestedTenantId): string
+    {
+        if (!$user->hasRole(Roles::MASTER)) {
+            return (string) $user->tenantId;
+        }
+        if ($requestedTenantId !== null && $this->tenants->find($requestedTenantId) !== null) {
+            return $requestedTenantId;
+        }
+        $all = $this->tenants->all();
+        if ($all === []) {
+            throw new \RuntimeException('No tenant exists yet.');
+        }
+        return $all[0]->id;
     }
 
     private function contextFromBearerToken(Request $request): ?AuthContextDTO
@@ -272,7 +296,7 @@ final class AuthService
         $user->lastLoginAt = $now;
         $user->updatedAt = $now;
         $this->users->save($user);
-        return $this->establishSession($user, $user->tenantId, $providerName, $fingerprint);
+        return $this->establishSession($user, $this->activeTenantIdFor($user, null), $providerName, $fingerprint);
     }
 
     private function clearAuth(): void

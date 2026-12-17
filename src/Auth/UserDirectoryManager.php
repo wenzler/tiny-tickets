@@ -15,11 +15,11 @@ use TinyTickets\Support\Roles;
 /**
  * Selects the right identity provider for a tenant/user and enforces the
  * one-namespace-per-tenant rule:
- *  - a tenant with a configured directory uses LDAP for every non-master user
- *    (people and service accounts alike);
+ *  - a tenant with a configured directory uses LDAP for every tenant user
+ *    (people, tenant administrators and service accounts alike);
  *  - a local tenant uses local accounts for everyone;
- *  - master_administrator records are always local so the installation keeps
- *    a break-glass account independent of any tenant directory.
+ *  - master_administrator records exist globally above tenants and are always
+ *    local installation-level accounts (not members of any tenant namespace).
  */
 final class UserDirectoryManager
 {
