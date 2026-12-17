@@ -3933,6 +3933,21 @@ test('NIST NVD vulnerability import matches CI properties, respects versions and
 
     expectHttp(fn () => $app->vulnerabilityService->forTenant($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'))), 403, 'forbidden');
 
+    // Dedicated Security Manager role owns vulnerability viewing/importing; a service account can use API tokens with it.
+    $securityUser = $app->userService->create($adminCtx, [
+        'name' => 'Sam Security', 'email' => 'security.' . strtoupper($tag) . '@northwind.example', 'role' => 'security_manager',
+        'password' => 'Str0ngPassword!123', 'groupIds' => [],
+    ]);
+    same('security_manager', $securityUser->primaryRole());
+    $securityCtx = $app->auth->contextForUser($securityUser);
+    ok($securityCtx->can('vulnerabilities.view') && $securityCtx->can('vulnerabilities.manage'));
+    ok(!$securityCtx->can('assets.manage'), 'security manager imports/reviews vulnerabilities without full CMDB write access');
+    same(count($app->vulnerabilityService->forTenant($securityCtx)), count($app->vulnerabilityService->forTenant($adminCtx)));
+    // Coordinator can view findings (assets.view legacy mapping) but cannot import.
+    $coordCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('aaron@northwind.example'));
+    ok($coordCtx->can('vulnerabilities.view') && !$coordCtx->can('vulnerabilities.manage'));
+    expectHttp(fn () => $app->vulnerabilityService->forTenant($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'))), 403, 'forbidden');
+
     $findings = $app->vulnerabilityService->findingsForTenant($adminCtx->tenant->id);
     $match = static function (array $findings, string $cveId, string $assetId): ?array {
         foreach ($findings as $f) {

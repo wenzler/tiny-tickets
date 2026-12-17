@@ -96,6 +96,14 @@
       "permission": "assets.manage"
     },
     {
+      "id": "security_manager",
+      "label": "Security Manager",
+      "description": "Owns vulnerability management: imports external vulnerability data, reviews matched CI findings and tracks exposure across services.",
+      "rank": 31,
+      "color": "danger",
+      "permission": "vulnerabilities.manage"
+    },
+    {
       "id": "service_level_manager",
       "label": "Service Level Manager",
       "description": "Maintains the tenant SLA levels by CI business criticality and environment and owns SLO targets.",

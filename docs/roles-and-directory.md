@@ -15,6 +15,7 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes: creators cannot approve their own), manages change process and full change visibility. |
 | `change_coordinator` | Tenant / queue / CI | Creates/coordinates changes in scope, submits for approval, records implementation; full change visibility without approval rights. |
 | `asset_manager` | Tenant / queue / CI | Registers, updates, decommissions and reactivates CIs in scope. |
+| `security_manager` | Tenant | Vulnerability management: imports vulnerability data via the API and reviews matched CI findings; has `vulnerabilities.view`/`vulnerabilities.manage` and `assets.view` but not `assets.manage`. |
 | `message_gateway` | Tenant | Application role for `bin/mail-agent` API tokens (`mail.agent`). |
 | `ci_discovery` | Tenant | Application role for CI discovery/autoregistration tokens (`ci.register` and `ci.updateAny`, further restricted by token type). |
 | `service_requester` | Tenant | Self-service portal user: reports incidents, follows up on their own tickets; CI ownership still grants My CIs / basic change views. |

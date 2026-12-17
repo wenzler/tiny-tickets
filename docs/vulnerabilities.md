@@ -35,7 +35,13 @@ Core does **not** fetch NVD, schedule imports, paginate, retry or retain API key
 - `NistNvdProvider` (`src/Security/NistNvdProvider.php`, provider key `nist_nvd`) as an example adapter for NIST NVD API 2.0 JSON payloads (CVE description/severity/metrics/CPE `cpeMatch` version ranges). Fetching the feed is up to the caller.
 - `VulnerabilityService::importVulnerabilities($tenantId, $items)` for generic objects posted by an integration; `importWithProvider($tenantId, $provider, $payload)` for provider payloads. Existing identifiers are upserted per tenant.
 
-API: `POST /api/vulnerabilities/import` (master admin, `assets.manage` or `admin.tenant`) accepts either generic objects:
+## Roles and permissions
+
+- `security_manager` (Security Manager) is the dedicated role for vulnerability management. It grants `vulnerabilities.view` and `vulnerabilities.manage` (plus `assets.view` for CI context and `views.manage`) without granting full CMDB write access (`assets.manage`). Create a service account with this role and an API token for the external NVD/feed worker.
+- `vulnerabilities.view` — read imported definitions/findings (`GET /api/vulnerabilities`): granted to `security_manager`, `tenant_administrator`, `incident_manager`, `incident_coordinator` and `asset_manager`.
+- `vulnerabilities.manage` — import vulnerability data (`POST /api/vulnerabilities/import`): granted to `security_manager`, `tenant_administrator`, `incident_manager` and `asset_manager`. Master administrators have wildcard access. Directory group mappings may grant `security_manager` like other non-privileged tenant roles.
+
+API: `POST /api/vulnerabilities/import` (master admin or `vulnerabilities.manage`) accepts either generic objects:
 
 ```json
 {"vulnerabilities":[{ "identifier": "GHSA-…", "title": "…", "severity": "high", "affectedProducts": [{"vendor":"…","product":"…","versionEndExcluding":"2.3"}] }]}
@@ -47,7 +53,7 @@ or a provider payload:
 {"provider":"nist_nvd","payload":{ /* raw NVD API 2.0 JSON */ }}
 ```
 
-`GET /api/vulnerabilities` returns imported definitions, matched findings and summary counts for staff with asset visibility/admin permissions.
+`GET /api/vulnerabilities` returns imported definitions, matched findings and summary counts for staff with `vulnerabilities.view` or `vulnerabilities.manage` (or master administrators).
 
 ## CI matching
 

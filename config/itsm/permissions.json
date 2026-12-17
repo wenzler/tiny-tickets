@@ -41,7 +41,9 @@
       "contracts.view",
       "customers.manage",
       "contracts.manage",
-      "views.manage"
+      "views.manage",
+      "vulnerabilities.view",
+      "vulnerabilities.manage"
     ],
     "incident_manager": [
       "admin.groups",
@@ -72,7 +74,9 @@
       "contracts.view",
       "customers.manage",
       "contracts.manage",
-      "views.manage"
+      "views.manage",
+      "vulnerabilities.view",
+      "vulnerabilities.manage"
     ],
     "incident_coordinator": [
       "assets.view",
@@ -86,7 +90,8 @@
       "tickets.createOnBehalf",
       "tickets.update",
       "tickets.viewGroup",
-      "views.manage"
+      "views.manage",
+      "vulnerabilities.view"
     ],
     "service_requester": [
       "changes.viewBasic",
@@ -119,7 +124,9 @@
       "changes.viewBasic",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "vulnerabilities.view",
+      "vulnerabilities.manage"
     ],
     "message_gateway": [
       "mail.agent"
@@ -206,6 +213,12 @@
     ],
     "service_level_manager": [
       "admin.sla",
+      "views.manage"
+    ],
+    "security_manager": [
+      "assets.view",
+      "vulnerabilities.view",
+      "vulnerabilities.manage",
       "views.manage"
     ]
   }

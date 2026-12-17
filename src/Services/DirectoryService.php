@@ -377,7 +377,7 @@ final class DirectoryService
     {
         $all = $this->config !== null ? $this->config->roleIds() : [
             'service_requester', 'incident_coordinator', 'incident_manager', 'change_coordinator',
-            'change_manager', 'asset_manager', 'message_gateway', 'ci_discovery',
+            'change_manager', 'asset_manager', 'security_manager', 'message_gateway', 'ci_discovery',
             'problem_manager', 'problem_coordinator', 'problem_user',
             'service_request_manager', 'service_request_coordinator', 'service_request_user',
             'knowledge_manager', 'knowledge_coordinator', 'knowledge_user',
