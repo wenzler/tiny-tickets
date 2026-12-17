@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPortfolioSidebar, renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
@@ -82,6 +83,8 @@ export async function renderRoadmapPage(navCtx) {
       : '';
   }
 
+  if (selectedProject) renderProjectSidebar(shell, selectedProject, 'roadmap', { projects });
+  else renderPortfolioSidebar(shell, projects, { active: 'roadmap' });
   const rows = epics.map((epic) => `<article class="tt-card tt-roadmap-row mb-2" data-epic-id="${escapeHtml(epic.id)}">
     <div class="tt-card-body">
       <div class="row g-3 align-items-center">

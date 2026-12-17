@@ -11,6 +11,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 
 function formatClock(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
@@ -88,7 +89,8 @@ export async function renderProjectStandupPage(navCtx) {
       </span>
     </li>`).join('') : emptyBlock('bi-list-ol', 'No speaking order yet', canSetOrder ? 'Adopt the suggested team order or add speakers.' : 'The team has not agreed an order yet.');
 
-  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'standup', { sprint: navCtx.query?.sprintId ? { id: navCtx.query.sprintId, name: '' } : null })}
+  renderProjectSidebar(shell, project, 'standup', { sprint: navCtx.query?.sprintId ? { id: navCtx.query.sprintId, name: '' } : null });
+  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'standup')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
     <div class="tt-filter-bar" role="search" aria-label="Standup date">
       <div class="tt-filter"><label for="standup-date">Standup date</label><input class="form-control" type="date" id="standup-date" value="${escapeHtml(date)}"></div>

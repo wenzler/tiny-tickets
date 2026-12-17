@@ -8,6 +8,8 @@ final class CeremonySessionDTO
     /**
      * @param array<string, array<string, mixed>> $stepStates
      * @param array<int, array<string, mixed>> $decisionLog
+     * @param array<int, array<string, mixed>> $actionItems
+     * @param array<string, mixed> $definitionSnapshot
      */
     public function __construct(
         public string $id,
@@ -26,6 +28,9 @@ final class CeremonySessionDTO
         public ?string $completedAt,
         public string $createdAt,
         public string $updatedAt,
+        public array $actionItems = [],
+        public ?string $sprintId = null,
+        public array $definitionSnapshot = [],
     ) {
     }
 
@@ -47,6 +52,14 @@ final class CeremonySessionDTO
                 }
             }
         }
+        $actionItems = [];
+        if (is_array($data['actionItems'] ?? null)) {
+            foreach ($data['actionItems'] as $row) {
+                if (is_array($row)) {
+                    $actionItems[] = $row;
+                }
+            }
+        }
         $nullable = static fn (string $key): ?string => isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
         return new self(
             (string) ($data['id'] ?? ''),
@@ -65,6 +78,9 @@ final class CeremonySessionDTO
             $nullable('completedAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $actionItems,
+            $nullable('sprintId'),
+            is_array($data['definitionSnapshot'] ?? null) ? $data['definitionSnapshot'] : [],
         );
     }
 
@@ -87,6 +103,9 @@ final class CeremonySessionDTO
             'completedAt' => $this->completedAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'actionItems' => array_values($this->actionItems),
+            'sprintId' => $this->sprintId,
+            'definitionSnapshot' => $this->definitionSnapshot,
         ];
     }
 }

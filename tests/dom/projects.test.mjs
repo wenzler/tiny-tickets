@@ -18,6 +18,8 @@ const { renderSprintReviewPage } = await import('../../public/assets/js/pages/sp
 const { renderRoadmapPage } = await import('../../public/assets/js/pages/roadmap.js');
 const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
 const { renderProjectCeremoniesPage } = await import('../../public/assets/js/pages/project-ceremonies.js');
+const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/pages/project-ceremony-records.js');
+const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { brandForPath } = await import('../../public/assets/js/modules/index.js');
 const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
 
@@ -136,7 +138,7 @@ afterEach(() => {
 
 test('projects module routes load their exported page functions and nav entries', async () => {
   assert.equal(projectsModule.id, 'projects');
-  assert.equal(projectsModule.routes.length, 10);
+  assert.equal(projectsModule.routes.length, 11);
   assert.equal(projectsModule.plugin, 'scope_crepe');
   assert.equal(projectsModule.brand, 'Scope Crepe');
   for (const route of projectsModule.routes) {
@@ -145,9 +147,10 @@ test('projects module routes load their exported page functions and nav entries'
     assert.deepEqual(route.permissions, ['projects.view']);
   }
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
+  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies/records'));
   assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('projects.view')));
   assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
-  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getRoadmap']) {
+  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -380,6 +383,12 @@ test('Kanban board renders WIP columns, warns over limit and moves items via the
   assert.match(tree.textContent, /Ceremonies/);
   assert.ok(tree.querySelector('a[href="#/roadmap?projectId=prj_2"]'));
   assert.ok(tree.querySelector('a[href="#/projects/prj_2/standup"]'));
+  const rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail, 'slim app rail rendered when a workspace plugin is enabled');
+  assert.ok(rail.querySelector('a[href="#/projects"]'));
+  assert.ok(rail.querySelector('a[href="#/dashboard"]'));
+  assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/projects"]'));
+  assert.equal(document.querySelector('#tt-sidebar .tt-nav-link'), null, 'Tiny Tickets entries are hidden inside the plugin sidebar');
 
   const select = board.querySelector('[data-move-item="wi_1"]');
   select.value = 'review';
@@ -498,7 +507,7 @@ test('daily standup shows private prep notes, team-decided order, focused curren
   assert.match(body.textContent, /Speak order/);
   assert.match(body.textContent, /What did you complete\?/);
   assert.ok(body.querySelector('.tt-order-row.is-current[data-order-user="usr_milo"]'));
-  assert.ok(body.querySelector('.tt-project-tree'));
+  assert.ok(document.querySelector('#tt-sidebar .tt-project-tree'), 'project tree lives in the swapped plugin sidebar');
   assert.match(body.textContent, /01:30/);
 
   const dateInput = body.querySelector('#standup-date');
@@ -795,9 +804,12 @@ test('ceremony panel renders methodology steps, saves votes/checklists and refin
     session: {
       id: 'cer_1', projectId: 'prj_1', ceremonyId: 'sprint_planning', contextId: 'spr_1', status: 'active', currentStepIndex: 2,
       stepStates: { goal: { notes: 'Sprint goal notes' }, confidence: { vote: 4, notes: 'Lowest score 4' }, commit: { checklist: { goal_clear: true } } },
-      decisionLog: [{ id: 'dec_1', type: 'decision', text: 'Agree the sprint goal', byName: 'Dana Demo' }], summary: '', timerSeconds: 600,
+      decisionLog: [{ id: 'dec_1', type: 'decision', text: 'Agree the sprint goal', byName: 'Dana Demo' }],
+      actionItems: [{ id: 'act_1', text: 'Book refinement slot', ownerId: 'usr_milo', ownerName: 'Milo Member', dueDate: '2026-02-20', status: 'open', workItemId: null, reference: null }],
+      summary: '', timerSeconds: 600,
     },
     items: [item],
+    users: [{ id: 'usr_milo', name: 'Milo Member' }, { id: 'usr_demo', name: 'Dana Demo' }],
     sprints: [{ id: 'spr_1', name: 'Sprint 1', goal: 'Goal', status: 'active', startDate: '2026-02-01', endDate: '2026-02-10' }],
     permissions: { canFacilitate: true, canRefineItems: true },
     ...overrides,
@@ -817,7 +829,7 @@ test('ceremony panel renders methodology steps, saves votes/checklists and refin
   assert.match(body.textContent, /Step 3 of 4/);
   assert.match(body.textContent, /Refine one-liners into sprint-ready items/);
   assert.match(body.textContent, /Sprint 1/);
-  assert.ok(body.querySelector('.tt-project-tree a[href="#/projects/prj_1/ceremonies?ceremonyId=retrospective&sprintId=spr_1"]'));
+  assert.ok(document.querySelector('.tt-project-tree a[href="#/projects/prj_1/ceremonies?ceremonyId=retrospective&sprintId=spr_1"]'));
   const refineForm = body.querySelector('[data-ceremony-item="wi_b"]');
   refineForm.querySelector('[name="title"]').value = 'Refined portal status story';
   refineForm.querySelector('[name="storyPoints"]').value = '8';
@@ -875,4 +887,106 @@ test('ceremony panel renders methodology steps, saves votes/checklists and refin
   body.querySelector('[data-ceremony-action="next"]').click();
   await waitFor(() => actions.length === 5);
   assert.equal(actions[4].payload.action, 'next');
+
+  // Structured action items and promotion to a project work item
+  assert.match(body.textContent, /Book refinement slot/);
+  assert.ok(body.querySelector('[data-ceremony-promote-action="act_1"]'));
+  body.querySelector('[data-ceremony-action-text]').value = 'Schedule stakeholder demo';
+  body.querySelector('[data-ceremony-action-owner]').value = 'usr_milo';
+  body.querySelector('[data-ceremony-action-due]').value = '2026-02-24';
+  body.querySelector('[data-ceremony-add-action]').click();
+  await waitFor(() => actions.length === 6);
+  assert.deepEqual(actions[5].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'addActionItem', text: 'Schedule stakeholder demo', ownerId: 'usr_milo', dueDate: '2026-02-24',
+  });
+  body.querySelector('[data-ceremony-promote-action="act_1"]').click();
+  await waitFor(() => actions.length === 7);
+  assert.deepEqual(actions[6].payload, {
+    ceremonyId: 'sprint_planning', contextId: 'spr_1', sprintId: 'spr_1',
+    action: 'promoteActionItem', actionItemId: 'act_1',
+  });
+});
+
+
+test('Option B sidebar swaps context: TT route shows TT nav, plugin route shows app rail and project sidebar', async () => {
+  renderShell({ path: '/tickets', title: 'Incidents', contentHtml: '' });
+  let rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail, 'app rail is present when plugins are enabled');
+  assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/dashboard"]'));
+  assert.ok(document.querySelector('#tt-sidebar .tt-nav-section'), 'Tiny Tickets sidebar entries are visible on TT routes');
+  assert.equal(document.querySelector('#tt-sidebar .tt-project-tree'), null);
+  assert.match(document.querySelector('.tt-topbar-context').textContent, /Tiny Tickets/);
+
+  renderShell({ path: '/projects/prj_1/board', title: 'Board', contentHtml: '' });
+  rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail.querySelector('.tt-app-rail-link.active[href="#/projects"]'));
+  assert.equal(document.querySelector('#tt-sidebar .tt-nav-link'), null);
+  assert.ok(document.querySelector('#tt-sidebar [data-plugin-sidebar-body]'));
+  assert.match(document.querySelector('.tt-topbar-context').textContent, /Scope Crepe/);
+});
+
+test('ceremony records page renders read-only artifacts, filters, sidebar tree and export controls', async () => {
+  const record = {
+    id: 'cer_1', projectId: 'prj_1', ceremonyId: 'retrospective', ceremonyLabel: 'Retrospective',
+    ceremonyDescription: 'Reflect and improve.', status: 'completed', contextId: 'spr_1', sprintId: 'spr_1', sprintName: 'Sprint 1',
+    contextLabel: 'Sprint 1', facilitatorId: 'usr_demo', facilitatorName: 'Dana Demo', completedAt: '2026-02-10T16:30:00Z',
+    summary: 'Agreed to start review prep earlier.',
+    steps: [
+      { id: 'data', label: 'Review data and items', kind: 'checklist', prompt: 'Review the sprint items.', notesLabel: 'Notes', notes: 'Reviewed items', vote: null, decision: '', checklist: [{ id: 'items_reviewed', label: 'Reviewed sprint items', checked: true, notes: 'All done' }], estimates: [], hasContent: true },
+      { id: 'confidence', label: 'Confidence vote', kind: 'vote', prompt: 'How confident?', notesLabel: 'Concerns', notes: '', vote: 4, decision: '', checklist: [], estimates: [], hasContent: true },
+      { id: 'document', label: 'Document outcomes', kind: 'notes', prompt: 'Document notes', notesLabel: 'Documentation', notes: '', vote: null, decision: '', checklist: [], estimates: [], hasContent: false },
+    ],
+    decisionLog: [
+      { id: 'dec_1', type: 'decision', text: 'Prep review earlier', byName: 'Dana Demo' },
+      { id: 'dec_2', type: 'item_refined', itemId: 'wi_1', reference: 'ATL-2', title: 'Refined story', storyPoints: 8, byName: 'Dana Demo' },
+    ],
+    actionItems: [
+      { id: 'act_1', text: 'Book retro room', ownerId: 'usr_milo', ownerName: 'Milo Member', dueDate: '2026-02-20', status: 'promoted', workItemId: 'wi_2', reference: 'ATL-9' },
+    ],
+    refinedItems: [{ itemId: 'wi_1', reference: 'ATL-2', title: 'Refined story', storyPoints: 8 }],
+  };
+  const otherRecord = { ...record, id: 'cer_2', ceremonyId: 'sprint_planning', ceremonyLabel: 'Sprint planning', summary: 'Planned sprint 2.' };
+  let printed = false;
+  window.print = () => { printed = true; };
+  const filters = [];
+  stubDataSource({
+    getCeremonyRecords: async (projectId, params) => {
+      filters.push({ projectId, params });
+      return {
+        project: projectHeader(), records: [record, otherRecord], total: 2,
+        sprints: [{ id: 'spr_1', name: 'Sprint 1', status: 'active' }],
+        permissions: { canFacilitate: true },
+      };
+    },
+  });
+  await renderProjectCeremonyRecordsPage({ params: { id: 'prj_1' }, query: { recordId: 'cer_1' }, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-artifact-record="cer_1"]'));
+  assert.match(body.textContent, /Retrospective/);
+  assert.match(body.textContent, /Recorded artifact/);
+  assert.match(body.textContent, /Agreed to start review prep earlier/);
+  assert.match(body.textContent, /Reviewed sprint items/);
+  assert.match(body.textContent, /All done/);
+  assert.match(body.textContent, /Recorded score|Vote|4/);
+  assert.match(body.textContent, /Reviewed items/);
+  assert.match(body.textContent, /Prep review earlier/);
+  assert.match(body.textContent, /Refined story/);
+  assert.match(body.textContent, /Book retro room/);
+  assert.ok(body.querySelector('a[href="#/work-items/wi_2"]'));
+  assert.equal(body.querySelectorAll('.tt-record-item').length, 2);
+  assert.ok(body.querySelector('.tt-record-item.active[data-record-id="cer_1"]'));
+  assert.equal(body.querySelector('[data-artifact-step="document"]').classList.contains('is-empty'), true);
+  const tree = document.querySelector('#tt-sidebar .tt-project-tree');
+  assert.ok(tree);
+  assert.ok(tree.querySelector('.tt-tree-link.active[href="#/projects/prj_1/ceremonies/records"]'));
+  assert.ok(body.querySelector('[data-action="export-record-json"]'));
+  assert.ok(body.querySelector('[data-action="export-record-md"]'));
+  body.querySelector('[data-action="print-record"]').click();
+  assert.equal(printed, true);
+
+  const sprintSelect = body.querySelector('#records-sprint');
+  sprintSelect.value = 'spr_1';
+  sprintSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/projects/prj_1/ceremonies/records?sprintId=spr_1');
 });

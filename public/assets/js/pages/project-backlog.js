@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, workItemFormValues, emptyBlock, workItemStatusBadge,
 } from '../ui/project-widgets.js';
@@ -56,6 +57,8 @@ export async function renderProjectBacklogPage(navCtx) {
     <div class="tt-card"><div class="tt-card-body" data-backlog-items></div></div>
   </section>`;
 
+  const activeSprint = (data.sprints || []).find((s) => s.status === 'active') || null;
+  renderProjectSidebar(shell, project, 'backlog', { sprint: activeSprint ? { id: activeSprint.id, name: activeSprint.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'backlog')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
     <div class="tt-filter-bar" role="search" aria-label="Filter work items">

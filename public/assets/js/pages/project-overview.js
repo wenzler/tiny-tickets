@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
@@ -87,9 +88,11 @@ export async function renderProjectOverviewPage(navCtx) {
   if (project.type === 'scrum') overviewLinks.push(['Sprint planning', `#/projects/${encodeURIComponent(project.id)}/planning`, 'Groom the backlog, estimate and commit to a sprint goal.', 'bi-calendar2-range', 'Plan sprints']);
   overviewLinks.push(['Ceremonies', `#/projects/${encodeURIComponent(project.id)}/ceremonies`, (project.ceremonies || []).length ? `Facilitate: ${(project.ceremonies || []).join(', ').replace(/_/g, ' ')}.` : 'Run methodology-specific ceremonies.', 'bi-easel', 'Open ceremonies']);
   overviewLinks.push(['Daily standup', `#/projects/${encodeURIComponent(project.id)}/standup`, 'Prepare private notes and run the live round.', 'bi-people', 'Open standup']);
+  overviewLinks.push(['Ceremony records', `#/projects/${encodeURIComponent(project.id)}/ceremonies/records`, 'Read, print or export completed ceremony artifacts.', 'bi-archive', 'View records']);
   if (project.capabilities?.roadmap) overviewLinks.push(['Roadmap', `#/roadmap?projectId=${encodeURIComponent(project.id)}`, 'Track epic outcomes and delivery dates.', 'bi-signpost-split', 'View roadmap']);
 
-  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null })}
+  renderProjectSidebar(shell, project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null, recordCount: project.ceremonyRecordCount ?? null });
+  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only. Restore it to create or move work.</div>' : ''}
     <div class="tt-pm-stat-grid mb-4">
       ${statCard('Work items', stats.total ?? 0, `${stats.done ?? 0} done · ${stats.inProgress ?? 0} in progress`, 'primary', 'bi-list-check')}
@@ -134,6 +137,12 @@ export async function renderProjectOverviewPage(navCtx) {
             ${(project.linkedIncidents || []).length ? `<div class="mb-3">${project.linkedIncidents.map((inc) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.number)}</a><a class="fw-semibold" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.title)}</a></div><span class="small text-body-secondary">${escapeHtml(String(inc.status || '').replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary mb-3">No incidents reference this project yet.</div>'}
             <div class="small text-body-secondary mb-1">Linked problems</div>
             ${(project.linkedProblems || []).length ? `<div>${project.linkedProblems.map((prb) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/problems/${encodeURIComponent(prb.id)}">${escapeHtml(prb.reference)}</a><a class="fw-semibold" href="#/problems/${encodeURIComponent(prb.id)}">${escapeHtml(prb.title)}</a></div><span class="small text-body-secondary">${escapeHtml(String(prb.status || '').replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary">No problems reference this project yet.</div>'}
+          </div>
+        </section>
+        <section class="tt-card mt-4" aria-labelledby="overview-records">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-records"><i class="bi bi-archive" aria-hidden="true"></i>Recent ceremony records</h2><p class="tt-card-subtitle">Completed planning, standup, review and retrospective artifacts.</p></div><div><a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-archive me-1" aria-hidden="true"></i>All records${project.ceremonyRecordCount ? ` (${escapeHtml(String(project.ceremonyRecordCount))})` : ''}</a></div></div>
+          <div class="tt-card-body">
+            ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(rec.ceremonyLabel || rec.ceremonyId)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} · ${escapeHtml(String(rec.actionCount || 0))} action(s) · ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
           </div>
         </section>
       </div>

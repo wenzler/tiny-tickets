@@ -11,6 +11,7 @@ export default {
     { path: '/projects/:id/planning', load: () => import('../pages/project-planning.js'), exportName: 'renderProjectPlanningPage', permissions: ['projects.view'] },
     { path: '/projects/:id/standup', load: () => import('../pages/project-standup.js'), exportName: 'renderProjectStandupPage', permissions: ['projects.view'] },
     { path: '/projects/:id/ceremonies', load: () => import('../pages/project-ceremonies.js'), exportName: 'renderProjectCeremoniesPage', permissions: ['projects.view'] },
+    { path: '/projects/:id/ceremonies/records', load: () => import('../pages/project-ceremony-records.js'), exportName: 'renderProjectCeremonyRecordsPage', permissions: ['projects.view'] },
     { path: '/sprints/:id/review', load: () => import('../pages/sprint-review.js'), exportName: 'renderSprintReviewPage', permissions: ['projects.view'] },
     { path: '/work-items/:id', load: () => import('../pages/work-item-detail.js'), exportName: 'renderWorkItemDetailPage', permissions: ['projects.view'] },
   ],

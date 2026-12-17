@@ -4764,6 +4764,160 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     ok($cloneAdmin !== null);
 });
 
+
+test('ceremony records become immutable artifacts with action items and history', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 3));
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'AR' . $tag, 'name' => 'Artifact Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $story = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Status one-liner', 'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+    $sprint = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'Sprint Artifact', 'goal' => 'Ship useful status', 'startDate' => '2026-03-01', 'endDate' => '2026-03-10', 'capacityPoints' => 10,
+    ]);
+
+    $started = $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'start', 'sprintId' => $sprint->id,
+    ]);
+    $sessionId = $started['session']['id'];
+    ok(is_string($sessionId) && $sessionId !== '');
+    $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'goal',
+        'state' => ['notes' => 'Deliver reliable status updates'],
+    ]);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'commitItem', 'sprintId' => $sprint->id, 'stepId' => 'refine', 'itemId' => $story->id,
+        'title' => 'Show live request status', 'description' => 'Refined from one-liner.', 'storyPoints' => 5,
+    ]);
+    $withAction = $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'addActionItem', 'sprintId' => $sprint->id, 'text' => 'Review blockers with the team',
+        'ownerId' => $tenantAdmin->id, 'dueDate' => '2026-03-05',
+    ]);
+    $actionItem = end($withAction['session']['actionItems']);
+    ok(is_array($actionItem) && isset($actionItem['id']));
+    $actionItemId = $actionItem['id'];
+    $promoted = $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'promoteActionItem', 'sprintId' => $sprint->id, 'actionItemId' => $actionItemId,
+    ]);
+    ok(!empty($promoted['session']['actionItems'][0]['workItemId']), 'action item promoted to a work item');
+    $promotedItemId = $promoted['session']['actionItems'][0]['workItemId'];
+    $promotedItem = $app->workItemService->show($tessaCtx, $promotedItemId);
+    same('Review blockers with the team', $promotedItem['title']);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'addDecision', 'sprintId' => $sprint->id, 'text' => 'Commit the refined status story',
+    ]);
+    $completed = $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Sprint goal agreed and story refined to 5 points.',
+    ]);
+    same('completed', $completed['session']['status']);
+
+    // Record listing and read-only artifact detail.
+    $records = $app->ceremonyService->records($tessaCtx, $project->id, []);
+    same(1, $records['total']);
+    $artifact = $records['records'][0];
+    same($sessionId, $artifact['id']);
+    same('Sprint planning', $artifact['ceremonyLabel']);
+    same('Sprint Artifact', $artifact['sprintName']);
+    same('Sprint goal agreed and story refined to 5 points.', $artifact['summary']);
+    ok(count($artifact['steps']) >= 4, 'definition snapshot steps preserved on artifact');
+    $goalStep = null;
+    foreach ($artifact['steps'] as $step) {
+        if ($step['id'] === 'goal') {
+            $goalStep = $step;
+        }
+    }
+    same('Deliver reliable status updates', $goalStep['notes'] ?? null);
+    same(1, count($artifact['refinedItems']));
+    $refinedStory = $app->workItemService->show($tessaCtx, $story->id);
+    same($refinedStory['reference'], $artifact['refinedItems'][0]['reference'] ?? null);
+    ok(in_array('action_promoted', array_column($artifact['decisionLog'], 'type'), true));
+    same('promoted', $artifact['actionItems'][0]['status']);
+    same($promotedItemId, $artifact['actionItems'][0]['workItemId']);
+    same(false, $artifact['permissions']['canEdit'], 'read-only artifact cannot be edited');
+    $single = $app->ceremonyService->record($tessaCtx, $project->id, $sessionId);
+    same($sessionId, $single['record']['id']);
+    expectHttp(fn () => $app->ceremonyService->record($tessaCtx, $project->id, 'cer_missing'), 404, 'ceremony_record_not_found');
+
+    // Project overview and sprint review link the recorded artifact.
+    $detail = $app->projectService->show($tessaCtx, $project->id);
+    same(1, $detail['ceremonyRecordCount']);
+    same($sessionId, $detail['recentCeremonyRecords'][0]['id']);
+    same('Sprint planning', $detail['recentCeremonyRecords'][0]['ceremonyLabel']);
+    $review = $app->sprintService->review($tessaCtx, $sprint->id);
+    same(1, count($review['ceremonyRecords']));
+    same($sessionId, $review['ceremonyRecords'][0]['id']);
+
+    // Completed records are immutable.
+    expectHttp(fn () => $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'goal', 'state' => ['notes' => 'Tamper attempt'],
+    ]), 409, 'ceremony_record_locked');
+    same('Deliver reliable status updates', $app->ceremonyService->record($tessaCtx, $project->id, $sessionId)['record']['steps'][0]['notes']);
+    $lockedOverview = $app->ceremonyService->overview($tessaCtx, $project->id, ['ceremonyId' => 'sprint_planning', 'sprintId' => $sprint->id]);
+    same(true, $lockedOverview['session']['isRecord']);
+    same(false, $lockedOverview['permissions']['canEdit']);
+    same(true, $lockedOverview['permissions']['canStartNew']);
+
+    // Starting a new session in the same context creates a new record without overwriting the old one.
+    $second = $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'start', 'sprintId' => $sprint->id,
+    ]);
+    $secondId = $second['session']['id'];
+    ok($secondId !== $sessionId, 'new session gets a fresh id');
+    same('active', $second['session']['status']);
+    same(1, $app->ceremonyService->records($tessaCtx, $project->id, [])['total'], 'old record preserved while new session is in progress');
+    $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'goal', 'state' => ['notes' => 'Second planning goal'],
+    ]);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'sprint_planning', [
+        'action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Second planning record.',
+    ]);
+    $all = $app->ceremonyService->records($tessaCtx, $project->id, []);
+    same(2, $all['total']);
+    $byId = [];
+    foreach ($all['records'] as $row) {
+        $byId[$row['id']] = $row;
+    }
+    ok(isset($byId[$sessionId], $byId[$secondId]));
+    same('Sprint goal agreed and story refined to 5 points.', $byId[$sessionId]['summary'], 'first artifact unchanged after second session');
+    same('Second planning record.', $byId[$secondId]['summary']);
+    same(2, $app->ceremonyService->records($tessaCtx, $project->id, ['sprintId' => $sprint->id])['total']);
+    same(0, $app->ceremonyService->records($tessaCtx, $project->id, ['sprintId' => 'spr_missing'])['total']);
+
+    // Retrospective artifact keeps checklist, sprint items context and documentation.
+    $app->ceremonyService->action($tessaCtx, $project->id, 'retrospective', [
+        'action' => 'start', 'sprintId' => $sprint->id,
+    ]);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'retrospective', [
+        'action' => 'saveState', 'sprintId' => $sprint->id, 'stepId' => 'data',
+        'state' => ['checklist' => ['items_reviewed' => true, 'blockers_reviewed' => true, 'docs_reviewed' => false], 'notes' => 'Reviewed increment'],
+    ]);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'retrospective', [
+        'action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Retro documentation captured.',
+    ]);
+    $retroRecords = $app->ceremonyService->records($tessaCtx, $project->id, ['ceremonyId' => 'retrospective']);
+    same(1, $retroRecords['total']);
+    $retroArtifact = $retroRecords['records'][0];
+    same('Retrospective', $retroArtifact['ceremonyLabel']);
+    same('Retro documentation captured.', $retroArtifact['summary']);
+    $dataStep = null;
+    foreach ($retroArtifact['steps'] as $step) {
+        if ($step['id'] === 'data') {
+            $dataStep = $step;
+        }
+    }
+    ok($dataStep !== null);
+    $checked = [];
+    foreach ($dataStep['checklist'] as $check) {
+        $checked[$check['id']] = $check['checked'];
+    }
+    same(true, $checked['items_reviewed']);
+    same(false, $checked['docs_reviewed']);
+    same('Reviewed increment', $dataStep['notes']);
+    ok(count($app->sprintService->review($tessaCtx, $sprint->id)['ceremonyRecords']) >= 3, 'sprint review links all completed sprint ceremony records');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

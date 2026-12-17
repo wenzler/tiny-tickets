@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\CeremonySessionRepositoryInterface;
 use TinyTickets\Contracts\ProblemRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
@@ -31,6 +32,7 @@ final class ProjectService
         private readonly ProjectAccessService $access,
         private readonly ?TicketRepositoryInterface $tickets = null,
         private readonly ?ProblemRepositoryInterface $problems = null,
+        private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
     ) {
     }
 
@@ -83,6 +85,8 @@ final class ProjectService
         $data = $this->transform($project, $this->userNames($ctx->tenant->id), true, $ctx);
         $data['linkedIncidents'] = $this->linkedIncidents($ctx, $project->id);
         $data['linkedProblems'] = $this->linkedProblems($ctx, $project->id);
+        $data['recentCeremonyRecords'] = $this->recentCeremonyRecords($ctx, $project->id);
+        $data['ceremonyRecordCount'] = $this->ceremonyRecordCount($ctx, $project->id);
         return $data;
     }
 
@@ -544,6 +548,46 @@ final class ProjectService
             return null;
         }
         return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $text : null;
+    }
+
+
+    /** @return array<int, array<string, mixed>> */
+    private function recentCeremonyRecords(AuthContextDTO $ctx, string $projectId): array
+    {
+        return array_slice($this->completedCeremonyRecords($ctx, $projectId), 0, 5);
+    }
+
+    private function ceremonyRecordCount(AuthContextDTO $ctx, string $projectId): int
+    {
+        return count($this->completedCeremonyRecords($ctx, $projectId));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function completedCeremonyRecords(AuthContextDTO $ctx, string $projectId): array
+    {
+        if ($this->ceremonySessions === null) {
+            return [];
+        }
+        $rows = [];
+        foreach ($this->ceremonySessions->forProject($ctx->tenant->id, $projectId) as $session) {
+            if ($session->status !== 'completed') {
+                continue;
+            }
+            $def = $this->catalog->ceremonyDefinition($session->ceremonyId) ?? [];
+            $rows[] = [
+                'id' => $session->id,
+                'ceremonyId' => $session->ceremonyId,
+                'ceremonyLabel' => (string) ($session->definitionSnapshot['label'] ?? $def['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
+                'sprintId' => $session->sprintId,
+                'contextId' => $session->contextId,
+                'completedAt' => $session->completedAt,
+                'summary' => $session->summary,
+                'actionCount' => count($session->actionItems),
+                'decisionCount' => count($session->decisionLog),
+            ];
+        }
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['completedAt'] ?? ''), (string) ($a['completedAt'] ?? '')));
+        return $rows;
     }
 
     /** @return array<int, array<string, mixed>> */

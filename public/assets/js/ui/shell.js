@@ -7,7 +7,8 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { NAV_SECTIONS, isNavItemActive } from '../config/navigation.js';
-import { brandForPath } from '../modules/index.js';
+import { activePluginForPath, brandForPath } from '../modules/index.js';
+import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 
@@ -94,29 +95,43 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const tenant = store.state.tenant;
   const roleLabel = user?.roleLabel || '';
   const canCreate = store.can('tickets.create');
+  const meta = store.state.meta || {};
+  const pluginEntries = enabledPluginEntries(meta);
+  const hasRail = pluginEntries.length > 0;
+  const activePluginId = activePluginForPath(path, meta);
+  const activePlugin = activePluginId ? pluginById(activePluginId, meta) : null;
+  const pluginMode = activePlugin !== null;
+
+  const tinyTicketsSidebar = `<div class="tt-sidebar-head">
+      <a class="tt-brand" href="#/dashboard" aria-label="Tiny Tickets dashboard">
+        <span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span>
+        <span class="tt-brand-text">
+          <span class="tt-brand-name">Tiny Tickets</span>
+          <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
+        </span>
+      </a>
+      ${canCreate ? `<a class="btn btn-primary tt-new-btn" href="#/tickets/new"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>New incident</span></a>` : ''}
+    </div>
+    <div class="tt-sidebar-nav">
+      ${buildNavHtml(path)}
+    </div>
+    <div class="tt-sidebar-foot">
+      <div class="tt-sidebar-note">
+        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+        <span>ITSM incident desk<br><span class="text-body-secondary">English (UK) · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
+      </div>
+    </div>`;
+  const pluginSidebar = pluginMode ? `${pluginSidebarHeadHtml(activePlugin, tenant)}
+    <div class="tt-sidebar-nav tt-plugin-sidebar-nav">
+      <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml()}</div>
+    </div>
+    ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
 
   app.innerHTML = `
-    <div class="tt-shell">
-      <aside class="tt-sidebar" id="tt-sidebar" aria-label="Main navigation">
-        <div class="tt-sidebar-head">
-          <a class="tt-brand" href="#/dashboard" aria-label="Tiny Tickets dashboard">
-            <span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span>
-            <span class="tt-brand-text">
-              <span class="tt-brand-name">Tiny Tickets</span>
-              <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
-            </span>
-          </a>
-          ${canCreate ? `<a class="btn btn-primary tt-new-btn" href="#/tickets/new"><i class="bi bi-plus-lg" aria-hidden="true"></i><span>New incident</span></a>` : ''}
-        </div>
-        <div class="tt-sidebar-nav">
-          ${buildNavHtml(path)}
-        </div>
-        <div class="tt-sidebar-foot">
-          <div class="tt-sidebar-note">
-            <i class="bi bi-shield-lock" aria-hidden="true"></i>
-            <span>ITSM incident desk<br><span class="text-body-secondary">English (UK) · v${escapeHtml(store.state.meta?.app?.version || '1.0.0')}</span></span>
-          </div>
-        </div>
+    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}" data-workspace-app="${pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets'}">
+      ${hasRail ? renderAppRail(path, meta) : ''}
+      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation'}">
+        ${pluginMode ? pluginSidebar : tinyTicketsSidebar}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>
       <div class="tt-main">
@@ -191,6 +206,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   // Mobile sidebar
   const sidebar = app.querySelector('#tt-sidebar');
+  const sidebarBodyEl = app.querySelector('[data-plugin-sidebar-body]');
   const backdrop = app.querySelector('#tt-sidebar-backdrop');
   const toggle = app.querySelector('#tt-sidebar-toggle');
   const setSidebar = (open) => {
@@ -201,7 +217,9 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   };
   toggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
   backdrop.addEventListener('click', () => setSidebar(false));
-  app.querySelectorAll('.tt-sidebar a').forEach((link) => link.addEventListener('click', () => setSidebar(false)));
+  sidebar.addEventListener('click', (event) => {
+    if (event.target.closest('a')) setSidebar(false);
+  });
 
   // Sign out
   app.querySelector('[data-action="logout"]').addEventListener('click', async () => {
@@ -241,7 +259,10 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     });
   }
 
-  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, closeSidebar: () => setSidebar(false) };
+  const setSidebarBody = (html) => {
+    if (sidebarBodyEl) sidebarBodyEl.innerHTML = html;
+  };
+  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, sidebarBodyEl, setSidebarBody, closeSidebar: () => setSidebar(false) };
 }
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */

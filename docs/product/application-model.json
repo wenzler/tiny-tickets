@@ -1763,14 +1763,16 @@
       "name": "Scope Crepe project delivery workspace plugin",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Tenant-configurable workspace plugin for methodology-driven project delivery: projects, work items, epics, sprints, boards, roadmap, live standup preparation/facilitation, ceremony panels, project-scoped roles and one-way incident/problem pointers.",
+      "responsibility": "Tenant-configurable workspace plugin for methodology-driven project delivery: projects, work items, epics, sprints, boards, roadmap, live standup preparation/facilitation, ceremony panels and immutable ceremony records, project-scoped roles and one-way incident/problem pointers, shown through an app rail that swaps the sidebar per plugin.",
       "owns": [
         "project plugin enablement per tenant",
         "projects/work items/sprints/standups/ceremony sessions",
         "project-local secondary navigation tree",
         "project-scoped role assignments and access checks",
         "methodology ceremony definitions and panels",
-        "project-local roadmap and work-item breadcrumbs"
+        "project-local roadmap and work-item breadcrumbs",
+        "Option B app rail with swapped plugin context sidebar",
+        "immutable ceremony records/artifacts with export and action items"
       ],
       "doesNotOwn": [
         "ITSM incident/problem lifecycle",
@@ -3780,15 +3782,17 @@
       "componentIds": [
         "project_delivery"
       ],
-      "description": "Tenant-optional plugin workspace with project-local navigation tree, portfolio, project overview/roadmap/backlog/board/sprints/planning, live standup preparation and shared-screen ceremony facilitation.",
+      "description": "Tenant-optional plugin workspace shown through a slim app rail that swaps the sidebar: project-local tree (Project / Sprint / Ceremonies / Ceremony records), portfolio, overview/roadmap/backlog/board/sprints/planning, live standup preparation and shared-screen ceremony facilitation plus read-only ceremony record artifacts.",
       "contentSections": [
+        "Option B app rail and swapped plugin sidebar",
         "tenant plugin enablement",
         "portfolio of methodology projects",
         "project-local navigation tree (Project / Sprint / Ceremonies)",
         "work item breadcrumbs",
         "private standup prep notes, team-decided order, speaker timer and focused current-speaker view",
         "methodology-specific ceremony panels with persisted steps, votes, decisions and work-item refinement",
-        "linked incidents/problems as why-work-exists pointers"
+        "linked incidents/problems as why-work-exists pointers",
+        "ceremony records artifacts page with print/JSON/Markdown export and action items"
       ],
       "roleFit": {
         "service_manager": 3,
@@ -4606,6 +4610,38 @@
         "Project roles must be assigned with project scope (or tenant scope for all-project oversight)",
         "Incident/problem pointers are one-way to projects; no project-to-ticket coupling or legacy data migration required",
         "Ceremony definitions live in config/itsm/projects.json; ceremony sessions persist separately"
+      ],
+      "components": [
+        "project_delivery"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-015",
+      "title": "Plugin navigation uses an app rail with a swapped sidebar, and completed ceremonies become immutable record artifacts",
+      "status": "accepted",
+      "date": "2026-12-17",
+      "context": "The first plugin merge kept a horizontal project tree in page content while Tiny Tickets nav stayed in the sidebar. Completed ceremony sessions were persisted but not surfaced as a history or linked artifacts, making rituals feel ephemeral.",
+      "decision": "Use Option B navigation: a slim app rail always visible when plugins are enabled, swapping the whole context sidebar between Tiny Tickets and the active plugin. Scope Crepe gets a vertical project tree and ceremony records link in the sidebar. Completing a ceremony freezes an immutable ceremony record with a definition snapshot, notes, checklists, votes, decisions, refined items, action items and summary; new sessions create new records and previous completed records stay available as read-only artifacts with print/JSON/Markdown export and links from project overview and sprint review.",
+      "rationale": "Keeps Tiny Tickets entries out of plugin navigation without losing access, scales to multiple plugin apps under Tiny Tickets, and turns ceremony facilitation outputs into durable artifacts rather than transient forms.",
+      "alternatives": [
+        "Keep inline horizontal tree in page content",
+        "Mix plugin entries into the Tiny Tickets sidebar",
+        "Store only a single mutable session per ceremony context",
+        "Leave completed sessions unlisted and unlinked"
+      ],
+      "consequences": [
+        "Tiny Tickets sidebar is revealed by selecting the TT rail icon",
+        "Completed ceremony records are read-only (409 ceremony_record_locked) and can be duplicated by starting a new session",
+        "Project overview and sprint review link recent ceremony records; records page supports print and export",
+        "Action items can be promoted directly into project work items"
       ],
       "components": [
         "project_delivery"

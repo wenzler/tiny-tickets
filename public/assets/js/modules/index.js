@@ -40,14 +40,27 @@ export function moduleEnabled(module, meta) {
   const plugins = meta?.workspacePlugins?.available || {};
   return Boolean(plugins[module.plugin]?.enabled);
 }
+function moduleMatchesPath(module, path) {
+  const matches = [...(module.routes || []).map((r) => r.path), ...(module.nav || []).map((n) => n.item?.match).filter(Boolean)];
+  for (const route of matches) {
+    const prefix = route.replace(/\/[^/]*:.*$/, '');
+    if (path === route || path.startsWith(prefix + '/') || (route.includes(':') && path.startsWith(prefix))) return true;
+  }
+  return false;
+}
+
+export function activePluginForPath(path, meta = null) {
+  for (const module of MODULES) {
+    if (!module.plugin || !moduleEnabled(module, meta)) continue;
+    if (moduleMatchesPath(module, path)) return module.plugin;
+  }
+  return null;
+}
+
 export function brandForPath(path, meta) {
   for (const module of MODULES) {
     if (!module.brand || !moduleEnabled(module, meta)) continue;
-    const matches = [...(module.routes || []).map((r) => r.path), ...(module.nav || []).map((n) => n.item?.match).filter(Boolean)];
-    for (const route of matches) {
-      const prefix = route.replace(/\/[^/]*:.*$/, '');
-      if (path === route || path.startsWith(prefix + '/') || (route.includes(':') && path.startsWith(prefix))) return module.brand;
-    }
+    if (moduleMatchesPath(module, path)) return module.brand;
   }
   return null;
 }

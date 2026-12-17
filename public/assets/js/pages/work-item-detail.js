@@ -9,8 +9,9 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
-  workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock, projectTreeHtml,
+  workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
 
 function infoRow(label, value) {
@@ -71,9 +72,10 @@ export async function renderWorkItemDetailPage(navCtx) {
   else if (project) crumbs.push(`<a href="#/projects/${encodeURIComponent(project.id)}/backlog">Backlog</a>`);
   if (item.epic) crumbs.push(`<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} · ${escapeHtml(item.epic.title)}</a>`);
   crumbs.push(`<span class="tt-mono">${escapeHtml(item.reference)}</span>`);
-  const itemTree = project ? projectTreeHtml(project, item.sprint ? 'sprint-items' : 'backlog', { sprint: item.sprint ? { id: item.sprint.id, name: item.sprint.name } : null, item: true }) : '';
+  if (project) {
+    renderProjectSidebar(shell, project, item.sprint ? 'sprint-items' : 'backlog', { sprint: item.sprint ? { id: item.sprint.id, name: item.sprint.name } : null });
+  }
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb">${crumbs.join('<span aria-hidden="true">/</span>')}</div>
-    ${itemTree}
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="wi-summary">

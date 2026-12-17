@@ -9,6 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, formatDate, emptyBlock, progressBarHtml,
 } from '../ui/project-widgets.js';
@@ -91,7 +92,8 @@ export async function renderProjectPlanningPage(navCtx) {
     });
   }).join('') : emptyBlock('bi-inbox', 'Backlog is empty', 'Create work items in the backlog to plan them into a sprint.');
 
-  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'planning', { sprint: active ? { id: active.id, name: active.name } : null })}
+  renderProjectSidebar(shell, project, 'planning', { sprint: active ? { id: active.id, name: active.name } : null });
+  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'planning')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
     <div class="row g-4">
       <div class="col-xl-8">

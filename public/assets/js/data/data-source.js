@@ -392,6 +392,8 @@ export class HttpDataSource {
   async standupSession(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup/session`, payload)).data; }
   async getCeremonies(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies`, params)).data; }
   async ceremonyAction(id, ceremonyId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/ceremonies/${encodeURIComponent(ceremonyId)}`, payload)).data; }
+  async getCeremonyRecords(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records`, params)).data; }
+  async getCeremonyRecord(id, recordId) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records/${encodeURIComponent(recordId)}`)).data; }
   async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
 
   // --- Reporting, SLA levels, categories, change calendar ------------------

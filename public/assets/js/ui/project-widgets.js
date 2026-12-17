@@ -161,8 +161,7 @@ export function projectHeaderHtml(project, active = 'overview', options = {}) {
         </div>
         ${project.description ? `<p class="text-body-secondary mb-0">${escapeHtml(project.description)}</p>` : ''}
       </div>
-    </div>
-    ${projectTreeHtml(project, active, options)}`;
+    </div>`;
 }
 
 /** Values suitable for prefilling the work_item form from a work item or backlog/epic row. */

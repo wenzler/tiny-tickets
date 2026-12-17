@@ -269,6 +269,22 @@ final class ProjectController
         return Response::json(['data' => $this->ceremonies->overview($ctx, (string) $p['id'], $r->query)]);
     }
 
+    public function ceremonyRecords(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->ceremonies === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Ceremony service unavailable.'); }
+        return Response::json(['data' => $this->ceremonies->records($ctx, (string) $p['id'], $r->query)]);
+    }
+
+    public function ceremonyRecord(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->ceremonies === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Ceremony service unavailable.'); }
+        return Response::json(['data' => $this->ceremonies->record($ctx, (string) $p['id'], (string) $p['recordId'])]);
+    }
+
     public function ceremonyAction(Request $r, array $p): Response
     {
         $ctx = $this->auth->requireContext();

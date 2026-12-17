@@ -1378,6 +1378,7 @@ final class TenantTransferService
                 if (isset($raw['contextId']) && isset($sprintMap[(string) $raw['contextId']])) {
                     $raw['contextId'] = $sprintMap[(string) $raw['contextId']];
                 }
+                $raw['sprintId'] = $this->mapId($raw['sprintId'] ?? null, $sprintMap);
                 $stepStates = [];
                 foreach (($raw['stepStates'] ?? []) as $stepKey => $state) {
                     if (!is_string($stepKey) || !is_array($state)) {
@@ -1409,6 +1410,18 @@ final class TenantTransferService
                     $decisions[] = $entry;
                 }
                 $raw['decisionLog'] = $decisions;
+                $actionItems = [];
+                foreach (($raw['actionItems'] ?? []) as $action) {
+                    if (!is_array($action)) {
+                        continue;
+                    }
+                    $action['id'] = Ids::new('act');
+                    $action['ownerId'] = $this->mapId($action['ownerId'] ?? null, $userMap);
+                    $action['workItemId'] = $this->mapId($action['workItemId'] ?? null, $workItemMap);
+                    $action['createdById'] = $this->mapId($action['createdById'] ?? null, $userMap);
+                    $actionItems[] = $action;
+                }
+                $raw['actionItems'] = $actionItems;
                 $counts['ceremonySessions']++;
                 if (!$dry) {
                     $this->app->ceremonySessionsRepo->save(CeremonySessionDTO::fromArray($raw));

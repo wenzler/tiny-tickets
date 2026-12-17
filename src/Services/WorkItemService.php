@@ -221,7 +221,10 @@ final class WorkItemService
         $min = null;
         $max = null;
         foreach ($projectsById as $project) {
-            $projects[] = $this->projectHeader($project) + ['permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived]];
+            $projects[] = $this->projectHeader($project) + [
+                'capabilities' => $this->catalog->capabilities($project->type),
+                'permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived],
+            ];
         }
         usort($projects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
         foreach ($all as $item) {

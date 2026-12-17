@@ -9,15 +9,21 @@ Project delivery is a **tenant-configurable Tiny Tickets workspace plugin** (bra
 - Project pages show `Scope Crepe` in `.tt-topbar-context` via the module brand descriptor; all other routes keep the `Tiny Tickets` platform name.
 - Existing tenants with project data but no explicit setting default to enabled; demo seeding explicitly enables the plugin.
 
-## Navigation: project-local secondary tree
+## Navigation: app rail and swapped plugin sidebar (Option B)
 
-The main workspace sidebar only has **Projects**. Inside each project a secondary navigation tree is rendered from `projectTreeHtml`:
+Tiny Tickets uses a slim **application rail** plus a context sidebar that swaps per app:
 
-- **Project**: Overview, Roadmap (project-filtered `#/roadmap?projectId=`), Backlog & Epics, Sprints (Scrum).
-- **Sprint** (when a sprint context exists): Items, Board.
-- **Ceremonies** (methodology-specific): Scrum shows Planning, Standup, Review, Retrospective; Kanban shows Standup, Flow review, Retrospective; Waterfall shows Standup, Phase gate, Lessons learned.
-
-Work item detail breadcrumbs follow `Projects / Project / Sprint (or Backlog) / Epic / Item`. Sprints, boards and planning pass the active sprint into the tree; ceremony pages pass the selected ceremony and sprint.
+- The rail always stays visible when at least one workspace plugin is enabled. It contains the **TT** Tiny Tickets icon and an icon for each enabled plugin (for example **SC** Scope Crepe). Clicking an app switches the whole sidebar; no plugin entries are mixed into the Tiny Tickets nav.
+- On Tiny Tickets routes, the full Tiny Tickets sidebar/nav is shown as before. Tiny Tickets entries are hidden while a plugin route is active and are revealed by clicking the TT rail icon or using the "All projects" / app navigation links.
+- On Scope Crepe routes, the entire sidebar is replaced with the Scope Crepe sidebar:
+  - header with Scope Crepe brand, tenant name and plugin context;
+  - project selector/current project heading;
+  - a proper vertical tree: **Project** → Overview · Roadmap · Backlog & Epics · Sprints → **Sprint** → Items · Board → **Ceremonies** → Planning · Standup · Review · Retrospective (Kanban: Standup · Flow review · Retrospective; Waterfall: Standup · Phase gate · Lessons learned);
+  - **Ceremony records** link (with record count) and an "Other projects" collapsible list with "All projects";
+  - footer links for all projects and workspace plugin settings for admins.
+- On mobile, the rail stays fixed, the sidebar becomes a drawer anchored beside it, and the topbar toggle opens/closes the plugin or Tiny Tickets sidebar.
+- Project content pages no longer render a horizontal tree inside the page; project header/status/actions and the sidebar tree provide navigation. Work item detail breadcrumbs remain `Projects / Project / Sprint (or Backlog) / Epic / Item`.
+- The topbar context brand `.tt-topbar-context` shows **Scope Crepe** on plugin routes and **Tiny Tickets** elsewhere. If the Scope Crepe plugin is disabled, its rail entry, sidebar/routes and metadata disappear.
 
 ## Roles, scoping and permissions
 
@@ -54,7 +60,7 @@ Shared rules are unchanged from the ported delivery module: unique immutable upp
 - A shared-screen facilitator panel (`POST /api/projects/{id}/standup/session` with `start`, `advance`/`next`, `back`/`previous`, `select`, `settings`, `close`) shows the current speaker's notes, the next speaker and a configurable pace timer (`timerSeconds`, 15–3600). Only the current speaker's notes are returned as `currentNotes` once their turn starts; team preparation status only exposes prepared/not prepared flags.
 - Sessions persist in `standup_sessions.json`; notes persist in `standups.json`.
 
-## Methodology-driven ceremony panels
+## Methodology-driven ceremony panels and immutable ceremony records
 
 `#/projects/:id/ceremonies` is a single-facilitator / shared-screen panel. Ceremony definitions and steps are configured per methodology in `config/itsm/projects.json` under `ceremonyDefinitions` (each definition lists `projectTypes`, `defaultMinutes` and ordered `steps` with kind `discussion`, `notes`, `checklist`, `vote`, `estimate` or `decision`).
 
@@ -62,12 +68,17 @@ Shared rules are unchanged from the ported delivery module: unique immutable upp
 - **Kanban**: Standup, Flow review, Retrospective.
 - **Waterfall / PRINCE2-style**: Standup, Phase gate / stage review (deliverables and tolerance checklist, readiness vote, exceptions, gate decision, handover notes), Lessons learned (items/deliverables checklist, well, improve, actions, documentation).
 
-Session API: `GET /api/projects/{id}/ceremonies?ceremonyId=&sprintId=&contextId=` returns the project's definitions, selected definition, persisted session, scoped items and sprints. `POST /api/projects/{id}/ceremonies/{ceremonyId}` supports `start`, `reset`, `goTo`, `next`, `previous`, `saveState` (notes/checklist/vote/decision/parkingLot), `addDecision`, `commitItem`, `saveSummary`, `complete` and `settings`.
+Session API: `GET /api/projects/{id}/ceremonies?ceremonyId=&sprintId=&contextId=` returns the project's definitions, selected definition, open or latest completed session, scoped items, sprints and users. `POST /api/projects/{id}/ceremonies/{ceremonyId}` supports `start`, `reset`, `goTo`, `next`, `previous`, `saveState` (notes/checklist/vote/decision/parkingLot), `addDecision`, `commitItem`, `addActionItem`, `promoteActionItem`, `saveSummary`, `complete` and `settings`.
 
-- Sessions persist in `ceremony_sessions.json` keyed by project + ceremony + context (sprint id or date) with step states, decision log, summary, facilitator, timer and timestamps.
-- **Planning interactions** use `commitItem` to refine a one-liner into a sprint-ready work item and persist title, description/one-liner, acceptance criteria, story points/estimate or sprint assignment through `WorkItemService`; the refinement is logged in the decision log and step estimates.
-- **Retrospective** combines configurable checklist steps, the sprint/project items list, notes and summary/documentation for the session.
-- Sprint planning links into the planning ceremony panel; the old client-local Hands of Five widget was replaced by persisted session votes. Sprint review links to both review and retrospective panels.
+### Ceremony records (artifacts)
+
+- **Immutable snapshot on completion.** When a session is completed (`complete` or finishing the last step), it becomes a read-only record with a snapshot of the ceremony definition/steps, notes, checklists, votes, decisions, refined items, action items, summary, facilitator, sprint/context and timestamps. Completed records reject further edits with `409 ceremony_record_locked`.
+- **History, not overwrite.** Starting a new session in the same project/ceremony/context creates a new record id and leaves previous completed records intact. The ceremony panel shows the latest completed record read-only with a **Start new session** action.
+- **Records page.** `#/projects/:id/ceremonies/records` lists completed records with sprint filtering and opens a read-only artifact view: summary, each configured step with notes/checklist/vote/decision/estimates, decision log, refined items and action items. Artifacts can be printed or exported as JSON/Markdown (`GET /api/projects/{id}/ceremonies/records`, `GET /api/projects/{id}/ceremonies/records/{recordId}`).
+- **Surfaced in context.** Project overview shows recent ceremony records with count (`ProjectService::show` → `recentCeremonyRecords`/`ceremonyRecordCount`); sprint review links all ceremony records for that sprint (`SprintService::review` → `ceremonyRecords`); project/sidebar tree links directly to the records page.
+- **Action items.** The panel captures structured action items with text, owner, due date and open/promoted status. A **Create work item** action promotes an item into the project backlog with assignee/due date and links the created reference back on the artifact and decision log; completing a record preserves actions for follow-up.
+- **Planning interactions** still refine one-liners into sprint-ready work items via `commitItem` (persisted on the item and recorded in `refinedItems`/decision log), while the panel records step estimates.
+- **Retrospective** records combine configurable checklist steps, the sprint items in scope, notes, action items and summary/documentation; sprint review and retrospective records are linked from the sprint review page.
 
 ## One-way ITSM pointers
 
@@ -78,6 +89,6 @@ Incidents (`TicketDTO`) and problems (`ProblemDTO`) carry optional `projectId` a
 - `config/itsm/projects.json` – project types/capabilities/statuses, work item types/statuses, waterfall phases, sprint statuses, planning techniques, checklists/prompts, definition of done, cost forecast and `ceremonyDefinitions`.
 - Forms: `config/forms/{project,work_item,sprint,standup}.json`. The project form's `wipLimits` field is a `key-value` field with `keyOptionsSource: "workItemStatuses"` and numeric value validation, so controlled status identifiers come from metadata rather than free text.
 - Metadata from `ProjectModule::contributeMeta` is gated by plugin enablement and filtered to project-visible data: project catalogs, users, epics/parent items/sprints, projects and projectWorkItems.
-- Tenant files: `workspace_plugins.json`, `projects.json`, `work_items.json`, `sprints.json`, `standups.json`, `standup_sessions.json`, `ceremony_sessions.json`.
-- Transfer/export/import/clone includes projects, sprints and work items in blueprints and standups/sessions/ceremony sessions in full bundles, remapping project/work item/sprint/user references and project-scoped role assignments. Tenant deletion purges all project plugin files.
+- Tenant files: `workspace_plugins.json`, `projects.json`, `work_items.json`, `sprints.json`, `standups.json`, `standup_sessions.json`, `ceremony_sessions.json` (in-progress sessions plus completed immutable records with definition snapshots and action items).
+- Transfer/export/import/clone includes projects, sprints and work items in blueprints and standups/sessions/ceremony records (including action items and snapshot fields) in full bundles, remapping project/work item/sprint/user references and project-scoped role assignments. Tenant deletion purges all project plugin files.
 - Demo seeding enables the plugin and creates a Scrum portal project with epics/stories, an active sprint, a dated standup session and incident/problem pointers.

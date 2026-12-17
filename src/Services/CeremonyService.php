@@ -18,9 +18,13 @@ use TinyTickets\Support\Input;
 use TinyTickets\Support\ProjectCatalog;
 
 /**
- * Methodology-driven ceremony facilitation: single-facilitator / shared-screen
- * sessions with configurable steps, persisted notes/checklists/votes and
- * work-item refinement during planning.
+ * Methodology-driven ceremony facilitation and read-only ceremony records.
+ *
+ * In-progress sessions are single-facilitator / shared-screen panels with
+ * configurable steps. Completing a session freezes it into an immutable
+ * ceremony record (artifact) with a definition snapshot, notes, checklists,
+ * votes, decisions, action items and refined work items; starting another
+ * session in the same context creates a new record instead of overwriting it.
  */
 final class CeremonyService
 {
@@ -57,7 +61,7 @@ final class CeremonyService
         }
         $contextId = $this->contextId($params);
         $sprintId = trim((string) ($params['sprintId'] ?? ''));
-        $session = $this->sessions->findByContext($ctx->tenant->id, $project->id, $ceremonyId, $contextId);
+        $session = $this->sessions->findLatestByContext($ctx->tenant->id, $project->id, $ceremonyId, $contextId);
         $items = $this->itemsFor($ctx, $project, $sprintId);
         $sprints = [];
         foreach ($this->sprints->forProject($ctx->tenant->id, $project->id) as $sprint) {
@@ -74,11 +78,21 @@ final class CeremonyService
             ];
         }
         usort($sprints, static fn (array $a, array $b): int => strcmp($b['startDate'], $a['startDate']));
+        $users = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            if ($user->active) {
+                $users[] = ['id' => $user->id, 'name' => $user->name];
+            }
+        }
+        usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        $sessionDef = $this->definitionForSession($project, $session);
+        $recordCount = count(array_filter($this->sessions->forProject($ctx->tenant->id, $project->id), static fn (CeremonySessionDTO $s): bool => $s->status === 'completed'));
         $canFacilitate = $this->access->canWork($ctx, $project->id) && !$project->archived;
+        $isRecord = $session !== null && $session->status === 'completed';
         return [
             'project' => $this->projectHeader($project),
             'ceremonyId' => $ceremonyId,
-            'definition' => $definition,
+            'definition' => $sessionDef ?? $definition,
             'definitions' => array_map(static fn (array $d): array => [
                 'id' => (string) ($d['id'] ?? ''),
                 'label' => (string) ($d['label'] ?? ''),
@@ -87,13 +101,17 @@ final class CeremonyService
                 'defaultMinutes' => (int) ($d['defaultMinutes'] ?? 30),
             ], $definitions),
             'contextId' => $contextId,
-            'sprintId' => $sprintId !== '' ? $sprintId : null,
-            'session' => $this->transformSession($session, $definition, $contextId),
+            'sprintId' => $sprintId !== '' ? $sprintId : ($session?->sprintId),
+            'session' => $this->transformSession($session, $sessionDef ?? $definition, $contextId, $users),
             'items' => $items,
             'sprints' => $sprints,
+            'users' => $users,
+            'recordCount' => $recordCount,
             'permissions' => [
                 'canFacilitate' => $canFacilitate,
-                'canRefineItems' => $this->access->canWork($ctx, $project->id) && !$project->archived,
+                'canEdit' => $canFacilitate && !$isRecord,
+                'canRefineItems' => $canFacilitate && !$isRecord,
+                'canStartNew' => $canFacilitate && $isRecord,
             ],
         ];
     }
@@ -114,7 +132,15 @@ final class CeremonyService
         $contextId = $this->contextId($input);
         $steps = is_array($definition['steps'] ?? null) ? array_values($definition['steps']) : [];
         $now = Dates::now();
-        $session = $this->sessions->findByContext($ctx->tenant->id, $project->id, $ceremonyId, $contextId);
+        $rawAction = trim((string) ($input['action'] ?? ''));
+        $actionAliases = ['savestate' => 'saveState', 'goto' => 'goTo', 'adddecision' => 'addDecision', 'commititem' => 'commitItem', 'savesummary' => 'saveSummary', 'addactionitem' => 'addActionItem', 'promoteactionitem' => 'promoteActionItem'];
+        $action = $actionAliases[strtolower($rawAction)] ?? strtolower($rawAction);
+        $latest = $this->sessions->findLatestByContext($ctx->tenant->id, $project->id, $ceremonyId, $contextId);
+        $open = $this->sessions->findOpenByContext($ctx->tenant->id, $project->id, $ceremonyId, $contextId);
+        if ($open === null && $latest !== null && $latest->status === 'completed' && $action !== 'start') {
+            throw HttpException::conflict('Completed ceremony records are read-only. Start a new session instead.', 'ceremony_record_locked');
+        }
+        $session = $open;
         if ($session === null) {
             $session = new CeremonySessionDTO(
                 Ids::new('cer'),
@@ -133,7 +159,16 @@ final class CeremonyService
                 null,
                 $now,
                 $now,
+                [],
+                trim((string) ($input['sprintId'] ?? '')) !== '' ? trim((string) ($input['sprintId'] ?? '')) : null,
+                $definition,
             );
+        }
+        if ($session->definitionSnapshot === []) {
+            $session->definitionSnapshot = $definition;
+        }
+        if ($session->sprintId === null && trim((string) ($input['sprintId'] ?? '')) !== '') {
+            $session->sprintId = trim((string) ($input['sprintId'] ?? ''));
         }
         if (array_key_exists('timerSeconds', $input)) {
             $seconds = Input::int($input['timerSeconds'], null);
@@ -142,10 +177,11 @@ final class CeremonyService
             }
             $session->timerSeconds = $seconds;
         }
-        $rawAction = trim((string) ($input['action'] ?? ''));
-        $actionAliases = ['savestate' => 'saveState', 'goto' => 'goTo', 'adddecision' => 'addDecision', 'commititem' => 'commitItem', 'savesummary' => 'saveSummary'];
-        $action = $actionAliases[strtolower($rawAction)] ?? strtolower($rawAction);
         $stepCount = max(1, count($steps));
+        $tenantUsers = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            $tenantUsers[$user->id] = $user;
+        }
         switch ($action) {
             case 'start':
                 $session->status = 'active';
@@ -159,6 +195,7 @@ final class CeremonyService
                 $session->currentStepIndex = 0;
                 $session->stepStates = [];
                 $session->decisionLog = [];
+                $session->actionItems = [];
                 $session->summary = '';
                 $session->facilitatorId = $ctx->user->id;
                 $session->startedAt = null;
@@ -263,6 +300,86 @@ final class CeremonyService
                     $session->stepStates[$stepId] = $existing;
                 }
                 break;
+            case 'addActionItem':
+                $text = trim((string) ($input['text'] ?? ''));
+                if (mb_strlen($text) < 3 || mb_strlen($text) > 1000) {
+                    throw HttpException::validation(['text' => 'Enter an action between 3 and 1000 characters.']);
+                }
+                $ownerId = trim((string) ($input['ownerId'] ?? ''));
+                $ownerId = $ownerId !== '' ? $ownerId : null;
+                if ($ownerId !== null && !isset($tenantUsers[$ownerId])) {
+                    throw HttpException::validation(['ownerId' => 'Select an owner from this tenant.']);
+                }
+                $dueDate = trim((string) ($input['dueDate'] ?? ''));
+                $dueDate = $dueDate !== '' ? $this->dateOrNull($dueDate) : null;
+                if (trim((string) ($input['dueDate'] ?? '')) !== '' && $dueDate === null) {
+                    throw HttpException::validation(['dueDate' => 'Enter a valid due date.']);
+                }
+                $session->actionItems[] = [
+                    'id' => Ids::new('act'),
+                    'text' => $text,
+                    'ownerId' => $ownerId,
+                    'ownerName' => $ownerId !== null ? ($tenantUsers[$ownerId]->name ?? null) : null,
+                    'dueDate' => $dueDate,
+                    'status' => 'open',
+                    'workItemId' => null,
+                    'reference' => null,
+                    'createdAt' => $now,
+                    'createdById' => $ctx->user->id,
+                    'createdByName' => $ctx->user->name,
+                ];
+                break;
+            case 'promoteActionItem':
+                $actionItemId = trim((string) ($input['actionItemId'] ?? ''));
+                $targetIndex = null;
+                foreach ($session->actionItems as $index => $item) {
+                    if (($item['id'] ?? null) === $actionItemId) {
+                        $targetIndex = $index;
+                        break;
+                    }
+                }
+                if ($targetIndex === null) {
+                    throw HttpException::notFound('Ceremony action item not found.', 'action_item_not_found');
+                }
+                if (!empty($session->actionItems[$targetIndex]['workItemId'])) {
+                    throw HttpException::conflict('This action item is already linked to a work item.', 'action_item_linked');
+                }
+                $actionItem = $session->actionItems[$targetIndex];
+                $title = trim((string) ($actionItem['text'] ?? 'Ceremony action'));
+                if (mb_strlen($title) < 3) {
+                    $title = 'Ceremony action: ' . $title;
+                }
+                $title = mb_substr($title, 0, 200);
+                $createInput = [
+                    'title' => $title,
+                    'description' => 'Created from a ' . (string) ($definition['label'] ?? $ceremonyId) . ' action item: ' . (string) ($actionItem['text'] ?? ''),
+                    'type' => 'task',
+                    'status' => 'backlog',
+                    'priority' => 'medium',
+                ];
+                $ownerId = is_string($actionItem['ownerId'] ?? null) ? $actionItem['ownerId'] : '';
+                if ($ownerId !== '' && isset($tenantUsers[$ownerId])) {
+                    $createInput['assigneeId'] = $ownerId;
+                }
+                if (is_string($actionItem['dueDate'] ?? null) && $actionItem['dueDate'] !== '') {
+                    $createInput['dueDate'] = $actionItem['dueDate'];
+                }
+                $created = $this->workItems->create($ctx, $project->id, $createInput);
+                $session->actionItems[$targetIndex]['workItemId'] = $created->id;
+                $session->actionItems[$targetIndex]['reference'] = $created->reference;
+                $session->actionItems[$targetIndex]['status'] = 'promoted';
+                $session->decisionLog[] = [
+                    'id' => Ids::new('dec'),
+                    'type' => 'action_promoted',
+                    'actionItemId' => $actionItemId,
+                    'itemId' => $created->id,
+                    'reference' => $created->reference,
+                    'title' => $created->title,
+                    'at' => $now,
+                    'byId' => $ctx->user->id,
+                    'byName' => $ctx->user->name,
+                ];
+                break;
             case 'saveSummary':
                 $summary = trim((string) ($input['summary'] ?? ''));
                 if (mb_strlen($summary) > 10000) {
@@ -282,6 +399,9 @@ final class CeremonyService
                 $session->facilitatorId = $session->facilitatorId ?? $ctx->user->id;
                 $session->startedAt = $session->startedAt ?? $now;
                 $session->completedAt = $now;
+                if ($session->definitionSnapshot === []) {
+                    $session->definitionSnapshot = $definition;
+                }
                 break;
             case 'settings':
                 break;
@@ -295,6 +415,84 @@ final class CeremonyService
             'contextId' => $contextId,
             'sprintId' => trim((string) ($input['sprintId'] ?? '')),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    public function records(AuthContextDTO $ctx, string $projectId, array $params = []): array
+    {
+        $project = $this->projectOrFail($ctx, $projectId);
+        $this->access->requireView($ctx, $project->id);
+        $tenantId = $ctx->tenant->id;
+        $usersById = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $usersById[$user->id] = $user;
+        }
+        $sprintsById = [];
+        foreach ($this->sprints->forProject($tenantId, $project->id) as $sprint) {
+            $sprintsById[$sprint->id] = $sprint;
+        }
+        $ceremonyFilter = trim((string) ($params['ceremonyId'] ?? ''));
+        $sprintFilter = trim((string) ($params['sprintId'] ?? ''));
+        $dateFilter = trim((string) ($params['date'] ?? ''));
+        $records = [];
+        foreach ($this->sessions->forProject($tenantId, $project->id) as $session) {
+            if ($session->status !== 'completed') {
+                continue;
+            }
+            if ($ceremonyFilter !== '' && $session->ceremonyId !== $ceremonyFilter) {
+                continue;
+            }
+            $sessionSprintId = $session->sprintId ?? (isset($sprintsById[$session->contextId]) ? $session->contextId : null);
+            if ($sprintFilter !== '' && $sessionSprintId !== $sprintFilter) {
+                continue;
+            }
+            if ($dateFilter !== '' && !str_starts_with($session->contextId, $dateFilter) && !str_starts_with((string) $session->completedAt, $dateFilter)) {
+                continue;
+            }
+            $definition = $this->definitionForSession($project, $session) ?? [];
+            $records[] = $this->artifactFrom($ctx, $project, $session, $definition, $sprintsById, $usersById);
+        }
+        usort($records, static function (array $a, array $b): int {
+            return strcmp((string) ($b['completedAt'] ?? ''), (string) ($a['completedAt'] ?? '')) ?: strcmp((string) ($b['id'] ?? ''), (string) ($a['id'] ?? ''));
+        });
+        $counts = [];
+        foreach ($records as $record) {
+            $id = (string) ($record['ceremonyId'] ?? '');
+            $counts[$id] = ($counts[$id] ?? 0) + 1;
+        }
+        $canFacilitate = $this->access->canWork($ctx, $project->id) && !$project->archived;
+        return [
+            'project' => $this->projectHeader($project),
+            'records' => $records,
+            'total' => count($records),
+            'counts' => $counts,
+            'selectedId' => trim((string) ($params['recordId'] ?? '')) ?: null,
+            'sprints' => array_map(static fn (SprintDTO $s): array => [
+                'id' => $s->id, 'name' => $s->name, 'status' => $s->status,
+            ], array_values($sprintsById)),
+            'permissions' => ['canFacilitate' => $canFacilitate],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function record(AuthContextDTO $ctx, string $projectId, string $recordId): array
+    {
+        $project = $this->projectOrFail($ctx, $projectId);
+        $this->access->requireView($ctx, $project->id);
+        $session = $this->sessions->find($ctx->tenant->id, $recordId);
+        if ($session === null || $session->projectId !== $project->id || $session->status !== 'completed') {
+            throw HttpException::notFound('Ceremony record not found.', 'ceremony_record_not_found');
+        }
+        $usersById = [];
+        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
+            $usersById[$user->id] = $user;
+        }
+        $sprintsById = [];
+        foreach ($this->sprints->forProject($ctx->tenant->id, $project->id) as $sprint) {
+            $sprintsById[$sprint->id] = $sprint;
+        }
+        $definition = $this->definitionForSession($project, $session) ?? [];
+        return ['project' => $this->projectHeader($project), 'record' => $this->artifactFrom($ctx, $project, $session, $definition, $sprintsById, $usersById)];
     }
 
     private function contextId(array $params): string
@@ -319,6 +517,17 @@ final class CeremonyService
         }
         $rows = $this->workItems->list($ctx, $params)['rows'];
         return array_slice($rows, 0, 200);
+    }
+
+    private function definitionForSession(ProjectDTO $project, ?CeremonySessionDTO $session): ?array
+    {
+        if ($session !== null && $session->definitionSnapshot !== []) {
+            return $session->definitionSnapshot;
+        }
+        if ($session !== null) {
+            return $this->catalog->ceremonyFor($project->type, $session->ceremonyId) ?? $this->catalog->ceremonyDefinition($session->ceremonyId);
+        }
+        return null;
     }
 
     /** @param array<int, array<string, mixed>> $steps */
@@ -379,29 +588,166 @@ final class CeremonyService
         return $clean;
     }
 
-    /** @return array<string, mixed> */
-    private function transformSession(?CeremonySessionDTO $session, array $definition, string $contextId): array
+    /** @param array<int, array{id:string,name:string}> $users */
+    private function transformSession(?CeremonySessionDTO $session, array $definition, string $contextId, array $users = []): array
     {
         $steps = is_array($definition['steps'] ?? null) ? array_values($definition['steps']) : [];
         $index = $session?->currentStepIndex ?? 0;
         $currentStep = $steps[$index] ?? null;
+        $userNames = [];
+        foreach ($users as $user) {
+            $userNames[$user['id']] = $user['name'];
+        }
+        $actionItems = [];
+        foreach (($session?->actionItems ?? []) as $item) {
+            $actionItems[] = $item + ['ownerName' => $item['ownerName'] ?? ($item['ownerId'] !== null ? ($userNames[$item['ownerId']] ?? null) : null)];
+        }
         return [
             'id' => $session?->id,
             'projectId' => $session?->projectId,
-            'ceremonyId' => (string) ($definition['id'] ?? ''),
+            'ceremonyId' => (string) ($definition['id'] ?? $session?->ceremonyId ?? ''),
             'contextId' => $session?->contextId ?? $contextId,
+            'sprintId' => $session?->sprintId,
             'status' => $session?->status ?? 'planned',
+            'isRecord' => $session !== null && $session->status === 'completed',
             'currentStepIndex' => $index,
             'currentStepId' => $currentStep !== null ? (string) ($currentStep['id'] ?? '') : null,
             'stepStates' => $session?->stepStates ?? [],
             'decisionLog' => $session?->decisionLog ?? [],
+            'actionItems' => $actionItems,
             'summary' => $session?->summary ?? '',
             'facilitatorId' => $session?->facilitatorId,
             'timerSeconds' => $session?->timerSeconds ?? 300,
             'startedAt' => $session?->startedAt,
             'completedAt' => $session?->completedAt,
+            'createdAt' => $session?->createdAt,
             'updatedAt' => $session?->updatedAt,
         ];
+    }
+
+    /** @param array<string, mixed> $definition @param array<string, SprintDTO> $sprintsById @param array<string, \TinyTickets\Dto\UserDTO> $usersById @return array<string, mixed> */
+    private function artifactFrom(AuthContextDTO $ctx, ProjectDTO $project, CeremonySessionDTO $session, array $definition, array $sprintsById, array $usersById): array
+    {
+        $steps = array_values(is_array($definition['steps'] ?? null) ? $definition['steps'] : []);
+        $stepViews = [];
+        foreach ($steps as $step) {
+            $stepId = (string) ($step['id'] ?? '');
+            $state = $session->stepStates[$stepId] ?? [];
+            $checklist = [];
+            $stepChecklist = is_array($step['checklistItems'] ?? null) ? $step['checklistItems'] : [];
+            $stateChecklist = is_array($state['checklist'] ?? null) ? $state['checklist'] : [];
+            foreach ($stepChecklist as $checkItem) {
+                $checkId = (string) ($checkItem['id'] ?? '');
+                $raw = $stateChecklist[$checkId] ?? false;
+                $checklist[] = [
+                    'id' => $checkId,
+                    'label' => (string) ($checkItem['label'] ?? $checkId),
+                    'checked' => is_array($raw) ? (bool) ($raw['checked'] ?? false) : (bool) $raw,
+                    'notes' => is_array($raw) ? (string) ($raw['notes'] ?? '') : '',
+                ];
+            }
+            $estimates = [];
+            if (is_array($state['estimates'] ?? null)) {
+                foreach ($state['estimates'] as $itemId => $points) {
+                    $estimates[] = ['itemId' => (string) $itemId, 'storyPoints' => $points];
+                }
+            }
+            $hasContent = ((string) ($state['notes'] ?? '') !== '')
+                || ((string) ($state['decision'] ?? '') !== '')
+                || ((string) ($state['parkingLot'] ?? '') !== '')
+                || (array_key_exists('vote', $state) && $state['vote'] !== '' && $state['vote'] !== null)
+                || array_filter($checklist, static fn (array $c): bool => $c['checked'] || $c['notes'] !== '') !== []
+                || $estimates !== [];
+            $stepViews[] = [
+                'id' => $stepId,
+                'label' => (string) ($step['label'] ?? $stepId),
+                'kind' => (string) ($step['kind'] ?? 'discussion'),
+                'prompt' => (string) ($step['prompt'] ?? ''),
+                'notesLabel' => (string) ($step['notesLabel'] ?? 'Notes'),
+                'notes' => (string) ($state['notes'] ?? ''),
+                'checklist' => $checklist,
+                'vote' => $state['vote'] ?? null,
+                'decision' => (string) ($state['decision'] ?? ''),
+                'parkingLot' => (string) ($state['parkingLot'] ?? ''),
+                'estimates' => $estimates,
+                'hasContent' => $hasContent,
+            ];
+        }
+        $sprintId = $session->sprintId ?? (isset($sprintsById[$session->contextId]) ? $session->contextId : null);
+        $sprint = $sprintId !== null ? ($sprintsById[$sprintId] ?? null) : null;
+        $contextLabel = $sprint !== null
+            ? $sprint->name
+            : (preg_match('/^\d{4}-\d{2}-\d{2}/', $session->contextId) === 1 ? $session->contextId : $session->contextId);
+        $actionItems = [];
+        foreach ($session->actionItems as $item) {
+            $ownerId = is_string($item['ownerId'] ?? null) ? $item['ownerId'] : null;
+            $actionItems[] = [
+                'id' => (string) ($item['id'] ?? ''),
+                'text' => (string) ($item['text'] ?? ''),
+                'ownerId' => $ownerId,
+                'ownerName' => $item['ownerName'] ?? ($ownerId !== null ? ($usersById[$ownerId]->name ?? null) : null),
+                'dueDate' => $item['dueDate'] ?? null,
+                'status' => (string) ($item['status'] ?? 'open'),
+                'workItemId' => $item['workItemId'] ?? null,
+                'reference' => $item['reference'] ?? null,
+                'createdAt' => $item['createdAt'] ?? null,
+                'createdByName' => $item['createdByName'] ?? null,
+            ];
+        }
+        $refinedItems = [];
+        foreach ($session->decisionLog as $entry) {
+            if (($entry['type'] ?? '') === 'item_refined') {
+                $refinedItems[] = [
+                    'itemId' => $entry['itemId'] ?? null,
+                    'reference' => $entry['reference'] ?? null,
+                    'title' => $entry['title'] ?? null,
+                    'storyPoints' => $entry['storyPoints'] ?? null,
+                    'at' => $entry['at'] ?? null,
+                    'byName' => $entry['byName'] ?? null,
+                ];
+            }
+        }
+        $facilitator = $session->facilitatorId !== null ? ($usersById[$session->facilitatorId] ?? null) : null;
+        return [
+            'id' => $session->id,
+            'projectId' => $session->projectId,
+            'ceremonyId' => $session->ceremonyId,
+            'ceremonyLabel' => (string) ($definition['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
+            'ceremonyDescription' => (string) ($definition['description'] ?? ''),
+            'status' => 'completed',
+            'contextId' => $session->contextId,
+            'sprintId' => $sprintId,
+            'sprintName' => $sprint?->name,
+            'contextLabel' => $contextLabel,
+            'facilitatorId' => $session->facilitatorId,
+            'facilitatorName' => $facilitator?->name,
+            'startedAt' => $session->startedAt,
+            'completedAt' => $session->completedAt,
+            'createdAt' => $session->createdAt,
+            'updatedAt' => $session->updatedAt,
+            'summary' => $session->summary,
+            'steps' => $stepViews,
+            'stepStates' => $session->stepStates,
+            'decisionLog' => $session->decisionLog,
+            'actionItems' => $actionItems,
+            'refinedItems' => $refinedItems,
+            'definition' => [
+                'id' => (string) ($definition['id'] ?? $session->ceremonyId),
+                'label' => (string) ($definition['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
+                'description' => (string) ($definition['description'] ?? ''),
+                'defaultMinutes' => (int) ($definition['defaultMinutes'] ?? 30),
+                'steps' => $steps,
+            ],
+            'permissions' => ['canView' => true, 'canEdit' => false],
+        ];
+    }
+
+    private function dateOrNull(string $value): ?string
+    {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) !== 1) {
+            return null;
+        }
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) ? $value : null;
     }
 
     private function projectOrFail(AuthContextDTO $ctx, string $projectId): ProjectDTO

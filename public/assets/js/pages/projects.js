@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 
 function projectCard(p) {
@@ -87,6 +88,7 @@ export async function renderProjectsPage(navCtx) {
 
   const projects = data.projects || [];
   const counts = data.counts || {};
+  renderPortfolioSidebar(shell, projects, { active: 'projects' });
   const filters = `<div class="tt-filter-bar" role="search" aria-label="Filter projects">
     <div class="tt-filter">
       <label for="projects-type">Methodology</label>

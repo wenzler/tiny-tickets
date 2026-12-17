@@ -20,6 +20,10 @@ final class WorkspacePluginService
             'label' => 'Scope Crepe',
             'brand' => 'Scope Crepe',
             'description' => 'Project delivery workspace: projects, backlogs, sprints, boards, roadmap, standups and ceremonies.',
+            'railIcon' => 'bi-kanban-fill',
+            'railShortLabel' => 'SC',
+            'entryRoute' => '/projects',
+            'sidebarNote' => 'Project delivery workspace',
         ],
     ];
 

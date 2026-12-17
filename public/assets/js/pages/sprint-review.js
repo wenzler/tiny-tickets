@@ -7,6 +7,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
@@ -42,7 +43,7 @@ export async function renderSprintReviewPage(navCtx) {
     path: '/projects',
     title: `${review.name} · review`,
     subtitle: 'Inspect the increment, gather feedback and close out the sprint.',
-    actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=retrospective&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Retrospective panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=sprint_review&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-easel me-1" aria-hidden="true"></i>Review panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/planning"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to planning</a>`,
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies/records?sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-archive me-1" aria-hidden="true"></i>Ceremony records${(review.ceremonyRecords || []).length ? ` (${escapeHtml(String((review.ceremonyRecords || []).length))})` : ''}</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=retrospective&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Retrospective panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=sprint_review&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-easel me-1" aria-hidden="true"></i>Review panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/planning"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to planning</a>`,
     contentHtml: '',
   });
 
@@ -86,7 +87,8 @@ export async function renderSprintReviewPage(navCtx) {
       </div>
     </section>` : '';
 
-  shell.contentEl.innerHTML = `${projectHeaderHtml({ ...review.project, description: '' }, 'sprint-review', { sprint: { id: review.id, name: review.name } })}
+  renderProjectSidebar(shell, { ...review.project, description: '' }, 'sprint-items', { sprint: { id: review.id, name: review.name } });
+  shell.contentEl.innerHTML = `${projectHeaderHtml({ ...review.project, description: '' }, 'planning')}
     <div class="tt-pm-review-head mb-4">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <h2 class="h4 fw-bold mb-0">${escapeHtml(review.name)}</h2>

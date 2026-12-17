@@ -503,9 +503,9 @@ final class App
         $this->archiveService = new ArchiveService($this->store);
         $this->tenantTransferService = new TenantTransferService($this);
         $projectCatalog = new ProjectCatalog($this->itsm);
-        $this->projectService = new ProjectService($this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess, $this->ticketsRepo, $this->problemsRepo);
+        $this->projectService = new ProjectService($this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess, $this->ticketsRepo, $this->problemsRepo, $this->ceremonySessionsRepo);
         $this->workItemService = new WorkItemService($this->workItemsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->itsm, $this->projectAccess);
-        $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
+        $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
 

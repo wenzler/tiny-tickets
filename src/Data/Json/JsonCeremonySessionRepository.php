@@ -42,12 +42,47 @@ final class JsonCeremonySessionRepository implements CeremonySessionRepositoryIn
 
     public function findByContext(string $tenantId, string $projectId, string $ceremonyId, string $contextId): ?CeremonySessionDTO
     {
-        foreach ($this->forProject($tenantId, $projectId) as $session) {
-            if ($session->ceremonyId === $ceremonyId && $session->contextId === $contextId) {
-                return $session;
+        return $this->findLatestByContext($tenantId, $projectId, $ceremonyId, $contextId);
+    }
+
+    /** @return CeremonySessionDTO[] */
+    public function forContext(string $tenantId, string $projectId, string $ceremonyId, string $contextId): array
+    {
+        return array_values(array_filter(
+            $this->forProject($tenantId, $projectId),
+            static fn (CeremonySessionDTO $s): bool => $s->ceremonyId === $ceremonyId && $s->contextId === $contextId
+        ));
+    }
+
+    public function findOpenByContext(string $tenantId, string $projectId, string $ceremonyId, string $contextId): ?CeremonySessionDTO
+    {
+        $open = array_values(array_filter(
+            $this->forContext($tenantId, $projectId, $ceremonyId, $contextId),
+            static fn (CeremonySessionDTO $s): bool => $s->status !== 'completed'
+        ));
+        return $this->latest($open);
+    }
+
+    public function findLatestByContext(string $tenantId, string $projectId, string $ceremonyId, string $contextId): ?CeremonySessionDTO
+    {
+        $all = $this->forContext($tenantId, $projectId, $ceremonyId, $contextId);
+        $open = array_values(array_filter($all, static fn (CeremonySessionDTO $s): bool => $s->status !== 'completed'));
+        return $this->latest($open) ?? $this->latest($all);
+    }
+
+    /** @param CeremonySessionDTO[] $sessions */
+    private function latest(array $sessions): ?CeremonySessionDTO
+    {
+        $latest = null;
+        $stamp = '';
+        foreach ($sessions as $session) {
+            $candidate = ($session->completedAt ?? '') !== '' ? (string) $session->completedAt : (string) $session->updatedAt;
+            if ($latest === null || strcmp($candidate, $stamp) >= 0) {
+                $latest = $session;
+                $stamp = $candidate;
             }
         }
-        return null;
+        return $latest;
     }
 
     public function save(CeremonySessionDTO $session): void

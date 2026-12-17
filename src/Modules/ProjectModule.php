@@ -72,8 +72,10 @@ final class ProjectModule implements ModuleInterface
         $router->post('/api/projects/{id}/standup/order', fn (Request $r, array $p) => $controller->setStandupOrder($r, $p));
         $router->post('/api/projects/{id}/standup/session', fn (Request $r, array $p) => $controller->standupSession($r, $p));
 
-        // Methodology-driven ceremony facilitation
+        // Methodology-driven ceremony facilitation and immutable records
         $router->get('/api/projects/{id}/ceremonies', fn (Request $r, array $p) => $controller->ceremonies($r, $p));
+        $router->get('/api/projects/{id}/ceremonies/records', fn (Request $r, array $p) => $controller->ceremonyRecords($r, $p));
+        $router->get('/api/projects/{id}/ceremonies/records/{recordId}', fn (Request $r, array $p) => $controller->ceremonyRecord($r, $p));
         $router->post('/api/projects/{id}/ceremonies/{ceremonyId}', fn (Request $r, array $p) => $controller->ceremonyAction($r, $p));
     }
 

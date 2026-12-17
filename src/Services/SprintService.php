@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\CeremonySessionRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Contracts\SprintRepositoryInterface;
 use TinyTickets\Contracts\WorkItemRepositoryInterface;
@@ -31,6 +32,7 @@ final class SprintService
         private readonly WorkItemService $workItems,
         private readonly ProjectCatalog $catalog,
         private readonly ProjectAccessService $access,
+        private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
     ) {
     }
 
@@ -325,6 +327,29 @@ final class SprintService
         $out['permissions'] = [
             'canManage' => $this->access->canCeremony($ctx, $project->id) && $sprint->status === 'active',
         ];
+        $records = [];
+        if ($this->ceremonySessions !== null) {
+            foreach ($this->ceremonySessions->forProject($ctx->tenant->id, $project->id) as $ceremony) {
+                if ($ceremony->status !== 'completed') {
+                    continue;
+                }
+                if ($ceremony->sprintId !== $sprint->id && $ceremony->contextId !== $sprint->id) {
+                    continue;
+                }
+                $def = $ceremony->definitionSnapshot !== [] ? $ceremony->definitionSnapshot : ($this->catalog->ceremonyDefinition($ceremony->ceremonyId) ?? []);
+                $records[] = [
+                    'id' => $ceremony->id,
+                    'ceremonyId' => $ceremony->ceremonyId,
+                    'ceremonyLabel' => (string) ($def['label'] ?? ucfirst(str_replace('_', ' ', $ceremony->ceremonyId))),
+                    'completedAt' => $ceremony->completedAt,
+                    'summary' => $ceremony->summary,
+                    'actionCount' => count($ceremony->actionItems),
+                    'decisionCount' => count($ceremony->decisionLog),
+                ];
+            }
+        }
+        usort($records, static fn (array $a, array $b): int => strcmp((string) ($b['completedAt'] ?? ''), (string) ($a['completedAt'] ?? '')));
+        $out['ceremonyRecords'] = $records;
         return $out;
     }
 

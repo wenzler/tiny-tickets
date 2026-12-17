@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours,
 } from '../ui/project-widgets.js';
@@ -81,7 +82,8 @@ export async function renderProjectBoardPage(navCtx) {
     ${(data.columns || []).flatMap((c) => c.items || []).length === 0 ? `<div class="tt-card mt-3"><div class="tt-card-body">${emptyBlock('bi-kanban', 'The board is empty', canWork ? 'Create a work item or pull items from the backlog.' : 'No work items are in the current flow.')}</div></div>` : ''}`;
   }
 
-  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'board', { sprint: data.activeSprint ? { id: data.activeSprint.id, name: data.activeSprint.name } : null })}
+  renderProjectSidebar(shell, project, 'board', { sprint: data.activeSprint ? { id: data.activeSprint.id, name: data.activeSprint.name } : null });
+  shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'board')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
       ${data.activeSprint ? badge(`Active sprint: ${active.name}`, 'primary', 'bi-lightning-charge') : badge(data.capabilities?.sprints ? 'Scrum board' : (project.type === 'kanban' ? 'Kanban flow' : 'Waterfall phases'), 'info', 'bi-kanban')}
