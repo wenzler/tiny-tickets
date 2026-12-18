@@ -13,13 +13,13 @@ export async function renderProblemDetailPage(navCtx) {
   let p;
   try { p = await dataSource.getProblem(id); } catch (e) { if (navCtx.isCurrent()) renderShell({ path: '/problems', title: 'Problem', subtitle: '', contentHtml: pageErrorHtml(e, 'Unable to load problem') }); return; }
   if (!navCtx.isCurrent()) return;
-  const canManage = store.can('problems.manage');
+  const canManage = store.can('app:tiny_tickets:problems.manage');
   const actions = [];
   if (canManage) actions.push('<button class="btn btn-outline-secondary" data-action="edit-problem">Edit</button>');
   if (p.status === 'identified' && canManage) actions.push('<button class="btn btn-primary" data-action="investigate">Start investigation</button>');
   if (['identified','investigating'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-primary" data-action="known-error">Declare known error</button>');
   if (['investigating','known_error'].includes(p.status) && canManage) actions.push('<button class="btn btn-success" data-action="resolve">Resolve</button>');
-  if (p.status === 'resolved' && store.can('problems.close')) actions.push('<button class="btn btn-success" data-action="close">Close</button>');
+  if (p.status === 'resolved' && store.can('app:tiny_tickets:problems.close')) actions.push('<button class="btn btn-success" data-action="close">Close</button>');
   if (['resolved','closed','known_error'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-secondary" data-action="reopen">Reopen</button>');
   if (!['closed','cancelled'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-danger" data-action="cancel">Cancel</button>');
   actions.push('<a class="btn btn-outline-secondary" href="#/problems">Back</a>');
@@ -33,7 +33,7 @@ export async function renderProblemDetailPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(p.category)}</dd></div>
           <div class="tt-info-row"><dt>Owner</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || 'Unknown') : escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
-          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<a class="tt-chip me-1" href="#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('') || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('') || '—'}</dd></div>
           <div class="tt-info-row"><dt>Linked incidents</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> · ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '—')}</dd></div>
           <div class="tt-info-row"><dt>Linked changes</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> · ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '—')}</dd></div>
         </dl>
@@ -46,7 +46,7 @@ export async function renderProblemDetailPage(navCtx) {
   shell.contentEl.appendChild(createAttachmentsPanel({
     entityType: 'problem',
     entityId: p.id,
-    canUpload: store.can('problems.manage') || store.can('problems.create'),
+    canUpload: store.can('app:tiny_tickets:problems.manage') || store.can('app:tiny_tickets:problems.create'),
   }));
   appendWorkflowPanel(shell, { parentType: 'problem', parentId: p.id });
   shell.app.addEventListener('click', async (e) => {

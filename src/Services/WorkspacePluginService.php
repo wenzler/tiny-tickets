@@ -31,7 +31,7 @@ final class WorkspacePluginService
                 'label' => 'New project',
                 'icon' => 'bi-plus-lg',
                 'href' => '/projects?new=1',
-                'permission' => 'projects.manage',
+                'permission' => 'app:scope_crepe:projects.manage',
             ],
         ],
         self::DOC_DRAWER => [
@@ -49,7 +49,7 @@ final class WorkspacePluginService
                 'label' => 'New document',
                 'icon' => 'bi-plus-lg',
                 'href' => '/drawer?new=1',
-                'permission' => 'drawer.edit',
+                'permission' => 'app:doc_drawer:drawer.edit',
             ],
         ],
     ];
@@ -124,7 +124,7 @@ final class WorkspacePluginService
     public function listFor(AuthContextDTO $ctx): array
     {
         $enabled = $this->enabledIds($ctx->tenant->id);
-        $canManage = $ctx->isMasterAdmin() || $ctx->can('admin.tenant');
+        $canManage = $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant');
         $rows = [];
         foreach ($this->catalog as $id => $plugin) {
             $rows[] = $plugin + ['enabled' => in_array($id, $enabled, true)];
@@ -135,7 +135,7 @@ final class WorkspacePluginService
     /** @return array<string, mixed> */
     public function setEnabled(AuthContextDTO $ctx, string $appId, bool $enabled): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('admin.tenant')) {
+        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
             throw HttpException::forbidden('Only master administrators or tenant administrators can configure apps.');
         }
         if (!isset($this->catalog[$appId])) {

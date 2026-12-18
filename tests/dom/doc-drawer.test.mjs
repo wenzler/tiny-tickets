@@ -35,7 +35,7 @@ function baseMeta() {
         doc_drawer: {
           id: 'doc_drawer', label: 'Doc Drawer', brand: 'Doc Drawer', enabled: true,
           railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer', sidebarNote: 'Documentation workspace',
-          primaryAction: { id: 'new-document', label: 'New document', icon: 'bi-plus-lg', href: '/drawer?new=1', permission: 'drawer.edit' },
+          primaryAction: { id: 'new-document', label: 'New document', icon: 'bi-plus-lg', href: '/drawer?new=1', permission: 'app:doc_drawer:drawer.edit' },
         },
       },
       enabled: ['doc_drawer'], canManage: true,
@@ -52,9 +52,9 @@ function baseMeta() {
     },
     drawerVisibilities: [{ id: 'tenant', label: 'Tenant-wide read' }, { id: 'restricted', label: 'Restricted' }],
     drawerRoles: [
-      { id: 'drawer_reader', label: 'Reader' }, { id: 'drawer_author', label: 'Author' },
-      { id: 'drawer_reviewer', label: 'Reviewer' }, { id: 'drawer_publisher', label: 'Publisher' },
-      { id: 'drawer_admin', label: 'Admin' },
+      { id: 'app:doc_drawer:drawer_reader', label: 'Reader' }, { id: 'app:doc_drawer:drawer_author', label: 'Author' },
+      { id: 'app:doc_drawer:drawer_reviewer', label: 'Reviewer' }, { id: 'app:doc_drawer:drawer_publisher', label: 'Publisher' },
+      { id: 'app:doc_drawer:drawer_admin', label: 'Admin' },
     ],
     drawerUsers: [
       { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test' },
@@ -70,7 +70,7 @@ const drawerSummary = {
   id: 'drw_1', key: 'OPS', name: 'Service Docs', description: 'Operational documentation.', visibility: 'tenant', archived: false,
   counts: { pages: 2, folders: 1, files: 1 },
   permissions: { canEdit: true, canManage: true, canViewRestricted: true, canReview: true, canPublish: true },
-  access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'drawer_admin', roleLabel: 'Admin' }],
+  access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'app:doc_drawer:drawer_admin', roleLabel: 'Admin' }],
   tree: [{
     id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z',
     children: [{
@@ -121,7 +121,7 @@ beforeEach(() => {
   resetDomState(dom, store);
   store.state.meta = baseMeta();
   store.state.permissions = ['*'];
-  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
 });
 
 afterEach(() => {
@@ -347,7 +347,7 @@ test('Doc Drawer access modal manages users, support groups and AD directory gro
   assert.match(modal.textContent, /Tenant-wide read/);
   assert.equal(modal.querySelectorAll('[data-access-row]').length, 1);
   assert.equal(modal.querySelector('[data-access-principal]').value, 'usr_demo');
-  assert.equal(modal.querySelector('[data-access-role]').value, 'drawer_admin');
+  assert.equal(modal.querySelector('[data-access-role]').value, 'app:doc_drawer:drawer_admin');
   modal.querySelector('[data-add-access]').click();
   const rows = modal.querySelectorAll('[data-access-row]');
   assert.equal(rows.length, 2);
@@ -358,13 +358,13 @@ test('Doc Drawer access modal manages users, support groups and AD directory gro
   assert.equal(newRow.querySelector('[data-access-principal]').hidden, true);
   assert.equal(newRow.querySelector('[data-access-directory]').hidden, false);
   newRow.querySelector('[data-access-directory]').value = 'CN=DocEditors,OU=Groups';
-  newRow.querySelector('[data-access-role]').value = 'drawer_author';
+  newRow.querySelector('[data-access-role]').value = 'app:doc_drawer:drawer_author';
   modal.querySelector('[data-save-access]').click();
   await waitFor(() => savedAccess.length === 1);
   assert.equal(savedAccess[0].id, 'drw_1');
   assert.deepEqual(savedAccess[0].payload.access, [
-    { principalType: 'user', principalId: 'usr_demo', role: 'drawer_admin' },
-    { principalType: 'directory_group', principalId: 'CN=DocEditors,OU=Groups', role: 'drawer_author' },
+    { principalType: 'user', principalId: 'usr_demo', role: 'app:doc_drawer:drawer_admin' },
+    { principalType: 'directory_group', principalId: 'CN=DocEditors,OU=Groups', role: 'app:doc_drawer:drawer_author' },
   ]);
 });
 

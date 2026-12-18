@@ -21,7 +21,7 @@ final class ProblemService
         private readonly ?WorkItemRepositoryInterface $workItems = null,
     ) {}
     public function overview(AuthContextDTO $ctx, array $params = []): array {
-        if(!$ctx->can('problems.viewAll') && !$ctx->can('problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
+        if(!$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
         $openedByMe = ($params['openedBy'] ?? '') === 'me';
         $refs=$this->refs($ctx->tenant->id); $buckets=['open'=>[],'knownErrors'=>[],'past'=>[]];
         foreach($this->problems->forTenant($ctx->tenant->id) as $p){
@@ -34,27 +34,27 @@ final class ProblemService
         return ['open'=>$buckets['open'],'knownErrors'=>$buckets['knownErrors'],'past'=>$buckets['past'],'counts'=>['open'=>count($buckets['open']),'knownErrors'=>count($buckets['knownErrors']),'past'=>count($buckets['past'])]];
     }
     public function show(AuthContextDTO $ctx,string $id): array {
-        if(!$ctx->can('problems.viewAll') && !$ctx->can('problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
+        if(!$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
         $p=$this->findOrFail($ctx,$id); $data=$this->transform($p,$this->refs($ctx->tenant->id),true);
         $data['linkedIncidents']=[]; foreach($p->incidentIds as $tid){ $t=$this->tickets->find($ctx->tenant->id,$tid); if($t!==null) $data['linkedIncidents'][]=['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status]; }
         $data['linkedChanges']=[]; foreach($p->changeIds as $cid){ $c=$this->changes->find($ctx->tenant->id,$cid); if($c!==null) $data['linkedChanges'][]=['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status]; }
         return $data;
     }
     public function create(AuthContextDTO $ctx,array $input): ProblemDTO {
-        if(!$ctx->can('problems.create') && !$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to create problems.');
+        if(!$ctx->can('app:tiny_tickets:problems.create') && !$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to create problems.');
         $now=Dates::now(); $errors=[]; $clean=$this->validate($ctx,$input,null,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p=new ProblemDTO(Ids::new('prb'),$ctx->tenant->id,$this->sequences->nextProblemNumber($ctx->tenant->id),$clean['title'],$clean['description'],$clean['category'],$clean['priority'],'identified',$clean['ownerId'],$clean['supportGroupId'],$clean['assetIds'],$clean['incidentIds'],$clean['changeIds'],$clean['symptoms'],$clean['workaround'],$clean['rootCause'],$clean['resolutionNotes'],$ctx->user->id,null,null,null,null,[],$now,$now,false,$clean['customerOrganisationId'],$clean['contractId'],$clean['projectId'],$clean['workItemId']);
         $this->event($p,'problem_created',$ctx,'Problem created.',$now); $this->problems->save($p); return $p;
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
-        if(!$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
+        if(!$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
         $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); if(in_array($p->status,['closed','cancelled'],true)) throw HttpException::conflict('Closed or cancelled problems cannot be edited.','problem_not_editable');
         $raw=array_merge($p->toArray(),$input); $errors=[]; $clean=$this->validate($ctx,$raw,$p,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p->title=$clean['title']; $p->description=$clean['description']; $p->category=$clean['category']; $p->priority=$clean['priority']; $p->ownerId=$clean['ownerId']; $p->supportGroupId=$clean['supportGroupId']; $p->assetIds=$clean['assetIds']; $p->incidentIds=$clean['incidentIds']; $p->changeIds=$clean['changeIds']; $p->symptoms=$clean['symptoms']; $p->workaround=$clean['workaround']; $p->rootCause=$clean['rootCause']; $p->resolutionNotes=$clean['resolutionNotes']; $p->customerOrganisationId=$clean['customerOrganisationId']; $p->contractId=$clean['contractId']; $p->projectId=$clean['projectId']; $p->workItemId=$clean['workItemId'];
         $now=Dates::now(); $p->updatedAt=$now; $this->event($p,'problem_updated',$ctx,'Problem updated.',$now); $this->problems->save($p); return $p;
     }
     public function transition(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
-        if(!$ctx->can('problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
+        if(!$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
         $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $now=Dates::now(); $reason=trim((string)($input['reason']??''));
         $set = function(string $status,string $msg,string $type='problem_transitioned') use (&$p,$ctx,$now): void { $p->status=$status; $p->updatedAt=$now; $this->event($p,$type,$ctx,$msg,$now); };
         switch($action){
@@ -69,7 +69,7 @@ final class ProblemService
                 if($p->rootCause==='' || $p->resolutionNotes==='') throw HttpException::validation(['rootCause'=>'Root cause and resolution notes are required to resolve a problem.','resolutionNotes'=>'Enter resolution notes.']);
                 $p->resolvedAt=$now; $set('resolved','Problem resolved.','problem_resolved'); break;
             case 'close':
-                if(!$ctx->can('problems.close')) throw HttpException::forbidden('Only problem managers can close problems.');
+                if(!$ctx->can('app:tiny_tickets:problems.close')) throw HttpException::forbidden('Only problem managers can close problems.');
                 if($p->status!=='resolved') throw HttpException::conflict('Only resolved problems can be closed.','problem_invalid_transition');
                 $p->closedAt=$now; $set('closed','Problem closed.','problem_closed'); break;
             case 'reopen':

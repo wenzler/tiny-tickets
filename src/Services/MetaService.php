@@ -46,11 +46,11 @@ final class MetaService
             }
             return false;
         };
-        $canSeeGroups = $canAny($ctx, ['tickets.update', 'admin.groups', 'problems.create', 'problems.manage', 'problems.close', 'service_requests.viewAll', 'service_requests.manage', 'service_requests.createOnBehalf']);
-        $canAssign = $ctx->can('tickets.assign') || $ctx->can('tickets.update');
+        $canSeeGroups = $canAny($ctx, ['app:tiny_tickets:tickets.update', 'core:admin.groups', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.createOnBehalf']);
+        $canAssign = $ctx->can('app:tiny_tickets:tickets.assign') || $ctx->can('app:tiny_tickets:tickets.update');
         // Roles that use CI pickers (incident/change/problem/service request/knowledge
         // forms and the service owner report) get the shared CI option list.
-        $canSeeAssets = $canAny($ctx, ['assets.view', 'assets.manage', 'tickets.update', 'changes.viewAll', 'problems.viewAll', 'problems.create', 'problems.manage', 'problems.close', 'service_requests.viewAll', 'service_requests.manage', 'service_requests.createOnBehalf', 'knowledge.viewAll', 'knowledge.create', 'knowledge.manage']);
+        $canSeeAssets = $canAny($ctx, ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage']);
 
         $tenantUsers = $this->users->forTenant($tenantId);
 
@@ -63,7 +63,7 @@ final class MetaService
                         continue;
                     }
                     $permissions = $this->config->permissionsForRoles($user->roles);
-                    if (in_array('*', $permissions, true) || in_array('tickets.update', $permissions, true)) {
+                    if (in_array('*', $permissions, true) || in_array('app:tiny_tickets:tickets.update', $permissions, true)) {
                         $count++;
                     }
                 }
@@ -76,7 +76,7 @@ final class MetaService
         if ($canAssign) {
             foreach ($tenantUsers as $user) {
                 $permissions = $this->config->permissionsForRoles($user->roles);
-                if (!in_array('*', $permissions, true) && !in_array('tickets.update', $permissions, true)) {
+                if (!in_array('*', $permissions, true) && !in_array('app:tiny_tickets:tickets.update', $permissions, true)) {
                     continue;
                 }
                 $assignable[] = [
@@ -114,7 +114,7 @@ final class MetaService
         // Owners available for asset records: all tenant users, with inactive
         // users marked so existing assignments stay visible and selectable.
         $assetOwners = [];
-        if ($canAny($ctx, ['assets.view', 'assets.manage', 'problems.create', 'problems.manage', 'problems.close'])) {
+        if ($canAny($ctx, ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close'])) {
             foreach ($tenantUsers as $user) {
                 $role = $user->primaryRole();
                 $assetOwners[] = [

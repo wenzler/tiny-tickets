@@ -5,8 +5,10 @@
 import { MODULES } from '../modules/index.js';
 
 const SECTIONS = [
-  { id: 'workspace', label: 'Workspace' },
-  { id: 'administration', label: 'Administration' },
+  { id: 'service_desk', label: 'Service desk' },
+  { id: 'service_management', label: 'Service management' },
+  { id: 'data', label: 'Data' },
+  { id: 'reports', label: 'Reports' },
   { id: 'trust', label: 'Trust' },
 ];
 

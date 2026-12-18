@@ -62,7 +62,7 @@ function groupsList() {
 }
 
 function rolesList() {
-  return store.list('roles').filter((r) => r && r.id && r.id !== 'master_administrator');
+  return store.list('roles').filter((r) => r && r.id && r.id !== 'core:master_administrator');
 }
 
 function principalOptions(type) {
@@ -196,8 +196,8 @@ function openDecisionModal(approvalId, step, action, onDone) {
 function renderPanelHtml(parentType, parentId, taskData, approvalData) {
   const tasks = taskData?.tasks || [];
   const approvals = approvalData?.approvals || [];
-  const canManageTasks = Boolean(taskData?.permissions?.canManage ?? store.can('tasks.manage'));
-  const canRequest = Boolean(approvalData?.permissions?.canRequest ?? store.can('approvals.request'));
+  const canManageTasks = Boolean(taskData?.permissions?.canManage ?? store.can('app:tiny_tickets:tasks.manage'));
+  const canRequest = Boolean(approvalData?.permissions?.canRequest ?? store.can('app:tiny_tickets:approvals.request'));
   const taskRows = tasks.map((task) => {
     const checklist = Array.isArray(task.checklist) ? task.checklist : [];
     const completed = task.checklistDone || 0;
@@ -267,8 +267,8 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
  */
 export function appendWorkflowPanel(shell, { parentType, parentId, container = null }) {
   const meta = store.state.meta || {};
-  const canViewTasks = meta.taskPermissions?.view ?? (store.can('tasks.view') || store.can('tasks.manage'));
-  const canViewApprovals = meta.approvalPermissions?.view ?? (store.can('approvals.view') || store.can('approvals.request') || store.can('approvals.decide'));
+  const canViewTasks = meta.taskPermissions?.view ?? (store.can('app:tiny_tickets:tasks.view') || store.can('app:tiny_tickets:tasks.manage'));
+  const canViewApprovals = meta.approvalPermissions?.view ?? (store.can('app:tiny_tickets:approvals.view') || store.can('app:tiny_tickets:approvals.request') || store.can('app:tiny_tickets:approvals.decide'));
   if (!parentType || !parentId || (!canViewTasks && !canViewApprovals)) return null;
   const section = document.createElement('section');
   section.className = 'tt-card mt-4 mb-4';

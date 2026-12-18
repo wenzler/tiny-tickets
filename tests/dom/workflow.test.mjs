@@ -42,7 +42,7 @@ function approvalPayload(overrides = {}) {
     requestedByName: 'Rita Requester', requestedAt: '2026-02-10T10:00:00Z', dueAt: '2026-12-31',
     preventSelfApproval: true, allowSelfApproval: false,
     steps: [{
-      id: 'ast_1', name: 'Manager approval', order: 1, approverType: 'role', approverId: 'incident_manager',
+      id: 'ast_1', name: 'Manager approval', order: 1, approverType: 'role', approverId: 'app:tiny_tickets:incident_manager',
       approverLabel: 'Incident Manager', status: 'pending', canDecide: true, statusLabel: 'Pending',
       decidedById: null, decidedByName: null, decidedAt: null, decisionNote: '',
     }],
@@ -65,10 +65,10 @@ beforeEach(() => {
     drawerUsers: [{ id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test' }, { id: 'usr_maya', name: 'Maya Chen', email: 'maya@example.test' }],
     groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }],
     drawerGroups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }],
-    roles: [{ id: 'incident_manager', label: 'Incident Manager' }, { id: 'change_manager', label: 'Change Manager' }],
+    roles: [{ id: 'app:tiny_tickets:incident_manager', label: 'Incident Manager' }, { id: 'app:tiny_tickets:change_manager', label: 'Change Manager' }],
   };
   store.state.permissions = ['*'];
-  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
 });
 
 afterEach(() => {

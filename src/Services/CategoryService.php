@@ -78,5 +78,5 @@ final class CategoryService
         $cat->updatedAt=Dates::now(); $this->repo->save($cat); return $cat;
     }
     public function deactivate(AuthContextDTO $ctx,string $id): CategoryDTO { return $this->update($ctx,$id,['active'=>false]); }
-    private function requireManage(AuthContextDTO $ctx): void { if(!$ctx->can('admin.categories')) throw HttpException::forbidden('You do not have permission to manage categories.'); }
+    private function requireManage(AuthContextDTO $ctx): void { if(!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) throw HttpException::forbidden('You do not have permission to manage categories.'); }
 }

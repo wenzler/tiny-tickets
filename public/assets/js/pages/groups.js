@@ -14,14 +14,14 @@ import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderGroupsPage(navCtx) {
   const shell = renderShell({
-    path: '/admin/groups',
+    path: '/data/groups',
     title: 'Teams & groups',
     subtitle: 'Shared team/group identity used for membership, scoped permissions and application ACLs.',
     actionsHtml: '<button type="button" class="btn btn-primary" data-action="add-group"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add team</button>',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-        <div>Teams/groups are shared identity records used for membership, scoped role assignments and application ACLs (for example Doc Drawer group access). Add people on <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>. Tiny Tickets routing strategies, support-queue mail bindings and inbound policy are configured inside the Tiny Tickets app under <a href="#/admin/support-queues" class="fw-semibold">Support queues</a> when it is enabled.</div>
+        <div>Teams/groups are shared identity records used for membership, scoped role assignments and application ACLs (for example Doc Drawer group access). Add people on <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>. Tiny Tickets routing strategies, support-queue mail bindings and inbound policy are configured inside the Tiny Tickets app under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> when it is enabled.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="groups-title">
         <div class="tt-card-head">
@@ -121,9 +121,8 @@ export async function renderGroupsPage(navCtx) {
         },
       });
       if (created) {
-        toast(`Team “${created.name}” was created with code ${created.code}.`, { type: 'success', title: 'Team created' });
-        await refreshContext();
-        await loadGroups();
+        if (created.pending) { toast('Team change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Team “${created.name}” was created with code ${created.code}.`, { type: 'success', title: 'Team created' }); await refreshContext(); await loadGroups(); }
       }
     } catch (error) {
       toast(error.message || 'Unable to create the team.', { type: 'danger', title: 'Create failed' });
@@ -147,9 +146,8 @@ export async function renderGroupsPage(navCtx) {
         onSubmit: async (values) => dataSource.updateGroup(group.id, values),
       });
       if (updated) {
-        toast(`Team “${updated.name}” was updated.`, { type: 'success', title: 'Team saved' });
-        await refreshContext();
-        await loadGroups();
+        if (updated.pending) { toast('Team change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Team “${updated.name}” was updated.`, { type: 'success', title: 'Team saved' }); await refreshContext(); await loadGroups(); }
       }
     } catch (error) {
       toast(error.message || 'Unable to update the team.', { type: 'danger', title: 'Save failed' });
@@ -168,8 +166,8 @@ export async function renderGroupsPage(navCtx) {
       if (!confirmed) return;
     }
     try {
-      if (activate) await dataSource.updateGroup(group.id, { active: true });
-      else await dataSource.deactivateGroup(group.id);
+      const result = activate ? await dataSource.updateGroup(group.id, { active: true }) : await dataSource.deactivateGroup(group.id);
+      if (result?.pending) { toast('Team status change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); return; }
       toast(activate ? `“${group.name}” is active again.` : `“${group.name}” was deactivated.`, { type: 'success', title: activate ? 'Group activated' : 'Group deactivated' });
       await refreshContext();
       await loadGroups();

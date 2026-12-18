@@ -195,7 +195,7 @@ export async function renderUsersPage(navCtx) {
       const created = await openFormModal({
         title: 'Add local user',
         formName: 'user',
-        values: { accountType: 'person', apiOnly: false, roles: ['incident_coordinator'], assignments: [], groupIds: [], active: true },
+        values: { accountType: 'person', apiOnly: false, roles: ['app:tiny_tickets:incident_coordinator'], assignments: [], groupIds: [], active: true },
         context: { isCreate: true },
         submitLabel: 'Create user',
         busyLabel: 'Creating user…',
@@ -364,7 +364,7 @@ export async function renderUsersPage(navCtx) {
             </select></div>
           <div class="col-md-6"><label class="form-label small" for="tt-dir-role">Initial role</label>
             <select class="form-select" id="tt-dir-role">
-              ${(store.state.meta?.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${role.id === 'service_requester' ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('')}
+              ${(store.state.meta?.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${role.id === 'app:tiny_tickets:service_requester' ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('')}
             </select></div>
         </div>
         <div class="input-group mb-3">
@@ -405,7 +405,7 @@ export async function renderUsersPage(navCtx) {
         addBtn.disabled = true;
         try {
           const accountType = modal.el.querySelector('#tt-dir-account-type').value;
-          const role = modal.el.querySelector('#tt-dir-role').value || 'service_requester';
+          const role = modal.el.querySelector('#tt-dir-role').value || 'app:tiny_tickets:service_requester';
           const created = await dataSource.createUser({
             name: row.name || row.email,
             email: row.email,

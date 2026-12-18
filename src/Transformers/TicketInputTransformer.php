@@ -31,7 +31,7 @@ final class TicketInputTransformer
 
     public function fromCreate(array $input, AuthContextDTO $ctx, string $id, string $now): TicketDTO
     {
-        $canOnBehalf = $ctx->can('tickets.createOnBehalf');
+        $canOnBehalf = $ctx->can('app:tiny_tickets:tickets.createOnBehalf');
         $title = Input::str($input, 'title', '') ?? '';
         $description = Input::str($input, 'description', '') ?? '';
 
@@ -62,7 +62,7 @@ final class TicketInputTransformer
         }
 
         // Only staff (anyone who can work incidents) may link configuration items.
-        $assetIds = $ctx->can('tickets.update') ? Input::stringList($input['assetIds'] ?? []) : [];
+        $assetIds = $ctx->can('app:tiny_tickets:tickets.update') ? Input::stringList($input['assetIds'] ?? []) : [];
 
         $notify = array_key_exists('notifyRequester', $input) ? Input::bool($input['notifyRequester'], true) : true;
         $requester = new RequesterDTO(
@@ -94,7 +94,7 @@ final class TicketInputTransformer
             $value = Input::str($input, $key, '') ?? '';
             return $value !== '' ? $value : null;
         };
-        $staffLinks = $canOnBehalf || ($ctx->can('tickets.update') ?? false);
+        $staffLinks = $canOnBehalf || ($ctx->can('app:tiny_tickets:tickets.update') ?? false);
 
         return new TicketDTO(
             id: $id,

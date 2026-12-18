@@ -44,11 +44,11 @@ function openNewPageInDrawer(drawerId, nodes) {
 }
 
 const DEFAULT_DRAWER_ROLES = [
-  { id: 'drawer_reader', label: 'Reader' },
-  { id: 'drawer_author', label: 'Author' },
-  { id: 'drawer_reviewer', label: 'Reviewer' },
-  { id: 'drawer_publisher', label: 'Publisher' },
-  { id: 'drawer_admin', label: 'Admin' },
+  { id: 'app:doc_drawer:drawer_reader', label: 'Reader' },
+  { id: 'app:doc_drawer:drawer_author', label: 'Author' },
+  { id: 'app:doc_drawer:drawer_reviewer', label: 'Reviewer' },
+  { id: 'app:doc_drawer:drawer_publisher', label: 'Publisher' },
+  { id: 'app:doc_drawer:drawer_admin', label: 'Admin' },
 ];
 
 function openAccessModal(drawer) {

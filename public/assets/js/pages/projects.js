@@ -61,7 +61,7 @@ function projectCard(p) {
 export async function renderProjectsPage(navCtx) {
   const canManage = typeof store.state.meta?.projectPermissions?.canCreate === 'boolean'
     ? store.state.meta.projectPermissions.canCreate
-    : store.can('projects.manage');
+    : store.can('app:scope_crepe:projects.manage');
   const query = navCtx.query || {};
   const type = query.type || '';
   const status = query.status || '';

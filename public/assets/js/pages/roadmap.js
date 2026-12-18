@@ -73,7 +73,7 @@ export async function renderRoadmapPage(navCtx) {
   const hasScopedPermissions = projects.some((p) => p.permissions && typeof p.permissions.canWork === 'boolean');
   const canWork = hasScopedPermissions
     ? (selectedProject ? Boolean(selectedProject.permissions?.canWork) : projects.some((p) => p.permissions?.canWork))
-    : (store.can('projects.work') || store.can('projects.manage'));
+    : (store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage'));
   const span = timelineRange(epics, data.range);
 
   const actionHost = shell.actionsEl || shell.app.querySelector('[data-page-actions]');

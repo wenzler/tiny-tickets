@@ -59,7 +59,7 @@ export async function renderProjectOverviewPage(navCtx) {
   const methods = project.methodology || {};
   const active = stats.activeSprint;
   const actions = [];
-  if ((perms.canWork || store.can('projects.work')) && !project.archived) actions.push('<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>');
+  if ((perms.canWork || store.can('app:scope_crepe:projects.work')) && !project.archived) actions.push('<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>');
   if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-project"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>');
   if (perms.canManage) actions.push(project.archived
     ? '<button type="button" class="btn btn-outline-success" data-action="restore-project"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore</button>'

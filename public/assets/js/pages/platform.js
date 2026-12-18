@@ -1,8 +1,7 @@
 /**
- * Setup hub (sprocket app in the application rail): shared authentication
- * handler summary with directory configuration/backend switching and app/plugin
- * manifest configuration. Admin actions are gated by server-provided
- * permissions; personal main-app choice lives in the user menu.
+ * Administration console: installation/tenant administration overview,
+ * authentication handler with directory configuration/backend switching and
+ * app/plugin manifest configuration. Gated to master and tenant admins.
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
@@ -12,14 +11,17 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 const SECTIONS = {
-  '/platform': {
-    heading: 'Platform setup', subtitle: 'Shared shell, authentication handler and app manifests.',
+  '/admin/overview': {
+    heading: 'Administration', subtitle: 'Installation and tenant administration: shell, authentication and apps.',
   },
-  '/platform/auth': {
-    heading: 'Authentication handler', subtitle: 'Identity layer shared by the shell and all workspace frontends.',
+  '/admin': {
+    heading: 'Administration', subtitle: 'Installation and tenant administration: shell, authentication and apps.',
   },
-  '/platform/apps': {
-    heading: 'Apps & plugins', subtitle: 'Manifest catalogue and workspace plugin configuration for this tenant.',
+  '/admin/auth': {
+    heading: 'Authentication', subtitle: 'Identity layer shared by the shell and all workspace frontends.',
+  },
+  '/admin/apps': {
+    heading: 'Apps & plugins', subtitle: 'Manifest catalogue and workspace app enablement for this tenant.',
   },
 };
 
@@ -113,7 +115,7 @@ function appsCardsHtml(overview) {
 function sharedAdminHtml(overview) {
   const items = Array.isArray(overview.sharedAdmin) ? overview.sharedAdmin : [];
   if (!items.length) return '';
-  return `<div class="col-12"><section class="tt-card" aria-labelledby="platform-shared-admin-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-shared-admin-title"><i class="bi bi-people" aria-hidden="true"></i>Shared administration &amp; mail</h2><p class="tt-card-subtitle">Kernel-owned users, groups, workspace/directory settings, central mail queues and the email outbox remain available even when Tiny Tickets is disabled.</p></div></div><div class="tt-card-body pt-1"><div class="tt-plugin-grid">${items.map((entry) => `<a class="tt-rule-test-result text-decoration-none d-block" href="#${escapeHtml(entry.href || '/platform')}"><strong><i class="bi ${escapeHtml(entry.icon || 'bi-box-arrow-up-right')} me-1" aria-hidden="true"></i>${escapeHtml(entry.label || entry.id)}</strong><span class="small text-body-secondary d-block mt-1">${escapeHtml(entry.description || '')}</span></a>`).join('')}</div></div></section></div>`;
+  return `<div class="col-12"><section class="tt-card" aria-labelledby="platform-shared-admin-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-shared-admin-title"><i class="bi bi-people" aria-hidden="true"></i>Shared administration &amp; messaging</h2><p class="tt-card-subtitle">Tenant administration: users, workspace settings, authentication, apps and Messaging (mail accounts, delivery agents, outbox and notification bindings).</p></div></div><div class="tt-card-body pt-1"><div class="tt-plugin-grid">${items.map((entry) => `<a class="tt-rule-test-result text-decoration-none d-block" href="#${escapeHtml(entry.href || '/admin/overview')}"><strong><i class="bi ${escapeHtml(entry.icon || 'bi-box-arrow-up-right')} me-1" aria-hidden="true"></i>${escapeHtml(entry.label || entry.id)}</strong><span class="small text-body-secondary d-block mt-1">${escapeHtml(entry.description || '')}</span></a>`).join('')}</div></div></section></div>`;
 }
 
 function overviewHtml(overview) {
@@ -121,8 +123,8 @@ function overviewHtml(overview) {
   const storage = overview.storage || {};
   const enabled = (overview.apps || []).filter((a) => a.enabled);
   return `<div class="row g-3">
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(auth.handlerLabel || 'Local accounts', auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/platform/auth">Authentication details</a></div></section></div>
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div><span class="tt-chip"><i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled</span></div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `<span class="tt-chip"><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}</span>`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/platform/apps">Configure apps</a></div></section></div>
+    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(auth.handlerLabel || 'Local accounts', auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/admin/auth">Authentication details</a></div></section></div>
+    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div><span class="tt-chip"><i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled</span></div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `<span class="tt-chip"><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}</span>`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/admin/apps">Configure apps</a></div></section></div>
     ${sharedAdminHtml(overview)}
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-database-lock" aria-hidden="true"></i>Storage &amp; API boundary</h2><p class="tt-card-subtitle">Backend capability and transport choices are hidden from app views.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list"><div class="tt-info-row"><dt>Storage driver</dt><dd><span class="tt-chip">${escapeHtml(String(storage.driver || 'json'))}</span></dd></div><div class="tt-info-row"><dt>Transactions</dt><dd>${storage.transactions ? 'Supported' : 'Not supported'}</dd></div><div class="tt-info-row"><dt>Concurrent writers</dt><dd>${storage.multiWriter ? 'Supported' : 'Single writer'}</dd></div><div class="tt-info-row"><dt>Tenant isolation</dt><dd>${storage.tenantScopedTree ? 'Tenant data tree' : 'Tenant-keyed relational tables'}</dd></div></dl><p class="small text-body-secondary mb-0">All apps and plugins use the same JSON API envelope and identity context.</p></div></section></div>
   </div>`;
@@ -133,7 +135,7 @@ const DIRECTORY_DEFAULTS = {
   userFilter: '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
   nameAttribute: 'displayName', emailAttribute: 'mail', idAttribute: 'entryUUID',
   titleAttribute: 'title', phoneAttribute: 'telephoneNumber', locationAttribute: 'physicalDeliveryOfficeName',
-  autoProvision: true, defaultRole: 'service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
+  autoProvision: true, defaultRole: 'app:tiny_tickets:service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
 };
 
 function directoryFormValues(current) {
@@ -151,9 +153,9 @@ function directoryFormValues(current) {
 }
 
 export async function renderPlatformPage(navCtx) {
-  const path = navCtx.path || '/platform';
-  const meta = SECTIONS[path] || SECTIONS['/platform'];
-  const section = path.replace('/platform', '') || '/';
+  const path = navCtx.path || '/admin/overview';
+  const meta = SECTIONS[path] || SECTIONS['/admin/overview'];
+  const section = path === '/admin/auth' || path === '/admin/apps' ? path.slice('/admin'.length) : '/';
   let overview;
   try {
     overview = await dataSource.getPlatformOverview();
@@ -247,7 +249,7 @@ export async function renderPlatformPage(navCtx) {
       return;
     }
     const candidates = users.filter((user) => user.active && !user.apiOnly && user.accountType !== 'service'
-      && Array.isArray(user.roles) && user.roles.includes('tenant_administrator'));
+      && Array.isArray(user.roles) && user.roles.includes('core:tenant_administrator'));
     const options = candidates.map((user) => `<option value="${escapeHtml(user.email)}">${escapeHtml(user.name)} · ${escapeHtml(user.email)}</option>`).join('');
     const modal = openModal({
       title: `Switch to local sign-in — ${overview.tenant.name}`,

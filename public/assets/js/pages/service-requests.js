@@ -10,13 +10,13 @@ import { contactButton } from '../ui/contacts.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 
 export async function renderServiceRequestsPage(navCtx) {
-  const canCreate = store.can('service_requests.create') || store.can('service_requests.manage');
+  const canCreate = store.can('app:tiny_tickets:service_requests.create') || store.can('app:tiny_tickets:service_requests.manage');
   const shell = renderShell({
     path: '/service-requests', title: 'Service requests', subtitle: 'Catalogue requests, approval and fulfilment — separate from incidents.',
     actionsHtml: canCreate ? '<button class="btn btn-primary" data-action="new-sr"><i class="bi bi-plus-lg me-1"></i>New request</button>' : '',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading service requests…</div></div>',
   });
-  const isStaff = store.can('service_requests.viewAll') || store.can('service_requests.manage');
+  const isStaff = store.can('app:tiny_tickets:service_requests.viewAll') || store.can('app:tiny_tickets:service_requests.manage');
   const openedBy = navCtx.query?.openedBy === 'me' ? 'me' : '';
   let data;
   try { data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {}); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load service requests'); return; }
@@ -42,16 +42,16 @@ export async function renderServiceRequestsPage(navCtx) {
     try {
       const r = await dataSource.getServiceRequest(id);
       const actions = [];
-      if (r.status === 'new' && store.can('service_requests.approve')) actions.push('approve','reject');
-      if (['new','approved'].includes(r.status) && store.can('service_requests.manage')) actions.push('start');
-      if (['approved','in_progress'].includes(r.status) && store.can('service_requests.manage')) actions.push('fulfill');
+      if (r.status === 'new' && store.can('app:tiny_tickets:service_requests.approve')) actions.push('approve','reject');
+      if (['new','approved'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('start');
+      if (['approved','in_progress'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'service_request',
         entityId: r.id,
-        canUpload: store.can('service_requests.manage') || store.can('service_requests.create'),
+        canUpload: store.can('app:tiny_tickets:service_requests.manage') || store.can('app:tiny_tickets:service_requests.create'),
       }));
       appendWorkflowPanel(shell, { parentType: 'service_request', parentId: r.id, container: modal.body });
       modal.el.addEventListener('click', async (e) => {

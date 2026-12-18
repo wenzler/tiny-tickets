@@ -27,13 +27,10 @@ final class PlatformService
     ) {
     }
 
-    /** Setup kernel administration is visible to master/tenant admins and shared-admin roles. */
+    /** Administration is restricted to master and tenant administrators. */
     public function canAccessSetup(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->canAny([
-            'admin.users', 'admin.groups', 'admin.tenants', 'admin.tenant',
-            'admin.mail', 'admin.notifications', 'admin.auth',
-        ]);
+        return $ctx->isMasterAdmin() || $ctx->hasRole(\TinyTickets\Support\Roles::TENANT_ADMIN);
     }
 
     /** @return array<string, mixed> */
@@ -43,7 +40,7 @@ final class PlatformService
         $pluginList = $this->plugins->listFor($ctx);
         $enabledOptional = $pluginList['enabled'];
         if (!$this->canAccessSetup($ctx) && $enabledOptional !== []) {
-            throw HttpException::forbidden('Setup is only available to workspace administrators.');
+            throw HttpException::forbidden('Administration is only available to master and tenant administrators.');
         }
         $apps = [];
         foreach ($this->catalog->all() as $app) {
@@ -52,8 +49,8 @@ final class PlatformService
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
-        $canManageDirectory = $ctx->isMasterAdmin() || $ctx->can('admin.auth');
-        $canViewDirectoryDetails = $canManageDirectory || $ctx->can('admin.tenant') || $ctx->can('admin.users');
+        $canManageDirectory = $this->canAccessSetup($ctx);
+        $canViewDirectoryDetails = $canManageDirectory;
         $auth = [
             'handler' => $isDirectoryEnabled ? 'ldap' : 'local',
             'handlerLabel' => $isDirectoryEnabled ? 'LDAP / Active Directory' : 'Local accounts',
@@ -129,8 +126,8 @@ final class PlatformService
         if ($current === null) {
             return [
                 'current' => 'platform',
-                'entryRoute' => '/platform',
-                'label' => 'Setup',
+                'entryRoute' => '/admin/overview',
+                'label' => 'Administration',
                 'options' => [],
                 'preferenceStored' => false,
                 'fallbackToSetup' => true,
@@ -192,11 +189,13 @@ final class PlatformService
     private function sharedAdminFor(AuthContextDTO $ctx): array
     {
         $entries = [
-            ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['admin.users']],
-            ['id' => 'groups', 'label' => 'Teams & groups', 'description' => 'Shared team/group identity and membership used by scoped permissions and app ACLs. Tiny Tickets support queues are configured in the app.', 'href' => '/admin/groups', 'icon' => 'bi-diagram-3-fill', 'permissions' => ['admin.groups']],
-            ['id' => 'tenants', 'label' => 'Workspace & directory', 'description' => 'Organisation settings, tenant transfer and LDAP / Active Directory configuration.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['admin.tenants', 'admin.tenant']],
-            ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['admin.mail', 'admin.notifications']],
-            ['id' => 'notifications', 'label' => 'Outbox & email log', 'description' => 'Central delivery queue: queued messages, attempts, failures, bounces and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['admin.notifications']],
+            ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['core:admin.users']],
+            ['id' => 'auth', 'label' => 'Authentication', 'description' => 'Local/LDAP backend switching, directory connection and role mappings.', 'href' => '/admin/auth', 'icon' => 'bi-shield-lock-fill', 'permissions' => ['core:admin.auth', 'core:admin.users']],
+            ['id' => 'tenants', 'label' => $ctx->isMasterAdmin() ? 'Tenants' : 'Workspace settings', 'description' => $ctx->isMasterAdmin() ? 'Create, clone, import/export or delete tenants.' : 'Organisation name, branding, timezone and service desk contact details.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['core:admin.tenants', 'core:admin.tenant']],
+            ['id' => 'apps', 'label' => 'Apps & plugins', 'description' => 'Manifest catalogue and app enablement for this tenant.', 'href' => '/admin/apps', 'icon' => 'bi-puzzle-fill', 'permissions' => ['core:admin.tenant', 'core:admin.users']],
+            ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['core:admin.mail', 'core:admin.notifications']],
+            ['id' => 'notifications', 'label' => 'Outbox & email log', 'description' => 'Central delivery queue: queued messages, attempts, failures, bounces and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['core:admin.notifications']],
+            ['id' => 'notification_settings', 'label' => 'Notification bindings', 'description' => 'Tiny Tickets default mail account and support-queue mail/inbound bindings.', 'href' => '/admin/notification-settings', 'icon' => 'bi-envelope-at-fill', 'permissions' => ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']],
         ];
         $out = [];
         foreach ($entries as $entry) {

@@ -9,11 +9,11 @@ use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig;
 final class KnowledgeService
 {
     public function __construct(private readonly KnowledgeRepositoryInterface $articles, private readonly SequenceRepositoryInterface $sequences, private readonly AssetRepositoryInterface $assets, private readonly UserRepositoryInterface $users, private readonly ItsmConfig $config, private readonly ?CategoryService $categories = null) {}
-    private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->can('knowledge.viewAll'); }
-    private function canCreate(AuthContextDTO $ctx): bool { return $ctx->can('knowledge.create')||$ctx->can('knowledge.manage'); }
+    private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->can('app:tiny_tickets:knowledge.viewAll'); }
+    private function canCreate(AuthContextDTO $ctx): bool { return $ctx->can('app:tiny_tickets:knowledge.create')||$ctx->can('app:tiny_tickets:knowledge.manage'); }
     private function canManage(AuthContextDTO $ctx,KnowledgeArticleDTO $a): bool {
-        if($ctx->can('knowledge.manage')) return true;
-        return $ctx->can('knowledge.create') && $a->authorId===$ctx->user->id && in_array($a->status,['draft','in_review'],true);
+        if($ctx->can('app:tiny_tickets:knowledge.manage')) return true;
+        return $ctx->can('app:tiny_tickets:knowledge.create') && $a->authorId===$ctx->user->id && in_array($a->status,['draft','in_review'],true);
     }
     public function overview(AuthContextDTO $ctx,array $params=[]): array {
         $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??''); $mine=in_array((string)($params['mine']??''),['1','me','true'],true);
@@ -53,11 +53,11 @@ final class KnowledgeService
                 if(!in_array($a->status,['draft','in_review'],true)) throw HttpException::conflict('Only drafts can be submitted for review.','knowledge_invalid_transition');
                 $a->status='in_review'; $a->reviewerId=isset($input['reviewerId'])&&is_string($input['reviewerId'])&&$input['reviewerId']!==''?$input['reviewerId']:null; $this->event($a,'knowledge_in_review',$ctx,'Article submitted for review.'); break;
             case 'publish':
-                if(!$ctx->can('knowledge.publish')) throw HttpException::forbidden('Only knowledge managers can publish articles.');
+                if(!$ctx->can('app:tiny_tickets:knowledge.publish')) throw HttpException::forbidden('Only knowledge managers can publish articles.');
                 if(!in_array($a->status,['draft','in_review'],true)) throw HttpException::conflict('Only draft or in-review articles can be published.','knowledge_invalid_transition');
                 $a->status='published'; $a->publishedAt=$now; $a->archivedAt=null; $this->event($a,'knowledge_published',$ctx,'Article published.'); break;
             case 'archive':
-                if(!$ctx->can('knowledge.archive')) throw HttpException::forbidden('Only knowledge managers can archive articles.');
+                if(!$ctx->can('app:tiny_tickets:knowledge.archive')) throw HttpException::forbidden('Only knowledge managers can archive articles.');
                 if($a->status==='archived') throw HttpException::conflict('Article is already archived.','knowledge_invalid_transition');
                 $a->status='archived'; $a->archivedAt=$now; $this->event($a,'knowledge_archived',$ctx,'Article archived.'); break;
             case 'reopen':

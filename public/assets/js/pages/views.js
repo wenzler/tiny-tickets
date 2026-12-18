@@ -28,7 +28,7 @@ function presetOptions(entity, selected = '') {
 }
 
 export async function renderViewsPage(navCtx) {
-  const canManage = store.can('views.manage') || store.isMasterAdmin();
+  const canManage = store.can('app:tiny_tickets:views.manage') || store.isMasterAdmin();
   const shell = renderShell({
     path: '/views', title: 'Views', subtitle: 'Saved cross-entity search profiles: combine incidents, changes, requests, problems, knowledge and CIs across support groups.',
     actionsHtml: '', contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2"></span>Loading views…</div></div>',

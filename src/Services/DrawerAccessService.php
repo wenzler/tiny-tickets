@@ -17,11 +17,11 @@ final class DrawerAccessService
 {
     /** @var array<string, string[]> */
     private const ROLE_PERMISSIONS = [
-        'drawer_reader' => ['drawer.view'],
-        'drawer_author' => ['drawer.view', 'drawer.edit'],
-        'drawer_reviewer' => ['drawer.view', 'drawer.review'],
-        'drawer_publisher' => ['drawer.view', 'drawer.edit', 'drawer.review', 'drawer.publish'],
-        'drawer_admin' => ['drawer.view', 'drawer.edit', 'drawer.review', 'drawer.publish', 'drawer.manage'],
+        'app:doc_drawer:drawer_reader' => ['app:doc_drawer:drawer.view'],
+        'app:doc_drawer:drawer_author' => ['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit'],
+        'app:doc_drawer:drawer_reviewer' => ['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.review'],
+        'app:doc_drawer:drawer_publisher' => ['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish'],
+        'app:doc_drawer:drawer_admin' => ['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'],
     ];
 
     public function __construct(private readonly ?DrawerRepositoryInterface $drawers = null)
@@ -35,62 +35,62 @@ final class DrawerAccessService
 
     public function canManageDrawers(AuthContextDTO $ctx): bool
     {
-        return $ctx->tenantCan('drawer.manage');
+        return $ctx->tenantCan('app:doc_drawer:drawer.manage');
     }
 
     public function canManage(AuthContextDTO $ctx, string $drawerId): bool
     {
-        if ($ctx->tenantCan('drawer.manage') || $ctx->allowsScoped('drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
+        if ($ctx->tenantCan('app:doc_drawer:drawer.manage') || $ctx->allowsScoped('app:doc_drawer:drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
             return true;
         }
         $drawer = $this->drawer($ctx, $drawerId);
-        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'drawer.manage');
+        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'app:doc_drawer:drawer.manage');
     }
 
     public function canEdit(AuthContextDTO $ctx, string $drawerId): bool
     {
-        if ($ctx->tenantCan('drawer.edit') || $ctx->tenantCan('drawer.manage')
-            || $ctx->allowsScoped('drawer.edit', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
+        if ($ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage')
+            || $ctx->allowsScoped('app:doc_drawer:drawer.edit', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
             return true;
         }
         $drawer = $this->drawer($ctx, $drawerId);
-        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'drawer.edit');
+        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'app:doc_drawer:drawer.edit');
     }
 
     public function canReview(AuthContextDTO $ctx, string $drawerId): bool
     {
-        if ($ctx->tenantCan('drawer.review') || $ctx->tenantCan('drawer.publish') || $ctx->tenantCan('drawer.manage')
-            || $ctx->allowsScoped('drawer.review', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.publish', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
+        if ($ctx->tenantCan('app:doc_drawer:drawer.review') || $ctx->tenantCan('app:doc_drawer:drawer.publish') || $ctx->tenantCan('app:doc_drawer:drawer.manage')
+            || $ctx->allowsScoped('app:doc_drawer:drawer.review', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.publish', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
             return true;
         }
         $drawer = $this->drawer($ctx, $drawerId);
-        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'drawer.review');
+        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'app:doc_drawer:drawer.review');
     }
 
     public function canPublish(AuthContextDTO $ctx, string $drawerId): bool
     {
-        if ($ctx->tenantCan('drawer.publish') || $ctx->tenantCan('drawer.manage')
-            || $ctx->allowsScoped('drawer.publish', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
+        if ($ctx->tenantCan('app:doc_drawer:drawer.publish') || $ctx->tenantCan('app:doc_drawer:drawer.manage')
+            || $ctx->allowsScoped('app:doc_drawer:drawer.publish', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
             return true;
         }
         $drawer = $this->drawer($ctx, $drawerId);
-        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'drawer.publish');
+        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'app:doc_drawer:drawer.publish');
     }
 
     public function canViewRestricted(AuthContextDTO $ctx, string $drawerId): bool
     {
-        if ($ctx->tenantCan('drawer.view') || $ctx->tenantCan('drawer.manage')
-            || $ctx->allowsScoped('drawer.view', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.edit', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
-            || $ctx->allowsScoped('drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
+        if ($ctx->tenantCan('app:doc_drawer:drawer.view') || $ctx->tenantCan('app:doc_drawer:drawer.manage')
+            || $ctx->allowsScoped('app:doc_drawer:drawer.view', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.edit', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])
+            || $ctx->allowsScoped('app:doc_drawer:drawer.manage', RoleAssignmentDTO::SCOPE_DRAWER, [$drawerId])) {
             return true;
         }
         $drawer = $this->drawer($ctx, $drawerId);
-        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'drawer.view');
+        return $drawer !== null && $this->aclAllows($ctx, $drawer, 'app:doc_drawer:drawer.view');
     }
 
     public function canView(AuthContextDTO $ctx, DrawerDTO $drawer): bool

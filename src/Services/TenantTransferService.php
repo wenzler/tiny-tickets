@@ -86,7 +86,7 @@ final class TenantTransferService
         if ($tenant === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
         }
-        if (!$ctx->isMasterAdmin() && !($ctx->can('admin.tenant') && $ctx->tenant->id === $tenantId)) {
+        if (!$ctx->isMasterAdmin() && !($ctx->can('core:admin.tenant') && $ctx->tenant->id === $tenantId)) {
             throw HttpException::forbidden('You may only export your own organisation or, as a master administrator, any tenant.');
         }
         $mode = Input::str($opts, 'mode', 'blueprint') ?? 'blueprint';
@@ -564,7 +564,7 @@ final class TenantTransferService
                 if ($assignment === null) {
                     continue;
                 }
-                if ($assignment->role === 'master_administrator') {
+                if ($assignment->role === 'core:master_administrator') {
                     continue; // Never import global master privileges into a tenant.
                 }
                 $scopeId = null;
@@ -589,7 +589,7 @@ final class TenantTransferService
                 $assignments[$assignment->role . '|' . $assignment->scopeType . '|' . ($scopeId ?? '')] = new RoleAssignmentDTO($assignment->role, $assignment->scopeType, $scopeId);
             }
             if ($assignments === []) {
-                $assignments['service_requester|tenant|'] = new RoleAssignmentDTO('service_requester', RoleAssignmentDTO::SCOPE_TENANT, null);
+                $assignments['app:tiny_tickets:service_requester|tenant|'] = new RoleAssignmentDTO('app:tiny_tickets:service_requester', RoleAssignmentDTO::SCOPE_TENANT, null);
             }
             $authSource = in_array(($raw['authSource'] ?? 'local'), ['local', 'ldap'], true) ? (string) $raw['authSource'] : 'local';
             $passwordHash = $existing !== null && !$isDryPlaceholder

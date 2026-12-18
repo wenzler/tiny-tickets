@@ -42,7 +42,7 @@ function stubDataSource(methods) {
 function baseMeta() {
   return {
     app: { name: 'Tiny Tickets', version: '1.6.0' },
-    workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects', sidebarNote: 'Project delivery workspace', primaryAction: { id: 'new-project', label: 'New project', icon: 'bi-plus-lg', href: '/projects?new=1', permission: 'projects.manage' } } }, enabled: ['scope_crepe'], canManage: true },
+    workspacePlugins: { available: { scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects', sidebarNote: 'Project delivery workspace', primaryAction: { id: 'new-project', label: 'New project', icon: 'bi-plus-lg', href: '/projects?new=1', permission: 'app:scope_crepe:projects.manage' } } }, enabled: ['scope_crepe'], canManage: true },
     roles: [],
     groups: [],
     assignableUsers: [],
@@ -126,7 +126,7 @@ beforeEach(() => {
   installGlobals(dom);
   resetDomState(dom, store);
   store.state.meta = baseMeta();
-  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator' };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator' };
 });
 
 afterEach(() => {
@@ -144,11 +144,11 @@ test('projects module routes load their exported page functions and nav entries'
   for (const route of projectsModule.routes) {
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
-    assert.deepEqual(route.permissions, ['projects.view']);
+    assert.deepEqual(route.permissions, ['app:scope_crepe:projects.view']);
   }
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies/records'));
-  assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('projects.view')));
+  assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('app:scope_crepe:projects.view')));
   assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
   for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
@@ -693,7 +693,7 @@ test('work item detail renders planning fields, child links, comments and timeli
     sprint: { id: 'spr_1', name: 'Sprint 1', status: 'active' },
     project: projectHeader(),
     children: [{ id: 'wi_sub', reference: 'ATL-5', title: 'Add empty state illustration', type: 'subtask', status: 'backlog', statusLabel: 'Backlog', statusColor: 'secondary' }],
-    comments: [{ id: 'cmt_1', authorId: 'usr_milo', authorName: 'Milo Member', authorRole: 'project_member', body: 'Ready for review.', visibility: 'public', createdAt: '2026-02-04T10:15:00Z' }],
+    comments: [{ id: 'cmt_1', authorId: 'usr_milo', authorName: 'Milo Member', authorRole: 'app:scope_crepe:project_member', body: 'Ready for review.', visibility: 'public', createdAt: '2026-02-04T10:15:00Z' }],
     events: [{ id: 'evt_1', type: 'work_item_moved', at: '2026-02-03T09:00:00Z', actorName: 'Milo Member', message: 'Moved from Ready to In progress.', visibility: 'public' }],
     permissions: { canEdit: true, canDelete: true, canComment: true },
   };

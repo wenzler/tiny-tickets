@@ -225,6 +225,6 @@ final class RoutingEngine
     private function userCanWorkTickets(UserDTO $user): bool
     {
         $permissions = $this->config->permissionsForRoles($user->roles);
-        return in_array('*', $permissions, true) || in_array('tickets.update', $permissions, true);
+        return in_array('*', $permissions, true) || in_array('app:tiny_tickets:tickets.update', $permissions, true);
     }
 }

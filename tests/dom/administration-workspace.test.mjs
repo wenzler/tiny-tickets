@@ -1,0 +1,194 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
+
+let dom = createDom();
+installGlobals(dom);
+
+const { store } = await import('../../public/assets/js/core/store.js');
+const { dataSource } = await import('../../public/assets/js/data/index.js');
+const { renderShell } = await import('../../public/assets/js/ui/shell.js');
+const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { renderCategoriesPage } = await import('../../public/assets/js/pages/categories.js');
+const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
+const { renderServicesPage } = await import('../../public/assets/js/pages/services.js');
+
+const originalMethods = {};
+function stubDataSource(methods) {
+  for (const [name, impl] of Object.entries(methods)) {
+    if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
+    dataSource[name] = impl;
+  }
+}
+
+function baseMeta(overrides = {}) {
+  return {
+    app: { name: 'Tiny Tickets', version: '1.9.0' },
+    workspacePlugins: {
+      available: {
+        tiny_tickets: { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: true, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' },
+        scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects' },
+        doc_drawer: { id: 'doc_drawer', label: 'Doc Drawer', enabled: false, railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer' },
+      }, enabled: ['tiny_tickets', 'scope_crepe'], canManage: true,
+    },
+    platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
+    roles: [],
+    groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', active: true }],
+    assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  dom.window.close();
+  dom = createDom();
+  installGlobals(dom);
+  resetDomState(dom, store);
+  store.state.meta = baseMeta();
+  store.state.permissions = ['*'];
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  store.state.tenant = { id: 'ten_1', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC' };
+});
+
+afterEach(() => {
+  for (const [name, impl] of Object.entries(originalMethods)) {
+    dataSource[name] = impl;
+    delete originalMethods[name];
+  }
+});
+
+test('Tiny Tickets sidebar is grouped by service desk, service management, data, reports and trust without admin or other-app links', () => {
+  store.state.permissions = ['*'];
+  store.state.meta = baseMeta();
+  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  const sidebar = document.querySelector('.tt-sidebar');
+  const labels = Array.from(sidebar.querySelectorAll('.tt-nav-label')).map((el) => el.textContent.trim());
+  assert.deepEqual(labels, ['Service desk', 'Service management', 'Data', 'Reports', 'Trust']);
+  assert.ok(sidebar.querySelector('a[href="#/dashboard"]'));
+  assert.ok(sidebar.querySelector('a[href="#/configuration"]'));
+  assert.ok(sidebar.querySelector('a[href="#/dcim"]'));
+  assert.equal(sidebar.querySelector('a[href="#/dcim"]').textContent.trim(), 'DCIM');
+  assert.equal(sidebar.querySelector('a[href="#/my-cis"]'), null, 'My CIs is a filter, not a top-level nav item');
+  assert.equal(sidebar.querySelector('a[href="#/projects"]'), null, 'Scope Crepe Projects does not leak into Tiny Tickets');
+  assert.equal(sidebar.querySelector('a[href^="#/admin"]'), null, 'no Administration links in Tiny Tickets sidebar');
+  assert.equal(sidebar.querySelector('a[href="#/operations"]'), null, 'Operations moved into Reports');
+  assert.equal(sidebar.querySelector('a[href="#/improvement"]'), null, 'Improvement moved into Reports');
+  assert.ok(sidebar.querySelector('a[href="#/data/routing"]'));
+  assert.ok(sidebar.querySelector('a[href="#/data/support-queues"]'));
+  assert.ok(sidebar.querySelector('a[href="#/data/groups"]'));
+});
+
+test('Reports navigation and routes require reports.view; manager roles see it', () => {
+  store.state.permissions = ['app:tiny_tickets:tickets.create'];
+  renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
+  assert.equal(document.querySelector('.tt-sidebar a[href="#/reports"]'), null);
+  store.state.permissions = ['app:tiny_tickets:reports.view'];
+  renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
+  assert.ok(document.querySelector('.tt-sidebar a[href="#/reports"]'));
+});
+
+test('Administration shell groups Messaging and orders reports under reports.view', async () => {
+  const overview = {
+    tenant: { id: 'ten_1', name: 'Northwind Demo' },
+    apps: [], enabledApps: [],
+    auth: { handler: 'local', handlerLabel: 'Local accounts', session: 'cookie', apiTokens: 'tokens', availableHandlers: [], directory: null, canManageDirectory: true, canViewDirectoryDetails: true },
+    mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+    storage: { driver: 'json', transactions: false, multiWriter: false, tenantScopedTree: true },
+    sharedAdmin: [
+      { id: 'users', label: 'Users & roles', description: 'Users', href: '/admin/users', icon: 'bi-people-fill' },
+      { id: 'mail', label: 'Mail accounts & delivery agents', description: 'Mail', href: '/admin/mail', icon: 'bi-envelope-arrow-up-fill' },
+      { id: 'notification_settings', label: 'Notification bindings', description: 'Bindings', href: '/admin/notification-settings', icon: 'bi-envelope-at-fill' },
+    ],
+    permissions: { canAccessSetup: true, canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
+  };
+  stubDataSource({ getPlatformOverview: async () => overview });
+  await renderPlatformPage({ path: '/admin/overview', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Authentication handler'));
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.match(sidebar.textContent, /Administration/);
+  assert.match(sidebar.textContent, /Tenant administration/);
+  assert.match(sidebar.textContent, /Messaging/);
+  const bindings = sidebar.querySelector('a[href="#/admin/notification-settings"]');
+  assert.ok(bindings, 'Notification bindings live under Messaging');
+  assert.ok(bindings.querySelector('.bi-envelope-at-fill'), 'existing Bootstrap icon is used');
+  assert.equal(sidebar.querySelector('.bi-envelope-gear'), null, 'missing icon class not used');
+  assert.equal(sidebar.querySelector('a[href="#/admin/groups"]'), null, 'teams/groups moved to Data management');
+});
+
+test('Services page has New service and creates a service CI through the asset form', async () => {
+  store.state.permissions = ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage'];
+  const assetForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/asset.json', import.meta.url), 'utf8'));
+  let createdPayload = null;
+  stubDataSource({
+    listServiceProfiles: async () => ({ items: [] }),
+    getForm: async (name) => { assert.equal(name, 'asset'); return assetForm; },
+    createAsset: async (payload) => { createdPayload = payload; return { id: 'ast_new', ciNumber: 'CI-000500', name: 'New Payments Service' }; },
+  });
+  await renderServicesPage({ query: {}, params: {}, isCurrent: () => true });
+  const button = await waitFor(() => document.querySelector('[data-action="new-service"]'));
+  assert.match(button.textContent, /New service/);
+  button.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('select[name="type"]').value, 'service');
+  modal.querySelector('input[name="name"]').value = 'New Payments Service';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdPayload !== null);
+  assert.equal(createdPayload.type, 'service');
+  assert.equal(createdPayload.name, 'New Payments Service');
+});
+
+test('Data management has SLA tab and approval queue for data_manager', async () => {
+  store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:reports.view'];
+  const level = { id: 'sla_p1', name: 'P1', criticality: 'high', environment: 'production', responseMinutes: 15, resolutionMinutes: 240, availabilityTarget: '99.9%' };
+  const changes = [
+    { id: 'dch_1', summary: 'Categories: Create — New Cat', method: 'POST', path: '/api/categories', status: 'pending', submittedByName: 'Data Admin', submittedAt: '2026-02-10T10:00:00Z' },
+    { id: 'dch_2', summary: 'Routing rules: Update — Rule', method: 'PATCH', path: '/api/routing-rules/r1', status: 'approved', submittedByName: 'Data Admin', submittedAt: '2026-02-09T10:00:00Z', decidedByName: 'Data Manager' },
+  ];
+  const approved = [];
+  stubDataSource({
+    listSlaLevels: async () => ({ levels: [level] }),
+    listDataChanges: async () => ({ changes, permissions: { canSubmit: true, canApprove: true } }),
+    approveDataChange: async (id, payload) => { approved.push({ id, payload }); return { change: { ...changes[0], status: 'approved' } }; },
+  });
+  await renderCategoriesPage({ query: { tab: 'sla' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#cat-host [data-sla-id="sla_p1"]'));
+  assert.match(document.querySelector('#cat-host').textContent, /SLA levels/);
+  assert.ok(document.querySelector('[data-data-tab="approvals"]'));
+  document.querySelector('[data-data-tab="approvals"]').click();
+  await waitFor(() => document.querySelector('[data-data-change="dch_1"]'));
+  assert.match(document.querySelector('#cat-host').textContent, /Data Manager approves/);
+  document.querySelector('[data-action="approve-change"][data-id="dch_1"]').click();
+  await waitFor(() => approved.length === 1);
+  assert.equal(approved[0].id, 'dch_1');
+});
+
+test('Reports workspace uses tt-tree and service selector and passes serviceId to the report API', async () => {
+  store.state.permissions = ['app:tiny_tickets:reports.view', 'app:tiny_tickets:assets.view'];
+  const reportCalls = [];
+  const baseReport = {
+    generatedAt: '2026-02-10T10:00:00Z', owner: { id: 'usr_demo', name: 'Dana Demo' },
+    satisfaction: { responses: 1, pending: 0, averageScore: 5, satisfactionPercent: 100 },
+    ownedCiCount: 1, ownedServiceCount: 1, ownedStuff: [], services: [],
+    cmdbHealth: { refreshDue: [], eol: [], vendorSupport: [], compliance: [] },
+    kcsMissingCoverage: [], backlog: { counts: {}, incidents: [], changes: [], problems: [], serviceRequests: [] },
+    vulnerabilities: { summary: { total: 0, bySeverity: {}, affectedCiCount: 0 }, findings: [], importedCount: 0 },
+  };
+  stubDataSource({
+    getServiceOwnerReport: async (serviceId) => { reportCalls.push(serviceId); return baseReport; },
+    listServiceProfiles: async () => ({ items: [{ id: 'ast_1', ciNumber: 'CI-000010', name: 'Payments' }, { id: 'ast_2', ciNumber: 'CI-000011', name: 'Portal' }] }),
+  });
+  await renderReportsPage({ query: { serviceId: 'ast_2' }, params: {}, isCurrent: () => true });
+  const tree = await waitFor(() => document.querySelector('[data-reports-tree]'));
+  assert.ok(tree.querySelector('a[href="#/reports"]'));
+  assert.ok(tree.querySelector('a[href="#/reports/operations"]'));
+  assert.ok(tree.querySelector('a[href="#/reports/improvement"]'));
+  const select = document.querySelector('#reports-service-select');
+  assert.ok(select);
+  assert.equal(select.value, 'ast_2');
+  assert.equal(reportCalls[0], 'ast_2');
+  select.value = 'ast_1';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/reports?serviceId=ast_1');
+});

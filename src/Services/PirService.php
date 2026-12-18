@@ -185,14 +185,14 @@ final class PirService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('improvement.view') && !$ctx->can('problems.viewAll') && !$ctx->can('tickets.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
             throw HttpException::forbidden('You do not have permission to view post-incident reviews.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('improvement.manage') && !$ctx->can('problems.manage') && !$ctx->can('tickets.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:improvement.manage') && !$ctx->can('app:tiny_tickets:problems.manage') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
             throw HttpException::forbidden('You do not have permission to manage post-incident reviews.');
         }
     }

@@ -90,7 +90,7 @@ export function resetDomState(dom, store) {
       initialized: true,
       authenticated: true,
       csrfToken: 'csrf-test',
-      user: { id: 'usr_demo', name: 'Dana Demo', email: 'demo', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator' },
+      user: { id: 'usr_demo', name: 'Dana Demo', email: 'demo', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator' },
       tenant: { id: 'ten_demo', name: 'Northwind Technology Group', slug: 'northwind-tech', timezone: 'UTC', brandColor: '#4f8cff' },
       tenants: [],
       permissions: ['*'],

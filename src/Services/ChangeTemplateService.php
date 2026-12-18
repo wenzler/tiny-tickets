@@ -69,10 +69,10 @@ final class ChangeTemplateService
     /** @return array<int, array<string, mixed>> */
     public function listApi(AuthContextDTO $ctx, bool $includeInactive = false): array
     {
-        if (!$ctx->can('changes.viewAll') && !$ctx->can('changes.manage')) {
+        if (!$ctx->can('app:tiny_tickets:changes.viewAll') && !$ctx->can('app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to view change templates.');
         }
-        return array_map(fn (ChangeTemplateDTO $t): array => $this->toApi($t), $this->allForTenant($ctx->tenant->id, $includeInactive && $ctx->can('changes.manage')));
+        return array_map(fn (ChangeTemplateDTO $t): array => $this->toApi($t), $this->allForTenant($ctx->tenant->id, $includeInactive && $ctx->can('app:tiny_tickets:changes.manage')));
     }
 
     public function create(AuthContextDTO $ctx, array $input): ChangeTemplateDTO
@@ -247,7 +247,7 @@ final class ChangeTemplateService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('changes.manage')) {
+        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage change templates.');
         }
     }

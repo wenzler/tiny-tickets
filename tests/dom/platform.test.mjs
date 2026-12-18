@@ -112,7 +112,7 @@ beforeEach(() => {
   store.state.meta = baseMeta();
   store.state.permissions = ['*'];
   store.state.tenant = { id: 'ten_1', name: 'Northwind Test', slug: 'northwind-test', timezone: 'UTC' };
-  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
 });
 
 afterEach(() => {
@@ -124,7 +124,7 @@ afterEach(() => {
 
 test('app rail always includes Tiny Tickets core app, enabled plugins and Setup sprocket; Setup sidebar and overview render', async () => {
   stubDataSource({ getPlatformOverview: async () => overviewPayload() });
-  await renderPlatformPage({ path: '/platform', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/overview', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.textContent.includes('Authentication handler'));
 
@@ -134,18 +134,18 @@ test('app rail always includes Tiny Tickets core app, enabled plugins and Setup 
   assert.ok(rail.querySelector('a[href="#/projects"]'), 'enabled plugin rail entry');
   assert.equal(rail.querySelector('a[href="#/drawer"]'), null, 'disabled plugin hidden from rail');
   const setup = rail.querySelector('.tt-app-rail-setup');
-  assert.ok(setup && setup.getAttribute('href') === '#/platform', 'sprocket Setup entry');
+  assert.ok(setup && setup.getAttribute('href') === '#/admin/overview', 'sprocket Administration entry');
   assert.ok(setup.querySelector('.bi-gear-wide-connected'), 'sprocket icon');
   assert.ok(setup.classList.contains('active'));
-  assert.match(document.querySelector('.tt-sidebar').textContent, /Setup/);
+  assert.match(document.querySelector('.tt-sidebar').textContent, /Administration/);
   assert.match(document.querySelector('.tt-sidebar').textContent, /Authentication/);
   assert.match(document.querySelector('.tt-sidebar').textContent, /Apps & plugins/);
   assert.doesNotMatch(document.querySelector('.tt-sidebar').textContent, /Main app/);
-  assert.match(document.querySelector('[data-context-brand]').textContent, /Setup/);
+  assert.match(document.querySelector('[data-context-brand]').textContent, /Administration/);
   assert.match(body.textContent, /Local accounts/);
   assert.match(body.textContent, /Apps & plugins/);
   assert.match(body.textContent, /sqlite/);
-  assert.match(body.textContent, /Shared administration & mail/);
+  assert.match(body.textContent, /Shared administration & messaging/);
   assert.ok(body.querySelector('[data-page-body] a[href="#/admin/users"]'));
   assert.ok(body.querySelector('[data-page-body] a[href="#/admin/mail"]'));
   assert.ok(document.querySelector('.tt-sidebar a[href="#/admin/users"]'), 'Setup sidebar exposes shared user management');
@@ -166,7 +166,7 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
     updateWorkspacePlugin: async (id, enabled) => { calls.push({ id, enabled }); docEnabled = enabled; return { plugin: { id, enabled }, enabled: [] }; },
     getContext: async () => contextPayload(null),
   });
-  await renderPlatformPage({ path: '/platform/apps', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/apps', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-plugin-id="doc_drawer"]'));
   assert.match(body.textContent, /Built-in app/);
@@ -208,8 +208,8 @@ test('personal main-app preference lives in the user menu and refreshes metadata
   const select = await waitFor(() => document.querySelector('#tt-user-main-app'));
   assert.equal(select.options.length, 2);
   assert.equal(select.value, 'tiny_tickets');
-  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
-  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Shared shell setup/);
+  renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });
+  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Administration/);
   assert.doesNotMatch(document.querySelector('.tt-sidebar-foot').textContent, /Main app:/);
   renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
   const userSelect = document.querySelector('#tt-user-main-app');
@@ -232,7 +232,7 @@ test('Setup auth page shows LDAP handler details only when permitted', async () 
     canManageDirectory: true, canViewDirectoryDetails: true,
   };
   stubDataSource({ getPlatformOverview: async () => overviewPayload({ auth }) });
-  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.textContent.includes('ldap.northwind.example'));
   assert.match(body.textContent, /LDAP \/ Active Directory/);
@@ -253,7 +253,7 @@ test('disabling Tiny Tickets hides its rail entry and falls back to Setup / anot
       },
       enabled: ['scope_crepe'], canManage: true,
     },
-    platform: { mainApp: { current: 'platform', entryRoute: '/platform', label: 'Setup', options: [], fallbackToSetup: true } },
+    platform: { mainApp: { current: 'platform', entryRoute: '/admin/overview', label: 'Administration', options: [], fallbackToSetup: true } },
   });
   store.state.meta = meta;
   renderShell({ path: '/admin/users', title: 'Users', subtitle: '', contentHtml: '' });
@@ -262,14 +262,14 @@ test('disabling Tiny Tickets hides its rail entry and falls back to Setup / anot
   assert.equal(rail.querySelector('a[href="#/dashboard"]'), null, 'disabled Tiny Tickets hidden from rail');
   assert.ok(rail.querySelector('a[href="#/projects"]'), 'enabled app remains');
   assert.ok(rail.querySelector('.tt-app-rail-setup.active') || rail.querySelector('.tt-app-rail-setup'), 'Setup sprocket remains');
-  assert.match(document.querySelector('.tt-sidebar').textContent, /Setup/);
-  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Shared shell setup/);
-  assert.equal(mainAppHash(meta), '#/platform');
+  assert.match(document.querySelector('.tt-sidebar').textContent, /Administration/);
+  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Administration/);
+  assert.equal(mainAppHash(meta), '#/admin/overview');
 
   // With only Setup available and zero enabled apps, main app fallback opens Setup.
   meta.workspacePlugins.enabled = [];
   meta.workspacePlugins.available.scope_crepe.enabled = false;
-  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });
   const emptyRail = document.querySelector('.tt-app-rail');
   assert.equal(emptyRail.querySelector('a[href="#/projects"]'), null);
   assert.equal(emptyRail.querySelector('a[href="#/dashboard"]'), null);
@@ -284,9 +284,9 @@ test('shared kernel administration pages use Setup shell even when Tiny Tickets 
   assert.ok(rail.querySelector('.tt-app-rail-setup.active'), 'Setup sprocket active for shared admin');
   assert.ok(rail.querySelector('a[href="#/dashboard"]'), 'enabled Tiny Tickets app still available in rail');
   const sidebar = document.querySelector('.tt-sidebar');
-  assert.match(sidebar.textContent, /Shared administration/);
+  assert.match(sidebar.textContent, /Tenant administration/);
   assert.ok(sidebar.querySelector('a[href="#/admin/users"].active'), 'Users & roles marked active');
-  assert.match(document.querySelector('[data-context-brand]').textContent, /Setup/);
+  assert.match(document.querySelector('[data-context-brand]').textContent, /Administration/);
 });
 
 test('Setup auth page tests directory, switches tenant backend and handles local admin conversion modal', async () => {
@@ -313,13 +313,13 @@ test('Setup auth page tests directory, switches tenant backend and handles local
       return { backend: payload.backend };
     },
     listUsers: async () => ({ rows: [
-      { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['tenant_administrator'] },
-      { id: 'usr_rita', name: 'Rita Requester', email: 'rita@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['service_requester'] },
-      { id: 'usr_bot', name: 'Bot', email: 'bot@northwind.example', active: true, accountType: 'service', apiOnly: true, roles: ['tenant_administrator'] },
+      { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['core:tenant_administrator'] },
+      { id: 'usr_rita', name: 'Rita Requester', email: 'rita@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['app:tiny_tickets:service_requester'] },
+      { id: 'usr_bot', name: 'Bot', email: 'bot@northwind.example', active: true, accountType: 'service', apiOnly: true, roles: ['core:tenant_administrator'] },
     ] }),
     getContext: async () => contextPayload(null),
   });
-  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-platform-action="switch-backend"]'));
   const testBtn = body.querySelector('[data-platform-action="test-directory"]');
@@ -379,7 +379,7 @@ test('Setup auth page configures LDAP directory connection from the auth view', 
     },
     getContext: async () => contextPayload(null),
   });
-  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-platform-action="configure-directory"]'));
   assert.equal(body.querySelector('[data-platform-action="switch-backend"]').disabled, true, 'LDAP switch disabled before configuration');
@@ -400,7 +400,7 @@ test('Setup auth page configures LDAP directory connection from the auth view', 
   assert.equal(document.querySelector('[data-platform-action="switch-backend"]').disabled, false);
 });
 
-test('Setup auth page hides backend and directory controls without admin.auth permission', async () => {
+test('Setup auth page hides backend and directory controls without core:admin.auth permission', async () => {
   const auth = {
     handler: 'ldap', handlerLabel: 'LDAP / Active Directory',
     session: 'PHP session cookie + CSRF token', apiTokens: 'Bearer API tokens (hashed at rest; service accounts supported)',
@@ -409,7 +409,7 @@ test('Setup auth page hides backend and directory controls without admin.auth pe
     canManageDirectory: false, canViewDirectoryDetails: false,
   };
   stubDataSource({ getPlatformOverview: async () => overviewPayload({ auth, permissions: { canManagePlugins: false, canManageDirectory: false, canChooseMainApp: true } }) });
-  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.textContent.includes('LDAP / Active Directory'));
   assert.equal(body.querySelector('[data-platform-action="configure-directory"]'), null);
@@ -428,13 +428,13 @@ test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overvie
   for (const path of ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications']) {
     assert.equal(ttSidebar.querySelector(`a[href="#${path}"]`), null, `${path} belongs to Setup shared administration`);
   }
-  assert.ok(ttSidebar.querySelector('a[href="#/admin/routing"]'), 'Tiny Tickets routing remains app-owned');
-  assert.ok(ttSidebar.querySelector('a[href="#/admin/support-queues"]'), 'Tiny Tickets support queues remain app-owned');
-  assert.ok(ttSidebar.querySelector('a[href="#/admin/notification-settings"]'), 'Tiny Tickets notification settings remain app-owned');
+  assert.equal(ttSidebar.querySelector('a[href^="#/admin"]'), null, 'TT sidebar contains no /admin links');
+  assert.ok(ttSidebar.querySelector('a[href="#/data/routing"]'), 'Tiny Tickets routing lives in Data management');
+  assert.ok(ttSidebar.querySelector('a[href="#/data/support-queues"]'), 'Tiny Tickets support queues live in Data management');
   assert.match(ttSidebar.textContent, /Routing rules/);
   assert.doesNotMatch(ttSidebar.textContent, /Support groups|Mail queues|Email log/);
 
-  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });
   const setupSidebar = document.querySelector('.tt-sidebar');
   assert.equal(setupSidebar.querySelector('.tt-plugin-foot-links'), null, 'no Open main-app footer link in Setup sidebar');
   assert.equal(Array.from(setupSidebar.querySelectorAll('a')).some((a) => /^Open /.test(a.textContent.trim())), false);
@@ -442,10 +442,10 @@ test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overvie
   assert.ok(setupSidebar.querySelector('a[href="#/admin/mail"]'));
 
   stubDataSource({ getPlatformOverview: async () => overviewPayload() });
-  await renderPlatformPage({ path: '/platform', params: {}, query: {}, isCurrent: () => true });
+  await renderPlatformPage({ path: '/admin/overview', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.textContent.includes('Authentication handler'));
-  assert.equal(document.querySelector('[data-page-actions] a[href="#/platform"]'), null, 'no Setup overview self-link action');
+  assert.equal(document.querySelector('[data-page-actions] a[href="#/admin/overview"]'), null, 'no Administration overview self-link action');
   assert.equal(body.querySelector('.tt-plugin-foot-links'), null);
 });
 
@@ -487,8 +487,8 @@ test('project and drawer sidebar roots use switcher dropdowns without redundant 
 });
 
 
-test('Setup sprocket is hidden for non-admin users unless no apps remain enabled', () => {
-  store.state.permissions = ['tickets.create', 'tickets.viewOwn'];
+test('Administration sprocket is hidden for non-admin users', () => {
+  store.state.permissions = ['app:tiny_tickets:tickets.create', 'tickets.viewOwn'];
   store.state.meta = baseMeta({
     platform: {
       canAccessSetup: false,
@@ -510,9 +510,9 @@ test('Setup sprocket is hidden for non-admin users unless no apps remain enabled
   meta.workspacePlugins.enabled = [];
   meta.workspacePlugins.available.scope_crepe.enabled = false;
   meta.workspacePlugins.available.tiny_tickets = { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: false, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' };
-  meta.platform.mainApp = { current: 'platform', entryRoute: '/platform', label: 'Setup', options: [], fallbackToSetup: true };
-  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  meta.platform.mainApp = { current: 'platform', entryRoute: '/admin/overview', label: 'Administration', options: [], fallbackToSetup: true };
+  renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });
   rail = document.querySelector('.tt-app-rail');
-  assert.ok(rail.querySelector('.tt-app-rail-setup'), 'Setup fallback sprocket visible when no apps enabled');
+  assert.equal(rail.querySelector('.tt-app-rail-setup'), null, 'non-admin never sees Administration sprocket');
   assert.equal(rail.querySelector('a[href="#/projects"]'), null);
 });

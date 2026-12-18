@@ -25,8 +25,8 @@ export async function renderProjectPlanningPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const canCeremony = data.permissions ? Boolean(data.permissions.canCeremony) : ((store.can('projects.ceremonies') || store.can('projects.manage')) && !project.archived);
-  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('projects.work') || store.can('projects.manage')) && !project.archived);
+  const canCeremony = data.permissions ? Boolean(data.permissions.canCeremony) : ((store.can('app:scope_crepe:projects.ceremonies') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
+  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
   const active = data.activeSprint;
   const planned = data.plannedSprints || [];
   const completed = data.completedSprints || [];

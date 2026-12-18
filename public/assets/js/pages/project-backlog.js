@@ -24,7 +24,7 @@ export async function renderProjectBacklogPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('projects.work') || store.can('projects.manage')) && !project.archived);
+  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
   const items = data.items || [];
   const epics = data.epics || [];
   const shell = renderShell({

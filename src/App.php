@@ -34,6 +34,8 @@ use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
+use TinyTickets\Modules\DataChangeModule;
+use TinyTickets\Services\DataChangeService;
 use TinyTickets\Modules\NotificationSettingsModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
@@ -246,6 +248,7 @@ final class App
     public readonly KnowledgeService $knowledgeService;
     public readonly ServiceProfileService $serviceProfileService;
     public readonly ReportingService $reportingService;
+    public readonly DataChangeService $dataChangeService;
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
@@ -496,6 +499,7 @@ final class App
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ProblemModule());
         $this->modules->register(new RoutingRuleModule());
+        $this->modules->register(new DataChangeModule());
         $this->modules->register(new NotificationSettingsModule());
         $this->modules->register(new SupportQueueModule());
         $this->modules->register(new WorkflowModule());
@@ -581,6 +585,7 @@ final class App
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
         $this->drawerAccess = new DrawerAccessService($this->drawersRepo);
         $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo);
+        $this->dataChangeService = new DataChangeService($this->store);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();
@@ -634,6 +639,10 @@ final class App
                     throw HttpException::forbidden($appLabel . ' is disabled for this tenant.', 'plugin_disabled');
                 }
             }
+            $staged = $this->maybeStageDataChange($request);
+            if ($staged !== null) {
+                return $this->finalize($staged);
+            }
             return $this->finalize($this->router->dispatch($request));
         } catch (HttpException $e) {
             return $this->finalize(Response::json([
@@ -664,6 +673,65 @@ final class App
                 ],
             ], 500));
         }
+    }
+
+    /** Dispatch a synthetic internal request for approved data changes. */
+    public function dispatchInternal(Request $request): Response
+    {
+        return $this->router->dispatch($request);
+    }
+
+    /**
+     * Stage mutating data-management requests for approval unless the actor is
+     * the installation master or holds the Data Manager role.
+     */
+    private function maybeStageDataChange(Request $request): ?Response
+    {
+        if (!in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+            return null;
+        }
+        $path = $request->path;
+        if ($path === '/api/routing-rules/test') {
+            return null;
+        }
+        $prefixes = ['/api/categories', '/api/lists', '/api/sla-levels', '/api/customers', '/api/routing-rules', '/api/support-queues', '/api/groups'];
+        $matches = false;
+        foreach ($prefixes as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                $matches = true;
+                break;
+            }
+        }
+        if (!$matches) {
+            return null;
+        }
+        try {
+            $ctx = $this->auth->currentContext();
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($ctx === null) {
+            return null;
+        }
+        if ($this->dataChangeService->canApprove($ctx)) {
+            return null;
+        }
+        if (!$ctx->can('app:tiny_tickets:data.manage')) {
+            return null;
+        }
+        $body = $request->json();
+        $change = $this->dataChangeService->submit(
+            $ctx,
+            $request->method,
+            $path,
+            $request->query,
+            $body,
+            $this->dataChangeService->describe($request->method, $path, $body)
+        );
+        return Response::json([
+            'data' => ['pending' => true, 'change' => $change],
+            'meta' => ['pending' => true, 'message' => 'Submitted for Data Manager approval.'],
+        ], 202);
     }
 
     public function baseUrl(): string

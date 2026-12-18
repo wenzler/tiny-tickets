@@ -32,11 +32,11 @@ function baseMeta() {
   return {
     app: { name: 'Tiny Tickets', version: '1.5.0' },
     roles: [
-      { id: 'tenant_administrator', label: 'Tenant Administrator' },
-      { id: 'incident_coordinator', label: 'Incident Coordinator' },
-      { id: 'incident_manager', label: 'Incident Manager' },
-      { id: 'change_manager', label: 'Change Manager' },
-      { id: 'service_requester', label: 'Service Requester' },
+      { id: 'core:tenant_administrator', label: 'Tenant Administrator' },
+      { id: 'app:tiny_tickets:incident_coordinator', label: 'Incident Coordinator' },
+      { id: 'app:tiny_tickets:incident_manager', label: 'Incident Manager' },
+      { id: 'app:tiny_tickets:change_manager', label: 'Change Manager' },
+      { id: 'app:tiny_tickets:service_requester', label: 'Service Requester' },
     ],
     groups: [{ id: 'grp_1', name: 'Service Desk', active: true }],
     assignableUsers: [{ id: 'usr_tessa', name: 'Tessa Admin', active: true }],
@@ -132,7 +132,7 @@ beforeEach(() => {
   installGlobals(dom);
   resetDomState(dom, store);
   store.state.meta = baseMeta();
-  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator' };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator' };
 });
 
 afterEach(() => {
@@ -422,7 +422,7 @@ test('public feedback page validates scores, submits one response and shows alre
 });
 
 test('tenants page exports bundles and validates/clones a pasted bundle from the transfer modal', async () => {
-  store.state.user = { id: 'usr_master', name: 'Master Admin', email: 'master@example.com', roles: ['master_administrator'], roleLabel: 'Master Administrator' };
+  store.state.user = { id: 'usr_master', name: 'Master Admin', email: 'master@example.com', roles: ['core:master_administrator'], roleLabel: 'Master Administrator' };
   store.state.permissions = ['*'];
   const exportCalls = [];
   const cloneCalls = [];
@@ -627,8 +627,8 @@ test('tenants page role-mapping modal edits AD group to role mappings', async ()
     listTenants: async () => ({ total: 1, rows: [{ id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', isCurrent: true, supportEmail: '', timezone: 'UTC', timezoneLabel: 'UTC', brandColor: '#4f8cff', createdLabel: 'Today' }] }),
     getTenantDirectory: async (tenantId) => ({
       id: 'dir_1', tenantId, enabled: true, host: 'ldap.example', port: 389, baseDn: 'dc=northwind,dc=example',
-      groupAttribute: 'memberOf', defaultRole: 'service_requester',
-      roleMappings: [{ group: 'TinyTickets-Agents', role: 'incident_coordinator' }],
+      groupAttribute: 'memberOf', defaultRole: 'app:tiny_tickets:service_requester',
+      roleMappings: [{ group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' }],
     }),
     saveTenantDirectoryRoleMappings: async (tenantId, mappings) => { saves.push({ tenantId, mappings }); return { roleMappings: mappings }; },
   });
@@ -642,22 +642,22 @@ test('tenants page role-mapping modal edits AD group to role mappings', async ()
   const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
   const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
   assert.equal(firstGroup.value, 'TinyTickets-Agents');
-  await waitFor(() => firstRole.value === 'incident_coordinator');
-  assert.equal(firstRole.value, 'incident_coordinator');
-  assert.ok(Array.from(firstRole.options).every((o) => !['master_administrator', 'tenant_administrator'].includes(o.value)));
+  await waitFor(() => firstRole.value === 'app:tiny_tickets:incident_coordinator');
+  assert.equal(firstRole.value, 'app:tiny_tickets:incident_coordinator');
+  assert.ok(Array.from(firstRole.options).every((o) => !['core:master_administrator', 'core:tenant_administrator'].includes(o.value)));
 
   // Add a second mapping and save both.
   modal.querySelector('[data-add-mapping]').click();
   const rows = modal.querySelectorAll('[data-mapping-row]');
   assert.equal(rows.length, 2);
   rows[1].querySelector('[data-map-group]').value = 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example';
-  rows[1].querySelector('[data-map-role]').value = 'change_manager';
+  rows[1].querySelector('[data-map-role]').value = 'app:tiny_tickets:change_manager';
   modal.querySelector('[data-save-mappings]').click();
   await waitFor(() => saves.length === 1);
   assert.equal(saves[0].tenantId, 'ten_demo');
   assert.deepEqual(saves[0].mappings, [
-    { group: 'TinyTickets-Agents', role: 'incident_coordinator' },
-    { group: 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example', role: 'change_manager' },
+    { group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' },
+    { group: 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example', role: 'app:tiny_tickets:change_manager' },
   ]);
   await waitFor(() => !document.querySelector('.modal.show'));
 });

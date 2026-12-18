@@ -6,7 +6,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderProblemsPage(navCtx) {
-  const canCreate = store.can('problems.create') || store.can('problems.manage');
+  const canCreate = store.can('app:tiny_tickets:problems.create') || store.can('app:tiny_tickets:problems.manage');
   const shell = renderShell({
     path: '/problems', title: 'Problems', subtitle: 'Problem management, known errors, workarounds and root causes.',
     actionsHtml: canCreate ? '<button type="button" class="btn btn-primary" data-action="new-problem"><i class="bi bi-plus-lg me-1"></i>New problem</button>' : '',

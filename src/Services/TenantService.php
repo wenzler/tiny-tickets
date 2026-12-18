@@ -67,7 +67,7 @@ final class TenantService
         if ($existing === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
         }
-        $allowed = $ctx->isMasterAdmin() || ($ctx->can('admin.tenant') && $ctx->tenant->id === $id);
+        $allowed = $ctx->isMasterAdmin() || ($ctx->can('core:admin.tenant') && $ctx->tenant->id === $id);
         if (!$allowed) {
             throw HttpException::forbidden('You may only edit your own organisation settings.');
         }

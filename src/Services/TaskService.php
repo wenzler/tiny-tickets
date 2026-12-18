@@ -34,7 +34,7 @@ final class TaskService
             'parent' => $parent,
             'tasks' => array_map(fn (TaskDTO $t): array => $this->transform($ctx, $t), $rows),
             'total' => count($rows),
-            'permissions' => ['canManage' => $ctx->can('tasks.manage')],
+            'permissions' => ['canManage' => $ctx->can('app:tiny_tickets:tasks.manage')],
         ];
     }
 
@@ -108,7 +108,7 @@ final class TaskService
         $this->requireView($ctx);
         $task = $this->findOrFail($ctx, $id);
         $parent = $this->parents->assertView($ctx, $task->parentType, $task->parentId);
-        $canManage = $ctx->can('tasks.manage');
+        $canManage = $ctx->can('app:tiny_tickets:tasks.manage');
         $isAssignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
         if (!$canManage && !$isAssignee) {
             throw HttpException::forbidden('You do not have permission to update this task.');
@@ -233,21 +233,21 @@ final class TaskService
     /** @return array{canManage:bool,canComplete:bool} */
     private function permissions(AuthContextDTO $ctx, TaskDTO $task): array
     {
-        $manage = $ctx->can('tasks.manage');
+        $manage = $ctx->can('app:tiny_tickets:tasks.manage');
         $assignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
         return ['canManage' => $manage, 'canComplete' => $manage || $assignee];
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['tasks.view', 'tasks.manage'])) {
+        if (!$ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage'])) {
             throw HttpException::forbidden('You do not have permission to view tasks.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('tasks.manage')) {
+        if (!$ctx->can('app:tiny_tickets:tasks.manage')) {
             throw HttpException::forbidden('You do not have permission to manage tasks.');
         }
     }

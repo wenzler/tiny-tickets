@@ -123,7 +123,7 @@ final class TicketTransformer
         $now ??= Dates::now();
         $data = $this->toListItem($ticket, $refs, $now);
         $assignee = $ticket->assigneeId !== null ? ($refs['usersById'][$ticket->assigneeId] ?? null) : null;
-        $canInternal = $actor->can('tickets.commentInternal');
+        $canInternal = $actor->can('app:tiny_tickets:tickets.commentInternal');
         $transitions = $this->config->allowedTransitions($ticket->status);
         $notCancelled = $ticket->status !== 'cancelled';
 
@@ -230,10 +230,10 @@ final class TicketTransformer
         $data['allowedTransitions'] = $transitions;
         $data['statusOptions'] = $statusOptions;
         $data['permissions'] = [
-            'canUpdate' => !$ticket->archived && $actor->can('tickets.update') && $transitions !== [],
+            'canUpdate' => !$ticket->archived && $actor->can('app:tiny_tickets:tickets.update') && $transitions !== [],
             'canComment' => !$ticket->archived && $notCancelled,
             'canCommentInternal' => !$ticket->archived && $canInternal && $notCancelled,
-            'canAssign' => !$ticket->archived && $actor->can('tickets.assign') && $notCancelled,
+            'canAssign' => !$ticket->archived && $actor->can('app:tiny_tickets:tickets.assign') && $notCancelled,
         ];
         $data['comments'] = $comments;
         $data['events'] = $events;

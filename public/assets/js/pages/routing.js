@@ -18,7 +18,7 @@ export async function renderRoutingPage(navCtx) {
   const hasActiveGroup = groups.some((group) => group.active !== false);
 
   const shell = renderShell({
-    path: '/admin/routing',
+    path: '/data/routing',
     title: 'Routing rules',
     subtitle: 'When an incident is created, active rules are checked in ascending order and the first match wins.',
     actionsHtml: `
@@ -29,7 +29,7 @@ export async function renderRoutingPage(navCtx) {
         <i class="bi bi-signpost-split mt-1" aria-hidden="true"></i>
         <div>Rules target a support queue and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>
       </div>
-      ${!hasActiveGroup ? `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>There are no active support groups yet. Create one under <a href="#/admin/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div></div>` : ''}
+      ${!hasActiveGroup ? `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>There are no active support groups yet. Create one under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div></div>` : ''}
       <section class="tt-card tt-table-card" aria-labelledby="rules-title">
         <div class="tt-card-head">
           <div>
@@ -141,8 +141,8 @@ export async function renderRoutingPage(navCtx) {
         onSubmit: async (values) => dataSource.createRoutingRule(values),
       });
       if (created) {
-        toast(`Rule “${created.name}” was created at order #${created.order}.`, { type: 'success', title: 'Rule created' });
-        await loadRules();
+        if (created.pending) { toast('Routing rule change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Rule “${created.name}” was created at order #${created.order}.`, { type: 'success', title: 'Rule created' }); await loadRules(); }
       }
     } catch (error) {
       toast(error.message || 'Unable to create the rule.', { type: 'danger', title: 'Create failed' });
@@ -173,8 +173,8 @@ export async function renderRoutingPage(navCtx) {
         onSubmit: async (values) => dataSource.updateRoutingRule(rule.id, values),
       });
       if (updated) {
-        toast(`Rule “${updated.name}” was saved.`, { type: 'success', title: 'Rule saved' });
-        await loadRules();
+        if (updated.pending) { toast('Routing rule change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Rule “${updated.name}” was saved.`, { type: 'success', title: 'Rule saved' }); await loadRules(); }
       }
     } catch (error) {
       toast(error.message || 'Unable to save the rule.', { type: 'danger', title: 'Save failed' });
@@ -191,7 +191,8 @@ export async function renderRoutingPage(navCtx) {
     });
     if (!confirmed) return;
     try {
-      await dataSource.deleteRoutingRule(rule.id);
+      const result = await dataSource.deleteRoutingRule(rule.id);
+      if (result?.pending) { toast('Routing rule deletion submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); return; }
       toast(`Rule “${rule.name}” was deleted.`, { type: 'success', title: 'Rule deleted' });
       await loadRules();
     } catch (error) {

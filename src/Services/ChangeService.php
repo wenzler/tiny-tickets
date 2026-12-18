@@ -31,8 +31,8 @@ use TinyTickets\Transformers\ChangeTransformer;
  *                      \-> rejected (editable -> draft, resubmittable)
  *   draft | submitted | approved -> cancelled
  *
- * Approval is a four-eyes procedure: only a user with `changes.approve`
- * (change_manager or master_administrator) can approve or reject, and the creator of
+ * Approval is a four-eyes procedure: only a user with `app:tiny_tickets:changes.approve`
+ * (app:tiny_tickets:change_manager or core:master_administrator) can approve or reject, and the creator of
  * a change can never approve or reject their own change.
  *
  * Collision handling: an approved or in-progress change blocks approval and
@@ -42,7 +42,7 @@ use TinyTickets\Transformers\ChangeTransformer;
  * surface collisions so coordinators can adjust the plan before approval.
  *
  * Visibility:
- *   - changes.viewAll (change_coordinator, change_manager, master_administrator): full
+ *   - app:tiny_tickets:changes.viewAll (app:tiny_tickets:change_coordinator, app:tiny_tickets:change_manager, core:master_administrator): full
  *     overview and full detail, including plans, approvals, audit events and
  *     collisions.
  *   - everyone else: basic information only for approved/in-progress/completed/
@@ -86,7 +86,7 @@ final class ChangeService
         $scope = 'basic';
         $ownedCiCount = 0;
 
-        if ($ctx->can('changes.viewAll')) {
+        if ($ctx->can('app:tiny_tickets:changes.viewAll')) {
             $scope = 'full';
             foreach ($all as $change) {
                 if ($openedByMe && $change->createdById !== $ctx->user->id) {
@@ -166,7 +166,7 @@ final class ChangeService
         $change = $this->findOrFail($ctx, $id);
         $refs = $this->refs($ctx->tenant->id);
 
-        if ($ctx->can('changes.viewAll') && $this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
+        if ($ctx->can('app:tiny_tickets:changes.viewAll') && $this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
             $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->collisions($change, $refs['assetsById'])
                 : [];
@@ -199,7 +199,7 @@ final class ChangeService
      */
     public function calendar(AuthContextDTO $ctx, string $from, string $to): array
     {
-        if (!$ctx->can('changes.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:changes.viewAll')) {
             throw HttpException::forbidden('You do not have permission to view the change calendar.');
         }
         $fromDate = $this->calendarDate($from);
@@ -741,27 +741,27 @@ final class ChangeService
 
     private function requireManage(AuthContextDTO $ctx, ?ChangeDTO $change = null, ?array $assetIds = null): void
     {
-        if (!$ctx->can('changes.manage')) {
+        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage changes.');
         }
         if ($change !== null && $change->archived) {
             throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
         }
         $scopeAssets = $assetIds ?? ($change?->assetIds ?? []);
-        if ($scopeAssets !== [] && !$this->canActOnScope($ctx, 'changes.manage', $scopeAssets)) {
+        if ($scopeAssets !== [] && !$this->canActOnScope($ctx, 'app:tiny_tickets:changes.manage', $scopeAssets)) {
             throw HttpException::forbidden('You do not have permission to manage changes in this scope.');
         }
     }
 
     private function requireApprove(AuthContextDTO $ctx, ?ChangeDTO $change = null): void
     {
-        if (!$ctx->can('changes.approve')) {
+        if (!$ctx->can('app:tiny_tickets:changes.approve')) {
             throw HttpException::forbidden('Only change managers can approve or reject changes.');
         }
         if ($change !== null && $change->archived) {
             throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
         }
-        if ($change !== null && !$this->canActOnScope($ctx, 'changes.approve', $change->assetIds)) {
+        if ($change !== null && !$this->canActOnScope($ctx, 'app:tiny_tickets:changes.approve', $change->assetIds)) {
             throw HttpException::forbidden('You do not have permission to approve changes in this scope.');
         }
     }
@@ -769,13 +769,13 @@ final class ChangeService
     /** @param array<string,AssetDTO> $assetsById */
     private function canViewChangeFull(AuthContextDTO $ctx, ChangeDTO $change, array $assetsById): bool
     {
-        if ($ctx->tenantCan('changes.viewAll')) {
+        if ($ctx->tenantCan('app:tiny_tickets:changes.viewAll')) {
             return true;
         }
-        if (!$ctx->can('changes.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:changes.viewAll')) {
             return false;
         }
-        if ($ctx->allowsScoped('changes.viewAll', 'ci', $change->assetIds)) {
+        if ($ctx->allowsScoped('app:tiny_tickets:changes.viewAll', 'ci', $change->assetIds)) {
             return true;
         }
         $queueIds = [];
@@ -785,7 +785,7 @@ final class ChangeService
                 $queueIds[] = $asset->supportGroupId;
             }
         }
-        return $queueIds !== [] && $ctx->allowsScoped('changes.viewAll', 'queue', $queueIds);
+        return $queueIds !== [] && $ctx->allowsScoped('app:tiny_tickets:changes.viewAll', 'queue', $queueIds);
     }
 
     /** @param string[] $assetIds */

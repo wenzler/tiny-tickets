@@ -132,7 +132,7 @@ function slaCardHtml(vm) {
 
 function resolutionHtml(vm) {
   if (!vm.resolutionCode && !vm.resolutionNotes) return '';
-  const canSeeInternal = store.can('tickets.commentInternal');
+  const canSeeInternal = store.can('app:tiny_tickets:tickets.commentInternal');
   const notes = vm.resolutionNotes
     ? `<div class="tt-prose">${escapeHtml(vm.resolutionNotes)}</div>`
     : `<p class="small text-body-secondary mb-0">This incident was marked as resolved. If the issue returns, add a public reply and it will be reopened automatically.</p>`;
@@ -150,7 +150,7 @@ function resolutionHtml(vm) {
 
 function assetLinksHtml(vm) {
   const assets = Array.isArray(vm.assets) ? vm.assets : [];
-  const canViewAssets = store.can('assets.view');
+  const canViewAssets = store.can('app:tiny_tickets:assets.view');
   const empty = canViewAssets
     ? emptyState('bi-hdd-stack', 'No CIs linked', 'Use Edit incident to relate affected services, software or servers.')
     : emptyState('bi-hdd-stack', 'No CIs linked', 'No configuration items are currently related to this incident.');
@@ -179,7 +179,7 @@ function assetLinksHtml(vm) {
             ${canViewAssets ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
           const classes = `tt-asset-linked${asset.isDecommissioned ? ' is-decommissioned' : ''}`;
           return canViewAssets
-            ? `<a class="${classes}" href="#/admin/assets?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
+            ? `<a class="${classes}" href="#/configuration?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
             : `<div class="${classes}">${inner}</div>`;
         }).join('')}</div>` : empty}
         ${assets.some((asset) => asset.isDecommissioned) ? '<div class="tt-sla-note mt-2"><i class="bi bi-archive me-1" aria-hidden="true"></i>Decommissioned CIs stay linked for history but cannot be selected for new incidents.</div>' : ''}
@@ -410,7 +410,7 @@ export async function renderTicketDetailPage(navCtx) {
     shell.contentEl.appendChild(createAttachmentsPanel({
       entityType: 'ticket',
       entityId: ticket.id,
-      canUpload: store.can('tickets.update') || store.can('tickets.create'),
+      canUpload: store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.create'),
     }));
     appendWorkflowPanel(shell, { parentType: 'ticket', parentId: ticket.id });
   }

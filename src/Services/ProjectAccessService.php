@@ -33,28 +33,28 @@ final class ProjectAccessService
 
     public function canView(AuthContextDTO $ctx, ?string $projectId = null): bool
     {
-        return $this->can($ctx, 'projects.view', $projectId);
+        return $this->can($ctx, 'app:scope_crepe:projects.view', $projectId);
     }
 
     public function canWork(AuthContextDTO $ctx, ?string $projectId = null): bool
     {
-        return $this->can($ctx, 'projects.work', $projectId) || $this->can($ctx, 'projects.manage', $projectId);
+        return $this->can($ctx, 'app:scope_crepe:projects.work', $projectId) || $this->can($ctx, 'app:scope_crepe:projects.manage', $projectId);
     }
 
     public function canCeremony(AuthContextDTO $ctx, ?string $projectId = null): bool
     {
-        return $this->can($ctx, 'projects.ceremonies', $projectId) || $this->can($ctx, 'projects.manage', $projectId);
+        return $this->can($ctx, 'app:scope_crepe:projects.ceremonies', $projectId) || $this->can($ctx, 'app:scope_crepe:projects.manage', $projectId);
     }
 
     public function canManage(AuthContextDTO $ctx, ?string $projectId = null): bool
     {
-        return $this->can($ctx, 'projects.manage', $projectId);
+        return $this->can($ctx, 'app:scope_crepe:projects.manage', $projectId);
     }
 
     /** True when the actor can create a new project (tenant-wide manage capability). */
     public function canCreate(AuthContextDTO $ctx): bool
     {
-        return $ctx->tenantCan('projects.manage');
+        return $ctx->tenantCan('app:scope_crepe:projects.manage');
     }
 
     public function requireView(AuthContextDTO $ctx, ?string $projectId = null): void
@@ -94,13 +94,13 @@ final class ProjectAccessService
 
     public function canViewAny(AuthContextDTO $ctx): bool
     {
-        if (!$ctx->tokenAllows('projects.view')) {
+        if (!$ctx->tokenAllows('app:scope_crepe:projects.view')) {
             return false;
         }
-        if ($ctx->tenantCan('projects.view')) {
+        if ($ctx->tenantCan('app:scope_crepe:projects.view')) {
             return true;
         }
-        return $this->accessibleProjectIds($ctx, 'projects.view') !== [];
+        return $this->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view') !== [];
     }
 
     /**

@@ -9,6 +9,7 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { reportsTreeHtml } from '../ui/reports-tree.js';
 
 function scoreBadge(score) {
   if (!score) return badge('No score', 'secondary', 'bi-dash');
@@ -41,10 +42,10 @@ function sourceLabel(source) {
 function tz() { return store.timezone(); }
 
 export async function renderImprovementPage(navCtx) {
-  const canManage = store.can('improvement.manage') || store.can('tickets.viewAll');
+  const canManage = store.can('app:tiny_tickets:improvement.manage') || store.can('app:tiny_tickets:tickets.viewAll');
   const shell = renderShell({
-    path: '/improvement',
-    title: 'Continual improvement',
+    path: navCtx.path || '/improvement',
+    title: 'Improvement report',
     subtitle: 'Close the loop after incidents: satisfaction feedback, post-incident reviews, and owned improvement actions with due dates.',
     actionsHtml: `${canManage ? '<button type="button" class="btn btn-outline-secondary" data-action="new-pir"><i class="bi bi-journal-text me-1" aria-hidden="true"></i>New PIR</button> <button type="button" class="btn btn-primary" data-action="new-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New action</button>' : ''}`,
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading continual improvement…</div></div>',
@@ -67,7 +68,8 @@ export async function renderImprovementPage(navCtx) {
     const pending = feedbackRows.filter((f) => f.status !== 'submitted');
     const now = store.nowMs();
 
-    shell.contentEl.innerHTML = `
+    shell.contentEl.innerHTML = `${reportsTreeHtml('improvement')}
+
       <div class="row g-3 mb-4">
         ${statCard(fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', 'bi-star-fill', 'CSAT average', fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', `${fs.responses || 0} response${fs.responses === 1 ? '' : 's'} · ${fs.pending || 0} awaiting`)}
         ${statCard('primary', 'bi-emoji-smile', 'Satisfaction', fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', 'Scores of 4 or 5')}

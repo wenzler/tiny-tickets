@@ -131,7 +131,7 @@ final class SupportQueueService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->canAny(['admin.routing', 'admin.groups', 'admin.tenant'])) {
+        if (!$ctx->isMasterAdmin() && !$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
             throw HttpException::forbidden('You do not have permission to configure support queues.');
         }
     }

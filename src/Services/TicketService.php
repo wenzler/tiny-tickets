@@ -32,9 +32,9 @@ use TinyTickets\Transformers\TicketTransformer;
  * routing, comments, notifications and dashboard statistics.
  *
  * Access scopes:
- *  - tickets.viewAll at tenant scope (tenant_administrator, incident_manager, master_administrator / scoped): every incident in
+ *  - app:tiny_tickets:tickets.viewAll at tenant scope (core:tenant_administrator, app:tiny_tickets:incident_manager, core:master_administrator / scoped): every incident in
  *    the active tenant.
- *  - tickets.viewGroup / tickets.update (agent): incidents assigned to them,
+ *  - app:tiny_tickets:tickets.viewGroup / app:tiny_tickets:tickets.update (agent): incidents assigned to them,
  *    routed to one of their support groups, or requested by them.
  *  - everyone else (requester): incidents where requester email matches theirs.
  */
@@ -181,7 +181,7 @@ final class TicketService
      */
     public function create(AuthContextDTO $ctx, array $input): array
     {
-        if (!$ctx->can('tickets.create')) {
+        if (!$ctx->can('app:tiny_tickets:tickets.create')) {
             throw HttpException::forbidden('You do not have permission to report incidents.');
         }
 
@@ -199,7 +199,7 @@ final class TicketService
         // Agent action for a directory user: provision only this requester on
         // demand when the tenant's LDAP tree scope/filter resolves them.
         if ($this->directoryProvisioning !== null
-            && $ctx->canAny(['tickets.createOnBehalf', 'tickets.update'])
+            && $ctx->canAny(['app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update'])
             && strcasecmp($ticket->requester->email, $ctx->user->email) !== 0) {
             $this->directoryProvisioning->ensureRequesterFromDirectory($ctx, $ticket->requester->email);
         }
@@ -343,12 +343,12 @@ final class TicketService
      */
     public function update(AuthContextDTO $ctx, string $id, array $input): array
     {
-        if (!$ctx->can('tickets.update')) {
+        if (!$ctx->can('app:tiny_tickets:tickets.update')) {
             throw HttpException::forbidden('You do not have permission to update incidents.');
         }
         $ticket = $this->findAccessible($ctx, $id);
         if ($ticket->archived) throw HttpException::conflict('Archived incidents are read-only.', 'record_archived');
-        if (!$this->canWorkTicket($ctx, $ticket, 'tickets.update')) {
+        if (!$this->canWorkTicket($ctx, $ticket, 'app:tiny_tickets:tickets.update')) {
             throw HttpException::forbidden('You do not have permission to update this incident.');
         }
 
@@ -922,7 +922,7 @@ final class TicketService
             $errors['visibility'] = 'Select a valid visibility.';
         }
         $isInternal = $visibility === CommentDTO::VISIBILITY_INTERNAL;
-        if ($isInternal && !$ctx->can('tickets.commentInternal')) {
+        if ($isInternal && !$ctx->can('app:tiny_tickets:tickets.commentInternal')) {
             throw HttpException::forbidden('You do not have permission to add internal notes.');
         }
 
@@ -939,7 +939,7 @@ final class TicketService
 
         $now = Dates::now();
         $oldStatus = $ticket->status;
-        $staff = $ctx->can('tickets.update') && $this->canWorkTicket($ctx, $ticket, 'tickets.update');
+        $staff = $ctx->can('app:tiny_tickets:tickets.update') && $this->canWorkTicket($ctx, $ticket, 'app:tiny_tickets:tickets.update');
         if ($isInternal && !$staff) {
             throw HttpException::forbidden('You do not have permission to add internal notes to this incident.');
         }
@@ -1081,7 +1081,7 @@ final class TicketService
      */
     private function decorateDetail(array $detail, AuthContextDTO $ctx, string $ticketId): array
     {
-        if (!$ctx->canAny(['tickets.update', 'tickets.viewAll'])) {
+        if (!$ctx->canAny(['app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.viewAll'])) {
             return $detail;
         }
         if ($this->feedback !== null) {
@@ -1122,13 +1122,13 @@ final class TicketService
         if ($ticket->tenantId !== $ctx->tenant->id) {
             return false;
         }
-        if ($ctx->tenantCan('tickets.viewAll')) {
+        if ($ctx->tenantCan('app:tiny_tickets:tickets.viewAll')) {
             return true;
         }
         if ($this->isRequesterEmail($ctx, $ticket)) {
             return true;
         }
-        if ($ctx->canAny(['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'])) {
+        if ($ctx->canAny(['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'])) {
             if ($ticket->assigneeId === $ctx->user->id || $ticket->reportedById === $ctx->user->id) {
                 return true;
             }
@@ -1136,13 +1136,13 @@ final class TicketService
                 if (in_array($ticket->groupId, $ctx->user->groupIds, true)) {
                     return true;
                 }
-                foreach (['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'] as $permission) {
+                foreach (['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'] as $permission) {
                     if ($ctx->allowsScoped($permission, 'queue', [$ticket->groupId])) {
                         return true;
                     }
                 }
             }
-            foreach (['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'] as $permission) {
+            foreach (['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'] as $permission) {
                 if ($ctx->allowsScoped($permission, 'ci', $ticket->assetIds)) {
                     return true;
                 }
@@ -1179,11 +1179,11 @@ final class TicketService
         $scope = 'own';
         $groupIds = $ctx->user->groupIds;
         $assetScopeIds = [];
-        if ($ctx->tenantCan('tickets.viewAll')) {
+        if ($ctx->tenantCan('app:tiny_tickets:tickets.viewAll')) {
             $scope = 'all';
-        } elseif ($ctx->canAny(['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'])) {
+        } elseif ($ctx->canAny(['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'])) {
             $scope = 'agent';
-            $groupScopePermissions = ['tickets.viewAll', 'tickets.viewGroup', 'tickets.update'];
+            $groupScopePermissions = ['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'];
             $groupIds = array_values(array_unique(array_merge($groupIds, $ctx->scopedQueueIds($groupScopePermissions))));
             $assetScopeIds = $ctx->scopedCiIds($groupScopePermissions);
         }
@@ -1439,7 +1439,7 @@ final class TicketService
     private function userCanBeAssigned(\TinyTickets\Dto\UserDTO $user): bool
     {
         $permissions = $this->config->permissionsForRoles($user->roles);
-        return in_array('*', $permissions, true) || in_array('tickets.update', $permissions, true);
+        return in_array('*', $permissions, true) || in_array('app:tiny_tickets:tickets.update', $permissions, true);
     }
 
     private function addEvent(

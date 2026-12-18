@@ -53,7 +53,7 @@ final class NotificationController
     private function requireReviewer(): \TinyTickets\Dto\AuthContextDTO
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->can('admin.notifications')) {
+        if (!$ctx->can('core:admin.notifications')) {
             throw HttpException::forbidden('You do not have permission to review the email outbox.');
         }
         return $ctx;

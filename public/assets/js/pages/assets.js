@@ -252,8 +252,8 @@ function assetDetailHtml(asset) {
 }
 
 export async function renderAssetsPage(navCtx) {
-  const canViewAllAssets = store.can('assets.view');
-  const canManage = store.can('assets.manage');
+  const canViewAllAssets = store.can('app:tiny_tickets:assets.view');
+  const canManage = store.can('app:tiny_tickets:assets.manage');
   const meta = store.state.meta;
   const actionButtons = [];
   if (!canViewAllAssets) {
@@ -268,8 +268,8 @@ export async function renderAssetsPage(navCtx) {
   const environments = meta.environments || [];
 
   const shell = renderShell({
-    path: canViewAllAssets ? '/admin/assets' : '/my-cis',
-    title: canViewAllAssets ? 'Assets & CIs' : 'My configuration items',
+    path: canViewAllAssets ? '/configuration' : '/my-cis',
+    title: canViewAllAssets ? 'Configuration items' : 'My configuration items',
     subtitle: canViewAllAssets
       ? 'Configuration items — services, software and servers — that incidents can be related to.'
       : 'Detailed information about the configuration items you own, and the changes that may affect them.',
@@ -513,7 +513,7 @@ export async function renderAssetsPage(navCtx) {
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'asset',
         entityId: asset.id,
-        canUpload: store.can('assets.manage') || store.can('ci.updateAny'),
+        canUpload: store.can('app:tiny_tickets:assets.manage') || store.can('app:tiny_tickets:ci.updateAny'),
       }));
       modal.show();
     } catch (error) {

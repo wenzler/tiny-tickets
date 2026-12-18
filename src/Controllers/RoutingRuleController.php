@@ -65,7 +65,7 @@ final class RoutingRuleController
     private function requireManager(): AuthContextDTO
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->can('admin.routing')) {
+        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
             throw HttpException::forbidden('You do not have permission to manage routing rules.');
         }
         return $ctx;

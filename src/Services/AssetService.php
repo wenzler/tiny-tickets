@@ -45,7 +45,7 @@ final class AssetService
     }
 
     /**
-     * Staff with assets.view see the whole register; every other user sees
+     * Staff with app:tiny_tickets:assets.view see the whole register; every other user sees
      * only the configuration items they own (for the "My CIs" owner view).
      *
      * @return AssetDTO[]
@@ -53,7 +53,7 @@ final class AssetService
     public function list(AuthContextDTO $ctx): array
     {
         $all = $this->assets->forTenant($ctx->tenant->id);
-        if ($ctx->tenantCan('assets.view') || $ctx->tenantCan('assets.manage') || $ctx->tenantCan('ci.updateAny')) {
+        if ($ctx->tenantCan('app:tiny_tickets:assets.view') || $ctx->tenantCan('app:tiny_tickets:assets.manage') || $ctx->tenantCan('app:tiny_tickets:ci.updateAny')) {
             return $all;
         }
         return array_values(array_filter($all, fn (AssetDTO $asset): bool => $this->canSeeAsset($ctx, $asset)));
@@ -74,7 +74,7 @@ final class AssetService
 
     private function canSeeAsset(AuthContextDTO $ctx, AssetDTO $asset): bool
     {
-        if ($ctx->tenantCan('assets.view') || $ctx->tenantCan('assets.manage') || $ctx->tenantCan('ci.updateAny')) {
+        if ($ctx->tenantCan('app:tiny_tickets:assets.view') || $ctx->tenantCan('app:tiny_tickets:assets.manage') || $ctx->tenantCan('app:tiny_tickets:ci.updateAny')) {
             return true;
         }
         if ($asset->ownerId === $ctx->user->id) {
@@ -82,25 +82,25 @@ final class AssetService
         }
         $ciIds = [$asset->id];
         $queueIds = $asset->supportGroupId !== null ? [$asset->supportGroupId] : [];
-        return $ctx->allowsScoped('assets.view', 'ci', $ciIds)
-            || $ctx->allowsScoped('assets.manage', 'ci', $ciIds)
-            || $ctx->allowsScoped('assets.view', 'queue', $queueIds)
-            || $ctx->allowsScoped('assets.manage', 'queue', $queueIds);
+        return $ctx->allowsScoped('app:tiny_tickets:assets.view', 'ci', $ciIds)
+            || $ctx->allowsScoped('app:tiny_tickets:assets.manage', 'ci', $ciIds)
+            || $ctx->allowsScoped('app:tiny_tickets:assets.view', 'queue', $queueIds)
+            || $ctx->allowsScoped('app:tiny_tickets:assets.manage', 'queue', $queueIds);
     }
 
     private function canManageAsset(AuthContextDTO $ctx, AssetDTO $asset, bool $allowDiscoveryUpdate = false): bool
     {
-        if ($ctx->tenantCan('assets.manage')) {
+        if ($ctx->tenantCan('app:tiny_tickets:assets.manage')) {
             return true;
         }
-        if ($ctx->can('assets.manage')) {
+        if ($ctx->can('app:tiny_tickets:assets.manage')) {
             $ciIds = [$asset->id];
             $queueIds = $asset->supportGroupId !== null ? [$asset->supportGroupId] : [];
-            if ($ctx->allowsScoped('assets.manage', 'ci', $ciIds) || $ctx->allowsScoped('assets.manage', 'queue', $queueIds)) {
+            if ($ctx->allowsScoped('app:tiny_tickets:assets.manage', 'ci', $ciIds) || $ctx->allowsScoped('app:tiny_tickets:assets.manage', 'queue', $queueIds)) {
                 return true;
             }
         }
-        return $allowDiscoveryUpdate && $ctx->can('ci.updateAny') && $ctx->tenantCan('ci.updateAny');
+        return $allowDiscoveryUpdate && $ctx->can('app:tiny_tickets:ci.updateAny') && $ctx->tenantCan('app:tiny_tickets:ci.updateAny');
     }
 
     /** @return array<string, array{total:int, open:int}> */
@@ -111,7 +111,7 @@ final class AssetService
 
     public function create(AuthContextDTO $ctx, array $input): AssetDTO
     {
-        if (!$ctx->can('assets.manage') && !$ctx->can('ci.register')) {
+        if (!$ctx->can('app:tiny_tickets:assets.manage') && !$ctx->can('app:tiny_tickets:ci.register')) {
             throw HttpException::forbidden('You do not have permission to register configuration items.');
         }
         $now = Dates::now();
@@ -186,7 +186,7 @@ final class AssetService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): AssetDTO
     {
-        if (!$ctx->can('assets.manage') && !$ctx->can('ci.updateAny')) {
+        if (!$ctx->can('app:tiny_tickets:assets.manage') && !$ctx->can('app:tiny_tickets:ci.updateAny')) {
             throw HttpException::forbidden('You do not have permission to manage configuration items.');
         }
         $existing = $this->findOrFail($ctx, $id);
@@ -273,7 +273,7 @@ final class AssetService
 
     public function decommission(AuthContextDTO $ctx, string $id, array $input): AssetDTO
     {
-        if (!$ctx->can('assets.manage')) {
+        if (!$ctx->can('app:tiny_tickets:assets.manage')) {
             throw HttpException::forbidden('You do not have permission to manage configuration items.');
         }
         $existing = $this->findOrFail($ctx, $id);
@@ -318,7 +318,7 @@ final class AssetService
 
     public function reactivate(AuthContextDTO $ctx, string $id): AssetDTO
     {
-        if (!$ctx->can('assets.manage')) {
+        if (!$ctx->can('app:tiny_tickets:assets.manage')) {
             throw HttpException::forbidden('You do not have permission to manage configuration items.');
         }
         $existing = $this->findOrFail($ctx, $id);
@@ -349,7 +349,7 @@ final class AssetService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('assets.manage')) {
+        if (!$ctx->can('app:tiny_tickets:assets.manage')) {
             throw HttpException::forbidden('You do not have permission to manage configuration items.');
         }
     }

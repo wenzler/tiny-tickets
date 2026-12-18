@@ -42,8 +42,8 @@ final class ApprovalService
             'approvals' => $view,
             'total' => count($view),
             'permissions' => [
-                'canRequest' => $ctx->can('approvals.request'),
-                'canManage' => $ctx->can('approvals.manage'),
+                'canRequest' => $ctx->can('app:tiny_tickets:approvals.request'),
+                'canManage' => $ctx->can('app:tiny_tickets:approvals.manage'),
             ],
         ];
     }
@@ -61,7 +61,7 @@ final class ApprovalService
     /** @return array<string, mixed> */
     public function create(AuthContextDTO $ctx, array $input): array
     {
-        if (!$ctx->can('approvals.request')) {
+        if (!$ctx->can('app:tiny_tickets:approvals.request')) {
             throw HttpException::forbidden('You do not have permission to request approvals.');
         }
         $parent = $this->parents->assertView($ctx, (string) ($input['parentType'] ?? ''), (string) ($input['parentId'] ?? ''));
@@ -266,7 +266,7 @@ final class ApprovalService
         }
         $allowed = $ctx->user->id === $approval->requestedById
             || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
-            || $ctx->can('approvals.manage');
+            || $ctx->can('app:tiny_tickets:approvals.manage');
         if (!$allowed) {
             throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
         }
@@ -337,7 +337,7 @@ final class ApprovalService
             'updatedAt' => $approval->updatedAt,
             'permissions' => [
                 'canDecide' => $approval->status === 'pending' && $this->matchingStepIndex($ctx, $approval) !== null,
-                'canCancel' => $approval->status === 'pending' && ($ctx->user->id === $approval->requestedById || $ctx->can('approvals.manage')),
+                'canCancel' => $approval->status === 'pending' && ($ctx->user->id === $approval->requestedById || $ctx->can('app:tiny_tickets:approvals.manage')),
                 'isRequester' => $ctx->user->id === $approval->requestedById,
             ],
         ];
@@ -393,7 +393,7 @@ final class ApprovalService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['approvals.view', 'approvals.request', 'approvals.decide', 'approvals.manage'])) {
+        if (!$ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage'])) {
             throw HttpException::forbidden('You do not have permission to view approvals.');
         }
     }

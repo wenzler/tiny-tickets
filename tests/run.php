@@ -161,7 +161,7 @@ test('setup creates tenant, group, master admin and secrets.json', function () u
     same(true, $app->setup->isInitialized());
     same('northwind', $setupResult['tenant']->slug);
     same('alex.morgan@northwind.example', $setupResult['user']->email);
-    same(['master_administrator'], $setupResult['user']->roles);
+    same(['core:master_administrator'], $setupResult['user']->roles);
     same(null, $setupResult['user']->tenantId, 'master administrators are global accounts above tenants');
     same([], $setupResult['user']->groupIds, 'master administrators are not members of tenant support groups');
     same('global', $setupResult['user']->assignments[0]->scopeType);
@@ -181,7 +181,7 @@ test('setup creates tenant, group, master admin and secrets.json', function () u
     same('0600', substr(sprintf('%o', fileperms($secretsPath)), -4));
 
     $adminCtx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
-    ok($adminCtx->can('admin.tenants'), 'master has wildcard permission');
+    ok($adminCtx->can('core:admin.tenants'), 'master has wildcard permission');
     ok($adminCtx->isMasterAdmin());
     // Master context works on the active tenant without being tenant-bound.
     $autoCtx = $app->auth->contextForUser($setupResult['user']);
@@ -214,33 +214,33 @@ test('master can create additional support groups with unique codes', function (
 test('master creates tenant admin, agents and a requester', function () use ($app, &$adminCtx, &$networkGroup, &$serviceDeskGroup, &$tenantAdmin, &$agent1, &$agent2, &$requester): void {
     $tenantAdmin = $app->userService->create($adminCtx, [
         'name' => 'Tessa Admin', 'email' => 'tessa@northwind.example', 'title' => 'IT Manager',
-        'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$serviceDeskGroup->id],
+        'role' => 'core:tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$serviceDeskGroup->id],
     ]);
     $agent1 = $app->userService->create($adminCtx, [
         'name' => 'Aaron Agent', 'email' => 'aaron@northwind.example', 'title' => 'Network Analyst',
-        'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+        'role' => 'app:tiny_tickets:incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
     ]);
     $agent2 = $app->userService->create($adminCtx, [
         'name' => 'Bianca Agent', 'email' => 'bianca@northwind.example', 'title' => 'Network Analyst',
-        'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
+        'role' => 'app:tiny_tickets:incident_coordinator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$networkGroup->id],
     ]);
     $requester = $app->userService->create($adminCtx, [
-        'name' => 'Rita Requester', 'email' => 'rita@northwind.example', 'role' => 'service_requester',
+        'name' => 'Rita Requester', 'email' => 'rita@northwind.example', 'role' => 'app:tiny_tickets:service_requester',
         'password' => 'Str0ngPassword!123', 'groupIds' => [],
     ]);
-    same('tenant_administrator', $tenantAdmin->primaryRole());
+    same('core:tenant_administrator', $tenantAdmin->primaryRole());
     same([$networkGroup->id], $agent1->groupIds);
-    same('service_requester', $requester->primaryRole());
+    same('app:tiny_tickets:service_requester', $requester->primaryRole());
     ok(password_verify('Str0ngPassword!123', $agent1->passwordHash));
 });
 
 test('duplicate email and weak password are rejected', function () use ($app, &$adminCtx): void {
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
-        'name' => 'Duplicate', 'email' => 'AARON@northwind.example', 'role' => 'incident_coordinator', 'password' => 'Str0ngPassword!123',
+        'name' => 'Duplicate', 'email' => 'AARON@northwind.example', 'role' => 'app:tiny_tickets:incident_coordinator', 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['email']));
     $e2 = expectHttp(fn () => $app->userService->create($adminCtx, [
-        'name' => 'Weak', 'email' => 'weak@northwind.example', 'role' => 'incident_coordinator', 'password' => 'password',
+        'name' => 'Weak', 'email' => 'weak@northwind.example', 'role' => 'app:tiny_tickets:incident_coordinator', 'password' => 'password',
     ]), 422, 'validation_failed');
     ok(isset($e2->details['fields']['password']));
 });
@@ -248,7 +248,7 @@ test('duplicate email and weak password are rejected', function () use ($app, &$
 test('tenant admin cannot create or edit master administrators', function () use ($app, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $e = expectHttp(fn () => $app->userService->create($ctx, [
-        'name' => 'Evil Master', 'email' => 'evil@northwind.example', 'role' => 'master_administrator', 'password' => 'Str0ngPassword!123',
+        'name' => 'Evil Master', 'email' => 'evil@northwind.example', 'role' => 'core:master_administrator', 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['role']));
 });
@@ -257,7 +257,7 @@ test('user transformer never exposes passwordHash', function () use ($app, &$adm
     $transformer = new UserTransformer($app->itsm);
     $data = $transformer->toApi($agent1);
     ok(!array_key_exists('passwordHash', $data), 'passwordHash must not be transformed into API output');
-    same('incident_coordinator', $data['role']);
+    same('app:tiny_tickets:incident_coordinator', $data['role']);
     same('Aaron Agent', $data['name']);
 });
 
@@ -269,7 +269,7 @@ test('agent cannot manage users or groups', function () use ($app, &$agent1): vo
 
 test('last master admin cannot be demoted or deactivated', function () use ($app, &$setupResult): void {
     $ctx = $app->auth->contextForUser($setupResult['user'], $setupResult['tenant']->id);
-    expectHttp(fn () => $app->userService->update($ctx, $setupResult['user']->id, ['role' => 'incident_coordinator']), 422, 'validation_failed');
+    expectHttp(fn () => $app->userService->update($ctx, $setupResult['user']->id, ['role' => 'app:tiny_tickets:incident_coordinator']), 422, 'validation_failed');
     expectHttp(fn () => $app->userService->deactivate($ctx, $setupResult['user']->id), 422, 'validation_failed');
 });
 
@@ -316,8 +316,8 @@ $firstTicket = null;
 
 test('requester context and self-service incident creation', function () use ($app, &$adminCtx, &$requester, &$requesterCtx, &$firstTicket, &$networkGroup, &$agent1, &$agent2): void {
     $requesterCtx = $app->auth->contextForUser($requester);
-    ok(!$requesterCtx->can('tickets.update'));
-    ok($requesterCtx->can('tickets.create'));
+    ok(!$requesterCtx->can('app:tiny_tickets:tickets.update'));
+    ok($requesterCtx->can('app:tiny_tickets:tickets.create'));
 
     $firstTicket = $app->ticketService->create($requesterCtx, [
         'title' => 'VPN client keeps disconnecting',
@@ -714,7 +714,7 @@ test('master creates a second tenant with its own group, admin and incidents', f
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
     $groupB = $app->groupService->create($ctxB, ['name' => 'IT Helpdesk']);
     $adminB = $app->userService->create($ctxB, [
-        'name' => 'Carla Contoso', 'email' => 'carla@contoso.example', 'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupB->id],
+        'name' => 'Carla Contoso', 'email' => 'carla@contoso.example', 'role' => 'core:tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupB->id],
     ]);
     $adminBCtx = $app->auth->contextForUser($adminB);
     $ticketB = $app->ticketService->create($adminBCtx, [
@@ -1036,7 +1036,7 @@ test('asset permissions, CI owner access and tenant isolation are enforced', fun
     expectHttp(fn () => $app->assetService->create($agentCtx, ['name' => 'Agent-created CI', 'type' => 'service']), 403, 'forbidden');
     expectHttp(fn () => $app->assetService->decommission($agentCtx, 'ast_whatever', ['reason' => 'test']), 403, 'forbidden');
 
-    // Requesters without assets.view only see CIs they personally own.
+    // Requesters without app:tiny_tickets:assets.view only see CIs they personally own.
     same([], $app->assetService->list($requesterCtx), 'non-owner requesters see no CI inventory');
     expectHttp(fn () => $app->assetService->get($requesterCtx, $serviceAsset->id), 404, 'asset_not_found');
     $rita = $app->usersRepo->findByEmail('rita@northwind.example');
@@ -1154,18 +1154,18 @@ test('change roles, validation and full vs owner-basic visibility', function () 
     // Multi-role support: an agent can also be a change agent.
     $hybrid = $app->userService->create($adminCtx, [
         'name' => 'Hybrid Agent', 'email' => 'hybrid@northwind.example', 'title' => 'Service & Change Analyst',
-        'roles' => ['incident_coordinator', 'change_coordinator'], 'password' => 'Str0ngPassword!123',
+        'roles' => ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:change_coordinator'], 'password' => 'Str0ngPassword!123',
     ]);
-    same(['incident_coordinator', 'change_coordinator'], $hybrid->roles);
+    same(['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:change_coordinator'], $hybrid->roles);
     $hybridCtx = $app->auth->contextForUser($hybrid);
-    ok($hybridCtx->can('tickets.update') && $hybridCtx->can('assets.view'));
-    ok($hybridCtx->can('changes.manage') && $hybridCtx->can('changes.viewAll') && !$hybridCtx->can('changes.approve'));
+    ok($hybridCtx->can('app:tiny_tickets:tickets.update') && $hybridCtx->can('app:tiny_tickets:assets.view'));
+    ok($hybridCtx->can('app:tiny_tickets:changes.manage') && $hybridCtx->can('app:tiny_tickets:changes.viewAll') && !$hybridCtx->can('app:tiny_tickets:changes.approve'));
 
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $e = expectHttp(fn () => $app->userService->create($tessaCtx, [
-        'name' => 'Bad Master', 'email' => 'badmaster@northwind.example', 'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123',
+        'name' => 'Bad Master', 'email' => 'badmaster@northwind.example', 'roles' => ['core:master_administrator'], 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
-    ok(isset($e->details['fields']['roles']), 'tenant admin cannot grant master_administrator through multi-role input');
+    ok(isset($e->details['fields']['roles']), 'tenant admin cannot grant core:master_administrator through multi-role input');
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'No Roles', 'email' => 'noroles@northwind.example', 'roles' => [], 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
@@ -1173,17 +1173,17 @@ test('change roles, validation and full vs owner-basic visibility', function () 
 
     $changeAgentUser = $app->userService->create($adminCtx, [
         'name' => 'Cara Change Agent', 'email' => 'cara@northwind.example', 'title' => 'Change Coordinator',
-        'role' => 'change_coordinator', 'password' => 'Str0ngPassword!123',
+        'role' => 'app:tiny_tickets:change_coordinator', 'password' => 'Str0ngPassword!123',
     ]);
     $changeManagerUser = $app->userService->create($adminCtx, [
         'name' => 'Miles Change Manager', 'email' => 'miles@northwind.example', 'title' => 'Change Manager',
-        'role' => 'change_manager', 'password' => 'Str0ngPassword!123',
+        'role' => 'app:tiny_tickets:change_manager', 'password' => 'Str0ngPassword!123',
     ]);
     $changeAgentCtx = $app->auth->contextForUser($changeAgentUser);
     $changeManagerCtx = $app->auth->contextForUser($changeManagerUser);
-    ok($changeAgentCtx->can('changes.manage') && $changeAgentCtx->can('changes.viewAll') && !$changeAgentCtx->can('changes.approve'));
-    ok($changeManagerCtx->can('changes.manage') && $changeManagerCtx->can('changes.approve') && $changeManagerCtx->can('changes.viewAll'));
-    ok(!$changeAgentCtx->can('tickets.update') && !$changeAgentCtx->can('assets.manage'));
+    ok($changeAgentCtx->can('app:tiny_tickets:changes.manage') && $changeAgentCtx->can('app:tiny_tickets:changes.viewAll') && !$changeAgentCtx->can('app:tiny_tickets:changes.approve'));
+    ok($changeManagerCtx->can('app:tiny_tickets:changes.manage') && $changeManagerCtx->can('app:tiny_tickets:changes.approve') && $changeManagerCtx->can('app:tiny_tickets:changes.viewAll'));
+    ok(!$changeAgentCtx->can('app:tiny_tickets:tickets.update') && !$changeAgentCtx->can('app:tiny_tickets:assets.manage'));
 
     // Two CIs owned by different non-change users (Rita: requester, Tessa: tenant admin).
     $changeCiA = $app->assetService->create($adminCtx, ['name' => 'Change Target Service A', 'type' => 'service', 'ownerId' => $requester->id, 'criticality' => 'high']);
@@ -1511,16 +1511,16 @@ test('scoped role assignments filter tickets and CIs; privileged roles are maste
 
     $coordinator = $app->userService->create($adminCtx, [
         'name' => 'Scoped Coordinator', 'email' => 'scoped.' . $tag . '@northwind.example',
-        'assignments' => [['role' => 'incident_coordinator', 'scopeType' => 'queue', 'scopeId' => $networkGroup->id]],
+        'assignments' => [['role' => 'app:tiny_tickets:incident_coordinator', 'scopeType' => 'queue', 'scopeId' => $networkGroup->id]],
         'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
     ]);
-    same(['incident_coordinator'], $coordinator->roles);
+    same(['app:tiny_tickets:incident_coordinator'], $coordinator->roles);
     same('queue', $coordinator->assignments[0]->scopeType);
     $coordCtx = $app->auth->contextForUser($coordinator);
-    ok($coordCtx->can('tickets.update'));
-    ok(!$coordCtx->tenantCan('tickets.update'));
-    ok($coordCtx->allowsScoped('tickets.update', 'queue', [$networkGroup->id]));
-    ok(!$coordCtx->allowsScoped('tickets.update', 'queue', [$serviceDeskTicket['groupId']]));
+    ok($coordCtx->can('app:tiny_tickets:tickets.update'));
+    ok(!$coordCtx->tenantCan('app:tiny_tickets:tickets.update'));
+    ok($coordCtx->allowsScoped('app:tiny_tickets:tickets.update', 'queue', [$networkGroup->id]));
+    ok(!$coordCtx->allowsScoped('app:tiny_tickets:tickets.update', 'queue', [$serviceDeskTicket['groupId']]));
     same('Scoped queue ticket ' . $tag, $app->ticketService->show($coordCtx, $networkTicket['id'])['title']);
     expectHttp(fn () => $app->ticketService->show($coordCtx, $serviceDeskTicket['id']), 404, 'ticket_not_found');
     expectHttp(fn () => $app->ticketService->update($coordCtx, $serviceDeskTicket['id'], ['title' => 'Should fail']), 404, 'ticket_not_found');
@@ -1533,12 +1533,12 @@ test('scoped role assignments filter tickets and CIs; privileged roles are maste
 
     $assetAdmin = $app->userService->create($adminCtx, [
         'name' => 'Scoped Asset Manager', 'email' => 'asset.scope.' . $tag . '@northwind.example',
-        'assignments' => [['role' => 'asset_manager', 'scopeType' => 'ci', 'scopeId' => $serviceAsset->id]],
+        'assignments' => [['role' => 'app:tiny_tickets:configuration_manager', 'scopeType' => 'ci', 'scopeId' => $serviceAsset->id]],
         'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $assetCtx = $app->auth->contextForUser($assetAdmin);
-    ok($assetCtx->can('assets.manage'));
-    ok(!$assetCtx->tenantCan('assets.manage'));
+    ok($assetCtx->can('app:tiny_tickets:assets.manage'));
+    ok(!$assetCtx->tenantCan('app:tiny_tickets:assets.manage'));
     same($serviceAsset->id, $app->assetService->get($assetCtx, $serviceAsset->id)->id);
     $otherCi = $app->assetService->create($adminCtx, ['name' => 'Unscoped CI ' . $tag, 'type' => 'service']);
     expectHttp(fn () => $app->assetService->get($assetCtx, $otherCi->id), 404, 'asset_not_found');
@@ -1552,13 +1552,13 @@ test('scoped role assignments filter tickets and CIs; privileged roles are maste
     $tenantCtx = $app->auth->contextForUser($tenantAdmin);
     $local = $app->userService->create($tenantCtx, [
         'name' => 'Local User ' . $tag, 'email' => 'local.user.' . $tag . '@northwind.example',
-        'assignments' => [['role' => 'service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
         'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
-    ok(in_array('service_requester', $local->roles, true));
+    ok(in_array('app:tiny_tickets:service_requester', $local->roles, true));
     $e = expectHttp(fn () => $app->userService->create($tenantCtx, [
         'name' => 'Illegal Admin', 'email' => 'illegal.admin.' . $tag . '@northwind.example',
-        'roles' => ['tenant_administrator'], 'password' => 'Str0ngPassword!123',
+        'roles' => ['core:tenant_administrator'], 'password' => 'Str0ngPassword!123',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['roles']));
 });
@@ -1567,7 +1567,7 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $tag = bin2hex(random_bytes(3));
     $gateway = $app->userService->create($adminCtx, [
         'name' => 'Mail Gateway ' . $tag, 'email' => 'gateway.' . $tag . '@northwind.example',
-        'roles' => ['message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['core:message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Mail agent', 'type' => 'mail_gateway']);
     ok(str_starts_with($gatewayToken['token'], 'tt_'));
@@ -1583,8 +1583,8 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $app->auth->setRequest($request);
     $tokenCtx = $app->auth->currentContext();
     ok($tokenCtx !== null && $tokenCtx->isTokenAuth());
-    ok($tokenCtx->can('mail.agent'));
-    ok(!$tokenCtx->can('admin.users'));
+    ok($tokenCtx->can('core:mail.agent'));
+    ok(!$tokenCtx->can('core:admin.users'));
     same($adminCtx->tenant->id, $tokenCtx->tenant->id);
     $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], ['authorization' => 'Bearer tt_invalid_token_value_1234567890']));
     same(null, $app->auth->currentContext(), 'invalid bearer token must not fall back to a session');
@@ -1593,7 +1593,7 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
 
     $discovery = $app->userService->create($adminCtx, [
         'name' => 'CI Discovery ' . $tag, 'email' => 'discovery.' . $tag . '@northwind.example',
-        'roles' => ['ci_discovery'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:ci_discovery'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     // Token type is rejected when the user's roles lack the required capability.
     $e = expectHttp(fn () => $app->userService->createApiToken($adminCtx, $discovery->id, ['name' => 'Bad type', 'type' => 'mail_gateway']), 422, 'validation_failed');
@@ -1602,8 +1602,8 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $updateToken = $app->userService->createApiToken($adminCtx, $discovery->id, ['name' => 'Register/update', 'type' => 'ci_register_update']);
     $registerCtx = $app->auth->contextForUser($discovery, null, $registerToken['apiToken']->abilities, $registerToken['apiToken']->id);
     $updateCtx = $app->auth->contextForUser($discovery, null, $updateToken['apiToken']->abilities, $updateToken['apiToken']->id);
-    ok($registerCtx->can('ci.register') && !$registerCtx->can('ci.updateAny'));
-    ok($updateCtx->can('ci.register') && $updateCtx->can('ci.updateAny'));
+    ok($registerCtx->can('app:tiny_tickets:ci.register') && !$registerCtx->can('app:tiny_tickets:ci.updateAny'));
+    ok($updateCtx->can('app:tiny_tickets:ci.register') && $updateCtx->can('app:tiny_tickets:ci.updateAny'));
 
     $created = $app->assetService->create($registerCtx, ['name' => 'Discovered ' . $tag, 'type' => 'server', 'hostname' => 'disc-' . $tag . '.example', 'ipAddress' => '10.50.0.10']);
     ok(str_starts_with($created->ciNumber, 'CI-'));
@@ -1643,14 +1643,14 @@ test('per-tenant directory config is admin-permission gated, encrypted and suppo
     ok($filter !== '' && str_contains($filter, 'mail') && str_contains($filter, 'alice@example.org'));
     // LDAP users can only be provisioned by master admins and need a directory entry id.
     $e = expectHttp(fn () => $app->userService->create($tenantCtx, [
-        'name' => 'Dir User', 'email' => 'dir.user@contoso.example', 'roles' => ['service_requester'],
+        'name' => 'Dir User', 'email' => 'dir.user@contoso.example', 'roles' => ['app:tiny_tickets:service_requester'],
         'password' => 'Str0ngPassword!123', 'authSource' => 'ldap', 'externalId' => 'uid=dir,dc=contoso,dc=example',
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['authSource']));
     $masterCtxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
     $ldapUser = $app->userService->create($masterCtxB, [
         'name' => 'Dir User', 'email' => 'dir.user.' . bin2hex(random_bytes(3)) . '@contoso.example',
-        'roles' => ['service_requester'], 'authSource' => 'ldap', 'externalId' => 'uid=dir,dc=contoso,dc=example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'authSource' => 'ldap', 'externalId' => 'uid=dir,dc=contoso,dc=example',
     ]);
     same('ldap', $ldapUser->authSource);
     same('', $ldapUser->passwordHash);
@@ -1691,7 +1691,7 @@ test('per-tenant directory config is admin-permission gated, encrypted and suppo
     }
 });
 
-test('authentication backend switch is admin.auth gated, converts a tenant admin and safely toggles directory sign-in', function () use ($app, &$adminCtx, &$tenantAdmin, $fakeLdapPort): void {
+test('authentication backend switch is core:admin.auth gated, converts a tenant admin and safely toggles directory sign-in', function () use ($app, &$adminCtx, &$tenantAdmin, $fakeLdapPort): void {
     $tag = bin2hex(random_bytes(3));
     $tenant = $app->tenantService->create($adminCtx, [
         'name' => 'Switch Tenant ' . $tag, 'slug' => 'switch-' . $tag, 'supportEmail' => 'desk@switch.example', 'timezone' => 'UTC',
@@ -1699,23 +1699,23 @@ test('authentication backend switch is admin.auth gated, converts a tenant admin
     $masterOnC = $app->auth->contextForUser($adminCtx->user, $tenant->id);
     $adminC = $app->userService->create($masterOnC, [
         'name' => 'Switch Admin', 'email' => 'admin.' . $tag . '@switch.example',
-        'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'active' => true,
+        'role' => 'core:tenant_administrator', 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $requesterC = $app->userService->create($masterOnC, [
         'name' => 'Switch Requester', 'email' => 'requester.' . $tag . '@switch.example',
-        'role' => 'service_requester', 'password' => 'Str0ngPassword!123', 'active' => true,
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $managerC = $app->userService->create($masterOnC, [
         'name' => 'Switch Manager', 'email' => 'manager.' . $tag . '@switch.example',
-        'role' => 'incident_manager', 'password' => 'Str0ngPassword!123', 'active' => true,
+        'role' => 'app:tiny_tickets:incident_manager', 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $adminCCtx = $app->auth->contextForUser($adminC);
     $reqCCtx = $app->auth->contextForUser($requesterC);
     $northwindAdminCtx = $app->auth->contextForUser($tenantAdmin);
     try {
-        // Permission split: tenant administrators with admin.auth manage only their own tenant's auth backend.
-        ok($adminCCtx->can('admin.auth'));
-        ok(!$reqCCtx->can('admin.auth'));
+        // Permission split: tenant administrators with core:admin.auth manage only their own tenant's auth backend.
+        ok($adminCCtx->can('core:admin.auth'));
+        ok(!$reqCCtx->can('core:admin.auth'));
         expectHttp(fn () => $app->directoryService->save($reqCCtx, $tenant->id, ['host' => '127.0.0.1']), 403, 'forbidden');
         expectHttp(fn () => $app->directoryService->switchBackend($reqCCtx, $tenant->id, ['backend' => 'ldap']), 403, 'forbidden');
         expectHttp(fn () => $app->directoryService->save($northwindAdminCtx, $tenant->id, ['host' => '127.0.0.1']), 403, 'forbidden');
@@ -1744,10 +1744,9 @@ test('authentication backend switch is admin.auth gated, converts a tenant admin
         same('127.0.0.1', $overview['auth']['directory']['host']);
         ok(!$app->platformService->canAccessSetup($reqCCtx));
         expectHttp(fn () => $app->platformService->overview($reqCCtx), 403, 'forbidden');
-        $managerOverview = $app->platformService->overview($app->auth->contextForUser($managerC));
-        same(true, $managerOverview['permissions']['canAccessSetup'], 'shared admin role can open Setup');
-        same(false, $managerOverview['auth']['canManageDirectory']);
-        same(null, $managerOverview['auth']['directory']['host'], 'directory details hidden without directory permission');
+        $managerCtx = $app->auth->contextForUser($managerC);
+        ok(!$app->platformService->canAccessSetup($managerCtx), 'process roles do not get Administration access');
+        expectHttp(fn () => $app->platformService->overview($managerCtx), 403, 'forbidden');
 
         // LDAP -> local requires an active tenant administrator and a strong confirmed password.
         $missingAdmin = expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local']), 422, 'validation_failed');
@@ -1782,7 +1781,7 @@ test('mail agent leases, delivers, retries/fails, processes bounces and uses iso
     $queue = $app->mailQueuesRepo->forTenant($adminCtx->tenant->id)[0];
     $gateway = $app->userService->create($adminCtx, [
         'name' => 'Mail Gateway Flow ' . $tag, 'email' => 'gateway.flow.' . $tag . '@northwind.example',
-        'roles' => ['message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['core:message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Flow', 'type' => 'mail_gateway']);
     $gwCtx = $app->auth->contextForUser($gateway, null, $gatewayToken['apiToken']->abilities, $gatewayToken['apiToken']->id);
@@ -2009,7 +2008,7 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     $firstGroup = $app->groupsRepo->forTenant($adminCtx->tenant->id)[0];
     $localService = $app->userService->create($adminCtx, [
         'name' => 'Local CI Bot ' . $tag, 'email' => 'local.svc.' . $tag . '@northwind.example',
-        'accountType' => 'service', 'roles' => ['ci_discovery', 'incident_coordinator'],
+        'accountType' => 'service', 'roles' => ['app:tiny_tickets:ci_discovery', 'app:tiny_tickets:incident_coordinator'],
         'groupIds' => [$firstGroup->id], 'active' => true,
     ]);
     same('service', $localService->accountType);
@@ -2027,14 +2026,14 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     expectHttp(fn () => $app->auth->establishSession($localService, $adminCtx->tenant->id), 403, 'forbidden');
     $localToken = $app->userService->createApiToken($adminCtx, $localService->id, ['name' => 'ci', 'type' => 'ci_register']);
     $localTokenCtx = $app->auth->contextForUser($localService, null, $localToken['apiToken']->abilities, $localToken['apiToken']->id);
-    ok($localTokenCtx->can('ci.register') && $localTokenCtx->isTokenAuth());
+    ok($localTokenCtx->can('app:tiny_tickets:ci.register') && $localTokenCtx->isTokenAuth());
     same('local', $app->userDirectories->providerForUser($localService)->type());
     expectHttp(fn () => $app->userDirectories->lookup($adminCtx, 'anything'), 409, 'directory_not_configured');
 
     // Local person accounts still require a password unless explicitly API-key-only.
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'No Password', 'email' => 'nopw.' . $tag . '@northwind.example',
-        'accountType' => 'person', 'roles' => ['service_requester'], 'active' => true,
+        'accountType' => 'person', 'roles' => ['app:tiny_tickets:service_requester'], 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['password']));
 
@@ -2042,14 +2041,14 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
     $e = expectHttp(fn () => $app->userService->create($ctxB, [
         'name' => 'Mixed Local', 'email' => 'mixed.' . $tag . '@contoso.example',
-        'roles' => ['service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['authSource']) || isset($e->details['fields']['externalId']), 'local non-master blocked in LDAP tenant');
 
     // Master administrators remain the local-only exception.
     $localMaster = $app->userService->create($ctxB, [
         'name' => 'Local Master ' . $tag, 'email' => 'local.master.' . $tag . '@contoso.example',
-        'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['core:master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     same('local', $localMaster->authSource);
     same('person', $localMaster->accountType);
@@ -2058,7 +2057,7 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     // LDAP service account: still provisioned from the directory (externalId/directoryId), but forced API-key-only.
     $ldapService = $app->userService->create($ctxB, [
         'name' => 'LDAP Mail Bot ' . $tag, 'email' => 'ldap.mail.' . $tag . '@contoso.example',
-        'roles' => ['message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
+        'roles' => ['core:message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
         'externalId' => 'cn=svc-mail,ou=Service Accounts,dc=contoso,dc=example', 'active' => true,
     ]);
     same('ldap', $ldapService->authSource);
@@ -2069,7 +2068,7 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     same('ldap', $app->userDirectories->providerForUser($ldapService)->type());
     $ldapToken = $app->userService->createApiToken($ctxB, $ldapService->id, ['name' => 'mail', 'type' => 'mail_gateway']);
     $ldapTokenCtx = $app->auth->contextForUser($ldapService, null, $ldapToken['apiToken']->abilities, $ldapToken['apiToken']->id);
-    ok($ldapTokenCtx->can('mail.agent') && $ldapTokenCtx->isTokenAuth());
+    ok($ldapTokenCtx->can('core:mail.agent') && $ldapTokenCtx->isTokenAuth());
     $e = expectHttp(fn () => $app->userService->update($ctxB, $ldapService->id, ['password' => 'NewPassword!123']), 422, 'validation_failed');
     ok(isset($e->details['fields']['password']));
     // Service account cannot be switched off API-key-only.
@@ -2081,7 +2080,7 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     $_SESSION = [];
     $app->auth->setRequest($req);
     $ctxToken = $app->auth->currentContext();
-    ok($ctxToken !== null && $ctxToken->user->id === $ldapService->id && $ctxToken->can('mail.agent'));
+    ok($ctxToken !== null && $ctxToken->user->id === $ldapService->id && $ctxToken->can('core:mail.agent'));
     $app->auth->setRequest(null);
     $_SESSION = [];
 
@@ -2111,13 +2110,13 @@ test('user directory provider abstraction and API-key-only service accounts enfo
     $carlaCtx = $app->auth->contextForUser($carla);
     $ldapAnalyst = $app->userService->create($carlaCtx, [
         'name' => 'Contoso Analyst ' . $tag, 'email' => 'analyst.' . $tag . '@contoso.example',
-        'roles' => ['service_requester'], 'authSource' => 'ldap',
+        'roles' => ['app:tiny_tickets:service_requester'], 'authSource' => 'ldap',
         'externalId' => 'cn=analyst.' . $tag . ',dc=contoso,dc=example', 'active' => true,
     ]);
     same('ldap', $ldapAnalyst->authSource);
     $e = expectHttp(fn () => $app->userService->create($carlaCtx, [
         'name' => 'Bad Admin ' . $tag, 'email' => 'bad.admin.' . $tag . '@contoso.example',
-        'roles' => ['tenant_administrator'], 'authSource' => 'ldap',
+        'roles' => ['core:tenant_administrator'], 'authSource' => 'ldap',
         'externalId' => 'cn=bad,dc=contoso,dc=example', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['roles']));
@@ -2129,10 +2128,10 @@ test('master administrators are global accounts above tenants, not tenant users'
     $tag = bin2hex(random_bytes(3));
     $second = $app->userService->create($adminCtx, [
         'name' => 'Global Master ' . $tag, 'email' => 'global.master.' . $tag . '@northwind.example',
-        'roles' => ['master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['core:master_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     same(null, $second->tenantId);
-    same(['master_administrator'], $second->roles);
+    same(['core:master_administrator'], $second->roles);
     same('global', $second->assignments[0]->scopeType);
     same([], $second->groupIds);
     same('person', $second->accountType);
@@ -2140,7 +2139,7 @@ test('master administrators are global accounts above tenants, not tenant users'
     ok(!in_array($second->id, array_column($app->usersRepo->forTenant($adminCtx->tenant->id), 'id'), true));
     ok(!in_array($second->id, array_column($app->usersRepo->forTenant($tenantB->id), 'id'), true));
     $secondCtx = $app->auth->contextForUser($second, $tenantB->id);
-    ok($secondCtx->isMasterAdmin() && $secondCtx->can('admin.tenants'));
+    ok($secondCtx->isMasterAdmin() && $secondCtx->can('core:admin.tenants'));
     same($tenantB->id, $secondCtx->tenant->id, 'a global master can act in any tenant context');
     // Tenant administrators cannot edit or deactivate global masters.
     $tenantCtx = $app->auth->contextForUser($tenantAdmin);
@@ -2149,7 +2148,7 @@ test('master administrators are global accounts above tenants, not tenant users'
     // A master account cannot be combined with tenant roles or converted from a tenant account.
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'Mixed Master ' . $tag, 'email' => 'mixed.master.' . $tag . '@northwind.example',
-        'roles' => ['master_administrator', 'incident_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['core:master_administrator', 'app:tiny_tickets:incident_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['assignments']));
     // In an LDAP tenant, a tenant administrator is a normal directory-provisioned tenant user (not local-only).
@@ -2158,24 +2157,24 @@ test('master administrators are global accounts above tenants, not tenant users'
     // including for service / API-only accounts.
     $e = expectHttp(fn () => $app->userService->create($ctxB, [
         'name' => 'Missing Entry ' . $tag, 'email' => 'missing.entry.' . $tag . '@contoso.example',
-        'roles' => ['service_requester'], 'authSource' => 'ldap',
+        'roles' => ['app:tiny_tickets:service_requester'], 'authSource' => 'ldap',
         'externalId' => 'cn=missing.' . $tag . ',dc=contoso,dc=example', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['externalId']));
     $e = expectHttp(fn () => $app->userService->create($ctxB, [
         'name' => 'Missing Service ' . $tag, 'email' => 'missing.service.' . $tag . '@contoso.example',
-        'roles' => ['message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
+        'roles' => ['core:message_gateway'], 'accountType' => 'service', 'authSource' => 'ldap',
         'externalId' => 'cn=missing.service.' . $tag . ',dc=contoso,dc=example', 'active' => true,
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['externalId']));
     $ldapTenantAdmin = $app->userService->create($ctxB, [
         'name' => 'LDAP Tenant Admin ' . $tag, 'email' => 'ldap.tenant.admin.' . $tag . '@contoso.example',
-        'roles' => ['tenant_administrator'], 'authSource' => 'ldap',
+        'roles' => ['core:tenant_administrator'], 'authSource' => 'ldap',
         'externalId' => 'cn=tenant-admin.' . $tag . ',dc=contoso,dc=example', 'active' => true,
     ]);
     same('ldap', $ldapTenantAdmin->authSource);
     same($tenantB->id, $ldapTenantAdmin->tenantId);
-    same(['tenant_administrator'], $ldapTenantAdmin->roles);
+    same(['core:tenant_administrator'], $ldapTenantAdmin->roles);
     ok($ldapTenantAdmin->directoryId !== null && $ldapTenantAdmin->passwordHash === '');
     // Deactivate the extra global master so test data stays tidy (and last-master safeguard is unaffected).
     $off = $app->userService->deactivate($adminCtx, $second->id);
@@ -2189,10 +2188,10 @@ test('category management keeps immutable base sets and allows tenant custom cat
     $tag = bin2hex(random_bytes(3));
     $dataAdmin = $app->userService->create($adminCtx, [
         'name' => 'Data Admin ' . $tag, 'email' => 'data.admin.' . $tag . '@northwind.example',
-        'roles' => ['data_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $dataCtx = $app->auth->contextForUser($dataAdmin);
-    ok($dataCtx->can('admin.categories') && !$dataCtx->can('assets.manage'));
+    ok($dataCtx->can('app:tiny_tickets:data.manage') && !$dataCtx->can('app:tiny_tickets:assets.manage'));
     $base = $app->categoryService->listFor($dataCtx, 'problem');
     ok(count($base) >= 1 && $base[0]['base'] === true, 'base categories always included');
     $created = $app->categoryService->create($dataCtx, ['objectType' => 'problem', 'id' => 'custom-' . $tag, 'label' => 'Custom Problem ' . $tag, 'description' => 'Tenant custom']);
@@ -2215,11 +2214,11 @@ test('problem management lifecycle, known errors, workarounds and links', functi
     $tag = bin2hex(random_bytes(3));
     $manager = $app->userService->create($adminCtx, [
         'name' => 'Problem Manager ' . $tag, 'email' => 'problem.manager.' . $tag . '@northwind.example',
-        'roles' => ['problem_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:problem_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $coordinator = $app->userService->create($adminCtx, [
         'name' => 'Problem Coordinator ' . $tag, 'email' => 'problem.coord.' . $tag . '@northwind.example',
-        'roles' => ['problem_coordinator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:problem_coordinator'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $mgrCtx = $app->auth->contextForUser($manager);
     $coordCtx = $app->auth->contextForUser($coordinator);
@@ -2257,7 +2256,7 @@ test('service request lifecycle, approvals, fulfilment and scoped visibility', f
     $tag = bin2hex(random_bytes(3));
     $manager = $app->userService->create($adminCtx, [
         'name' => 'SR Manager ' . $tag, 'email' => 'sr.manager.' . $tag . '@northwind.example',
-        'roles' => ['service_request_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:service_request_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $mgrCtx = $app->auth->contextForUser($manager);
     $request = $app->serviceRequestService->create($requesterCtx, [
@@ -2288,7 +2287,7 @@ test('knowledge management KCS lifecycle, links and service coverage', function 
     $tag = bin2hex(random_bytes(3));
     $knowledge = $app->userService->create($adminCtx, [
         'name' => 'Knowledge Manager ' . $tag, 'email' => 'kb.manager.' . $tag . '@northwind.example',
-        'roles' => ['knowledge_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:knowledge_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $kbCtx = $app->auth->contextForUser($knowledge);
     $article = $app->knowledgeService->create($kbCtx, [
@@ -2454,7 +2453,7 @@ test('management modules register routes/meta through the shared registry and fo
     $pm = $app->userService->create($adminCtx, [
         'name' => 'Meta Problem Manager ' . $tag,
         'email' => 'meta.pm.' . $tag . '@northwind.example',
-        'roles' => ['problem_manager'],
+        'roles' => ['app:tiny_tickets:problem_manager'],
         'password' => 'Str0ngPassword!123',
         'active' => true,
     ]);
@@ -2470,7 +2469,7 @@ test('data management option lists are tenant-managed, base-immutable and drive 
     $tag = bin2hex(random_bytes(3));
     $dataAdmin = $app->userService->create($adminCtx, [
         'name' => 'List Admin ' . $tag, 'email' => 'list.admin.' . $tag . '@northwind.example',
-        'roles' => ['data_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $listCtx = $app->auth->contextForUser($dataAdmin);
     $descriptors = $app->dataListService->descriptors();
@@ -2688,9 +2687,33 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoUser = $app->usersRepo->findByEmail((string) $summary['login']['email']);
     ok($demoUser !== null, 'demo login exists');
     same($tenant->id, $demoUser->tenantId);
-    ok($demoUser->hasRole('tenant_administrator') && !$demoUser->hasRole('master_administrator'));
+    ok($demoUser->hasRole('core:tenant_administrator') && !$demoUser->hasRole('core:master_administrator'));
     ok($app->userDirectories->authenticate($demoUser, 'demo'), 'demo/demo credentials work');
     $demoCtx = $app->auth->contextForUser($demoUser);
+    // Explicit demo role accounts for verifying admin/workspace/approval boundaries.
+    $expectedDemo = [
+        'demo-admin' => ['core:master_administrator'],
+        'demo-tenant-admin' => ['core:tenant_administrator'],
+        'demo-user' => ['app:tiny_tickets:service_requester'],
+        'demo-service-owner' => ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'],
+        'demo-project-owner' => ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'],
+        'demo-drawer-owner' => ['app:doc_drawer:drawer_admin'],
+        'demo-data-admin' => ['app:tiny_tickets:data_admin'],
+        'demo-data-manager' => ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'],
+    ];
+    foreach ($expectedDemo as $login => $roles) {
+        $account = $app->usersRepo->findByEmail($login);
+        ok($account !== null, 'demo account exists: ' . $login);
+        foreach ($roles as $role) {
+            ok($account->hasRole($role), $login . ' has role ' . $role);
+        }
+        ok($app->userDirectories->authenticate($account, 'demo'), $login . ' / demo credentials work');
+    }
+    $demoAdmin = $app->usersRepo->findByEmail('demo-admin');
+    ok($demoAdmin !== null && $demoAdmin->tenantId === null, 'demo-admin is global installation master');
+    $demoUserAccount = $app->usersRepo->findByEmail('demo-user');
+    ok($demoUserAccount !== null && $app->platformService->canAccessSetup($app->auth->contextForUser($demoUserAccount)) === false, 'demo-user has no Administration access');
+    ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');
     same(120, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
     $demoServers = count(array_filter($app->assetService->list($demoCtx), static fn ($a) => $a->type === 'server'));
     same(100, $demoServers);
@@ -3438,10 +3461,10 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     $portable = $full;
     foreach ($portable['sections']['users'] as &$u) {
         $u['email'] = 'portable+' . $u['email'];
-        $u['roles'] = ['master_administrator', 'tenant_administrator'];
+        $u['roles'] = ['core:master_administrator', 'core:tenant_administrator'];
         $u['assignments'] = [
-            ['role' => 'master_administrator', 'scopeType' => 'global', 'scopeId' => null],
-            ['role' => 'tenant_administrator', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'core:master_administrator', 'scopeType' => 'global', 'scopeId' => null],
+            ['role' => 'core:tenant_administrator', 'scopeType' => 'tenant', 'scopeId' => null],
         ];
     }
     unset($u);
@@ -3460,8 +3483,8 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     $importedUser = $app->usersRepo->findByEmail('portable+carla@contoso.example');
     ok($importedUser !== null, 'portable user imported');
     same($target->id, $importedUser->tenantId);
-    ok(!$importedUser->hasRole('master_administrator'), 'master role stripped from imported tenant user');
-    ok($importedUser->hasRole('tenant_administrator'));
+    ok(!$importedUser->hasRole('core:master_administrator'), 'master role stripped from imported tenant user');
+    ok($importedUser->hasRole('core:tenant_administrator'));
     ok(!password_verify('Str0ngPassword!123', $importedUser->passwordHash), 'exported password cannot be reused; imported user needs a password reset');
     ok($importedUser->apiTokens === [], 'API tokens are not imported');
     $importedTicket = $app->ticketsRepo->forTenant($target->id)[0];
@@ -3752,7 +3775,7 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
     $carla = $app->usersRepo->findByEmail('carla@contoso.example');
     $carlaCtx = $app->auth->contextForUser($carla);
-    ok($carla !== null && $carlaCtx->can('admin.users'));
+    ok($carla !== null && $carlaCtx->can('core:admin.users'));
 
     // Update Contoso directory config (master) with mapping/auto-provision options.
     $saved = $app->directoryService->save($adminCtx, $tenantB->id, [
@@ -3761,11 +3784,11 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
         'userFilter' => '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
         'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
         'titleAttribute' => 'title', 'phoneAttribute' => 'telephoneNumber', 'locationAttribute' => 'physicalDeliveryOfficeName',
-        'autoProvision' => true, 'defaultRole' => 'service_requester',
+        'autoProvision' => true, 'defaultRole' => 'app:tiny_tickets:service_requester',
         'organisationName' => 'Contoso Default Org', 'organisationAttribute' => 'company', 'groupAttribute' => 'memberOf',
         'roleMappings' => [
-            ['group' => 'TinyTickets-Agents', 'role' => 'incident_coordinator'],
-            ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'incident_manager'],
+            ['group' => 'TinyTickets-Agents', 'role' => 'app:tiny_tickets:incident_coordinator'],
+            ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'app:tiny_tickets:incident_manager'],
         ],
     ]);
     ok($saved->autoProvision);
@@ -3775,14 +3798,14 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
     ok($apiDir !== null && count($apiDir['roleMappings']) === 2 && !array_key_exists('bindPasswordEncrypted', $apiDir));
 
     // Privileged roles cannot be mapped; invalid input validates.
-    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($adminCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'master_administrator']]]), 422, 'validation_failed');
+    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($adminCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'core:master_administrator']]]), 422, 'validation_failed');
     ok(isset($e->details['fields']['roleMappings']));
-    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($carlaCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'tenant_administrator']]]), 422, 'validation_failed');
+    $e = expectHttp(fn () => $app->directoryService->saveRoleMappings($carlaCtx, $tenantB->id, ['roleMappings' => [['group' => 'Domain Admins', 'role' => 'core:tenant_administrator']]]), 422, 'validation_failed');
     // Tenant admin can manage own mappings (non-privileged roles); another tenant admin cannot.
     $adminManaged = $app->directoryService->saveRoleMappings($carlaCtx, $tenantB->id, ['roleMappings' => [
-        ['group' => 'TinyTickets-Agents', 'role' => 'incident_coordinator'],
-        ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'incident_manager'],
-        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'change_manager'],
+        ['group' => 'TinyTickets-Agents', 'role' => 'app:tiny_tickets:incident_coordinator'],
+        ['group' => 'CN=TinyTickets-IncidentManagers,OU=Groups,DC=contoso,DC=example', 'role' => 'app:tiny_tickets:incident_manager'],
+        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'app:tiny_tickets:change_manager'],
     ]]);
     same(3, count($adminManaged->roleMappings));
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
@@ -3817,7 +3840,7 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
     same('ldap', $bob->authSource);
     same('ldap', $bob->externalId !== null ? 'ldap' : '');
     same('Procurement Manager', $bob->title);
-    same(['service_requester'], $bob->roles, 'default role applied when no group mapping matches');
+    same(['app:tiny_tickets:service_requester'], $bob->roles, 'default role applied when no group mapping matches');
     same($beforeUsers + 1, count($app->usersRepo->forTenant($tenantB->id)), 'only the selected directory user was added');
     $bobContact = $app->customerContactsRepo->findByEmail($tenantB->id, 'bob.buyer@contoso.example');
     ok($bobContact !== null && $bobContact->source === 'ldap' && $bobContact->userId === $bob->id);
@@ -3837,7 +3860,7 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
     same('ldap', $alice->authSource);
     $aliceRoles = $alice->roles;
     sort($aliceRoles);
-    same(['incident_coordinator', 'incident_manager'], $aliceRoles, 'AD group memberships mapped to tenant roles');
+    same(['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:incident_manager'], $aliceRoles, 'AD group memberships mapped to tenant roles');
     $aliceContact = $app->customerContactsRepo->findByEmail($tenantB->id, 'alice.example@contoso.example');
     ok($aliceContact !== null && $aliceContact->userId === $alice->id && $aliceContact->organisationId === $contosoOrg->id);
     $ctxAfterAlice = $app->auth->currentContext();
@@ -3851,7 +3874,7 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
     $fabrikamOrg = $app->customerOrganisationsRepo->find($tenantB->id, $evanContact->organisationId);
     ok($fabrikamOrg !== null && $fabrikamOrg->name === 'Fabrikam Ltd' && $fabrikamOrg->source === 'ldap');
     ok($fabrikamOrg->id !== $contosoOrg->id, 'organisation attribute splits AD tree into customer organisations');
-    same(['incident_coordinator'], $evanCtx->user->roles);
+    same(['app:tiny_tickets:incident_coordinator'], $evanCtx->user->roles);
     @$app->auth->logout();
     $_SESSION = [];
 
@@ -3863,25 +3886,25 @@ test('LDAP/AD tree scope lazily provisions users, maps groups to roles and creat
 
     // Changing mappings syncs roles on next login: old mapped roles removed, manual roles kept.
     $aliceUser = $app->usersRepo->findById($alice->id);
-    $manual = new \TinyTickets\Dto\RoleAssignmentDTO('knowledge_coordinator', \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_TENANT, null);
+    $manual = new \TinyTickets\Dto\RoleAssignmentDTO('app:tiny_tickets:knowledge_coordinator', \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_TENANT, null);
     $aliceUser->assignments[] = $manual;
     $aliceUser->roles = array_values(array_unique(array_map(static fn ($a) => $a->role, $aliceUser->assignments)));
     $app->usersRepo->save($aliceUser);
     $app->directoryService->saveRoleMappings($adminCtx, $tenantB->id, ['roleMappings' => [
-        ['group' => 'TinyTickets-Agents', 'role' => 'change_manager'],
-        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'change_manager'],
+        ['group' => 'TinyTickets-Agents', 'role' => 'app:tiny_tickets:change_manager'],
+        ['group' => 'TinyTickets-ChangeManagers', 'role' => 'app:tiny_tickets:change_manager'],
     ]]);
     $aliceRelogin = @$app->auth->login('alice.example@contoso.example', 'LdapSecret123!', '10.77.0.5');
     $roles = $aliceRelogin->user->roles;
     sort($roles);
-    same(['change_manager', 'knowledge_coordinator'], $roles, 'mapped roles reconciled; manual role preserved; removed mapped roles dropped');
-    ok(!in_array('incident_coordinator', $roles, true) && !in_array('incident_manager', $roles, true));
+    same(['app:tiny_tickets:change_manager', 'app:tiny_tickets:knowledge_coordinator'], $roles, 'mapped roles reconciled; manual role preserved; removed mapped roles dropped');
+    ok(!in_array('app:tiny_tickets:incident_coordinator', $roles, true) && !in_array('app:tiny_tickets:incident_manager', $roles, true));
     @$app->auth->logout();
     $_SESSION = [];
 
-    // Cara (ChangeManagers group) gets change_manager even through verification; Basic auth also uses JIT.
+    // Cara (ChangeManagers group) gets app:tiny_tickets:change_manager even through verification; Basic auth also uses JIT.
     $caraUser = $app->credentialVerifier->verify('cara.contractor@contoso.example', 'LdapSecret123!');
-    ok($caraUser !== null && in_array('change_manager', $caraUser->roles, true));
+    ok($caraUser !== null && in_array('app:tiny_tickets:change_manager', $caraUser->roles, true));
     same('Cara Contractor', $caraUser->name);
     $basicRequest = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [
         'authorization' => 'Basic ' . base64_encode('alice.example@contoso.example:LdapSecret123!'),
@@ -4142,17 +4165,17 @@ test('NIST NVD vulnerability import matches CI properties, respects versions and
 
     // Dedicated Security Manager role owns vulnerability viewing/importing; a service account can use API tokens with it.
     $securityUser = $app->userService->create($adminCtx, [
-        'name' => 'Sam Security', 'email' => 'security.' . strtoupper($tag) . '@northwind.example', 'role' => 'security_manager',
+        'name' => 'Sam Security', 'email' => 'security.' . strtoupper($tag) . '@northwind.example', 'role' => 'app:tiny_tickets:security_manager',
         'password' => 'Str0ngPassword!123', 'groupIds' => [],
     ]);
-    same('security_manager', $securityUser->primaryRole());
+    same('app:tiny_tickets:security_manager', $securityUser->primaryRole());
     $securityCtx = $app->auth->contextForUser($securityUser);
-    ok($securityCtx->can('vulnerabilities.view') && $securityCtx->can('vulnerabilities.manage'));
-    ok(!$securityCtx->can('assets.manage'), 'security manager imports/reviews vulnerabilities without full CMDB write access');
+    ok($securityCtx->can('app:tiny_tickets:vulnerabilities.view') && $securityCtx->can('app:tiny_tickets:vulnerabilities.manage'));
+    ok(!$securityCtx->can('app:tiny_tickets:assets.manage'), 'security manager imports/reviews vulnerabilities without full CMDB write access');
     same(count($app->vulnerabilityService->forTenant($securityCtx)), count($app->vulnerabilityService->forTenant($adminCtx)));
-    // Coordinator can view findings (assets.view legacy mapping) but cannot import.
+    // Coordinator can view findings (app:tiny_tickets:assets.view legacy mapping) but cannot import.
     $coordCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('aaron@northwind.example'));
-    ok($coordCtx->can('vulnerabilities.view') && !$coordCtx->can('vulnerabilities.manage'));
+    ok($coordCtx->can('app:tiny_tickets:vulnerabilities.view') && !$coordCtx->can('app:tiny_tickets:vulnerabilities.manage'));
     expectHttp(fn () => $app->vulnerabilityService->forTenant($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'))), 403, 'forbidden');
 
     $findings = $app->vulnerabilityService->findingsForTenant($adminCtx->tenant->id);
@@ -4662,9 +4685,9 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     ok(isset($app->modules->get('projects')->contributeMeta($tessaCtx, [], $app)['projectTypes']), 'enabled plugin contributes project metadata');
 
     // Dedicated project roles and cleanup of broad project permissions.
-    ok(in_array('project_product_owner', $app->itsm->roleIds(), true), 'project_product_owner role exists');
-    ok(!in_array('projects.view', $app->itsm->permissionsForRole('service_requester'), true), 'service requester has no projects.view');
-    ok(!in_array('projects.view', $app->itsm->permissionsForRole('product_owner'), true), 'organization product_owner has no project permissions');
+    ok(in_array('app:scope_crepe:project_product_owner', $app->itsm->roleIds(), true), 'app:scope_crepe:project_product_owner role exists');
+    ok(!in_array('app:scope_crepe:projects.view', $app->itsm->permissionsForRole('app:tiny_tickets:service_requester'), true), 'service requester has no app:scope_crepe:projects.view');
+    ok(!in_array('app:scope_crepe:projects.view', $app->itsm->permissionsForRole('product_owner'), true), 'organization product_owner has no project permissions');
 
     // Create two projects as tenant admin.
     $projectA = $app->projectService->create($tessaCtx, [
@@ -4691,26 +4714,26 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'Bad Scope', 'email' => 'bad.scope.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => 'prj_missing']],
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => 'prj_missing']],
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['assignments']));
 
     $pmUser = $app->userService->create($adminCtx, [
         'name' => 'Pia Manager ' . $tag, 'email' => 'pia.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'project_manager', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
+        'assignments' => [['role' => 'app:scope_crepe:project_manager', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
     ]);
     $memberUser = $app->userService->create($adminCtx, [
         'name' => 'Milo Member ' . $tag, 'email' => 'milo.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $projectA->id]],
     ]);
     $outsiderUser = $app->userService->create($adminCtx, [
         'name' => 'Olga Outsider ' . $tag, 'email' => 'olga.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'project_member', 'scopeType' => 'project', 'scopeId' => $projectB->id]],
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $projectB->id]],
     ]);
-    ok(in_array('project_manager|project|' . $projectA->id, array_map(static fn ($a): string => $a->key(), $pmUser->assignments), true));
+    ok(in_array('app:scope_crepe:project_manager|project|' . $projectA->id, array_map(static fn ($a): string => $a->key(), $pmUser->assignments), true));
     $pmCtx = $app->auth->contextForUser($pmUser);
     $memberCtx = $app->auth->contextForUser($memberUser);
     $outsiderCtx = $app->auth->contextForUser($outsiderUser);
@@ -5136,13 +5159,13 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     // Drawer-scoped roles: drawer author can edit assigned drawer only; invalid drawer scope rejected.
     $e = expectHttp(fn () => $app->userService->create($adminCtx, [
         'name' => 'Bad Drawer Scope', 'email' => 'baddrawer.' . strtolower($tag) . '@northwind.example', 'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'drawer_author', 'scopeType' => 'drawer', 'scopeId' => 'drw_missing']],
+        'assignments' => [['role' => 'app:doc_drawer:drawer_author', 'scopeType' => 'drawer', 'scopeId' => 'drw_missing']],
     ]), 422, 'validation_failed');
     ok(isset($e->details['fields']['assignments']));
     $author = $app->userService->create($adminCtx, [
         'name' => 'Dana Drawer ' . $tag, 'email' => 'dana.drawer.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]],
+        'assignments' => [['role' => 'app:doc_drawer:drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]],
     ]);
     $authorCtx = $app->auth->contextForUser($author);
     $authorDrawers = array_column($app->drawerService->listDrawers($authorCtx)['drawers'], 'id');
@@ -5155,7 +5178,7 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     $reader = $app->userService->create($adminCtx, [
         'name' => 'Rita Reader ' . $tag, 'email' => 'rita.reader.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $restricted['id']]],
+        'assignments' => [['role' => 'app:doc_drawer:drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $restricted['id']]],
     ]);
     $readerCtx = $app->auth->contextForUser($reader);
     same('Restricted Docs ' . $tag, $app->drawerService->showDrawer($readerCtx, $restricted['id'])['name']);
@@ -5243,7 +5266,7 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     expectHttp(fn () => $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'approve']), 409, 'revision_not_in_review');
     $submitted = $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for review']);
     same('in_review', $submitted['revision']['status']);
-    // Normal content: non-author tenant admin can approve; author cannot self-approve (drawer_author is not admin).
+    // Normal content: non-author tenant admin can approve; author cannot self-approve (app:doc_drawer:drawer_author is not admin).
     expectHttp(fn () => $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'approve']), 403, 'forbidden');
     $approved = $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Checked']);
     same('approved', $approved['revision']['status']);
@@ -5331,7 +5354,7 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
             'name' => ucfirst($key) . ' Drawer ' . $tag,
             'email' => strtolower($key) . '.acl.' . strtolower($tag) . '@northwind.example',
             'password' => 'Str0ngPassword!123',
-            'assignments' => [['role' => 'service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+            'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
             'groupIds' => [],
         ], $extra));
         return $user;
@@ -5354,7 +5377,7 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
         'visibility' => 'restricted',
     ]);
     // Creator gets an explicit admin ACL entry.
-    ok(in_array('drawer_admin', array_column($drawer['access'], 'role'), true));
+    ok(in_array('app:doc_drawer:drawer_admin', array_column($drawer['access'], 'role'), true));
 
     // Non-managers cannot change access; validation rejects bad roles/principals.
     expectHttp(fn () => $app->drawerService->updateAccess($ctx($alice), $drawer['id'], ['access' => []]), 403, 'forbidden');
@@ -5362,15 +5385,15 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
         ['principalType' => 'user', 'principalId' => $alice->id, 'role' => 'drawer_superuser'],
     ]]), 422, 'validation_failed');
     expectHttp(fn () => $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
-        ['principalType' => 'user', 'principalId' => 'usr_missing', 'role' => 'drawer_reader'],
+        ['principalType' => 'user', 'principalId' => 'usr_missing', 'role' => 'app:doc_drawer:drawer_reader'],
     ]]), 422, 'validation_failed');
 
     $updated = $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
-        ['principalType' => 'user', 'principalId' => $alice->id, 'role' => 'drawer_author'],
-        ['principalType' => 'user', 'principalId' => $bob->id, 'role' => 'drawer_publisher'],
-        ['principalType' => 'user', 'principalId' => $carol->id, 'role' => 'drawer_admin'],
-        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'drawer_reader'],
-        ['principalType' => 'directory_group', 'principalId' => 'CN=DocReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'drawer_reviewer'],
+        ['principalType' => 'user', 'principalId' => $alice->id, 'role' => 'app:doc_drawer:drawer_author'],
+        ['principalType' => 'user', 'principalId' => $bob->id, 'role' => 'app:doc_drawer:drawer_publisher'],
+        ['principalType' => 'user', 'principalId' => $carol->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=DocReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
     ]]);
     same(5, count($updated['access']));
     ok(in_array('Alice Drawer ' . $tag, array_column($updated['access'], 'principalLabel'), true));
@@ -5597,7 +5620,7 @@ test('shared tasks/checklists and approval chains work across parent records', f
     same('change', $changeTask['parent']['type']);
     $changeApproval = $app->approvalService->create($adminCtx, [
         'parentType' => 'change', 'parentId' => $change->id, 'chainName' => 'Change manager check', 'mode' => 'single',
-        'steps' => [['name' => 'Change manager', 'approverType' => 'role', 'approverId' => 'change_manager']],
+        'steps' => [['name' => 'Change manager', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:change_manager']],
     ]);
     same('pending', $changeApproval['approval']['status']);
 
@@ -5612,8 +5635,8 @@ test('shared tasks/checklists and approval chains work across parent records', f
     $pirApproval = $app->approvalService->create($tctx, [
         'parentType' => 'pir', 'parentId' => $pir->id, 'chainName' => 'PIR all-approver chain', 'mode' => 'all',
         'steps' => [
-            ['name' => 'Incident manager', 'approverType' => 'role', 'approverId' => 'incident_manager'],
-            ['name' => 'Problem manager', 'approverType' => 'role', 'approverId' => 'problem_manager'],
+            ['name' => 'Incident manager', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_manager'],
+            ['name' => 'Problem manager', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:problem_manager'],
         ],
     ]);
     same(2, count($pirApproval['approval']['steps']));
@@ -5658,7 +5681,7 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     ok($app->modules->get('routing_rules') !== null, 'TT routing rules module registered separately from kernel admin');
     same('tiny_tickets', $app->pluginCatalog->appForModule('routing_rules'));
     $sharedIds = array_column($overview['sharedAdmin'], 'id');
-    foreach (['users', 'groups', 'tenants', 'mail', 'notifications'] as $sharedId) {
+    foreach (['users', 'auth', 'tenants', 'apps', 'mail', 'notifications', 'notification_settings'] as $sharedId) {
         ok(in_array($sharedId, $sharedIds, true), 'shared admin entry visible: ' . $sharedId);
     }
     ok(in_array('incidents:read', $apps['tiny_tickets']['manifest']['exposedScopes'], true));
@@ -5720,7 +5743,7 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', false);
     $setupMain = $app->platformService->mainApp($ctx);
     same('platform', $setupMain['current']);
-    same('/platform', $setupMain['entryRoute']);
+    same('/admin/overview', $setupMain['entryRoute']);
     same(true, $setupMain['fallbackToSetup']);
     same([], $setupMain['options']);
     // With no apps enabled the Setup fallback remains readable for non-admin users.
@@ -5840,6 +5863,78 @@ test('mail accounts, support queue bindings and per-queue/default notification r
     // Restore shared routing strategy / bindings for later tests.
     $app->notificationSettingsService->save($tctx, ['defaultMailAccountId' => $initial->id, 'groupAccounts' => []]);
     $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => $originalStrategy, 'mailAccountId' => '', 'inboundEnabled' => false]);
+});
+
+test('data-management changes require Data Manager approval and apply on approval', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $dataAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Approval Data Admin ' . $tag, 'email' => 'approval.data.admin.' . $tag . '@northwind.example',
+        'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $dataManager = $app->userService->create($adminCtx, [
+        'name' => 'Approval Data Manager ' . $tag, 'email' => 'approval.data.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:tiny_tickets:data_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $adminToken = $app->userService->createApiToken($adminCtx, $dataAdmin->id, ['name' => 'Data admin', 'type' => 'full'])['token'];
+    $managerToken = $app->userService->createApiToken($adminCtx, $dataManager->id, ['name' => 'Data manager', 'type' => 'full'])['token'];
+    $call = function (string $method, string $path, string $token, array $body = []) use ($app): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token, 'content-type' => 'application/json'], $body === [] ? '' : json_encode($body, JSON_THROW_ON_ERROR));
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    try {
+        // Data administrator submits; change is staged and not yet visible in live categories.
+        [$status, $payload] = $call('POST', '/api/categories', $adminToken, [
+            'objectType' => 'problem', 'id' => 'approval-' . $tag, 'label' => 'Approval category ' . $tag, 'description' => 'Needs approval',
+        ]);
+        same(202, $status);
+        same(true, $payload['data']['pending']);
+        $pendingId = $payload['data']['change']['id'];
+        $liveBefore = array_column($app->categoryService->listFor($adminCtx, 'problem'), 'id');
+        ok(!in_array('approval-' . $tag, $liveBefore, true), 'submitted change is not live before approval');
+
+        // Only the data manager can list all pending changes and approve.
+        [$status, $changes] = $call('GET', '/api/data-changes', $managerToken);
+        same(200, $status);
+        $pending = null;
+        foreach (($changes['data']['changes'] ?? []) as $row) {
+            if (($row['id'] ?? '') === $pendingId) { $pending = $row; break; }
+        }
+        ok($pending !== null && $pending['status'] === 'pending');
+        [$deniedStatus, $deniedPayload] = $call('POST', '/api/data-changes/' . $pendingId . '/approve', $adminToken, ['note' => 'Self approve']);
+        same(403, $deniedStatus, 'data administrator cannot approve own change');
+        same('forbidden', $deniedPayload['error']['code'] ?? null);
+        [$status, $approved] = $call('POST', '/api/data-changes/' . $pendingId . '/approve', $managerToken, ['note' => 'Approved for use']);
+        same(200, $status);
+        same('approved', $approved['data']['change']['status']);
+        $liveAfter = array_column($app->categoryService->listFor($adminCtx, 'problem'), 'id');
+        ok(in_array('approval-' . $tag, $liveAfter, true), 'approved change becomes live');
+
+        // Data manager direct edits apply immediately; rejection keeps data unchanged and requires a reason.
+        [$status, $direct] = $call('POST', '/api/categories', $managerToken, [
+            'objectType' => 'problem', 'id' => 'direct-' . $tag, 'label' => 'Direct category ' . $tag, 'description' => 'Applied directly',
+        ]);
+        ok(in_array($status, [200, 201], true), 'direct data manager edit succeeds');
+        ok(!isset($direct['data']['pending']));
+        [$status, $rejectedSubmit] = $call('POST', '/api/lists', $adminToken, [
+            'listKey' => 'asset_locations', 'id' => 'approval-loc-' . $tag, 'label' => 'Approval location ' . $tag, 'description' => 'Reject me',
+        ]);
+        same(202, $status);
+        $rejectId = $rejectedSubmit['data']['change']['id'];
+        [$noNoteStatus, $noNotePayload] = $call('POST', '/api/data-changes/' . $rejectId . '/reject', $managerToken, ['note' => '']);
+        same(422, $noNoteStatus);
+        ok(isset($noNotePayload['error']['details']['fields']['note']));
+        [$status, $rejected] = $call('POST', '/api/data-changes/' . $rejectId . '/reject', $managerToken, ['note' => 'Not approved for this tenant']);
+        same(200, $status);
+        same('rejected', $rejected['data']['change']['status']);
+        $entries = $app->dataListService->listFor($adminCtx, 'asset_locations');
+        $ids = array_column($entries['entries'] ?? [], 'id');
+        ok(!in_array('approval-loc-' . $tag, $ids, true), 'rejected change is not applied');
+    } finally {
+        $app->auth->setRequest(null);
+    }
 });
 
 test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {

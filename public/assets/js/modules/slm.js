@@ -4,14 +4,11 @@ export default {
   routes: [
     { path: '/services', load: () => import('../pages/services.js'), exportName: 'renderServicesPage' },
     { path: '/services/:id', load: () => import('../pages/services.js'), exportName: 'renderServiceProfilePage' },
-    { path: '/operations', load: () => import('../pages/operations.js'), exportName: 'renderOperationsPage' },
-    { path: '/reports', load: () => import('../pages/reports.js'), exportName: 'renderReportsPage' },
-    { path: '/admin/sla', load: () => import('../pages/sla.js'), exportName: 'renderSlaPage', permissions: ['admin.sla'] },
+    { path: '/reports/operations', load: () => import('../pages/operations.js'), exportName: 'renderOperationsPage', permissions: ['app:tiny_tickets:reports.view'] },
+    { path: '/reports', load: () => import('../pages/reports.js'), exportName: 'renderReportsPage', permissions: ['app:tiny_tickets:reports.view'] },
   ],
   nav: [
-    { section: 'workspace', order: 67, item: { route: '/operations', label: 'Operations', icon: 'bi-activity', match: '/operations', anyPermission: ['assets.view', 'assets.manage', 'admin.sla', 'tickets.viewAll', 'changes.viewAll', 'problems.viewAll', 'service_requests.viewAll', 'knowledge.viewAll', 'improvement.view'] } },
-    { section: 'workspace', order: 68, item: { route: '/services', label: 'Services', icon: 'bi-diagram-3', match: '/services', anyPermission: ['assets.view', 'assets.manage', 'admin.sla', 'tickets.viewAll', 'changes.viewAll', 'problems.viewAll', 'service_requests.viewAll', 'knowledge.viewAll', 'improvement.view'] } },
-    { section: 'workspace', order: 70, item: { route: '/reports', label: 'Service report', icon: 'bi-graph-up-arrow', match: '/reports' } },
-    { section: 'administration', order: 60, item: { route: '/admin/sla', label: 'SLA levels', icon: 'bi-speedometer2', match: '/admin/sla', permission: 'admin.sla' } },
+    { section: 'service_management', order: 40, item: { route: '/services', label: 'Services', icon: 'bi-diagram-3', match: '/services', anyPermission: ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll'] } },
+    { section: 'reports', order: 10, item: { route: '/reports', label: 'Reports', icon: 'bi-graph-up-arrow', match: '/reports', permission: 'app:tiny_tickets:reports.view' } },
   ],
 };

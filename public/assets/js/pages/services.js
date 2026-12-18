@@ -6,7 +6,8 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
+import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
+import { openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
 const SEVERITY_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info' };
@@ -26,7 +27,7 @@ function statusBadge(status, toneMap = STATUS_TONE, icon = 'bi-circle') {
   return badge(label(key) || 'unknown', toneMap[key] || 'secondary', icon);
 }
 function assetHref(id) {
-  return `#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(id)}`;
+  return `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
 }
 function serviceHref(id) { return `#/services/${encodeURIComponent(id)}`; }
 function itemHref(type, id) {
@@ -42,11 +43,12 @@ function infoRow(title, valueHtml) {
 }
 
 export async function renderServicesPage(navCtx) {
+  const canManage = store.can('app:tiny_tickets:assets.manage');
   const shell = renderShell({
     path: '/services',
     title: 'Services',
     subtitle: 'Service-centric profiles combining ownership, commitments, operations, risk, customer contracts and improvement.',
-    actionsHtml: '<a class="btn btn-outline-secondary btn-sm" href="#/reports"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Service report</a>',
+    actionsHtml: `${canManage ? '<button type="button" class="btn btn-primary" data-action="new-service"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New service</button>' : ''}<a class="btn btn-outline-secondary btn-sm" href="#/reports"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Service reports</a>`,
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading services…</div></div>',
   });
   let data;
@@ -59,10 +61,9 @@ export async function renderServicesPage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const items = Array.isArray(data?.items) ? data.items : [];
   if (!items.length) {
-    shell.contentEl.innerHTML = '<div class="tt-empty text-center py-5" data-service-profile-list><i class="bi bi-diagram-3 fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No service profiles visible</div><div class="small text-body-secondary">Service CIs owned by you or covered by your asset scope appear here.</div></div>';
-    return;
-  }
-  shell.contentEl.innerHTML = `
+    shell.contentEl.innerHTML = `<div class="tt-empty text-center py-5" data-service-profile-list><i class="bi bi-diagram-3 fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No service profiles visible</div><div class="small text-body-secondary">Service CIs owned by you or covered by your asset scope appear here.</div>${canManage ? '<button type="button" class="btn btn-primary mt-3" data-action="new-service"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New service</button>' : ''}</div>`;
+  } else {
+    shell.contentEl.innerHTML = `
     <div class="tt-card" data-service-profile-list>
       <div class="tt-card-body p-0">
         <div class="table-responsive">
@@ -86,6 +87,28 @@ export async function renderServicesPage(navCtx) {
         </div>
       </div>
     </div>`;
+  }
+  shell.app.addEventListener('click', async (event) => {
+    if (!event.target.closest('[data-action="new-service"]')) return;
+    try {
+      const created = await openFormModal({
+        title: 'New service',
+        formName: 'asset',
+        size: 'modal-xl',
+        values: { type: 'service', lifecycleStatus: 'active', criticality: 'medium', environment: 'production', ownerId: store.state.user?.id || '' },
+        submitLabel: 'Create service',
+        busyLabel: 'Creating service…',
+        onSubmit: (values) => dataSource.createAsset(values),
+      });
+      if (created?.id) {
+        toast(`${created.ciNumber || 'Service'} · ${created.name || 'Service'} created.`, { type: 'success', title: 'Service created' });
+        window.location.hash = `#/services/${encodeURIComponent(created.id)}`;
+      }
+    } catch (error) {
+      toast(error.message || 'Unable to create the service.', { type: 'danger', title: 'Create failed' });
+    }
+  });
+
 }
 
 export async function renderServiceProfilePage(navCtx) {
@@ -126,7 +149,7 @@ export async function renderServiceProfilePage(navCtx) {
   shell.setHeader({
     title: s.name || 'Service profile',
     subtitle: `${s.ciNumber || ''} · service profile and ownership workspace`,
-    actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Services</a> <a class="btn btn-outline-secondary btn-sm" href="${assetHref(s.id || id)}"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>Open CI</a> <a class="btn btn-outline-secondary btn-sm" href="#/reports"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Service report</a>`,
+    actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Services</a> <a class="btn btn-outline-secondary btn-sm" href="${assetHref(s.id || id)}"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>Open CI</a> <a class="btn btn-outline-secondary btn-sm" href="#/reports?serviceId=${encodeURIComponent(s.id || id)}"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Service report</a>`,
   });
   const dependencyList = (items) => items.length
     ? `<div class="tt-report-list">${items.map((a) => `<a class="tt-report-item" href="${a.type === 'service' ? serviceHref(a.id) : assetHref(a.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(a.ciNumber)}</strong> · ${escapeHtml(a.name)} <span class="text-body-secondary">(${escapeHtml(label(a.type))}, ${escapeHtml(label(a.criticality))}, ${escapeHtml(label(a.lifecycleStatus))})</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>`

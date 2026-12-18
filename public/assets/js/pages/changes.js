@@ -1,7 +1,7 @@
 /**
  * Change overview: current, upcoming and past changes.
  *
- * Change roles (changes.viewAll) get the full overview and can create changes.
+ * Change roles (app:tiny_tickets:changes.viewAll) get the full overview and can create changes.
  * Everyone else gets a basic read-only overview limited to approved / past
  * changes affecting configuration items they own.
  */
@@ -70,7 +70,7 @@ function statCard(tone, iconName, label, value, hint) {
 }
 
 export async function renderChangesPage(navCtx) {
-  const full = store.can('changes.viewAll');
+  const full = store.can('app:tiny_tickets:changes.viewAll');
   const shell = renderShell({
     path: '/changes',
     title: full ? 'Changes' : 'My CI changes',
@@ -78,7 +78,7 @@ export async function renderChangesPage(navCtx) {
       ? 'Current implementations, upcoming schedule and past outcomes — with approval and collision handling.'
       : 'Basic information about approved and past changes affecting the configuration items you own.',
     actionsHtml: full
-      ? `${store.can('changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> ${store.can('changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
+      ? `${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> ${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
       : '',
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading changes…</div></div>`,
   });
@@ -105,7 +105,7 @@ export async function renderChangesPage(navCtx) {
   // Header may need the owner links once we know the scope from the server.
   if (scope === 'basic') {
     const actions = [];
-    if ((data.ownedCiCount || 0) > 0 && !store.can('assets.view')) {
+    if ((data.ownedCiCount || 0) > 0 && !store.can('app:tiny_tickets:assets.view')) {
       actions.push('<a class="btn btn-outline-secondary" href="#/my-cis"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>My CIs</a>');
     }
     shell.setHeader({ actionsHtml: actions.join('') });

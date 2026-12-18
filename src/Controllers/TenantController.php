@@ -26,7 +26,7 @@ final class TenantController
     public function index(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->isMasterAdmin() && !$ctx->can('admin.tenant')) {
+        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
             throw HttpException::forbidden('You do not have access to tenant settings.');
         }
         $tenants = $ctx->isMasterAdmin() ? $this->tenants->all() : [$ctx->tenant];

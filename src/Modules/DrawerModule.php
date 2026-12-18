@@ -46,7 +46,7 @@ final class DrawerModule implements ModuleInterface
             return $meta;
         }
         $drawers = [];
-        $canEditAny = $ctx->tenantCan('drawer.edit') || $ctx->tenantCan('drawer.manage');
+        $canEditAny = $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage');
         foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
             if (!$app->drawerAccess->canView($ctx, $drawer)) {
                 continue;

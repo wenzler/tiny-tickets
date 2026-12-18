@@ -43,7 +43,7 @@ final class WorkItemService
         if ($projectId !== '') {
             $this->access->requireView($ctx, $projectId);
         }
-        $accessibleIds = $this->access->accessibleProjectIds($ctx, 'projects.view');
+        $accessibleIds = $this->access->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view');
         $type = trim((string) ($params['type'] ?? ''));
         $status = trim((string) ($params['status'] ?? ''));
         $sprintId = trim((string) ($params['sprintId'] ?? ''));
@@ -200,7 +200,7 @@ final class WorkItemService
         if ($projectId !== '') {
             $this->access->requireView($ctx, $projectId);
         }
-        $accessibleIds = $this->access->accessibleProjectIds($ctx, 'projects.view');
+        $accessibleIds = $this->access->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view');
         $projectsById = [];
         foreach ($this->projects->forTenant($tenantId) as $project) {
             if ($accessibleIds !== null && !in_array($project->id, $accessibleIds, true)) {

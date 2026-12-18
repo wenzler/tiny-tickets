@@ -3,13 +3,20 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { reportsTreeHtml } from '../ui/reports-tree.js';
 
 export async function renderReportsPage(navCtx) {
-  const shell = renderShell({ path: '/reports', title: 'Service owner report', subtitle: 'CMDB health, SLO trends, KCS coverage and backlog for the CIs and services you own.', contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading report…</div></div>' });
+  const serviceId = navCtx.query?.serviceId || '';
+  const shell = renderShell({ path: '/reports', title: 'Reports', subtitle: 'Service reports, operations and improvement — select a service to inspect detailed performance.', contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading report…</div></div>' });
   let r;
-  try { r = await dataSource.getServiceOwnerReport(); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load report'); return; }
+  let profileData = { items: [] };
+  try {
+    const [report, profiles] = await Promise.all([dataSource.getServiceOwnerReport(serviceId), dataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
+    r = report;
+    profileData = profiles || { items: [] };
+  } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load report'); return; }
   if (!navCtx.isCurrent()) return;
-  const assetHref = (id) => `#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(id)}`;
+  const assetHref = (id) => `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
   const health = r.cmdbHealth || {};
   const sevTone = (sev) => ({ critical: 'danger', high: 'danger', medium: 'warning', low: 'info', unknown: 'secondary' }[sev] || 'secondary');
   const vulnSummary = (sum) => {
@@ -50,7 +57,15 @@ export async function renderReportsPage(navCtx) {
     return '#/dashboard';
   };
   const bList = (label, key) => `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${label} (${backlog[key]?.length || 0})</h2></div><div class="tt-card-body">${(backlog[key]||[]).length ? `<div class="tt-report-list">${(backlog[key]||[]).map(x=>`<a class="tt-report-item" href="${reportHref(key, x.id)}" title="Open ${escapeHtml(x.reference)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference)}</strong> · ${escapeHtml(x.title)} <span class="text-body-secondary">(${escapeHtml((x.status||'').replace(/_/g,' '))}${x.service?', '+escapeHtml(x.service):''})</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
-  shell.contentEl.innerHTML = `
+  const serviceOptions = (profileData.items || []).map((item) => `<option value="${escapeHtml(item.id)}"${item.id === serviceId ? ' selected' : ''}>${escapeHtml(item.ciNumber ? item.ciNumber + ' · ' : '')}${escapeHtml(item.name || '')}</option>`).join('');
+  const reportsHeader = `${reportsTreeHtml('service')}
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+      <div><h2 class="h5 fw-bold mb-1">Service reports</h2><p class="small text-body-secondary mb-0">Detailed service performance, SLO trends, CSAT, vulnerabilities and backlog for visible services.</p></div>
+      <div class="d-flex align-items-center gap-2"><label class="form-label small fw-semibold mb-0" for="reports-service-select">Service</label>
+        <select class="form-select form-select-sm" id="reports-service-select" style="max-width:320px" aria-label="Select service report"><option value="">All visible services</option>${serviceOptions}</select>
+      </div>
+    </div>`;
+  shell.contentEl.innerHTML = `${reportsHeader}
     <div class="row g-3 mb-4">
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned CIs</span><span class="tt-stat-icon"><i class="bi bi-hdd-stack"></i></span></div><div class="tt-stat-value">${r.ownedCiCount}</div></div></div>
       <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned services</span><span class="tt-stat-icon"><i class="bi bi-diagram-3"></i></span></div><div class="tt-stat-value">${r.ownedServiceCount}</div></div></div>
@@ -82,4 +97,10 @@ export async function renderReportsPage(navCtx) {
     ${hRow('Compliance flags expiring / issues', health.compliance)}
     <h2 class="h5 fw-bold mb-3">Backlog</h2>
     ${bList('Open incidents','incidents')}${bList('Active changes','changes')}${bList('Open problems','problems')}${bList('Open service requests','serviceRequests')}`;
+  const serviceSelect = shell.contentEl.querySelector('#reports-service-select');
+  if (serviceSelect) {
+    serviceSelect.addEventListener('change', () => {
+      window.location.hash = serviceSelect.value ? `#/reports?serviceId=${encodeURIComponent(serviceSelect.value)}` : '#/reports';
+    });
+  }
 }

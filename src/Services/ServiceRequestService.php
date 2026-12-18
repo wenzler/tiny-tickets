@@ -17,9 +17,9 @@ final class ServiceRequestService
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
     ) {}
-    private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('service_requests.viewAll'); }
+    private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
-        return $ctx->tenantCan('service_requests.viewAll') || $ctx->tenantCan('service_requests.viewOwn') || $ctx->tenantCan('service_requests.manage')
+        return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll') || $ctx->tenantCan('app:tiny_tickets:service_requests.viewOwn') || $ctx->tenantCan('app:tiny_tickets:service_requests.manage')
             || $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email)
             || ($r->assigneeId!==null&&$r->assigneeId===$ctx->user->id) || ($r->supportGroupId!==null&&in_array($r->supportGroupId,$ctx->user->groupIds,true));
     }
@@ -36,7 +36,7 @@ final class ServiceRequestService
     }
     public function show(AuthContextDTO $ctx,string $id): array { $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $this->transform($r,true); }
     public function create(AuthContextDTO $ctx,array $input): ServiceRequestDTO {
-        if(!$ctx->can('service_requests.create')&&!$ctx->can('service_requests.manage')) throw HttpException::forbidden('You do not have permission to create service requests.');
+        if(!$ctx->can('app:tiny_tickets:service_requests.create')&&!$ctx->can('app:tiny_tickets:service_requests.manage')) throw HttpException::forbidden('You do not have permission to create service requests.');
         $errors=[]; $title=trim((string)($input['title']??'')); $desc=trim((string)($input['description']??''));
         if(mb_strlen($title)<5||mb_strlen($title)>160) $errors['title']='Title must be between 5 and 160 characters.';
         if(mb_strlen($desc)<10||mb_strlen($desc)>5000) $errors['description']='Description must be between 10 and 5000 characters.';
@@ -47,7 +47,7 @@ final class ServiceRequestService
         $category=trim((string)($input['category']??($catalogRow['category']??'other'))); if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'service_request',$category) : !in_array($category,array_column($this->config->all()['serviceRequestCategories']??[],'id'),true)) $category='other';
         $priority=trim((string)($input['priority']??'medium')); if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
         $assetIds=Input::stringList($input['assetIds']??[]); foreach($assetIds as $aid){ if($this->assets->find($ctx->tenant->id,$aid)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
-        $canOnBehalf=$ctx->can('service_requests.createOnBehalf');
+        $canOnBehalf=$ctx->can('app:tiny_tickets:service_requests.createOnBehalf');
         $reqName=$ctx->user->name; $reqEmail=$ctx->user->email; $reqPhone=$ctx->user->phone; $reqLocation=$ctx->user->location; $reqJobTitle=$ctx->user->title!==''?$ctx->user->title:null;
         if($canOnBehalf){
             $rn=trim((string)($input['requesterName']??'')); $re=strtolower(trim((string)($input['requesterEmail']??''))); if($rn!=='') $reqName=$rn; if($re!=='') $reqEmail=$re;
@@ -81,10 +81,10 @@ final class ServiceRequestService
         $this->event($r,'service_request_created',$ctx,'Service request created.'); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
-        $r=$this->findOrFail($ctx,$id); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('service_requests.manage');
+        $r=$this->findOrFail($ctx,$id); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
         switch($action){
-            case 'approve': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
-            case 'reject': if(!$ctx->can('service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
+            case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
+            case 'reject': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
             case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); $r->status='in_progress'; if(isset($input['assigneeId'])&&is_string($input['assigneeId'])){ $u=$this->users->findById($input['assigneeId']); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); $r->assigneeId=$u->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
             case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
             case 'cancel': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot cancel this service request.'); if(in_array($r->status,['fulfilled','rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be cancelled.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a cancellation reason.']); $r->status='cancelled'; $r->cancelledAt=$now; $r->decisionNote=$note; $this->event($r,'service_request_cancelled',$ctx,'Service request cancelled.'); break;

@@ -162,60 +162,52 @@
       "default": "service_requester",
       "options": [
         {
-          "value": "service_requester",
+          "value": "app:tiny_tickets:service_requester",
           "label": "Service requester"
         },
         {
-          "value": "incident_coordinator",
+          "value": "app:tiny_tickets:incident_coordinator",
           "label": "Incident coordinator"
         },
         {
-          "value": "incident_manager",
+          "value": "app:tiny_tickets:incident_manager",
           "label": "Incident manager"
         },
         {
-          "value": "change_coordinator",
+          "value": "app:tiny_tickets:change_coordinator",
           "label": "Change coordinator"
         },
         {
-          "value": "change_manager",
+          "value": "app:tiny_tickets:change_manager",
           "label": "Change manager"
         },
         {
-          "value": "problem_coordinator",
+          "value": "app:tiny_tickets:problem_coordinator",
           "label": "Problem coordinator"
         },
         {
-          "value": "problem_manager",
+          "value": "app:tiny_tickets:problem_manager",
           "label": "Problem manager"
         },
         {
-          "value": "service_request_coordinator",
+          "value": "app:tiny_tickets:service_request_coordinator",
           "label": "Service request coordinator"
         },
         {
-          "value": "service_request_manager",
+          "value": "app:tiny_tickets:service_request_manager",
           "label": "Service request manager"
         },
         {
-          "value": "knowledge_coordinator",
+          "value": "app:tiny_tickets:knowledge_coordinator",
           "label": "Knowledge coordinator"
         },
         {
-          "value": "knowledge_manager",
+          "value": "app:tiny_tickets:knowledge_manager",
           "label": "Knowledge manager"
         },
         {
-          "value": "asset_manager",
-          "label": "Asset manager"
-        },
-        {
-          "value": "service_level_manager",
-          "label": "Service level manager"
-        },
-        {
-          "value": "data_administrator",
-          "label": "Data administrator"
+          "value": "app:tiny_tickets:data_manager",
+          "label": "Data Manager"
         }
       ],
       "help": "Used when no AD/LDAP group-to-role mapping matches."
@@ -245,7 +237,7 @@
       "col": 6,
       "default": "memberOf",
       "placeholder": "memberOf",
-      "help": "LDAP attribute holding the user\u2019s group memberships (AD usually memberOf). Mappings match full DN or CN/group name."
+      "help": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name."
     }
   ]
 }

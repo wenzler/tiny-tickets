@@ -45,7 +45,7 @@ final class SlaLevelService
         return null;
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): SlaLevelDTO {
-        if(!$ctx->can('admin.sla')) throw HttpException::forbidden('You do not have permission to manage SLA levels.');
+        if(!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) throw HttpException::forbidden('You do not have permission to manage SLA levels.');
         $this->listForTenant($ctx->tenant->id);
         $level=$this->repo->find($ctx->tenant->id,$id); if($level===null) throw HttpException::notFound('SLA level not found.','sla_level_not_found');
         $errors=[];

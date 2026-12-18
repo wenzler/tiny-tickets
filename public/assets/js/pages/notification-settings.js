@@ -41,8 +41,8 @@ export async function renderNotificationSettingsPage(navCtx) {
       </tr>`;
     }).join('');
     shell.contentEl.innerHTML = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-envelope-gear mt-1" aria-hidden="true"></i>
-        <div>Mail accounts, delivery agents and outbox delivery are shared kernel services configured in <a href="#/admin/mail" class="fw-semibold">Setup → Mail accounts</a>. Here Tiny Tickets chooses its default account and optional per-support-queue account/inbound binding. If no explicit account is chosen, the tenant default account is used, then the first enabled outbound account.</div>
+        <i class="bi bi-envelope-at-fill mt-1" aria-hidden="true"></i>
+        <div>Mail accounts, delivery agents and outbox delivery are shared kernel services configured in <a href="#/admin/mail" class="fw-semibold">Administration → Messaging</a>. Here Tiny Tickets chooses its default account and optional per-support-queue account/inbound binding. If no explicit account is chosen, the tenant default account is used, then the first enabled outbound account.</div>
       </div>
       <div class="alert alert-danger small d-none" data-ns-error role="alert"></div>
       <section class="tt-card mb-4" aria-labelledby="ns-default-title">
@@ -50,9 +50,9 @@ export async function renderNotificationSettingsPage(navCtx) {
         <div class="tt-card-body pt-1"><label class="form-label fw-semibold" for="ns-default-account">Default mail account</label>${accountSelect(defaultId, true, 'id="ns-default-account" aria-label="Default mail account"')}</div>
       </section>
       <section class="tt-card mb-4" aria-labelledby="ns-queues-title">
-        <div class="tt-card-head"><div><h2 class="tt-card-title" id="ns-queues-title"><i class="bi bi-inboxes" aria-hidden="true"></i>Support queue bindings</h2><p class="tt-card-subtitle">Optional per-queue mail account and inbound eligibility. Queue routing strategy is configured in <a href="#/admin/support-queues">Support queues</a>; shared team identity in <a href="#/admin/groups">Teams &amp; groups</a>.</p></div></div>
+        <div class="tt-card-head"><div><h2 class="tt-card-title" id="ns-queues-title"><i class="bi bi-inboxes" aria-hidden="true"></i>Support queue bindings</h2><p class="tt-card-subtitle">Optional per-queue mail account and inbound eligibility. Queue routing strategy is configured in <a href="#/data/support-queues">Support queues</a>; shared team identity in <a href="#/data/groups">Teams &amp; groups</a>.</p></div></div>
         <div class="tt-card-body tt-card-body-flush">
-          ${groups.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Support queue notification bindings"><thead><tr><th>Support queue (shared team)</th><th>Mail account</th><th class="text-center">Inbound capable*</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="p-4 small text-body-secondary">No shared teams/groups exist yet. Create one in Setup → Teams &amp; groups, then configure its Tiny Tickets support queue here.</div>'}
+          ${groups.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Support queue notification bindings"><thead><tr><th>Support queue (shared team)</th><th>Mail account</th><th class="text-center">Inbound capable*</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="p-4 small text-body-secondary">No shared teams/groups exist yet. Create one in Tiny Tickets → Data → Teams &amp; groups, then configure its support queue binding here.</div>'}
         </div>
       </section>
       <div class="d-flex flex-wrap gap-2 mb-4">

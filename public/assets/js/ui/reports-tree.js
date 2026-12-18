@@ -1,0 +1,18 @@
+/** Shared Reports workspace tree (service reports, operations, improvement). */
+import { escapeHtml } from '../core/dom.js';
+
+export function reportsTreeHtml(active = 'service') {
+  const links = [
+    { id: 'service', href: '#/reports', label: 'Service reports', icon: 'bi-diagram-3' },
+    { id: 'operations', href: '#/reports/operations', label: 'Operations', icon: 'bi-activity' },
+    { id: 'improvement', href: '#/reports/improvement', label: 'Improvement', icon: 'bi-graph-up-arrow' },
+  ];
+  return `<nav class="tt-plugin-tree tt-project-tree tt-reports-tree mb-3" aria-label="Reports navigation" data-reports-tree>
+    <div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Reports</div>
+      <div class="tt-tree-links">
+        ${links.map((link) => `<a class="tt-tree-link${active === link.id ? ' active' : ''}" href="${link.href}"${active === link.id ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}
+      </div>
+    </div>
+  </nav>`;
+}

@@ -18,7 +18,7 @@ use TinyTickets\Support\Roles;
  *  - a tenant with a configured directory uses LDAP for every tenant user
  *    (people, tenant administrators and service accounts alike);
  *  - a local tenant uses local accounts for everyone;
- *  - master_administrator records exist globally above tenants and are always
+ *  - core:master_administrator records exist globally above tenants and are always
  *    local installation-level accounts (not members of any tenant namespace).
  */
 final class UserDirectoryManager

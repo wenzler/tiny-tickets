@@ -142,6 +142,6 @@ final class DataListService
     }
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('admin.categories')) throw HttpException::forbidden('You do not have permission to manage option lists.');
+        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) throw HttpException::forbidden('You do not have permission to manage option lists.');
     }
 }

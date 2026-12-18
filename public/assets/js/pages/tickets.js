@@ -13,7 +13,7 @@ import { statusBadge, priorityBadge, slaCellHtml } from '../ui/ticket-widgets.js
 
 export async function renderTicketsPage(navCtx) {
   const path = '/tickets';
-  const isStaff = store.can('tickets.viewAll') || store.can('tickets.viewGroup') || store.can('tickets.update');
+  const isStaff = store.can('app:tiny_tickets:tickets.viewAll') || store.can('app:tiny_tickets:tickets.viewGroup') || store.can('app:tiny_tickets:tickets.update');
   const groups = store.list('groups');
   const assignable = store.list('assignableUsers');
   const statuses = store.list('statuses');
@@ -39,7 +39,7 @@ export async function renderTicketsPage(navCtx) {
     subtitle: isStaff
       ? 'Every incident in your scope. Search, filter and open an incident to work its timeline.'
       : 'Incidents you have reported. Open one to follow progress or reply to the service desk.',
-    actionsHtml: store.can('tickets.create')
+    actionsHtml: store.can('app:tiny_tickets:tickets.create')
       ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>'
       : '',
     contentHtml: `

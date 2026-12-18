@@ -367,12 +367,12 @@ final class AttachmentService
     private function canManageEntity(AuthContextDTO $ctx, string $entityType): bool
     {
         return match ($entityType) {
-            'ticket' => $ctx->can('tickets.update'),
-            'change' => $ctx->can('changes.manage'),
-            'problem' => $ctx->can('problems.manage'),
-            'service_request' => $ctx->can('service_requests.manage'),
-            'knowledge' => $ctx->can('knowledge.manage'),
-            'asset' => $ctx->can('assets.manage') || $ctx->can('ci.updateAny'),
+            'ticket' => $ctx->can('app:tiny_tickets:tickets.update'),
+            'change' => $ctx->can('app:tiny_tickets:changes.manage'),
+            'problem' => $ctx->can('app:tiny_tickets:problems.manage'),
+            'service_request' => $ctx->can('app:tiny_tickets:service_requests.manage'),
+            'knowledge' => $ctx->can('app:tiny_tickets:knowledge.manage'),
+            'asset' => $ctx->can('app:tiny_tickets:assets.manage') || $ctx->can('app:tiny_tickets:ci.updateAny'),
             default => false,
         };
     }
@@ -383,10 +383,10 @@ final class AttachmentService
             return true;
         }
         return match ($entityType) {
-            'ticket' => $ctx->can('tickets.create'),
-            'problem' => $ctx->can('problems.create'),
-            'service_request' => $ctx->can('service_requests.create'),
-            'knowledge' => $ctx->can('knowledge.create'),
+            'ticket' => $ctx->can('app:tiny_tickets:tickets.create'),
+            'problem' => $ctx->can('app:tiny_tickets:problems.create'),
+            'service_request' => $ctx->can('app:tiny_tickets:service_requests.create'),
+            'knowledge' => $ctx->can('app:tiny_tickets:knowledge.create'),
             default => false,
         };
     }

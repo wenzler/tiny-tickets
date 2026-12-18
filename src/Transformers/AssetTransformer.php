@@ -42,7 +42,7 @@ final class AssetTransformer
         $decommissionedBy = $asset->decommissionedById !== null ? ($usersById[$asset->decommissionedById] ?? null) : null;
         $stats = $linkStats[$asset->id] ?? ['total' => 0, 'open' => 0];
         $decommissioned = $asset->isDecommissioned();
-        $canManage = $actor->can('assets.manage');
+        $canManage = $actor->can('app:tiny_tickets:assets.manage');
 
         return [
             'id' => $asset->id,

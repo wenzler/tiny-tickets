@@ -38,7 +38,7 @@ final class CustomerModule implements ModuleInterface
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
         $tenantId = $ctx->tenant->id;
-        $canSeeCustomers = $ctx->can('customers.view') || $ctx->can('contracts.view') || $ctx->canAny(['tickets.update', 'service_requests.manage', 'assets.manage']);
+        $canSeeCustomers = $ctx->can('app:tiny_tickets:customers.view') || $ctx->can('app:tiny_tickets:contracts.view') || $ctx->canAny(['app:tiny_tickets:tickets.update', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:assets.manage']);
         if (!$canSeeCustomers) {
             return $meta;
         }
@@ -54,7 +54,7 @@ final class CustomerModule implements ModuleInterface
             static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' · ' . $s->location : '')],
             $app->customerService->sites($tenantId, true)
         );
-        $meta['contracts'] = $ctx->can('contracts.view') || $ctx->can('customers.view')
+        $meta['contracts'] = $ctx->can('app:tiny_tickets:contracts.view') || $ctx->can('app:tiny_tickets:customers.view')
             ? array_map(
                 static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' · ' . $c->name . ' (' . $c->status . ')'],
                 $app->customerService->contracts($tenantId, false)

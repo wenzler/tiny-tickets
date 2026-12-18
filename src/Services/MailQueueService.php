@@ -138,7 +138,7 @@ final class MailQueueService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('admin.mail')) {
+        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.mail')) {
             throw HttpException::forbidden('You do not have permission to manage mail queues.');
         }
     }

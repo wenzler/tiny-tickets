@@ -5,36 +5,27 @@ declare(strict_types=1);
 namespace TinyTickets\Support;
 
 /**
- * Canonical role identifiers, BMC Helix-inspired naming and legacy aliases.
- * Legacy role keys are accepted on input and migrated to the canonical ids.
+ * Canonical namespaced role identifiers. Kernel roles use core:*; app roles
+ * use app:<appId>:<role>. No legacy aliases are retained.
  */
 final class Roles
 {
-    public const MASTER = 'master_administrator';
-    public const TENANT_ADMIN = 'tenant_administrator';
-    public const INCIDENT_MANAGER = 'incident_manager';
-    public const INCIDENT_COORDINATOR = 'incident_coordinator';
-    public const CHANGE_MANAGER = 'change_manager';
-    public const CHANGE_COORDINATOR = 'change_coordinator';
-    public const ASSET_MANAGER = 'asset_manager';
-    public const MESSAGE_GATEWAY = 'message_gateway';
-    public const CI_DISCOVERY = 'ci_discovery';
-    public const SERVICE_REQUESTER = 'service_requester';
-
-    /** @var array<string, string> */
-    public const ALIASES = [
-        'master_admin' => self::MASTER,
-        'tenant_admin' => self::TENANT_ADMIN,
-        'manager' => self::INCIDENT_MANAGER,
-        'agent' => self::INCIDENT_COORDINATOR,
-        'change_agent' => self::CHANGE_COORDINATOR,
-        'requester' => self::SERVICE_REQUESTER,
-    ];
+    public const MASTER = 'core:master_administrator';
+    public const TENANT_ADMIN = 'core:tenant_administrator';
+    public const INCIDENT_MANAGER = 'app:tiny_tickets:incident_manager';
+    public const INCIDENT_COORDINATOR = 'app:tiny_tickets:incident_coordinator';
+    public const CHANGE_MANAGER = 'app:tiny_tickets:change_manager';
+    public const CHANGE_COORDINATOR = 'app:tiny_tickets:change_coordinator';
+    public const CONFIGURATION_MANAGER = 'app:tiny_tickets:configuration_manager';
+    public const DATA_ADMIN = 'app:tiny_tickets:data_admin';
+    public const DATA_MANAGER = 'app:tiny_tickets:data_manager';
+    public const MESSAGE_GATEWAY = 'core:message_gateway';
+    public const CI_DISCOVERY = 'app:tiny_tickets:ci_discovery';
+    public const SERVICE_REQUESTER = 'app:tiny_tickets:service_requester';
 
     public static function canonical(string $role): string
     {
-        $role = trim($role);
-        return self::ALIASES[$role] ?? $role;
+        return trim($role);
     }
 
     /**

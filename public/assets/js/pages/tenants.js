@@ -16,16 +16,16 @@ export async function renderTenantsPage(navCtx) {
   const isMaster = store.isMasterAdmin();
   const shell = renderShell({
     path: '/admin/tenants',
-    title: isMaster ? 'Tenants' : 'Organisation',
+    title: isMaster ? 'Tenants' : 'Workspace settings',
     subtitle: isMaster
-      ? 'Every tenant is an isolated workspace with its own incidents, users, support groups, routing rules and branding.'
-      : 'Branding, timezone and service desk contact details for your organisation.',
+      ? 'Installation tenant management: create, clone, import/export or delete isolated workspaces, and open a tenant for administration.'
+      : 'Branding, timezone and service desk contact details for your workspace.',
     actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>Clone from bundle</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-buildings mt-1" aria-hidden="true"></i>
         <div>${isMaster
-          ? 'A new tenant starts empty apart from its settings. Switch to it from the tenant menu, then create its first support group and users. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
+          ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
           : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>
       </div>
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
@@ -36,7 +36,7 @@ export async function renderTenantsPage(navCtx) {
         <div class="tt-card-head">
           <div>
             <h2 class="tt-card-title" id="tenants-title"><i class="bi bi-buildings" aria-hidden="true"></i>${isMaster ? 'Workspaces' : 'Your workspace'}</h2>
-            <p class="tt-card-subtitle">The service desk email is shown as the privacy contact. Notification mail is sent no-reply from tenant mail queues and delivered by mail agents.</p>
+            <p class="tt-card-subtitle">The service desk email is shown as the privacy contact. Authentication and directory configuration are managed under Administration → Authentication.</p>
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
@@ -237,7 +237,7 @@ export async function renderTenantsPage(navCtx) {
       toast('Configure the LDAP / Active Directory connection for this tenant first (master administrator).', { type: 'info', title: 'Directory not configured', delay: 6000 });
       return;
     }
-    const roles = (store.state.meta.roles || []).filter((r) => !['master_administrator', 'tenant_administrator'].includes(r.id));
+    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
       <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
@@ -253,7 +253,7 @@ export async function renderTenantsPage(navCtx) {
           <i class="bi bi-diagram-2 mt-1" aria-hidden="true"></i>
           <div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>
         </div>
-        <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'service_requester')}</strong></div>
+        <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save mappings</button>`,
@@ -311,7 +311,7 @@ export async function renderTenantsPage(navCtx) {
         phoneAttribute: current.phoneAttribute || 'telephoneNumber',
         locationAttribute: current.locationAttribute || 'physicalDeliveryOfficeName',
         autoProvision: current.autoProvision !== false,
-        defaultRole: current.defaultRole || 'service_requester',
+        defaultRole: current.defaultRole || 'app:tiny_tickets:service_requester',
         organisationName: current.organisationName || '',
         organisationAttribute: current.organisationAttribute ?? 'company',
         groupAttribute: current.groupAttribute || 'memberOf',
@@ -320,7 +320,7 @@ export async function renderTenantsPage(navCtx) {
         userFilter: '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
         nameAttribute: 'displayName', emailAttribute: 'mail', idAttribute: 'entryUUID',
         titleAttribute: 'title', phoneAttribute: 'telephoneNumber', locationAttribute: 'physicalDeliveryOfficeName',
-        autoProvision: true, defaultRole: 'service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
+        autoProvision: true, defaultRole: 'app:tiny_tickets:service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
       };
       const saved = await openFormModal({
         title: `LDAP / Active Directory — ${tenant.name}`,

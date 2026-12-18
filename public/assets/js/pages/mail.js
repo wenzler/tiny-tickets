@@ -12,7 +12,7 @@ import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/
 import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderMailPage(navCtx) {
-  const canManage = store.can('admin.mail');
+  const canManage = store.can('core:admin.mail');
   const shell = renderShell({
     path: '/admin/mail',
     title: 'Mail accounts & delivery',

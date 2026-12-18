@@ -53,7 +53,7 @@ export async function renderDashboardPage(navCtx) {
     subtitle: `Here is what is happening across ${store.state.tenant.name}.`,
     actionsHtml: `
       <a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-list-ul me-1" aria-hidden="true"></i>All incidents</a>
-      ${store.can('tickets.create') ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>' : ''}`,
+      ${store.can('app:tiny_tickets:tickets.create') ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>' : ''}`,
     contentHtml: `
       <div class="row g-3 mb-4">
         ${[1, 2, 3, 4].map(() => '<div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-skeleton tt-skeleton-lg mb-3" style="width:45%"></div><div class="tt-skeleton" style="width:28%;height:2rem"></div></div></div>').join('')}
@@ -74,7 +74,7 @@ export async function renderDashboardPage(navCtx) {
   const recent = (data.recent || []).map(toTicketView);
   const attention = (data.attention || []).map(toTicketView);
   const myOpen = (data.myOpen || []).map(toTicketView);
-  const isStaff = store.can('tickets.update') || store.can('tickets.viewGroup') || store.can('tickets.viewAll');
+  const isStaff = store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.viewGroup') || store.can('app:tiny_tickets:tickets.viewAll');
   const openHint = stats.myOpen > 0 ? `${stats.myOpen} assigned to you` : (stats.majorOpen > 0 ? `${stats.majorOpen} major incident${stats.majorOpen === 1 ? '' : 's'} open` : 'Currently being worked');
   const breachHint = stats.atRisk > 0 ? `${stats.atRisk} more at risk` : 'No other incidents at risk';
 

@@ -102,6 +102,7 @@ final class DemoSeeder
         $this->createDemoUser($serviceDesk->id);
         $this->createExtraGroups();
         $this->createStaffUsers();
+        $this->createDemoRoleAccounts();
         $this->seedData();
 
         return $this->summary($tenant->name, $tenant->slug);
@@ -167,6 +168,7 @@ final class DemoSeeder
 
         $this->createDemoUser($this->groups['servicedesk']['id']);
         $this->createStaffUsers();
+        $this->createDemoRoleAccounts();
         $this->seedData();
 
         return $this->summary($tenant->name, $tenant->slug);
@@ -198,7 +200,7 @@ final class DemoSeeder
             'Dana Demo',
             $email,
             'IT Service Manager',
-            ['tenant_administrator', 'change_manager', 'incident_manager'],
+            ['core:tenant_administrator', 'app:tiny_tickets:change_manager', 'app:tiny_tickets:incident_manager'],
             [$serviceDeskGroupId]
         );
         $this->demoEmail = $email;
@@ -228,23 +230,65 @@ final class DemoSeeder
     private function createStaffUsers(): void
     {
         foreach ([
-            ['alex', 'Alex Morgan', 'alex.morgan@northwind.example', 'Incident & Problem Manager', ['incident_manager', 'problem_manager', 'service_request_manager', 'knowledge_manager'], ['servicedesk']],
-            ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['incident_coordinator', 'problem_coordinator', 'asset_manager', 'change_coordinator'], ['infrastructure']],
-            ['tom', 'Tom Becker', 'tom.becker@northwind.example', 'Change Coordinator', ['change_coordinator', 'incident_coordinator'], ['applications']],
-            ['maya', 'Maya Chen', 'maya.chen@northwind.example', 'Network Engineer', ['incident_coordinator', 'asset_manager'], ['network']],
-            ['oliver', 'Oliver Grant', 'oliver.grant@northwind.example', 'Database & Application Support', ['incident_coordinator', 'problem_coordinator'], ['applications']],
-            ['sofia', 'Sofia Rossi', 'sofia.rossi@northwind.example', 'Service Desk Analyst', ['incident_coordinator', 'service_request_coordinator'], ['servicedesk']],
-            ['liam', 'Liam Walsh', 'liam.walsh@northwind.example', 'Security Analyst', ['incident_coordinator', 'change_coordinator'], ['security']],
-            ['hannah', 'Hannah Brooks', 'hannah.brooks@northwind.example', 'Knowledge Manager', ['knowledge_manager', 'knowledge_coordinator', 'incident_coordinator'], ['servicedesk']],
-            ['noah', 'Noah Patel', 'noah.patel@northwind.example', 'DCIM & Asset Manager', ['asset_manager', 'incident_coordinator'], ['infrastructure']],
-            ['emma', 'Emma Clarke', 'emma.clarke@northwind.example', 'Workplace Engineer', ['incident_coordinator', 'service_request_coordinator'], ['workplace']],
-            ['lucas', 'Lucas Meyer', 'lucas.meyer@northwind.example', 'Applications Lead', ['incident_coordinator', 'problem_coordinator', 'change_coordinator'], ['applications']],
-            ['nina', 'Nina Kowalski', 'nina.kowalski@northwind.example', 'Service Level Manager', ['service_level_manager', 'incident_coordinator'], ['servicedesk']],
+            ['alex', 'Alex Morgan', 'alex.morgan@northwind.example', 'Incident & Problem Manager', ['app:tiny_tickets:incident_manager', 'app:tiny_tickets:problem_manager', 'app:tiny_tickets:service_request_manager', 'app:tiny_tickets:knowledge_manager'], ['servicedesk']],
+            ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:change_coordinator'], ['infrastructure']],
+            ['tom', 'Tom Becker', 'tom.becker@northwind.example', 'Change Coordinator', ['app:tiny_tickets:change_coordinator', 'app:tiny_tickets:incident_coordinator'], ['applications']],
+            ['maya', 'Maya Chen', 'maya.chen@northwind.example', 'Network Engineer', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:configuration_manager'], ['network']],
+            ['oliver', 'Oliver Grant', 'oliver.grant@northwind.example', 'Database & Application Support', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator'], ['applications']],
+            ['sofia', 'Sofia Rossi', 'sofia.rossi@northwind.example', 'Service Desk Analyst', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:service_request_coordinator'], ['servicedesk']],
+            ['liam', 'Liam Walsh', 'liam.walsh@northwind.example', 'Security Analyst', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:change_coordinator'], ['security']],
+            ['hannah', 'Hannah Brooks', 'hannah.brooks@northwind.example', 'Knowledge Manager', ['app:tiny_tickets:knowledge_manager', 'app:tiny_tickets:knowledge_coordinator', 'app:tiny_tickets:incident_coordinator'], ['servicedesk']],
+            ['noah', 'Noah Patel', 'noah.patel@northwind.example', 'DCIM & Asset Manager', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'], ['infrastructure']],
+            ['emma', 'Emma Clarke', 'emma.clarke@northwind.example', 'Workplace Engineer', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:service_request_coordinator'], ['workplace']],
+            ['lucas', 'Lucas Meyer', 'lucas.meyer@northwind.example', 'Applications Lead', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:change_coordinator'], ['applications']],
+            ['nina', 'Nina Kowalski', 'nina.kowalski@northwind.example', 'Data Manager', ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'], ['servicedesk']],
         ] as [$key, $name, $email, $title, $roles, $groupKeys]) {
             $groupIds = array_map(fn (string $gk): string => $this->groups[$gk]['id'], $groupKeys);
             $this->users[$key] = $this->createUser($name, $email, $title, $roles, $groupIds);
         }
         $this->changeCoordinatorCtx = $this->app->auth->contextForUser($this->users['tom']);
+    }
+
+    /** Explicit demo role accounts for verifying administration, approval and workspace boundaries. */
+    private function createDemoRoleAccounts(): void
+    {
+        // Installation master account (global, above tenants); create once.
+        if ($this->app->usersRepo->findByEmail('demo-admin') === null) {
+            $now = Dates::now();
+            $master = new UserDTO(
+                id: Ids::new('usr'),
+                tenantId: null,
+                name: 'Demo Admin',
+                email: 'demo-admin',
+                title: 'Master Administrator',
+                passwordHash: password_hash('demo', PASSWORD_DEFAULT),
+                roles: [Roles::MASTER],
+                groupIds: [],
+                active: true,
+                createdAt: $now,
+                updatedAt: $now,
+                lastLoginAt: null,
+                assignments: [new RoleAssignmentDTO(Roles::MASTER, RoleAssignmentDTO::SCOPE_GLOBAL, null)],
+            );
+            $this->app->usersRepo->save($master);
+        }
+        $servicedesk = $this->groups['servicedesk']['id'] ?? '';
+        $defs = [
+            ['demo-tenant-admin', 'Demo Tenant Admin', 'Tenant Administrator', ['core:tenant_administrator'], [$servicedesk]],
+            ['demo-user', 'Demo User', 'Service Requester', ['app:tiny_tickets:service_requester'], []],
+            ['demo-service-owner', 'Demo Service Owner', 'Service Owner', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'], [$this->groups['applications']['id'] ?? $servicedesk]],
+            ['demo-project-owner', 'Demo Project Owner', 'Project Owner', ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'], [$servicedesk]],
+            ['demo-drawer-owner', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
+            ['demo-data-admin', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
+            ['demo-data-manager', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'], [$servicedesk]],
+        ];
+        foreach ($defs as [$login, $name, $title, $roles, $groupIds]) {
+            if ($this->app->usersRepo->findByEmail($login) !== null) {
+                continue;
+            }
+            $groupIds = array_values(array_filter($groupIds));
+            $this->users[$login] = $this->createUser($name, $login, $title, $roles, $groupIds);
+        }
     }
 
     private function seedData(): void
@@ -666,8 +710,8 @@ final class DemoSeeder
                     'title' => 'CAB verification approval', 'mode' => 'ordered',
                     'dueAt' => $this->date(7), 'allowSelfApproval' => true,
                     'steps' => [
-                        ['name' => 'Change manager review', 'approverType' => 'role', 'approverId' => 'change_manager'],
-                        ['name' => 'Tenant administrator sign-off', 'approverType' => 'role', 'approverId' => 'tenant_administrator'],
+                        ['name' => 'Change manager review', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:change_manager'],
+                        ['name' => 'Tenant administrator sign-off', 'approverType' => 'role', 'approverId' => 'core:tenant_administrator'],
                     ],
                 ]);
             }
@@ -699,7 +743,7 @@ final class DemoSeeder
                     'parentType' => 'service_request', 'parentId' => $serviceRequest->id,
                     'chainName' => 'Service request approval (verification)', 'mode' => 'any',
                     'allowSelfApproval' => true,
-                    'steps' => [['name' => 'Incident manager approval', 'approverType' => 'role', 'approverId' => 'incident_manager']],
+                    'steps' => [['name' => 'Incident manager approval', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_manager']],
                 ]);
                 $approvalId = $approval['approval']['id'];
                 $this->app->approvalService->decide($ctx, $approvalId, ['action' => 'approve', 'note' => 'Approved in verification fixture']);
@@ -717,8 +761,8 @@ final class DemoSeeder
                     'chainName' => 'PIR publication approval (verification)', 'mode' => 'all',
                     'allowSelfApproval' => true,
                     'steps' => [
-                        ['name' => 'Incident manager review', 'approverType' => 'role', 'approverId' => 'incident_manager'],
-                        ['name' => 'Tenant administrator review', 'approverType' => 'role', 'approverId' => 'tenant_administrator'],
+                        ['name' => 'Incident manager review', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_manager'],
+                        ['name' => 'Tenant administrator review', 'approverType' => 'role', 'approverId' => 'core:tenant_administrator'],
                     ],
                 ]);
             }
@@ -743,19 +787,19 @@ final class DemoSeeder
                 'visibility' => 'restricted',
             ]);
             $access = [
-                ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'drawer_admin'],
-                ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'drawer_author'],
-                ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'drawer_reviewer'],
-                ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'drawer_publisher'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'app:doc_drawer:drawer_admin'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:doc_drawer:drawer_author'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'app:doc_drawer:drawer_reviewer'],
+                ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'app:doc_drawer:drawer_publisher'],
             ];
             $serviceDeskGroupId = $this->groupId('servicedesk');
             if ($serviceDeskGroupId !== null) {
-                $access[] = ['principalType' => 'group', 'principalId' => $serviceDeskGroupId, 'role' => 'drawer_reader'];
+                $access[] = ['principalType' => 'group', 'principalId' => $serviceDeskGroupId, 'role' => 'app:doc_drawer:drawer_reader'];
             }
             $access[] = [
                 'principalType' => 'directory_group',
                 'principalId' => 'CN=DocDrawer-Verification,OU=Groups,DC=northwind,DC=example',
-                'role' => 'drawer_reviewer',
+                'role' => 'app:doc_drawer:drawer_reviewer',
             ];
             $this->app->drawerService->updateAccess($ctx, $drawer['id'], ['access' => $access]);
 
@@ -1063,6 +1107,16 @@ final class DemoSeeder
             'tenantName' => $tenantName,
             'tenantSlug' => $tenantSlug,
             'login' => ['email' => $this->demoEmail, 'password' => 'demo'],
+            'accounts' => [
+                'demo-admin' => 'Master Administrator (Installation + tenant switch)',
+                'demo-tenant-admin' => 'Tenant Administrator',
+                'demo-user' => 'Service Requester',
+                'demo-service-owner' => 'Configuration Manager + Incident Coordinator',
+                'demo-project-owner' => 'Project Manager + Product Owner (Scope Crepe)',
+                'demo-drawer-owner' => 'Drawer Admin (Doc Drawer)',
+                'demo-data-admin' => 'Data Administrator (submits changes)',
+                'demo-data-manager' => 'Data Manager (approves changes)',
+            ],
             'servers' => count($this->servers),
             'services' => count($this->services),
             'assets' => count($this->app->assetsRepo->forTenant($this->tenantId)),

@@ -423,7 +423,7 @@ export class HttpDataSource {
   async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
 
   // --- Reporting, SLA levels, categories, change calendar ------------------
-  async getServiceOwnerReport() { return (await this.http.get('/reports/service-owner')).data; }
+  async getServiceOwnerReport(serviceId = '') { return (await this.http.get('/reports/service-owner', serviceId ? { serviceId } : {})).data; }
   async listWorkspacePlugins() { return (await this.http.get('/workspace/plugins')).data; }
   async updateWorkspacePlugin(id, enabled) { return (await this.http.patch(`/workspace/plugins/${encodeURIComponent(id)}`, { enabled })).data; }
   async listServiceProfiles() { return (await this.http.get('/services')).data; }
@@ -439,6 +439,11 @@ export class HttpDataSource {
   async createDataListEntry(payload) { return (await this.http.post('/lists', payload)).data; }
   async updateDataListEntry(listKey, id, payload) { return (await this.http.patch(`/lists/${encodeURIComponent(listKey)}/${encodeURIComponent(id)}`, payload)).data; }
   async deactivateDataListEntry(listKey, id) { return (await this.http.delete(`/lists/${encodeURIComponent(listKey)}/${encodeURIComponent(id)}`)).data; }
+
+  // --- Data management approval workflow --------------------------------
+  async listDataChanges() { return (await this.http.get('/data-changes')).data; }
+  async approveDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/approve`, payload)).data; }
+  async rejectDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/reject`, payload)).data; }
   async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
 
   // --- Attachments ---------------------------------------------------------

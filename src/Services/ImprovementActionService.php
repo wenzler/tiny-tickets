@@ -148,14 +148,14 @@ final class ImprovementActionService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('improvement.view') && !$ctx->can('tickets.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
             throw HttpException::forbidden('You do not have permission to view the improvement register.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('improvement.manage') && !$ctx->can('tickets.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:improvement.manage') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
             throw HttpException::forbidden('You do not have permission to manage improvement actions.');
         }
     }

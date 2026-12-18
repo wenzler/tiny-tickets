@@ -55,14 +55,14 @@ final class WorkflowModule implements ModuleInterface
             ['id' => 'ordered', 'label' => 'Ordered chain'],
         ];
         $meta['taskPermissions'] = [
-            'view' => $ctx->canAny(['tasks.view', 'tasks.manage']),
-            'manage' => $ctx->can('tasks.manage'),
+            'view' => $ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage']),
+            'manage' => $ctx->can('app:tiny_tickets:tasks.manage'),
         ];
         $meta['approvalPermissions'] = [
-            'view' => $ctx->canAny(['approvals.view', 'approvals.request', 'approvals.decide', 'approvals.manage']),
-            'request' => $ctx->can('approvals.request'),
-            'decide' => $ctx->can('approvals.decide'),
-            'manage' => $ctx->can('approvals.manage'),
+            'view' => $ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage']),
+            'request' => $ctx->can('app:tiny_tickets:approvals.request'),
+            'decide' => $ctx->can('app:tiny_tickets:approvals.decide'),
+            'manage' => $ctx->can('app:tiny_tickets:approvals.manage'),
         ];
         return $meta;
     }

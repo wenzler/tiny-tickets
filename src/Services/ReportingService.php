@@ -50,13 +50,20 @@ final class ReportingService
         ];
     }
 
-    public function serviceOwnerReport(AuthContextDTO $ctx): array
+    public function serviceOwnerReport(AuthContextDTO $ctx, ?string $serviceId = null): array
     {
         $tenantId = $ctx->tenant->id;
         $userId = $ctx->user->id;
         $snapshot = $this->serviceProfiles->snapshot($tenantId);
         $allAssets = $snapshot['assets'];
-        $owned = array_values(array_filter($allAssets, static fn ($asset): bool => $asset->ownerId === $userId));
+        $canViewAll = $ctx->can('app:tiny_tickets:reports.view');
+        $scopeAssets = $canViewAll
+            ? $allAssets
+            : array_values(array_filter($allAssets, static fn ($asset): bool => $asset->ownerId === $userId));
+        if ($canViewAll && $serviceId !== null && $serviceId !== '') {
+            $scopeAssets = array_values(array_filter($scopeAssets, static fn ($asset): bool => $asset->type === 'service' && $asset->id === $serviceId));
+        }
+        $owned = $scopeAssets;
         $now = (string) $snapshot['generatedAt'];
         $today = substr($now, 0, 10);
         $in90 = gmdate('Y-m-d', strtotime($today . ' +90 days'));
@@ -162,6 +169,8 @@ final class ReportingService
         return [
             'generatedAt' => $now,
             'owner' => ['id' => $ctx->user->id, 'name' => $ctx->user->name],
+            'serviceId' => $serviceId,
+            'canViewAll' => $canViewAll,
             'satisfaction' => $this->summarizeFeedback($ownedFeedback),
             'ownedCiCount' => count($owned),
             'ownedServiceCount' => count($services),

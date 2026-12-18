@@ -87,7 +87,7 @@ export const store = {
   },
 
   isMasterAdmin() {
-    return Boolean(state.user && Array.isArray(state.user.roles) && state.user.roles.includes('master_administrator'));
+    return Boolean(state.user && Array.isArray(state.user.roles) && state.user.roles.includes('core:master_administrator'));
   },
 
   nowMs() {

@@ -68,10 +68,9 @@
           "Escalate and prioritise service attention with operations and product owners"
         ],
         "existingAppRoleHints": [
-          "service_level_manager",
-          "incident_manager",
-          "asset_manager",
-          "service_request_manager"
+          "app:tiny_tickets:incident_manager",
+          "app:tiny_tickets:configuration_manager",
+          "app:tiny_tickets:service_request_manager"
         ],
         "capabilitiesNeeded": [
           "service_profile_and_ownership",
@@ -111,11 +110,11 @@
           "Manage support workload, availability and operational risks"
         ],
         "existingAppRoleHints": [
-          "incident_manager",
-          "change_manager",
-          "problem_manager",
-          "security_manager",
-          "tenant_administrator"
+          "app:tiny_tickets:incident_manager",
+          "app:tiny_tickets:change_manager",
+          "app:tiny_tickets:problem_manager",
+          "app:tiny_tickets:security_manager",
+          "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
           "operations_dashboard_capability",
@@ -156,10 +155,10 @@
           "Own product-level improvement actions and trade-off decisions"
         ],
         "existingAppRoleHints": [
-          "tenant_administrator",
-          "service_request_manager",
-          "change_manager",
-          "knowledge_manager"
+          "core:tenant_administrator",
+          "app:tiny_tickets:service_request_manager",
+          "app:tiny_tickets:change_manager",
+          "app:tiny_tickets:knowledge_manager"
         ],
         "capabilitiesNeeded": [
           "product_goals_backlog_roadmap",
@@ -199,10 +198,9 @@
           "Prioritise area-level demand and resolve cross-product trade-offs"
         ],
         "existingAppRoleHints": [
-          "service_level_manager",
-          "incident_manager",
-          "asset_manager",
-          "change_manager"
+          "app:tiny_tickets:incident_manager",
+          "app:tiny_tickets:configuration_manager",
+          "app:tiny_tickets:change_manager"
         ],
         "capabilitiesNeeded": [
           "product_area_inventory",
@@ -238,9 +236,8 @@
           "Govern investment/capacity allocation across product areas"
         ],
         "existingAppRoleHints": [
-          "service_level_manager",
-          "asset_manager",
-          "tenant_administrator"
+          "app:tiny_tickets:configuration_manager",
+          "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
           "portfolio_governance_capability",
@@ -276,8 +273,7 @@
           "Challenge and re-prioritise the portfolio against strategic intent"
         ],
         "existingAppRoleHints": [
-          "service_level_manager",
-          "tenant_administrator"
+          "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
           "strategy_traceability_outcomes",
@@ -312,12 +308,12 @@
           "Support team improvement and resolve operational blockers"
         ],
         "existingAppRoleHints": [
-          "incident_manager",
-          "incident_coordinator",
-          "change_coordinator",
-          "problem_coordinator",
-          "service_request_coordinator",
-          "knowledge_coordinator"
+          "app:tiny_tickets:incident_manager",
+          "app:tiny_tickets:incident_coordinator",
+          "app:tiny_tickets:change_coordinator",
+          "app:tiny_tickets:problem_coordinator",
+          "app:tiny_tickets:service_request_coordinator",
+          "app:tiny_tickets:knowledge_coordinator"
         ],
         "capabilitiesNeeded": [
           "team_capacity_workload",
@@ -372,17 +368,19 @@
   },
   "systemRoles": [
     {
-      "id": "master_administrator",
+      "id": "core:master_administrator",
       "type": "platform",
       "scope": "global",
       "purpose": "Installation owner; tenants, directories, privileged roles and break-glass access.",
       "mapsToOrgRoles": [
         "portfolio_manager",
         "service_operations_manager"
-      ]
+      ],
+      "label": "Master Administrator",
+      "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles."
     },
     {
-      "id": "tenant_administrator",
+      "id": "core:tenant_administrator",
       "type": "platform",
       "scope": "tenant",
       "purpose": "Administers one tenant's users, roles, groups, routing, CIs, customer/contract data, mail queues and configuration.",
@@ -390,10 +388,36 @@
         "service_operations_manager",
         "product_owner",
         "portfolio_manager"
-      ]
+      ],
+      "label": "Tenant Administrator",
+      "description": "Administers one tenant: users, teams, authentication, workspace settings, app enablement, messaging and grants workspace roles. Only master and tenant administrators access Administration."
     },
     {
-      "id": "incident_manager",
+      "id": "app:tiny_tickets:change_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Approves/rejects changes (four-eyes), owns change process and full visibility.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "product_owner"
+      ],
+      "label": "Change Manager",
+      "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work."
+    },
+    {
+      "id": "app:tiny_tickets:problem_manager",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Owns problem lifecycle, known errors, root cause and resolution.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "label": "Problem Manager",
+      "description": "Owns the problem process, closes problems and publishes known errors."
+    },
+    {
+      "id": "app:tiny_tickets:incident_manager",
       "type": "process",
       "scope": "tenant/queue/ci",
       "purpose": "Owns incident handling, routing, groups, outbox visibility and CI management.",
@@ -401,119 +425,81 @@
         "service_manager",
         "service_operations_manager",
         "people_manager_team_lead"
-      ]
+      ],
+      "label": "Incident Manager",
+      "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox."
     },
     {
-      "id": "incident_coordinator",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Works assigned/queue incidents, comments, updates and inward links.",
-      "mapsToOrgRoles": [
-        "people_manager_team_lead"
-      ]
-    },
-    {
-      "id": "change_manager",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Approves/rejects changes (four-eyes), owns change process and full visibility.",
-      "mapsToOrgRoles": [
-        "service_operations_manager",
-        "product_owner"
-      ]
-    },
-    {
-      "id": "change_coordinator",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Creates/coordinates/submits changes and records implementation.",
-      "mapsToOrgRoles": [
-        "people_manager_team_lead",
-        "product_owner"
-      ]
-    },
-    {
-      "id": "problem_manager",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Owns problem lifecycle, known errors, root cause and resolution.",
-      "mapsToOrgRoles": [
-        "service_manager",
-        "service_operations_manager"
-      ]
-    },
-    {
-      "id": "problem_coordinator",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Investigates problems and links incidents/changes/CIs.",
-      "mapsToOrgRoles": [
-        "people_manager_team_lead"
-      ]
-    },
-    {
-      "id": "problem_user",
-      "type": "process",
-      "scope": "tenant",
-      "purpose": "Creates/follows problem investigations.",
-      "mapsToOrgRoles": [
-        "people_manager_team_lead"
-      ]
-    },
-    {
-      "id": "service_request_manager",
+      "id": "app:tiny_tickets:service_request_manager",
       "type": "process",
       "scope": "tenant/queue/ci",
       "purpose": "Owns service request catalogue, approvals and closure.",
       "mapsToOrgRoles": [
         "service_manager",
         "product_owner"
-      ]
+      ],
+      "label": "Service Request Manager",
+      "description": "Manages the service request catalogue, approves and closes service requests."
     },
     {
-      "id": "service_request_coordinator",
-      "type": "process",
-      "scope": "tenant/queue/ci",
-      "purpose": "Fulfils requests and coordinates queues.",
-      "mapsToOrgRoles": [
-        "people_manager_team_lead"
-      ]
-    },
-    {
-      "id": "service_request_user",
-      "type": "process",
-      "scope": "tenant",
-      "purpose": "Creates service requests from catalogue.",
-      "mapsToOrgRoles": []
-    },
-    {
-      "id": "knowledge_manager",
+      "id": "app:tiny_tickets:knowledge_manager",
       "type": "process",
       "scope": "tenant/queue/ci",
       "purpose": "Owns knowledge process, reviews, publishes and archives KCS articles.",
       "mapsToOrgRoles": [
         "service_manager",
         "product_owner"
-      ]
+      ],
+      "label": "Knowledge Manager",
+      "description": "Owns the knowledge process, reviews, publishes and archives KCS articles."
     },
     {
-      "id": "knowledge_coordinator",
+      "id": "app:tiny_tickets:change_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Creates/coordinates/submits changes and records implementation.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead",
+        "product_owner"
+      ],
+      "label": "Change Coordinator",
+      "description": "Creates and coordinates changes, submits them for approval and records implementation. Sees every change in full but cannot approve changes."
+    },
+    {
+      "id": "app:tiny_tickets:problem_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Investigates problems and links incidents/changes/CIs.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ],
+      "label": "Problem Coordinator",
+      "description": "Investigates problems, links incidents/changes/CIs and records workarounds and root causes."
+    },
+    {
+      "id": "app:tiny_tickets:service_request_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Fulfils requests and coordinates queues.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ],
+      "label": "Service Request Coordinator",
+      "description": "Fulfils service requests and coordinates queues."
+    },
+    {
+      "id": "app:tiny_tickets:knowledge_coordinator",
       "type": "process",
       "scope": "tenant/queue/ci",
       "purpose": "Creates/edits knowledge articles and KCS drafts.",
       "mapsToOrgRoles": [
         "people_manager_team_lead"
-      ]
+      ],
+      "label": "Knowledge Coordinator",
+      "description": "Creates and edits knowledge articles and KCS drafts."
     },
     {
-      "id": "knowledge_user",
-      "type": "process",
-      "scope": "tenant",
-      "purpose": "Contributes knowledge articles and views KB.",
-      "mapsToOrgRoles": []
-    },
-    {
-      "id": "asset_manager",
+      "id": "app:tiny_tickets:configuration_manager",
       "type": "process",
       "scope": "tenant/queue/ci",
       "purpose": "Maintains CMDB CIs: registers, updates, decommissions/reactivates.",
@@ -521,60 +507,105 @@
         "service_manager",
         "product_area_owner",
         "portfolio_manager"
-      ]
+      ],
+      "label": "Configuration Manager",
+      "description": "Maintains configuration items, services, dependencies, racks/DCIM and CI lifecycle under Service Configuration Management."
     },
     {
-      "id": "service_level_manager",
-      "type": "governance-support",
-      "scope": "tenant",
-      "purpose": "Maintains SLA levels by CI criticality/environment and owns SLO targets.",
-      "mapsToOrgRoles": [
-        "service_manager",
-        "service_operations_manager",
-        "portfolio_manager",
-        "strategic_product_manager"
-      ]
-    },
-    {
-      "id": "data_administrator",
-      "type": "platform",
-      "scope": "tenant",
-      "purpose": "Maintains tenant categories and option lists on immutable base catalogue.",
-      "mapsToOrgRoles": []
-    },
-    {
-      "id": "security_manager",
+      "id": "app:tiny_tickets:security_manager",
       "type": "process",
       "scope": "tenant",
       "purpose": "Vulnerability management: imports vulnerability data and reviews matched CI findings.",
       "mapsToOrgRoles": [
         "service_manager",
         "service_operations_manager"
-      ]
+      ],
+      "label": "Security Manager",
+      "description": "Owns vulnerability management: imports external vulnerability data, reviews matched CI findings and tracks exposure across services."
     },
     {
-      "id": "message_gateway",
+      "id": "app:tiny_tickets:data_manager",
+      "label": "Data Manager",
+      "description": "Head of tenant data management: approves or rejects all submitted data-management changes and owns data governance in the Tiny Tickets workspace. No Administration access."
+    },
+    {
+      "id": "app:tiny_tickets:data_admin",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Maintains tenant categories and option lists on immutable base catalogue.",
+      "mapsToOrgRoles": [],
+      "label": "Data Administrator",
+      "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval."
+    },
+    {
+      "id": "app:tiny_tickets:incident_coordinator",
+      "type": "process",
+      "scope": "tenant/queue/ci",
+      "purpose": "Works assigned/queue incidents, comments, updates and inward links.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ],
+      "label": "Incident Coordinator",
+      "description": "Works on incidents assigned to them or routed to their support queues and can view configuration items to relate them to incidents."
+    },
+    {
+      "id": "app:tiny_tickets:problem_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Creates/follows problem investigations.",
+      "mapsToOrgRoles": [
+        "people_manager_team_lead"
+      ],
+      "label": "Problem User",
+      "description": "Creates and follows problem investigations."
+    },
+    {
+      "id": "app:tiny_tickets:service_request_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Creates service requests from catalogue.",
+      "mapsToOrgRoles": [],
+      "label": "Service Request User",
+      "description": "Creates service requests from the catalogue."
+    },
+    {
+      "id": "core:message_gateway",
       "type": "integration",
       "scope": "tenant",
       "purpose": "Application role for mail agent API tokens.",
-      "mapsToOrgRoles": []
+      "mapsToOrgRoles": [],
+      "label": "Messaging Gateway",
+      "description": "Application principal for the mail agent: API tokens pull queued messages and report delivery results."
     },
     {
-      "id": "ci_discovery",
+      "id": "app:tiny_tickets:knowledge_user",
+      "type": "process",
+      "scope": "tenant",
+      "purpose": "Contributes knowledge articles and views KB.",
+      "mapsToOrgRoles": [],
+      "label": "Knowledge User",
+      "description": "Contributes knowledge articles and views the knowledge base."
+    },
+    {
+      "id": "app:tiny_tickets:ci_discovery",
       "type": "integration",
       "scope": "tenant",
       "purpose": "Application role for CI discovery/autoregistration tokens.",
-      "mapsToOrgRoles": []
+      "mapsToOrgRoles": [],
+      "label": "CI Discovery",
+      "description": "Application role for CI discovery/autoregistration tokens. Tokens restrict access to registering new CIs or registering and updating any CI."
     },
     {
-      "id": "service_requester",
+      "id": "app:tiny_tickets:service_requester",
       "type": "customer",
       "scope": "tenant",
       "purpose": "Self-service user who reports incidents and follows up on their own tickets.",
-      "mapsToOrgRoles": []
+      "mapsToOrgRoles": [],
+      "label": "Service Requester",
+      "description": "Self-service user who can report incidents and follow up on their own tickets."
     },
     {
-      "id": "project_manager",
+      "id": "app:scope_crepe:project_manager",
       "type": "project",
       "scope": "project/tenant",
       "purpose": "Owns Scope Crepe delivery projects, methodology configuration, work items, sprints and team membership.",
@@ -582,78 +613,94 @@
         "service_manager",
         "product_owner",
         "product_area_owner"
-      ]
+      ],
+      "label": "Project Manager",
+      "description": "Owns delivery projects: configures methodology, work items, sprints, roadmap and team membership."
     },
     {
-      "id": "project_product_owner",
-      "type": "project",
-      "scope": "project/tenant",
-      "purpose": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
-      "mapsToOrgRoles": [
-        "product_owner"
-      ]
-    },
-    {
-      "id": "project_coordinator",
+      "id": "app:scope_crepe:project_coordinator",
       "type": "project",
       "scope": "project/tenant",
       "purpose": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work moving.",
       "mapsToOrgRoles": [
         "people_manager_team_lead",
         "service_operations_manager"
-      ]
+      ],
+      "label": "Project Coordinator",
+      "description": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work items moving."
     },
     {
-      "id": "project_member",
+      "id": "app:scope_crepe:project_member",
       "type": "project",
       "scope": "project/tenant",
       "purpose": "Updates work items, comments and prepares standup notes for assigned delivery work.",
       "mapsToOrgRoles": [
         "people_manager_team_lead"
-      ]
+      ],
+      "label": "Project Member",
+      "description": "Updates assigned work items, comments and posts daily standup updates."
     },
     {
-      "id": "drawer_admin",
+      "id": "app:scope_crepe:project_product_owner",
+      "type": "project",
+      "scope": "project/tenant",
+      "purpose": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
+      "mapsToOrgRoles": [
+        "product_owner"
+      ],
+      "label": "Project Product Owner",
+      "description": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies."
+    },
+    {
+      "id": "app:doc_drawer:drawer_admin",
       "type": "drawer",
       "scope": "drawer/tenant",
       "purpose": "Owns a Doc Drawer space; manages settings, pages, files and future restricted approval.",
       "mapsToOrgRoles": [
         "service_manager",
         "service_operations_manager"
-      ]
+      ],
+      "label": "Drawer Admin",
+      "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content."
     },
     {
-      "id": "drawer_publisher",
+      "id": "app:doc_drawer:drawer_publisher",
       "type": "drawer",
       "scope": "drawer/tenant",
       "purpose": "Creates/edits drafts and reviews/approves publications in assigned drawers.",
       "mapsToOrgRoles": [
         "service_operations_manager",
         "product_area_owner"
-      ]
+      ],
+      "label": "Drawer Publisher",
+      "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers."
     },
     {
-      "id": "drawer_reviewer",
+      "id": "app:doc_drawer:drawer_reviewer",
       "type": "drawer",
       "scope": "drawer/tenant",
       "purpose": "Reviews submitted document revisions and requests changes.",
       "mapsToOrgRoles": [
         "service_manager",
         "product_owner"
-      ]
+      ],
+      "label": "Drawer Reviewer",
+      "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers."
     },
     {
-      "id": "drawer_author",
+      "id": "app:doc_drawer:drawer_author",
       "type": "drawer",
       "scope": "drawer/tenant",
       "purpose": "Creates and edits drafts and uploads files/images in assigned drawers.",
       "mapsToOrgRoles": [
         "people_manager_team_lead",
         "service_operations_manager"
-      ]
+      ],
+      "label": "Drawer Author",
+      "description": "Creates and edits draft documents, uploads files and images in assigned drawers."
     },
     {
-      "id": "drawer_reader",
+      "id": "app:doc_drawer:drawer_reader",
       "type": "drawer",
       "scope": "drawer/tenant",
       "purpose": "Reads documents/files in assigned restricted drawers; tenant-public drawers are readable by all tenant users.",
@@ -661,7 +708,9 @@
         "service_manager",
         "product_owner",
         "people_manager_team_lead"
-      ]
+      ],
+      "label": "Drawer Reader",
+      "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user."
     }
   ],
   "components": [
@@ -2469,7 +2518,7 @@
       "label": "Generic vulnerability objects, NIST provider and live CI matching",
       "status": "implemented",
       "componentId": "vulnerabilities",
-      "summary": "Provider-neutral vulnerability definitions, nist_nvd example provider, generic import API, live CI property/version matching, security_manager role and service-report findings.",
+      "summary": "Provider-neutral vulnerability definitions, nist_nvd example provider, generic import API, live CI property/version matching, app:tiny_tickets:security_manager role and service-report findings.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4618,7 +4667,7 @@
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Vulnerability management sits under ITIL 4 Information Security Management; NIST NVD is one external source, not the domain model.",
-      "decision": "Store provider-neutral vulnerability definitions with affected product/version ranges and match live against CI properties; ship NistNvdProvider as example adapter and security_manager role for API access.",
+      "decision": "Store provider-neutral vulnerability definitions with affected product/version ranges and match live against CI properties; ship NistNvdProvider as example adapter and app:tiny_tickets:security_manager role for API access.",
       "rationale": "Supports external scanners/advisories without core coupling; live matching reflects CMDB edits and per-service dependency closures.",
       "alternatives": [
         "Hard-code NVD CVE schema as core model",
@@ -4824,7 +4873,7 @@
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Scope Crepe contained useful project delivery work but was a rebranded fork with top-level nav, tenant-wide project permissions and static ceremony/standup aids.",
-      "decision": "Port it into Tiny Tickets as an optional workspace plugin branded Scope Crepe in the topbar context, with a project-local secondary navigation tree and work-item breadcrumbs, project-scoped role assignments (project_product_owner replacing the colliding product_owner role), private standup preparation plus team-decided order/timer/focused speaker view, configurable methodology ceremony panels that persist sessions and refine work items, and one-way incident/problem pointers into projects.",
+      "decision": "Port it into Tiny Tickets as an optional workspace plugin branded Scope Crepe in the topbar context, with a project-local secondary navigation tree and work-item breadcrumbs, project-scoped role assignments (app:scope_crepe:project_product_owner replacing the colliding product_owner role), private standup preparation plus team-decided order/timer/focused speaker view, configurable methodology ceremony panels that persist sessions and refine work items, and one-way incident/problem pointers into projects.",
       "rationale": "Keeps Tiny Tickets as the umbrella product while letting tenants enable project delivery, protects project data per membership/project scope, and makes ceremonies live facilitator tools rather than static aids without forcing Scrum rituals onto Waterfall/PRINCE2-style delivery.",
       "alternatives": [
         "Keep Scope Crepe as a separate sibling app",
@@ -5127,7 +5176,7 @@
       "status": "accepted",
       "date": "2026-12-18",
       "context": "Directory configuration was master-only even though tenant administrators have tenant admin.auth needs and Setup Authentication page was informational only; switching between local and LDAP sign-in had no safe API/UI path.",
-      "decision": "Add admin.auth permission to tenant_administrator and allow master administrators or tenant administrators with admin.auth to configure/test their own tenant directory, manage role mappings and switch backend via POST /api/tenants/{id}/directory/backend. Switching to LDAP enables the stored directory config. Switching to local requires an active tenant_administrator email and a strong new password, converts that admin to local authSource and disables the directory connection. Setup Authentication page exposes Configure/Test/switch plus local-admin conversion modal gated by server permissions.",
+      "decision": "Add admin.auth permission to core:tenant_administrator and allow master administrators or tenant administrators with admin.auth to configure/test their own tenant directory, manage role mappings and switch backend via POST /api/tenants/{id}/directory/backend. Switching to LDAP enables the stored directory config. Switching to local requires an active core:tenant_administrator email and a strong new password, converts that admin to local authSource and disables the directory connection. Setup Authentication page exposes Configure/Test/switch plus local-admin conversion modal gated by server permissions.",
       "rationale": "Tenant admins can safely manage their own identity connection without cross-tenant access; local fallback prevents lock-out; permission stays narrower than a blanket setup permission.",
       "alternatives": [
         "Keep directory master-only and Setup informational",
@@ -5174,6 +5223,38 @@
       ],
       "roles": [
         "service_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-026",
+      "title": "Namespaced roles, strict Administration boundary, workspace grouping and data-management approval workflow",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Flat role and permission IDs risked cross-app collisions; authenticated Setup mixed administration with personal preference and app operations; data management, routing/support queues and groups were split between Admin and app sidebars; data changes had no approval step.",
+      "decision": "Use namespaced role/permission IDs (core:* and app:<appId>:*). Restrict /admin/overview and the rail gear to core:master_administrator and core:tenant_administrator; rename Setup hub to Administration and remove /platform UI. Move personal main-app selection to the user menu. Group Tiny Tickets workspace sidebar into Service desk, Service management (Services, Configuration items, DCIM), Data (Customers, Data management with Categories/Option lists/SLA levels, Teams & groups, Routing rules, Support queues), Reports (Service reports with service selector, Operations, Improvement; reports.view on manager roles), Trust. Add DataChangeService maker-checker approval for all data-management mutations: data_admin submits, data_manager approves/rejects, approved changes apply automatically. Add explicit demo role accounts.",
+      "rationale": "Namespacing prevents collisions and makes app ownership explicit; admins remain in Administration while everyday data/routing/service configuration lives in workspaces with governance approval; reports consolidation gives managers a useful report workspace.",
+      "alternatives": [
+        "Keep flat role ids with aliases",
+        "Allow delegated admin superuser access to /admin",
+        "Apply data changes without approval",
+        "Keep Operations/Improvement/SLA as separate top-level workspace items"
+      ],
+      "consequences": [
+        "No migration aliases retained (pre-release clean cut)",
+        "Process managers do not see /admin",
+        "All data-management submissions stage until Data Manager approval",
+        "Reports are manager-role restricted; portfolio reports postponed",
+        "Demo accounts cover admin, tenant admin, requester, owner and data roles"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance",
+        "directory_identity"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
         "people_manager_team_lead"
       ]
     }

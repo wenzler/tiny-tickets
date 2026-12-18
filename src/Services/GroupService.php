@@ -24,7 +24,7 @@ final class GroupService
     /** @return GroupDTO[] */
     public function list(AuthContextDTO $ctx): array
     {
-        if (!$ctx->can('tickets.update') && !$ctx->can('admin.groups')) {
+        if (!$ctx->can('app:tiny_tickets:tickets.update') && !$ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
             throw HttpException::forbidden('You do not have access to support groups.');
         }
         return $this->groups->forTenant($ctx->tenant->id);
@@ -66,7 +66,7 @@ final class GroupService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('admin.groups')) {
+        if (!$ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
             throw HttpException::forbidden('You do not have permission to manage support groups.');
         }
     }

@@ -211,7 +211,7 @@ final class FeedbackService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('improvement.view') && !$ctx->can('tickets.viewAll')) {
+        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
             throw HttpException::forbidden('You do not have permission to view post-closure feedback.');
         }
     }

@@ -7,7 +7,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 
 export async function renderKnowledgePage(navCtx) {
-  const canCreate = store.can('knowledge.create') || store.can('knowledge.manage');
+  const canCreate = store.can('app:tiny_tickets:knowledge.create') || store.can('app:tiny_tickets:knowledge.manage');
   const shell = renderShell({
     path: '/knowledge', title: 'Knowledge base', subtitle: 'KCS articles, known-error workarounds and service coverage.',
     actionsHtml: canCreate ? '<button class="btn btn-primary" data-action="new-kb"><i class="bi bi-plus-lg me-1"></i>New article</button>' : '',
@@ -32,18 +32,18 @@ export async function renderKnowledgePage(navCtx) {
   async function openArticle(id) {
     try {
       const a = await dataSource.getKnowledge(id);
-      const canManage = store.can('knowledge.manage') || store.can('knowledge.create');
+      const canManage = store.can('app:tiny_tickets:knowledge.manage') || store.can('app:tiny_tickets:knowledge.create');
       const buttons = [];
       if (canManage && !['archived'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="edit">Edit</button>');
       if (inReviewAllowed(a.status) && canManage) buttons.push('<button class="btn btn-sm btn-outline-primary" data-kb-action="submit_review">Submit for review</button>');
-      if (store.can('knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-success" data-kb-action="publish">Publish</button>');
-      if (store.can('knowledge.archive') && a.status !== 'archived') buttons.push('<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">Archive</button>');
-      if (store.can('knowledge.archive') && a.status === 'archived') buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">Reopen</button>');
-      const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2">${badge(a.status.replace(/_/g,' '), color(a.status), 'bi-journal-bookmark')}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose" style="white-space:pre-wrap">${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>`<a class="tt-chip me-1" href="#/${store.can('assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</a>`).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
+      if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-success" data-kb-action="publish">Publish</button>');
+      if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push('<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">Archive</button>');
+      if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">Reopen</button>');
+      const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2">${badge(a.status.replace(/_/g,' '), color(a.status), 'bi-journal-bookmark')}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose" style="white-space:pre-wrap">${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</a>`).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'knowledge',
         entityId: a.id,
-        canUpload: store.can('knowledge.manage') || store.can('knowledge.create'),
+        canUpload: store.can('app:tiny_tickets:knowledge.manage') || store.can('app:tiny_tickets:knowledge.create'),
       }));
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-kb-action]'); if (!b) return;

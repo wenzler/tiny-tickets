@@ -33,11 +33,12 @@ function pluginEnabled(pluginId) {
 }
 
 function canSeeItem(item) {
+  if ((item.app && item.app !== 'tiny_tickets') || (item.plugin && item.plugin !== 'tiny_tickets')) return false;
   if (item.plugin && !pluginEnabled(item.plugin)) return false;
   if (item.app && !appEnabled(item.app, store.state.meta)) return false;
   if (item.ownerOnly) {
     const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
-    return !store.can('assets.view') && ownedAssets.length > 0;
+    return !store.can('app:tiny_tickets:assets.view') && ownedAssets.length > 0;
   }
   if (item.permission && !store.can(item.permission)) return false;
   if (Array.isArray(item.anyPermission) && !item.anyPermission.some((permission) => store.can(permission))) return false;
@@ -45,10 +46,10 @@ function canSeeItem(item) {
 }
 
 function navItemLabel(item) {
-  if (item.ownerLabel && !store.can('changes.viewAll')) {
+  if (item.ownerLabel && !store.can('app:tiny_tickets:changes.viewAll')) {
     return item.ownerLabel;
   }
-  if (item.tenantAdminLabel && !store.isMasterAdmin() && store.can('admin.tenant')) {
+  if (item.tenantAdminLabel && !store.isMasterAdmin() && store.can('core:admin.tenant')) {
     return item.tenantAdminLabel;
   }
   return item.label;
@@ -95,17 +96,15 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const user = store.state.user;
   const tenant = store.state.tenant;
   const roleLabel = user?.roleLabel || '';
-  const canCreate = store.can('tickets.create');
+  const canCreate = store.can('app:tiny_tickets:tickets.create');
   const meta = store.state.meta || {};
-  const kernelAdminPaths = ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications'];
-  const kernelAdminPath = kernelAdminPaths.some((p) => path === p || path.startsWith(p + '/'));
-  const setupMode = path === '/platform' || path.startsWith('/platform/') || kernelAdminPath;
+  const setupMode = path === '/admin' || path.startsWith('/admin/');
   const activePluginId = activePluginForPath(path, meta);
   const activePlugin = activePluginId ? pluginById(activePluginId, meta) : null;
   const pluginMode = activePlugin !== null && !setupMode;
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
-  const ttPrimary = ttApp.primaryAction || { label: 'New incident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'tickets.create' };
+  const ttPrimary = ttApp.primaryAction || { label: 'New incident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
   const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || store.can(ttPrimary.permission));
   const tinyTicketsSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || 'Tiny Tickets')} dashboard">
@@ -136,45 +135,52 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
   const setupLinks = [
-    { href: '#/platform', label: 'Overview', icon: 'bi-grid-1x2', active: path === '/platform' },
-    { href: '#/platform/auth', label: 'Authentication', icon: 'bi-shield-lock', active: path === '/platform/auth' },
-    { href: '#/platform/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/platform/apps' },
+    { href: '#/admin/overview', label: 'Overview', icon: 'bi-grid-1x2', active: path === '/admin/overview' || path === '/admin' },
+    { href: '#/admin/auth', label: 'Authentication', icon: 'bi-shield-lock', active: path === '/admin/auth' },
+    { href: '#/admin/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/admin/apps' },
   ];
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
-  const setupAdminLinks = [
-    { href: '#/admin/users', path: '/admin/users', label: 'Users & roles', icon: 'bi-people-fill', permissions: ['admin.users'] },
-    { href: '#/admin/groups', path: '/admin/groups', label: 'Teams & groups', icon: 'bi-diagram-3-fill', permissions: ['admin.groups'] },
-    { href: '#/admin/tenants', path: '/admin/tenants', label: 'Workspace & directory', icon: 'bi-buildings-fill', permissions: ['admin.tenants', 'admin.tenant'] },
-    { href: '#/admin/mail', path: '/admin/mail', label: 'Mail accounts', icon: 'bi-envelope-arrow-up-fill', permissions: ['admin.mail', 'admin.notifications'] },
-    { href: '#/admin/notifications', path: '/admin/notifications', label: 'Outbox & email log', icon: 'bi-envelope-check-fill', permissions: ['admin.notifications'] },
-  ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  const mkLink = (href, linkPath, label, icon, permissions, group = '') => ({ href, path: linkPath, label, icon, permissions, group });
+  const installationLinksVisible = store.isMasterAdmin()
+    ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation')]
+        .filter((link) => canAnyPermission(link.permissions))
+        .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }))
+    : [];
+  const sharedAdminLinks = [
+    mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users']),
+    ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'])]),
+  ].filter((link) => canAnyPermission(link.permissions))
+    .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  const messagingLinks = [
+    mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications']),
+    mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications']),
+    mkLink('#/admin/notification-settings', '/admin/notification-settings', 'Notification bindings', 'bi-envelope-at-fill', ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
+  ].filter((link) => canAnyPermission(link.permissions) && (link.href !== '#/admin/notification-settings' || ttEnabled)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  const navSectionHtml = (label, links) => links.length ? `<div class="tt-nav-section">
+        <div class="tt-nav-label">${label}</div>
+        <nav class="nav flex-column gap-1" aria-label="${label}">
+          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
+        </nav>
+      </div>` : '';
   const setupSidebar = `<div class="tt-sidebar-head">
-      <a class="tt-brand" href="#/platform" aria-label="Platform setup overview">
+      <a class="tt-brand" href="#/admin/overview" aria-label="Administration overview">
         <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i></span>
         <span class="tt-brand-text">
-          <span class="tt-brand-name">Setup</span>
+          <span class="tt-brand-name">Administration</span>
           <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
         </span>
       </a>
     </div>
     <div class="tt-sidebar-nav">
-      <div class="tt-nav-section">
-        <div class="tt-nav-label">Platform</div>
-        <nav class="nav flex-column gap-1" aria-label="Setup sections">
-          ${setupLinks.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
-        </nav>
-      </div>
-      ${setupAdminLinks.length ? `<div class="tt-nav-section">
-        <div class="tt-nav-label">Shared administration</div>
-        <nav class="nav flex-column gap-1" aria-label="Shared administration">
-          ${setupAdminLinks.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
-        </nav>
-      </div>` : ''}
+      ${navSectionHtml('Overview', setupLinks.slice(0, 1))}
+      ${navSectionHtml('Installation', installationLinksVisible)}
+      ${navSectionHtml('Tenant administration', [...setupLinks.slice(1), ...sharedAdminLinks])}
+      ${navSectionHtml('Messaging', messagingLinks)}
     </div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
-        <span>Shared shell setup<br><span class="text-body-secondary">Auth · apps · administration</span></span>
+        <span>Administration<br><span class="text-body-secondary">Installation &amp; tenant administration</span></span>
       </div>
     </div>`;
 
@@ -193,7 +199,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   app.innerHTML = `
     <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
       ${renderAppRail(path, meta)}
-      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? 'Setup navigation' : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation')}">
+      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? 'Administration navigation' : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation')}">
         ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>
@@ -206,7 +212,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
-              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? 'Setup' : (brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? 'Administration' : (brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">

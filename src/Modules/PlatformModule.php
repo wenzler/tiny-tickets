@@ -29,7 +29,7 @@ final class PlatformModule implements ModuleInterface
         $meta['platform'] = [
             'mainApp' => $app->platformService->mainApp($ctx),
             'canAccessSetup' => $app->platformService->canAccessSetup($ctx),
-            'setupRoute' => '/platform',
+            'setupRoute' => '/admin/overview',
             'manifestCatalog' => 'config/plugins.json',
         ];
         return $meta;

@@ -21,7 +21,7 @@ use TinyTickets\Support\Roles;
 /**
  * Per-tenant LDAP / Active Directory configuration, user lookup and
  * credential verification. Master administrators may change any tenant's
- * directory connection; tenant administrators with `admin.auth` may configure
+ * directory connection; tenant administrators with `core:admin.auth` may configure
  * and switch the authentication backend for their own tenant.
  */
 final class DirectoryService
@@ -205,10 +205,10 @@ final class DirectoryService
     public function lookup(AuthContextDTO $ctx, string $query): array
     {
         $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
-            'admin.users', 'admin.groups', 'tickets.createOnBehalf', 'tickets.update',
-            'service_requests.createOnBehalf', 'changes.viewAll', 'problems.viewAll',
-            'service_requests.viewAll', 'knowledge.viewAll', 'assets.view',
-            'customers.view', 'customers.manage',
+            'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update',
+            'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
+            'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
+            'app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.manage',
         ]);
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to search the directory.');
@@ -350,7 +350,7 @@ final class DirectoryService
         if ($ctx->isMasterAdmin()) {
             return;
         }
-        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.auth') && !$ctx->can('admin.tenant'))) {
+        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.auth') && !$ctx->can('core:admin.tenant'))) {
             throw HttpException::forbidden('You do not have permission to view this tenant’s directory connection.');
         }
     }
@@ -360,7 +360,7 @@ final class DirectoryService
         if ($ctx->isMasterAdmin()) {
             return;
         }
-        if ($ctx->tenant->id !== $tenantId || !$ctx->can('admin.auth')) {
+        if ($ctx->tenant->id !== $tenantId || !$ctx->can('core:admin.auth')) {
             throw HttpException::forbidden('Only master administrators or tenant administrators with authentication permission can configure the LDAP / Active Directory connection.');
         }
     }
@@ -370,7 +370,7 @@ final class DirectoryService
         if ($ctx->isMasterAdmin()) {
             return;
         }
-        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.tenant') && !$ctx->can('admin.auth'))) {
+        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.tenant') && !$ctx->can('core:admin.auth'))) {
             throw HttpException::forbidden('Only master administrators or the tenant’s own administrators can manage directory role mappings.');
         }
     }
@@ -451,12 +451,12 @@ final class DirectoryService
     public function assignableMappingRoles(): array
     {
         $all = $this->config !== null ? $this->config->roleIds() : [
-            'service_requester', 'incident_coordinator', 'incident_manager', 'change_coordinator',
-            'change_manager', 'asset_manager', 'security_manager', 'message_gateway', 'ci_discovery',
-            'problem_manager', 'problem_coordinator', 'problem_user',
-            'service_request_manager', 'service_request_coordinator', 'service_request_user',
-            'knowledge_manager', 'knowledge_coordinator', 'knowledge_user',
-            'data_administrator', 'service_level_manager',
+            'app:tiny_tickets:service_requester', 'app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:incident_manager', 'app:tiny_tickets:change_coordinator',
+            'app:tiny_tickets:change_manager', 'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:security_manager', 'core:message_gateway', 'app:tiny_tickets:ci_discovery',
+            'app:tiny_tickets:problem_manager', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:problem_user',
+            'app:tiny_tickets:service_request_manager', 'app:tiny_tickets:service_request_coordinator', 'app:tiny_tickets:service_request_user',
+            'app:tiny_tickets:knowledge_manager', 'app:tiny_tickets:knowledge_coordinator', 'app:tiny_tickets:knowledge_user',
+            'app:tiny_tickets:data_admin', 'app:tiny_tickets:data_manager',
         ];
         return array_values(array_filter($all, static fn (string $role): bool => !in_array($role, [Roles::MASTER, Roles::TENANT_ADMIN], true)));
     }
@@ -557,13 +557,13 @@ final class DirectoryService
         $phoneAttribute = $attr('phoneAttribute', 'telephoneNumber', $existing?->phoneAttribute);
         $locationAttribute = $attr('locationAttribute', 'physicalDeliveryOfficeName', $existing?->locationAttribute);
         $autoProvision = array_key_exists('autoProvision', $input) ? Input::bool($input['autoProvision'], true) : ($existing?->autoProvision ?? true);
-        $defaultRole = Roles::canonical(trim(Input::str($input, 'defaultRole', $existing?->defaultRole ?? 'service_requester') ?? 'service_requester'));
+        $defaultRole = Roles::canonical(trim(Input::str($input, 'defaultRole', $existing?->defaultRole ?? 'app:tiny_tickets:service_requester') ?? 'app:tiny_tickets:service_requester'));
         if ($defaultRole === '') {
-            $defaultRole = 'service_requester';
+            $defaultRole = 'app:tiny_tickets:service_requester';
         }
         if (!in_array($defaultRole, $this->assignableMappingRoles(), true)) {
             $errors['defaultRole'] = 'Select a valid non-administrative default role for directory users.';
-            $defaultRole = 'service_requester';
+            $defaultRole = 'app:tiny_tickets:service_requester';
         }
         $organisationName = trim(Input::str($input, 'organisationName', $existing?->organisationName ?? '') ?? '');
         if (mb_strlen($organisationName) > 120) {

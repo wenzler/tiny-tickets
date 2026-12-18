@@ -405,7 +405,7 @@ final class ViewService
                 'status' => $a->lifecycleStatus, 'statusLabel' => ucfirst($a->lifecycleStatus), 'statusColor' => $a->isDecommissioned() ? 'secondary' : 'success',
                 'priority' => $a->criticality, 'priorityLabel' => ucfirst($a->criticality), 'priorityColor' => $a->criticality === 'critical' ? 'danger' : 'secondary',
                 'groupName' => null, 'assigneeName' => null,
-                'updatedAt' => $a->updatedAt, 'url' => '#/admin/assets?view=' . rawurlencode($a->id),
+                'updatedAt' => $a->updatedAt, 'url' => '#/configuration?view=' . rawurlencode($a->id),
                 'meta' => trim(implode(' · ', array_filter([$a->type, $a->environment]))),
             ];
         }
@@ -430,8 +430,8 @@ final class ViewService
         $data['isPersonalDefault'] = $personalId === $v->id;
         $data['isSharedDefault'] = $v->isDefault && $v->visibility === 'shared' && $sharedDefaultId === $v->id;
         $data['isEffectiveDefault'] = $defaultId === $v->id;
-        $canManage = $ctx->can('views.manage');
-        $data['canEdit'] = $canManage && ($v->ownerId === $ctx->user->id || $ctx->isMasterAdmin() || $ctx->can('admin.tenant'));
+        $canManage = $ctx->can('app:tiny_tickets:views.manage');
+        $data['canEdit'] = $canManage && ($v->ownerId === $ctx->user->id || $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'));
         $data['canDelete'] = $data['canEdit'];
         $data['sectionCount'] = count($v->sections);
         return $data;
@@ -448,14 +448,14 @@ final class ViewService
 
     private function assertCanEdit(AuthContextDTO $ctx, ViewDTO $view): void
     {
-        if ($view->ownerId !== $ctx->user->id && !$ctx->isMasterAdmin() && !$ctx->can('admin.tenant')) {
+        if ($view->ownerId !== $ctx->user->id && !$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
             throw HttpException::forbidden('You can only edit your own views.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('views.manage') && !$ctx->isMasterAdmin()) {
+        if (!$ctx->can('app:tiny_tickets:views.manage') && !$ctx->isMasterAdmin()) {
             throw HttpException::forbidden('You do not have permission to manage saved views.');
         }
     }

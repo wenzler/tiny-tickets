@@ -20,7 +20,7 @@ use TinyTickets\Support\Input;
 
 /**
  * Message-gateway API used by mail agents. Agents authenticate with a Bearer
- * API token for a tenant-bound user holding the message_gateway role. Core
+ * API token for a tenant-bound user holding the core:message_gateway role. Core
  * leases outbox messages transactionally so multiple agents can serve
  * different accounts safely; each account is still recommended to have one
  * active agent to avoid lease races.
@@ -197,7 +197,7 @@ final class MailAgentService
     /** @return array<int, array<string, mixed>> */
     public function agents(AuthContextDTO $ctx): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('admin.mail') && !$ctx->can('admin.notifications')) {
+        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.mail') && !$ctx->can('core:admin.notifications')) {
             throw HttpException::forbidden('You do not have permission to view mail agents.');
         }
         $doc = $this->store->readTenant($ctx->tenant->id, 'mail_agents.json', ['version' => 1, 'items' => []]);
@@ -288,7 +288,7 @@ final class MailAgentService
             id: Ids::new('cmt'),
             authorId: 'email',
             authorName: $ticket->requester->name,
-            authorRole: 'service_requester',
+            authorRole: 'app:tiny_tickets:service_requester',
             body: $body,
             visibility: CommentDTO::VISIBILITY_PUBLIC,
             createdAt: $now,
@@ -400,7 +400,7 @@ final class MailAgentService
 
     private function requireAgent(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('mail.agent')) {
+        if (!$ctx->can('core:mail.agent')) {
             throw HttpException::forbidden('This endpoint requires a message gateway API token.');
         }
     }

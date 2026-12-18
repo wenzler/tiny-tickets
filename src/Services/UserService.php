@@ -352,7 +352,7 @@ final class UserService
 
     public function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('admin.users')) {
+        if (!$ctx->can('core:admin.users')) {
             throw HttpException::forbidden('You do not have permission to manage users.');
         }
     }
@@ -660,9 +660,9 @@ final class UserService
     public function lookupContacts(AuthContextDTO $ctx, string $query): array
     {
         $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
-            'tickets.createOnBehalf', 'service_requests.createOnBehalf', 'tickets.update',
-            'admin.users', 'admin.groups', 'changes.viewAll', 'problems.viewAll',
-            'service_requests.viewAll', 'knowledge.viewAll', 'assets.view',
+            'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:tickets.update',
+            'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
+            'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
         ]);
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to search tenant contacts.');

@@ -168,7 +168,7 @@ final class NotificationSettingsService
 
     private function canManage(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->canAny(['admin.notifications', 'admin.mail', 'admin.routing', 'admin.groups']);
+        return $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']);
     }
 
     private function requireView(AuthContextDTO $ctx): void

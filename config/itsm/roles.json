@@ -1,246 +1,246 @@
 {
   "roles": [
     {
-      "id": "master_administrator",
+      "id": "core:master_administrator",
       "label": "Master Administrator",
-      "description": "Owns the installation and can manage every tenant. Only master administrators can create tenants, configure directory connections or grant tenant administrator roles.",
+      "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles.",
       "rank": 60,
       "color": "danger",
-      "permission": "admin.tenants"
+      "permission": "core:admin.tenants"
     },
     {
-      "id": "tenant_administrator",
+      "id": "core:tenant_administrator",
       "label": "Tenant Administrator",
-      "description": "Administers users, roles, support groups, configuration items, routing rules, mail queues and organisation settings for one tenant.",
+      "description": "Administers one tenant: users, teams, authentication, workspace settings, app enablement, messaging and grants workspace roles. Only master and tenant administrators access Administration.",
       "rank": 50,
       "color": "primary",
-      "permission": "admin.users"
+      "permission": "core:admin.users"
     },
     {
-      "id": "change_manager",
+      "id": "app:tiny_tickets:change_manager",
       "label": "Change Manager",
       "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",
       "rank": 42,
       "color": "danger",
-      "permission": "changes.approve"
+      "permission": "app:tiny_tickets:changes.approve"
     },
     {
-      "id": "problem_manager",
+      "id": "app:tiny_tickets:problem_manager",
       "label": "Problem Manager",
       "description": "Owns the problem process, closes problems and publishes known errors.",
       "rank": 41,
       "color": "danger",
-      "permission": "problems.close"
+      "permission": "app:tiny_tickets:problems.close"
     },
     {
-      "id": "incident_manager",
+      "id": "app:tiny_tickets:incident_manager",
       "label": "Incident Manager",
       "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox.",
       "rank": 40,
       "color": "info"
     },
     {
-      "id": "service_request_manager",
+      "id": "app:tiny_tickets:service_request_manager",
       "label": "Service Request Manager",
       "description": "Manages the service request catalogue, approves and closes service requests.",
       "rank": 39,
       "color": "danger",
-      "permission": "service_requests.approve"
+      "permission": "app:tiny_tickets:service_requests.approve"
     },
     {
-      "id": "knowledge_manager",
+      "id": "app:tiny_tickets:knowledge_manager",
       "label": "Knowledge Manager",
       "description": "Owns the knowledge process, reviews, publishes and archives KCS articles.",
       "rank": 38,
       "color": "danger",
-      "permission": "knowledge.publish"
+      "permission": "app:tiny_tickets:knowledge.publish"
     },
     {
-      "id": "change_coordinator",
+      "id": "app:tiny_tickets:change_coordinator",
       "label": "Change Coordinator",
       "description": "Creates and coordinates changes, submits them for approval and records implementation. Sees every change in full but cannot approve changes.",
       "rank": 36,
       "color": "primary",
-      "permission": "changes.manage"
+      "permission": "app:tiny_tickets:changes.manage"
     },
     {
-      "id": "problem_coordinator",
+      "id": "app:tiny_tickets:problem_coordinator",
       "label": "Problem Coordinator",
       "description": "Investigates problems, links incidents/changes/CIs and records workarounds and root causes.",
       "rank": 35,
       "color": "primary",
-      "permission": "problems.manage"
+      "permission": "app:tiny_tickets:problems.manage"
     },
     {
-      "id": "service_request_coordinator",
+      "id": "app:tiny_tickets:service_request_coordinator",
       "label": "Service Request Coordinator",
       "description": "Fulfils service requests and coordinates queues.",
       "rank": 33,
       "color": "primary",
-      "permission": "service_requests.manage"
+      "permission": "app:tiny_tickets:service_requests.manage"
     },
     {
-      "id": "knowledge_coordinator",
+      "id": "app:tiny_tickets:knowledge_coordinator",
       "label": "Knowledge Coordinator",
       "description": "Creates and edits knowledge articles and KCS drafts.",
       "rank": 32,
       "color": "primary",
-      "permission": "knowledge.manage"
+      "permission": "app:tiny_tickets:knowledge.manage"
     },
     {
-      "id": "asset_manager",
-      "label": "Asset Manager",
-      "description": "Maintains configuration items in the CMDB: registers, updates, decommissions and reactivates CIs.",
+      "id": "app:tiny_tickets:configuration_manager",
+      "label": "Configuration Manager",
+      "description": "Maintains configuration items, services, dependencies, racks/DCIM and CI lifecycle under Service Configuration Management.",
       "rank": 30,
       "color": "primary",
-      "permission": "assets.manage"
+      "permission": "app:tiny_tickets:assets.manage"
     },
     {
-      "id": "security_manager",
+      "id": "app:tiny_tickets:security_manager",
       "label": "Security Manager",
       "description": "Owns vulnerability management: imports external vulnerability data, reviews matched CI findings and tracks exposure across services.",
       "rank": 31,
       "color": "danger",
-      "permission": "vulnerabilities.manage"
+      "permission": "app:tiny_tickets:vulnerabilities.manage"
     },
     {
-      "id": "service_level_manager",
-      "label": "Service Level Manager",
-      "description": "Maintains the tenant SLA levels by CI business criticality and environment and owns SLO targets.",
-      "rank": 29,
-      "color": "info",
-      "permission": "admin.sla"
+      "id": "app:tiny_tickets:data_manager",
+      "label": "Data Manager",
+      "description": "Head of tenant data management: approves or rejects all submitted data-management changes and owns data governance in the Tiny Tickets workspace. No Administration access.",
+      "rank": 34,
+      "color": "danger",
+      "permission": "app:tiny_tickets:data.approve"
     },
     {
-      "id": "data_administrator",
+      "id": "app:tiny_tickets:data_admin",
       "label": "Data Administrator",
-      "description": "Maintains tenant category management per object type on top of the immutable base catalogue.",
-      "rank": 28,
+      "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval.",
+      "rank": 27,
       "color": "primary",
-      "permission": "admin.categories"
+      "permission": "app:tiny_tickets:data.manage"
     },
     {
-      "id": "incident_coordinator",
+      "id": "app:tiny_tickets:incident_coordinator",
       "label": "Incident Coordinator",
       "description": "Works on incidents assigned to them or routed to their support queues and can view configuration items to relate them to incidents.",
       "rank": 26,
       "color": "success"
     },
     {
-      "id": "problem_user",
+      "id": "app:tiny_tickets:problem_user",
       "label": "Problem User",
       "description": "Creates and follows problem investigations.",
       "rank": 24,
       "color": "info"
     },
     {
-      "id": "service_request_user",
+      "id": "app:tiny_tickets:service_request_user",
       "label": "Service Request User",
       "description": "Creates service requests from the catalogue.",
       "rank": 23,
       "color": "info"
     },
     {
-      "id": "message_gateway",
-      "label": "Message Gateway",
-      "description": "Application role for the mail agent. API tokens for this user can pull queued mail and report delivery results.",
+      "id": "core:message_gateway",
+      "label": "Messaging Gateway",
+      "description": "Application principal for the mail agent: API tokens pull queued messages and report delivery results.",
       "rank": 22,
       "color": "info",
-      "permission": "mail.agent"
+      "permission": "core:mail.agent"
     },
     {
-      "id": "knowledge_user",
+      "id": "app:tiny_tickets:knowledge_user",
       "label": "Knowledge User",
       "description": "Contributes knowledge articles and views the knowledge base.",
       "rank": 22,
       "color": "info"
     },
     {
-      "id": "ci_discovery",
+      "id": "app:tiny_tickets:ci_discovery",
       "label": "CI Discovery",
       "description": "Application role for CI discovery/autoregistration tokens. Tokens restrict access to registering new CIs or registering and updating any CI.",
       "rank": 20,
       "color": "info",
-      "permission": "ci.updateAny"
+      "permission": "app:tiny_tickets:ci.updateAny"
     },
     {
-      "id": "service_requester",
+      "id": "app:tiny_tickets:service_requester",
       "label": "Service Requester",
       "description": "Self-service user who can report incidents and follow up on their own tickets.",
       "rank": 10,
       "color": "secondary"
     },
     {
-      "id": "project_manager",
+      "id": "app:scope_crepe:project_manager",
       "label": "Project Manager",
       "description": "Owns delivery projects: configures methodology, work items, sprints, roadmap and team membership.",
       "rank": 37,
       "color": "primary",
-      "permission": "projects.manage"
+      "permission": "app:scope_crepe:projects.manage"
     },
     {
-      "id": "project_coordinator",
+      "id": "app:scope_crepe:project_coordinator",
       "label": "Project Coordinator",
       "description": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work items moving.",
       "rank": 31,
       "color": "primary",
-      "permission": "projects.ceremonies"
+      "permission": "app:scope_crepe:projects.ceremonies"
     },
     {
-      "id": "project_member",
+      "id": "app:scope_crepe:project_member",
       "label": "Project Member",
       "description": "Updates assigned work items, comments and posts daily standup updates.",
       "rank": 21,
       "color": "success",
-      "permission": "projects.work"
+      "permission": "app:scope_crepe:projects.work"
     },
     {
-      "id": "project_product_owner",
+      "id": "app:scope_crepe:project_product_owner",
       "label": "Project Product Owner",
       "description": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
       "rank": 34,
       "color": "info",
-      "permission": "projects.ceremonies"
+      "permission": "app:scope_crepe:projects.ceremonies"
     },
     {
-      "id": "drawer_admin",
+      "id": "app:doc_drawer:drawer_admin",
       "label": "Drawer Admin",
       "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content.",
       "rank": 36,
       "color": "danger",
-      "permission": "drawer.manage"
+      "permission": "app:doc_drawer:drawer.manage"
     },
     {
-      "id": "drawer_publisher",
+      "id": "app:doc_drawer:drawer_publisher",
       "label": "Drawer Publisher",
       "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers.",
       "rank": 33,
       "color": "primary",
-      "permission": "drawer.publish"
+      "permission": "app:doc_drawer:drawer.publish"
     },
     {
-      "id": "drawer_reviewer",
+      "id": "app:doc_drawer:drawer_reviewer",
       "label": "Drawer Reviewer",
       "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers.",
       "rank": 28,
       "color": "info",
-      "permission": "drawer.review"
+      "permission": "app:doc_drawer:drawer.review"
     },
     {
-      "id": "drawer_author",
+      "id": "app:doc_drawer:drawer_author",
       "label": "Drawer Author",
       "description": "Creates and edits draft documents, uploads files and images in assigned drawers.",
       "rank": 24,
       "color": "success",
-      "permission": "drawer.edit"
+      "permission": "app:doc_drawer:drawer.edit"
     },
     {
-      "id": "drawer_reader",
+      "id": "app:doc_drawer:drawer_reader",
       "label": "Drawer Reader",
       "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user.",
       "rank": 14,
       "color": "secondary",
-      "permission": "drawer.view"
+      "permission": "app:doc_drawer:drawer.view"
     }
   ]
 }

@@ -14,7 +14,7 @@ use TinyTickets\Support\ItsmConfig;
  * Transforms ChangeDTO aggregates into three API projections:
  *  - toSummary(): full overview cards/lists for change roles;
  *  - toApi(): full change detail including plans, approvals, events, collisions
- *    and capability flags for change_coordinator / change_manager / master_administrator;
+ *    and capability flags for app:tiny_tickets:change_coordinator / app:tiny_tickets:change_manager / core:master_administrator;
  *  - toBasic(): minimal information for CI owners about approved or past
  *    changes affecting only the CIs they own (no plans, approvals, collision
  *    details, actors or audit timeline).
@@ -101,8 +101,8 @@ final class ChangeTransformer
             $user = $refs['usersById'][$id] ?? null;
             return $user?->name;
         };
-        $canManage = $actor->can('changes.manage');
-        $canApprove = $actor->can('changes.approve') && $change->status === 'submitted' && $change->createdById !== $actor->user->id;
+        $canManage = $actor->can('app:tiny_tickets:changes.manage');
+        $canApprove = $actor->can('app:tiny_tickets:changes.approve') && $change->status === 'submitted' && $change->createdById !== $actor->user->id;
 
         $data['description'] = $change->description;
         $data['reason'] = $change->reason;

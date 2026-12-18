@@ -37,7 +37,7 @@ function windowValues(window = {}) {
 }
 
 export async function renderChangeCalendarPage(navCtx) {
-  const canManage = store.can('changes.manage');
+  const canManage = store.can('app:tiny_tickets:changes.manage');
   const anchor = parseMonth(navCtx.query?.month);
   const month = monthKey(anchor);
   const prev = new Date(anchor.getTime()); prev.setUTCMonth(prev.getUTCMonth() - 1);

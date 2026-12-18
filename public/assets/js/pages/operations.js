@@ -7,6 +7,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { reportsTreeHtml } from '../ui/reports-tree.js';
 
 const SEVERITY_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info' };
 const CRITICALITY_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'secondary' };
@@ -30,10 +31,10 @@ function pct(v) { return v === null || v === undefined ? '—' : `${v}%`; }
 
 export async function renderOperationsPage(navCtx) {
   const shell = renderShell({
-    path: '/operations',
-    title: 'Service operations',
+    path: '/reports/operations',
+    title: 'Operations report',
     subtitle: 'Cross-service operational health, incidents, escalations, SLA risk, workload and active change pipeline.',
-    actionsHtml: '<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Services</a> <a class="btn btn-outline-secondary btn-sm" href="#/reports"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>Service report</a>',
+    actionsHtml: '<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Services</a>',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading operations dashboard…</div></div>',
   });
   let d;
@@ -57,7 +58,8 @@ export async function renderOperationsPage(navCtx) {
   const vuln = d.vulnerabilities?.summary || {};
   const maxGroup = Math.max(1, ...groups.map((g) => g.open || 0));
 
-  shell.contentEl.innerHTML = `
+  shell.contentEl.innerHTML = `${reportsTreeHtml('operations')}
+
     <div data-operations-dashboard>
       <div class="row g-3 mb-4" data-ops-metrics>
         <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Open incidents</span><span class="tt-stat-icon"><i class="bi bi-ticket-perforated"></i></span></div><div class="tt-stat-value">${escapeHtml(String(m.openIncidents ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(String(m.majorOpenIncidents ?? 0))} major · ${escapeHtml(String(m.breachedOpenIncidents ?? 0))} SLA breached · ${escapeHtml(String(m.unassignedOpenIncidents ?? 0))} unassigned</div></div></div>

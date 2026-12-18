@@ -9,7 +9,7 @@
       "id": "internal",
       "label": "Internal note (never visible to requester and never emailed)",
       "icon": "bi-lock",
-      "permission": "tickets.commentInternal"
+      "permission": "app:tiny_tickets:tickets.commentInternal"
     }
   ],
   "timezones": [

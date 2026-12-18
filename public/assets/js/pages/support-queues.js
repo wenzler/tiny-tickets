@@ -8,10 +8,10 @@ import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderSupportQueuesPage(navCtx) {
   const shell = renderShell({
-    path: '/admin/support-queues',
+    path: '/data/support-queues',
     title: 'Support queues',
     subtitle: 'Tiny Tickets app settings layered over shared teams: routing strategy and mail account/inbound bindings.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/admin/groups"><i class="bi bi-people me-1" aria-hidden="true"></i>Teams &amp; groups</a>',
+    actionsHtml: '<a class="btn btn-outline-secondary" href="#/data/groups"><i class="bi bi-people me-1" aria-hidden="true"></i>Teams &amp; groups</a>',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading support queues…</div></div>',
   });
   let data;
@@ -78,7 +78,7 @@ export async function renderSupportQueuesPage(navCtx) {
         </div>
         <div class="mb-3"><label class="form-label fw-semibold" for="sq-account">Linked mail account</label>
           <select class="form-select" id="sq-account">${accountOptionsHtml(queue.mailAccountId || '')}</select>
-          <div class="form-text">Optional central mail account for this queue. Mail accounts and delivery agents are managed in Setup → Mail accounts.</div>
+          <div class="form-text">Optional central mail account for this queue. Mail accounts and delivery agents are managed in Administration → Messaging.</div>
         </div>
         <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="sq-inbound"${queue.inboundEnabled ? ' checked' : ''}><label class="form-check-label" for="sq-inbound">Inbound eligible for this queue</label></div>
         <div class="form-text">Requires a linked enabled mail account marked inbound-capable. This prepares the binding; automatic inbound ticket creation is not yet implemented (existing agent inbound only appends replies to known incident threads).</div>`,
@@ -98,12 +98,13 @@ export async function renderSupportQueuesPage(navCtx) {
       const errorEl = modal.el.querySelector('[data-modal-error]');
       errorEl.classList.add('d-none');
       try {
-        await dataSource.updateSupportQueue(queue.id, {
+        const result = await dataSource.updateSupportQueue(queue.id, {
           routingStrategy: modal.el.querySelector('#sq-strategy').value,
           mailAccountId: accountEl.value,
           inboundEnabled: inboundEl.checked,
         });
         modal.hide();
+        if (result?.pending) { toast('Support queue change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); return; }
         toast('Support queue updated.', { type: 'success' });
         data = await dataSource.listSupportQueues();
         rows = data.queues || [];

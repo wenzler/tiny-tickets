@@ -5,6 +5,6 @@ export default {
     { path: '/views', load: () => import('../pages/views.js'), exportName: 'renderViewsPage' },
   ],
   nav: [
-    { section: 'workspace', order: 15, item: { route: '/views', label: 'Views', icon: 'bi-collection', match: '/views' } },
+    { section: 'service_desk', order: 15, item: { route: '/views', label: 'Views', icon: 'bi-collection', match: '/views' } },
   ],
 };

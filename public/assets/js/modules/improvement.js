@@ -2,9 +2,8 @@ export default {
   app: 'tiny_tickets',
   id: 'improvement',
   routes: [
-    { path: '/improvement', load: () => import('../pages/improvement.js'), exportName: 'renderImprovementPage', permissions: ['improvement.view', 'improvement.manage', 'tickets.viewAll'] },
+    { path: '/improvement', load: () => import('../pages/improvement.js'), exportName: 'renderImprovementPage', permissions: ['app:tiny_tickets:improvement.view', 'app:tiny_tickets:improvement.manage', 'app:tiny_tickets:tickets.viewAll'] },
+    { path: '/reports/improvement', load: () => import('../pages/improvement.js'), exportName: 'renderImprovementPage', permissions: ['app:tiny_tickets:reports.view'] },
   ],
-  nav: [
-    { section: 'workspace', order: 90, item: { route: '/improvement', label: 'Improvement', icon: 'bi-graph-up-arrow', match: '/improvement', anyPermission: ['improvement.view', 'improvement.manage', 'tickets.viewAll'] } },
-  ],
+  nav: [],
 };

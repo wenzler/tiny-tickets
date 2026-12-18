@@ -1007,28 +1007,28 @@ final class CustomerService
 
     private function requireCustomersView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('customers.view')) {
+        if (!$ctx->can('app:tiny_tickets:customers.view')) {
             throw HttpException::forbidden('You do not have permission to view customer records.');
         }
     }
 
     private function requireCustomersManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('customers.manage')) {
+        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:customers.manage'])) {
             throw HttpException::forbidden('You do not have permission to manage customer records.');
         }
     }
 
     private function requireContractsView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('contracts.view') && !$ctx->can('customers.view')) {
+        if (!$ctx->can('app:tiny_tickets:contracts.view') && !$ctx->can('app:tiny_tickets:customers.view')) {
             throw HttpException::forbidden('You do not have permission to view contracts.');
         }
     }
 
     private function requireContractsManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('contracts.manage')) {
+        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:contracts.manage'])) {
             throw HttpException::forbidden('You do not have permission to manage contracts.');
         }
     }

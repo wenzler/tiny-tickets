@@ -47,7 +47,7 @@ final class ChangeCalendarWindowService
      */
     public function listApi(AuthContextDTO $ctx, bool $activeOnly = false): array
     {
-        if (!$ctx->can('changes.viewAll') && !$ctx->can('changes.manage')) {
+        if (!$ctx->can('app:tiny_tickets:changes.viewAll') && !$ctx->can('app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to view change calendar windows.');
         }
         $assets = $this->assetMap($ctx->tenant->id);
@@ -199,7 +199,7 @@ final class ChangeCalendarWindowService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('changes.manage')) {
+        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage change calendar windows.');
         }
     }

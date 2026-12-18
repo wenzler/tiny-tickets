@@ -35,9 +35,9 @@ final class ApiTokenDTO
     {
         return match ($type) {
             self::TYPE_FULL => null,
-            self::TYPE_MAIL_GATEWAY => ['mail.agent'],
-            self::TYPE_CI_REGISTER => ['ci.register'],
-            self::TYPE_CI_REGISTER_UPDATE => ['ci.register', 'ci.updateAny'],
+            self::TYPE_MAIL_GATEWAY => ['core:mail.agent'],
+            self::TYPE_CI_REGISTER => ['app:tiny_tickets:ci.register'],
+            self::TYPE_CI_REGISTER_UPDATE => ['app:tiny_tickets:ci.register', 'app:tiny_tickets:ci.updateAny'],
             default => [],
         };
     }

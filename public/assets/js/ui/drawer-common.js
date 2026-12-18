@@ -208,5 +208,5 @@ export function drawerEditAllowed(space) {
 export function canManageDrawers(meta = store.state.meta) {
   return typeof meta?.drawerPermissions?.canManage === 'boolean'
     ? meta.drawerPermissions.canManage
-    : store.can('drawer.manage');
+    : store.can('app:doc_drawer:drawer.manage');
 }

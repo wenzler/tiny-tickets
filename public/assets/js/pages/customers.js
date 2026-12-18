@@ -59,8 +59,8 @@ function contractValues(contract) {
 }
 
 export async function renderCustomersPage(navCtx) {
-  const canManageCustomers = store.can('customers.manage');
-  const canManageContracts = store.can('contracts.manage');
+  const canManageCustomers = store.can('app:tiny_tickets:customers.manage');
+  const canManageContracts = store.can('app:tiny_tickets:contracts.manage');
   const shell = renderShell({
     path: '/customers',
     title: 'Customers',
@@ -183,9 +183,8 @@ export async function renderCustomersPage(navCtx) {
         onSubmit: async (values) => (org ? dataSource.updateCustomerOrganisation(org.id, values) : dataSource.createCustomerOrganisation(values)),
       });
       if (saved) {
-        toast(`Organisation “${saved.name}” saved.`, { type: 'success', title: 'Organisation saved' });
-        await refreshContext();
-        await load();
+        if (saved.pending) { toast('Organisation change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Organisation “${saved.name}” saved.`, { type: 'success', title: 'Organisation saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the organisation.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -202,9 +201,8 @@ export async function renderCustomersPage(navCtx) {
         onSubmit: async (values) => (contact ? dataSource.updateCustomerContact(contact.id, values) : dataSource.createCustomerContact(values)),
       });
       if (saved) {
-        toast(`Contact “${saved.name}” saved.`, { type: 'success', title: 'Contact saved' });
-        await refreshContext();
-        await load();
+        if (saved.pending) { toast('Contact change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Contact “${saved.name}” saved.`, { type: 'success', title: 'Contact saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the contact.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -221,9 +219,8 @@ export async function renderCustomersPage(navCtx) {
         onSubmit: async (values) => (site ? dataSource.updateCustomerSite(site.id, values) : dataSource.createCustomerSite(values)),
       });
       if (saved) {
-        toast(`Site “${saved.name}” saved.`, { type: 'success', title: 'Site saved' });
-        await refreshContext();
-        await load();
+        if (saved.pending) { toast('Site change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Site “${saved.name}” saved.`, { type: 'success', title: 'Site saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the site.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -240,9 +237,8 @@ export async function renderCustomersPage(navCtx) {
         onSubmit: async (values) => (contract ? dataSource.updateContract(contract.id, values) : dataSource.createContract(values)),
       });
       if (saved) {
-        toast(`Contract “${saved.name}” saved.`, { type: 'success', title: 'Contract saved' });
-        await refreshContext();
-        await load();
+        if (saved.pending) { toast('Contract change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
+        else { toast(`Contract “${saved.name}” saved.`, { type: 'success', title: 'Contract saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the contract.', { type: 'danger', title: 'Save failed' }); }
   }

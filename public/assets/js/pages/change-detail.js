@@ -47,7 +47,7 @@ function assetCardsHtml(vm, linkable) {
       </span>
       ${linkable ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
     return linkable
-      ? `<a class="tt-asset-linked" href="#/admin/assets?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
+      ? `<a class="tt-asset-linked" href="#/configuration?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
       : `<div class="tt-asset-linked">${inner}</div>`;
   }).join('')}</div>`;
 }
@@ -96,7 +96,7 @@ function fullDetailHtml(vm) {
   const currentUserId = store.state.user.id;
   const isOwn = vm.createdById === currentUserId;
   const permissions = vm.permissions || {};
-  const canViewAssets = store.can('assets.view');
+  const canViewAssets = store.can('app:tiny_tickets:assets.view');
 
   let statusAlert = '';
   if (vm.status === 'draft') {
@@ -270,7 +270,7 @@ function basicDetailHtml(vm) {
         </section>
         <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
           <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-          <div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>change_coordinator</strong>, <strong>change_manager</strong>) and master administrators.</div>
+          <div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators.</div>
         </div>
       </div>
       <div class="col-xl-4">
@@ -369,7 +369,7 @@ export async function renderChangeDetailPage(navCtx) {
     shell.contentEl.appendChild(createAttachmentsPanel({
       entityType: 'change',
       entityId: data.id,
-      canUpload: store.can('changes.manage'),
+      canUpload: store.can('app:tiny_tickets:changes.manage'),
     }));
     if (vm.scope !== 'basic') appendWorkflowPanel(shell, { parentType: 'change', parentId: data.id });
   }

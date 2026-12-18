@@ -48,16 +48,15 @@ export function pluginById(pluginId, meta = store.state.meta) {
 
 const SETUP_RAIL = {
   id: 'platform',
-  label: 'Setup',
+  label: 'Administration',
   icon: 'bi-gear-wide-connected',
-  route: '/platform',
+  route: '/admin/overview',
 };
 
 export function renderAppRail(path, meta = store.state.meta) {
   const plugins = pluginEntries(meta);
   const activePlugin = activePluginForPath(path, meta);
-  const kernelAdminPaths = ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications'];
-  const setupActive = path === '/platform' || path.startsWith('/platform/') || kernelAdminPaths.some((p) => path === p || path.startsWith(p + '/'));
+  const setupActive = path === '/admin' || path.startsWith('/admin/');
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
   const ttItem = {
@@ -68,7 +67,7 @@ export function renderAppRail(path, meta = store.state.meta) {
     route: ttMeta.entryRoute || TT_RAIL.route,
     active: activePlugin === null && !setupActive && ttEnabled,
   };
-  const setupVisible = meta?.platform?.canAccessSetup !== false || (!ttEnabled && plugins.length === 0);
+  const setupVisible = meta?.platform?.canAccessSetup !== false;
   const items = [
     ...(ttEnabled ? [ttItem] : []),
     ...plugins.map((plugin) => ({ ...plugin, active: activePlugin === plugin.id })),

@@ -90,7 +90,7 @@ final class DrawerService
             'total' => count($rows),
             'permissions' => [
                 'canManage' => $this->access->canManageDrawers($ctx),
-                'canEditAny' => $ctx->tenantCan('drawer.edit') || $ctx->tenantCan('drawer.manage'),
+                'canEditAny' => $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage'),
             ],
             'limits' => $this->limits(),
         ];
@@ -121,7 +121,7 @@ final class DrawerService
         }
         $now = Dates::now();
         $drawer = new DrawerDTO(Ids::new('drw'), $ctx->tenant->id, $key, $name, $description, $visibility, $ctx->user->id, $now, $now, false, [
-            ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => 'drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => 'app:doc_drawer:drawer_admin'],
         ]);
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);

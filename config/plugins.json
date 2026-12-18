@@ -52,7 +52,8 @@
           "security",
           "routing_rules",
           "notification_settings",
-          "support_queues"
+          "support_queues",
+          "data_changes"
         ],
         "frontendModules": [
           "incidents",
@@ -90,7 +91,8 @@
           "/api/lists",
           "/api/routing-rules",
           "/api/notifications/settings",
-          "/api/support-queues"
+          "/api/support-queues",
+          "/api/data-changes"
         ]
       },
       "builtIn": true,
@@ -116,7 +118,8 @@
         "security",
         "routing_rules",
         "notification_settings",
-        "support_queues"
+        "support_queues",
+        "data_changes"
       ],
       "frontendModules": [
         "incidents",
@@ -154,7 +157,8 @@
         "/api/lists",
         "/api/routing-rules",
         "/api/notifications/settings",
-        "/api/support-queues"
+        "/api/support-queues",
+        "/api/data-changes"
       ]
     },
     {

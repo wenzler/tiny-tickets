@@ -174,7 +174,7 @@ final class AuthContextDTO
     /** True for agents, coordinators, managers and administrators (anyone who can work incidents). */
     public function isStaff(): bool
     {
-        return $this->can('tickets.update') || $this->can('tickets.viewAll') || $this->can('tickets.viewGroup');
+        return $this->can('app:tiny_tickets:tickets.update') || $this->can('app:tiny_tickets:tickets.viewAll') || $this->can('app:tiny_tickets:tickets.viewGroup');
     }
 
     public function isTokenAuth(): bool

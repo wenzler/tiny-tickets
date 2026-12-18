@@ -42,12 +42,12 @@ function matchesSearch(asset, query) {
 }
 
 export async function renderDcimPage(navCtx) {
-  const canManage = store.can('assets.manage');
+  const canManage = store.can('app:tiny_tickets:assets.manage');
   const shell = renderShell({
     path: '/dcim',
     title: 'Data centre & racks',
     subtitle: 'Filter by country, location and room; move, place or create servers/switches in empty rack units with confirmation.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/admin/assets"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>Assets &amp; CIs</a>',
+    actionsHtml: '<a class="btn btn-outline-secondary" href="#/configuration"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>Configuration items</a>',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading DCIM…</div></div>',
   });
 
@@ -236,7 +236,7 @@ export async function renderDcimPage(navCtx) {
     if (!resultsEl) return;
     if (!d.rooms.length || !d.racks.length) {
       if (summaryEl) summaryEl.textContent = 'No rooms or racks visible.';
-      resultsEl.innerHTML = unrackedHtml(d) + '<div class="tt-empty text-center py-5">Create room, rack and server/switch CIs in <a href="#/admin/assets">Assets &amp; CIs</a> to use the DCIM view.</div>';
+      resultsEl.innerHTML = unrackedHtml(d) + '<div class="tt-empty text-center py-5">Create room, rack and server/switch CIs in <a href="#/configuration">Assets &amp; CIs</a> to use the DCIM view.</div>';
       return;
     }
     const query = state.search.trim().toLowerCase();
