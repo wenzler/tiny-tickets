@@ -52,7 +52,13 @@
       "drawer.edit",
       "drawer.review",
       "drawer.publish",
-      "drawer.manage"
+      "drawer.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide",
+      "approvals.manage"
     ],
     "incident_manager": [
       "admin.groups",
@@ -85,7 +91,13 @@
       "contracts.manage",
       "views.manage",
       "vulnerabilities.view",
-      "vulnerabilities.manage"
+      "vulnerabilities.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide",
+      "approvals.manage"
     ],
     "incident_coordinator": [
       "assets.view",
@@ -100,7 +112,12 @@
       "tickets.update",
       "tickets.viewGroup",
       "views.manage",
-      "vulnerabilities.view"
+      "vulnerabilities.view",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide"
     ],
     "service_requester": [
       "changes.viewBasic",
@@ -117,7 +134,13 @@
       "improvement.manage",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide",
+      "approvals.manage"
     ],
     "change_coordinator": [
       "changes.viewAll",
@@ -125,7 +148,11 @@
       "improvement.view",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request"
     ],
     "asset_manager": [
       "assets.view",
@@ -135,7 +162,10 @@
       "contracts.view",
       "views.manage",
       "vulnerabilities.view",
-      "vulnerabilities.manage"
+      "vulnerabilities.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view"
     ],
     "message_gateway": [
       "mail.agent"
@@ -153,7 +183,13 @@
       "improvement.manage",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide",
+      "approvals.manage"
     ],
     "problem_coordinator": [
       "problems.viewAll",
@@ -162,11 +198,17 @@
       "improvement.view",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request"
     ],
     "problem_user": [
       "problems.viewAll",
-      "problems.create"
+      "problems.create",
+      "tasks.view",
+      "approvals.view"
     ],
     "service_request_manager": [
       "service_requests.viewAll",
@@ -178,7 +220,13 @@
       "improvement.manage",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request",
+      "approvals.decide",
+      "approvals.manage"
     ],
     "service_request_coordinator": [
       "service_requests.viewAll",
@@ -188,11 +236,17 @@
       "improvement.view",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "tasks.manage",
+      "approvals.view",
+      "approvals.request"
     ],
     "service_request_user": [
       "service_requests.viewOwn",
-      "service_requests.create"
+      "service_requests.create",
+      "tasks.view",
+      "approvals.view"
     ],
     "knowledge_manager": [
       "knowledge.viewAll",
@@ -204,7 +258,9 @@
       "improvement.manage",
       "customers.view",
       "contracts.view",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "approvals.view"
     ],
     "knowledge_coordinator": [
       "knowledge.viewAll",
@@ -222,7 +278,9 @@
     ],
     "service_level_manager": [
       "admin.sla",
-      "views.manage"
+      "views.manage",
+      "tasks.view",
+      "approvals.view"
     ],
     "security_manager": [
       "assets.view",

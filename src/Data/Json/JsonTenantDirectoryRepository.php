@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\TenantDirectoryDTO;
 
 /**
@@ -15,7 +16,7 @@ final class JsonTenantDirectoryRepository implements TenantDirectoryRepositoryIn
     private const FILE = 'tenant_directories.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

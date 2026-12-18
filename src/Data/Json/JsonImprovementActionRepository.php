@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\ImprovementActionRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\ImprovementActionDTO;
 
 final class JsonImprovementActionRepository implements ImprovementActionRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonImprovementActionRepository implements ImprovementActionReposito
     private const FILE = 'improvement_actions.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

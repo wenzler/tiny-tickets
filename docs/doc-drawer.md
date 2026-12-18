@@ -95,12 +95,18 @@ Per tenant under `data/tenants/<tenantId>/`:
 - `drawer_drawers.json`, `drawer_nodes.json`, `drawer_revisions.json`, `drawer_files.json`
 - `drawer_blobs/<sha256>.bin` + `.htaccess`
 
+## Files, upload limits and file-type feedback
+
+- **Allowed uploads** (`config/itsm/drawer.json` → `drawer.allowed`): PNG, JPEG, GIF, WebP images; PDF; TXT/LOG/TRACE/MD text; CSV; JSON; DOCX/XLSX/PPTX; **OpenDocument ODT/ODS/ODP**; ZIP; `.drawio` XML. Images pasted/dropped into the editor are limited to PNG/JPEG/GIF/WebP. Extension + MIME/magic validation is enforced server-side (image probing, `%PDF-`, `PK` ZIP-based Office/OpenDocument header, UTF-8 checks).
+- **Effective size limit** is `min(config 10 MiB, PHP upload_max_filesize, PHP post_max_size - 128 KiB)` and is returned in `limits.effectiveMaxBytes` plus PHP values in `limits.php`. The Upload file modal now displays the maximum size, the complete allowed-type list, and sets the file input's `accept` list from the backend `drawerLimits.allowed` metadata instead of showing only a generic rejection.
+- **Previews**: images and PDF display inline in the file view; other types (including Office/OpenDocument/archives/text) provide Download and immutable version metadata.
+
 ## Configuration, forms and demo
 
 - `config/itsm/drawer.json` — allowed upload types, max bytes, max page bytes.
 - `config/forms/drawer.json` — create/edit drawer modal.
 - `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions` and `drawerLimits` only when the plugin is enabled.
-- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
+- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload and an inline image page attachment. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
 - Vendored assets are documented in `public/assets/vendor/doc-drawer/README.md`.
 
 ## Backlog / later slices

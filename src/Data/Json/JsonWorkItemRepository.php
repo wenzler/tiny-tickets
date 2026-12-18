@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\WorkItemRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\WorkItemDTO;
 
 final class JsonWorkItemRepository implements WorkItemRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonWorkItemRepository implements WorkItemRepositoryInterface
     private const FILE = 'work_items.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

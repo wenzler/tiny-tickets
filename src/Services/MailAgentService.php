@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\MailQueueRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\OutboxRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -31,7 +32,7 @@ final class MailAgentService
         private readonly MailQueueRepositoryInterface $queues,
         private readonly TicketRepositoryInterface $tickets,
         private readonly NotificationService $notifications,
-        private readonly \TinyTickets\Data\Json\JsonFileStore $store,
+        private readonly StorageInterface $store,
     ) {
     }
 

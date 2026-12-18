@@ -5,7 +5,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\DrawerRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Core\HttpException;
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Support\Roles;
 
@@ -54,7 +54,7 @@ final class WorkspacePluginService
         ],
     ];
 
-    public function __construct(private readonly JsonFileStore $store, private readonly ProjectRepositoryInterface $projects, private readonly ?DrawerRepositoryInterface $drawers = null) {}
+    public function __construct(private readonly StorageInterface $store, private readonly ProjectRepositoryInterface $projects, private readonly ?DrawerRepositoryInterface $drawers = null) {}
 
     /** @return array<string, array<string, mixed>> */
     public function catalog(): array { return self::CATALOG; }

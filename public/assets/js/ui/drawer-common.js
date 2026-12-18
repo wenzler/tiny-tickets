@@ -165,11 +165,25 @@ export async function openNewFolderModal(drawerId, nodes = [], parentId = '') {
 }
 
 export async function openUploadFileModal(drawerId, nodes = [], parentId = '') {
+  const limits = store.state.meta?.drawerLimits || {};
+  const allowed = Array.isArray(limits.allowed) ? limits.allowed : [];
+  const extensions = Array.from(new Set(allowed.flatMap((spec) => Array.isArray(spec.extensions) ? spec.extensions : [])));
+  const accept = extensions.map((ext) => `.${String(ext).replace(/^\./, '')}`).join(',');
+  const typeList = allowed.map((spec) => {
+    const exts = Array.isArray(spec.extensions) ? spec.extensions.map((ext) => `.${String(ext).replace(/^\./, '')}`).join('/') : '';
+    return `${escapeHtml(spec.label || spec.id || 'File')}${exts ? ` (${escapeHtml(exts)})` : ''}`;
+  }).join(' · ');
+  const maxBytes = Number(limits.effectiveMaxBytes || 0);
+  const limitNote = maxBytes > 0
+    ? `Maximum upload size: <strong>${escapeHtml(formatBytes(maxBytes))}</strong> (also limited by the server's PHP upload settings).`
+    : 'Upload size is limited by the server upload settings.';
   return openDrawerModal({
     title: 'Upload file',
     submitLabel: 'Upload file',
     bodyHtml: `
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-input">File</label><input class="form-control" id="drawer-file-input" name="file" type="file" required></div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-input">File</label><input class="form-control" id="drawer-file-input" name="file" type="file"${accept ? ` accept="${escapeHtml(accept)}"` : ''} required>
+        <div class="form-text" data-upload-limits>${limitNote}${typeList ? `<div class="mt-1"><strong>Allowed file types:</strong> ${typeList}</div>` : ''}</div>
+      </div>
       <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-title">Title (optional)</label><input class="form-control" id="drawer-file-title" name="title" maxlength="200" placeholder="Defaults to filename"></div>
       <div class="mb-2"><label class="form-label fw-semibold" for="drawer-file-parent">Parent</label><select class="form-select" id="drawer-file-parent" name="parentId">${parentOptionsHtml(nodes, parentId)}</select></div>`,
     onSubmit: async (form) => {

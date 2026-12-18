@@ -8,7 +8,7 @@ use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\ViewRepositoryInterface;
 use TinyTickets\Core\HttpException;
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ViewDTO;
 use TinyTickets\Support\Dates;
@@ -39,7 +39,7 @@ final class ViewService
         private readonly AssetRepositoryInterface $assetRepo,
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
     ) {
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\OutboxRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Support\Dates;
 
@@ -14,7 +15,7 @@ final class JsonOutboxRepository implements OutboxRepositoryInterface
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
     private const SORTABLE = ['createdAt', 'updatedAt', 'status', 'ticketNumber', 'subject'];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

@@ -1,0 +1,47 @@
+{
+  "id": "approval_request",
+  "title": "Approval request",
+  "description": "Request an approval chain for a work record.",
+  "submitLabel": "Request approval",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Title",
+      "type": "text",
+      "col": 12,
+      "maxLength": 200
+    },
+    {
+      "name": "chainName",
+      "label": "Chain name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "default": "Approval chain"
+    },
+    {
+      "name": "mode",
+      "label": "Mode",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "approvalModes",
+      "default": "all"
+    },
+    {
+      "name": "dueAt",
+      "label": "Due",
+      "type": "text",
+      "col": 6,
+      "placeholder": "YYYY-MM-DD or date-time"
+    },
+    {
+      "name": "allowSelfApproval",
+      "label": "Allow requester self-approval",
+      "type": "checkbox",
+      "col": 6
+    }
+  ]
+}

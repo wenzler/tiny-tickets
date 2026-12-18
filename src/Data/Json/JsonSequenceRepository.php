@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\SequenceRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 
 /**
  * Atomic per-tenant counters, stored in data/counters.json.
@@ -15,7 +16,7 @@ final class JsonSequenceRepository implements SequenceRepositoryInterface
     private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => [], 'problemCounters' => [], 'serviceRequestCounters' => [], 'knowledgeCounters' => []];
 
     public function __construct(
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
         private readonly string $prefix = 'INC-',
         private readonly string $assetPrefix = 'CI-',
         private readonly string $changePrefix = 'CHG-',

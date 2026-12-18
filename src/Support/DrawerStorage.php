@@ -3,12 +3,12 @@ declare(strict_types=1);
 namespace TinyTickets\Support;
 
 use RuntimeException;
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 
 /** Content-addressed blob store for Doc Drawer files and inline images. */
 final class DrawerStorage
 {
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

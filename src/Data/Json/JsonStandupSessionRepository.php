@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\StandupSessionRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\StandupSessionDTO;
 
 final class JsonStandupSessionRepository implements StandupSessionRepositoryInterface
@@ -10,7 +11,7 @@ final class JsonStandupSessionRepository implements StandupSessionRepositoryInte
     private const FILE = 'standup_sessions.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

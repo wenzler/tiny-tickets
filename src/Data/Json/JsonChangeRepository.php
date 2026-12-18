@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\ChangeDTO;
 use TinyTickets\Support\JsonArchiveStore;
 
@@ -14,7 +15,7 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
         private readonly ?JsonArchiveStore $archive = null,
     ) {
     }

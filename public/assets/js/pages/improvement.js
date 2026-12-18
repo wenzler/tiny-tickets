@@ -5,7 +5,8 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
+import { openFormModal, openModal } from '../ui/modal.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
@@ -123,7 +124,10 @@ export async function renderImprovementPage(navCtx) {
                     <div class="small text-body-secondary mt-1">${p.facilitatorName ? `Facilitated by ${escapeHtml(p.facilitatorName)} · ` : ''}Updated ${escapeHtml(formatDateTime(p.updatedAt, tz()))}</div>
                     ${p.rootCause ? `<div class="small mt-1"><strong>Root cause:</strong> ${escapeHtml(p.rootCause.slice(0, 180))}${p.rootCause.length > 180 ? '…' : ''}</div>` : ''}
                   </div>
-                  ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>` : ''}
+                  <div class="d-flex flex-wrap gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Tasks &amp; approvals</button>
+                    ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>` : ''}
+                  </div>
                 </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No post-incident reviews yet.</div>'}
             </div>
           </section>
@@ -290,6 +294,20 @@ export async function renderImprovementPage(navCtx) {
       openPirEditor(null);
     } else if (action === 'new-action') {
       openActionEditor(null);
+    } else if (action === 'workflow-pir') {
+      const pir = pirs.find((p) => p.id === button.dataset.pirId);
+      if (!pir) return;
+      const modal = openModal({
+        title: `Tasks & approvals — ${pir.title}`,
+        size: 'modal-xl',
+        scrollable: true,
+        bodyHtml: '<div class="small text-body-secondary">Loading tasks and approvals…</div>',
+      });
+      const host = document.createElement('div');
+      modal.body.innerHTML = '';
+      modal.body.appendChild(host);
+      appendWorkflowPanel(shell, { parentType: 'pir', parentId: pir.id, container: host });
+      modal.show();
     } else if (action === 'edit-pir') {
       const pir = pirs.find((p) => p.id === button.dataset.pirId);
       if (pir) openPirEditor(pir);

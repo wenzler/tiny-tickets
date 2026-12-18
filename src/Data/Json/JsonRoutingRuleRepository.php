@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\RoutingRuleRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\RoutingRuleDTO;
 
 final class JsonRoutingRuleRepository implements RoutingRuleRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonRoutingRuleRepository implements RoutingRuleRepositoryInterface
     private const FILE = 'routing_rules.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\ViewRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\ViewDTO;
 
 final class JsonViewRepository implements ViewRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonViewRepository implements ViewRepositoryInterface
     private const FILE = 'views.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

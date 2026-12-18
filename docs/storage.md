@@ -78,6 +78,39 @@ php bin/migrate-json-layout --source=/path/to/old-data --target=/path/to/new-dat
 
 Options: `--dry-run`, `--force` (allow overwriting an existing target `tenants/` tree), `--keep-old` (in-place migration without deleting legacy files). The script validates tenant ids and document shapes, splits item files/counters/archives per tenant, copies global files (`tenants.json`, `secrets.json`, `rate_limits.json`) and attachment blobs when using a separate target, preserves file modes (e.g. `secrets.json` 0600), reports per-tenant file/record counts and a stable SHA-256 checksum, detects already-migrated directories and refuses unsafe overwrites.
 
+## SQLite relational backend (PDO)
+
+Set `TINY_TICKETS_STORAGE=sqlite` (or `'storage_driver' => 'sqlite'` in `config/config.php`) to use the PDO SQLite backend. The database defaults to `<data_dir>/storage.sqlite`; override it with `TINY_TICKETS_SQLITE_PATH` or `sqlite_path`. The JSON backend remains the default so small/demo/test deployments keep zero required PHP extensions beyond core; SQLite requires the `pdo_sqlite` PHP extension.
+
+- **Relational schema with explicit core columns**: each collection is stored in a dedicated table (`tickets`, `changes`, `problems`, `service_requests`, `knowledge_articles`, `assets`, `users`, `groups`, `tasks`, `approvals`, `outbox_messages`, `drawer_revisions`, …) with `tenant_id` + `id` primary keys, `archived`/`status`/`updated_at` columns, explicit indexed columns for core/filter fields (e.g. `tickets.number`, `status`, `priority`, `group_id`, `assignee_id`, `requester_email`; `changes.reference/type/risk`; `tasks.parent_type/parent_id/status`) and a `payload` JSON column for the complete DTO. Global settings, app secrets metadata, tenant-only documents, sequence counters (`sequence_counters`) and yearly archive records (`archive_records`) have dedicated tables. Schema versioning lives in `schema_migrations` (`SqlSchema::VERSION`).
+- **Transactions and concurrency**: every mutation runs in `BEGIN IMMEDIATE` with `busy_timeout = 8000`, WAL journal mode and atomic collection replacement inside the transaction, so concurrent writers cannot observe partial documents and sequence/round-robin/outbox-lease operations are serialized atomically. Enabling read-only mode opens the SQLite file read-only with `PRAGMA query_only=ON` and refuses writes like the JSON store.
+- **Blob storage**: attachment blobs and Doc Drawer content-addressed blobs remain protected files on disk (under the configured data directory), while their metadata lives in the SQLite tables; tenant deletion removes both metadata rows and blob directories.
+- **Composition**: `App.php` selects `SqlDocumentStore` when configured and injects the same repository/service wiring; controllers and services contain no backend conditionals. `$app->storageCapabilities->driver` reports `sqlite` with `transactions = true`, `multiWriter = true`.
+- **Service integration**: JSON repositories implement the shared `StorageInterface`; the SQLite store speaks the same storage contract while materialising dedicated relational tables. This keeps the complete application (incidents, changes, problems, service requests, knowledge, assets/DCIM, customers, projects, Doc Drawer, tasks/approvals, transfer/clone/delete, archiving) operational on the SQLite backend.
+
+### Offline JSON → SQLite migration
+
+Stop the app, back up the JSON `data/` tree, then use the offline tool. It reads the current generation-2 tree (`tenants.json`, `secrets.json`, `rate_limits.json` and `tenants/<tenantId>/**.json` including archives), refuses legacy generation-1 flat files (run `bin/migrate-json-layout` first) and does not dual-read at runtime:
+
+```sh
+# 1. Read-only dry-run: counts, per-document records and canonical SHA-256 checksum
+php bin/migrate-storage --source=/srv/tiny-tickets-data --target=/srv/tiny-tickets-data/storage.sqlite
+
+# 2. Apply: writes a temporary SQLite database, verifies read-back counts/checksum and PRAGMA integrity_check,
+#    then atomically moves the verified DB to the target. Existing target is refused.
+php bin/migrate-storage --source=/srv/tiny-tickets-data --target=/srv/tiny-tickets-data/storage.sqlite --apply
+
+# 3. Cut over
+export TINY_TICKETS_STORAGE=sqlite
+export TINY_TICKETS_SQLITE_PATH=/srv/tiny-tickets-data/storage.sqlite
+```
+
+Use `--replace` only for an explicit deliberate rebuild of an existing target database (the temporary DB is verified before atomically replacing the target). `--target` defaults to `<source>/storage.sqlite`; `--source` defaults to `TINY_TICKETS_DATA_DIR`.
+
+**Backup/restore and rollback:** back up the SQLite file with `sqlite3 <db> ".backup '<backup-file>'"` or copy the database while the app is stopped (WAL/SHM sidecars must be moved with it if using a raw copy). To roll back, stop the app, restore the pre-migration JSON data directory from backup and switch `TINY_TICKETS_STORAGE=json`; the JSON tree is left intact by migration (the migration tool only reads it and creates `storage.sqlite`).
+
+**Limitations:** SQLite is the single-node relational upgrade path; PostgreSQL/partitioning (#18), scoped full-text search (#19), durable background jobs (#20) and reporting read-model aggregates (#21) remain on the backlog. Blob files remain outside the database (as in the JSON backend), and migrations are offline (no runtime dual-reader/shim).
+
 ## Troubleshooting empty lists
 
 - **Upgrading an existing generation-1 installation:** tenant records live at the old flat root files until `php bin/migrate-json-layout` runs. The app intentionally has no runtime compatibility reader. Stop the app, back up `data/`, run the migration (or `php bin/seed-demo --reset` for throwaway demo data), then restart.
@@ -90,21 +123,21 @@ Options: `--dry-run`, `--force` (allow overwriting an existing target `tenants/`
 
 `StorageCapabilitiesDTO` (`GET /api/health` → `data.storage`, also returned in `/api/auth/context` `storage`) advertises backend limits explicitly:
 
-| Field | JSON backend | Meaning |
-| --- | --- | --- |
-| `driver` | `json` | Active storage driver (`json`, future `sqlite`/`postgres`). |
-| `tenantScopedTree` | `true` | Data is physically partitioned per tenant. |
-| `archivePartitions` | `true` | Yearly archive documents exist per tenant; not indexed partitions yet. |
-| `transactions` | `false` | No multi-document/multi-entity transactions. |
-| `multiWriter` | `false` | Single-node file locks; whole-document rewrites. |
-| `fullTextHistorySearch` | `false` | Basic case-insensitive contains search over candidate documents; no FTS index across history. |
-| `materializedReadModels` | `false` | Reports compute live from tenant documents. |
+| Field | JSON backend | SQLite backend | Meaning |
+| --- | --- | --- | --- |
+| `driver` | `json` | `sqlite` | Active storage driver (`json`, `sqlite`; PostgreSQL future). |
+| `tenantScopedTree` | `true` | `false` | Data is physically partitioned per tenant directory in JSON; SQLite isolates by `tenant_id` keys/indexes. |
+| `archivePartitions` | `true` | `true` | Yearly archive documents (JSON) / archive records keyed by tenant/year/type (SQLite). |
+| `transactions` | `false` | `true` | No multi-document transactions in JSON; SQLite uses immediate transactions. |
+| `multiWriter` | `false` | `true` | JSON uses single-node file locks; SQLite WAL/busy-timeout supports concurrent writers. |
+| `fullTextHistorySearch` | `false` | `false` | Basic case-insensitive contains search over candidates; no FTS index across history yet. |
+| `materializedReadModels` | `false` | `false` | Reports compute live from tenant data. |
 
 Capabilities describe scale/feature limits, not domain permissions. Services/pages should not branch on backend internals; scale-only features should return a clear error if a backend lacks the capability.
 
 ## Repository contract tests
 
-`tests/storage_contract.php` defines backend-neutral repository scenarios (ticket filtering/pagination and tenant isolation, group round-robin cursors, tenant sequences, outbox lease exclusivity, view/improvement-action/attachment CRUD and isolation, persistence across fresh repository instances, capabilities shape). `tests/run.php` runs the suite against JSON; future SQLite/PostgreSQL backends must run the same factory-level suite.
+`tests/storage_contract.php` defines backend-neutral repository scenarios (ticket filtering/pagination and tenant isolation, group round-robin cursors, tenant sequences, outbox lease exclusivity, view/improvement-action/attachment CRUD and isolation, persistence across fresh repository instances, capabilities shape). `tests/run.php` runs the JSON contract suite and a SQLite backend/migration/read-only/relational-table test (the SQLite section executes when the `pdo_sqlite` extension is loaded and reports a skip-compatible pass otherwise). PostgreSQL remains a future adapter.
 
 ## Roadmap: SQL/PDO and larger installations
 

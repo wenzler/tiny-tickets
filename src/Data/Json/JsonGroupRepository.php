@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use RuntimeException;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Dto\GroupDTO;
 
@@ -13,7 +14,7 @@ final class JsonGroupRepository implements GroupRepositoryInterface
     private const FILE = 'groups.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

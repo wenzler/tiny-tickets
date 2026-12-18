@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use RuntimeException;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Dto\UserDTO;
 
@@ -28,7 +29,7 @@ final class JsonUserRepository implements UserRepositoryInterface
         'users' => [],
     ];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

@@ -2701,7 +2701,25 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($hasPendingDraft, 'verification drawer has a page with a pending draft after publication');
     ok($hasRestrictedPublished, 'verification drawer has a published restricted page');
     ok($hasImageAttachment, 'verification drawer page revision pins an inline image attachment');
-    ok(count($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id)) >= 3, 'verification drawer has versioned file and image blobs');
+    $verFilenames = array_column($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id), 'filename');
+    ok(in_array('verification-openoffice.odt', $verFilenames, true), 'verification drawer includes an OpenDocument upload fixture');
+    // Standing workflow fixtures: tasks/checklists and approval chains attached to demo records.
+    $verTasks = $app->tasksRepo->forTenant($tenant->id);
+    ok(count($verTasks) >= 6, 'demo verification workflow tasks seeded');
+    same(['blocked', 'cancelled', 'done', 'in_progress', 'todo'], (function (array $tasks): array {
+        $statuses = array_values(array_unique(array_map(static fn ($t): string => $t->status, $tasks)));
+        sort($statuses);
+        return $statuses;
+    })($verTasks), 'verification tasks cover every task status');
+    $verApprovals = $app->approvalsRepo->forTenant($tenant->id);
+    ok(count($verApprovals) >= 3, 'demo verification approval chains seeded');
+    $approvalStatuses = array_values(array_unique(array_map(static fn ($a): string => $a->status, $verApprovals)));
+    sort($approvalStatuses);
+    same(['approved', 'pending'], $approvalStatuses, 'verification approvals cover pending and completed chains');
+    $approvalModes = array_values(array_unique(array_map(static fn ($a): string => $a->mode, $verApprovals)));
+    sort($approvalModes);
+    ok(in_array('ordered', $approvalModes, true) && in_array('all', $approvalModes, true) && in_array('any', $approvalModes, true), 'verification approvals cover ordered/all/any modes');
+    ok(count($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id)) >= 4, 'verification drawer has versioned files, OpenDocument and image blobs');
 
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);
@@ -5083,6 +5101,25 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     $content = $app->drawerService->fileContent($readerCtx, $fileId);
     same($pngBytes, $content['bytes']);
     ok($app->drawerService->limits()['effectiveMaxBytes'] > 0 && isset($app->drawerService->limits()['php']['uploadMaxBytes']));
+    $allowedIds = array_column($app->drawerService->limits()['allowed'], 'id');
+    ok(in_array('odt', $allowedIds, true) && in_array('ods', $allowedIds, true) && in_array('odp', $allowedIds, true), 'OpenDocument upload types are allowed');
+    $odtTmp = tempnam(sys_get_temp_dir(), 'tt-odt-');
+    file_put_contents($odtTmp, "PK\x03\x04 test opendocument");
+    $odtUpload = $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'verification.odt', 'type' => 'application/vnd.oasis.opendocument.text', 'tmp_name' => $odtTmp,
+        'error' => UPLOAD_ERR_OK, 'size' => filesize($odtTmp),
+    ], ['title' => 'OpenDocument fixture', 'parentId' => $pageId]);
+    @unlink($odtTmp);
+    same('odt', $odtUpload['file']['extension']);
+    same('application/vnd.oasis.opendocument.text', $odtUpload['file']['mime']);
+    $exeTmp = tempnam(sys_get_temp_dir(), 'tt-exe-');
+    file_put_contents($exeTmp, 'MZ fake executable');
+    $exeErr = expectHttp(fn () => $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'malware.exe', 'type' => 'application/octet-stream', 'tmp_name' => $exeTmp,
+        'error' => UPLOAD_ERR_OK, 'size' => filesize($exeTmp),
+    ]), 422, 'validation_failed');
+    ok(isset($exeErr->details['fields']['file']));
+    @unlink($exeTmp);
 
     // Bad image content rejected.
     $badPath = tempnam(sys_get_temp_dir(), 'drw-bad-');
@@ -5347,6 +5384,305 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
 
     // Readers in restricted drawer can read published restricted content once approved/published.
     same('Admin restricted self', $app->drawerService->showNode($daveCtx, $adminRestricted['node']['id'])['revision']['title']);
+});
+
+
+echo "\nShared tasks, checklists and approval chains\n";
+
+test('shared tasks/checklists and approval chains work across parent records', function () use ($app, &$adminCtx, &$tenantAdmin, &$agent1, &$agent2, &$requesterCtx, &$networkGroup): void {
+    $tctx = $app->auth->contextForUser($tenantAdmin);
+    $a1 = $app->auth->contextForUser($agent1);
+    $a2 = $app->auth->contextForUser($agent2);
+    $ticket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Workflow primitive verification ticket ' . bin2hex(random_bytes(2)),
+        'description' => 'Parent ticket for shared tasks and approval chains.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+    ]);
+    $ticketId = $ticket['id'];
+
+    // Requester cannot manage tasks; unsupported/missing parents are rejected.
+    expectHttp(fn () => $app->taskService->create($requesterCtx, ['parentType' => 'ticket', 'parentId' => $ticketId, 'title' => 'Nope']), 403, 'forbidden');
+    expectHttp(fn () => $app->taskService->list($requesterCtx, ['parentType' => 'ticket', 'parentId' => $ticketId]), 403, 'forbidden');
+    expectHttp(fn () => $app->taskService->create($tctx, ['parentType' => 'release', 'parentId' => 'rel_1', 'title' => 'Unsupported']), 422, 'validation_failed');
+    expectHttp(fn () => $app->taskService->list($tctx, ['parentType' => 'ticket', 'parentId' => 'tkt_missing']), 403, 'forbidden');
+
+    // Task + checklist lifecycle with assignment, completion audit and deletion.
+    $created = $app->taskService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId,
+        'title' => 'Verify onboarding checklist',
+        'description' => 'Check each step and record completion.',
+        'assigneeId' => $agent1->id, 'groupId' => $networkGroup->id, 'dueAt' => '2026-12-31',
+        'checklist' => "Collect user details\nCreate account\nConfirm access",
+    ]);
+    $taskId = $created['task']['id'];
+    same(3, $created['task']['checklistTotal']);
+    same('todo', $created['task']['status']);
+    same('Aaron Agent', $created['task']['assigneeName']);
+    same('Network Team', $created['task']['groupName']);
+    $lists = $app->taskService->list($tctx, ['parentType' => 'ticket', 'parentId' => $ticketId]);
+    same(1, $lists['total']);
+    $checklist = $created['task']['checklist'];
+    $updated = $app->taskService->update($a1, $taskId, ['status' => 'in_progress', 'checklist' => [
+        ['id' => $checklist[0]['id'], 'label' => $checklist[0]['label'], 'done' => true],
+        ['id' => $checklist[1]['id'], 'label' => $checklist[1]['label'], 'done' => false],
+        ['id' => $checklist[2]['id'], 'label' => $checklist[2]['label'], 'done' => false],
+    ]]);
+    same('in_progress', $updated['task']['status']);
+    same(1, $updated['task']['checklistDone']);
+    $done = $app->taskService->complete($a1, $taskId);
+    same('done', $done['task']['status']);
+    same($agent1->id, $done['task']['completedById']);
+    ok($done['task']['completedAt'] !== null);
+    $types = array_column($done['task']['events'], 'type');
+    ok(in_array('task_created', $types, true) && in_array('task_checklist_updated', $types, true) && in_array('task_status_changed', $types, true));
+    $tempTask = $app->taskService->create($tctx, ['parentType' => 'ticket', 'parentId' => $ticketId, 'title' => 'Temp task to delete']);
+    $app->taskService->delete($tctx, $tempTask['task']['id']);
+    same(1, $app->taskService->list($tctx, ['parentType' => 'ticket', 'parentId' => $ticketId])['total']);
+
+    // Approval chains: multi-step all-approvers, ordered gating, rejection reason, cancellation and self-approval prevention.
+    $all = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Two approver check', 'mode' => 'all',
+        'steps' => [
+            ['name' => 'Agent one', 'approverType' => 'user', 'approverId' => $agent1->id],
+            ['name' => 'Agent two', 'approverType' => 'user', 'approverId' => $agent2->id],
+        ],
+    ]);
+    $allId = $all['approval']['id'];
+    same('pending', $all['approval']['status']);
+    $afterOne = $app->approvalService->decide($a1, $allId, ['action' => 'approve', 'note' => 'First ok']);
+    same('pending', $afterOne['approval']['status']);
+    $afterTwo = $app->approvalService->decide($a2, $allId, ['action' => 'approve', 'note' => 'Second ok']);
+    same('approved', $afterTwo['approval']['status']);
+    expectHttp(fn () => $app->approvalService->decide($a1, $allId, ['action' => 'approve']), 409, 'approval_not_pending');
+
+    $ordered = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Ordered check', 'mode' => 'ordered',
+        'steps' => [
+            ['name' => 'Step 1', 'order' => 1, 'approverType' => 'user', 'approverId' => $agent1->id],
+            ['name' => 'Step 2', 'order' => 2, 'approverType' => 'user', 'approverId' => $agent2->id],
+        ],
+    ]);
+    $orderedId = $ordered['approval']['id'];
+    expectHttp(fn () => $app->approvalService->decide($a2, $orderedId, ['action' => 'approve']), 403, 'forbidden');
+    $step1 = $app->approvalService->decide($a1, $orderedId, ['action' => 'approve']);
+    same('pending', $step1['approval']['status']);
+    $step2 = $app->approvalService->decide($a2, $orderedId, ['action' => 'approve']);
+    same('approved', $step2['approval']['status']);
+    $selfReq = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Self approval check', 'mode' => 'single',
+        'steps' => [['name' => 'Tenant admin self', 'approverType' => 'user', 'approverId' => $tenantAdmin->id]],
+    ]);
+    expectHttp(fn () => $app->approvalService->decide($tctx, $selfReq['approval']['id'], ['action' => 'approve']), 403, 'forbidden');
+
+    $reject = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Rejection check', 'mode' => 'all',
+        'steps' => [
+            ['name' => 'Agent reject', 'approverType' => 'user', 'approverId' => $agent1->id],
+            ['name' => 'Second skipped', 'approverType' => 'user', 'approverId' => $agent2->id],
+        ],
+    ]);
+    $rejectId = $reject['approval']['id'];
+    expectHttp(fn () => $app->approvalService->decide($a1, $rejectId, ['action' => 'reject']), 422, 'validation_failed');
+    $rejected = $app->approvalService->decide($a1, $rejectId, ['action' => 'reject', 'note' => 'Missing evidence']);
+    same('rejected', $rejected['approval']['status']);
+    same('skipped', $rejected['approval']['steps'][1]['status']);
+
+    $cancel = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Cancellation check', 'mode' => 'any',
+        'steps' => [['name' => 'Network group approval', 'approverType' => 'group', 'approverId' => $networkGroup->id]],
+    ]);
+    $cancelled = $app->approvalService->cancel($tctx, $cancel['approval']['id'], ['note' => 'No longer needed']);
+    same('cancelled', $cancelled['approval']['status']);
+    same(5, $app->approvalService->list($tctx, ['parentType' => 'ticket', 'parentId' => $ticketId])['total']);
+
+    // Attach a checklist and approval chain to a non-incident parent (change) and a PIR too.
+    $asset = $app->assetService->create($tctx, [
+        'name' => 'Workflow Verification VM', 'type' => 'server',
+        'description' => 'Verification VM used to test shared workflow attachments.',
+        'lifecycleStatus' => 'active', 'criticality' => 'medium', 'environment' => 'test',
+    ]);
+    $change = $app->changeService->create($adminCtx, changePayload([$asset->id], '2027-01-10T09:00:00Z', '2027-01-10T10:00:00Z', [
+        'title' => 'Workflow change verification ' . bin2hex(random_bytes(2)),
+    ]));
+    $changeTask = $app->taskService->create($adminCtx, [
+        'parentType' => 'change', 'parentId' => $change->id, 'title' => 'Change implementation checklist', 'status' => 'todo',
+        'checklist' => [['label' => 'Backup', 'done' => true], ['label' => 'Smoke test', 'done' => false]],
+    ]);
+    same('change', $changeTask['parent']['type']);
+    $changeApproval = $app->approvalService->create($adminCtx, [
+        'parentType' => 'change', 'parentId' => $change->id, 'chainName' => 'Change manager check', 'mode' => 'single',
+        'steps' => [['name' => 'Change manager', 'approverType' => 'role', 'approverId' => 'change_manager']],
+    ]);
+    same('pending', $changeApproval['approval']['status']);
+
+    $app->workspacePlugins->setEnabled($tctx, 'doc_drawer', $app->workspacePlugins->isEnabled($tctx->tenant->id, 'doc_drawer'));
+    $pir = $app->pirService->create($tctx, [
+        'title' => 'Workflow PIR verification ' . bin2hex(random_bytes(2)),
+        'status' => 'draft',
+        'summary' => 'PIR summary for workflow task linkage.',
+    ]);
+    $pirTask = $app->taskService->create($tctx, ['parentType' => 'pir', 'parentId' => $pir->id, 'title' => 'PIR follow-up task']);
+    same('pir', $pirTask['parent']['type']);
+    $pirApproval = $app->approvalService->create($tctx, [
+        'parentType' => 'pir', 'parentId' => $pir->id, 'chainName' => 'PIR all-approver chain', 'mode' => 'all',
+        'steps' => [
+            ['name' => 'Incident manager', 'approverType' => 'role', 'approverId' => 'incident_manager'],
+            ['name' => 'Problem manager', 'approverType' => 'role', 'approverId' => 'problem_manager'],
+        ],
+    ]);
+    same(2, count($pirApproval['approval']['steps']));
+
+    // Check permission metadata exposes workflow capabilities and full export carries tasks/approvals.
+    $meta = $app->metaService->build($tctx);
+    ok(array_key_exists('workflowParentTypes', $meta) && array_key_exists('taskPermissions', $meta) && array_key_exists('approvalPermissions', $meta));
+    $bundle = $app->tenantTransferService->export($adminCtx, $tctx->tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['tasks']) && count($bundle['sections']['tasks']) >= 2, 'full export includes tasks');
+    ok(isset($bundle['sections']['approvals']) && count($bundle['sections']['approvals']) >= 4, 'full export includes approvals');
+    foreach ($bundle['sections']['tasks'] as $row) {
+        ok(isset($row['parentType'], $row['parentId'], $row['checklist']) && is_array($row['checklist']));
+    }
+    foreach ($bundle['sections']['approvals'] as $row) {
+        ok(isset($row['parentType'], $row['parentId'], $row['steps']) && is_array($row['steps']));
+    }
+});
+
+echo "\nSQLite storage backend, migration and contract\n";
+
+test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {
+    if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        ok(true, 'pdo_sqlite is not available in this PHP runtime; SQLite backend test skipped.');
+        return;
+    }
+    $root = sys_get_temp_dir() . '/tt-sql-test-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $source = $root . '/source';
+    mkdir($source, 0770, true);
+    $cleanup = static function (string $path) use (&$cleanup): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $e) {
+            if ($e === '.' || $e === '..') continue;
+            $cleanup($path . '/' . $e);
+        }
+        @rmdir($path);
+    };
+
+    try {
+        // Generate a rich JSON generation-2 source tenant.
+        $jsonConfig = $config;
+        $jsonConfig['data_dir'] = $source;
+        $jsonConfig['storage_driver'] = 'json';
+        $jsonConfig['sqlite_path'] = '';
+        $jsonConfig['read_only'] = false;
+        $jsonConfig['session'] = ['name' => 'tt_sql_test_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $jsonApp = new App($jsonConfig);
+        $summary = $jsonApp->demoSeeder->seed();
+        $demoUser = $jsonApp->usersRepo->findByEmail((string) $summary['login']['email']);
+        ok($demoUser !== null, 'source demo user exists');
+
+        // Migration dry-run, apply, verification, checksums and unsafe overwrite refusal.
+        $migration = new \TinyTickets\Services\StorageMigrationService();
+        $dry = $migration->dryRun($source);
+        same('dry-run', $dry['mode']);
+        ok($dry['documents'] >= 35 && isset($dry['counts']['tickets.json']));
+        same(120, $dry['counts']['tickets.json']);
+        ok(strlen((string) $dry['checksum']) === 64);
+        $target = $source . '/storage.sqlite';
+        ok(!file_exists($target), 'dry-run must not create target');
+        $applied = $migration->apply($source, $target, false);
+        same('apply', $applied['mode']);
+        ok($applied['verified'] === true);
+        ok(is_file($target));
+        $beforeHash = hash_file('sha256', $target);
+        try {
+            $migration->apply($source, $target, false);
+            ok(false, 'existing target must be refused');
+        } catch (RuntimeException $e) {
+            ok(str_contains($e->getMessage(), 'Refusing unsafe cutover'));
+        }
+        same($beforeHash, hash_file('sha256', $target), 'refused cutover leaves target untouched');
+
+        // App works end-to-end with TINY_TICKETS_STORAGE=sqlite config.
+        $sqlConfig = $config;
+        $sqlConfig['data_dir'] = $source;
+        $sqlConfig['storage_driver'] = 'sqlite';
+        $sqlConfig['sqlite_path'] = $target;
+        $sqlConfig['read_only'] = false;
+        $sqlConfig['session'] = ['name' => 'tt_sql_app_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $sqlApp = new App($sqlConfig);
+        same('sqlite', $sqlApp->storageCapabilities->driver);
+        ok($sqlApp->storageCapabilities->transactions && $sqlApp->storageCapabilities->multiWriter);
+        ok($sqlApp->setup->isInitialized());
+        $sqlDemo = $sqlApp->usersRepo->findByEmail((string) $summary['login']['email']);
+        ok($sqlDemo !== null, 'migrated demo user exists in SQLite');
+        $sqlCtx = $sqlApp->auth->contextForUser($sqlDemo);
+        same(120, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
+        same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
+        same(3, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)));
+
+        // Dedicated relational tables and indexed core columns exist.
+        $pdo = new PDO('sqlite:' . $target);
+        $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['tickets', 'changes', 'problems', 'service_requests', 'knowledge_articles', 'assets', 'users', 'groups', 'tasks', 'approvals', 'outbox_messages', 'drawer_revisions', 'schema_migrations'] as $table) {
+            ok(in_array($table, $tables, true), 'SQLite table missing: ' . $table);
+        }
+        $columns = array_column($pdo->query('PRAGMA table_info(tickets)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+        foreach (['tenant_id', 'id', 'number', 'status', 'priority', 'group_id', 'assignee_id', 'requester_email', 'archived', 'payload'] as $col) {
+            ok(in_array($col, $columns, true), 'tickets table column missing: ' . $col);
+        }
+        $versions = array_map('intval', $pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
+        ok(in_array(1, $versions, true) && in_array(2, $versions, true));
+
+        // Core mutations through services work on SQLite: create incident, route, outbox and sequences.
+        $created = $sqlApp->ticketService->create($sqlCtx, [
+            'title' => 'SQLite backend verification incident ' . bin2hex(random_bytes(2)),
+            'description' => 'Create and route an incident through the PDO SQLite backend.',
+            'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+            'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
+        ]);
+        ok(isset($created['id']) && $created['id'] !== '');
+        same(121, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
+        $ticketRow = $sqlApp->ticketsRepo->find($sqlDemo->tenantId, $created['id']);
+        ok($ticketRow !== null && $ticketRow->title === $created['title']);
+        $seqA = $sqlApp->sequenceRepo->nextTicketNumber($sqlDemo->tenantId);
+        $seqB = $sqlApp->sequenceRepo->nextTicketNumber($sqlDemo->tenantId);
+        ok($seqA !== $seqB && str_starts_with($seqA, 'INC-'), 'per-tenant sequence increments atomically');
+
+        // Outbox claim and group round-robin remain persisted in dedicated tables.
+        $outbox = $sqlApp->outboxRepo;
+        $leased = $outbox->lease($sqlDemo->tenantId, array_column($sqlApp->mailQueuesRepo->forTenant($sqlDemo->tenantId), 'id'), 1, 300);
+        ok(count($leased) <= 1);
+
+        // Read-only App on SQLite refuses mutations while reads work.
+        $roConfig = $sqlConfig;
+        $roConfig['read_only'] = true;
+        $roApp = new App($roConfig);
+        same('sqlite', $roApp->storageCapabilities->driver);
+        $roResp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/tickets', [], ['content-type' => 'application/json'], '{}'));
+        same(403, $roResp->status);
+        same('read_only', $roResp->data['error']['code'] ?? null);
+        $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findByEmail((string) $summary['login']['email']));
+        same(121, $roApp->ticketService->list($roCtx, ['limit' => 1])['total']);
+        $refused = false;
+        try {
+            $roApp->store->mutateTenant($sqlDemo->tenantId, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);
+        } catch (Throwable $e) {
+            $refused = str_contains($e->getMessage(), 'read-only');
+        }
+        ok($refused, 'SQLite read-only store refuses mutations directly');
+
+        // Legacy gen-1 source refusal (no tenants.json / flat root data files).
+        $legacy = $root . '/legacy';
+        mkdir($legacy, 0770, true);
+        file_put_contents($legacy . '/tickets.json', '{"version":1,"items":[]}');
+        try {
+            $migration->dryRun($legacy);
+            ok(false, 'legacy source must be refused');
+        } catch (RuntimeException $e) {
+            ok(str_contains($e->getMessage(), 'legacy') || str_contains($e->getMessage(), 'generation-1') || str_contains($e->getMessage(), 'initialised'));
+        }
+        $pdo = null;
+    } finally {
+        $cleanup($root);
+    }
 });
 
 echo "\n----------------------------------------\n";

@@ -2,11 +2,12 @@
 declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\SlaLevelRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SlaLevelDTO;
 final class JsonSlaLevelRepository implements SlaLevelRepositoryInterface
 {
     private const FILE='sla_levels.json'; private const DEFAULT_DOC=['version'=>1,'items'=>[]];
-    public function __construct(private readonly JsonFileStore $store) {}
+    public function __construct(private readonly StorageInterface $store) {}
     public function forTenant(string $tenantId): array {
         $out=[]; foreach(($this->store->readTenant($tenantId, self::FILE,self::DEFAULT_DOC)['items']??[]) as $i){ if(is_array($i)&&($i['tenantId']??null)===$tenantId) $out[]=SlaLevelDTO::fromArray($i); }
         usort($out,fn($a,$b)=>[$a->criticality,$a->environment]<=>[$b->criticality,$b->environment]); return $out;

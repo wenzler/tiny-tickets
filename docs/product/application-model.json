@@ -2718,9 +2718,9 @@
     {
       "id": "shared_tasks_and_approvals",
       "label": "Shared tasks, checklists and approval-chain primitive",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Reusable tenant-scoped tasks/checklists and multi-step/all-approvers chains attachable to changes, requests, PIRs, releases etc.",
+      "summary": "Tenant-scoped TaskDTO/checklists and ApprovalDTO chains (single/all/any/ordered, reject reasons, delegation, expiry, self-approval prevention) attachable to tickets, changes, problems, service requests and PIRs, with shared UI panels and transfer/delete wiring.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2732,12 +2732,21 @@
       "views": [
         "approvals_tasks"
       ],
-      "sourcePaths": [],
-      "issues": [
-        "#3"
+      "sourcePaths": [
+        "src/Dto/TaskDTO.php",
+        "src/Dto/ApprovalDTO.php",
+        "src/Services/TaskService.php",
+        "src/Services/ApprovalService.php",
+        "src/Services/WorkflowParentService.php",
+        "public/assets/js/ui/workflow-panel.js",
+        "docs/tasks-and-approvals.md"
       ],
+      "issues": [],
       "gapIds": [
         "gap_shared_tasks_approvals"
+      ],
+      "docs": [
+        "docs/tasks-and-approvals.md"
       ]
     },
     {
@@ -2977,9 +2986,9 @@
     {
       "id": "sql_scale_search_jobs",
       "label": "SQL/PDO backend, tenant/time partitions, scoped search and background jobs",
-      "status": "planned",
+      "status": "partial",
       "componentId": "platform_core",
-      "summary": "Repository contracts/capability harness, tenant-scoped layout, SQLite/PostgreSQL adapters, tenant/time partitions, scoped FTS, durable job/outbox worker and reporting read models.",
+      "summary": "SQLite/PDO relational backend with schema migrations, dedicated tenant tables/indexes, transactions, sequence/outbox atomicity, offline JSON->SQLite migration tool and read-only mode implemented (#17). PostgreSQL/partitioning (#18), scoped search (#19), jobs (#20) and reporting read models (#21) remain planned.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2989,11 +2998,17 @@
       "views": [
         "kpi_reporting"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Data/Sql/SqlDocumentStore.php",
+        "src/Data/Sql/SqlConnection.php",
+        "src/Data/Sql/SqlSchema.php",
+        "src/Services/StorageMigrationService.php",
+        "bin/migrate-storage",
+        "docs/storage.md"
+      ],
       "issues": [
         "#15",
         "#16",
-        "#17",
         "#18",
         "#19",
         "#20",
@@ -3001,6 +3016,9 @@
       ],
       "gapIds": [
         "gap_sql_scale_search_jobs"
+      ],
+      "docs": [
+        "docs/storage.md"
       ]
     },
     {
@@ -3212,7 +3230,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4004,8 +4022,8 @@
     },
     {
       "id": "gap_shared_tasks_approvals",
-      "title": "No shared tasks, checklists or approval-chain primitive",
-      "description": "Checklists are free text and approvals are one-off transitions; cross-module tasks/checks/multi-step approvals are missing.",
+      "title": "Advanced cross-module workflow orchestration beyond shared tasks/approvals",
+      "description": "Shared tasks/checklists and declarative approval chains are implemented (#3); complex BPMN/workflow designer, conditional branching and cross-parent orchestration remain future work.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4213,8 +4231,8 @@
     },
     {
       "id": "gap_sql_scale_search_jobs",
-      "title": "Scale path: SQL/PDO, partitions, scoped search and background jobs",
-      "description": "JSON backend remains single-node whole-document store; SQL backends, tenant/time partitioned high-volume tables, scoped FTS/search index and durable job runner/read models remain in progress.",
+      "title": "PostgreSQL, scoped search, durable jobs and reporting read models",
+      "description": "SQLite relational backend and migration are implemented (#17); PostgreSQL/partitioning (#18), scoped full-text search (#19), durable background jobs (#20) and materialized reporting read models (#21) remain.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4891,6 +4909,67 @@
         "product_owner",
         "product_area_owner",
         "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-018",
+      "title": "Shared declarative tasks/checklists and approval chains attach to existing parent records",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Changes, service requests, problems and PIRs need implementation/fulfilment checklists and multi-step approvals without duplicating one-off transitions or introducing a BPMN engine.",
+      "decision": "Add tenant-scoped TaskDTO and ApprovalDTO repositories/services with parent access checks through owning module services. Support single/all/any/ordered approval modes, reject reasons, delegation, expiry, self-approval prevention and full event audit. Embed a shared workflow panel on ticket, change, problem, service request and PIR detail views; include tasks/approvals in transfer/clone/delete and demo verification fixtures. Preserve legacy change/service-request approval behavior.",
+      "rationale": "A small declarative primitive covers real operational checklists and approval chains across modules while keeping module permissions, immutable auditability and existing workflows intact.",
+      "alternatives": [
+        "Keep free-text plans and one-off approvals per module",
+        "Adopt a full BPMN workflow designer",
+        "Only implement checklists without approvals"
+      ],
+      "consequences": [
+        "Tasks/checklists and approval chains work on five parent record types",
+        "Approval decisions are auditable independently of parent state changes",
+        "Legacy change four-eyes and service request approvals remain backward compatible",
+        "Transfer/clone remaps parent/approver references and skips unavailable users safely"
+      ],
+      "components": [
+        "platform_core",
+        "changes",
+        "service_requests",
+        "problems"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-019",
+      "title": "SQLite/PDO relational backend selected by config while JSON remains default",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "JSON files are suitable for small/demo installs but need whole-document rewrites and lack transactions or indexed filtering for larger deployments. The roadmap chose SQL/PDO as the primary scale path.",
+      "decision": "Add a PDO SQLite storage driver selected via TINY_TICKETS_STORAGE=sqlite (default json), with dedicated relational tables per entity, indexed core/filter columns, tenant keys, schema migrations, immediate transactions, WAL/busy handling, atomic sequences/outbox leases, read-only mode and an offline JSON->SQLite migration CLI with dry-run, checksum/count verification and unsafe-cutover refusal.",
+      "rationale": "Delivers transactional relational persistence and indexed tables without Composer dependencies or a database server, while keeping JSON tests and demo deployment zero-dependency.",
+      "alternatives": [
+        "Keep JSON only",
+        "Use a generic document store in SQLite without relational tables",
+        "Jump directly to PostgreSQL only"
+      ],
+      "consequences": [
+        "Setting storage_driver=sqlite runs the full application on SQLite tables",
+        "Migration is offline; no runtime dual-reader/compatibility shim",
+        "Blob files remain protected on disk",
+        "PostgreSQL/partitioning, FTS search, durable jobs and read models remain backlog items"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
       ]
     }
   ]

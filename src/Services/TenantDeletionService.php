@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Support\AttachmentStorage;
 
 /**
@@ -52,10 +52,12 @@ final class TenantDeletionService
         'drawer_nodes.json',
         'drawer_revisions.json',
         'drawer_files.json',
+        'tasks.json',
+        'approvals.json',
     ];
 
     public function __construct(
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
         private readonly AttachmentStorage $attachments,
     ) {
     }

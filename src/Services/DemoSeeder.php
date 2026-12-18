@@ -264,6 +264,7 @@ final class DemoSeeder
         $this->seedContinualImprovement();
         $this->seedProjects();
         $this->seedVerificationProject();
+        $this->seedVerificationWorkflow();
         $this->seedDocDrawer();
         $this->seedVerificationDrawer();
     }
@@ -608,6 +609,125 @@ final class DemoSeeder
     }
 
     /**
+     * Standing workflow verification fixtures: shared tasks/checklists and
+     * approval chains attached to demo records, covering task statuses,
+     * checklist completion, approval modes and chain decisions.
+     */
+    private function seedVerificationWorkflow(): void
+    {
+        try {
+            $ctx = $this->ctx;
+            $mayaId = $this->userId('maya');
+            $oliverId = $this->userId('oliver');
+            $sophiaGroup = $this->groupId('servicedesk');
+            $change = $this->app->changesRepo->forTenant($this->tenantId)[0] ?? null;
+            $problem = $this->app->problemsRepo->forTenant($this->tenantId)[0] ?? null;
+            $pir = $this->app->pirRepo->forTenant($this->tenantId)[0] ?? null;
+            $serviceRequest = $this->app->serviceRequestsRepo->forTenant($this->tenantId)[0] ?? null;
+            $checklist = [
+                ['label' => 'Review implementation plan and rollback steps', 'done' => true],
+                ['label' => 'Confirm affected CIs and maintenance window', 'done' => true],
+                ['label' => 'Record post-implementation verification', 'done' => false],
+            ];
+            if ($change !== null) {
+                $task = $this->app->taskService->create($ctx, [
+                    'parentType' => 'change', 'parentId' => $change->id,
+                    'title' => 'Verification change implementation checklist',
+                    'description' => 'Checklist fixture for the shared task primitive on a change record.',
+                    'status' => 'todo', 'assigneeId' => $mayaId, 'groupId' => $sophiaGroup,
+                    'dueAt' => $this->date(5), 'checklist' => $checklist,
+                ]);
+                $taskId = $task['task']['id'];
+                $this->app->taskService->update($ctx, $taskId, ['status' => 'in_progress']);
+                $this->app->taskService->create($ctx, [
+                    'parentType' => 'change', 'parentId' => $change->id,
+                    'title' => 'Verification task — blocked follow-up',
+                    'description' => 'Blocked task fixture awaiting an external dependency.',
+                    'status' => 'blocked', 'assigneeId' => $oliverId, 'groupId' => $sophiaGroup,
+                    'dueAt' => $this->date(10), 'checklist' => [['label' => 'Unblock dependency', 'done' => false]],
+                ]);
+                $this->app->taskService->create($ctx, [
+                    'parentType' => 'change', 'parentId' => $change->id,
+                    'title' => 'Verification task — completed prep',
+                    'description' => 'Completed task fixture with audit trail.',
+                    'status' => 'in_progress', 'assigneeId' => $mayaId,
+                    'checklist' => [['label' => 'Draft verification plan', 'done' => true]],
+                ]);
+                $tasks = $this->app->taskService->list($ctx, ['parentType' => 'change', 'parentId' => $change->id])['tasks'];
+                foreach ($tasks as $row) {
+                    if (($row['title'] ?? '') === 'Verification task — completed prep') {
+                        $this->app->taskService->complete($ctx, (string) $row['id']);
+                    }
+                }
+                // Ordered pending approval chain (self-approval allowed only for this demo fixture so demo login can exercise it).
+                $this->app->approvalService->create($ctx, [
+                    'parentType' => 'change', 'parentId' => $change->id,
+                    'chainName' => 'Change advisory board (verification)',
+                    'title' => 'CAB verification approval', 'mode' => 'ordered',
+                    'dueAt' => $this->date(7), 'allowSelfApproval' => true,
+                    'steps' => [
+                        ['name' => 'Change manager review', 'approverType' => 'role', 'approverId' => 'change_manager'],
+                        ['name' => 'Tenant administrator sign-off', 'approverType' => 'role', 'approverId' => 'tenant_administrator'],
+                    ],
+                ]);
+            }
+            if ($problem !== null) {
+                $this->app->taskService->create($ctx, [
+                    'parentType' => 'problem', 'parentId' => $problem->id,
+                    'title' => 'Problem RCA verification task',
+                    'description' => 'Investigate root cause and record findings in the problem record.',
+                    'status' => 'in_progress', 'assigneeId' => $mayaId, 'dueAt' => $this->date(3),
+                    'checklist' => [['label' => 'Collect incident timeline', 'done' => true], ['label' => 'Document root cause', 'done' => false]],
+                ]);
+                $cancelled = $this->app->taskService->create($ctx, [
+                    'parentType' => 'problem', 'parentId' => $problem->id,
+                    'title' => 'Verification task — cancelled duplicate',
+                    'description' => 'Cancelled task fixture.',
+                    'status' => 'todo', 'checklist' => [],
+                ]);
+                $this->app->taskService->update($ctx, $cancelled['task']['id'], ['status' => 'cancelled']);
+            }
+            if ($serviceRequest !== null) {
+                $this->app->taskService->create($ctx, [
+                    'parentType' => 'service_request', 'parentId' => $serviceRequest->id,
+                    'title' => 'Service request fulfilment verification task',
+                    'description' => 'Checklist fixture for service request fulfilment.',
+                    'status' => 'todo', 'assigneeId' => $oliverId, 'groupId' => $sophiaGroup,
+                    'checklist' => [['label' => 'Confirm requester details', 'done' => false], ['label' => 'Complete fulfilment and notify requester', 'done' => false]],
+                ]);
+                $approval = $this->app->approvalService->create($ctx, [
+                    'parentType' => 'service_request', 'parentId' => $serviceRequest->id,
+                    'chainName' => 'Service request approval (verification)', 'mode' => 'any',
+                    'allowSelfApproval' => true,
+                    'steps' => [['name' => 'Incident manager approval', 'approverType' => 'role', 'approverId' => 'incident_manager']],
+                ]);
+                $approvalId = $approval['approval']['id'];
+                $this->app->approvalService->decide($ctx, $approvalId, ['action' => 'approve', 'note' => 'Approved in verification fixture']);
+            }
+            if ($pir !== null) {
+                $this->app->taskService->create($ctx, [
+                    'parentType' => 'pir', 'parentId' => $pir->id,
+                    'title' => 'PIR action verification task',
+                    'description' => 'Capture lessons learned follow-ups from the post-incident review.',
+                    'status' => 'todo', 'assigneeId' => $mayaId,
+                    'checklist' => [['label' => 'Review PIR summary', 'done' => false]],
+                ]);
+                $this->app->approvalService->create($ctx, [
+                    'parentType' => 'pir', 'parentId' => $pir->id,
+                    'chainName' => 'PIR publication approval (verification)', 'mode' => 'all',
+                    'allowSelfApproval' => true,
+                    'steps' => [
+                        ['name' => 'Incident manager review', 'approverType' => 'role', 'approverId' => 'incident_manager'],
+                        ['name' => 'Tenant administrator review', 'approverType' => 'role', 'approverId' => 'tenant_administrator'],
+                    ],
+                ]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] workflow verification fixtures skipped: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Standing verification drawer: covers every Doc Drawer workflow state,
      * restrictions, drawer ACL principals, versioned files and inline images.
      * Add fixtures for new Doc Drawer features here when they are introduced.
@@ -742,6 +862,17 @@ final class DemoSeeder
                 ]);
                 @unlink($tmpV1);
                 @unlink($tmpV2);
+            }
+
+            // 8b) OpenDocument upload fixture.
+            $tmpOdt = tempnam(sys_get_temp_dir(), 'tt-drawer-odt-');
+            if ($tmpOdt !== false) {
+                file_put_contents($tmpOdt, "PK\x03\x04 verification OpenDocument fixture");
+                $this->app->drawerService->uploadFileNode($ctx, $drawer['id'], [
+                    'name' => 'verification-openoffice.odt', 'type' => 'application/vnd.oasis.opendocument.text', 'tmp_name' => $tmpOdt,
+                    'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpOdt),
+                ], ['title' => 'OpenDocument upload fixture (.odt)', 'parentId' => $filesFolder['node']['id']]);
+                @unlink($tmpOdt);
             }
 
             // 9) Inline image attachment referenced by drawer-file:// in a published page.

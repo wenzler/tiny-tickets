@@ -7,6 +7,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { contactButton } from '../ui/contacts.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 
 export async function renderServiceRequestsPage(navCtx) {
   const canCreate = store.can('service_requests.create') || store.can('service_requests.manage');
@@ -52,6 +53,7 @@ export async function renderServiceRequestsPage(navCtx) {
         entityId: r.id,
         canUpload: store.can('service_requests.manage') || store.can('service_requests.create'),
       }));
+      appendWorkflowPanel(shell, { parentType: 'service_request', parentId: r.id, container: modal.body });
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-sr-action]'); if (!b) return;
         const action = b.dataset.srAction; const note = ['reject','cancel','fulfill'].includes(action) ? window.prompt(action === 'fulfill' ? 'Fulfilment notes?' : `${action} reason?`) : '';

@@ -41,6 +41,15 @@ function baseMeta() {
       enabled: ['doc_drawer'], canManage: true,
     },
     drawerPermissions: { canManage: true, canEdit: true },
+    drawerLimits: {
+      maxBytes: 10485760, effectiveMaxBytes: 2097152,
+      allowed: [
+        { id: 'png', label: 'PNG image', extensions: ['png'] },
+        { id: 'pdf', label: 'PDF document', extensions: ['pdf'] },
+        { id: 'odt', label: 'OpenDocument text', extensions: ['odt'] },
+        { id: 'docx', label: 'Word document', extensions: ['docx'] },
+      ],
+    },
     drawerVisibilities: [{ id: 'tenant', label: 'Tenant-wide read' }, { id: 'restricted', label: 'Restricted' }],
     drawerRoles: [
       { id: 'drawer_reader', label: 'Reader' }, { id: 'drawer_author', label: 'Author' },
@@ -461,4 +470,23 @@ test('Doc Drawer editor blocks in-review revisions and sends restricted flag on 
   document.querySelector('[data-action="save-page"]').click();
   await waitFor(() => saved.length === 1);
   assert.equal(saved[0].payload.restricted, true);
+});
+
+
+test('Doc Drawer upload modal lists allowed file types, OpenDocument support and effective size limit', async () => {
+  stubDataSource({
+    getDrawer: async () => drawerSummary,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true } }),
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-tree'));
+  document.querySelector('[data-action="upload-file"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('[data-upload-limits]').textContent, /PNG image \(\.png\)/);
+  assert.match(modal.querySelector('[data-upload-limits]').textContent, /OpenDocument text \(\.odt\)/);
+  assert.match(modal.querySelector('[data-upload-limits]').textContent, /Word document \(\.docx\)/);
+  assert.match(modal.querySelector('[data-upload-limits]').textContent, /Maximum upload size: 2\.0 MB/);
+  const accept = modal.querySelector('#drawer-file-input').getAttribute('accept');
+  assert.equal(accept, '.png,.pdf,.odt,.docx');
 });

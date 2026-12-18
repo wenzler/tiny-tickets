@@ -1,0 +1,81 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Services;
+
+use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Contracts\PirRepositoryInterface;
+use TinyTickets\Contracts\ProblemRepositoryInterface;
+use TinyTickets\Contracts\ServiceRequestRepositoryInterface;
+use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AuthContextDTO;
+
+/** Resolves supported workflow parents and enforces parent-module access. */
+final class WorkflowParentService
+{
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir'];
+
+    public function __construct(
+        private readonly TicketRepositoryInterface $tickets,
+        private readonly ChangeRepositoryInterface $changes,
+        private readonly ProblemRepositoryInterface $problems,
+        private readonly ServiceRequestRepositoryInterface $serviceRequests,
+        private readonly PirRepositoryInterface $pirs,
+        private readonly TicketService $ticketService,
+        private readonly ChangeService $changeService,
+        private readonly ProblemService $problemService,
+        private readonly ServiceRequestService $serviceRequestService,
+        private readonly PirService $pirService,
+    ) {
+    }
+
+    /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
+    public function assertView(AuthContextDTO $ctx, string $parentType, string $parentId): array
+    {
+        $parentType = strtolower(trim($parentType));
+        $parentId = trim($parentId);
+        if (!in_array($parentType, self::TYPES, true)) {
+            throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request or pir).']);
+        }
+        if ($parentId === '') {
+            throw HttpException::validation(['parentId' => 'Select a parent record.']);
+        }
+        try {
+            match ($parentType) {
+                'ticket' => $this->ticketService->show($ctx, $parentId),
+                'change' => $this->changeService->show($ctx, $parentId),
+                'problem' => $this->problemService->show($ctx, $parentId),
+                'service_request' => $this->serviceRequestService->show($ctx, $parentId),
+                'pir' => $this->pirService->showApi($ctx, $parentId),
+            };
+        } catch (HttpException $e) {
+            if ($e->status === 422) {
+                throw $e;
+            }
+            throw HttpException::forbidden('Parent record not found or not accessible.');
+        }
+        $tenantId = $ctx->tenant->id;
+        switch ($parentType) {
+            case 'ticket':
+                $row = $this->tickets->find($tenantId, $parentId);
+                $info = ['reference' => $row?->number ?? '', 'title' => $row?->title ?? '', 'createdById' => $row?->reportedById];
+                break;
+            case 'change':
+                $row = $this->changes->find($tenantId, $parentId);
+                $info = ['reference' => $row?->reference ?? '', 'title' => $row?->title ?? '', 'createdById' => $row?->createdById];
+                break;
+            case 'problem':
+                $row = $this->problems->find($tenantId, $parentId);
+                $info = ['reference' => $row?->reference ?? '', 'title' => $row?->title ?? '', 'createdById' => $row?->createdById];
+                break;
+            case 'service_request':
+                $row = $this->serviceRequests->find($tenantId, $parentId);
+                $info = ['reference' => $row?->reference ?? '', 'title' => $row?->title ?? '', 'createdById' => $row?->requestedById];
+                break;
+            default:
+                $row = $this->pirs->find($tenantId, $parentId);
+                $info = ['reference' => $row?->ticketNumber ?: 'PIR', 'title' => $row?->title ?? '', 'createdById' => $row?->createdById];
+        }
+        return ['type' => $parentType, 'id' => $parentId] + $info;
+    }
+}

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Support;
 
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 
 /**
  * Read access to cold archived records stored under
@@ -12,7 +12,7 @@ use TinyTickets\Data\Json\JsonFileStore;
  */
 final class JsonArchiveStore
 {
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 
@@ -22,16 +22,9 @@ final class JsonArchiveStore
         if (preg_match('/^[a-z_]+$/', $type) !== 1) {
             return [];
         }
-        $root = $this->store->tenantDirectory($tenantId) . '/archive';
-        $files = glob($root . '/*/' . $type . '.json') ?: [];
-        rsort($files, SORT_STRING);
         $out = [];
-        foreach ($files as $file) {
-            $year = basename(dirname($file));
-            if (preg_match('/^\d{4}$/', $year) !== 1) {
-                continue;
-            }
-            $doc = $this->store->readTenant($tenantId, 'archive/' . $year . '/' . $type . '.json', ['version' => 1, 'items' => []]);
+        foreach ($this->store->tenantArchiveFiles($tenantId, $type) as $rel) {
+            $doc = $this->store->readTenant($tenantId, $rel, ['version' => 1, 'items' => []]);
             foreach (($doc['items'] ?? []) as $item) {
                 if (is_array($item)) {
                     $out[] = $item;

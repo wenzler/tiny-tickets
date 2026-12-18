@@ -32,6 +32,7 @@ use TinyTickets\Modules\ViewModule;
 use TinyTickets\Modules\SecurityModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
+use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\SlaModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
@@ -51,6 +52,8 @@ use TinyTickets\Data\Json\JsonFeedbackRepository;
 use TinyTickets\Data\Json\JsonPirRepository;
 use TinyTickets\Data\Json\JsonImprovementActionRepository;
 use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonKnowledgeRepository;
 use TinyTickets\Data\Json\JsonMailQueueRepository;
@@ -63,6 +66,8 @@ use TinyTickets\Data\Json\JsonSequenceRepository;
 use TinyTickets\Data\Json\JsonTenantRepository;
 use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
 use TinyTickets\Data\Json\JsonTicketRepository;
+use TinyTickets\Data\Json\JsonTaskRepository;
+use TinyTickets\Data\Json\JsonApprovalRepository;
 use TinyTickets\Data\Json\JsonUserRepository;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Transformers\AssetInputTransformer;
@@ -131,6 +136,9 @@ use TinyTickets\Services\TenantService;
 use TinyTickets\Services\TenantTransferService;
 use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
+use TinyTickets\Services\TaskService;
+use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\WorkflowParentService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Support\AttachmentStorage;
 use TinyTickets\Support\Dates;
@@ -147,7 +155,7 @@ final class App
 {
     public readonly ItsmConfig $itsm;
     public readonly Session $session;
-    public readonly JsonFileStore $store;
+    public readonly StorageInterface $store;
     public readonly FormRegistry $forms;
     public readonly ModuleRegistry $modules;
     public readonly bool $readOnly;
@@ -173,6 +181,8 @@ final class App
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
     public readonly JsonTicketRepository $ticketsRepo;
+    public readonly JsonTaskRepository $tasksRepo;
+    public readonly JsonApprovalRepository $approvalsRepo;
     public readonly JsonOutboxRepository $outboxRepo;
     public readonly JsonSequenceRepository $sequenceRepo;
     public readonly JsonMailQueueRepository $mailQueuesRepo;
@@ -211,6 +221,9 @@ final class App
     public readonly UserService $userService;
     public readonly RoutingRuleService $routingRuleService;
     public readonly TicketService $ticketService;
+    public readonly WorkflowParentService $workflowParents;
+    public readonly TaskService $taskService;
+    public readonly ApprovalService $approvalService;
     public readonly MetaService $metaService;
     public readonly DirectoryService $directoryService;
     public readonly MailQueueService $mailQueueService;
@@ -262,7 +275,23 @@ final class App
         $this->itsm = ItsmConfig::fromPath($itsmPath);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
-        $this->store = new JsonFileStore($dataDir, $this->readOnly);
+        $storageConfig = is_array($config['storage'] ?? null) ? $config['storage'] : [];
+        $storageDriver = strtolower(trim((string) ($config['storage_driver'] ?? $storageConfig['driver'] ?? 'json')));
+        if ($storageDriver === '') {
+            $storageDriver = 'json';
+        }
+        if (!in_array($storageDriver, ['json', 'sqlite'], true)) {
+            throw new \RuntimeException('Unsupported storage driver: ' . $storageDriver . ' (expected json or sqlite).');
+        }
+        if ($storageDriver === 'sqlite') {
+            $sqlitePath = trim((string) ($config['sqlite_path'] ?? $storageConfig['sqlite_path'] ?? ''));
+            if ($sqlitePath === '') {
+                $sqlitePath = $dataDir . '/storage.sqlite';
+            }
+            $this->store = new SqlDocumentStore($dataDir, $sqlitePath, $this->readOnly);
+        } else {
+            $this->store = new JsonFileStore($dataDir, $this->readOnly);
+        }
         $this->storageCapabilities = $this->store->capabilities();
 
         // --- Data layer (replace these implementations for another backend) ---
@@ -275,6 +304,8 @@ final class App
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
+        $this->tasksRepo = new JsonTaskRepository($this->store);
+        $this->approvalsRepo = new JsonApprovalRepository($this->store);
         $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
         $this->changeTemplatesRepo = new JsonChangeTemplateRepository($this->store);
         $this->calendarWindowsRepo = new JsonChangeCalendarWindowRepository($this->store);
@@ -447,6 +478,7 @@ final class App
         $this->modules->register(new IncidentModule());
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ProblemModule());
+        $this->modules->register(new WorkflowModule());
         $this->modules->register(new ServiceRequestModule());
         $this->modules->register(new KnowledgeModule());
         $this->modules->register(new SlaModule());
@@ -475,6 +507,12 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
+        $this->workflowParents = new WorkflowParentService(
+            $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
+            $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
+        );
+        $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo);
+        $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm);
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

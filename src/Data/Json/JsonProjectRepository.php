@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\ProjectRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\ProjectDTO;
 
 final class JsonProjectRepository implements ProjectRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonProjectRepository implements ProjectRepositoryInterface
     private const FILE = 'projects.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

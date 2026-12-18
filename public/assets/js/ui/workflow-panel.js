@@ -1,0 +1,384 @@
+/**
+ * Shared tasks/checklists and approval-chain panel embedded on parent detail
+ * pages (incidents, changes, problems, service requests and PIRs). The panel is
+ * rendered from the server permissions and refreshes in place after actions.
+ */
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { escapeHtml, badge, toast } from '../core/dom.js';
+import { openModal, openFormModal } from './modal.js';
+
+function taskStatusBadge(status) {
+  const map = {
+    todo: ['To do', 'secondary', 'bi-circle'],
+    in_progress: ['In progress', 'warning', 'bi-play-circle'],
+    blocked: ['Blocked', 'danger', 'bi-slash-circle'],
+    done: ['Done', 'success', 'bi-check2-circle'],
+    cancelled: ['Cancelled', 'secondary', 'bi-x-circle'],
+  };
+  const [label, color, icon] = map[status] || [String(status || 'todo').replace(/_/g, ' '), 'secondary', 'bi-circle'];
+  return badge(label, color, icon);
+}
+
+function approvalStatusBadge(status) {
+  const map = {
+    pending: ['Pending', 'warning', 'bi-hourglass-split'],
+    approved: ['Approved', 'success', 'bi-check2-circle'],
+    rejected: ['Rejected', 'danger', 'bi-x-circle'],
+    cancelled: ['Cancelled', 'secondary', 'bi-slash-circle'],
+    expired: ['Expired', 'dark', 'bi-clock-history'],
+  };
+  const [label, color, icon] = map[status] || [String(status || 'pending'), 'secondary', 'bi-circle'];
+  return badge(label, color, icon);
+}
+
+function stepStatusBadge(status) {
+  const map = {
+    pending: ['Pending', 'warning'],
+    approved: ['Approved', 'success'],
+    rejected: ['Rejected', 'danger'],
+    skipped: ['Skipped', 'secondary'],
+    expired: ['Expired', 'dark'],
+  };
+  const [label, color] = map[status] || [String(status || 'pending'), 'secondary'];
+  return badge(label, color, 'bi-circle');
+}
+
+function approvalModesLabel(mode) {
+  return { single: 'Single approver', all: 'All approvers', any: 'Any one approver', ordered: 'Ordered chain' }[mode] || String(mode || '');
+}
+
+function usersList() {
+  const drawerUsers = store.list('drawerUsers');
+  if (drawerUsers.length) return drawerUsers;
+  const assignable = store.list('assignableUsers');
+  if (assignable.length) return assignable;
+  return store.list('assetOwners');
+}
+
+function groupsList() {
+  const drawerGroups = store.list('drawerGroups');
+  return drawerGroups.length ? drawerGroups : store.list('groups');
+}
+
+function rolesList() {
+  return store.list('roles').filter((r) => r && r.id && r.id !== 'master_administrator');
+}
+
+function principalOptions(type) {
+  if (type === 'user') {
+    return `<option value="">Select user…</option>${usersList().map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
+  }
+  if (type === 'group') {
+    return `<option value="">Select support group…</option>${groupsList().map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+  }
+  return `<option value="">Select role…</option>${rolesList().map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('')}`;
+}
+
+function stepRowHtml() {
+  return `<div class="row g-2 align-items-end mb-2" data-wf-step-row>
+    <div class="col-md-3"><label class="form-label small fw-semibold">Approver type</label>
+      <select class="form-select form-select-sm" data-wf-step-type><option value="user">User</option><option value="role">Role</option><option value="group">Support group</option></select>
+    </div>
+    <div class="col-md-7"><label class="form-label small fw-semibold">Approver</label><select class="form-select form-select-sm" data-wf-step-approver>${principalOptions('user')}</select></div>
+    <div class="col-md-2"><button type="button" class="btn btn-sm btn-outline-danger w-100" data-wf-remove-step aria-label="Remove step"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+  </div>`;
+}
+
+function openRequestApprovalModal(parentType, parentId, onDone) {
+  const modal = openModal({
+    title: 'Request approval',
+    size: 'modal-lg',
+    scrollable: true,
+    bodyHtml: `
+      <div class="alert alert-danger small d-none" data-wf-modal-error role="alert"></div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-6"><label class="form-label fw-semibold" for="wf-approval-chain">Chain name</label><input class="form-control" id="wf-approval-chain" maxlength="120" value="Approval chain"></div>
+        <div class="col-md-3"><label class="form-label fw-semibold" for="wf-approval-mode">Mode</label><select class="form-select" id="wf-approval-mode"><option value="single">Single approver</option><option value="all" selected>All approvers</option><option value="any">Any one approver</option><option value="ordered">Ordered chain</option></select></div>
+        <div class="col-md-3"><label class="form-label fw-semibold" for="wf-approval-due">Due (optional)</label><input class="form-control" id="wf-approval-due" placeholder="YYYY-MM-DD"></div>
+      </div>
+      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="wf-approval-self"><label class="form-check-label" for="wf-approval-self">Allow the requester to approve their own request (not recommended)</label></div>
+      <div class="d-flex justify-content-between align-items-center mb-2"><span class="form-label fw-semibold mb-0">Approval steps</span><button type="button" class="btn btn-sm btn-outline-secondary" data-wf-add-step><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add step</button></div>
+      <div data-wf-steps>${stepRowHtml()}</div>`,
+    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-wf-create-approval>Request approval</button>',
+  });
+  const errorEl = modal.el.querySelector('[data-wf-modal-error]');
+  modal.el.addEventListener('change', (event) => {
+    if (!event.target.matches('[data-wf-step-type]')) return;
+    const row = event.target.closest('[data-wf-step-row]');
+    row.querySelector('[data-wf-step-approver]').innerHTML = principalOptions(event.target.value);
+  });
+  modal.el.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-wf-add-step]')) {
+      modal.el.querySelector('[data-wf-steps]').insertAdjacentHTML('beforeend', stepRowHtml());
+      return;
+    }
+    const remove = event.target.closest('[data-wf-remove-step]');
+    if (remove) {
+      const rows = modal.el.querySelectorAll('[data-wf-step-row]');
+      if (rows.length > 1) remove.closest('[data-wf-step-row]').remove();
+      return;
+    }
+    const create = event.target.closest('[data-wf-create-approval]');
+    if (!create) return;
+    const steps = Array.from(modal.el.querySelectorAll('[data-wf-step-row]')).map((row) => ({
+      approverType: row.querySelector('[data-wf-step-type]').value,
+      approverId: row.querySelector('[data-wf-step-approver]').value,
+    })).filter((s) => s.approverId);
+    errorEl.classList.add('d-none');
+    create.disabled = true;
+    try {
+      await dataSource.createApproval({
+        parentType, parentId,
+        chainName: modal.el.querySelector('#wf-approval-chain').value.trim(),
+        mode: modal.el.querySelector('#wf-approval-mode').value,
+        dueAt: modal.el.querySelector('#wf-approval-due').value.trim(),
+        allowSelfApproval: modal.el.querySelector('#wf-approval-self').checked,
+        steps,
+      });
+      modal.hide();
+      toast('Approval requested.', { type: 'success', title: 'Approvals' });
+      await onDone();
+    } catch (error) {
+      const fields = error?.fields || {};
+      errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to request approval.';
+      errorEl.classList.remove('d-none');
+      create.disabled = false;
+    }
+  });
+  modal.show();
+}
+
+function openDecisionModal(approvalId, step, action, onDone) {
+  const isDelegate = action === 'delegate';
+  const isReject = action === 'reject';
+  const title = action === 'approve' ? 'Approve step' : (isReject ? 'Reject approval' : 'Delegate step');
+  const body = isDelegate
+    ? `<label class="form-label fw-semibold" for="wf-decision-user">Delegate to</label><select class="form-select mb-3" id="wf-decision-user"><option value="">Select user…</option>${usersList().map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name || u.label || u.id)}</option>`).join('')}</select><label class="form-label fw-semibold" for="wf-decision-note">Note (optional)</label><textarea class="form-control" id="wf-decision-note" rows="2" maxlength="1000"></textarea>`
+    : `<p class="small text-body-secondary">Step: <strong>${escapeHtml(step.name || 'Approval')}</strong> · ${escapeHtml(step.approverLabel || '')}</p><label class="form-label fw-semibold" for="wf-decision-note">${isReject ? 'Reason for rejection' : 'Approval note (optional)'}</label><textarea class="form-control" id="wf-decision-note" rows="3" maxlength="1000"${isReject ? ' required' : ''}></textarea>`;
+  const modal = openModal({
+    title,
+    bodyHtml: `<div class="alert alert-danger small d-none" data-wf-modal-error role="alert"></div>${body}`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn ${isReject ? 'btn-danger' : 'btn-primary'}" data-wf-confirm-decision>${escapeHtml(title)}</button>`,
+  });
+  const errorEl = modal.el.querySelector('[data-wf-modal-error]');
+  modal.el.querySelector('[data-wf-confirm-decision]').addEventListener('click', async () => {
+    const note = modal.el.querySelector('#wf-decision-note').value.trim();
+    if (isReject && note.length < 3) {
+      errorEl.textContent = 'Enter a short reason for rejecting this approval.';
+      errorEl.classList.remove('d-none');
+      return;
+    }
+    const payload = { action, note };
+    if (isDelegate) {
+      payload.userId = modal.el.querySelector('#wf-decision-user').value;
+      if (!payload.userId) {
+        errorEl.textContent = 'Select a user to delegate this step to.';
+        errorEl.classList.remove('d-none');
+        return;
+      }
+    }
+    errorEl.classList.add('d-none');
+    try {
+      await dataSource.decideApproval(approvalId, payload);
+      modal.hide();
+      toast(title + ' completed.', { type: 'success', title: 'Approvals' });
+      await onDone();
+    } catch (error) {
+      const fields = error?.fields || {};
+      errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to record the decision.';
+      errorEl.classList.remove('d-none');
+    }
+  });
+  modal.show();
+}
+
+function renderPanelHtml(parentType, parentId, taskData, approvalData) {
+  const tasks = taskData?.tasks || [];
+  const approvals = approvalData?.approvals || [];
+  const canManageTasks = Boolean(taskData?.permissions?.canManage ?? store.can('tasks.manage'));
+  const canRequest = Boolean(approvalData?.permissions?.canRequest ?? store.can('approvals.request'));
+  const taskRows = tasks.map((task) => {
+    const checklist = Array.isArray(task.checklist) ? task.checklist : [];
+    const completed = task.checklistDone || 0;
+    const total = task.checklistTotal || checklist.length;
+    return `<div class="border-bottom py-3" data-wf-task-id="${escapeHtml(task.id)}" data-wf-task-status="${escapeHtml(task.status)}">
+      <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+          <div class="d-flex flex-wrap align-items-center gap-2">${taskStatusBadge(task.status)}<strong>${escapeHtml(task.title)}</strong></div>
+          <div class="small text-body-secondary mt-1">${task.assigneeName ? `Assignee: ${escapeHtml(task.assigneeName)}` : 'Unassigned'}${task.groupName ? ` · Group: ${escapeHtml(task.groupName)}` : ''}${task.dueAt ? ` · Due: ${escapeHtml(task.dueAt)}` : ''}${total ? ` · Checklist ${escapeHtml(String(completed))}/${escapeHtml(String(total))}` : ''}</div>
+          ${task.completedByName ? `<div class="small text-success mt-1"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Completed by ${escapeHtml(task.completedByName)}${task.completedAt ? ` · ${escapeHtml(String(task.completedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}</div>` : ''}
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+          ${task.permissions?.canComplete && task.status !== 'done' ? `<button type="button" class="btn btn-sm btn-outline-success" data-wf-action="complete-task" data-wf-task="${escapeHtml(task.id)}">Complete</button>` : ''}
+          ${canManageTasks ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-wf-action="delete-task" data-wf-task="${escapeHtml(task.id)}" title="Delete task" aria-label="Delete task"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
+        </div>
+      </div>
+      ${task.description ? `<div class="small mt-2">${escapeHtml(task.description)}</div>` : ''}
+      ${checklist.length ? `<div class="mt-2">${checklist.map((item) => `<label class="form-check small d-flex align-items-start gap-2"><input class="form-check-input mt-1" type="checkbox" data-wf-check="1" data-wf-task="${escapeHtml(task.id)}" data-wf-check-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${task.permissions?.canComplete ? '' : ' disabled'}><span class="${item.done ? 'text-body-secondary text-decoration-line-through' : ''}">${escapeHtml(item.label)}</span></label>`).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  const approvalCards = approvals.map((approval) => {
+    const steps = (approval.steps || []).map((step) => `<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-2 border-bottom" data-wf-approval-step="${escapeHtml(step.id)}">
+      <div>
+        <div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip">${escapeHtml(String(step.order))}</span><strong>${escapeHtml(step.name)}</strong>${stepStatusBadge(step.status)}</div>
+        <div class="small text-body-secondary mt-1">Approver: ${escapeHtml(step.approverLabel || step.approverId)} (${escapeHtml(step.approverType)})${step.decidedByName ? ` · Decided by ${escapeHtml(step.decidedByName)}` : ''}${step.decidedAt ? ` · ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` · ${escapeHtml(step.decisionNote)}` : ''}</div>
+      </div>
+      ${step.canDecide ? `<div class="d-flex flex-wrap gap-1">
+        <button type="button" class="btn btn-sm btn-success" data-wf-action="decide" data-wf-decision="approve" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">Approve</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-wf-action="decide" data-wf-decision="reject" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">Reject</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="decide" data-wf-decision="delegate" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">Delegate</button>
+      </div>` : ''}
+    </div>`).join('');
+    return `<div class="border-bottom py-3" data-wf-approval-id="${escapeHtml(approval.id)}" data-wf-approval-status="${escapeHtml(approval.status)}">
+      <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+          <div class="d-flex flex-wrap align-items-center gap-2">${approvalStatusBadge(approval.status)}<strong>${escapeHtml(approval.chainName)}</strong><span class="tt-chip">${escapeHtml(approvalModesLabel(approval.mode))}</span></div>
+          <div class="small text-body-secondary mt-1">Requested by ${escapeHtml(approval.requestedByName || 'Unknown')} · ${escapeHtml(String(approval.requestedAt || '').slice(0, 16).replace('T', ' '))} UTC${approval.dueAt ? ` · Due ${escapeHtml(approval.dueAt)}` : ''}${approval.preventSelfApproval ? ' · Self-approval blocked' : ' · Self-approval allowed'}</div>
+        </div>
+        ${approval.permissions?.canCancel ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="cancel-approval" data-wf-approval="${escapeHtml(approval.id)}">Cancel request</button>` : ''}
+      </div>
+      <div class="mt-2">${steps}</div>
+    </div>`;
+  }).join('');
+
+  return `<div class="tt-card-head">
+      <div>
+        <h2 class="tt-card-title"><i class="bi bi-check2-square" aria-hidden="true"></i>Tasks &amp; approvals</h2>
+        <p class="tt-card-subtitle">Shared checklists and approval chains attached to this record.</p>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        ${canManageTasks ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="add-task"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add task</button>' : ''}
+        ${canRequest ? '<button type="button" class="btn btn-sm btn-primary" data-wf-action="request-approval"><i class="bi bi-send me-1" aria-hidden="true"></i>Request approval</button>' : ''}
+      </div>
+    </div>
+    <div class="tt-card-body pt-1">
+      <h3 class="h6 fw-bold mb-2">Tasks <span class="tt-chip">${escapeHtml(String(tasks.length))}</span></h3>
+      <div data-wf-tasks>${taskRows || '<div class="small text-body-secondary py-2">No tasks or checklists yet.</div>'}</div>
+      <h3 class="h6 fw-bold mt-4 mb-2">Approvals <span class="tt-chip">${escapeHtml(String(approvals.length))}</span></h3>
+      <div data-wf-approvals>${approvalCards || '<div class="small text-body-secondary py-2">No approval requests yet.</div>'}</div>
+    </div>`;
+}
+
+/**
+ * Append the shared workflow panel to a detail page content element.
+ * Returns a reload function (or null when the user has no workflow permissions).
+ */
+export function appendWorkflowPanel(shell, { parentType, parentId, container = null }) {
+  const meta = store.state.meta || {};
+  const canViewTasks = meta.taskPermissions?.view ?? (store.can('tasks.view') || store.can('tasks.manage'));
+  const canViewApprovals = meta.approvalPermissions?.view ?? (store.can('approvals.view') || store.can('approvals.request') || store.can('approvals.decide'));
+  if (!parentType || !parentId || (!canViewTasks && !canViewApprovals)) return null;
+  const section = document.createElement('section');
+  section.className = 'tt-card mt-4 mb-4';
+  section.setAttribute('data-workflow-panel', `${parentType}:${parentId}`);
+  (container || shell.contentEl).appendChild(section);
+
+  const reload = async () => {
+    try {
+      const [taskData, approvalData] = await Promise.all([
+        canViewTasks ? dataSource.listTasks({ parentType, parentId }) : Promise.resolve(null),
+        canViewApprovals ? dataSource.listApprovals({ parentType, parentId }) : Promise.resolve(null),
+      ]);
+      section.innerHTML = renderPanelHtml(parentType, parentId, taskData, approvalData);
+    } catch (error) {
+      section.innerHTML = `<div class="tt-card-body small text-body-secondary">Tasks and approvals are not available for this record.</div>`;
+    }
+  };
+
+  section.addEventListener('change', async (event) => {
+    const checkbox = event.target.closest('[data-wf-check]');
+    if (!checkbox) return;
+    const taskEl = checkbox.closest('[data-wf-task-id]');
+    const taskId = checkbox.dataset.wfTask;
+    const checkId = checkbox.dataset.wfCheckId;
+    try {
+      const esc = (value) => (window.CSS && typeof window.CSS.escape === 'function') ? window.CSS.escape(String(value)) : String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+      const list = section.querySelectorAll(`[data-wf-check][data-wf-task="${esc(taskId)}"]`);
+      const checklist = Array.from(list).map((el) => ({
+        id: el.dataset.wfCheckId,
+        label: el.closest('label')?.textContent.trim() || '',
+        done: el.checked,
+      }));
+      const data = await dataSource.listTasks({ parentType, parentId });
+      const current = (data.tasks || []).find((t) => t.id === taskId);
+      await dataSource.updateTask(taskId, {
+        checklist: (current?.checklist || []).map((item) => ({
+          id: item.id, label: item.label, done: item.id === checkId ? checkbox.checked : Boolean(item.done),
+        })),
+      });
+      await reload();
+    } catch (error) {
+      checkbox.checked = !checkbox.checked;
+      toast(error?.message || 'Unable to update checklist.', { type: 'danger' });
+    }
+  });
+
+  section.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-wf-action]');
+    if (!button) return;
+    const action = button.dataset.wfAction;
+    if (action === 'add-task') {
+      try {
+        await openFormModal({
+          title: 'Add task',
+          formName: 'task',
+          values: { status: 'todo' },
+          submitLabel: 'Add task',
+          onSubmit: (values) => dataSource.createTask({ ...values, parentType, parentId }),
+        });
+        toast('Task added.', { type: 'success' });
+        await reload();
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || 'Unable to add task.', { type: 'danger' });
+      }
+      return;
+    }
+    if (action === 'complete-task') {
+      try {
+        await dataSource.completeTask(button.dataset.wfTask);
+        toast('Task completed.', { type: 'success' });
+        await reload();
+      } catch (error) { toast(error?.message || 'Unable to complete task.', { type: 'danger' }); }
+      return;
+    }
+    if (action === 'delete-task') {
+      if (!window.confirm('Delete this task?')) return;
+      try {
+        await dataSource.deleteTask(button.dataset.wfTask);
+        toast('Task deleted.', { type: 'success' });
+        await reload();
+      } catch (error) { toast(error?.message || 'Unable to delete task.', { type: 'danger' }); }
+      return;
+    }
+    if (action === 'request-approval') {
+      openRequestApprovalModal(parentType, parentId, reload);
+      return;
+    }
+    if (action === 'cancel-approval') {
+      if (!window.confirm('Cancel this approval request?')) return;
+      try {
+        await dataSource.cancelApproval(button.dataset.wfApproval, {});
+        toast('Approval request cancelled.', { type: 'success' });
+        await reload();
+      } catch (error) { toast(error?.message || 'Unable to cancel approval.', { type: 'danger' }); }
+      return;
+    }
+    if (action === 'decide') {
+      const approvalEl = button.closest('[data-wf-approval-id]');
+      const stepId = button.dataset.wfStep;
+      const approvalId = button.dataset.wfApproval;
+            try {
+        const data = await dataSource.listApprovals({ parentType, parentId });
+        const approval = (data.approvals || []).find((a) => a.id === approvalId);
+        const step = (approval?.steps || []).find((s) => s.id === stepId) || { id: stepId, name: 'Approval' };
+        openDecisionModal(approvalId, step, button.dataset.wfDecision, reload);
+      } catch (error) { toast(error?.message || 'Unable to open approval decision.', { type: 'danger' }); }
+    }
+  });
+
+  reload();
+  return reload;
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\TicketDTO;
 use TinyTickets\Dto\TicketFilterDTO;
 use TinyTickets\Dto\TicketSearchResultDTO;
@@ -23,7 +24,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     private const SORTABLE = ['number', 'title', 'status', 'priority', 'category', 'createdAt', 'updatedAt', 'requesterName', 'assigneeId', 'groupId'];
 
     public function __construct(
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
         private readonly ItsmConfig $config,
         private readonly ?JsonArchiveStore $archive = null,
     ) {

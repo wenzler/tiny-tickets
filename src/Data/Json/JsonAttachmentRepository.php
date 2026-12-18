@@ -2,13 +2,14 @@
 declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\AttachmentRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\AttachmentDTO;
 
 final class JsonAttachmentRepository implements AttachmentRepositoryInterface
 {
     private const FILE = 'attachments.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
-    public function __construct(private readonly JsonFileStore $store) {}
+    public function __construct(private readonly StorageInterface $store) {}
 
     public function forTenant(string $tenantId): array
     {

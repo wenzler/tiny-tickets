@@ -61,6 +61,11 @@ return [
     // non-essential login/token metadata writes. Combine with read-only data
     // directory permissions for defence in depth.
     'read_only' => $bool('TINY_TICKETS_READ_ONLY', false),
+    // Storage driver: json (default, dependency-free small/demo) or sqlite
+    // (PDO relational backend for scale, transactions and indexed queries).
+    'storage_driver' => strtolower($str('TINY_TICKETS_STORAGE', 'json')),
+    // SQLite database path; defaults to <data_dir>/storage.sqlite when blank.
+    'sqlite_path' => $str('TINY_TICKETS_SQLITE_PATH', ''),
     'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
     'session' => [
         'name' => 'tiny_tickets_sid',

@@ -1,0 +1,437 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Services;
+
+use TinyTickets\Contracts\ApprovalRepositoryInterface;
+use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\ApprovalDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Ids;
+use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
+
+/** Reusable configurable approval chain primitive (single/all/any/ordered). */
+final class ApprovalService
+{
+    public function __construct(
+        private readonly ApprovalRepositoryInterface $approvals,
+        private readonly WorkflowParentService $parents,
+        private readonly UserRepositoryInterface $users,
+        private readonly GroupRepositoryInterface $groups,
+        private readonly ItsmConfig $config,
+    ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function list(AuthContextDTO $ctx, array $params): array
+    {
+        $this->requireView($ctx);
+        $parent = $this->parents->assertView($ctx, (string) ($params['parentType'] ?? ''), (string) ($params['parentId'] ?? ''));
+        $rows = $this->approvals->forParent($ctx->tenant->id, $parent['type'], $parent['id']);
+        $view = [];
+        foreach ($rows as $approval) {
+            $this->expireIfDue($approval);
+            $view[] = $this->transform($ctx, $approval);
+        }
+        return [
+            'parent' => $parent,
+            'approvals' => $view,
+            'total' => count($view),
+            'permissions' => [
+                'canRequest' => $ctx->can('approvals.request'),
+                'canManage' => $ctx->can('approvals.manage'),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function show(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireView($ctx);
+        $approval = $this->findOrFail($ctx, $id);
+        $parent = $this->parents->assertView($ctx, $approval->parentType, $approval->parentId);
+        $this->expireIfDue($approval);
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+    }
+
+    /** @return array<string, mixed> */
+    public function create(AuthContextDTO $ctx, array $input): array
+    {
+        if (!$ctx->can('approvals.request')) {
+            throw HttpException::forbidden('You do not have permission to request approvals.');
+        }
+        $parent = $this->parents->assertView($ctx, (string) ($input['parentType'] ?? ''), (string) ($input['parentId'] ?? ''));
+        $errors = [];
+        $chainName = trim((string) ($input['chainName'] ?? 'Approval chain'));
+        if (mb_strlen($chainName) < 2 || mb_strlen($chainName) > 120) {
+            $errors['chainName'] = 'Chain name must be between 2 and 120 characters.';
+        }
+        $title = trim((string) ($input['title'] ?? ''));
+        if ($title === '') {
+            $title = $parent['reference'] !== '' ? $parent['reference'] . ' — ' . $chainName : $chainName;
+        } elseif (mb_strlen($title) > 200) {
+            $errors['title'] = 'Title must be 200 characters or fewer.';
+        }
+        $rawSteps = $input['steps'] ?? [];
+        if (is_string($rawSteps)) {
+            $rawSteps = json_decode($rawSteps, true);
+        }
+        if (!is_array($rawSteps) || $rawSteps === []) {
+            $errors['steps'] = 'Add at least one approval step.';
+            $rawSteps = [];
+        }
+        $mode = strtolower(trim((string) ($input['mode'] ?? '')));
+        if ($mode === '') {
+            $mode = count($rawSteps) > 1 ? 'all' : 'single';
+        }
+        if (!in_array($mode, ApprovalDTO::MODES, true)) {
+            $errors['mode'] = 'Select a valid approval mode (single, all, any or ordered).';
+        }
+        if ($mode === 'single' && count($rawSteps) > 1) {
+            $errors['mode'] = 'Single mode accepts exactly one approval step; use all, any or ordered for multiple steps.';
+        }
+        $steps = [];
+        foreach ($rawSteps as $index => $raw) {
+            if (!is_array($raw)) {
+                $errors['steps'] = 'Approval step ' . ($index + 1) . ' is invalid.';
+                continue;
+            }
+            $approverType = strtolower(trim((string) ($raw['approverType'] ?? 'user')));
+            if (!in_array($approverType, ['user', 'role', 'group'], true)) {
+                $errors['steps'] = 'Approval step ' . ($index + 1) . ': choose user, role or group.';
+                continue;
+            }
+            $approverId = trim((string) ($raw['approverId'] ?? ''));
+            $label = $this->approverLabel($ctx->tenant->id, $approverType, $approverId);
+            if ($label === null) {
+                $errors['steps'] = 'Approval step ' . ($index + 1) . ': select a valid ' . $approverType . ' approver.';
+                continue;
+            }
+            $name = trim((string) ($raw['name'] ?? ''));
+            if ($name === '') {
+                $name = 'Approval ' . ($index + 1);
+            }
+            if (mb_strlen($name) > 120) {
+                $errors['steps'] = 'Approval step ' . ($index + 1) . ': name must be 120 characters or fewer.';
+                continue;
+            }
+            $steps[] = [
+                'id' => Ids::new('ast'),
+                'name' => $name,
+                'order' => max(1, Input::int($raw['order'] ?? null, null) ?? ($index + 1)),
+                'approverType' => $approverType,
+                'approverId' => $approverId,
+                'approverLabel' => $label,
+                'status' => 'pending',
+                'decidedById' => null,
+                'decidedByName' => null,
+                'decidedAt' => null,
+                'decisionNote' => '',
+                'delegatedFromId' => null,
+            ];
+        }
+        if (count($steps) > 20) {
+            $errors['steps'] = 'A maximum of 20 approval steps is supported.';
+        }
+        usort($steps, static fn (array $a, array $b): int => $a['order'] <=> $b['order']);
+        $dueAt = trim((string) ($input['dueAt'] ?? ''));
+        if ($dueAt !== '' && strtotime($dueAt) === false) {
+            $errors['dueAt'] = 'Enter a valid due date or date-time.';
+        }
+        $allowSelf = Input::bool($input['allowSelfApproval'] ?? false, false);
+        $preventSelf = array_key_exists('preventSelfApproval', $input) ? Input::bool($input['preventSelfApproval'], true) : !$allowSelf;
+        if (!$preventSelf) {
+            $allowSelf = true;
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $approval = new ApprovalDTO(
+            Ids::new('apr'), $ctx->tenant->id, $parent['type'], $parent['id'], $title, $chainName, $mode, 'pending',
+            $ctx->user->id, $now, $dueAt !== '' ? $dueAt : null, $steps,
+            [new TimelineEventDTO(Ids::new('evt'), 'approval_requested', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, 'Approval requested: ' . $chainName, ['mode' => $mode, 'stepCount' => count($steps)])],
+            $preventSelf, $allowSelf, $now, $now
+        );
+        $this->approvals->save($approval);
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+    }
+
+    /** @return array<string, mixed> */
+    public function decide(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireView($ctx);
+        $approval = $this->findOrFail($ctx, $id);
+        $parent = $this->parents->assertView($ctx, $approval->parentType, $approval->parentId);
+        if ($approval->status !== 'pending') {
+            throw HttpException::conflict('Only pending approval requests can be decided.', 'approval_not_pending');
+        }
+        if ($this->expireIfDue($approval)) {
+            throw HttpException::conflict('This approval request has expired.', 'approval_expired');
+        }
+        $action = strtolower(trim((string) ($input['action'] ?? 'approve')));
+        if (!in_array($action, ['approve', 'reject', 'delegate'], true)) {
+            throw HttpException::validation(['action' => 'Select approve, reject or delegate.']);
+        }
+        $note = trim((string) ($input['note'] ?? $input['decisionNote'] ?? ''));
+        if (mb_strlen($note) > 1000) {
+            throw HttpException::validation(['note' => 'Note must be 1000 characters or fewer.']);
+        }
+        $stepIndex = $this->matchingStepIndex($ctx, $approval);
+        if ($stepIndex === null) {
+            throw HttpException::forbidden('You are not an eligible approver for the current pending step.');
+        }
+        $now = Dates::now();
+        $step = $approval->steps[$stepIndex];
+        if ($action === 'delegate') {
+            $userId = trim((string) ($input['userId'] ?? ''));
+            $delegate = $userId !== '' ? $this->users->findById($userId) : null;
+            if ($delegate === null || $delegate->tenantId !== $ctx->tenant->id || !$delegate->active) {
+                throw HttpException::validation(['userId' => 'Select an active user from this tenant to delegate to.']);
+            }
+            if ($delegate->id === $ctx->user->id) {
+                throw HttpException::validation(['userId' => 'Choose a different user to delegate this step to.']);
+            }
+            $approval->steps[$stepIndex]['approverType'] = 'user';
+            $approval->steps[$stepIndex]['approverId'] = $delegate->id;
+            $approval->steps[$stepIndex]['approverLabel'] = $delegate->name;
+            $approval->steps[$stepIndex]['delegatedFromId'] = $ctx->user->id;
+            $this->addEvent($approval, 'approval_delegated', $ctx, 'Approval step delegated to ' . $delegate->name . '.', ['stepId' => $step['id'], 'toUserId' => $delegate->id, 'note' => $note], $now);
+            $approval->updatedAt = $now;
+            $this->approvals->save($approval);
+            return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+        }
+        $selfApproval = $approval->preventSelfApproval && (
+            $ctx->user->id === $approval->requestedById
+            || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
+        );
+        if ($selfApproval) {
+            throw HttpException::forbidden('You cannot approve or reject an approval request you created.');
+        }
+        if ($action === 'reject') {
+            if (mb_strlen($note) < 3) {
+                throw HttpException::validation(['note' => 'Enter a short reason for rejecting this approval.']);
+            }
+            $approval->steps[$stepIndex]['status'] = 'rejected';
+            $approval->steps[$stepIndex]['decidedById'] = $ctx->user->id;
+            $approval->steps[$stepIndex]['decidedByName'] = $ctx->user->name;
+            $approval->steps[$stepIndex]['decidedAt'] = $now;
+            $approval->steps[$stepIndex]['decisionNote'] = $note;
+            foreach ($approval->steps as $i => $candidate) {
+                if ($i !== $stepIndex && $candidate['status'] === 'pending') {
+                    $approval->steps[$i]['status'] = 'skipped';
+                }
+            }
+            $approval->status = 'rejected';
+            $this->addEvent($approval, 'approval_rejected', $ctx, 'Approval rejected at step “' . $step['name'] . '”. Reason: ' . $note, ['stepId' => $step['id'], 'note' => $note], $now);
+        } else {
+            $approval->steps[$stepIndex]['status'] = 'approved';
+            $approval->steps[$stepIndex]['decidedById'] = $ctx->user->id;
+            $approval->steps[$stepIndex]['decidedByName'] = $ctx->user->name;
+            $approval->steps[$stepIndex]['decidedAt'] = $now;
+            $approval->steps[$stepIndex]['decisionNote'] = $note;
+            $this->addEvent($approval, 'approval_step_approved', $ctx, 'Approval step “' . $step['name'] . '” approved.', ['stepId' => $step['id'], 'note' => $note], $now);
+            $pendingLeft = 0;
+            foreach ($approval->steps as $candidate) {
+                if ($candidate['status'] === 'pending') $pendingLeft++;
+            }
+            if ($approval->mode === 'any' || $approval->mode === 'single') {
+                foreach ($approval->steps as $i => $candidate) {
+                    if ($candidate['status'] === 'pending') $approval->steps[$i]['status'] = 'skipped';
+                }
+                $approval->status = 'approved';
+                $this->addEvent($approval, 'approval_approved', $ctx, 'Approval request approved.', ['note' => $note], $now);
+            } elseif ($pendingLeft === 0) {
+                $approval->status = 'approved';
+                $this->addEvent($approval, 'approval_approved', $ctx, 'Approval request approved.', ['note' => $note], $now);
+            }
+        }
+        $approval->updatedAt = $now;
+        $this->approvals->save($approval);
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+    }
+
+    /** @return array<string, mixed> */
+    public function cancel(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireView($ctx);
+        $approval = $this->findOrFail($ctx, $id);
+        $parent = $this->parents->assertView($ctx, $approval->parentType, $approval->parentId);
+        if ($approval->status !== 'pending') {
+            throw HttpException::conflict('Only pending approval requests can be cancelled.', 'approval_not_pending');
+        }
+        $allowed = $ctx->user->id === $approval->requestedById
+            || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
+            || $ctx->can('approvals.manage');
+        if (!$allowed) {
+            throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
+        }
+        $now = Dates::now();
+        $approval->status = 'cancelled';
+        foreach ($approval->steps as $i => $step) {
+            if ($step['status'] === 'pending') $approval->steps[$i]['status'] = 'skipped';
+        }
+        $note = trim((string) ($input['note'] ?? ''));
+        $this->addEvent($approval, 'approval_cancelled', $ctx, 'Approval request cancelled.' . ($note !== '' ? ' ' . $note : ''), ['note' => $note], $now);
+        $approval->updatedAt = $now;
+        $this->approvals->save($approval);
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+    }
+
+    private function expireIfDue(ApprovalDTO $approval): bool
+    {
+        if ($approval->status !== 'pending' || $approval->dueAt === null || $approval->dueAt === '') {
+            return false;
+        }
+        $dueTs = strtotime($approval->dueAt);
+        if ($dueTs === false || $dueTs >= time()) {
+            return false;
+        }
+        $now = Dates::now();
+        $approval->status = 'expired';
+        foreach ($approval->steps as $i => $step) {
+            if ($step['status'] === 'pending') $approval->steps[$i]['status'] = 'expired';
+        }
+        $approval->events[] = new TimelineEventDTO(Ids::new('evt'), 'approval_expired', $now, null, 'System', TimelineEventDTO::VISIBILITY_INTERNAL, 'Approval request expired after its due date.', ['dueAt' => $approval->dueAt]);
+        $approval->updatedAt = $now;
+        $this->approvals->save($approval);
+        return true;
+    }
+
+    /** @return array<string, mixed> */
+    private function transform(AuthContextDTO $ctx, ApprovalDTO $approval): array
+    {
+        $steps = array_map(function (array $step) use ($ctx, $approval): array {
+            $status = (string) ($step['status'] ?? 'pending');
+            $step['canDecide'] = $this->stepCanDecide($ctx, $approval, $step);
+            if (($step['approverType'] ?? '') === 'user' && !empty($step['approverId'])) {
+                $u = $this->users->findById((string) $step['approverId']);
+                if ($u !== null && ($step['approverLabel'] ?? '') === '') $step['approverLabel'] = $u->name;
+            }
+            $step['statusLabel'] = ucfirst(str_replace('_', ' ', $status));
+            return $step;
+        }, $approval->steps);
+        return [
+            'id' => $approval->id,
+            'tenantId' => $approval->tenantId,
+            'parentType' => $approval->parentType,
+            'parentId' => $approval->parentId,
+            'title' => $approval->title,
+            'chainName' => $approval->chainName,
+            'mode' => $approval->mode,
+            'status' => $approval->status,
+            'statusLabel' => ucfirst($approval->status),
+            'requestedById' => $approval->requestedById,
+            'requestedByName' => $this->users->findById($approval->requestedById)?->name,
+            'requestedAt' => $approval->requestedAt,
+            'dueAt' => $approval->dueAt,
+            'steps' => $steps,
+            'events' => array_map(static fn (TimelineEventDTO $e): array => $e->toArray(), $approval->events),
+            'preventSelfApproval' => $approval->preventSelfApproval,
+            'allowSelfApproval' => $approval->allowSelfApproval,
+            'createdAt' => $approval->createdAt,
+            'updatedAt' => $approval->updatedAt,
+            'permissions' => [
+                'canDecide' => $approval->status === 'pending' && $this->matchingStepIndex($ctx, $approval) !== null,
+                'canCancel' => $approval->status === 'pending' && ($ctx->user->id === $approval->requestedById || $ctx->can('approvals.manage')),
+                'isRequester' => $ctx->user->id === $approval->requestedById,
+            ],
+        ];
+    }
+
+    private function stepCanDecide(AuthContextDTO $ctx, ApprovalDTO $approval, array $step): bool
+    {
+        if ($approval->preventSelfApproval && $ctx->user->id === $approval->requestedById) {
+            return false;
+        }
+        $index = $this->matchingStepIndex($ctx, $approval);
+        return $index !== null && ($approval->steps[$index]['id'] ?? null) === ($step['id'] ?? null);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function matchingStep(AuthContextDTO $ctx, ApprovalDTO $approval): ?array
+    {
+        $index = $this->matchingStepIndex($ctx, $approval);
+        return $index === null ? null : $approval->steps[$index];
+    }
+
+    private function matchingStepIndex(AuthContextDTO $ctx, ApprovalDTO $approval): ?int
+    {
+        if ($approval->status !== 'pending') return null;
+        $pending = [];
+        foreach ($approval->steps as $index => $step) {
+            if (($step['status'] ?? '') === 'pending') $pending[$index] = (int) ($step['order'] ?? 0);
+        }
+        if ($pending === []) return null;
+        if ($approval->mode === 'ordered') {
+            $minOrder = min($pending);
+            foreach ($pending as $index => $order) {
+                if ($order !== $minOrder) unset($pending[$index]);
+            }
+        }
+        $matches = [];
+        foreach ($pending as $index => $order) {
+            $step = $approval->steps[$index];
+            $type = (string) ($step['approverType'] ?? 'user');
+            $id = (string) ($step['approverId'] ?? '');
+            $ok = match ($type) {
+                'user' => $id === $ctx->user->id,
+                'role' => $ctx->hasRole($id),
+                'group' => in_array($id, $ctx->user->groupIds, true),
+                default => false,
+            };
+            if ($ok) $matches[$index] = $order;
+        }
+        if ($matches === []) return null;
+        asort($matches);
+        return (int) array_key_first($matches);
+    }
+
+    private function requireView(AuthContextDTO $ctx): void
+    {
+        if (!$ctx->canAny(['approvals.view', 'approvals.request', 'approvals.decide', 'approvals.manage'])) {
+            throw HttpException::forbidden('You do not have permission to view approvals.');
+        }
+    }
+
+    private function findOrFail(AuthContextDTO $ctx, string $id): ApprovalDTO
+    {
+        if ($id === '' || str_contains($id, '/') || str_contains($id, '..')) {
+            throw HttpException::notFound('Approval request not found.', 'approval_not_found');
+        }
+        $approval = $this->approvals->find($ctx->tenant->id, $id);
+        if ($approval === null || $approval->tenantId !== $ctx->tenant->id) {
+            throw HttpException::notFound('Approval request not found.', 'approval_not_found');
+        }
+        return $approval;
+    }
+
+    private function approverLabel(string $tenantId, string $type, string $id): ?string
+    {
+        if ($id === '') return null;
+        if ($type === 'user') {
+            $u = $this->users->findById($id);
+            return ($u !== null && $u->tenantId === $tenantId && $u->active) ? $u->name : null;
+        }
+        if ($type === 'group') {
+            $g = $this->groups->find($tenantId, $id);
+            return ($g !== null && $g->active) ? $g->name : null;
+        }
+        if ($type === 'role') {
+            return in_array($id, $this->config->roleIds(), true) ? $this->config->roleLabel($id) : null;
+        }
+        return null;
+    }
+
+    private function addEvent(ApprovalDTO $approval, string $type, AuthContextDTO $ctx, string $message, array $meta, string $now): void
+    {
+        $approval->events[] = new TimelineEventDTO(
+            Ids::new('evt'), $type, $now, $ctx->user->id, $ctx->user->name,
+            TimelineEventDTO::VISIBILITY_INTERNAL, $message, $meta
+        );
+    }
+}

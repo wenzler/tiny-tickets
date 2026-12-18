@@ -148,6 +148,45 @@
         "requiresMagic": "zip"
       },
       {
+        "id": "odt",
+        "label": "OpenDocument text",
+        "extensions": [
+          "odt"
+        ],
+        "mimes": [
+          "application/vnd.oasis.opendocument.text",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.oasis.opendocument.text",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "ods",
+        "label": "OpenDocument spreadsheet",
+        "extensions": [
+          "ods"
+        ],
+        "mimes": [
+          "application/vnd.oasis.opendocument.spreadsheet",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.oasis.opendocument.spreadsheet",
+        "requiresMagic": "zip"
+      },
+      {
+        "id": "odp",
+        "label": "OpenDocument presentation",
+        "extensions": [
+          "odp"
+        ],
+        "mimes": [
+          "application/vnd.oasis.opendocument.presentation",
+          "application/zip"
+        ],
+        "contentType": "application/vnd.oasis.opendocument.presentation",
+        "requiresMagic": "zip"
+      },
+      {
         "id": "zip",
         "label": "ZIP archive",
         "extensions": [

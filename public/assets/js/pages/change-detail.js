@@ -15,6 +15,7 @@ import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 
 function changeStatusBadge(vm) {
@@ -370,6 +371,7 @@ export async function renderChangeDetailPage(navCtx) {
       entityId: data.id,
       canUpload: store.can('changes.manage'),
     }));
+    if (vm.scope !== 'basic') appendWorkflowPanel(shell, { parentType: 'change', parentId: data.id });
   }
 
   async function refresh({ silent = false } = {}) {

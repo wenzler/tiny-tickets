@@ -38,6 +38,8 @@ use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\SlaLevelDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Dto\TaskDTO;
+use TinyTickets\Dto\ApprovalDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -132,6 +134,8 @@ final class TenantTransferService
             'projects' => array_map(static fn ($p): array => $p->toArray(), $this->app->projectsRepo->forTenant($tenantId)),
             'sprints' => array_map(static fn ($s): array => $s->toArray(), $this->app->sprintsRepo->forTenant($tenantId)),
             'workItems' => array_map(static fn ($w): array => $w->toArray(), $this->app->workItemsRepo->forTenant($tenantId)),
+            'tasks' => array_map(static fn (TaskDTO $t): array => $t->toArray(), $this->app->tasksRepo->forTenant($tenantId)),
+            'approvals' => array_map(static fn (ApprovalDTO $a): array => $a->toArray(), $this->app->approvalsRepo->forTenant($tenantId)),
         ];
         $pluginDoc = $this->app->store->readTenant($tenantId, 'workspace_plugins.json', ['version' => 1, 'enabled' => []]);
         $sections['workspacePlugins'] = array_values(array_map('strval', is_array($pluginDoc['enabled'] ?? null) ? $pluginDoc['enabled'] : []));
@@ -1325,6 +1329,88 @@ final class TenantTransferService
                     $this->app->improvementActionsRepo->save(ImprovementActionDTO::fromArray($raw));
                 }
             }
+            $workflowParentMaps = [
+                'ticket' => $ticketMap,
+                'change' => $changeMap,
+                'problem' => $problemMap,
+                'service_request' => $serviceRequestMap,
+                'pir' => $pirMap,
+            ];
+            $counts['tasks'] = 0;
+            foreach (($sections['tasks'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $parentType = (string) ($raw['parentType'] ?? '');
+                $oldParentId = is_string($raw['parentId'] ?? null) ? $raw['parentId'] : '';
+                $mappedParent = isset($workflowParentMaps[$parentType][$oldParentId]) ? $workflowParentMaps[$parentType][$oldParentId] : null;
+                if ($mappedParent === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('tsk');
+                $raw['tenantId'] = $realTarget;
+                $raw['parentId'] = $mappedParent;
+                $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+                $raw['groupId'] = $this->mapId($raw['groupId'] ?? null, $groupMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $raw['completedById'] = $this->mapId($raw['completedById'] ?? null, $userMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['tasks']++;
+                if (!$dry) {
+                    $this->app->tasksRepo->save(TaskDTO::fromArray($raw));
+                }
+            }
+            $counts['approvals'] = 0;
+            foreach (($sections['approvals'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $parentType = (string) ($raw['parentType'] ?? '');
+                $oldParentId = is_string($raw['parentId'] ?? null) ? $raw['parentId'] : '';
+                $mappedParent = isset($workflowParentMaps[$parentType][$oldParentId]) ? $workflowParentMaps[$parentType][$oldParentId] : null;
+                if ($mappedParent === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('apr');
+                $raw['tenantId'] = $realTarget;
+                $raw['parentId'] = $mappedParent;
+                $raw['requestedById'] = $this->mapId($raw['requestedById'] ?? null, $userMap) ?? $ctx->user->id;
+                $steps = [];
+                foreach (($raw['steps'] ?? []) as $step) {
+                    if (!is_array($step)) {
+                        continue;
+                    }
+                    $type = (string) ($step['approverType'] ?? 'user');
+                    if ($type === 'user') {
+                        $mappedApprover = $this->mapId($step['approverId'] ?? null, $userMap);
+                        if ($mappedApprover === null) {
+                            continue;
+                        }
+                        $step['approverId'] = $mappedApprover;
+                    } elseif ($type === 'group') {
+                        $mappedGroup = $this->mapId($step['approverId'] ?? null, $groupMap);
+                        if ($mappedGroup === null) {
+                            continue;
+                        }
+                        $step['approverId'] = $mappedGroup;
+                    }
+                    $step['id'] = Ids::new('ast');
+                    $step['decidedById'] = $this->mapId($step['decidedById'] ?? null, $userMap);
+                    $step['delegatedFromId'] = $this->mapId($step['delegatedFromId'] ?? null, $userMap);
+                    $steps[] = $step;
+                }
+                if ($steps === []) {
+                    continue;
+                }
+                $raw['steps'] = $steps;
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $counts['approvals']++;
+                if (!$dry) {
+                    $this->app->approvalsRepo->save(ApprovalDTO::fromArray($raw));
+                }
+            }
+
             $counts['standups'] = 0;
             foreach (($sections['standups'] ?? []) as $raw) {
                 if (!is_array($raw)) {

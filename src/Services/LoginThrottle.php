@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Core\HttpException;
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 
 /**
  * Small file-backed brute-force throttle for sign-in attempts. After
@@ -18,7 +18,7 @@ final class LoginThrottle
     private const DEFAULT_DOC = ['version' => 1, 'buckets' => []];
 
     public function __construct(
-        private readonly JsonFileStore $store,
+        private readonly StorageInterface $store,
         private readonly int $maxAttempts = 5,
         private readonly int $windowSeconds = 900,
         private readonly bool $readOnly = false,

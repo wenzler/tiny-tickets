@@ -13,6 +13,7 @@ import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from
 import { pageErrorHtml } from '../ui/page-error.js';
 import { contactButton } from '../ui/contacts.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 
 function formatTarget(minutes) {
   const m = Number(minutes) || 0;
@@ -411,6 +412,7 @@ export async function renderTicketDetailPage(navCtx) {
       entityId: ticket.id,
       canUpload: store.can('tickets.update') || store.can('tickets.create'),
     }));
+    appendWorkflowPanel(shell, { parentType: 'ticket', parentId: ticket.id });
   }
 
   async function refresh({ silent = false } = {}) {

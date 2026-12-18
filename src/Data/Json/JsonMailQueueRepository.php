@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\MailQueueRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\MailQueueDTO;
 
 final class JsonMailQueueRepository implements MailQueueRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonMailQueueRepository implements MailQueueRepositoryInterface
     private const FILE = 'mail_queues.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

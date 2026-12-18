@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\CustomerOrganisationRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\CustomerOrganisationDTO;
 
 final class JsonCustomerOrganisationRepository implements CustomerOrganisationRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonCustomerOrganisationRepository implements CustomerOrganisationRe
     private const FILE = 'customer_organisations.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

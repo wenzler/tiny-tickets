@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\AssetDTO;
 
 final class JsonAssetRepository implements AssetRepositoryInterface
@@ -12,7 +13,7 @@ final class JsonAssetRepository implements AssetRepositoryInterface
     private const FILE = 'assets.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

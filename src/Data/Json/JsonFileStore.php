@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Json;
 
 use RuntimeException;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 
 /**
@@ -16,7 +17,7 @@ use TinyTickets\Dto\StorageCapabilitiesDTO;
  * requests from corrupting JSON documents or losing updates inside one file.
  * The store knows nothing about tickets or users: repositories own the shape.
  */
-final class JsonFileStore
+final class JsonFileStore implements StorageInterface
 {
     public function __construct(
         private readonly string $directory,
@@ -317,6 +318,26 @@ final class JsonFileStore
     public function isReadOnly(): bool
     {
         return $this->readOnly;
+    }
+
+    /** @return string[] */
+    public function tenantArchiveFiles(string $tenantId, string $type): array
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match('/^[a-z_]+$/', $type) !== 1) {
+            return [];
+        }
+        $root = $this->tenantDirectory($tenantId) . '/archive';
+        $files = glob($root . '/*/' . $type . '.json') ?: [];
+        rsort($files, SORT_STRING);
+        $out = [];
+        foreach ($files as $file) {
+            $year = basename(dirname($file));
+            if (preg_match('/^\d{4}$/', $year) === 1) {
+                $out[] = 'archive/' . $year . '/' . $type . '.json';
+            }
+        }
+        return $out;
     }
 
     private function ensureParentDirectory(string $path): void

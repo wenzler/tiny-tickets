@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
-use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Support\Dates;
 
 /**
@@ -38,7 +38,7 @@ final class ArchiveService
         ],
     ];
 
-    public function __construct(private readonly JsonFileStore $store)
+    public function __construct(private readonly StorageInterface $store)
     {
     }
 

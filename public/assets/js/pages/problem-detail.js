@@ -5,6 +5,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 
 export async function renderProblemDetailPage(navCtx) {
@@ -47,6 +48,7 @@ export async function renderProblemDetailPage(navCtx) {
     entityId: p.id,
     canUpload: store.can('problems.manage') || store.can('problems.create'),
   }));
+  appendWorkflowPanel(shell, { parentType: 'problem', parentId: p.id });
   shell.app.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-action]'); if (!btn) return;
     const action = btn.dataset.action;
