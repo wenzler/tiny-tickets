@@ -28,6 +28,7 @@ final class PlatformModule implements ModuleInterface
     {
         $meta['platform'] = [
             'mainApp' => $app->platformService->mainApp($ctx),
+            'canAccessSetup' => $app->platformService->canAccessSetup($ctx),
             'setupRoute' => '/platform',
             'manifestCatalog' => 'config/plugins.json',
         ];

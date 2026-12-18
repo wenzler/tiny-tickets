@@ -11,7 +11,6 @@ import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
-import { mainAppLabel } from '../core/main-app.js';
 
 
 /**
@@ -140,7 +139,6 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     { href: '#/platform', label: 'Overview', icon: 'bi-grid-1x2', active: path === '/platform' },
     { href: '#/platform/auth', label: 'Authentication', icon: 'bi-shield-lock', active: path === '/platform/auth' },
     { href: '#/platform/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/platform/apps' },
-    { href: '#/platform/main-app', label: 'Main app', icon: 'bi-window-stack', active: path === '/platform/main-app' },
   ];
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
   const setupAdminLinks = [
@@ -175,11 +173,23 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     </div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
-        <i class="bi bi-window-stack" aria-hidden="true"></i>
-        <span>Main app: ${escapeHtml(mainAppLabel(meta))}<br><span class="text-body-secondary">Shell · auth · apps · defaults</span></span>
+        <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
+        <span>Shared shell setup<br><span class="text-body-secondary">Auth · apps · administration</span></span>
       </div>
     </div>`;
 
+  const mainApp = meta?.platform?.mainApp || {};
+  const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
+  const userMainAppMenu = mainAppOptions.length > 1
+    ? `<li class="px-3 py-2">
+        <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>Main app</label>
+        <select class="form-select form-select-sm" id="tt-user-main-app" data-user-main-app aria-label="Main app for next sign-in">
+          ${mainAppOptions.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === mainApp.current ? ' selected' : ''}>${escapeHtml(option.label || option.id)}</option>`).join('')}
+        </select>
+        <div class="form-text">Opens after sign-in</div>
+      </li>
+      <li><hr class="dropdown-divider"></li>`
+    : '';
   app.innerHTML = `
     <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
       ${renderAppRail(path, meta)}
@@ -217,6 +227,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
                   <div class="small text-body-secondary mt-1">${escapeHtml(roleLabel)}</div>
                 </li>
                 <li><hr class="dropdown-divider"></li>
+                ${userMainAppMenu}
                 <li><a class="dropdown-item" href="#/privacy"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>Privacy &amp; data</a></li>
                 <li><button class="dropdown-item text-danger" type="button" data-action="logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Sign out</button></li>
               </ul>
@@ -286,6 +297,29 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     window.location.hash = '#/login';
     window.location.reload();
   });
+
+  // Personal main-app preference (applies to next sign-in / root redirect)
+  const userMainApp = app.querySelector('#tt-user-main-app');
+  if (userMainApp) {
+    userMainApp.addEventListener('change', async () => {
+      const nextId = userMainApp.value;
+      const nextLabel = userMainApp.options[userMainApp.selectedIndex]?.textContent || nextId;
+      const previous = store.state.meta?.platform?.mainApp?.current || '';
+      userMainApp.disabled = true;
+      try {
+        await dataSource.setPlatformMainApp(nextId);
+        const context = await dataSource.getContext();
+        store.applyContext(context);
+        toast(`Main app set to ${nextLabel}. It opens after sign-in.`, { type: 'success', title: 'Main app updated' });
+        userMainApp.disabled = false;
+      } catch (error) {
+        userMainApp.value = previous;
+        userMainApp.disabled = false;
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error.message || 'Unable to save main app.', { type: 'danger' });
+      }
+    });
+  }
 
   // Master tenant switcher
   const tenantSelect = app.querySelector('#tt-tenant-select');

@@ -33,6 +33,7 @@ function baseMeta(overrides = {}) {
       canManage: true,
     },
     platform: {
+      canAccessSetup: true,
       mainApp: {
         current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets',
         options: [{ id: 'tiny_tickets', label: 'Tiny Tickets', entryRoute: '/dashboard', kind: 'core', railIcon: 'bi-ticket-perforated-fill' }],
@@ -139,7 +140,7 @@ test('app rail always includes Tiny Tickets core app, enabled plugins and Setup 
   assert.match(document.querySelector('.tt-sidebar').textContent, /Setup/);
   assert.match(document.querySelector('.tt-sidebar').textContent, /Authentication/);
   assert.match(document.querySelector('.tt-sidebar').textContent, /Apps & plugins/);
-  assert.match(document.querySelector('.tt-sidebar').textContent, /Main app/);
+  assert.doesNotMatch(document.querySelector('.tt-sidebar').textContent, /Main app/);
   assert.match(document.querySelector('[data-context-brand]').textContent, /Setup/);
   assert.match(body.textContent, /Local accounts/);
   assert.match(body.textContent, /Apps & plugins/);
@@ -184,51 +185,42 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
   assert.match(ttToggle.textContent, /Disable/);
 });
 
-test('Setup main app page saves preference and refreshes metadata/rail footer', async () => {
-  const saved = [];
-  let current = 'tiny_tickets';
-  const selectedOverview = () => {
-    const base = overviewPayload();
-    const opt = base.mainApp.options.find((o) => o.id === current);
-    base.mainApp.current = opt.id;
-    base.mainApp.label = opt.label;
-    base.mainApp.entryRoute = opt.entryRoute;
-    base.mainApp.preferenceStored = current !== 'tiny_tickets';
-    base.platform = { mainApp: base.mainApp };
-    return base;
+test('personal main-app preference lives in the user menu and refreshes metadata', async () => {
+  const options = [
+    { id: 'tiny_tickets', label: 'Tiny Tickets', description: 'ITSM desk.', entryRoute: '/dashboard', railIcon: 'bi-ticket-perforated-fill', kind: 'core' },
+    { id: 'scope_crepe', label: 'Scope Crepe', description: 'Project delivery workspace.', entryRoute: '/projects', railIcon: 'bi-kanban-fill', kind: 'app' },
+  ];
+  const mainFor = (current) => {
+    const opt = options.find((o) => o.id === current);
+    return { current: opt.id, entryRoute: opt.entryRoute, label: opt.label, options, preferenceStored: current !== 'tiny_tickets' };
   };
+  let current = 'tiny_tickets';
+  let saved = null;
+  store.state.meta = baseMeta({ platform: { canAccessSetup: true, mainApp: mainFor(current) } });
   stubDataSource({
-    getPlatformOverview: async () => {
-      const o = selectedOverview();
-      delete o.platform;
-      return o;
-    },
-    setPlatformMainApp: async (appId) => { saved.push(appId); current = appId; return selectedOverview().mainApp; },
-    getContext: async () => {
-      const base = selectedOverview();
-      const meta = baseMeta({ platform: { mainApp: base.mainApp } });
-      return { user: store.state.user, tenant: store.state.tenant, permissions: ['*'], meta };
-    },
+    setPlatformMainApp: async (appId) => { saved = appId; current = appId; return mainFor(current); },
+    getContext: async () => ({
+      user: store.state.user, tenant: store.state.tenant, permissions: ['*'],
+      meta: baseMeta({ platform: { canAccessSetup: true, mainApp: mainFor(current) } }),
+    }),
   });
-  await renderPlatformPage({ path: '/platform/main-app', params: {}, query: {}, isCurrent: () => true });
-  const body = await waitFor(() => document.querySelector('[data-page-body]'));
-  await waitFor(() => body.querySelector('input[name="platform-main-app"]'));
-  const radios = body.querySelectorAll('input[name="platform-main-app"]');
-  assert.equal(radios.length, 2);
-  body.querySelector('input[name="platform-main-app"][value="scope_crepe"]').checked = true;
-  body.querySelector('[data-platform-action="save-main-app"]').click();
-  await waitFor(() => saved.length === 1);
-  assert.equal(saved[0], 'scope_crepe');
-  const foot = await waitFor(() => {
-    const el = document.querySelector('.tt-sidebar-foot');
-    if (!el || !/Main app: Scope Crepe/.test(el.textContent)) throw new Error('waiting for refreshed sidebar');
-    return el;
-  });
-  assert.match(foot.textContent, /Main app: Scope Crepe/);
-  const refreshedBody = await waitFor(() => document.querySelector('[data-page-body]'));
-  await waitFor(() => refreshedBody.querySelector('input[value="scope_crepe"]')?.checked && refreshedBody.textContent.includes('Current main app'));
+  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  const select = await waitFor(() => document.querySelector('#tt-user-main-app'));
+  assert.equal(select.options.length, 2);
+  assert.equal(select.value, 'tiny_tickets');
+  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Shared shell setup/);
+  assert.doesNotMatch(document.querySelector('.tt-sidebar-foot').textContent, /Main app:/);
+  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  const userSelect = document.querySelector('#tt-user-main-app');
+  userSelect.value = 'scope_crepe';
+  userSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => saved === 'scope_crepe' && store.state.meta.platform.mainApp.current === 'scope_crepe');
+  assert.equal(saved, 'scope_crepe');
+  assert.equal(userSelect.value, 'scope_crepe');
   assert.equal(mainAppHash(store.state.meta), '#/projects');
   assert.equal(mainAppHash({}), '#/dashboard');
+  assert.equal(document.querySelector('.tt-user-menu input[name="platform-main-app"]'), null, 'old main-app page controls are gone');
 });
 
 test('Setup auth page shows LDAP handler details only when permitted', async () => {
@@ -271,7 +263,7 @@ test('disabling Tiny Tickets hides its rail entry and falls back to Setup / anot
   assert.ok(rail.querySelector('a[href="#/projects"]'), 'enabled app remains');
   assert.ok(rail.querySelector('.tt-app-rail-setup.active') || rail.querySelector('.tt-app-rail-setup'), 'Setup sprocket remains');
   assert.match(document.querySelector('.tt-sidebar').textContent, /Setup/);
-  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Main app: Setup/);
+  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Shared shell setup/);
   assert.equal(mainAppHash(meta), '#/platform');
 
   // With only Setup available and zero enabled apps, main app fallback opens Setup.
@@ -492,4 +484,35 @@ test('project and drawer sidebar roots use switcher dropdowns without redundant 
   assert.ok(drawerSwitcher.querySelector('a[href="#/drawer/drawers/drw_2"]'));
   assert.doesNotMatch(drawerHost.textContent, /All drawers/);
   assert.ok(drawerHost.querySelector('.tt-drawer-side-tree a[href="#/drawer/pages/pg_1"]'));
+});
+
+
+test('Setup sprocket is hidden for non-admin users unless no apps remain enabled', () => {
+  store.state.permissions = ['tickets.create', 'tickets.viewOwn'];
+  store.state.meta = baseMeta({
+    platform: {
+      canAccessSetup: false,
+      mainApp: {
+        current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets',
+        options: [{ id: 'tiny_tickets', label: 'Tiny Tickets', entryRoute: '/dashboard', kind: 'core' }],
+      },
+    },
+  });
+  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  let rail = document.querySelector('.tt-app-rail');
+  assert.equal(rail.querySelector('.tt-app-rail-setup'), null, 'non-admin does not see Setup sprocket');
+  assert.ok(rail.querySelector('a[href="#/dashboard"]'), 'Tiny Tickets remains accessible');
+  assert.ok(rail.querySelector('a[href="#/projects"]'), 'enabled workspace app remains accessible');
+  assert.equal(document.querySelector('.tt-sidebar a[href="#/admin/users"]'), null);
+
+  // With every app disabled the Setup fallback remains reachable.
+  const meta = store.state.meta;
+  meta.workspacePlugins.enabled = [];
+  meta.workspacePlugins.available.scope_crepe.enabled = false;
+  meta.workspacePlugins.available.tiny_tickets = { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: false, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' };
+  meta.platform.mainApp = { current: 'platform', entryRoute: '/platform', label: 'Setup', options: [], fallbackToSetup: true };
+  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail.querySelector('.tt-app-rail-setup'), 'Setup fallback sprocket visible when no apps enabled');
+  assert.equal(rail.querySelector('a[href="#/projects"]'), null);
 });

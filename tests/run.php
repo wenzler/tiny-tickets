@@ -1705,6 +1705,10 @@ test('authentication backend switch is admin.auth gated, converts a tenant admin
         'name' => 'Switch Requester', 'email' => 'requester.' . $tag . '@switch.example',
         'role' => 'service_requester', 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
+    $managerC = $app->userService->create($masterOnC, [
+        'name' => 'Switch Manager', 'email' => 'manager.' . $tag . '@switch.example',
+        'role' => 'incident_manager', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
     $adminCCtx = $app->auth->contextForUser($adminC);
     $reqCCtx = $app->auth->contextForUser($requesterC);
     $northwindAdminCtx = $app->auth->contextForUser($tenantAdmin);
@@ -1738,9 +1742,12 @@ test('authentication backend switch is admin.auth gated, converts a tenant admin
         same('ldap', $overview['auth']['handler']);
         same(true, $overview['auth']['canManageDirectory']);
         same('127.0.0.1', $overview['auth']['directory']['host']);
-        $requesterOverview = $app->platformService->overview($reqCCtx);
-        same(false, $requesterOverview['auth']['canManageDirectory']);
-        same(null, $requesterOverview['auth']['directory']['host'], 'directory details hidden without permission');
+        ok(!$app->platformService->canAccessSetup($reqCCtx));
+        expectHttp(fn () => $app->platformService->overview($reqCCtx), 403, 'forbidden');
+        $managerOverview = $app->platformService->overview($app->auth->contextForUser($managerC));
+        same(true, $managerOverview['permissions']['canAccessSetup'], 'shared admin role can open Setup');
+        same(false, $managerOverview['auth']['canManageDirectory']);
+        same(null, $managerOverview['auth']['directory']['host'], 'directory details hidden without directory permission');
 
         // LDAP -> local requires an active tenant administrator and a strong confirmed password.
         $missingAdmin = expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local']), 422, 'validation_failed');
@@ -5627,12 +5634,16 @@ test('shared tasks/checklists and approval chains work across parent records', f
 
 echo "\nSQLite storage backend, migration and contract\n";
 
-test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin): void {
+test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin, &$requesterCtx): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $overview = $app->platformService->overview($ctx);
     same('local', $overview['auth']['handler']);
     same('Local accounts', $overview['auth']['handlerLabel']);
     same('json', $overview['storage']['driver']);
+    same(true, $overview['permissions']['canAccessSetup']);
+    ok($app->platformService->canAccessSetup($ctx));
+    ok(!$app->platformService->canAccessSetup($requesterCtx), 'requester has no Setup administration permissions');
+    expectHttp(fn () => $app->platformService->overview($requesterCtx), 403, 'forbidden');
     $apps = [];
     foreach ($overview['apps'] as $appRow) {
         $apps[$appRow['id']] = $appRow;
@@ -5666,6 +5677,9 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     $meta = $app->metaService->build($ctx);
     same('scope_crepe', $meta['platform']['mainApp']['current']);
     same('/projects', $meta['platform']['mainApp']['entryRoute']);
+    same(true, $meta['platform']['canAccessSetup']);
+    $requesterMeta = $app->metaService->build($requesterCtx);
+    same(false, $requesterMeta['platform']['canAccessSetup']);
     ok(in_array('scope_crepe', array_column($meta['platform']['mainApp']['options'], 'id'), true));
 
     // Invalid app and disabled app selection are rejected with validation errors.
@@ -5709,6 +5723,8 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     same('/platform', $setupMain['entryRoute']);
     same(true, $setupMain['fallbackToSetup']);
     same([], $setupMain['options']);
+    // With no apps enabled the Setup fallback remains readable for non-admin users.
+    ok(isset($app->platformService->overview($requesterCtx)['apps']), 'Setup fallback overview available when all apps are disabled');
 
     // Restore defaults for subsequent tests.
     $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);

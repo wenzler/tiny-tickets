@@ -27,12 +27,24 @@ final class PlatformService
     ) {
     }
 
+    /** Setup kernel administration is visible to master/tenant admins and shared-admin roles. */
+    public function canAccessSetup(AuthContextDTO $ctx): bool
+    {
+        return $ctx->isMasterAdmin() || $ctx->canAny([
+            'admin.users', 'admin.groups', 'admin.tenants', 'admin.tenant',
+            'admin.mail', 'admin.notifications', 'admin.auth',
+        ]);
+    }
+
     /** @return array<string, mixed> */
     public function overview(AuthContextDTO $ctx): array
     {
         $tenantId = $ctx->tenant->id;
         $pluginList = $this->plugins->listFor($ctx);
         $enabledOptional = $pluginList['enabled'];
+        if (!$this->canAccessSetup($ctx) && $enabledOptional !== []) {
+            throw HttpException::forbidden('Setup is only available to workspace administrators.');
+        }
         $apps = [];
         foreach ($this->catalog->all() as $app) {
             $enabled = in_array($app['id'], $enabledOptional, true);
@@ -74,6 +86,7 @@ final class PlatformService
             'storage' => $this->store->capabilities()->toArray(),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
             'permissions' => [
+                'canAccessSetup' => $this->canAccessSetup($ctx),
                 'canManagePlugins' => (bool) $pluginList['canManage'],
                 'canManageDirectory' => $canManageDirectory,
                 'canChooseMainApp' => true,

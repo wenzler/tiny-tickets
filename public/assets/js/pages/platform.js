@@ -1,8 +1,8 @@
 /**
  * Setup hub (sprocket app in the application rail): shared authentication
- * handler summary with directory configuration/backend switching, app/plugin
- * manifest configuration and the signed-in user's main-app selection. Admin
- * actions are gated by server-provided permissions.
+ * handler summary with directory configuration/backend switching and app/plugin
+ * manifest configuration. Admin actions are gated by server-provided
+ * permissions; personal main-app choice lives in the user menu.
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
@@ -13,16 +13,13 @@ import { pageErrorHtml } from '../ui/page-error.js';
 
 const SECTIONS = {
   '/platform': {
-    heading: 'Platform setup', subtitle: 'Shared shell, authentication handler, app manifests and main-app defaults.',
+    heading: 'Platform setup', subtitle: 'Shared shell, authentication handler and app manifests.',
   },
   '/platform/auth': {
     heading: 'Authentication handler', subtitle: 'Identity layer shared by the shell and all workspace frontends.',
   },
   '/platform/apps': {
     heading: 'Apps & plugins', subtitle: 'Manifest catalogue and workspace plugin configuration for this tenant.',
-  },
-  '/platform/main-app': {
-    heading: 'Main app', subtitle: 'Choose the workspace opened by default after sign-in.',
   },
 };
 
@@ -113,27 +110,6 @@ function appsCardsHtml(overview) {
   }).join('')}</div>`;
 }
 
-function mainAppCardsHtml(overview, editable = true) {
-  const main = overview.mainApp || {};
-  const options = main.options || [];
-  if (!options.length) {
-    return `<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>No apps are enabled for this workspace. Open <a href="#/platform/apps">Apps &amp; plugins</a> to enable Tiny Tickets or another app; until then the shell falls back to Setup after sign-in.</div>
-      <a class="btn btn-outline-secondary" href="#/platform/apps"><i class="bi bi-puzzle me-1" aria-hidden="true"></i>Apps &amp; plugins</a>`;
-  }
-  return `<div class="d-grid gap-2" data-platform-main-app-options>${options.map((option) => `<label class="tt-rule-test-result d-flex align-items-start gap-3" style="cursor:${editable ? 'pointer' : 'default'};">
-      <input class="form-check-input mt-1" type="radio" name="platform-main-app" value="${escapeHtml(option.id)}"${option.id === main.current ? ' checked' : ''}${editable ? '' : ' disabled'}>
-      <span class="min-w-0">
-        <span class="d-flex flex-wrap align-items-center gap-2"><strong><i class="bi ${escapeHtml(option.railIcon || 'bi-window')} me-1" aria-hidden="true"></i>${escapeHtml(option.label)}</strong>${option.id === main.current ? badge('Current main app', 'success', 'bi-check2-circle') : ''}<span class="tt-chip">${escapeHtml(option.kind)}</span>${option.builtIn ? '<span class="tt-chip">Built-in</span>' : ''}</span>
-        <span class="small text-body-secondary d-block mt-1">${escapeHtml(option.description || '')}</span>
-        <span class="small text-body-secondary d-block mt-1">Entry route: <span class="tt-mono">${escapeHtml(option.entryRoute)}</span></span>
-      </span>
-    </label>`).join('')}</div>
-    <div class="d-flex flex-wrap gap-2 mt-3">
-      ${editable ? '<button type="button" class="btn btn-primary" data-platform-action="save-main-app"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save main app</button>' : ''}
-      <a class="btn btn-outline-secondary" href="#${escapeHtml(main.entryRoute || '/platform')}"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open ${escapeHtml(main.label || 'Setup')}</a>
-    </div>`;
-}
-
 function sharedAdminHtml(overview) {
   const items = Array.isArray(overview.sharedAdmin) ? overview.sharedAdmin : [];
   if (!items.length) return '';
@@ -142,13 +118,11 @@ function sharedAdminHtml(overview) {
 
 function overviewHtml(overview) {
   const auth = overview.auth || {};
-  const main = overview.mainApp || {};
   const storage = overview.storage || {};
   const enabled = (overview.apps || []).filter((a) => a.enabled);
   return `<div class="row g-3">
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(auth.handlerLabel || 'Local accounts', auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/platform/auth">Authentication details</a></div></section></div>
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div><span class="tt-chip"><i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled</span></div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `<span class="tt-chip"><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}</span>`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/platform/apps">Configure apps</a></div></section></div>
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-window-stack" aria-hidden="true"></i>Main app</h2><p class="tt-card-subtitle">Default workspace opened after sign-in for your user.</p></div></div><div class="tt-card-body pt-1"><p class="mb-2"><strong>${escapeHtml(main.label || 'Tiny Tickets')}</strong> <span class="tt-mono small text-body-secondary">${escapeHtml(main.entryRoute || '/dashboard')}</span></p><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-secondary" href="#/platform/main-app">Change main app</a>${main.entryRoute && main.entryRoute !== '/platform' ? `<a class="btn btn-sm btn-outline-secondary" href="#${escapeHtml(main.entryRoute)}"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open</a>` : ''}</div></div></section></div>
     ${sharedAdminHtml(overview)}
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-database-lock" aria-hidden="true"></i>Storage &amp; API boundary</h2><p class="tt-card-subtitle">Backend capability and transport choices are hidden from app views.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list"><div class="tt-info-row"><dt>Storage driver</dt><dd><span class="tt-chip">${escapeHtml(String(storage.driver || 'json'))}</span></dd></div><div class="tt-info-row"><dt>Transactions</dt><dd>${storage.transactions ? 'Supported' : 'Not supported'}</dd></div><div class="tt-info-row"><dt>Concurrent writers</dt><dd>${storage.multiWriter ? 'Supported' : 'Single writer'}</dd></div><div class="tt-info-row"><dt>Tenant isolation</dt><dd>${storage.tenantScopedTree ? 'Tenant data tree' : 'Tenant-keyed relational tables'}</dd></div></dl><p class="small text-body-secondary mb-0">All apps and plugins use the same JSON API envelope and identity context.</p></div></section></div>
   </div>`;
@@ -204,8 +178,6 @@ export async function renderPlatformPage(navCtx) {
     } else if (section === '/apps') {
       const canManage = Boolean(overview.permissions?.canManagePlugins);
       html = `${canManage ? '' : '<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Only master administrators or tenant administrators can enable or disable workspace plugins.</div>'}${appsCardsHtml(overview)}`;
-    } else if (section === '/main-app') {
-      html = `<section class="tt-card" aria-labelledby="platform-main-app-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-main-app-title"><i class="bi bi-window-stack" aria-hidden="true"></i>Default app after sign-in</h2><p class="tt-card-subtitle">This preference applies to your user in ${escapeHtml(overview.tenant?.name || 'this tenant')}. Disabled apps are not selectable.</p></div></div><div class="tt-card-body pt-1" data-platform-main-app-form>${mainAppCardsHtml(overview, true)}</div></section>`;
     } else {
       html = overviewHtml(overview);
     }
@@ -371,24 +343,6 @@ export async function renderPlatformPage(navCtx) {
       }
       return;
     }
-    if (action === 'save-main-app') {
-      const selected = shell.contentEl.querySelector('input[name="platform-main-app"]:checked');
-      if (!selected) {
-        toast('Select a main app first.', { type: 'warning' });
-        return;
-      }
-      button.disabled = true;
-      try {
-        await dataSource.setPlatformMainApp(selected.value);
-        const context = await dataSource.getContext();
-        store.applyContext(context);
-        toast('Main app preference saved.', { type: 'success', title: 'Main app updated' });
-        await renderPlatformPage(navCtx);
-      } catch (error) {
-        button.disabled = false;
-        const fields = error?.fields || {};
-        toast(Object.values(fields)[0] || error.message || 'Unable to save main app.', { type: 'danger' });
-      }
-    }
+
   });
 }

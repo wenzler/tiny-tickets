@@ -5148,6 +5148,34 @@
         "service_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-025",
+      "title": "Separate Setup administration from personal app usage: admin-only Setup sprocket and main-app preference in the user menu",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Setup was reachable by every signed-in user and mixed kernel administration/app configuration with the personal main-app preference; redundant footers, shared-admin duplicates and self-overview links cluttered navigation.",
+      "decision": "Gate Setup overview and sprocket to master/tenant admins and shared-admin roles via PlatformService::canAccessSetup, with meta.platform.canAccessSetup and an all-apps-disabled fallback. Move personal main-app selection from /platform/main-app into the user menu dropdown. Remove /platform/main-app from Setup, remove Setup sidebar Main app link and footer Open link, keep shared admin only in Setup, remove duplicate TT sidebar shared-admin nav, plugin footer links, All projects/All drawers links, project-card Overview buttons and Setup self-overview action. Replace project/drawer sidebar root heads/lists with a root switcher dropdown.",
+      "rationale": "Keeps Setup focused on administration, keeps personal preference close to the account menu, avoids duplicated navigation, and ensures ordinary users are not presented with kernel setup surfaces.",
+      "alternatives": [
+        "Keep Setup always visible and only hide mutation controls",
+        "Keep main-app selection in Setup and duplicate in user menu",
+        "Leave shared admin links in both TT and Setup sidebars"
+      ],
+      "consequences": [
+        "Non-admin users no longer fetch /api/platform/overview while apps are enabled",
+        "Personal main app is changed from the user menu and still persisted via PATCH /api/platform/main-app",
+        "Setup fallback remains readable when all apps are disabled",
+        "Shared administration links, footer links and self-overview links are removed from duplicate surfaces; TT sidebar only carries TT-owned admin"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance"
+      ],
+      "roles": [
+        "service_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

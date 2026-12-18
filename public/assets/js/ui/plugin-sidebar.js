@@ -68,10 +68,11 @@ export function renderAppRail(path, meta = store.state.meta) {
     route: ttMeta.entryRoute || TT_RAIL.route,
     active: activePlugin === null && !setupActive && ttEnabled,
   };
+  const setupVisible = meta?.platform?.canAccessSetup !== false || (!ttEnabled && plugins.length === 0);
   const items = [
     ...(ttEnabled ? [ttItem] : []),
     ...plugins.map((plugin) => ({ ...plugin, active: activePlugin === plugin.id })),
-    { ...SETUP_RAIL, active: setupActive, setup: true },
+    ...(setupVisible ? [{ ...SETUP_RAIL, active: setupActive, setup: true }] : []),
   ];
   return `<nav class="tt-app-rail" aria-label="Applications">
     ${items.map((item) => `<a class="tt-app-rail-link${item.active ? ' active' : ''}${item.setup ? ' tt-app-rail-setup' : ''}" href="#${escapeHtml(item.route)}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}"${item.active ? ' aria-current="true"' : ''}>
