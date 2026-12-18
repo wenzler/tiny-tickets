@@ -33,6 +33,7 @@ use TinyTickets\Modules\SecurityModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
+use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\SlaModule;
@@ -485,6 +486,7 @@ final class App
         $this->modules->register(new IncidentModule());
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ProblemModule());
+        $this->modules->register(new RoutingRuleModule());
         $this->modules->register(new WorkflowModule());
         $this->modules->register(new PlatformModule());
         $this->modules->register(new ServiceRequestModule());

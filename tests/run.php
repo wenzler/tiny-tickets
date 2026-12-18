@@ -5563,7 +5563,14 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
     ok(in_array('incidents', $apps['tiny_tickets']['manifest']['moduleIds'], true));
+    ok(in_array('routing_rules', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
+    ok($app->modules->get('routing_rules') !== null, 'TT routing rules module registered separately from kernel admin');
+    same('tiny_tickets', $app->pluginCatalog->appForModule('routing_rules'));
+    $sharedIds = array_column($overview['sharedAdmin'], 'id');
+    foreach (['users', 'groups', 'tenants', 'mail', 'notifications'] as $sharedId) {
+        ok(in_array($sharedId, $sharedIds, true), 'shared admin entry visible: ' . $sharedId);
+    }
     ok(in_array('incidents:read', $apps['tiny_tickets']['manifest']['exposedScopes'], true));
     ok(in_array('projects:read', $apps['scope_crepe']['manifest']['exposedScopes'], true));
     ok(isset($apps['scope_crepe']['manifest']['requestedGrants'][0]['scopes']));
@@ -5601,7 +5608,13 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     ok(!$app->workspacePlugins->isEnabled($ctx->tenant->id, 'tiny_tickets'));
     ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/tickets'), 'TT API prefix disabled');
     ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/problems/123'), 'nested TT API prefix disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/routing-rules'), 'TT-owned routing rules API disabled');
     ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/auth/context'), 'core API stays enabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/users'), 'shared user management stays enabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/groups'), 'shared support groups stay enabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/mail-queues'), 'central mail queues stay enabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/notifications'), 'central email outbox stays enabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/agent/mail/lease'), 'mail agent endpoint stays enabled');
     $metaWhenTtOff = $app->metaService->build($ctx);
     ok(!array_key_exists('assetRooms', $metaWhenTtOff), 'disabled app metadata contributions are omitted');
     expectHttp(fn () => $app->platformService->setMainApp($ctx, ['appId' => 'tiny_tickets']), 422, 'validation_failed');

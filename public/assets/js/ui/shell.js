@@ -98,7 +98,9 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const roleLabel = user?.roleLabel || '';
   const canCreate = store.can('tickets.create');
   const meta = store.state.meta || {};
-  const setupMode = path === '/platform' || path.startsWith('/platform/');
+  const kernelAdminPaths = ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications'];
+  const kernelAdminPath = kernelAdminPaths.some((p) => path === p || path.startsWith(p + '/'));
+  const setupMode = path === '/platform' || path.startsWith('/platform/') || kernelAdminPath;
   const activePluginId = activePluginForPath(path, meta);
   const activePlugin = activePluginId ? pluginById(activePluginId, meta) : null;
   const pluginMode = activePlugin !== null && !setupMode;
@@ -140,6 +142,14 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     { href: '#/platform/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/platform/apps' },
     { href: '#/platform/main-app', label: 'Main app', icon: 'bi-window-stack', active: path === '/platform/main-app' },
   ];
+  const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
+  const setupAdminLinks = [
+    { href: '#/admin/users', path: '/admin/users', label: 'Users & roles', icon: 'bi-people-fill', permissions: ['admin.users'] },
+    { href: '#/admin/groups', path: '/admin/groups', label: 'Support groups', icon: 'bi-diagram-3-fill', permissions: ['admin.groups'] },
+    { href: '#/admin/tenants', path: '/admin/tenants', label: 'Workspace & directory', icon: 'bi-buildings-fill', permissions: ['admin.tenants', 'admin.tenant'] },
+    { href: '#/admin/mail', path: '/admin/mail', label: 'Mail queues', icon: 'bi-envelope-arrow-up-fill', permissions: ['admin.mail', 'admin.notifications'] },
+    { href: '#/admin/notifications', path: '/admin/notifications', label: 'Email log', icon: 'bi-envelope-check-fill', permissions: ['admin.notifications'] },
+  ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
   const setupSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#/platform" aria-label="Platform setup overview">
         <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i></span>
@@ -156,6 +166,12 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
           ${setupLinks.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
         </nav>
       </div>
+      ${setupAdminLinks.length ? `<div class="tt-nav-section">
+        <div class="tt-nav-label">Shared administration</div>
+        <nav class="nav flex-column gap-1" aria-label="Shared administration">
+          ${setupAdminLinks.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
+        </nav>
+      </div>` : ''}
     </div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">

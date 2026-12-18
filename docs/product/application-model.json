@@ -3251,7 +3251,7 @@
       "label": "Platform shell, app manifests and Setup hub",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Shared shell with unified app manifests (Tiny Tickets, Scope Crepe, Doc Drawer equally toggleable), module/API-prefix ownership and gating, always-present rail with enabled apps + Setup sprocket, Setup hub for auth summary, app configuration and per-user main-app selection, Setup fallback and metadata-driven shell.",
+      "summary": "Shared shell with unified app manifests (Tiny Tickets, Scope Crepe, Doc Drawer equally toggleable), module/API-prefix ownership and gating, always-present rail with enabled apps + Setup sprocket, Setup hub for auth summary, app configuration, shared kernel admin/mail (users, groups, workspace/directory, mail queues, email outbox) and per-user main-app selection with Setup fallback.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5059,6 +5059,35 @@
         "service_manager",
         "service_operations_manager",
         "product_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-022",
+      "title": "Kernel administration and shared mail queues stay in Setup when Tiny Tickets is disabled",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Users, support groups, tenant/directory settings and mail infrastructure are shared platform functions; disabling the Tiny Tickets app must not strand administrators or break central mail queuing. Routing rules are Tiny Tickets business logic.",
+      "decision": "Keep users, groups, tenants/directory, notifications/outbox and mail queues/agents ungated in the kernel and expose them under Setup shared administration with a Setup shell/sidebar on those admin paths even when Tiny Tickets is enabled. Split routing rules into TT-owned RoutingRuleModule and frontend routing module gated by tiny_tickets API prefixes/routes. Mail queues/agents and outbox remain central shared services.",
+      "rationale": "Identity and delivery infrastructure must outlive any single app; only product-specific routing configuration belongs to Tiny Tickets.",
+      "alternatives": [
+        "Keep all admin under Tiny Tickets",
+        "Duplicate users/mail per app",
+        "Gate mail APIs with Tiny Tickets"
+      ],
+      "consequences": [
+        "Users/groups/workspace/directory/mail/email log remain available with all apps disabled",
+        "Setup sidebar lists shared administration by permission",
+        "Routing rules disappear with Tiny Tickets",
+        "Mail delivery remains central like scheduling/outbox infrastructure"
+      ],
+      "components": [
+        "platform_core",
+        "mail_gateway"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
         "people_manager_team_lead"
       ]
     }

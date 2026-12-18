@@ -9,7 +9,6 @@ use TinyTickets\Controllers\GroupController;
 use TinyTickets\Controllers\MailAgentController;
 use TinyTickets\Controllers\MailQueueController;
 use TinyTickets\Controllers\NotificationController;
-use TinyTickets\Controllers\RoutingRuleController;
 use TinyTickets\Controllers\TenantController;
 use TinyTickets\Controllers\TenantTransferController;
 use TinyTickets\Controllers\TenantDirectoryController;
@@ -18,11 +17,10 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Transformers\GroupTransformer;
 use TinyTickets\Transformers\OutboxTransformer;
-use TinyTickets\Transformers\RoutingRuleTransformer;
 use TinyTickets\Transformers\TenantTransformer;
 use TinyTickets\Transformers\UserTransformer;
 
-/** Administration modules: users, groups, routing, tenants, notifications, mail and directory. */
+/** Shared kernel administration: users, groups, tenants, directory, notifications, mail queues/outbox and agents. Routing rules are owned by tiny_tickets (RoutingRuleModule). */
 final class AdminModule implements ModuleInterface
 {
     use NullMetaTrait;
@@ -36,13 +34,11 @@ final class AdminModule implements ModuleInterface
     {
         $userTransformer = new UserTransformer($app->itsm);
         $groupTransformer = new GroupTransformer($app->itsm);
-        $ruleTransformer = new RoutingRuleTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $outboxTransformer = new OutboxTransformer();
 
         $groupController = new GroupController($app->groupService, $app->usersRepo, $groupTransformer, $app->auth);
         $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth);
-        $ruleController = new RoutingRuleController($app->routingRuleService, $app->groupsRepo, $ruleTransformer, $app->auth);
         $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
         $transferController = new TenantTransferController($app->tenantTransferService, $app->auth);
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
@@ -64,12 +60,6 @@ final class AdminModule implements ModuleInterface
         $router->get('/api/users/{id}/tokens', fn (Request $r, array $p) => $userController->tokens($r, $p));
         $router->post('/api/users/{id}/tokens', fn (Request $r, array $p) => $userController->createToken($r, $p));
         $router->delete('/api/users/{id}/tokens/{tokenId}', fn (Request $r, array $p) => $userController->revokeToken($r, $p));
-
-        $router->get('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->index($r));
-        $router->post('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->create($r));
-        $router->post('/api/routing-rules/test', fn (Request $r, array $p = []) => $ruleController->test($r));
-        $router->patch('/api/routing-rules/{id}', fn (Request $r, array $p) => $ruleController->update($r, $p));
-        $router->delete('/api/routing-rules/{id}', fn (Request $r, array $p) => $ruleController->delete($r, $p));
 
         $router->get('/api/tenants', fn (Request $r, array $p = []) => $tenantController->index($r));
         $router->post('/api/tenants', fn (Request $r, array $p = []) => $tenantController->create($r));

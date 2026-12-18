@@ -19,6 +19,7 @@ import privacy from './privacy.js';
 import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
 import platform from './platform.js';
+import routing from './routing.js';
 
 export const MODULES = [
   incidents,
@@ -37,6 +38,7 @@ export const MODULES = [
   projects,
   docDrawer,
   platform,
+  routing,
 ];
 
 export function appEnabled(appId, meta) {

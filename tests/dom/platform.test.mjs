@@ -82,6 +82,13 @@ function overviewPayload(overrides = {}) {
       preferenceStored: false,
     },
     storage: { driver: 'sqlite', transactions: true, multiWriter: true, tenantScopedTree: false },
+    sharedAdmin: [
+      { id: 'users', label: 'Users & roles', description: 'Tenant user accounts, role assignments and API tokens.', href: '/admin/users', icon: 'bi-people-fill' },
+      { id: 'groups', label: 'Support groups', description: 'Shared support groups / queues.', href: '/admin/groups', icon: 'bi-diagram-3-fill' },
+      { id: 'tenants', label: 'Workspace & directory', description: 'Organisation settings and LDAP / Active Directory.', href: '/admin/tenants', icon: 'bi-buildings-fill' },
+      { id: 'mail', label: 'Mail queues & agents', description: 'Central no-reply mail queues and agents.', href: '/admin/mail', icon: 'bi-envelope-arrow-up-fill' },
+      { id: 'notifications', label: 'Email log & outbox', description: 'Queued outbox delivery attempts and retries.', href: '/admin/notifications', icon: 'bi-envelope-check-fill' },
+    ],
     permissions: { canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
     ...overrides,
   };
@@ -135,6 +142,11 @@ test('app rail always includes Tiny Tickets core app, enabled plugins and Setup 
   assert.match(body.textContent, /Local accounts/);
   assert.match(body.textContent, /Apps & plugins/);
   assert.match(body.textContent, /sqlite/);
+  assert.match(body.textContent, /Shared administration & mail/);
+  assert.ok(body.querySelector('[data-page-body] a[href="#/admin/users"]'));
+  assert.ok(body.querySelector('[data-page-body] a[href="#/admin/mail"]'));
+  assert.ok(document.querySelector('.tt-sidebar a[href="#/admin/users"]'), 'Setup sidebar exposes shared user management');
+  assert.ok(document.querySelector('.tt-sidebar a[href="#/admin/mail"]'), 'Setup sidebar exposes central mail queues');
 });
 
 test('Setup apps page shows manifests and toggles workspace plugins with refreshed context', async () => {
@@ -266,4 +278,17 @@ test('disabling Tiny Tickets hides its rail entry and falls back to Setup / anot
   assert.equal(emptyRail.querySelector('a[href="#/projects"]'), null);
   assert.equal(emptyRail.querySelector('a[href="#/dashboard"]'), null);
   assert.ok(emptyRail.querySelector('.tt-app-rail-setup.active'));
+});
+
+test('shared kernel administration pages use Setup shell even when Tiny Tickets is enabled', () => {
+  store.state.meta = baseMeta();
+  renderShell({ path: '/admin/users', title: 'Users & roles', subtitle: '', contentHtml: '' });
+  assert.ok(document.querySelector('.tt-shell.is-setup-app'), 'kernel admin uses Setup shell');
+  const rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail.querySelector('.tt-app-rail-setup.active'), 'Setup sprocket active for shared admin');
+  assert.ok(rail.querySelector('a[href="#/dashboard"]'), 'enabled Tiny Tickets app still available in rail');
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.match(sidebar.textContent, /Shared administration/);
+  assert.ok(sidebar.querySelector('a[href="#/admin/users"].active'), 'Users & roles marked active');
+  assert.match(document.querySelector('[data-context-brand]').textContent, /Setup/);
 });

@@ -72,6 +72,7 @@ final class PlatformService
             'auth' => $auth,
             'mainApp' => $this->mainApp($ctx),
             'storage' => $this->store->capabilities()->toArray(),
+            'sharedAdmin' => $this->sharedAdminFor($ctx),
             'permissions' => [
                 'canManagePlugins' => (bool) $pluginList['canManage'],
                 'canManageDirectory' => $canManageDirectory,
@@ -172,6 +173,32 @@ final class PlatformService
             }
         }
         return null;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function sharedAdminFor(AuthContextDTO $ctx): array
+    {
+        $entries = [
+            ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['admin.users']],
+            ['id' => 'groups', 'label' => 'Support groups', 'description' => 'Shared support groups / queues used by routing, ownership and app ACLs.', 'href' => '/admin/groups', 'icon' => 'bi-diagram-3-fill', 'permissions' => ['admin.groups']],
+            ['id' => 'tenants', 'label' => 'Workspace & directory', 'description' => 'Organisation settings, tenant transfer and LDAP / Active Directory configuration.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['admin.tenants', 'admin.tenant']],
+            ['id' => 'mail', 'label' => 'Mail queues & agents', 'description' => 'Central no-reply mail queues, mailbox mappings and agent heartbeats shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['admin.mail', 'admin.notifications']],
+            ['id' => 'notifications', 'label' => 'Email log & outbox', 'description' => 'Queued notification outbox, delivery attempts, failures and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['admin.notifications']],
+        ];
+        $out = [];
+        foreach ($entries as $entry) {
+            $allowed = false;
+            foreach ($entry['permissions'] as $permission) {
+                if ($ctx->can($permission)) {
+                    $allowed = true;
+                    break;
+                }
+            }
+            if ($allowed) {
+                $out[] = $entry;
+            }
+        }
+        return $out;
     }
 
     /** @return string|null app id that owns an API path, if any */

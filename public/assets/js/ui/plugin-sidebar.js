@@ -56,7 +56,8 @@ const SETUP_RAIL = {
 export function renderAppRail(path, meta = store.state.meta) {
   const plugins = pluginEntries(meta);
   const activePlugin = activePluginForPath(path, meta);
-  const setupActive = path === '/platform' || path.startsWith('/platform/');
+  const kernelAdminPaths = ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications'];
+  const setupActive = path === '/platform' || path.startsWith('/platform/') || kernelAdminPaths.some((p) => path === p || path.startsWith(p + '/'));
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
   const ttItem = {
