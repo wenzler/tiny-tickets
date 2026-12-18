@@ -11,7 +11,7 @@ import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
-import { mainAppHash, mainAppLabel } from '../core/main-app.js';
+import { mainAppLabel } from '../core/main-app.js';
 
 
 /**
@@ -177,9 +177,6 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       <div class="tt-sidebar-note">
         <i class="bi bi-window-stack" aria-hidden="true"></i>
         <span>Main app: ${escapeHtml(mainAppLabel(meta))}<br><span class="text-body-secondary">Shell · auth · apps · defaults</span></span>
-      </div>
-      <div class="tt-plugin-foot-links">
-        <a href="${escapeHtml(mainAppHash(meta))}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>Open ${escapeHtml(mainAppLabel(meta))}</a>
       </div>
     </div>`;
 

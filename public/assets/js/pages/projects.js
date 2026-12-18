@@ -15,7 +15,7 @@ function projectCard(p) {
   const stats = p.stats || {};
   const forecast = p.forecast || {};
   const active = stats.activeSprint;
-  const typeLinks = [`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}">Overview</a>`];
+  const typeLinks = [];
   if (!p.archived) {
     typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/backlog">Backlog</a>`);
     typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/board">Board</a>`);

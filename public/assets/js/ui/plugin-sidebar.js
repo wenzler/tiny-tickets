@@ -110,15 +110,10 @@ export function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
 }
 
 export function pluginSidebarFootHtml(plugin, meta = store.state.meta) {
-  const canManage = Boolean(meta?.workspacePlugins?.canManage);
   return `<div class="tt-sidebar-foot">
     <div class="tt-sidebar-note">
       <i class="bi bi-puzzle" aria-hidden="true"></i>
       <span>${escapeHtml(plugin.sidebarNote)}<br><span class="text-body-secondary">Tiny Tickets workspace plugin</span></span>
-    </div>
-    <div class="tt-plugin-foot-links">
-      <a href="#${escapeHtml(plugin.route)}"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(plugin.id === 'doc_drawer' ? 'All drawers' : 'All projects')}</a>
-      ${canManage ? '<a href="#/platform/apps"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i>Setup &amp; plugins</a>' : ''}
     </div>
   </div>`;
 }
@@ -144,6 +139,20 @@ function projectLink(href, label, iconName, active) {
   return `<a class="tt-tree-link${active ? ' active' : ''}" href="${href}"${active ? ' aria-current="page"' : ''}><i class="bi ${iconName}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></a>`;
 }
 
+function treeRootSwitcherHtml({ icon, key, name, items, ariaLabel }) {
+  const menu = items.length
+    ? items.map((item) => `<a class="tt-tree-link${item.current ? ' is-current' : ''}" href="${item.href}"${item.current ? ' aria-current="true"' : ''}><span class="tt-tree-mini-key">${escapeHtml(item.key || '')}</span><span>${escapeHtml(item.name || '')}</span></a>`).join('')
+    : '<span class="tt-tree-empty">No items yet.</span>';
+  return `<details class="tt-tree-switcher" data-tree-root-switcher>
+    <summary class="tt-tree-switcher-toggle" aria-label="${escapeHtml(ariaLabel)}">
+      <i class="bi ${escapeHtml(icon)} tt-tree-switcher-icon" aria-hidden="true"></i>
+      <span class="tt-tree-switcher-text"><span class="tt-tree-project-key">${escapeHtml(key || '')}</span><span class="tt-tree-project-name">${escapeHtml(name || '')}</span></span>
+      <i class="bi bi-chevron-down tt-tree-switcher-caret" aria-hidden="true"></i>
+    </summary>
+    <div class="tt-tree-switcher-menu">${menu}</div>
+  </details>`;
+}
+
 /**
  * Render the project tree body for the plugin sidebar. Pages call
  * renderProjectSidebar() once the project has loaded.
@@ -154,7 +163,10 @@ export function projectSidebarBodyHtml({
   const id = encodeURIComponent(project.id);
   const base = `#/projects/${id}`;
   const supportsSprints = project.type === 'scrum';
-  const otherProjects = normalizedProjects(projects).filter((p) => p.id !== project.id);
+  const switcherItems = [
+    { id: project.id, key: project.key || '', name: project.name || '', current: true, href: `#/projects/${id}` },
+    ...normalizedProjects(projects).filter((p) => p.id !== project.id).map((p) => ({ ...p, current: false, href: `#/projects/${encodeURIComponent(p.id)}` })),
+  ];
   const sprintBase = (ceremony) => `${base}/ceremonies?ceremonyId=${encodeURIComponent(ceremony)}${sprint?.id ? `&sprintId=${encodeURIComponent(sprint.id)}` : ''}`;
   const projectLinks = [
     { key: 'overview', href: base, label: 'Overview', icon: 'bi-speedometer2' },
@@ -218,22 +230,13 @@ export function projectSidebarBodyHtml({
   }
   const recordsInSprint = '';
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(project.name || project.key || 'Project')} navigation">
-    <div class="tt-tree-project-head">
-      <a href="${base}"><span class="tt-tree-project-key">${escapeHtml(project.key || '')}</span><span class="tt-tree-project-name">${escapeHtml(project.name || '')}</span></a>
-    </div>
+    ${treeRootSwitcherHtml({ icon: 'bi-folder2-open', key: project.key || '', name: project.name || '', items: switcherItems, ariaLabel: 'Switch project' })}
     <div class="tt-tree-group">
       <div class="tt-tree-label"><i class="bi bi-folder2-open" aria-hidden="true"></i>Project</div>
       <div class="tt-tree-links">${projectGroup}</div>
     </div>
     ${sprintBranch}
     ${recordsInSprint ? `<div class="tt-tree-records">${recordsInSprint}</div>` : ''}
-    <div class="tt-tree-group tt-tree-other">
-      <a class="tt-tree-link tt-tree-all" href="#/projects"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>All projects</span></a>
-      ${otherProjects.length ? `<details class="tt-tree-details">
-        <summary class="tt-tree-label">Other projects <span class="tt-chip">${escapeHtml(String(otherProjects.length))}</span></summary>
-        <div class="tt-tree-links">${otherProjects.map((p) => `<a class="tt-tree-link" href="#/projects/${encodeURIComponent(p.id)}"><span class="tt-tree-mini-key">${escapeHtml(p.key || '')}</span><span>${escapeHtml(p.name)}</span></a>`).join('')}</div>
-      </details>` : ''}
-    </div>
   </nav>`;
 }
 
@@ -291,28 +294,19 @@ function drawerTreeHtml(nodes, activeNodeId, depth = 0) {
 
 export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activeNodeId = '', view = 'home' } = {}) {
   const list = Array.isArray(drawers) ? drawers : [];
-  const drawerRows = list.map((drawer) => {
-    const active = drawer.id === activeDrawerId;
-    const id = encodeURIComponent(drawer.id || '');
-    const tree = active ? drawerTreeHtml(drawer.tree || [], activeNodeId) : '';
-    return `<div class="tt-drawer-side-group">
-      <a class="tt-tree-link tt-drawer-side-head${active && view === 'space' ? ' active' : ''}" href="#/drawer/drawers/${id}"${active && view === 'space' ? ' aria-current="page"' : ''}>
-        <i class="bi bi-journal-bookmark" aria-hidden="true"></i>
-        <span class="min-w-0"><span class="tt-tree-mini-key">${escapeHtml(drawer.key || '')}</span> ${escapeHtml(drawer.name || '')}</span>
-      </a>
-      ${active && tree ? `<div class="tt-tree-links tt-tree-links-nested tt-drawer-side-tree">${tree}</div>` : ''}
-    </div>`;
-  }).join('');
+  const activeDrawer = list.find((drawer) => drawer.id === activeDrawerId) || null;
+  const tree = activeDrawer ? drawerTreeHtml(activeDrawer.tree || [], activeNodeId) : '';
+  const switcherItems = list.map((drawer) => ({
+    key: drawer.key || '',
+    name: drawer.name || 'Untitled drawer',
+    href: `#/drawer/drawers/${encodeURIComponent(drawer.id || '')}`,
+    current: drawer.id === activeDrawerId,
+  }));
+  const switchKey = activeDrawer ? (activeDrawer.key || '') : 'DOC DRAWER';
+  const switchName = activeDrawer ? (activeDrawer.name || '') : 'Choose a drawer';
   return `<nav class="tt-plugin-tree tt-project-tree tt-drawer-tree" aria-label="Doc Drawer navigation" data-drawer-sidebar>
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-folder2-open" aria-hidden="true"></i>Drawers</div>
-      <div class="tt-tree-links">
-        <a class="tt-tree-link${view === 'home' ? ' active' : ''}" href="#/drawer"${view === 'home' ? ' aria-current="page"' : ''}><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>All drawers</span></a>
-      </div>
-    </div>
-    <div class="tt-tree-group tt-drawer-side-list">
-      ${drawerRows || '<span class="small text-body-secondary px-2">No drawers yet.</span>'}
-    </div>
+    ${treeRootSwitcherHtml({ icon: 'bi-journal-richtext', key: switchKey, name: switchName, items: switcherItems, ariaLabel: 'Switch drawer' })}
+    ${activeDrawer ? (tree ? `<div class="tt-tree-links tt-drawer-side-tree">${tree}</div>` : '<span class="tt-tree-empty">No pages or files yet.</span>') : ''}
   </nav>`;
 }
 

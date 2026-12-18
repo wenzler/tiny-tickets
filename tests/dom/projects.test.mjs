@@ -191,6 +191,8 @@ test('projects portfolio renders cards, filters through the hash router and crea
   assert.match(archivedCard.textContent, /Archived/);
   assert.ok(!archivedCard.querySelector('a[href="#/projects/prj_3/board"]'), 'archived project hides working views');
   assert.ok(document.querySelector('[data-project-id="prj_1"] a[href="#/projects/prj_1/planning"]'));
+  assert.equal(Array.from(document.querySelectorAll('.tt-project-card a')).some((a) => a.textContent.trim() === 'Overview'), false, 'no duplicate Overview button per project card');
+  assert.ok(document.querySelector('.tt-project-card h2 a[href="#/projects/prj_1"]'), 'project name links to overview');
 
   const typeSelect = document.querySelector('#projects-type');
   typeSelect.value = 'kanban';

@@ -11,6 +11,7 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { mainAppHash } = await import('../../public/assets/js/core/main-app.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
+const { projectSidebarBodyHtml, drawerSidebarBodyHtml, pluginSidebarFootHtml } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -425,4 +426,70 @@ test('Setup auth page hides backend and directory controls without admin.auth pe
   assert.equal(body.querySelector('[data-platform-action="switch-backend"]'), null);
   assert.ok(body.querySelector('a[href="#/admin/tenants"]'));
   assert.doesNotMatch(body.textContent, /ldap\.northwind/);
+});
+
+
+test('shared admin stays in Setup, TT sidebar drops duplicates and Setup overview has no self-link action', async () => {
+  store.state.meta = baseMeta();
+  renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
+  const ttSidebar = document.querySelector('.tt-sidebar');
+  for (const path of ['/admin/users', '/admin/groups', '/admin/tenants', '/admin/mail', '/admin/notifications']) {
+    assert.equal(ttSidebar.querySelector(`a[href="#${path}"]`), null, `${path} belongs to Setup shared administration`);
+  }
+  assert.ok(ttSidebar.querySelector('a[href="#/admin/routing"]'), 'Tiny Tickets routing remains app-owned');
+  assert.ok(ttSidebar.querySelector('a[href="#/admin/support-queues"]'), 'Tiny Tickets support queues remain app-owned');
+  assert.ok(ttSidebar.querySelector('a[href="#/admin/notification-settings"]'), 'Tiny Tickets notification settings remain app-owned');
+  assert.match(ttSidebar.textContent, /Routing rules/);
+  assert.doesNotMatch(ttSidebar.textContent, /Support groups|Mail queues|Email log/);
+
+  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  const setupSidebar = document.querySelector('.tt-sidebar');
+  assert.equal(setupSidebar.querySelector('.tt-plugin-foot-links'), null, 'no Open main-app footer link in Setup sidebar');
+  assert.equal(Array.from(setupSidebar.querySelectorAll('a')).some((a) => /^Open /.test(a.textContent.trim())), false);
+  assert.ok(setupSidebar.querySelector('a[href="#/admin/users"]'));
+  assert.ok(setupSidebar.querySelector('a[href="#/admin/mail"]'));
+
+  stubDataSource({ getPlatformOverview: async () => overviewPayload() });
+  await renderPlatformPage({ path: '/platform', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Authentication handler'));
+  assert.equal(document.querySelector('[data-page-actions] a[href="#/platform"]'), null, 'no Setup overview self-link action');
+  assert.equal(body.querySelector('.tt-plugin-foot-links'), null);
+});
+
+test('project and drawer sidebar roots use switcher dropdowns without redundant footer/all links', () => {
+  const foot = pluginSidebarFootHtml({ id: 'scope_crepe', sidebarNote: 'Project delivery workspace' });
+  assert.equal(foot.includes('tt-plugin-foot-links'), false);
+  assert.doesNotMatch(foot, /All projects|All drawers|Setup &/);
+
+  const projectHost = document.createElement('div');
+  projectHost.innerHTML = projectSidebarBodyHtml({
+    project: { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum' },
+    active: 'overview',
+    projects: [
+      { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform' },
+      { id: 'prj_2', key: 'OPS', name: 'Operations Flow' },
+    ],
+  });
+  const projectSwitcher = projectHost.querySelector('[data-tree-root-switcher]');
+  assert.ok(projectSwitcher, 'project root switcher rendered');
+  assert.ok(projectSwitcher.querySelector('a[href="#/projects/prj_1"].is-current'));
+  assert.ok(projectSwitcher.querySelector('a[href="#/projects/prj_2"]'));
+  assert.doesNotMatch(projectHost.textContent, /All projects|Other projects/);
+  assert.ok(projectHost.querySelector('.tt-tree-links a[href="#/projects/prj_1"]'), 'overview remains in project tree');
+
+  const drawerHost = document.createElement('div');
+  drawerHost.innerHTML = drawerSidebarBodyHtml({
+    drawers: [
+      { id: 'drw_1', key: 'DD', name: 'Runbooks', tree: [{ id: 'pg_1', type: 'page', title: 'Startup' }] },
+      { id: 'drw_2', key: 'KB', name: 'Knowledge Base' },
+    ],
+    activeDrawerId: 'drw_1', activeNodeId: 'pg_1', view: 'space',
+  });
+  const drawerSwitcher = drawerHost.querySelector('[data-tree-root-switcher]');
+  assert.ok(drawerSwitcher, 'drawer root switcher rendered');
+  assert.ok(drawerSwitcher.querySelector('a[href="#/drawer/drawers/drw_1"].is-current'));
+  assert.ok(drawerSwitcher.querySelector('a[href="#/drawer/drawers/drw_2"]'));
+  assert.doesNotMatch(drawerHost.textContent, /All drawers/);
+  assert.ok(drawerHost.querySelector('.tt-drawer-side-tree a[href="#/drawer/pages/pg_1"]'));
 });
