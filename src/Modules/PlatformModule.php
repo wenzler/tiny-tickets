@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Modules;
+
+use TinyTickets\App;
+use TinyTickets\Controllers\PlatformController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Router;
+use TinyTickets\Dto\AuthContextDTO;
+
+/** Shared shell/platform endpoints: manifests, auth handler summary and main-app preference. */
+final class PlatformModule implements ModuleInterface
+{
+    public function id(): string
+    {
+        return 'platform';
+    }
+
+    public function registerRoutes(Router $router, App $app): void
+    {
+        $controller = new PlatformController($app->platformService, $app->auth);
+        $router->get('/api/platform/overview', fn (Request $r, array $p = []) => $controller->overview($r));
+        $router->get('/api/platform/main-app', fn (Request $r, array $p = []) => $controller->mainApp($r));
+        $router->patch('/api/platform/main-app', fn (Request $r, array $p = []) => $controller->updateMainApp($r));
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        $meta['platform'] = [
+            'mainApp' => $app->platformService->mainApp($ctx),
+            'setupRoute' => '/platform',
+            'manifestCatalog' => 'config/plugins.json',
+        ];
+        return $meta;
+    }
+}

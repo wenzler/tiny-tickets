@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "id": "tiny_tickets",
+      "kind": "core",
+      "moduleId": "incidents",
+      "label": "Tiny Tickets",
+      "brand": "Tiny Tickets",
+      "version": "1.0.0",
+      "description": "ITSM incident desk: incidents, changes, problems, service requests, knowledge, CMDB, reporting and administration.",
+      "railIcon": "bi-ticket-perforated-fill",
+      "railShortLabel": "TT",
+      "entryRoute": "/dashboard",
+      "sidebarNote": "ITSM incident desk",
+      "alwaysEnabled": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "modular-monolith",
+        "exposedScopes": [
+          "incidents:read",
+          "incidents:write",
+          "changes:read",
+          "changes:write",
+          "problems:read",
+          "problems:write",
+          "service_requests:read",
+          "service_requests:write",
+          "knowledge:read",
+          "knowledge:write",
+          "assets:read",
+          "assets:write",
+          "users:read",
+          "tasks:read",
+          "approvals:read"
+        ],
+        "requestedGrants": []
+      }
+    },
+    {
+      "id": "scope_crepe",
+      "kind": "workspace",
+      "moduleId": "projects",
+      "label": "Scope Crepe",
+      "brand": "Scope Crepe",
+      "version": "1.0.0",
+      "description": "Project delivery workspace: projects, backlogs, sprints, boards, roadmap, standups and ceremonies.",
+      "railIcon": "bi-kanban-fill",
+      "railShortLabel": "SC",
+      "entryRoute": "/projects",
+      "sidebarNote": "Project delivery workspace",
+      "primaryAction": {
+        "id": "new-project",
+        "label": "New project",
+        "icon": "bi-plus-lg",
+        "href": "/projects?new=1",
+        "permission": "projects.manage"
+      },
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "projects:read",
+          "projects:write",
+          "work_items:read",
+          "work_items:write",
+          "sprints:read",
+          "sprints:write",
+          "ceremonies:read",
+          "ceremonies:write"
+        ],
+        "requestedGrants": [
+          {
+            "app": "tiny_tickets",
+            "scopes": [
+              "incidents:read",
+              "problems:read"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "doc_drawer",
+      "kind": "workspace",
+      "moduleId": "drawer",
+      "label": "Doc Drawer",
+      "brand": "Doc Drawer",
+      "version": "1.0.0",
+      "description": "Documentation workspace: drawers, WYSIWYG Markdown pages, versioned files, immutable revisions and print/PDF.",
+      "railIcon": "bi-journal-richtext",
+      "railShortLabel": "DD",
+      "entryRoute": "/drawer",
+      "sidebarNote": "Documentation workspace",
+      "primaryAction": {
+        "id": "new-document",
+        "label": "New document",
+        "icon": "bi-plus-lg",
+        "href": "/drawer?new=1",
+        "permission": "drawer.edit"
+      },
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "drawers:read",
+          "drawers:write",
+          "drawer_files:read",
+          "drawer_files:write"
+        ],
+        "requestedGrants": []
+      }
+    }
+  ]
+}

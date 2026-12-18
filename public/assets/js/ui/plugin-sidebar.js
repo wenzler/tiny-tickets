@@ -46,18 +46,26 @@ export function pluginById(pluginId, meta = store.state.meta) {
   return pluginEntries(meta).find((plugin) => plugin.id === pluginId) || null;
 }
 
+const SETUP_RAIL = {
+  id: 'platform',
+  label: 'Setup',
+  icon: 'bi-gear-wide-connected',
+  route: '/platform',
+};
+
 export function renderAppRail(path, meta = store.state.meta) {
   const plugins = pluginEntries(meta);
-  if (!plugins.length) return '';
   const activePlugin = activePluginForPath(path, meta);
+  const setupActive = path === '/platform' || path.startsWith('/platform/');
   const items = [
-    { ...TT_RAIL, active: activePlugin === null },
+    { ...TT_RAIL, active: activePlugin === null && !setupActive },
     ...plugins.map((plugin) => ({ ...plugin, active: activePlugin === plugin.id })),
+    { ...SETUP_RAIL, active: setupActive, setup: true },
   ];
   return `<nav class="tt-app-rail" aria-label="Applications">
-    ${items.map((item) => `<a class="tt-app-rail-link${item.active ? ' active' : ''}" href="#${escapeHtml(item.route)}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}"${item.active ? ' aria-current="true"' : ''}>
+    ${items.map((item) => `<a class="tt-app-rail-link${item.active ? ' active' : ''}${item.setup ? ' tt-app-rail-setup' : ''}" href="#${escapeHtml(item.route)}" title="${escapeHtml(item.label)}" aria-label="${escapeHtml(item.label)}"${item.active ? ' aria-current="true"' : ''}>
       <span class="tt-app-rail-icon"><i class="bi ${escapeHtml(item.icon)}" aria-hidden="true"></i></span>
-      <span class="tt-app-rail-code">${escapeHtml(item.shortLabel)}</span>
+      ${item.shortLabel ? `<span class="tt-app-rail-code">${escapeHtml(item.shortLabel)}</span>` : ''}
     </a>`).join('')}
   </nav>`;
 }
@@ -99,7 +107,7 @@ export function pluginSidebarFootHtml(plugin, meta = store.state.meta) {
     </div>
     <div class="tt-plugin-foot-links">
       <a href="#${escapeHtml(plugin.route)}"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(plugin.id === 'doc_drawer' ? 'All drawers' : 'All projects')}</a>
-      ${canManage ? '<a href="#/admin/tenants"><i class="bi bi-gear" aria-hidden="true"></i>Workspace plugins</a>' : ''}
+      ${canManage ? '<a href="#/platform/apps"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i>Setup &amp; plugins</a>' : ''}
     </div>
   </div>`;
 }

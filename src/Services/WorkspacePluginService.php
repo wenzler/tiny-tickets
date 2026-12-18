@@ -54,10 +54,21 @@ final class WorkspacePluginService
         ],
     ];
 
-    public function __construct(private readonly StorageInterface $store, private readonly ProjectRepositoryInterface $projects, private readonly ?DrawerRepositoryInterface $drawers = null) {}
+    /** @var array<string, array<string, mixed>> */
+    private array $catalog;
+
+    /** @param array<string, array<string, mixed>>|null $catalog optional manifest catalogue keyed by plugin id */
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ProjectRepositoryInterface $projects,
+        private readonly ?DrawerRepositoryInterface $drawers = null,
+        ?array $catalog = null,
+    ) {
+        $this->catalog = $catalog !== null && $catalog !== [] ? $catalog : self::CATALOG;
+    }
 
     /** @return array<string, array<string, mixed>> */
-    public function catalog(): array { return self::CATALOG; }
+    public function catalog(): array { return $this->catalog; }
 
     /** @return string[] */
     public function enabledIds(string $tenantId): array
@@ -65,7 +76,7 @@ final class WorkspacePluginService
         if ($this->store->tenantFileExists($tenantId, self::FILE)) {
             $doc = $this->store->readTenant($tenantId, self::FILE, ['version' => 1, 'enabled' => []]);
             $ids = is_array($doc['enabled'] ?? null) ? $doc['enabled'] : [];
-            return array_values(array_intersect(array_keys(self::CATALOG), array_map('strval', $ids)));
+            return array_values(array_intersect(array_keys($this->catalog), array_map('strval', $ids)));
         }
         // Tenants without an explicit setting enable plugins whose data already exists.
         $ids = [];
@@ -91,7 +102,7 @@ final class WorkspacePluginService
     public function requireEnabled(AuthContextDTO $ctx, string $pluginId): void
     {
         if (!$this->isEnabled($ctx->tenant->id, $pluginId)) {
-            throw HttpException::forbidden('The ' . (self::CATALOG[$pluginId]['label'] ?? $pluginId) . ' workspace plugin is disabled for this tenant.', 'plugin_disabled');
+            throw HttpException::forbidden('The ' . ($this->catalog[$pluginId]['label'] ?? $pluginId) . ' workspace plugin is disabled for this tenant.', 'plugin_disabled');
         }
     }
 
@@ -101,7 +112,7 @@ final class WorkspacePluginService
         $enabled = $this->enabledIds($ctx->tenant->id);
         $canManage = $ctx->isMasterAdmin() || $ctx->can('admin.tenant');
         $rows = [];
-        foreach (self::CATALOG as $id => $plugin) {
+        foreach ($this->catalog as $id => $plugin) {
             $rows[] = $plugin + ['enabled' => in_array($id, $enabled, true)];
         }
         return ['plugins' => $rows, 'enabled' => $enabled, 'canManage' => $canManage];
@@ -113,7 +124,7 @@ final class WorkspacePluginService
         if (!$ctx->isMasterAdmin() && !$ctx->can('admin.tenant')) {
             throw HttpException::forbidden('Only master administrators or tenant administrators can configure workspace plugins.');
         }
-        if (!isset(self::CATALOG[$pluginId])) {
+        if (!isset($this->catalog[$pluginId])) {
             throw HttpException::validation(['plugin' => 'Select a valid workspace plugin.']);
         }
         $tenantId = $ctx->tenant->id;
@@ -127,7 +138,7 @@ final class WorkspacePluginService
             $doc['enabled'] = array_values(array_unique($ids));
             $doc['updatedAt'] = \TinyTickets\Support\Dates::now();
         }, ['version' => 1, 'enabled' => []]);
-        return ['plugin' => self::CATALOG[$pluginId] + ['enabled' => $enabled], 'enabled' => $ids];
+        return ['plugin' => $this->catalog[$pluginId] + ['enabled' => $enabled], 'enabled' => $ids];
     }
 
     /** @param array<string, mixed> $meta @return array<string, mixed> */

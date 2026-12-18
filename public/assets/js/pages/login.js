@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { setButtonLoading } from '../core/dom.js';
+import { mainAppHash } from '../core/main-app.js';
 
 const HERO_POINTS = [
   { icon: 'bi-diagram-3', title: 'ITSM incident handling', text: 'Priority matrix, SLA clocks, workflow and a complete audit timeline.' },
@@ -98,7 +99,7 @@ export function renderLoginPage() {
       const context = await dataSource.login(email, password);
       store.applyContext(context);
       dataSource.clearFormCache();
-      let next = '#/dashboard';
+      let next = mainAppHash();
       try {
         const intended = window.sessionStorage.getItem('tiny-tickets-intended');
         if (intended && intended.startsWith('#/') && !intended.startsWith('#/login')) {

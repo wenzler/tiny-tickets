@@ -18,6 +18,7 @@ import { renderFeedbackPage } from './pages/feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES, moduleEnabled } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
+import { mainAppHash } from './core/main-app.js';
 
 const router = new Router({ fallback: () => renderNotFoundPage() });
 
@@ -88,15 +89,15 @@ router
   .add('/', safe(async () => {
     if (!store.state.initialized) return redirect('/setup');
     if (!store.state.authenticated) return redirect('/login');
-    return redirect('/dashboard');
+    return redirect(mainAppHash().slice(1));
   }))
   .add('/setup', safe(async (ctx) => {
-    if (store.state.initialized) return redirect(store.state.authenticated ? '/dashboard' : '/login');
+    if (store.state.initialized) return redirect(store.state.authenticated ? mainAppHash().slice(1) : '/login');
     return renderSetupPage(ctx);
   }))
   .add('/login', safe(async () => {
     if (!store.state.initialized) return redirect('/setup');
-    if (store.state.authenticated) return redirect('/dashboard');
+    if (store.state.authenticated) return redirect(mainAppHash().slice(1));
     return renderLoginPage();
   }))
   .add('/unsubscribe', safe(async (ctx) => {

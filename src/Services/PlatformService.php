@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+namespace TinyTickets\Services;
+
+use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Support\Dates;
+use TinyTickets\Support\Input;
+
+/**
+ * Shell/platform composition: app manifests (core + workspace plugins),
+ * authentication handler summary and per-user main-app selection. This is the
+ * backing service for the shared Setup hub in the application rail.
+ */
+final class PlatformService
+{
+    private const FILE = 'platform_preferences.json';
+    private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+
+    public function __construct(
+        private readonly PluginCatalog $catalog,
+        private readonly WorkspacePluginService $plugins,
+        private readonly StorageInterface $store,
+        private readonly ?TenantDirectoryRepositoryInterface $directories = null,
+    ) {
+    }
+
+    /** @return array<string, mixed> */
+    public function overview(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $pluginList = $this->plugins->listFor($ctx);
+        $enabledOptional = $pluginList['enabled'];
+        $apps = [];
+        foreach ($this->catalog->all() as $app) {
+            $isCore = ($app['kind'] ?? '') === 'core';
+            $enabled = $isCore || in_array($app['id'], $enabledOptional, true);
+            $apps[] = $this->appPayload($app, $enabled, $isCore, (bool) $pluginList['canManage']);
+        }
+        $directory = $this->directories?->find($tenantId);
+        $isDirectoryEnabled = $directory !== null && $directory->enabled;
+        $canManageDirectory = $ctx->isMasterAdmin();
+        $canViewDirectoryDetails = $canManageDirectory || $ctx->can('admin.tenant');
+        $auth = [
+            'handler' => $isDirectoryEnabled ? 'ldap' : 'local',
+            'handlerLabel' => $isDirectoryEnabled ? 'LDAP / Active Directory' : 'Local accounts',
+            'availableHandlers' => [
+                ['id' => 'local', 'label' => 'Local accounts'],
+                ['id' => 'ldap', 'label' => 'LDAP / Active Directory'],
+            ],
+            'session' => 'PHP session cookie + CSRF token',
+            'apiTokens' => 'Bearer API tokens (hashed at rest; service accounts supported)',
+            'directory' => $directory === null ? null : [
+                'configured' => true,
+                'enabled' => $directory->enabled,
+                'host' => $canViewDirectoryDetails ? $directory->host : null,
+                'port' => $canViewDirectoryDetails ? $directory->port : null,
+                'encryption' => $canViewDirectoryDetails ? $directory->encryption : null,
+                'baseDn' => $canViewDirectoryDetails ? $directory->baseDn : null,
+                'userFilter' => $canViewDirectoryDetails ? $directory->userFilter : null,
+                'roleMappingsCount' => $canViewDirectoryDetails ? count($directory->roleMappings) : null,
+                'updatedAt' => $directory->updatedAt,
+            ],
+            'canManageDirectory' => $canManageDirectory,
+            'canViewDirectoryDetails' => $canViewDirectoryDetails,
+        ];
+        return [
+            'tenant' => ['id' => $tenantId, 'name' => $ctx->tenant->name, 'slug' => $ctx->tenant->slug],
+            'apps' => $apps,
+            'enabledApps' => array_values(array_map(static fn (array $a): string => $a['id'], array_filter($apps, static fn (array $a): bool => $a['enabled']))),
+            'auth' => $auth,
+            'mainApp' => $this->mainApp($ctx),
+            'storage' => $this->store->capabilities()->toArray(),
+            'permissions' => [
+                'canManagePlugins' => (bool) $pluginList['canManage'],
+                'canManageDirectory' => $canManageDirectory,
+                'canChooseMainApp' => true,
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function mainApp(AuthContextDTO $ctx): array
+    {
+        $preference = $this->preference($ctx);
+        $options = [];
+        foreach ($this->catalog->all() as $app) {
+            $isCore = ($app['kind'] ?? '') === 'core';
+            if (!$isCore && !$this->plugins->isEnabled($ctx->tenant->id, (string) $app['id'])) {
+                continue;
+            }
+            $options[] = [
+                'id' => (string) $app['id'],
+                'label' => (string) ($app['label'] ?? $app['brand'] ?? $app['id']),
+                'brand' => (string) ($app['brand'] ?? $app['label'] ?? $app['id']),
+                'description' => (string) ($app['description'] ?? ''),
+                'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
+                'railIcon' => (string) ($app['railIcon'] ?? 'bi-grid'),
+                'kind' => (string) ($app['kind'] ?? 'workspace'),
+            ];
+        }
+        $current = null;
+        if ($preference !== null) {
+            foreach ($options as $option) {
+                if ($option['id'] === $preference) {
+                    $current = $option;
+                    break;
+                }
+            }
+        }
+        if ($current === null) {
+            foreach ($options as $option) {
+                if ($option['id'] === 'tiny_tickets' || $option['kind'] === 'core') {
+                    $current = $option;
+                    break;
+                }
+            }
+        }
+        if ($current === null && $options !== []) {
+            $current = $options[0];
+        }
+        return [
+            'current' => $current['id'] ?? 'tiny_tickets',
+            'entryRoute' => $current['entryRoute'] ?? '/dashboard',
+            'label' => $current['label'] ?? 'Tiny Tickets',
+            'options' => $options,
+            'preferenceStored' => $preference !== null && $current !== null && ($current['id'] ?? '') === $preference,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function setMainApp(AuthContextDTO $ctx, array $input): array
+    {
+        $appId = trim((string) ($input['appId'] ?? ''));
+        $app = $this->catalog->find($appId);
+        if ($app === null) {
+            throw HttpException::validation(['appId' => 'Select a valid main app.']);
+        }
+        $isCore = ($app['kind'] ?? '') === 'core';
+        if (!$isCore && !$this->plugins->isEnabled($ctx->tenant->id, $appId)) {
+            throw HttpException::validation(['appId' => 'Enable this app before choosing it as your main app.']);
+        }
+        $tenantId = $ctx->tenant->id;
+        $userId = $ctx->user->id;
+        $now = Dates::now();
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $userId, $appId, $now): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $items = [];
+            foreach ($doc['items'] as $row) {
+                if (!is_array($row) || ($row['userId'] ?? null) === $userId) {
+                    continue;
+                }
+                $items[] = $row;
+            }
+            $items[] = ['tenantId' => $tenantId, 'userId' => $userId, 'mainApp' => $appId, 'updatedAt' => $now];
+            $doc['items'] = $items;
+        }, self::DEFAULT_DOC);
+        return $this->mainApp($ctx);
+    }
+
+    private function preference(AuthContextDTO $ctx): ?string
+    {
+        $doc = $this->store->readTenant($ctx->tenant->id, self::FILE, self::DEFAULT_DOC);
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['userId'] ?? null) === $ctx->user->id) {
+                $value = trim((string) ($row['mainApp'] ?? ''));
+                return $value !== '' ? $value : null;
+            }
+        }
+        return null;
+    }
+
+    /** @param array<string, mixed> $app @return array<string, mixed> */
+    private function appPayload(array $app, bool $enabled, bool $isCore, bool $canManage): array
+    {
+        return [
+            'id' => (string) $app['id'],
+            'kind' => (string) ($app['kind'] ?? 'workspace'),
+            'core' => $isCore,
+            'alwaysEnabled' => $isCore || (bool) ($app['alwaysEnabled'] ?? false),
+            'label' => (string) ($app['label'] ?? $app['brand'] ?? $app['id']),
+            'brand' => (string) ($app['brand'] ?? $app['label'] ?? $app['id']),
+            'version' => (string) ($app['version'] ?? '1.0.0'),
+            'description' => (string) ($app['description'] ?? ''),
+            'railIcon' => (string) ($app['railIcon'] ?? 'bi-puzzle'),
+            'railShortLabel' => (string) ($app['railShortLabel'] ?? strtoupper(substr((string) $app['id'], 0, 2))),
+            'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
+            'sidebarNote' => (string) ($app['sidebarNote'] ?? ''),
+            'enabled' => $enabled,
+            'canToggle' => !$isCore && $canManage,
+            'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
+        ];
+    }
+}

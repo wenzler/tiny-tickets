@@ -48,6 +48,10 @@ export class HttpDataSource {
     return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
   }
 
+  // --- Platform shell / setup hub -----------------------------------------
+  async getPlatformOverview() { return (await this.http.get('/platform/overview')).data; }
+  async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
+
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {
     if (!fresh && this.formCache.has(name)) {

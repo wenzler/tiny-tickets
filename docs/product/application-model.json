@@ -3245,6 +3245,38 @@
         "src/Services/DrawerService.php",
         "public/assets/js/pages/drawer*.js"
       ]
+    },
+    {
+      "id": "platform_shell_manifests",
+      "label": "Platform shell, app manifests and Setup hub",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Shared shell with PluginCatalog manifests (core Tiny Tickets app + workspace plugins declaring exposed API scopes/requested grants), always-present app rail with Setup sprocket, Setup hub for auth handler summary, app/plugin configuration and per-user main-app selection, persisted preferences and auth metadata.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "dashboard",
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "config/plugins.json",
+        "src/Services/PluginCatalog.php",
+        "src/Services/PlatformService.php",
+        "src/Modules/PlatformModule.php",
+        "public/assets/js/pages/platform.js",
+        "public/assets/js/ui/plugin-sidebar.js",
+        "public/assets/js/ui/shell.js"
+      ],
+      "docs": [
+        "docs/platform-shell.md"
+      ]
     }
   ],
   "views": [
@@ -4970,6 +5002,35 @@
         "service_operations_manager",
         "portfolio_manager",
         "strategic_product_manager"
+      ]
+    },
+    {
+      "id": "DEC-020",
+      "title": "Platform shell uses declarative app manifests, a Setup hub and per-user main-app selection",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Tiny Tickets, Scope Crepe and Doc Drawer share one shell; authentication configuration, plugin enablement and default landing app need a single top-level area as apps move toward independently deployable frontends over shared JSON APIs.",
+      "decision": "Load app/plugin metadata from config/plugins.json with core Tiny Tickets as an always-on app manifest. Always render the app rail with TT, enabled workspace plugins and a Setup sprocket route (/platform). Add Setup views for authentication handler summary, app/plugin manifests and enablement, and a per-user/tenant main-app preference persisted in platform_preferences.json and exposed in meta.platform.mainApp. Default post-login/root redirects use the selected main app with core fallback. Scope/requested-grant declarations are manifest metadata for future enforced service tokens.",
+      "rationale": "Establishes the shell, manifest and setup surfaces without prematurely splitting persistence or exposing unenforced remote credentials.",
+      "alternatives": [
+        "Keep plugin configuration only under Tenants",
+        "Hard-code plugin metadata in frontend modules",
+        "Implement remote storage adapters before identity/scopes"
+      ],
+      "consequences": [
+        "Tiny Tickets core is represented as an app manifest alongside plugins",
+        "Setup hub centralizes auth overview, plugin configuration and default app choice",
+        "Manifest scopes/grants are declarative until the service-token/grant chunk",
+        "Next chunks: expiring service credentials/grants, versioned domain APIs/remote frontends, stateless Postgres topology"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
       ]
     }
   ]

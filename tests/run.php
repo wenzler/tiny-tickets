@@ -5548,6 +5548,53 @@ test('shared tasks/checklists and approval chains work across parent records', f
 
 echo "\nSQLite storage backend, migration and contract\n";
 
+test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $overview = $app->platformService->overview($ctx);
+    same('local', $overview['auth']['handler']);
+    same('Local accounts', $overview['auth']['handlerLabel']);
+    same('json', $overview['storage']['driver']);
+    $apps = [];
+    foreach ($overview['apps'] as $appRow) {
+        $apps[$appRow['id']] = $appRow;
+    }
+    ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer']), 'manifest catalogue includes core and workspace apps');
+    same('core', $apps['tiny_tickets']['kind']);
+    ok($apps['tiny_tickets']['core'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['alwaysEnabled'] && !$apps['tiny_tickets']['canToggle']);
+    same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
+    ok(in_array('incidents:read', $apps['tiny_tickets']['manifest']['exposedScopes'], true));
+    ok(in_array('projects:read', $apps['scope_crepe']['manifest']['exposedScopes'], true));
+    ok(isset($apps['scope_crepe']['manifest']['requestedGrants'][0]['scopes']));
+
+    // Default main app is Tiny Tickets, then per-user preference can switch to an enabled workspace app.
+    $defaultMain = $app->platformService->mainApp($ctx);
+    same('tiny_tickets', $defaultMain['current']);
+    same('/dashboard', $defaultMain['entryRoute']);
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
+    $set = $app->platformService->setMainApp($ctx, ['appId' => 'scope_crepe']);
+    same('scope_crepe', $set['current']);
+    same('/projects', $set['entryRoute']);
+    same('Scope Crepe', $set['label']);
+    $meta = $app->metaService->build($ctx);
+    same('scope_crepe', $meta['platform']['mainApp']['current']);
+    same('/projects', $meta['platform']['mainApp']['entryRoute']);
+    ok(in_array('scope_crepe', array_column($meta['platform']['mainApp']['options'], 'id'), true));
+
+    // Invalid app and disabled app selection are rejected with validation errors.
+    expectHttp(fn () => $app->platformService->setMainApp($ctx, ['appId' => 'unknown_app']), 422, 'validation_failed');
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', false);
+    expectHttp(fn () => $app->platformService->setMainApp($ctx, ['appId' => 'doc_drawer']), 422, 'validation_failed');
+
+    // Disabling the preferred app falls back to the core app and drops it from selectable options.
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', false);
+    $fallback = $app->platformService->mainApp($ctx);
+    same('tiny_tickets', $fallback['current']);
+    same('/dashboard', $fallback['entryRoute']);
+    ok(!in_array('scope_crepe', array_column($fallback['options'], 'id'), true));
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+});
+
 test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {
     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
         ok(true, 'pdo_sqlite is not available in this PHP runtime; SQLite backend test skipped.');

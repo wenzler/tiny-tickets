@@ -3072,3 +3072,6 @@ a.tt-asset-linked:hover {
 .tt-access-row { display: grid; grid-template-columns: 140px minmax(180px, 1fr) minmax(150px, 190px) auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }
 .tt-access-row [hidden] { display: none !important; }
 @media (max-width: 767.98px) { .tt-access-row { grid-template-columns: 1fr; } }
+
+.tt-app-rail-setup { margin-top: auto; border-top: 1px solid color-mix(in srgb, var(--tt-border) 70%, transparent); padding-top: 12px; }
+.tt-shell.is-setup-app .tt-sidebar { border-right-color: color-mix(in srgb, var(--tt-accent) 22%, var(--tt-border)); }

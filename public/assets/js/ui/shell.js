@@ -11,6 +11,7 @@ import { activePluginForPath, brandForPath } from '../modules/index.js';
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
+import { mainAppHash, mainAppLabel } from '../core/main-app.js';
 
 
 /**
@@ -96,11 +97,11 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const roleLabel = user?.roleLabel || '';
   const canCreate = store.can('tickets.create');
   const meta = store.state.meta || {};
-  const pluginEntries = enabledPluginEntries(meta);
-  const hasRail = pluginEntries.length > 0;
+  const setupMode = path === '/platform' || path.startsWith('/platform/');
   const activePluginId = activePluginForPath(path, meta);
   const activePlugin = activePluginId ? pluginById(activePluginId, meta) : null;
-  const pluginMode = activePlugin !== null;
+  const pluginMode = activePlugin !== null && !setupMode;
+  const hasRail = true;
 
   const tinyTicketsSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#/dashboard" aria-label="Tiny Tickets dashboard">
@@ -126,12 +127,44 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml()}</div>
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
+  const setupLinks = [
+    { href: '#/platform', label: 'Overview', icon: 'bi-grid-1x2', active: path === '/platform' },
+    { href: '#/platform/auth', label: 'Authentication', icon: 'bi-shield-lock', active: path === '/platform/auth' },
+    { href: '#/platform/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/platform/apps' },
+    { href: '#/platform/main-app', label: 'Main app', icon: 'bi-window-stack', active: path === '/platform/main-app' },
+  ];
+  const setupSidebar = `<div class="tt-sidebar-head">
+      <a class="tt-brand" href="#/platform" aria-label="Platform setup overview">
+        <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i></span>
+        <span class="tt-brand-text">
+          <span class="tt-brand-name">Setup</span>
+          <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
+        </span>
+      </a>
+    </div>
+    <div class="tt-sidebar-nav">
+      <div class="tt-nav-section">
+        <div class="tt-nav-label">Platform</div>
+        <nav class="nav flex-column gap-1" aria-label="Setup sections">
+          ${setupLinks.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
+        </nav>
+      </div>
+    </div>
+    <div class="tt-sidebar-foot">
+      <div class="tt-sidebar-note">
+        <i class="bi bi-window-stack" aria-hidden="true"></i>
+        <span>Main app: ${escapeHtml(mainAppLabel(meta))}<br><span class="text-body-secondary">Shell · auth · apps · defaults</span></span>
+      </div>
+      <div class="tt-plugin-foot-links">
+        <a href="${escapeHtml(mainAppHash(meta))}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>Open ${escapeHtml(mainAppLabel(meta))}</a>
+      </div>
+    </div>`;
 
   app.innerHTML = `
-    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}" data-workspace-app="${pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets'}">
-      ${hasRail ? renderAppRail(path, meta) : ''}
-      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation'}">
-        ${pluginMode ? pluginSidebar : tinyTicketsSidebar}
+    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupMode ? ' is-setup-app' : ''}" data-workspace-app="${setupMode ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
+      ${renderAppRail(path, meta)}
+      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupMode ? 'Setup navigation' : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation')}">
+        ${setupMode ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>
       <div class="tt-main">
@@ -143,7 +176,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
-              <span class="text-body-secondary" data-context-brand>${escapeHtml(brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets')}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupMode ? 'Setup' : (brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">

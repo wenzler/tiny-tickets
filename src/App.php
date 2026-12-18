@@ -33,6 +33,7 @@ use TinyTickets\Modules\SecurityModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
+use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\SlaModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
@@ -139,6 +140,8 @@ use TinyTickets\Services\TicketService;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\WorkflowParentService;
+use TinyTickets\Services\PluginCatalog;
+use TinyTickets\Services\PlatformService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Support\AttachmentStorage;
 use TinyTickets\Support\Dates;
@@ -257,6 +260,8 @@ final class App
     public readonly SprintService $sprintService;
     public readonly StandupService $standupService;
     public readonly WorkspacePluginService $workspacePlugins;
+    public readonly PluginCatalog $pluginCatalog;
+    public readonly PlatformService $platformService;
 
 
     public readonly string $baseUrl;
@@ -327,10 +332,12 @@ final class App
         $this->standupSessionsRepo = new JsonStandupSessionRepository($this->store);
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
         $this->projectAccess = new ProjectAccessService($this->projectsRepo);
-        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo);
+        $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
+        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->optional());
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
@@ -479,6 +486,7 @@ final class App
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ProblemModule());
         $this->modules->register(new WorkflowModule());
+        $this->modules->register(new PlatformModule());
         $this->modules->register(new ServiceRequestModule());
         $this->modules->register(new KnowledgeModule());
         $this->modules->register(new SlaModule());
