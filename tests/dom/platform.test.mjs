@@ -84,10 +84,10 @@ function overviewPayload(overrides = {}) {
     storage: { driver: 'sqlite', transactions: true, multiWriter: true, tenantScopedTree: false },
     sharedAdmin: [
       { id: 'users', label: 'Users & roles', description: 'Tenant user accounts, role assignments and API tokens.', href: '/admin/users', icon: 'bi-people-fill' },
-      { id: 'groups', label: 'Support groups', description: 'Shared support groups / queues.', href: '/admin/groups', icon: 'bi-diagram-3-fill' },
+      { id: 'groups', label: 'Teams & groups', description: 'Shared team/group identity and membership.', href: '/admin/groups', icon: 'bi-diagram-3-fill' },
       { id: 'tenants', label: 'Workspace & directory', description: 'Organisation settings and LDAP / Active Directory.', href: '/admin/tenants', icon: 'bi-buildings-fill' },
-      { id: 'mail', label: 'Mail queues & agents', description: 'Central no-reply mail queues and agents.', href: '/admin/mail', icon: 'bi-envelope-arrow-up-fill' },
-      { id: 'notifications', label: 'Email log & outbox', description: 'Queued outbox delivery attempts and retries.', href: '/admin/notifications', icon: 'bi-envelope-check-fill' },
+      { id: 'mail', label: 'Mail accounts & delivery agents', description: 'Central sender mail accounts and delivery agents.', href: '/admin/mail', icon: 'bi-envelope-arrow-up-fill' },
+      { id: 'notifications', label: 'Outbox & email log', description: 'Queued outbox delivery attempts and retries.', href: '/admin/notifications', icon: 'bi-envelope-check-fill' },
     ],
     permissions: { canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
     ...overrides,

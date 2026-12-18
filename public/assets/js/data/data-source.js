@@ -287,6 +287,22 @@ export class HttpDataSource {
     return this.http.get('/mail-agents');
   }
 
+  async getNotificationSettings() {
+    return (await this.http.get('/notifications/settings')).data;
+  }
+
+  async updateNotificationSettings(payload) {
+    return (await this.http.patch('/notifications/settings', payload)).data;
+  }
+
+  async listSupportQueues() {
+    return (await this.http.get('/support-queues')).data;
+  }
+
+  async updateSupportQueue(id, payload) {
+    return (await this.http.patch(`/support-queues/${encodeURIComponent(id)}`, payload)).data;
+  }
+
   // --- Routing rules -------------------------------------------------------
   async listRoutingRules() {
     return this.http.get('/routing-rules');

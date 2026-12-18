@@ -1,6 +1,7 @@
 /**
- * Support group administration: routing targets and the unit of agent
- * visibility. Group membership itself is edited on the Users page.
+ * Shared kernel teams / groups administration: identity, membership unit and
+ * application ACL/scope principal. Tiny Tickets support-queue behaviour lives
+ * in the Tiny Tickets app (Support queues).
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
@@ -14,19 +15,19 @@ import { pageErrorHtml } from '../ui/page-error.js';
 export async function renderGroupsPage(navCtx) {
   const shell = renderShell({
     path: '/admin/groups',
-    title: 'Support groups',
-    subtitle: 'Routing targets and the teams that work incidents. Agents can see unassigned incidents routed to their groups.',
-    actionsHtml: '<button type="button" class="btn btn-primary" data-action="add-group"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add group</button>',
+    title: 'Teams & groups',
+    subtitle: 'Shared team/group identity used for membership, scoped permissions and application ACLs.',
+    actionsHtml: '<button type="button" class="btn btn-primary" data-action="add-group"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add team</button>',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-        <div>A rule routes incidents to a group, then the rule's assignment strategy picks an agent: round robin, least busy, or group queue. Add people to a group from <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>.</div>
+        <div>Teams/groups are shared identity records used for membership, scoped role assignments and application ACLs (for example Doc Drawer group access). Add people on <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>. Tiny Tickets routing strategies, support-queue mail bindings and inbound policy are configured inside the Tiny Tickets app under <a href="#/admin/support-queues" class="fw-semibold">Support queues</a> when it is enabled.</div>
       </div>
       <section class="tt-card tt-table-card" aria-labelledby="groups-title">
         <div class="tt-card-head">
           <div>
-            <h2 class="tt-card-title" id="groups-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Groups in ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">Deactivating a group keeps historical incidents intact, but routing skips it and it cannot be chosen for new assignments.</p>
+            <h2 class="tt-card-title" id="groups-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Teams &amp; groups in ${escapeHtml(store.state.tenant.name)}</h2>
+            <p class="tt-card-subtitle">Deactivating a team keeps historical records and ACL references intact, but it cannot be chosen for new scopes, ACLs or support queues.</p>
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
@@ -49,36 +50,24 @@ export async function renderGroupsPage(navCtx) {
   function renderTable() {
     const host = shell.app.querySelector('#groups-table-host');
     if (!host) return;
-    host.innerHTML = '<table id="groups-table" aria-label="Support groups"></table>';
+    host.innerHTML = '<table id="groups-table" aria-label="Teams and groups"></table>';
     initDataTable('#groups-table', {
-      entityLabel: 'support groups',
+      entityLabel: 'teams and groups',
       data: rows,
       pageSize: 10,
       searchPlaceholder: 'Search groups…',
       columns: [
         {
           field: 'name',
-          title: 'Group',
+          title: 'Team / group',
           sortable: true,
           formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} <span class="tt-code-pill ms-1">${escapeHtml(row.code)}</span></span><span class="tt-cell-sub">${escapeHtml(row.description || 'No description')}</span>`,
-        },
-        {
-          field: 'routingStrategyLabel',
-          title: 'Default strategy',
-          sortable: true,
-          formatter: (value) => `<span class="tt-chip"><i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(value)}</span>`,
         },
         {
           field: 'memberSummary',
           title: 'Members',
           sortable: false,
           formatter: (value, row) => `<span class="tt-cell-main fw-normal">${escapeHtml(value)}</span><span class="tt-cell-sub">${escapeHtml(row.memberNames || 'No members assigned')}</span>`,
-        },
-        {
-          field: 'email',
-          title: 'Shared mailbox',
-          sortable: false,
-          formatter: (value) => value ? `<span class="fw-normal">${escapeHtml(value)}</span>` : '<span class="text-body-secondary">—</span>',
         },
         {
           field: 'active',
@@ -110,7 +99,7 @@ export async function renderGroupsPage(navCtx) {
       renderTable();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load support groups');
+      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load teams and groups');
     }
   }
 
@@ -119,12 +108,12 @@ export async function renderGroupsPage(navCtx) {
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add support group',
-        formName: 'group',
-        values: { routingStrategy: 'round_robin', active: true },
+        title: 'Add team / group',
+        formName: 'team',
+        values: { active: true },
         context: { isCreate: true },
-        submitLabel: 'Create group',
-        busyLabel: 'Creating group…',
+        submitLabel: 'Create team',
+        busyLabel: 'Creating team…',
         onSubmit: async (values) => {
           const payload = { ...values };
           if (payload.active === undefined) payload.active = true;
@@ -132,12 +121,12 @@ export async function renderGroupsPage(navCtx) {
         },
       });
       if (created) {
-        toast(`Support group “${created.name}” was created with code ${created.code}.`, { type: 'success', title: 'Group created' });
+        toast(`Team “${created.name}” was created with code ${created.code}.`, { type: 'success', title: 'Team created' });
         await refreshContext();
         await loadGroups();
       }
     } catch (error) {
-      toast(error.message || 'Unable to create the group.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || 'Unable to create the team.', { type: 'danger', title: 'Create failed' });
     }
   }
 
@@ -145,27 +134,25 @@ export async function renderGroupsPage(navCtx) {
     try {
       const updated = await openFormModal({
         title: `Edit ${group.name}`,
-        formName: 'group',
+        formName: 'team',
         values: {
           name: group.name,
           code: group.code,
-          routingStrategy: group.routingStrategy,
-          email: group.email || '',
           description: group.description || '',
           active: Boolean(group.active),
         },
         context: { isCreate: false },
-        submitLabel: 'Save group',
-        busyLabel: 'Saving group…',
+        submitLabel: 'Save team',
+        busyLabel: 'Saving team…',
         onSubmit: async (values) => dataSource.updateGroup(group.id, values),
       });
       if (updated) {
-        toast(`Support group “${updated.name}” was updated.`, { type: 'success', title: 'Group saved' });
+        toast(`Team “${updated.name}” was updated.`, { type: 'success', title: 'Team saved' });
         await refreshContext();
         await loadGroups();
       }
     } catch (error) {
-      toast(error.message || 'Unable to update the group.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || 'Unable to update the team.', { type: 'danger', title: 'Save failed' });
     }
   }
 

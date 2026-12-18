@@ -50,7 +50,9 @@
           "categories",
           "views",
           "security",
-          "routing_rules"
+          "routing_rules",
+          "notification_settings",
+          "support_queues"
         ],
         "frontendModules": [
           "incidents",
@@ -86,7 +88,9 @@
           "/api/assets",
           "/api/categories",
           "/api/lists",
-          "/api/routing-rules"
+          "/api/routing-rules",
+          "/api/notifications/settings",
+          "/api/support-queues"
         ]
       },
       "builtIn": true,
@@ -110,7 +114,9 @@
         "categories",
         "views",
         "security",
-        "routing_rules"
+        "routing_rules",
+        "notification_settings",
+        "support_queues"
       ],
       "frontendModules": [
         "incidents",
@@ -146,7 +152,9 @@
         "/api/assets",
         "/api/categories",
         "/api/lists",
-        "/api/routing-rules"
+        "/api/routing-rules",
+        "/api/notifications/settings",
+        "/api/support-queues"
       ]
     },
     {

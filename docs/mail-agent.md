@@ -1,6 +1,6 @@
 # Mail agent and message gateway
 
-Tiny Tickets core no longer speaks SMTP or IMAP. It renders notifications, queues them against a tenant **mail queue** (one mailbox email address per queue) and exposes a token-authenticated message-gateway API. A separate CLI process, `bin/mail-agent`, leases queued messages, delivers them through locally configured SMTP accounts, retries transient failures and reports sent/failed status. Its IMAP polling is used **only** to inspect mail-daemon delivery-status notifications (DSNs/bounces) for undelivered mail.
+Tiny Tickets core no longer speaks SMTP or IMAP. It renders notifications, queues them in the outbox against a tenant **mail account** (one sender/mailbox email address per account) and exposes a token-authenticated message-gateway API. A separate CLI process, `bin/mail-agent`, leases queued messages, delivers them through locally configured SMTP accounts, retries transient failures and reports sent/failed status. Its IMAP polling is used **only** to inspect mail-daemon delivery-status notifications (DSNs/bounces) for undelivered mail.
 
 ```text
 ticket/event ──► core NotificationService ──► outbox.json (queued, queueId/messageId)
@@ -13,9 +13,18 @@ ticket/event ──► core NotificationService ──► outbox.json (queued, q
 
 This keeps mail network access/credentials in a DMZ-friendly process, lets operators replace SMTP/IMAP with their own agent against the API, and keeps core focused on queues and message state.
 
+## Mail accounts, outbox and support queues
+
+- **Mail accounts** (legacy class/API naming `MailQueue` / `/api/mail-queues`; preferred alias `/api/mail-accounts`) are central kernel sender/mailbox identities. Fields: account name, From/mailbox address, enabled, default notification account, outbound capability and inbound capability. They do not store SMTP/IMAP credentials and are not support queues.
+- **Outbox** is the actual delivery queue: messages with queueId/mail-account id, lease token, attempts, sent/failed status, bounce state and retry.
+- **Applications bind accounts to their own use cases.** In Tiny Tickets, Setup → Mail accounts owns the transport identities, while Tiny Tickets → Notification settings chooses the app default mail account plus optional per-support-queue account and inbound eligibility. Support queues themselves are configured in Tiny Tickets → Support queues over shared Teams & groups; routing strategy is TT-owned.
+- Resolution order for Tiny Tickets notifications: per-support-queue linked account → Tiny Tickets app default account → mail account marked default → first enabled outbound account. Legacy fallback to first enabled account remains for migrated data.
+- **Support queues cannot currently receive mail from distinct agents.** A support queue is a workflow routing/ownership queue. The existing inbound agent skeleton only appends a requester reply to an existing incident when In-Reply-To/References matches a prior notification Message-ID and sender matches the requester; it never creates tickets or routes to a support queue.
+
+
 ## Setup checklist
 
-1. **Mail queue**: in **Mail queues & agents** (`#/admin/mail`), create/edit the tenant queue. A queue is associated 1:1 with one mailbox email address (default `no-reply@<slug>.example` is created automatically).
+1. **Mail account**: in **Setup → Mail accounts & delivery** (`#/admin/mail`), create/edit the tenant mail account. An account is associated 1:1 with one mailbox/From address (default `no-reply@<slug>.example` is created automatically, marked default and outbound). Mark additional accounts inbound-capable only when an agent/app binding needs that capability.
 2. **Gateway user and token**:
    - Create a tenant-bound service account with the `message_gateway` role (for example `mail-agent@example.org`). In an LDAP tenant provision it from a directory entry and set account type **Service account** (forced API-key-only); in a local tenant create a local service account without a password.
    - Create a token of type **Mail gateway** when prompted (or under **Users & roles → API tokens**). The plaintext token `tt_…` is shown once; only its SHA-256 hash is stored.
@@ -78,7 +87,7 @@ Example `/etc/tiny-tickets/mail-agent.json`:
 - `apiUrl` can include a subdirectory and ends in `/api`; alternatively use `baseUrl` (e.g. `https://tickets.example.org`) plus optional `basePath` (e.g. `/tickets`). `TINY_TICKETS_URL`/`TINY_TICKETS_TOKEN` environment variables are fallbacks.
 - `smtp.encryption`: `tls` (STARTTLS), `ssl` (implicit TLS) or `none`; `tlsVerify` controls certificate validation.
 - SMTP AUTH uses SASL PLAIN or LOGIN when `username` is present.
-- The agent only leases queues whose email matches a configured account email; aliases, extra recipient rules or custom mail backends belong in your own agent/filter extensions.
+- The agent only leases outbox messages whose mail account email matches a configured account email; aliases, extra recipient rules or custom mail backends belong in your own agent/filter extensions.
 - The `Message-ID` generated by core for each queued message is preserved in the MIME message so a DSN bounce can be matched back to the original outbox message.
 
 ### Commands
@@ -172,7 +181,7 @@ Example config skeleton:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/agent/mail/queues` | Tenant queues visible to the token (id/name/email/enabled). |
+| GET | `/api/agent/mail/queues` | Tenant mail accounts visible to the token (legacy path name; id/name/email/enabled). |
 | POST | `/api/agent/mail/lease` | Atomically lease queued messages: `{accountEmails:[...], limit?, leaseSeconds?}`. Expired leases can be reclaimed. |
 | POST | `/api/agent/mail/messages/{id}/ack` | Mark leased message sent: `{leaseToken, transport?}`. |
 | POST | `/api/agent/mail/messages/{id}/fail` | Mark leased message failed: `{leaseToken, error, transport?}`. |

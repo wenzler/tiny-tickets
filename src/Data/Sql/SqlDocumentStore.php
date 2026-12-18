@@ -524,7 +524,7 @@ final class SqlDocumentStore implements StorageInterface
             'attachments.json' => ['table' => 'attachments', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'filename' => 'filename', 'sha256' => 'sha256', 'size_bytes' => 'sizeBytes']],
             'routing_rules.json' => ['table' => 'routing_rules', 'columns' => ['name' => 'name', 'order' => 'order', 'active' => 'active']],
             'outbox.json' => ['table' => 'outbox_messages', 'columns' => ['queue_id' => 'queueId', 'ticket_number' => 'ticketNumber', 'created_at' => 'createdAt', 'lease_expires_at' => 'leaseExpiresAt']],
-            'mail_queues.json' => ['table' => 'mail_queues', 'columns' => ['email' => 'email']],
+            'mail_queues.json' => ['table' => 'mail_queues', 'columns' => ['email' => 'email', 'is_default' => 'isDefault', 'outbound_enabled' => 'outboundEnabled', 'inbound_enabled' => 'inboundEnabled']],
             'tenant_directories.json' => ['table' => 'tenant_directories', 'columns' => ['enabled' => 'enabled']],
             'tenant_categories.json' => ['table' => 'categories', 'columns' => ['object_type' => 'objectType', 'key' => 'key', 'name' => 'name', 'active' => 'active']],
             'tenant_value_lists.json' => ['table' => 'data_list_entries', 'columns' => ['list_key' => 'listKey', 'key' => 'key', 'label' => 'label', 'active' => 'active']],

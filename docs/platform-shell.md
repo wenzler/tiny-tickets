@@ -34,14 +34,21 @@ Declared scopes/requested grants are **manifest metadata** for now; enforcement 
 The Setup shell owns the shared kernel administration that must remain available even when Tiny Tickets (or every other app) is disabled:
 
 - **Users & roles** (`#/admin/users`) — tenant accounts, role assignments and API tokens.
-- **Support groups** (`#/admin/groups`) — shared support groups/queues used by routing, ownership and app ACLs.
+- **Teams & groups** (`#/admin/groups`) — shared identity/team records (name/code/description/active) used for membership, scoped permissions and app ACLs. Tiny Tickets routing strategies and support-queue behaviour are **not** configured here.
 - **Workspace & directory** (`#/admin/tenants`) — organisation settings, tenant transfer and LDAP/AD directory configuration.
-- **Mail queues & agents** (`#/admin/mail`) — central no-reply mail queues mapped to mailbox accounts, agent heartbeats and queue management shared by apps (alongside scheduling/outbox infrastructure, not owned by Tiny Tickets).
-- **Email log & outbox** (`#/admin/notifications`) — queued notification outbox, delivery attempts/failures and retries.
+- **Mail accounts & delivery agents** (`#/admin/mail`) — central sender/mailbox identities: one email address (From/mailbox), enabled/default flags, outbound/inbound capability, agent heartbeats. Mail accounts are not support queues; SMTP/IMAP credentials stay in agent config. Legacy `/api/mail-queues` paths remain as compatibility aliases alongside `/api/mail-accounts`.
+- **Outbox & email log** (`#/admin/notifications`) — the actual delivery queue: queued/leased/sent/failed outbox messages, attempts, failures, bounces and retries.
+
+**Tiny Tickets app administration** (only when the Tiny Tickets app is enabled) owns app-level configuration over these kernel primitives:
+
+- **Support queues** (`#/admin/support-queues`) — support queue identity is a shared Teams & groups record; Tiny Tickets owns its routing strategy, optional linked mail account and inbound eligibility. No support queue is created in Setup.
+- **Notification settings** (`#/admin/notification-settings`) — Tiny Tickets chooses its default central mail account and optional per-support-queue mail account/inbound bindings. If unset, resolution falls back to the tenant default mail account then the first enabled outbound account.
+- **Routing rules**, **Data management**, **SLA levels**, Assets/DCIM remain Tiny Tickets administration.
+- Support-queue groups cannot receive mail from a distinct agent automatically today: the built-in inbound agent skeleton only appends requester replies to existing notification threads; inbound-enabled accounts + support-queue bindings prepare the configuration for future inbound ticket creation.
 
 These pages render inside the Setup shell (`is-setup-app`, Setup sidebar active) whenever visited, regardless of whether Tiny Tickets is enabled. The Setup sidebar exposes them under **Shared administration**, filtered by the viewer's permissions, and the Setup Overview card lists the available entries. Setup API endpoints for users, groups, tenants, directory, notifications/outbox and mail queues/agents remain ungated when Tiny Tickets is disabled; only Tiny Tickets-owned prefixes (including `/api/routing-rules`) return `403 plugin_disabled`.
 
-Routing rules are explicitly Tiny Tickets-owned: backend routes live in `RoutingRuleModule` (`routing_rules`, declared in `tiny_tickets.moduleIds`), the frontend routing page/nav lives in `modules/routing.js` with `app: 'tiny_tickets'`, and `/api/routing-rules` is in `tiny_tickets.apiPrefixes`. Disabling Tiny Tickets hides routing configuration while leaving shared identity and mail administration available.
+Routing rules, support queues and notification settings are explicitly Tiny Tickets-owned: backend routes live in `RoutingRuleModule`, `SupportQueueModule` and `NotificationSettingsModule` (declared in `tiny_tickets.moduleIds`), frontend pages/nav live in `modules/routing.js`, `modules/support-queues.js` and `modules/notification-settings.js` with `app: 'tiny_tickets'`, and their API prefixes are in `tiny_tickets.apiPrefixes`. Disabling Tiny Tickets hides those app surfaces while leaving shared Teams & groups, users and central mail accounts/agents/outbox available.
 
 ### Main-app preference and auth flow
 
@@ -49,7 +56,7 @@ Routing rules are explicitly Tiny Tickets-owned: backend routes live in `Routing
 - `GET /api/platform/overview`, `GET /api/platform/main-app`, `PATCH /api/platform/main-app` are served by `PlatformModule`/`PlatformController`; metadata contributed to `/api/auth/context` includes `meta.platform.mainApp` (`current`, `entryRoute`, `label`, enabled `options`).
 - Root `/`, post-login redirect and already-authenticated `/login` redirects use `mainAppHash()` (`public/assets/js/core/main-app.js`) to open the preferred app route (fallback `#/dashboard`).
 - If a preferred app is disabled or unknown, `PlatformService` falls back to the first enabled app in manifest order; if no apps are enabled it returns the Setup fallback (`current: platform`, `entryRoute: /platform`, `fallbackToSetup: true`) and removes disabled apps from selectable options.
-- **Backend gating**: `App::handle` maps request paths to manifest `apiPrefixes` and returns `403 plugin_disabled` when the owning app is disabled for the authenticated tenant. `ModuleRegistry::contributeMeta` skips modules owned by disabled apps (`moduleIds`), and frontend `moduleEnabled()`/navigation hide disabled app routes/nav while always keeping Setup reachable. Kernel admin paths (`/admin/users`, `/admin/groups`, `/admin/tenants`, `/admin/mail`, `/admin/notifications`) always use the Setup shell/sidebar and active sprocket; Tiny Tickets-owned admin paths such as `/admin/routing` remain gated by the app.
+- **Backend gating**: `App::handle` maps request paths to manifest `apiPrefixes` and returns `403 plugin_disabled` when the owning app is disabled for the authenticated tenant. `ModuleRegistry::contributeMeta` skips modules owned by disabled apps (`moduleIds`), and frontend `moduleEnabled()`/navigation hide disabled app routes/nav while always keeping Setup reachable. Kernel admin paths (`/admin/users`, `/admin/groups`, `/admin/tenants`, `/admin/mail`, `/admin/notifications`) always use the Setup shell/sidebar and active sprocket; Tiny Tickets-owned admin paths (`/admin/routing`, `/admin/support-queues`, `/admin/notification-settings`) remain gated by the app.
 
 ## Current architecture boundaries
 
@@ -67,4 +74,5 @@ Routing rules are explicitly Tiny Tickets-owned: backend routes live in `Routing
 ## Tests
 
 - PHP (`tests/run.php`): unified manifest catalogue (Tiny Tickets/Scope Crepe/Doc Drawer, built-in/exposed scopes/requested grants/module/API ownership), auth summary default local handler, shared admin overview entries, main-app default/selection/rejection of invalid or disabled apps, metadata contribution/fallback, Tiny Tickets per-tenant disable/enable with API-prefix and module-meta gating, routing owned by TT while users/groups/mail queues/outbox remain enabled, permission gating.
+- DOM (`tests/dom/mail-support.test.mjs`): mail account/agent terminology + capabilities/default badges, Teams & groups kernel form split, Support queues routing/mail-account/inbound modal, Notification settings default/per-queue binding save.
 - DOM (`tests/dom/platform.test.mjs`): always-present rail with enabled apps/Setup sprocket, unified toggleable Tiny Tickets rail/metadata gating and Setup fallback, Setup sidebar/context and overview, shared admin/mail links in Setup shell and kernel admin paths active Setup even with TT enabled, app manifest cards + plugin toggle refresh, main-app radio/save/sidebar refresh + redirect helper, auth LDAP details.

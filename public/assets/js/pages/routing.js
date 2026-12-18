@@ -27,9 +27,9 @@ export async function renderRoutingPage(navCtx) {
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-signpost-split mt-1" aria-hidden="true"></i>
-        <div>Rules target a support group and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>
+        <div>Rules target a support queue and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>
       </div>
-      ${!hasActiveGroup ? `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>There are no active support groups yet. Create one under <a href="#/admin/groups" class="fw-semibold">Support groups</a> before adding routing rules.</div></div>` : ''}
+      ${!hasActiveGroup ? `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>There are no active support groups yet. Create one under <a href="#/admin/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div></div>` : ''}
       <section class="tt-card tt-table-card" aria-labelledby="rules-title">
         <div class="tt-card-head">
           <div>

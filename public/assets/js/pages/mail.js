@@ -1,7 +1,7 @@
 /**
- * Mail queues, agent heartbeats and API-token-driven delivery configuration.
- * Core renders and queues messages per tenant mail queue; mail agents lease
- * and deliver them via SMTP.
+ * Central mail accounts, delivery-agent heartbeats and outbox delivery
+ * configuration. Mail accounts are sender/mailbox identities; messages are
+ * queued in the outbox and leased by delivery agents via SMTP.
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
@@ -15,18 +15,18 @@ export async function renderMailPage(navCtx) {
   const canManage = store.can('admin.mail');
   const shell = renderShell({
     path: '/admin/mail',
-    title: 'Mail queues & agents',
-    subtitle: 'Tenant mail queues, message gateway agents and delivery configuration.',
-    actionsHtml: canManage ? '<button type="button" class="btn btn-primary" data-action="add-queue"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add queue</button>' : '',
+    title: 'Mail accounts & delivery',
+    subtitle: 'Central sender mail accounts, delivery agents and their mailbox bindings.',
+    actionsHtml: canManage ? '<button type="button" class="btn btn-primary" data-action="add-queue"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mail account</button>' : '',
     contentHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-envelope-arrow-up mt-1" aria-hidden="true"></i>
-        <div>Tiny Tickets core no longer talks SMTP or IMAP. It renders each notification and queues it against a tenant mail queue (one mailbox email per queue). A CLI <code>mail-agent</code> with a <strong>Message Gateway</strong> API token leases queued messages, sends them via its locally configured SMTP account, retries transient failures and reports sent/failed status (including IMAP DSN bounce checks). Configure the token under <a href="#/admin/users">Users &amp; roles → API tokens</a> with type <em>Mail gateway</em>.</div>
+        <div><strong>Mail accounts</strong> are central sender/mailbox identities: each account has one From/mailbox address, capabilities (outbound, optionally inbound) and an enabled/default flag. They are not support queues and do not store SMTP/IMAP credentials. Core writes messages to the outbox; a CLI <code>mail-agent</code> configured with an account's mailbox credentials and a <strong>Message Gateway</strong> token leases matching outbox messages, sends them via SMTP, retries transient failures and reports sent/failed status (IMAP is used for DSN bounce checks). Configure gateway tokens under <a href="#/admin/users">Users &amp; roles → API tokens</a>. Applications choose which mail accounts to use for their notifications; Tiny Tickets support-queue bindings live under Tiny Tickets → Notification settings.</div>
       </div>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="queues-title">
         <div class="tt-card-head"><div>
-          <h2 class="tt-card-title" id="queues-title"><i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>Mail queues</h2>
-          <p class="tt-card-subtitle">Each queue is associated 1:1 with one mailbox address.</p>
+          <h2 class="tt-card-title" id="queues-title"><i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>Mail accounts</h2>
+          <p class="tt-card-subtitle">One account = one sender/mailbox address. Outbox messages are the actual delivery queue.</p>
         </div></div>
         <div class="tt-card-body tt-card-body-flush">
           <div id="mail-queues-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:70%"></div></div></div>
@@ -34,8 +34,8 @@ export async function renderMailPage(navCtx) {
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="agents-title">
         <div class="tt-card-head"><div>
-          <h2 class="tt-card-title" id="agents-title"><i class="bi bi-hdd-network" aria-hidden="true"></i>Agents &amp; heartbeats</h2>
-          <p class="tt-card-subtitle">Last contact reported by mail agents using this tenant’s gateway tokens. Run one agent per mailbox to avoid lease races.</p>
+          <h2 class="tt-card-title" id="agents-title"><i class="bi bi-hdd-network" aria-hidden="true"></i>Delivery agents &amp; heartbeats</h2>
+          <p class="tt-card-subtitle">Last contact and accounts reported by mail agents using this tenant’s gateway tokens. Run one agent per mailbox to avoid lease races.</p>
         </div></div>
         <div class="tt-card-body tt-card-body-flush">
           <div id="mail-agents-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:60%"></div></div></div>
@@ -58,12 +58,13 @@ export async function renderMailPage(navCtx) {
       search: queues.length > 6,
       searchPlaceholder: 'Search queues…',
       columns: [
-        { field: 'name', title: 'Queue', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)}</span><span class="tt-cell-sub tt-mono">${escapeHtml(r.id)}</span>` },
-        { field: 'email', title: 'Mailbox email', sortable: true, formatter: (v) => `<span class="tt-mono">${escapeHtml(v)}</span>` },
+        { field: 'name', title: 'Mail account', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)} ${r.isDefault ? badge('Default', 'primary', 'bi-star-fill') : ''}</span><span class="tt-cell-sub tt-mono">${escapeHtml(r.id)}</span>` },
+        { field: 'email', title: 'From / mailbox address', sortable: true, formatter: (v) => `<span class="tt-mono">${escapeHtml(v)}</span>` },
+        { field: 'outboundEnabled', title: 'Capabilities', sortable: false, formatter: (v, r) => `${v ? badge('Outbound', 'success', 'bi-send') : badge('No outbound', 'secondary', 'bi-dash')} ${r.inboundEnabled ? badge('Inbound capable', 'info', 'bi-inbox') : ''}` },
         { field: 'enabled', title: 'Status', sortable: true, width: 120, formatter: (v) => v ? badge('Enabled', 'success', 'bi-check-circle') : badge('Disabled', 'secondary', 'bi-pause-circle') },
         {
           field: 'id', title: '', align: 'right', sortable: false, width: 90,
-          formatter: (v, r) => canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Edit queue" aria-label="Edit ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : '',
+          formatter: (v, r) => canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Edit mail account" aria-label="Edit ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : '',
         },
       ],
     });
@@ -98,27 +99,27 @@ export async function renderMailPage(navCtx) {
       renderAgents();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load mail configuration');
+      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load mail accounts');
     }
   }
 
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add mail queue',
+        title: 'Add mail account',
         formName: 'mail_queue',
-        values: { name: '', email: '', enabled: true },
+        values: { name: '', email: '', enabled: true, isDefault: false, outboundEnabled: true, inboundEnabled: false },
         context: { isCreate: true },
-        submitLabel: 'Create queue',
-        busyLabel: 'Creating queue…',
+        submitLabel: 'Create mail account',
+        busyLabel: 'Creating mail account…',
         onSubmit: async (values) => dataSource.createMailQueue(values),
       });
       if (created) {
-        toast(`Mail queue “${created.name}” was created for ${created.email}.`, { type: 'success', title: 'Queue created' });
+        toast(`Mail account “${created.name}” was created for ${created.email}.`, { type: 'success', title: 'Mail account created' });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to create the queue.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || 'Unable to create the mail account.', { type: 'danger', title: 'Create failed' });
     }
   }
 
@@ -127,18 +128,18 @@ export async function renderMailPage(navCtx) {
       const updated = await openFormModal({
         title: `Edit ${queue.name}`,
         formName: 'mail_queue',
-        values: { name: queue.name, email: queue.email, enabled: Boolean(queue.enabled) },
+        values: { name: queue.name, email: queue.email, enabled: Boolean(queue.enabled), isDefault: Boolean(queue.isDefault), outboundEnabled: queue.outboundEnabled !== false, inboundEnabled: Boolean(queue.inboundEnabled) },
         context: { isCreate: false },
-        submitLabel: 'Save queue',
-        busyLabel: 'Saving queue…',
+        submitLabel: 'Save mail account',
+        busyLabel: 'Saving mail account…',
         onSubmit: async (values) => dataSource.updateMailQueue(queue.id, values),
       });
       if (updated) {
-        toast(`Mail queue “${updated.name}” was updated.`, { type: 'success', title: 'Queue saved' });
+        toast(`Mail account “${updated.name}” was updated.`, { type: 'success', title: 'Mail account saved' });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to update the queue.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || 'Unable to update the mail account.', { type: 'danger', title: 'Save failed' });
     }
   }
 

@@ -1,0 +1,190 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
+
+let dom = createDom();
+installGlobals(dom);
+
+const { store } = await import('../../public/assets/js/core/store.js');
+const { dataSource } = await import('../../public/assets/js/data/index.js');
+const { renderMailPage } = await import('../../public/assets/js/pages/mail.js');
+const { renderGroupsPage } = await import('../../public/assets/js/pages/groups.js');
+const { renderSupportQueuesPage } = await import('../../public/assets/js/pages/support-queues.js');
+const { renderNotificationSettingsPage } = await import('../../public/assets/js/pages/notification-settings.js');
+
+const originalMethods = {};
+function stubDataSource(methods) {
+  for (const [name, impl] of Object.entries(methods)) {
+    if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
+    dataSource[name] = impl;
+  }
+}
+
+function baseMeta() {
+  return {
+    app: { name: 'Tiny Tickets', version: '1.9.0' },
+    workspacePlugins: {
+      available: {
+        tiny_tickets: { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: true, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' },
+        scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', enabled: false, entryRoute: '/projects', railIcon: 'bi-kanban-fill', railShortLabel: 'SC' },
+        doc_drawer: { id: 'doc_drawer', label: 'Doc Drawer', enabled: false, entryRoute: '/drawer', railIcon: 'bi-journal-richtext', railShortLabel: 'DD' },
+      },
+      enabled: ['tiny_tickets'], canManage: true,
+    },
+    platform: { mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [{ id: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', kind: 'app' }] } },
+    routingStrategies: [
+      { id: 'round_robin', label: 'Round robin', description: 'Rotate assignments.' },
+      { id: 'least_load', label: 'Least busy', description: 'Pick fewest open incidents.' },
+      { id: 'queue', label: 'Group queue', description: 'Leave unassigned in queue.' },
+    ],
+    roles: [], groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }], assignableUsers: [], assets: [], ownedAssets: [],
+  };
+}
+
+const accountRows = [
+  { id: 'mq_1', name: 'Northwind notifications', email: 'no-reply@northwind.example', enabled: true, isDefault: true, outboundEnabled: true, inboundEnabled: false, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+  { id: 'mq_2', name: 'Network Team mailbox', email: 'network@northwind.example', enabled: true, isDefault: false, outboundEnabled: true, inboundEnabled: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+];
+
+beforeEach(() => {
+  dom.window.close();
+  dom = createDom();
+  installGlobals(dom);
+  resetDomState(dom, store);
+  store.state.meta = baseMeta();
+  store.state.permissions = ['*'];
+  store.state.tenant = { id: 'ten_1', name: 'Northwind Test', slug: 'northwind-test', timezone: 'UTC' };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['tenant_administrator'], roleLabel: 'Tenant Administrator', assignments: [] };
+});
+
+afterEach(() => {
+  for (const [name, impl] of Object.entries(originalMethods)) {
+    dataSource[name] = impl;
+    delete originalMethods[name];
+  }
+});
+
+test('Mail delivery page uses account/agent terminology, capabilities and default badges', async () => {
+  stubDataSource({
+    listMailQueues: async () => ({ total: accountRows.length, rows: accountRows }),
+    listMailAgents: async () => ({ total: 1, rows: [{ id: 'ag_1', agentName: 'agent-net', version: '1.0', accounts: ['network@northwind.example'], lastSeenAt: '2026-02-10T10:00:00Z', lastError: null }] }),
+  });
+  await renderMailPage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#mail-queues-table'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Mail accounts & delivery/);
+  const text = body.textContent;
+  assert.match(text, /Mail accounts are central sender\/mailbox identities/);
+  assert.match(text, /Delivery agents/);
+  assert.match(text, /From \/ mailbox address/);
+  assert.match(text, /Inbound capable/);
+  assert.match(text, /Default/);
+  const addButton = document.querySelector('[data-action="add-queue"]');
+  assert.ok(addButton && addButton.textContent.includes('Add mail account'));
+});
+
+test('Teams & groups page edits shared identity via team form without routing strategy/mail fields', async () => {
+  const teamForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/team.json', import.meta.url), 'utf8'));
+  const updatedPayloads = [];
+  stubDataSource({
+    listGroups: async () => ({ total: 1, rows: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', description: 'Shared team', active: true, memberCount: 2, memberNames: 'A, B', routingStrategy: 'round_robin', routingStrategyLabel: 'Round robin', email: 'old@example.test', routingStrategyDescription: '' }] }),
+    getForm: async (name) => { assert.equal(name, 'team'); return teamForm; },
+    updateGroup: async (id, payload) => { updatedPayloads.push({ id, payload }); return { id, ...payload }; },
+    getContext: async () => ({ user: store.state.user, tenant: store.state.tenant, permissions: ['*'], meta: store.state.meta }),
+  });
+  await renderGroupsPage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#groups-table'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Teams & groups/);
+  assert.match(body.textContent, /shared identity records/i);
+  assert.doesNotMatch(body.textContent, /Default strategy/);
+  assert.doesNotMatch(body.textContent, /Shared mailbox/);
+  body.querySelector('[data-action="edit-group"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.ok(modal.querySelector('input[name="name"]'));
+  assert.equal(modal.querySelector('select[name="routingStrategy"]'), null, 'no TT routing strategy in kernel team form');
+  assert.equal(modal.querySelector('input[name="email"]'), null, 'no dead group email field in kernel team form');
+  modal.querySelector('input[name="name"]').value = 'Service Desk Updated';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => updatedPayloads.length === 1);
+  assert.equal(updatedPayloads[0].id, 'grp_1');
+  assert.equal(updatedPayloads[0].payload.name, 'Service Desk Updated');
+  assert.equal(updatedPayloads[0].payload.routingStrategy, undefined);
+});
+
+test('Support queues page configures routing strategy and linked inbound mail account', async () => {
+  const updates = [];
+  let queue = { id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', description: 'Shared team', active: true, routingStrategy: 'round_robin', routingStrategyLabel: 'Round robin', routingStrategyDescription: '', memberCount: 2, mailAccountId: null, mailAccountLabel: null, inboundEnabled: false };
+  stubDataSource({
+    listSupportQueues: async () => ({
+      queues: [queue], mailAccounts: accountRows,
+      routingStrategies: baseMeta().routingStrategies, permissions: { canManage: true },
+    }),
+    updateSupportQueue: async (id, payload) => {
+      updates.push({ id, payload });
+      queue = { ...queue, routingStrategy: payload.routingStrategy, routingStrategyLabel: payload.routingStrategy, mailAccountId: payload.mailAccountId || null, mailAccountLabel: payload.mailAccountId ? 'Network Team mailbox · network@northwind.example' : null, inboundEnabled: payload.inboundEnabled };
+      return { queue };
+    },
+  });
+  await renderSupportQueuesPage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#support-queues-table'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Support queues/);
+  assert.match(body.textContent, /Support queues/);
+  body.querySelector('[data-action="edit-queue"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Support queue — Service Desk/);
+  const strategy = modal.querySelector('#sq-strategy');
+  strategy.value = 'least_load';
+  const account = modal.querySelector('#sq-account');
+  assert.equal(modal.querySelector('#sq-inbound').disabled, true, 'inbound disabled without inbound-capable account');
+  account.value = 'mq_2';
+  account.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(modal.querySelector('#sq-inbound').disabled, false);
+  modal.querySelector('#sq-inbound').checked = true;
+  modal.querySelector('[data-save-queue]').click();
+  await waitFor(() => updates.length === 1);
+  assert.deepEqual(updates[0], { id: 'grp_1', payload: { routingStrategy: 'least_load', mailAccountId: 'mq_2', inboundEnabled: true } });
+  await waitFor(() => body.textContent.includes('Network Team mailbox'));
+});
+
+test('Notification settings page saves Tiny Tickets default account and support queue binding', async () => {
+  const saves = [];
+  let overview = {
+    settings: { defaultMailAccountId: null, groupAccounts: {} },
+    mailAccounts: accountRows,
+    groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', active: true }, { id: 'grp_2', name: 'Network Team', code: 'NETWORK', active: true }],
+    permissions: { canManage: true },
+  };
+  stubDataSource({
+    getNotificationSettings: async () => overview,
+    updateNotificationSettings: async (payload) => {
+      saves.push(payload);
+      overview = { ...overview, settings: { defaultMailAccountId: payload.defaultMailAccountId, groupAccounts: payload.groupAccounts || {} } };
+      return overview;
+    },
+  });
+  await renderNotificationSettingsPage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#ns-default-account'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Notification settings/);
+  assert.match(body.textContent, /Tiny Tickets default notification account/);
+  assert.match(body.textContent, /Support queue bindings/);
+  const defaultSelect = body.querySelector('#ns-default-account');
+  defaultSelect.value = 'mq_1';
+  const row = body.querySelector('[data-ns-group="grp_2"]');
+  const accountSelect = row.querySelector('[data-ns-account]');
+  accountSelect.value = 'mq_2';
+  accountSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  const inbound = row.querySelector('[data-ns-inbound]');
+  assert.equal(inbound.disabled, false);
+  inbound.checked = true;
+  body.querySelector('[data-action="save-notification-settings"]').click();
+  await waitFor(() => saves.length === 1);
+  assert.deepEqual(saves[0], {
+    defaultMailAccountId: 'mq_1',
+    groupAccounts: { grp_2: { mailAccountId: 'mq_2', inboundEnabled: true } },
+  });
+  await waitFor(() => body.querySelector('#ns-default-account')?.value === 'mq_1');
+});

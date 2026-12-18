@@ -107,11 +107,11 @@
     },
     {
       "name": "groupIds",
-      "label": "Support group membership",
+      "label": "Teams / groups membership",
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "groups",
-      "help": "Agents can see unassigned incidents routed to their groups. Requester membership is optional and never grants agent access."
+      "help": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access."
     },
     {
       "name": "password",

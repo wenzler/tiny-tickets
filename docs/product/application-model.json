@@ -5090,6 +5090,36 @@
         "service_operations_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-023",
+      "title": "Central mail accounts and delivery infrastructure are kernel services; applications bind accounts and support queues own app behaviour",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Mail queues were named like support queues but only represented sender/mailbox identities and outbox lease partitions; support groups combined shared identity/membership with Tiny Tickets routing behaviour, and mail was not linked to groups at all.",
+      "decision": "Rename UI/API semantics to central Mail accounts (sender/mailbox identity, enabled/default/outbound/inbound capability) with delivery agents and outbox as shared kernel infrastructure. Keep shared Teams & groups identity/membership/ACL records in Setup. Move Tiny Tickets routing strategy/support queue behaviour and per-queue/app mail account bindings into Tiny Tickets app administration (Support queues, Notification settings); NotificationService resolves per-queue → app default → account default → first outbound account. Inbound support-queue mail remains future capability; built-in inbound stays limited to existing notification replies.",
+      "rationale": "Separates identity, transport infrastructure and app workflow semantics so any disabled app does not strand users or mail delivery, and names match actual behavior.",
+      "alternatives": [
+        "Keep mail queues and support groups as same conceptual objects",
+        "Store SMTP/IMAP credentials in core",
+        "Treat inbound skeleton as per-queue support mail"
+      ],
+      "consequences": [
+        "Mail accounts/default/capabilities are managed centrally and bound per app",
+        "Shared teams support ACLs and scoped permissions without routing fields in Setup",
+        "Tiny Tickets support queues and notification settings are app-owned and gated with TT",
+        "Per-queue outbound mail account selection works; inbound support-queue ticket creation is not yet implemented"
+      ],
+      "components": [
+        "platform_core",
+        "mail_gateway",
+        "incidents"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

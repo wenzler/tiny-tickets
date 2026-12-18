@@ -62,7 +62,7 @@ function openAccessModal(drawer) {
       return `<option value="">Select user…</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
     }
     if (type === 'group') {
-      return `<option value="">Select support group…</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+      return `<option value="">Select team / group…</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
     }
     return '';
   };
@@ -71,7 +71,7 @@ function openAccessModal(drawer) {
     return `<div class="tt-access-row" data-access-row>
       <select class="form-select form-select-sm" data-access-type aria-label="Principal type">
         <option value="user"${type === 'user' ? ' selected' : ''}>User</option>
-        <option value="group"${type === 'group' ? ' selected' : ''}>Support group</option>
+        <option value="group"${type === 'group' ? ' selected' : ''}>Team / group</option>
         <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>AD / LDAP group</option>
       </select>
       <select class="form-select form-select-sm" data-access-principal aria-label="Principal"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>

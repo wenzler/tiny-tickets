@@ -34,6 +34,8 @@ use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
+use TinyTickets\Modules\NotificationSettingsModule;
+use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\SlaModule;
@@ -140,6 +142,8 @@ use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\NotificationSettingsService;
+use TinyTickets\Services\SupportQueueService;
 use TinyTickets\Services\WorkflowParentService;
 use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\PlatformService;
@@ -228,6 +232,8 @@ final class App
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
+    public readonly NotificationSettingsService $notificationSettingsService;
+    public readonly SupportQueueService $supportQueueService;
     public readonly MetaService $metaService;
     public readonly DirectoryService $directoryService;
     public readonly MailQueueService $mailQueueService;
@@ -337,6 +343,7 @@ final class App
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
+        $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
         $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
@@ -372,7 +379,8 @@ final class App
             $this->ticketsRepo,
             $this->mailQueuesRepo,
             $this->itsm,
-            $this->baseUrl
+            $this->baseUrl,
+            $this->notificationSettingsService
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,
@@ -423,6 +431,7 @@ final class App
             $this->readOnly
         );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
+        $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
@@ -487,6 +496,8 @@ final class App
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ProblemModule());
         $this->modules->register(new RoutingRuleModule());
+        $this->modules->register(new NotificationSettingsModule());
+        $this->modules->register(new SupportQueueModule());
         $this->modules->register(new WorkflowModule());
         $this->modules->register(new PlatformModule());
         $this->modules->register(new ServiceRequestModule());

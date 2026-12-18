@@ -5637,6 +5637,116 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
 });
 
+test('mail accounts, support queue bindings and per-queue/default notification routing work', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$networkGroup, &$serviceDeskGroup): void {
+    $tctx = $app->auth->contextForUser($tenantAdmin);
+    $tag = bin2hex(random_bytes(3));
+    $queues = $app->mailQueuesRepo->forTenant($tctx->tenant->id);
+    ok($queues !== [], 'setup mail account exists');
+    $initial = $queues[0];
+    ok($initial->isDefault && $initial->outboundEnabled && !$initial->inboundEnabled, 'setup account is default outbound');
+
+    // Mail account fields, default uniqueness and validation.
+    $groupAccount = $app->mailQueueService->create($tctx, [
+        'name' => 'Support Queue Mail ' . $tag,
+        'email' => 'queue.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => true, 'isDefault' => false,
+    ]);
+    ok($groupAccount->inboundEnabled && $groupAccount->outboundEnabled && !$groupAccount->isDefault);
+    expectHttp(fn () => $app->mailQueueService->create($tctx, ['name' => 'Duplicate', 'email' => $groupAccount->email]), 422, 'validation_failed');
+    $newDefault = $app->mailQueueService->create($tctx, [
+        'name' => 'Default Outbound ' . $tag, 'email' => 'default.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => false, 'isDefault' => true,
+    ]);
+    ok($newDefault->isDefault);
+    ok(!$app->mailQueuesRepo->find($tctx->tenant->id, $initial->id)->isDefault, 'setting a new default clears previous default');
+    $restoredDefault = $app->mailQueueService->update($tctx, $initial->id, ['isDefault' => true]);
+    ok($restoredDefault->isDefault);
+    ok(!$app->mailQueuesRepo->find($tctx->tenant->id, $newDefault->id)->isDefault);
+
+    // Support queue settings are permission-gated and overlay shared teams.
+    expectHttp(fn () => $app->supportQueueService->list($requesterCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->notificationSettingsService->overview($requesterCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->notificationSettingsService->save($requesterCtx, ['defaultMailAccountId' => $initial->id]), 403, 'forbidden');
+    $originalStrategy = $networkGroup->routingStrategy;
+    $updatedQueue = $app->supportQueueService->update($tctx, $networkGroup->id, [
+        'routingStrategy' => 'least_load', 'mailAccountId' => $groupAccount->id, 'inboundEnabled' => true,
+    ]);
+    same('least_load', $updatedQueue['queue']['routingStrategy']);
+    same($groupAccount->id, $updatedQueue['queue']['mailAccountId']);
+    same(true, $updatedQueue['queue']['inboundEnabled']);
+    same('least_load', $app->groupsRepo->find($tctx->tenant->id, $networkGroup->id)->routingStrategy);
+    expectHttp(fn () => $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => 'nonsense']), 422, 'validation_failed');
+    expectHttp(fn () => $app->supportQueueService->update($tctx, $networkGroup->id, ['mailAccountId' => 'mq_missing', 'inboundEnabled' => false]), 422, 'validation_failed');
+    expectHttp(fn () => $app->supportQueueService->update($tctx, $serviceDeskGroup->id, ['mailAccountId' => $newDefault->id, 'inboundEnabled' => true]), 422, 'validation_failed');
+
+    // Tiny Tickets app notification settings: default account + support-queue bindings.
+    $savedSettings = $app->notificationSettingsService->save($tctx, [
+        'defaultMailAccountId' => $initial->id,
+        'groupAccounts' => [$networkGroup->id => ['mailAccountId' => $groupAccount->id, 'inboundEnabled' => true]],
+    ]);
+    same($initial->id, $savedSettings['settings']['defaultMailAccountId']);
+    same($groupAccount->id, $savedSettings['settings']['groupAccounts'][$networkGroup->id]['mailAccountId']);
+    expectHttp(fn () => $app->notificationSettingsService->save($tctx, ['defaultMailAccountId' => 'mq_missing']), 422, 'validation_failed');
+    expectHttp(fn () => $app->notificationSettingsService->save($tctx, [
+        'defaultMailAccountId' => $initial->id,
+        'groupAccounts' => [$networkGroup->id => ['mailAccountId' => $newDefault->id, 'inboundEnabled' => true]],
+    ]), 422, 'validation_failed');
+
+    // NotificationService resolves per-queue account first, then app default, then account default/fallback.
+    $routedTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Queue mail binding verification ' . $tag,
+        'description' => 'VPN mail routing verification through the support queue mail account.',
+        'category' => 'network', 'subcategory' => 'vpn', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    $routedOutbox = array_values(array_filter($app->outboxRepo->search($tctx->tenant->id, null, 'createdAt', 'desc', 0, 100)['items'], static fn ($m): bool => $m->ticketId === $routedTicket['id']));
+    ok($routedOutbox !== [], 'routed ticket queued notification');
+    $customerRow = null;
+    foreach ($routedOutbox as $row) {
+        if ($row->kind === 'created') { $customerRow = $row; break; }
+    }
+    ok($customerRow !== null);
+    same($groupAccount->id, $customerRow->queueId, 'support queue mail account selected for routed incident');
+    same($groupAccount->email, $customerRow->queueEmail);
+    $unrouted = $app->ticketService->create($requesterCtx, [
+        'title' => 'Default mail binding verification ' . $tag,
+        'description' => 'General request using Tiny Tickets default notification mail account.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $defaultRows = array_values(array_filter($app->outboxRepo->search($tctx->tenant->id, null, 'createdAt', 'desc', 0, 50)['items'], static fn ($m): bool => $m->ticketId === $unrouted['id']));
+    $defaultCustomer = null;
+    foreach ($defaultRows as $row) {
+        if ($row->kind === 'created') { $defaultCustomer = $row; break; }
+    }
+    ok($defaultCustomer !== null);
+    same($initial->id, $defaultCustomer->queueId, 'app default mail account used when no queue binding applies');
+    // Changing the app default changes the fallback without changing the mail account's own default flag.
+    $app->notificationSettingsService->save($tctx, ['defaultMailAccountId' => $newDefault->id, 'groupAccounts' => []]);
+    $redefault = $app->ticketService->create($requesterCtx, [
+        'title' => 'App default override verification ' . $tag,
+        'description' => 'Uses the Tiny Tickets app default mail account override.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $reRows = array_values(array_filter($app->outboxRepo->search($tctx->tenant->id, null, 'createdAt', 'desc', 0, 50)['items'], static fn ($m): bool => $m->ticketId === $redefault['id']));
+    $reCustomer = null;
+    foreach ($reRows as $row) {
+        if ($row->kind === 'created') { $reCustomer = $row; break; }
+    }
+    ok($reCustomer !== null);
+    same($newDefault->id, $reCustomer->queueId, 'Tiny Tickets app default mail account overrides account default');
+
+    // Support queue / notification settings API prefixes are owned by Tiny Tickets; central mail/outbox stay kernel.
+    $app->workspacePlugins->setEnabled($tctx, 'tiny_tickets', false);
+    ok(!$app->platformService->isApiPathEnabled($tctx->tenant->id, '/api/support-queues'), 'support queues API gated with TT');
+    ok(!$app->platformService->isApiPathEnabled($tctx->tenant->id, '/api/notifications/settings'), 'TT notification settings API gated with TT');
+    ok($app->platformService->isApiPathEnabled($tctx->tenant->id, '/api/notifications'), 'central email outbox API stays kernel');
+    ok($app->platformService->isApiPathEnabled($tctx->tenant->id, '/api/mail-accounts'), 'central mail account alias stays kernel');
+    $app->workspacePlugins->setEnabled($tctx, 'tiny_tickets', true);
+
+    // Restore shared routing strategy / bindings for later tests.
+    $app->notificationSettingsService->save($tctx, ['defaultMailAccountId' => $initial->id, 'groupAccounts' => []]);
+    $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => $originalStrategy, 'mailAccountId' => '', 'inboundEnabled' => false]);
+});
+
 test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {
     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
         ok(true, 'pdo_sqlite is not available in this PHP runtime; SQLite backend test skipped.');

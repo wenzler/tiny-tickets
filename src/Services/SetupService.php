@@ -244,6 +244,9 @@ final class SetupService
                     enabled: true,
                     createdAt: $now,
                     updatedAt: $now,
+                    isDefault: true,
+                    outboundEnabled: true,
+                    inboundEnabled: false,
                 ));
             }
 

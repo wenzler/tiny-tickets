@@ -70,7 +70,7 @@ function principalOptions(type) {
     return `<option value="">Select user…</option>${usersList().map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
   }
   if (type === 'group') {
-    return `<option value="">Select support group…</option>${groupsList().map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+    return `<option value="">Select team / group…</option>${groupsList().map((g) => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
   }
   return `<option value="">Select role…</option>${rolesList().map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('')}`;
 }
@@ -78,7 +78,7 @@ function principalOptions(type) {
 function stepRowHtml() {
   return `<div class="row g-2 align-items-end mb-2" data-wf-step-row>
     <div class="col-md-3"><label class="form-label small fw-semibold">Approver type</label>
-      <select class="form-select form-select-sm" data-wf-step-type><option value="user">User</option><option value="role">Role</option><option value="group">Support group</option></select>
+      <select class="form-select form-select-sm" data-wf-step-type><option value="user">User</option><option value="role">Role</option><option value="group">Team / group</option></select>
     </div>
     <div class="col-md-7"><label class="form-label small fw-semibold">Approver</label><select class="form-select form-select-sm" data-wf-step-approver>${principalOptions('user')}</select></div>
     <div class="col-md-2"><button type="button" class="btn btn-sm btn-outline-danger w-100" data-wf-remove-step aria-label="Remove step"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>

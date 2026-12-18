@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace TinyTickets\Dto;
 
 /**
- * A tenant mail queue: one queue is associated 1:1 with one mailbox email
- * address. Agents match their locally configured mailbox credentials to these
- * queue addresses; extensions (aliases, routing) live in the agent.
+ * A tenant mail account: one account is associated 1:1 with one mailbox email
+ * address (the From/sender identity and mailbox key used by delivery agents).
+ * Legacy class/table name "MailQueue" is retained for compatibility; UI/docs
+ * call this a mail account, while the outbox is the actual delivery queue.
  */
 final class MailQueueDTO
 {
@@ -19,6 +20,9 @@ final class MailQueueDTO
         public bool $enabled,
         public string $createdAt,
         public string $updatedAt,
+        public bool $isDefault = false,
+        public bool $outboundEnabled = true,
+        public bool $inboundEnabled = false,
     ) {
     }
 
@@ -32,6 +36,9 @@ final class MailQueueDTO
             (bool) ($data['enabled'] ?? true),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (bool) ($data['isDefault'] ?? false),
+            array_key_exists('outboundEnabled', $data) ? (bool) $data['outboundEnabled'] : true,
+            (bool) ($data['inboundEnabled'] ?? false),
         );
     }
 
@@ -43,6 +50,9 @@ final class MailQueueDTO
             'name' => $this->name,
             'email' => $this->email,
             'enabled' => $this->enabled,
+            'isDefault' => $this->isDefault,
+            'outboundEnabled' => $this->outboundEnabled,
+            'inboundEnabled' => $this->inboundEnabled,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];

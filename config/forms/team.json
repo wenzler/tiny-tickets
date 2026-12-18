@@ -1,0 +1,54 @@
+{
+  "id": "team",
+  "title": "Team / group",
+  "description": "Shared identity/team record used for membership, scoped permissions and application ACLs. Tiny Tickets support-queue behaviour is configured inside the Tiny Tickets app.",
+  "submitLabel": "Save team",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Team / group name",
+      "type": "text",
+      "col": 7,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 80,
+      "placeholder": "Network Team",
+      "requiredMessage": "Enter a team or group name."
+    },
+    {
+      "name": "code",
+      "label": "Short code",
+      "type": "text",
+      "col": 5,
+      "required": false,
+      "maxLength": 20,
+      "pattern": "^[A-Za-z0-9\\-]*$",
+      "patternMessage": "Use letters, numbers and hyphens only.",
+      "placeholder": "NETWORK",
+      "help": "Generated from the name if left blank."
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "rows": 2,
+      "placeholder": "Who belongs to this team and what shared access does it represent?"
+    },
+    {
+      "name": "active",
+      "label": "Team is active",
+      "type": "checkbox",
+      "col": 12,
+      "default": true,
+      "switch": true,
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": false
+      },
+      "help": "Inactive teams are skipped by scoped app features and cannot be selected for new assignments. Existing records keep their reference."
+    }
+  ]
+}

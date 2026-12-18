@@ -76,6 +76,10 @@ final class AdminModule implements ModuleInterface
         $router->get('/api/mail-queues', fn (Request $r, array $p = []) => $mailQueueController->index($r));
         $router->post('/api/mail-queues', fn (Request $r, array $p = []) => $mailQueueController->create($r));
         $router->patch('/api/mail-queues/{id}', fn (Request $r, array $p) => $mailQueueController->update($r, $p));
+        // Preferred "mail account" aliases; legacy /api/mail-queues paths remain supported.
+        $router->get('/api/mail-accounts', fn (Request $r, array $p = []) => $mailQueueController->index($r));
+        $router->post('/api/mail-accounts', fn (Request $r, array $p = []) => $mailQueueController->create($r));
+        $router->patch('/api/mail-accounts/{id}', fn (Request $r, array $p) => $mailQueueController->update($r, $p));
         $router->get('/api/mail-agents', fn (Request $r, array $p = []) => $mailAgentController->agents($r));
 
         $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));

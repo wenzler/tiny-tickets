@@ -145,10 +145,10 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
   const setupAdminLinks = [
     { href: '#/admin/users', path: '/admin/users', label: 'Users & roles', icon: 'bi-people-fill', permissions: ['admin.users'] },
-    { href: '#/admin/groups', path: '/admin/groups', label: 'Support groups', icon: 'bi-diagram-3-fill', permissions: ['admin.groups'] },
+    { href: '#/admin/groups', path: '/admin/groups', label: 'Teams & groups', icon: 'bi-diagram-3-fill', permissions: ['admin.groups'] },
     { href: '#/admin/tenants', path: '/admin/tenants', label: 'Workspace & directory', icon: 'bi-buildings-fill', permissions: ['admin.tenants', 'admin.tenant'] },
-    { href: '#/admin/mail', path: '/admin/mail', label: 'Mail queues', icon: 'bi-envelope-arrow-up-fill', permissions: ['admin.mail', 'admin.notifications'] },
-    { href: '#/admin/notifications', path: '/admin/notifications', label: 'Email log', icon: 'bi-envelope-check-fill', permissions: ['admin.notifications'] },
+    { href: '#/admin/mail', path: '/admin/mail', label: 'Mail accounts', icon: 'bi-envelope-arrow-up-fill', permissions: ['admin.mail', 'admin.notifications'] },
+    { href: '#/admin/notifications', path: '/admin/notifications', label: 'Outbox & email log', icon: 'bi-envelope-check-fill', permissions: ['admin.notifications'] },
   ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
   const setupSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#/platform" aria-label="Platform setup overview">

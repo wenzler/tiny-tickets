@@ -1,37 +1,64 @@
 {
   "id": "mail_queue",
-  "title": "Mail queue",
-  "description": "Each mail queue is associated 1:1 with one mailbox email address. Core queues rendered messages for this address; a mail agent configured with matching mailbox credentials leases and delivers them.",
-  "submitLabel": "Save queue",
+  "title": "Mail account",
+  "description": "A central mail account identifies one mailbox/From address. Core queues messages in the outbox and a delivery agent configured with that mailbox's credentials leases and sends them. SMTP/IMAP credentials stay in the agent configuration, never in core.",
+  "submitLabel": "Save mail account",
   "fields": [
     {
       "name": "name",
-      "label": "Queue name",
+      "label": "Account name",
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Service Desk notifications"
+      "placeholder": "Northwind notifications"
     },
     {
       "name": "email",
-      "label": "Mailbox email (no-reply)",
+      "label": "From / mailbox address",
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
       "placeholder": "no-reply@example.org",
-      "help": "Must be unique within this tenant. Mail agents match this address to their configured account."
+      "help": "Must be unique within this tenant. A delivery agent's configured account email matches this address to lease messages."
     },
     {
       "name": "enabled",
-      "label": "Queue is enabled",
+      "label": "Account is enabled",
       "type": "checkbox",
-      "col": 12,
+      "col": 6,
       "default": true,
       "switch": true,
-      "help": "Disabled queues stay in the outbox but are not offered to agents."
+      "help": "Disabled accounts are not offered to delivery agents and applications cannot select them."
+    },
+    {
+      "name": "isDefault",
+      "label": "Default notification account",
+      "type": "checkbox",
+      "col": 6,
+      "default": false,
+      "switch": true,
+      "help": "Used when an application has no explicit mail account binding; only one account per tenant is default."
+    },
+    {
+      "name": "outboundEnabled",
+      "label": "Outbound delivery",
+      "type": "checkbox",
+      "col": 6,
+      "default": true,
+      "switch": true,
+      "help": "Messages may be queued for delivery from this account."
+    },
+    {
+      "name": "inboundEnabled",
+      "label": "Inbound capable",
+      "type": "checkbox",
+      "col": 6,
+      "default": false,
+      "switch": true,
+      "help": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton."
     }
   ]
 }

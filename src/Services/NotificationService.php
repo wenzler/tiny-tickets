@@ -39,6 +39,7 @@ final class NotificationService
         private readonly MailQueueRepositoryInterface $queues,
         private readonly ItsmConfig $config,
         private readonly string $baseUrl,
+        private readonly ?NotificationSettingsService $settings = null,
     ) {
     }
 
@@ -68,7 +69,7 @@ final class NotificationService
             }
         }
 
-        $queue = $this->resolveQueue($tenant);
+        $queue = $this->resolveQueue($tenant, $ticket->groupId);
         if (!$queue->enabled || !Input::isEmail($queue->email)) {
             return null;
         }
@@ -172,9 +173,34 @@ final class NotificationService
         return $message;
     }
 
-    private function resolveQueue(TenantDTO $tenant): MailQueueDTO
+    private function resolveQueue(TenantDTO $tenant, ?string $groupId = null): MailQueueDTO
     {
         $existing = $this->queues->forTenant($tenant->id);
+        $byId = [];
+        foreach ($existing as $queue) {
+            $byId[$queue->id] = $queue;
+        }
+        $usable = static fn (?MailQueueDTO $q): bool => $q !== null && $q->enabled && $q->outboundEnabled;
+        if ($this->settings !== null) {
+            $binding = $this->settings->groupBinding($tenant->id, $groupId);
+            if ($binding !== null && $binding['mailAccountId'] !== null && $usable($byId[$binding['mailAccountId']] ?? null)) {
+                return $byId[$binding['mailAccountId']];
+            }
+            $defaultId = $this->settings->defaultAccountId($tenant->id);
+            if ($defaultId !== null && $usable($byId[$defaultId] ?? null)) {
+                return $byId[$defaultId];
+            }
+        }
+        foreach ($existing as $queue) {
+            if ($queue->isDefault && $usable($queue)) {
+                return $queue;
+            }
+        }
+        foreach ($existing as $queue) {
+            if ($usable($queue)) {
+                return $queue;
+            }
+        }
         foreach ($existing as $queue) {
             if ($queue->enabled) {
                 return $queue;
@@ -185,7 +211,7 @@ final class NotificationService
         }
         $email = 'no-reply@' . ($tenant->slug !== '' ? $tenant->slug : 'tenant') . '.example';
         $now = Dates::now();
-        $queue = new MailQueueDTO(Ids::new('mq'), $tenant->id, $tenant->name . ' notifications', $email, true, $now, $now);
+        $queue = new MailQueueDTO(Ids::new('mq'), $tenant->id, $tenant->name . ' notifications', $email, true, $now, $now, true, true, false);
         $this->queues->save($queue);
         return $queue;
     }

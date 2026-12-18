@@ -20,6 +20,8 @@ import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
 import platform from './platform.js';
 import routing from './routing.js';
+import supportQueues from './support-queues.js';
+import notificationSettings from './notification-settings.js';
 
 export const MODULES = [
   incidents,
@@ -39,6 +41,8 @@ export const MODULES = [
   docDrawer,
   platform,
   routing,
+  supportQueues,
+  notificationSettings,
 ];
 
 export function appEnabled(appId, meta) {
