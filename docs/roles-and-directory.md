@@ -9,7 +9,7 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 | Role | Typical scope | Summary |
 | --- | --- | --- |
 | `master_administrator` | Global (above tenants) | Owns the installation; only this role creates tenants, configures per-tenant LDAP/AD connections, appoints/revokes tenant administrators and manages master administrators. Wildcard permissions. Records have `tenantId: null` and are not part of any tenant. |
-| `tenant_administrator` | Tenant | A normal tenant user (local in local tenants, LDAP in LDAP tenants). Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings. Cannot create tenants or grant tenant/master administrator or change directory settings. |
+| `tenant_administrator` | Tenant | A normal tenant user (local in local tenants, LDAP in LDAP tenants). Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings and directory/authentication configuration for their own tenant (`admin.auth`). Cannot create tenants or grant tenant/master administrator. |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes: creators cannot approve their own), manages change process and full change visibility. |
@@ -51,13 +51,15 @@ Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterf
 
 **One namespace per tenant:**
 
-- **Local tenant** (no configured directory): all accounts are local (`authSource: local`).
-- **LDAP tenant** (a directory connection is configured): every tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
+- **Local tenant** (no enabled directory connection): all accounts are local (`authSource: local`).
+- **LDAP tenant** (a directory connection is enabled): every new tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
 - **Master administrators** are **not tenant users**: they live globally above tenants (`tenantId: null`), are always local installation-level break-glass accounts, are excluded from tenant user lists/groups/CI ownership, and switch between tenant contexts after login. Their `master_administrator` assignment has scope `global`; they cannot hold tenant roles. The tenant namespace rule applies only to tenant accounts.
-- Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Only master administrators configure the directory and appoint tenant/master administrators; tenant administrators can provision non-admin directory accounts in their tenant.
+- Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Tenant administrators with `admin.auth` can configure and test the directory connection and switch their own tenant's backend; master administrators can do so for any tenant and alone appoint tenant/master administrators. Tenant administrators can provision non-admin directory accounts in their tenant.
 - Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
 
 The first-run wizard asks for **Authentication source: Local accounts or LDAP / Active Directory**. If LDAP is chosen, host/port/encryption/TLS verification/base DN/bind DN/bind password/user filter are stored for the first tenant; the first master administrator remains local.
+
+**Switching backend after setup:** `POST /api/tenants/{id}/directory/backend` (`admin.auth` or master) accepts `{"backend":"ldap"}` (enables the stored directory connection; requires an existing configured directory) or `{"backend":"local","adminEmail":"...","adminPassword":"..."}` while the directory is enabled. Switching to local converts the selected active `tenant_administrator` account to `authSource: local` with a freshly hashed password and disables the directory connection; other LDAP-sourced accounts cannot sign in until re-provisioned locally.
 
 ## Service accounts and API-key-only access
 

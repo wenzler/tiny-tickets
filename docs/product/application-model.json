@@ -5120,6 +5120,34 @@
         "service_operations_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-024",
+      "title": "Authentication backend switching and per-tenant admin.auth permission split",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Directory configuration was master-only even though tenant administrators have tenant admin.auth needs and Setup Authentication page was informational only; switching between local and LDAP sign-in had no safe API/UI path.",
+      "decision": "Add admin.auth permission to tenant_administrator and allow master administrators or tenant administrators with admin.auth to configure/test their own tenant directory, manage role mappings and switch backend via POST /api/tenants/{id}/directory/backend. Switching to LDAP enables the stored directory config. Switching to local requires an active tenant_administrator email and a strong new password, converts that admin to local authSource and disables the directory connection. Setup Authentication page exposes Configure/Test/switch plus local-admin conversion modal gated by server permissions.",
+      "rationale": "Tenant admins can safely manage their own identity connection without cross-tenant access; local fallback prevents lock-out; permission stays narrower than a blanket setup permission.",
+      "alternatives": [
+        "Keep directory master-only and Setup informational",
+        "Allow switching local without converting an admin (lock-out risk)",
+        "Grant all tenant admins full setup administration"
+      ],
+      "consequences": [
+        "Tenant admins with admin.auth can manage their own directory connection and backend",
+        "Directory disabled means local tenant namespace; only enabled directories trigger LDAP-source enforcement",
+        "Other LDAP accounts cannot sign in after switching local until re-provisioned",
+        "admin.auth can later back granular Setup sections"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity"
+      ],
+      "roles": [
+        "service_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

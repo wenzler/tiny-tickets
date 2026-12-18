@@ -1619,7 +1619,7 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $app->auth->setRequest(null);
 });
 
-test('per-tenant directory config is master-only, encrypted and supports wizard setup', function () use ($app, $config, &$adminCtx, &$tenantAdmin, &$tenantB, $fakeLdapPort): void {
+test('per-tenant directory config is admin-permission gated, encrypted and supports wizard setup', function () use ($app, $config, &$adminCtx, &$tenantAdmin, &$tenantB, $fakeLdapPort): void {
     same(null, $app->directoryService->apiConfig($adminCtx, $tenantB->id));
     $saved = $app->directoryService->save($adminCtx, $tenantB->id, [
         'enabled' => true, 'host' => '127.0.0.1', 'port' => $fakeLdapPort, 'encryption' => 'none',
@@ -1636,7 +1636,7 @@ test('per-tenant directory config is master-only, encrypted and supports wizard 
     $plain = \TinyTickets\Support\Crypto::decrypt($saved->bindPasswordEncrypted, $app->usersRepo->appSecret());
     same('BindSecret123!', $plain);
     $tenantCtx = $app->auth->contextForUser($tenantAdmin);
-    expectHttp(fn () => $app->directoryService->save($tenantCtx, $adminCtx->tenant->id, ['host' => 'evil']), 403, 'forbidden');
+    expectHttp(fn () => $app->directoryService->save($tenantCtx, $tenantB->id, ['host' => 'evil']), 403, 'forbidden');
     $e = expectHttp(fn () => $app->directoryService->save($adminCtx, $tenantB->id, ['host' => '']), 422, 'validation_failed');
     ok(isset($e->details['fields']['host']));
     $filter = \TinyTickets\Auth\LdapClient::encodeFilter('(mail=alice@example.org)');
@@ -1688,6 +1688,85 @@ test('per-tenant directory config is master-only, encrypted and supports wizard 
             $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
         }
         @rmdir($tmpLdap);
+    }
+});
+
+test('authentication backend switch is admin.auth gated, converts a tenant admin and safely toggles directory sign-in', function () use ($app, &$adminCtx, &$tenantAdmin, $fakeLdapPort): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Switch Tenant ' . $tag, 'slug' => 'switch-' . $tag, 'supportEmail' => 'desk@switch.example', 'timezone' => 'UTC',
+    ]);
+    $masterOnC = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $adminC = $app->userService->create($masterOnC, [
+        'name' => 'Switch Admin', 'email' => 'admin.' . $tag . '@switch.example',
+        'role' => 'tenant_administrator', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $requesterC = $app->userService->create($masterOnC, [
+        'name' => 'Switch Requester', 'email' => 'requester.' . $tag . '@switch.example',
+        'role' => 'service_requester', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $adminCCtx = $app->auth->contextForUser($adminC);
+    $reqCCtx = $app->auth->contextForUser($requesterC);
+    $northwindAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    try {
+        // Permission split: tenant administrators with admin.auth manage only their own tenant's auth backend.
+        ok($adminCCtx->can('admin.auth'));
+        ok(!$reqCCtx->can('admin.auth'));
+        expectHttp(fn () => $app->directoryService->save($reqCCtx, $tenant->id, ['host' => '127.0.0.1']), 403, 'forbidden');
+        expectHttp(fn () => $app->directoryService->switchBackend($reqCCtx, $tenant->id, ['backend' => 'ldap']), 403, 'forbidden');
+        expectHttp(fn () => $app->directoryService->save($northwindAdminCtx, $tenant->id, ['host' => '127.0.0.1']), 403, 'forbidden');
+        expectHttp(fn () => $app->directoryService->switchBackend($northwindAdminCtx, $tenant->id, ['backend' => 'ldap']), 403, 'forbidden');
+
+        // Own tenant admin can configure the directory (initially disabled), but cannot switch to LDAP until configured.
+        expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'ldap']), 422, 'validation_failed');
+        $saved = $app->directoryService->save($adminCCtx, $tenant->id, [
+            'enabled' => false, 'host' => '127.0.0.1', 'port' => $fakeLdapPort, 'encryption' => 'none',
+            'tlsVerify' => true, 'baseDn' => 'dc=switch,dc=example', 'bindDn' => 'cn=svc,dc=switch,dc=example',
+            'bindPassword' => 'SwitchSecret123!', 'userFilter' => '(|(mail={login})(uid={login}))',
+            'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
+        ]);
+        same(false, $saved->enabled);
+        expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'nonsense']), 422, 'validation_failed');
+        expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local', 'adminEmail' => $adminC->email, 'adminPassword' => 'NewLocalPass!123']), 409, 'already_local');
+
+        // local -> LDAP enables the stored directory and changes handler/overview gating.
+        $switchedLdap = $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'ldap']);
+        same('ldap', $switchedLdap['backend']);
+        same(true, $switchedLdap['directory']['enabled']);
+        ok($app->userDirectories->tenantUsesLdap($tenant->id));
+        $overview = $app->platformService->overview($adminCCtx);
+        same('ldap', $overview['auth']['handler']);
+        same(true, $overview['auth']['canManageDirectory']);
+        same('127.0.0.1', $overview['auth']['directory']['host']);
+        $requesterOverview = $app->platformService->overview($reqCCtx);
+        same(false, $requesterOverview['auth']['canManageDirectory']);
+        same(null, $requesterOverview['auth']['directory']['host'], 'directory details hidden without permission');
+
+        // LDAP -> local requires an active tenant administrator and a strong confirmed password.
+        $missingAdmin = expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local']), 422, 'validation_failed');
+        ok(isset($missingAdmin->details['fields']['adminEmail']));
+        $nonAdmin = expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local', 'adminEmail' => $requesterC->email, 'adminPassword' => 'NewLocalPass!123']), 422, 'validation_failed');
+        ok(isset($nonAdmin->details['fields']['adminEmail']));
+        $weakPw = expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local', 'adminEmail' => $adminC->email, 'adminPassword' => 'short']), 422, 'validation_failed');
+        ok(isset($weakPw->details['fields']['adminPassword']));
+        $switchedLocal = $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local', 'adminEmail' => $adminC->email, 'adminPassword' => 'NewLocalPass!123']);
+        same('local', $switchedLocal['backend']);
+        same($adminC->email, $switchedLocal['admin']['email']);
+        ok(!$app->userDirectories->tenantUsesLdap($tenant->id));
+        ok(!$app->directoriesRepo->find($tenant->id)->enabled);
+        $converted = $app->usersRepo->findById($adminC->id);
+        same('local', $converted->authSource);
+        same(null, $converted->externalId);
+        ok(password_verify('NewLocalPass!123', $converted->passwordHash));
+        ok($app->userDirectories->authenticate($converted, 'NewLocalPass!123'), 'converted admin signs in locally');
+        expectHttp(fn () => $app->directoryService->switchBackend($adminCCtx, $tenant->id, ['backend' => 'local', 'adminEmail' => $adminC->email, 'adminPassword' => 'NewLocalPass!123']), 409, 'already_local');
+
+        // Switching back to LDAP re-enables the stored directory config without requiring host/password again.
+        $backToLdap = $app->directoryService->switchBackend($app->auth->contextForUser($adminC), $tenant->id, ['backend' => 'ldap']);
+        same('ldap', $backToLdap['backend']);
+        ok($app->userDirectories->tenantUsesLdap($tenant->id));
+    } finally {
+        $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
     }
 });
 

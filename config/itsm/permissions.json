@@ -58,7 +58,8 @@
       "approvals.view",
       "approvals.request",
       "approvals.decide",
-      "approvals.manage"
+      "approvals.manage",
+      "admin.auth"
     ],
     "incident_manager": [
       "admin.groups",

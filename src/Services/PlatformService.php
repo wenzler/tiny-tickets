@@ -40,8 +40,8 @@ final class PlatformService
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
-        $canManageDirectory = $ctx->isMasterAdmin();
-        $canViewDirectoryDetails = $canManageDirectory || $ctx->can('admin.tenant');
+        $canManageDirectory = $ctx->isMasterAdmin() || $ctx->can('admin.auth');
+        $canViewDirectoryDetails = $canManageDirectory || $ctx->can('admin.tenant') || $ctx->can('admin.users');
         $auth = [
             'handler' => $isDirectoryEnabled ? 'ldap' : 'local',
             'handlerLabel' => $isDirectoryEnabled ? 'LDAP / Active Directory' : 'Local accounts',

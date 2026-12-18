@@ -20,9 +20,9 @@ use TinyTickets\Support\Roles;
 
 /**
  * Per-tenant LDAP / Active Directory configuration, user lookup and
- * credential verification. Only master administrators may change a tenant's
- * directory connection; tenant administrators can look up directory users
- * once it is configured.
+ * credential verification. Master administrators may change any tenant's
+ * directory connection; tenant administrators with `admin.auth` may configure
+ * and switch the authentication backend for their own tenant.
  */
 final class DirectoryService
 {
@@ -98,7 +98,7 @@ final class DirectoryService
 
     public function save(AuthContextDTO $ctx, string $tenantId, array $input): TenantDirectoryDTO
     {
-        $this->requireMaster($ctx);
+        $this->requireManage($ctx, $tenantId);
         $existing = $this->directories->find($tenantId);
         $now = Dates::now();
         $errors = [];
@@ -140,7 +140,7 @@ final class DirectoryService
     /** @return array{ok:bool, message:string} */
     public function test(AuthContextDTO $ctx, string $tenantId, ?array $input = null): array
     {
-        $this->requireMaster($ctx);
+        $this->requireManage($ctx, $tenantId);
         $existing = $this->directories->find($tenantId);
         $errors = [];
         $data = $this->buildConfig($input ?? [], $existing ?? null, $tenantId, Dates::now(), $errors, false);
@@ -350,15 +350,18 @@ final class DirectoryService
         if ($ctx->isMasterAdmin()) {
             return;
         }
-        if ($ctx->tenant->id !== $tenantId || !$ctx->can('admin.users')) {
-            throw HttpException::forbidden('Only master administrators can view directory connections.');
+        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.auth') && !$ctx->can('admin.tenant'))) {
+            throw HttpException::forbidden('You do not have permission to view this tenant’s directory connection.');
         }
     }
 
-    private function requireMaster(AuthContextDTO $ctx): void
+    private function requireManage(AuthContextDTO $ctx, string $tenantId): void
     {
-        if (!$ctx->isMasterAdmin()) {
-            throw HttpException::forbidden('Only master administrators can configure LDAP / Active Directory connections.');
+        if ($ctx->isMasterAdmin()) {
+            return;
+        }
+        if ($ctx->tenant->id !== $tenantId || !$ctx->can('admin.auth')) {
+            throw HttpException::forbidden('Only master administrators or tenant administrators with authentication permission can configure the LDAP / Active Directory connection.');
         }
     }
 
@@ -367,9 +370,81 @@ final class DirectoryService
         if ($ctx->isMasterAdmin()) {
             return;
         }
-        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.tenant'))) {
+        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('admin.users') && !$ctx->can('admin.tenant') && !$ctx->can('admin.auth'))) {
             throw HttpException::forbidden('Only master administrators or the tenant’s own administrators can manage directory role mappings.');
         }
+    }
+
+    /**
+     * Switch the tenant's active authentication backend. Switching to LDAP
+     * enables the configured directory connection; switching to local
+     * requires an existing tenant administrator who is given a local password
+     * before disabling the directory, preventing lock-outs.
+     *
+     * @return array<string, mixed>
+     */
+    public function switchBackend(AuthContextDTO $ctx, string $tenantId, array $input): array
+    {
+        $this->requireManage($ctx, $tenantId);
+        $backend = strtolower(trim((string) ($input['backend'] ?? '')));
+        if (!in_array($backend, ['local', 'ldap'], true)) {
+            throw HttpException::validation(['backend' => 'Select local accounts or LDAP / Active Directory.']);
+        }
+        if ($backend === 'ldap') {
+            $existing = $this->directories->find($tenantId);
+            if ($existing === null) {
+                if (!isset($input['host'])) {
+                    throw HttpException::validation(['directory' => 'Configure the LDAP / Active Directory connection before switching to LDAP.']);
+                }
+                $saved = $this->save($ctx, $tenantId, array_merge($input, ['enabled' => true]));
+                return ['backend' => 'ldap', 'directory' => $this->sanitize($saved)];
+            }
+            if (!$existing->enabled) {
+                $saved = $this->save($ctx, $tenantId, ['enabled' => true]);
+                return ['backend' => 'ldap', 'directory' => $this->sanitize($saved)];
+            }
+            return ['backend' => 'ldap', 'directory' => $this->sanitize($existing)];
+        }
+        // LDAP -> local: convert an active tenant administrator to a local account first.
+        $existing = $this->directories->find($tenantId);
+        if ($existing === null || !$existing->enabled) {
+            throw HttpException::conflict('This tenant already uses local accounts.', 'already_local');
+        }
+        $email = strtolower(trim((string) ($input['adminEmail'] ?? '')));
+        if ($email === '') {
+            throw HttpException::validation(['adminEmail' => 'Select the tenant administrator who will keep local access.']);
+        }
+        $admin = null;
+        foreach ($this->users->forTenant($tenantId) as $candidate) {
+            if (strtolower($candidate->email) === $email) {
+                $admin = $candidate;
+                break;
+            }
+        }
+        if ($admin === null || !$admin->active || $admin->apiOnly || $admin->accountType === 'service') {
+            throw HttpException::validation(['adminEmail' => 'Select an active person account from this tenant.']);
+        }
+        if (!$admin->hasRole(Roles::TENANT_ADMIN)) {
+            throw HttpException::validation(['adminEmail' => 'Choose an active tenant administrator account.']);
+        }
+        $password = (string) ($input['adminPassword'] ?? '');
+        $problem = Input::passwordProblem($password);
+        if ($problem !== null) {
+            throw HttpException::validation(['adminPassword' => $problem]);
+        }
+        $existing->enabled = false;
+        $existing->updatedAt = Dates::now();
+        $this->directories->save($existing);
+        $admin->authSource = 'local';
+        $admin->externalId = null;
+        $admin->directoryId = null;
+        $admin->passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $admin->updatedAt = Dates::now();
+        $this->users->save($admin);
+        return [
+            'backend' => 'local',
+            'admin' => ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email],
+        ];
     }
 
     /** @return string[] roles that may be granted through directory group mapping */

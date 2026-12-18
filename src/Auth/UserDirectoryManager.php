@@ -41,7 +41,8 @@ final class UserDirectoryManager
 
     public function tenantUsesLdap(string $tenantId): bool
     {
-        return $this->directories->find($tenantId) !== null;
+        $directory = $this->directories->find($tenantId);
+        return $directory !== null && $directory->enabled;
     }
 
     public function authenticate(UserDTO $user, string $password): bool

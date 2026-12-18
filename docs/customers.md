@@ -65,8 +65,8 @@ On every login (and agent-action provisioning) the directory groups are mapped t
 
 ### API endpoints
 
-- `PUT /api/tenants/{id}/directory/role-mappings` with `{"roleMappings":[{"group":"TinyTickets-Agents","role":"incident_coordinator"}]}` — master administrators for any tenant, or the tenant's own administrators (`admin.users`/`admin.tenant`). The sanitized directory config returned by `GET /api/tenants/{id}/directory` includes `roleMappings` and never returns the bind password.
-- Existing `PUT /api/tenants/{id}/directory` remains master-only and preserves role mappings when the connection form omits them.
+- `PUT /api/tenants/{id}/directory/role-mappings` with `{"roleMappings":[{"group":"TinyTickets-Agents","role":"incident_coordinator"}]}` — master administrators for any tenant, or the tenant's own administrators (`admin.users`/`admin.tenant`/`admin.auth`). The sanitized directory config returned by `GET /api/tenants/{id}/directory` includes `roleMappings` and never returns the bind password.
+- `PUT /api/tenants/{id}/directory` and `POST /api/tenants/{id}/directory/test` are available to master administrators and to the tenant's own administrators with `admin.auth`; they preserve role mappings when the connection form omits them. `POST /api/tenants/{id}/directory/backend` switches between local and LDAP sign-in (switching to local requires an active tenant administrator and a new password).
 
 ### Security and operations notes
 

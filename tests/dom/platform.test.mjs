@@ -1,5 +1,6 @@
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
@@ -244,7 +245,9 @@ test('Setup auth page shows LDAP handler details only when permitted', async () 
   assert.match(body.textContent, /LDAP \/ Active Directory/);
   assert.match(body.textContent, /Directory configured/);
   assert.match(body.textContent, /Group → role mappings/);
-  assert.ok(body.querySelector('a[href="#/admin/tenants"]'));
+  assert.ok(body.querySelector('[data-platform-action="configure-directory"]'), 'directory config action available');
+  assert.ok(body.querySelector('[data-platform-action="test-directory"]'), 'directory connection test available');
+  assert.ok(body.querySelector('[data-platform-action="switch-backend-local"]'), 'switch to local backend available');
 });
 
 test('disabling Tiny Tickets hides its rail entry and falls back to Setup / another enabled app', () => {
@@ -291,4 +294,135 @@ test('shared kernel administration pages use Setup shell even when Tiny Tickets 
   assert.match(sidebar.textContent, /Shared administration/);
   assert.ok(sidebar.querySelector('a[href="#/admin/users"].active'), 'Users & roles marked active');
   assert.match(document.querySelector('[data-context-brand]').textContent, /Setup/);
+});
+
+test('Setup auth page tests directory, switches tenant backend and handles local admin conversion modal', async () => {
+  const auth = {
+    handler: 'local', handlerLabel: 'Local accounts',
+    session: 'PHP session cookie + CSRF token', apiTokens: 'Bearer API tokens (hashed at rest; service accounts supported)',
+    availableHandlers: [{ id: 'local', label: 'Local accounts' }, { id: 'ldap', label: 'LDAP / Active Directory' }],
+    directory: { configured: true, enabled: false, host: 'ldap.northwind.example', port: 389, encryption: 'starttls', baseDn: 'DC=northwind,DC=example', userFilter: '(mail={login})', roleMappingsCount: 1, updatedAt: '2026-02-10T10:00:00Z' },
+    canManageDirectory: true, canViewDirectoryDetails: true,
+  };
+  const currentOverview = () => overviewPayload({ auth, permissions: { canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true } });
+  const switches = [];
+  stubDataSource({
+    getPlatformOverview: async () => currentOverview(),
+    testTenantDirectory: async (tenantId) => { assert.equal(tenantId, 'ten_1'); return { ok: true, message: 'Connection successful; 1 directory entry visible at the base DN.' }; },
+    switchTenantAuthBackend: async (tenantId, payload) => {
+      assert.equal(tenantId, 'ten_1');
+      switches.push(payload);
+      if (payload.backend === 'ldap') {
+        auth.handler = 'ldap'; auth.handlerLabel = 'LDAP / Active Directory'; auth.directory.enabled = true;
+      } else {
+        auth.handler = 'local'; auth.handlerLabel = 'Local accounts'; auth.directory.enabled = false;
+      }
+      return { backend: payload.backend };
+    },
+    listUsers: async () => ({ rows: [
+      { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['tenant_administrator'] },
+      { id: 'usr_rita', name: 'Rita Requester', email: 'rita@northwind.example', active: true, accountType: 'person', apiOnly: false, roles: ['service_requester'] },
+      { id: 'usr_bot', name: 'Bot', email: 'bot@northwind.example', active: true, accountType: 'service', apiOnly: true, roles: ['tenant_administrator'] },
+    ] }),
+    getContext: async () => contextPayload(null),
+  });
+  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-platform-action="switch-backend"]'));
+  const testBtn = body.querySelector('[data-platform-action="test-directory"]');
+  assert.ok(testBtn);
+  testBtn.click();
+  await waitFor(() => body.querySelector('[data-directory-test-result]')?.textContent.includes('Connection successful'));
+  assert.ok(body.querySelector('[data-directory-test-result] .alert-success'));
+  assert.ok(body.querySelector('[data-platform-action="configure-directory"]'));
+
+  const switchBtn = body.querySelector('[data-platform-action="switch-backend"]');
+  assert.equal(switchBtn.disabled, false);
+  switchBtn.click();
+  await waitFor(() => switches.length === 1);
+  assert.deepEqual(switches[0], { backend: 'ldap' });
+  await waitFor(() => document.querySelector('[data-platform-action="switch-backend-local"]'));
+  assert.match(document.querySelector('[data-page-body]').textContent, /LDAP \/ Active Directory/);
+
+  document.querySelector('[data-platform-action="switch-backend-local"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const adminSelect = modal.querySelector('#auth-local-admin');
+  assert.ok(adminSelect, 'local admin selector');
+  assert.equal(adminSelect.options.length, 1, 'only active tenant administrators are offered');
+  assert.equal(adminSelect.value, 'tessa@northwind.example');
+  modal.querySelector('#auth-local-password').value = 'NewLocalPass!123';
+  modal.querySelector('#auth-local-password-confirm').value = 'DifferentPass!123';
+  modal.querySelector('[data-switch-local-save]').click();
+  await waitFor(() => modal.querySelector('[data-switch-local-error]')?.textContent.includes('do not match'));
+  assert.equal(switches.length, 1, 'mismatched confirmation does not call API');
+  modal.querySelector('#auth-local-password-confirm').value = 'NewLocalPass!123';
+  modal.querySelector('[data-switch-local-save]').click();
+  await waitFor(() => switches.length === 2);
+  assert.deepEqual(switches[1], { backend: 'local', adminEmail: 'tessa@northwind.example', adminPassword: 'NewLocalPass!123' });
+  await waitFor(() => document.querySelector('[data-platform-action="switch-backend"]') && !document.querySelector('.modal.show'));
+  assert.match(document.querySelector('[data-page-body]').textContent, /Switch to LDAP \/ AD sign-in/);
+});
+
+test('Setup auth page configures LDAP directory connection from the auth view', async () => {
+  const directoryForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/directory.json', import.meta.url), 'utf8'));
+  let directory = null;
+  const savedCalls = [];
+  const auth = {
+    handler: 'local', handlerLabel: 'Local accounts',
+    session: 'PHP session cookie + CSRF token', apiTokens: 'Bearer API tokens (hashed at rest; service accounts supported)',
+    availableHandlers: [{ id: 'local', label: 'Local accounts' }, { id: 'ldap', label: 'LDAP / Active Directory' }],
+    directory: null, canManageDirectory: true, canViewDirectoryDetails: true,
+  };
+  stubDataSource({
+    getPlatformOverview: async () => overviewPayload({ auth, permissions: { canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true } }),
+    getTenantDirectory: async () => directory,
+    getForm: async (name) => { assert.equal(name, 'directory'); return directoryForm; },
+    saveTenantDirectory: async (tenantId, payload) => {
+      assert.equal(tenantId, 'ten_1');
+      savedCalls.push(payload);
+      directory = { configured: true, enabled: Boolean(payload.enabled), host: payload.host, port: payload.port, encryption: payload.encryption, baseDn: payload.baseDn, userFilter: payload.userFilter, roleMappingsCount: 1, updatedAt: '2026-02-11T09:00:00Z' };
+      auth.directory = directory;
+      return directory;
+    },
+    getContext: async () => contextPayload(null),
+  });
+  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-platform-action="configure-directory"]'));
+  assert.equal(body.querySelector('[data-platform-action="switch-backend"]').disabled, true, 'LDAP switch disabled before configuration');
+  body.querySelector('[data-platform-action="configure-directory"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="host"]'));
+  assert.match(modal.querySelector('.modal-title').textContent, /LDAP \/ Active Directory — Northwind Test/);
+  modal.querySelector('input[name="host"]').value = 'ldap.northwind.example';
+  modal.querySelector('input[name="baseDn"]').value = 'DC=northwind,DC=example';
+  modal.querySelector('input[name="bindPassword"]').value = 'BindSecret123!';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => savedCalls.length === 1);
+  assert.equal(savedCalls[0].host, 'ldap.northwind.example');
+  assert.equal(savedCalls[0].baseDn, 'DC=northwind,DC=example');
+  assert.equal(savedCalls[0].bindPassword, 'BindSecret123!');
+  await waitFor(() => document.querySelector('[data-platform-action="configure-directory"]')?.textContent.includes('Edit directory connection'));
+  assert.ok(document.querySelector('[data-platform-action="test-directory"]'));
+  assert.equal(document.querySelector('[data-platform-action="switch-backend"]').disabled, false);
+});
+
+test('Setup auth page hides backend and directory controls without admin.auth permission', async () => {
+  const auth = {
+    handler: 'ldap', handlerLabel: 'LDAP / Active Directory',
+    session: 'PHP session cookie + CSRF token', apiTokens: 'Bearer API tokens (hashed at rest; service accounts supported)',
+    availableHandlers: [{ id: 'local', label: 'Local accounts' }, { id: 'ldap', label: 'LDAP / Active Directory' }],
+    directory: { configured: true, enabled: true, host: null, port: null, encryption: null, baseDn: null, userFilter: null, roleMappingsCount: null, updatedAt: '2026-02-10T10:00:00Z' },
+    canManageDirectory: false, canViewDirectoryDetails: false,
+  };
+  stubDataSource({ getPlatformOverview: async () => overviewPayload({ auth, permissions: { canManagePlugins: false, canManageDirectory: false, canChooseMainApp: true } }) });
+  await renderPlatformPage({ path: '/platform/auth', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('LDAP / Active Directory'));
+  assert.equal(body.querySelector('[data-platform-action="configure-directory"]'), null);
+  assert.equal(body.querySelector('[data-platform-action="test-directory"]'), null);
+  assert.equal(body.querySelector('[data-platform-action="switch-backend-local"]'), null);
+  assert.equal(body.querySelector('[data-platform-action="switch-backend"]'), null);
+  assert.ok(body.querySelector('a[href="#/admin/tenants"]'));
+  assert.doesNotMatch(body.textContent, /ldap\.northwind/);
 });

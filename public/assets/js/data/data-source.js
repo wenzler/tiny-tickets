@@ -262,6 +262,12 @@ export class HttpDataSource {
   async saveTenantDirectory(tenantId, payload) {
     return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/directory`, payload)).data;
   }
+  async testTenantDirectory(tenantId, payload = null) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/directory/test`, payload || {})).data;
+  }
+  async switchTenantAuthBackend(tenantId, payload) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/directory/backend`, payload)).data;
+  }
   async saveTenantDirectoryRoleMappings(tenantId, roleMappings) {
     return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/directory/role-mappings`, { roleMappings })).data;
   }

@@ -43,6 +43,16 @@ final class TenantDirectoryController
         return Response::json(['data' => $this->directories->sanitize($directory)]);
     }
 
+    public function backend(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $tenantId = (string) ($params['id'] ?? '');
+        if ($this->tenants->find($tenantId) === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        return Response::json(['data' => $this->directories->switchBackend($ctx, $tenantId, $request->json())]);
+    }
+
     public function roleMappings(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
