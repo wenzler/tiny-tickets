@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'problems',
   routes: [
     { path: '/problems', load: () => import('../pages/problems.js'), exportName: 'renderProblemsPage', permissions: ['problems.viewAll', 'problems.create', 'problems.manage'] },

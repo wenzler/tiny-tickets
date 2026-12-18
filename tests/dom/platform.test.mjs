@@ -48,19 +48,19 @@ function overviewPayload(overrides = {}) {
     tenant: { id: 'ten_1', name: 'Northwind Test', slug: 'northwind-test' },
     apps: [
       {
-        id: 'tiny_tickets', kind: 'core', core: true, alwaysEnabled: true, label: 'Tiny Tickets', brand: 'Tiny Tickets', version: '1.0.0',
+        id: 'tiny_tickets', kind: 'app', builtIn: true, label: 'Tiny Tickets', brand: 'Tiny Tickets', version: '1.0.0',
         description: 'ITSM incident desk.', railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard',
-        enabled: true, canToggle: false,
-        manifest: { manifestVersion: 1, apiVersion: 'v1', authModel: 'shared-session-or-bearer', runtime: 'modular-monolith', exposedScopes: ['incidents:read', 'problems:read'], requestedGrants: [] },
+        enabled: true, canToggle: true,
+        manifest: { manifestVersion: 1, apiVersion: 'v1', authModel: 'shared-session-or-bearer', runtime: 'in-shell-frontend', exposedScopes: ['incidents:read', 'problems:read'], requestedGrants: [] },
       },
       {
-        id: 'scope_crepe', kind: 'workspace', core: false, alwaysEnabled: false, label: 'Scope Crepe', brand: 'Scope Crepe', version: '1.0.0',
+        id: 'scope_crepe', kind: 'app', builtIn: true, label: 'Scope Crepe', brand: 'Scope Crepe', version: '1.0.0',
         description: 'Project delivery workspace.', railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects',
         enabled: true, canToggle: true,
         manifest: { manifestVersion: 1, apiVersion: 'v1', authModel: 'shared-session-or-bearer', runtime: 'in-shell-frontend', exposedScopes: ['projects:read'], requestedGrants: [{ app: 'tiny_tickets', scopes: ['incidents:read', 'problems:read'] }] },
       },
       {
-        id: 'doc_drawer', kind: 'workspace', core: false, alwaysEnabled: false, label: 'Doc Drawer', brand: 'Doc Drawer', version: '1.0.0',
+        id: 'doc_drawer', kind: 'app', builtIn: true, label: 'Doc Drawer', brand: 'Doc Drawer', version: '1.0.0',
         description: 'Documentation workspace.', railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer',
         enabled: false, canToggle: true,
         manifest: { manifestVersion: 1, apiVersion: 'v1', authModel: 'shared-session-or-bearer', runtime: 'in-shell-frontend', exposedScopes: ['drawers:read'], requestedGrants: [] },
@@ -154,7 +154,7 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
   await renderPlatformPage({ path: '/platform/apps', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-plugin-id="doc_drawer"]'));
-  assert.match(body.textContent, /Core app · always on/);
+  assert.match(body.textContent, /Built-in app/);
   assert.match(body.textContent, /incidents:read/);
   assert.match(body.textContent, /Requested cross-app grants/);
   assert.match(body.textContent, /requested.*grants/i);
@@ -165,7 +165,9 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
   await waitFor(() => calls.length === 1);
   assert.deepEqual(calls[0], { id: 'doc_drawer', enabled: true });
   await waitFor(() => body.querySelector('[data-plugin-id="doc_drawer"]')?.textContent.includes('Enabled'));
-  assert.equal(body.querySelector('[data-plugin-id="tiny_tickets"] [data-platform-action="toggle-plugin"]'), null, 'core app cannot be disabled');
+  const ttToggle = body.querySelector('[data-plugin-id="tiny_tickets"] [data-platform-action="toggle-plugin"]');
+  assert.ok(ttToggle, 'Tiny Tickets is toggleable like any other app');
+  assert.match(ttToggle.textContent, /Disable/);
 });
 
 test('Setup main app page saves preference and refreshes metadata/rail footer', async () => {
@@ -231,4 +233,37 @@ test('Setup auth page shows LDAP handler details only when permitted', async () 
   assert.match(body.textContent, /Directory configured/);
   assert.match(body.textContent, /Group → role mappings/);
   assert.ok(body.querySelector('a[href="#/admin/tenants"]'));
+});
+
+test('disabling Tiny Tickets hides its rail entry and falls back to Setup / another enabled app', () => {
+  const meta = baseMeta({
+    workspacePlugins: {
+      available: {
+        tiny_tickets: { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: false, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' },
+        scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects' },
+        doc_drawer: { id: 'doc_drawer', label: 'Doc Drawer', brand: 'Doc Drawer', enabled: false, railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer' },
+      },
+      enabled: ['scope_crepe'], canManage: true,
+    },
+    platform: { mainApp: { current: 'platform', entryRoute: '/platform', label: 'Setup', options: [], fallbackToSetup: true } },
+  });
+  store.state.meta = meta;
+  renderShell({ path: '/admin/users', title: 'Users', subtitle: '', contentHtml: '' });
+  const rail = document.querySelector('.tt-app-rail');
+  assert.ok(rail, 'rail remains with Setup');
+  assert.equal(rail.querySelector('a[href="#/dashboard"]'), null, 'disabled Tiny Tickets hidden from rail');
+  assert.ok(rail.querySelector('a[href="#/projects"]'), 'enabled app remains');
+  assert.ok(rail.querySelector('.tt-app-rail-setup.active') || rail.querySelector('.tt-app-rail-setup'), 'Setup sprocket remains');
+  assert.match(document.querySelector('.tt-sidebar').textContent, /Setup/);
+  assert.match(document.querySelector('.tt-sidebar-foot').textContent, /Main app: Setup/);
+  assert.equal(mainAppHash(meta), '#/platform');
+
+  // With only Setup available and zero enabled apps, main app fallback opens Setup.
+  meta.workspacePlugins.enabled = [];
+  meta.workspacePlugins.available.scope_crepe.enabled = false;
+  renderShell({ path: '/platform', title: 'Setup', subtitle: '', contentHtml: '' });
+  const emptyRail = document.querySelector('.tt-app-rail');
+  assert.equal(emptyRail.querySelector('a[href="#/projects"]'), null);
+  assert.equal(emptyRail.querySelector('a[href="#/dashboard"]'), null);
+  assert.ok(emptyRail.querySelector('.tt-app-rail-setup.active'));
 });

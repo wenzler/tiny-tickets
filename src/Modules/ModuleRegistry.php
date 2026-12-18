@@ -59,6 +59,10 @@ final class ModuleRegistry
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
         foreach ($this->modules as $module) {
+            $appId = $app->pluginCatalog->appForModule($module->id());
+            if ($appId !== null && !$app->workspacePlugins->isEnabled($ctx->tenant->id, $appId)) {
+                continue;
+            }
             $meta = $module->contributeMeta($ctx, $meta, $app);
         }
         return $meta;

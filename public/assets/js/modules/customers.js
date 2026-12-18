@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'customers',
   routes: [
     { path: '/customers', load: () => import('../pages/customers.js'), exportName: 'renderCustomersPage', permissions: ['customers.view', 'contracts.view'] },

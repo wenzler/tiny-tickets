@@ -24,10 +24,13 @@ final class PluginCatalog
             if (!is_array($app) || !isset($app['id']) || !is_string($app['id']) || $app['id'] === '') {
                 continue;
             }
-            if (!in_array($app['kind'] ?? '', ['core', 'workspace'], true)) {
-                $app['kind'] = 'workspace';
+            if (!in_array($app['kind'] ?? '', ['core', 'workspace', 'app'], true)) {
+                $app['kind'] = 'app';
             }
-            $app['alwaysEnabled'] = (bool) ($app['alwaysEnabled'] ?? ($app['kind'] === 'core'));
+            $app['builtIn'] = (bool) ($app['builtIn'] ?? ($app['kind'] === 'core'));
+            $app['alwaysEnabled'] = (bool) ($app['alwaysEnabled'] ?? false);
+            $app['moduleIds'] = is_array($app['moduleIds'] ?? null) ? array_values(array_map('strval', $app['moduleIds'])) : [];
+            $app['apiPrefixes'] = is_array($app['apiPrefixes'] ?? null) ? array_values(array_map('strval', $app['apiPrefixes'])) : [];
             $app['manifest'] = is_array($app['manifest'] ?? null) ? $app['manifest'] : [];
             $this->apps[] = $app;
         }
@@ -67,5 +70,43 @@ final class PluginCatalog
     public function find(string $id): ?array
     {
         return $this->byId()[$id] ?? null;
+    }
+
+    /** @return string[] */
+    public function moduleIds(): array
+    {
+        $ids = [];
+        foreach ($this->apps as $app) {
+            foreach ($app['moduleIds'] as $moduleId) {
+                $ids[$moduleId] = (string) $app['id'];
+            }
+        }
+        return $ids;
+    }
+
+    public function appForModule(string $moduleId): ?string
+    {
+        foreach ($this->apps as $app) {
+            if (in_array($moduleId, $app['moduleIds'], true)) {
+                return (string) $app['id'];
+            }
+        }
+        return null;
+    }
+
+    /** @return array{app:string,prefix:string}|null */
+    public function appForApiPath(string $path): ?array
+    {
+        $best = null;
+        foreach ($this->apps as $app) {
+            foreach ($app['apiPrefixes'] as $prefix) {
+                if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                    if ($best === null || strlen($prefix) > strlen($best['prefix'])) {
+                        $best = ['app' => (string) $app['id'], 'prefix' => $prefix];
+                    }
+                }
+            }
+        }
+        return $best;
     }
 }

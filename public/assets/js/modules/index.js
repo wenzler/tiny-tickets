@@ -39,10 +39,21 @@ export const MODULES = [
   platform,
 ];
 
+export function appEnabled(appId, meta) {
+  if (!appId) return true;
+  const available = meta?.workspacePlugins?.available || {};
+  const app = available[appId];
+  if (app && typeof app.enabled === 'boolean') return app.enabled;
+  if (!app && appId === 'tiny_tickets') return true;
+  const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : null;
+  if (enabled) return enabled.includes(appId);
+  return false;
+}
+
 export function moduleEnabled(module, meta) {
-  if (!module || !module.plugin) return true;
-  const plugins = meta?.workspacePlugins?.available || {};
-  return Boolean(plugins[module.plugin]?.enabled);
+  if (!module) return true;
+  const appId = module.app || module.plugin || null;
+  return appEnabled(appId, meta);
 }
 function moduleMatchesPath(module, path) {
   const matches = [...(module.routes || []).map((r) => r.path), ...(module.nav || []).map((n) => n.item?.match).filter(Boolean)];

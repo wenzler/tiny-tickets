@@ -73,17 +73,31 @@ final class WorkspacePluginService
     /** @return string[] */
     public function enabledIds(string $tenantId): array
     {
+        $allIds = array_keys($this->catalog);
         if ($this->store->tenantFileExists($tenantId, self::FILE)) {
             $doc = $this->store->readTenant($tenantId, self::FILE, ['version' => 1, 'enabled' => []]);
-            $ids = is_array($doc['enabled'] ?? null) ? $doc['enabled'] : [];
-            return array_values(array_intersect(array_keys($this->catalog), array_map('strval', $ids)));
+            $ids = is_array($doc['enabled'] ?? null) ? array_map('strval', $doc['enabled']) : [];
+            if ((int) ($doc['appsVersion'] ?? 1) >= 2) {
+                return array_values(array_intersect($allIds, $ids));
+            }
+            // Legacy workspace_plugins.json stored only optional plugins; the
+            // core Tiny Tickets app was implicit and remains enabled until the
+            // first version-2 save records the full enabled app list.
+            $legacy = array_values(array_intersect($allIds, $ids));
+            if (isset($this->catalog['tiny_tickets']) && !in_array('tiny_tickets', $legacy, true)) {
+                array_unshift($legacy, 'tiny_tickets');
+            }
+            return array_values(array_unique($legacy));
         }
-        // Tenants without an explicit setting enable plugins whose data already exists.
+        // Tenants without an explicit setting enable built-in default apps when their data exists.
         $ids = [];
-        if ($this->projects->forTenant($tenantId) !== []) {
+        if (isset($this->catalog['tiny_tickets'])) {
+            $ids[] = 'tiny_tickets';
+        }
+        if (isset($this->catalog[self::PROJECTS]) && $this->projects->forTenant($tenantId) !== []) {
             $ids[] = self::PROJECTS;
         }
-        if ($this->drawers !== null && $this->drawers->drawersForTenant($tenantId) !== []) {
+        if ($this->drawers !== null && isset($this->catalog[self::DOC_DRAWER]) && $this->drawers->drawersForTenant($tenantId) !== []) {
             $ids[] = self::DOC_DRAWER;
         }
         return $ids;
@@ -119,26 +133,29 @@ final class WorkspacePluginService
     }
 
     /** @return array<string, mixed> */
-    public function setEnabled(AuthContextDTO $ctx, string $pluginId, bool $enabled): array
+    public function setEnabled(AuthContextDTO $ctx, string $appId, bool $enabled): array
     {
         if (!$ctx->isMasterAdmin() && !$ctx->can('admin.tenant')) {
-            throw HttpException::forbidden('Only master administrators or tenant administrators can configure workspace plugins.');
+            throw HttpException::forbidden('Only master administrators or tenant administrators can configure apps.');
         }
-        if (!isset($this->catalog[$pluginId])) {
-            throw HttpException::validation(['plugin' => 'Select a valid workspace plugin.']);
+        if (!isset($this->catalog[$appId])) {
+            throw HttpException::validation(['appId' => 'Select a valid app.']);
         }
         $tenantId = $ctx->tenant->id;
         $ids = $this->enabledIds($tenantId);
-        $ids = array_values(array_diff($ids, [$pluginId]));
+        $ids = array_values(array_diff($ids, [$appId]));
         if ($enabled) {
-            $ids[] = $pluginId;
+            $ids[] = $appId;
         }
+        // Keep catalogue order deterministic.
+        $ids = array_values(array_intersect(array_keys($this->catalog), $ids));
         $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($ids): void {
             $doc['version'] = 1;
+            $doc['appsVersion'] = 2;
             $doc['enabled'] = array_values(array_unique($ids));
             $doc['updatedAt'] = \TinyTickets\Support\Dates::now();
         }, ['version' => 1, 'enabled' => []]);
-        return ['plugin' => $this->catalog[$pluginId] + ['enabled' => $enabled], 'enabled' => $ids];
+        return ['plugin' => $this->catalog[$appId] + ['enabled' => $enabled], 'enabled' => $ids];
     }
 
     /** @param array<string, mixed> $meta @return array<string, mixed> */

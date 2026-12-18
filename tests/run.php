@@ -5559,9 +5559,11 @@ test('platform shell manifests, auth handler summary and main-app preference wor
         $apps[$appRow['id']] = $appRow;
     }
     ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer']), 'manifest catalogue includes core and workspace apps');
-    same('core', $apps['tiny_tickets']['kind']);
-    ok($apps['tiny_tickets']['core'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['alwaysEnabled'] && !$apps['tiny_tickets']['canToggle']);
+    same('app', $apps['tiny_tickets']['kind']);
+    ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
+    ok(in_array('incidents', $apps['tiny_tickets']['manifest']['moduleIds'], true));
+    ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
     ok(in_array('incidents:read', $apps['tiny_tickets']['manifest']['exposedScopes'], true));
     ok(in_array('projects:read', $apps['scope_crepe']['manifest']['exposedScopes'], true));
     ok(isset($apps['scope_crepe']['manifest']['requestedGrants'][0]['scopes']));
@@ -5591,6 +5593,33 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     same('tiny_tickets', $fallback['current']);
     same('/dashboard', $fallback['entryRoute']);
     ok(!in_array('scope_crepe', array_column($fallback['options'], 'id'), true));
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+
+    // Tiny Tickets is a regular toggleable app: disabling it hides its API prefix and module metadata.
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', false);
+    ok(!$app->workspacePlugins->isEnabled($ctx->tenant->id, 'tiny_tickets'));
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/tickets'), 'TT API prefix disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/problems/123'), 'nested TT API prefix disabled');
+    ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/auth/context'), 'core API stays enabled');
+    $metaWhenTtOff = $app->metaService->build($ctx);
+    ok(!array_key_exists('assetRooms', $metaWhenTtOff), 'disabled app metadata contributions are omitted');
+    expectHttp(fn () => $app->platformService->setMainApp($ctx, ['appId' => 'tiny_tickets']), 422, 'validation_failed');
+    $mainWithScope = $app->platformService->mainApp($ctx);
+    same('scope_crepe', $mainWithScope['current']);
+    ok(!in_array('tiny_tickets', array_column($mainWithScope['options'], 'id'), true));
+
+    // With every app disabled the shell falls back to the Setup hub.
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', false);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', false);
+    $setupMain = $app->platformService->mainApp($ctx);
+    same('platform', $setupMain['current']);
+    same('/platform', $setupMain['entryRoute']);
+    same(true, $setupMain['fallbackToSetup']);
+    same([], $setupMain['options']);
+
+    // Restore defaults for subsequent tests.
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
 });

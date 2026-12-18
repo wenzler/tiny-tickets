@@ -35,9 +35,8 @@ final class PlatformService
         $enabledOptional = $pluginList['enabled'];
         $apps = [];
         foreach ($this->catalog->all() as $app) {
-            $isCore = ($app['kind'] ?? '') === 'core';
-            $enabled = $isCore || in_array($app['id'], $enabledOptional, true);
-            $apps[] = $this->appPayload($app, $enabled, $isCore, (bool) $pluginList['canManage']);
+            $enabled = in_array($app['id'], $enabledOptional, true);
+            $apps[] = $this->appPayload($app, $enabled, (bool) $pluginList['canManage']);
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
@@ -87,8 +86,7 @@ final class PlatformService
         $preference = $this->preference($ctx);
         $options = [];
         foreach ($this->catalog->all() as $app) {
-            $isCore = ($app['kind'] ?? '') === 'core';
-            if (!$isCore && !$this->plugins->isEnabled($ctx->tenant->id, (string) $app['id'])) {
+            if (!$this->plugins->isEnabled($ctx->tenant->id, (string) $app['id'])) {
                 continue;
             }
             $options[] = [
@@ -98,7 +96,8 @@ final class PlatformService
                 'description' => (string) ($app['description'] ?? ''),
                 'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
                 'railIcon' => (string) ($app['railIcon'] ?? 'bi-grid'),
-                'kind' => (string) ($app['kind'] ?? 'workspace'),
+                'kind' => (string) ($app['kind'] ?? 'app'),
+                'builtIn' => (bool) ($app['builtIn'] ?? false),
             ];
         }
         $current = null;
@@ -110,23 +109,26 @@ final class PlatformService
                 }
             }
         }
-        if ($current === null) {
-            foreach ($options as $option) {
-                if ($option['id'] === 'tiny_tickets' || $option['kind'] === 'core') {
-                    $current = $option;
-                    break;
-                }
-            }
-        }
         if ($current === null && $options !== []) {
             $current = $options[0];
         }
+        if ($current === null) {
+            return [
+                'current' => 'platform',
+                'entryRoute' => '/platform',
+                'label' => 'Setup',
+                'options' => [],
+                'preferenceStored' => false,
+                'fallbackToSetup' => true,
+            ];
+        }
         return [
-            'current' => $current['id'] ?? 'tiny_tickets',
-            'entryRoute' => $current['entryRoute'] ?? '/dashboard',
-            'label' => $current['label'] ?? 'Tiny Tickets',
+            'current' => $current['id'],
+            'entryRoute' => $current['entryRoute'],
+            'label' => $current['label'],
             'options' => $options,
-            'preferenceStored' => $preference !== null && $current !== null && ($current['id'] ?? '') === $preference,
+            'preferenceStored' => $preference !== null && ($current['id'] ?? '') === $preference,
+            'fallbackToSetup' => false,
         ];
     }
 
@@ -138,8 +140,7 @@ final class PlatformService
         if ($app === null) {
             throw HttpException::validation(['appId' => 'Select a valid main app.']);
         }
-        $isCore = ($app['kind'] ?? '') === 'core';
-        if (!$isCore && !$this->plugins->isEnabled($ctx->tenant->id, $appId)) {
+        if (!$this->plugins->isEnabled($ctx->tenant->id, $appId)) {
             throw HttpException::validation(['appId' => 'Enable this app before choosing it as your main app.']);
         }
         $tenantId = $ctx->tenant->id;
@@ -173,14 +174,27 @@ final class PlatformService
         return null;
     }
 
+    /** @return string|null app id that owns an API path, if any */
+    public function appForApiPath(string $path): ?string
+    {
+        $match = $this->catalog->appForApiPath($path);
+        return $match['app'] ?? null;
+    }
+
+    public function isApiPathEnabled(string $tenantId, string $path): bool
+    {
+        $appId = $this->appForApiPath($path);
+        return $appId === null || $this->plugins->isEnabled($tenantId, $appId);
+    }
+
     /** @param array<string, mixed> $app @return array<string, mixed> */
-    private function appPayload(array $app, bool $enabled, bool $isCore, bool $canManage): array
+    private function appPayload(array $app, bool $enabled, bool $canManage): array
     {
         return [
             'id' => (string) $app['id'],
-            'kind' => (string) ($app['kind'] ?? 'workspace'),
-            'core' => $isCore,
-            'alwaysEnabled' => $isCore || (bool) ($app['alwaysEnabled'] ?? false),
+            'kind' => (string) ($app['kind'] ?? 'app'),
+            'builtIn' => (bool) ($app['builtIn'] ?? false),
+            'alwaysEnabled' => false,
             'label' => (string) ($app['label'] ?? $app['brand'] ?? $app['id']),
             'brand' => (string) ($app['brand'] ?? $app['label'] ?? $app['id']),
             'version' => (string) ($app['version'] ?? '1.0.0'),
@@ -190,7 +204,7 @@ final class PlatformService
             'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
             'sidebarNote' => (string) ($app['sidebarNote'] ?? ''),
             'enabled' => $enabled,
-            'canToggle' => !$isCore && $canManage,
+            'canToggle' => $canManage,
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
         ];
     }

@@ -3251,7 +3251,7 @@
       "label": "Platform shell, app manifests and Setup hub",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Shared shell with PluginCatalog manifests (core Tiny Tickets app + workspace plugins declaring exposed API scopes/requested grants), always-present app rail with Setup sprocket, Setup hub for auth handler summary, app/plugin configuration and per-user main-app selection, persisted preferences and auth metadata.",
+      "summary": "Shared shell with unified app manifests (Tiny Tickets, Scope Crepe, Doc Drawer equally toggleable), module/API-prefix ownership and gating, always-present rail with enabled apps + Setup sprocket, Setup hub for auth summary, app configuration and per-user main-app selection, Setup fallback and metadata-driven shell.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5022,6 +5022,35 @@
         "Setup hub centralizes auth overview, plugin configuration and default app choice",
         "Manifest scopes/grants are declarative until the service-token/grant chunk",
         "Next chunks: expiring service credentials/grants, versioned domain APIs/remote frontends, stateless Postgres topology"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-021",
+      "title": "Tiny Tickets is a toggleable app manifest with the same shell and gating contract as other apps",
+      "status": "accepted",
+      "date": "2026-12-18",
+      "context": "Representing Tiny Tickets only as a hard-coded host app while Scope Crepe/Doc Drawer were plugins blocked the target frontend/backend separation and prevented Setup from serving as the only always-on kernel surface.",
+      "decision": "Model Tiny Tickets as a regular toggleable app manifest alongside Scope Crepe and Doc Drawer with declared backend moduleIds, frontendModules and apiPrefixes. Use unified per-tenant app enablement (workspace_plugins.json v2 with legacy implicit Tiny Tickets compatibility), manifest-driven rail/sidebar header metadata, central API prefix gating (403 plugin_disabled), module metadata gating, frontend module/nav/route gating and Setup fallback when all apps are disabled. Keep Setup (auth, platform config, main app) as always-on kernel.",
+      "rationale": "Makes the app contract identical across Tiny Tickets and workspace plugins now, while leaving deeper backend service/storage/lifecycle extraction and service-token grants as the next bounded refactors.",
+      "alternatives": [
+        "Keep Tiny Tickets hard-coded always-on",
+        "Disable app gating until storage/provider extraction is complete",
+        "Move all backend services out of process at once"
+      ],
+      "consequences": [
+        "Tiny Tickets can be disabled/enabled per tenant like any app",
+        "Disabled app API prefixes return 403 plugin_disabled and module meta is omitted",
+        "When no apps are enabled the shell lands on Setup",
+        "Backend composition/storage/lifecycle hooks still need extraction from the kernel"
       ],
       "components": [
         "platform_core"

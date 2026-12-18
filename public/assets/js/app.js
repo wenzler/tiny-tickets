@@ -68,13 +68,13 @@ const safe = (pageFn) => async (ctx) => {
  * Wrap a page with session and permission checks. Permissions are enforced by
  * the API as well; this guard only avoids rendering pages a user cannot use.
  */
-const guard = (pageFn, permissions = [], plugin = null) => safe(async (ctx) => {
+const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(async (ctx) => {
   if (!store.state.authenticated) {
     rememberIntendedRoute();
     redirect('/login');
     return;
   }
-  if (plugin && !moduleEnabled({ plugin }, store.state.meta)) {
+  if ((plugin || app) && !moduleEnabled({ plugin, app }, store.state.meta)) {
     renderForbiddenPage();
     return;
   }
@@ -120,7 +120,7 @@ for (const module of MODULES) {
       if (typeof render !== 'function') throw new Error(`Page handler ${route.exportName} is missing for ${route.path}.`);
       await render(ctx);
     };
-    router.add(route.path, guard(page, route.permissions || [], route.plugin || module.plugin || null));
+    router.add(route.path, guard(page, route.permissions || [], route.plugin || module.plugin || null, route.app || module.app || null));
   }
 }
 

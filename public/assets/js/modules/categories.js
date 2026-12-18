@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'categories',
   routes: [
     { path: '/admin/categories', load: () => import('../pages/categories.js'), exportName: 'renderCategoriesPage', permissions: ['admin.categories'] },

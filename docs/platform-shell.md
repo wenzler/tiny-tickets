@@ -2,23 +2,23 @@
 
 Tiny Tickets is moving towards a thin shared shell with independently deployable app/plugin frontends over shared JSON APIs. This document describes the first implemented platform chunk and the boundaries still to be built.
 
-## Implemented: shared shell + manifest catalogue + Setup hub
+## Implemented: shared shell + unified app manifests + Setup hub
 
 ### App manifests (`config/plugins.json`)
 
 `PluginCatalog` (`src/Services/PluginCatalog.php`) loads the platform manifest catalogue. Each app entry declares:
 
-- identity/navigation: `id`, `kind` (`core` or `workspace`), `label`/`brand`, `version`, `railIcon`, `railShortLabel`, `entryRoute`, `sidebarNote`;
-- optional workspace action metadata (`primaryAction`) and `alwaysEnabled` (core apps);
+- identity/navigation: `id`, `kind` (`app`; `builtIn` marks platform-shipped apps), `label`/`brand`, `version`, `railIcon`, `railShortLabel`, `entryRoute`, `sidebarNote` and optional `primaryAction`;
+- ownership declarations: `moduleIds` (backend modules owned by the app), `frontendModules` and `apiPrefixes` (API paths gated by app enablement);
 - a `manifest` block with `manifestVersion`, `apiVersion`, `authModel`, `runtime`, `exposedScopes` (the API capabilities the app owns) and `requestedGrants` (cross-app scopes the app intends to consume later, e.g. Scope Crepe requesting `incidents:read` and `problems:read` from Tiny Tickets).
 
-`WorkspacePluginService` now consumes the optional/workspace entries from this catalogue while keeping per-tenant enablement stored in `workspace_plugins.json`. Core Tiny Tickets (`tiny_tickets`) is a first-class app manifest: it is always enabled, cannot be toggled off, and is always present in the rail.
+`WorkspacePluginService` now manages enablement for **all** apps in the catalogue — Tiny Tickets (`tiny_tickets`), Scope Crepe and Doc Drawer use the same manifest shape and the same per-tenant enablement store (`workspace_plugins.json`, version 2). Legacy workspace plugin files (which only stored optional plugins) keep Tiny Tickets implicitly enabled until the first v2 save. Every app can be enabled or disabled by tenant/master administrators; disabling an app hides its rail entry, nav/routes and metadata, gates its owned API prefixes centrally with `403 plugin_disabled`, and regenerates main-app fallback.
 
 Declared scopes/requested grants are **manifest metadata** for now; enforcement of scoped service tokens and cross-plugin grants is a later platform chunk.
 
 ### Application rail and Setup sidebar
 
-- The app rail is now always rendered for authenticated shells: **Tiny Tickets (TT)** core app, each enabled workspace plugin (Scope Crepe SC, Doc Drawer DD), and the **Setup** sprocket icon (`bi-gear-wide-connected`, route `#/platform`).
+- The app rail is always rendered for authenticated shells: each **enabled app** (Tiny Tickets TT, Scope Crepe SC, Doc Drawer DD — all manifest-driven and toggleable), and the **Setup** sprocket icon (`bi-gear-wide-connected`, route `#/platform`), which is the always-on kernel/setup surface.
 - `#/platform*` routes render a dedicated Setup sidebar (Overview, Authentication, Apps & plugins, Main app) and a `Setup` topbar context brand, independent of the workspace plugin sidebar.
 - Disabled plugins still hide their rail entry, routes and metadata; the Setup entry remains available.
 
@@ -26,29 +26,31 @@ Declared scopes/requested grants are **manifest metadata** for now; enforcement 
 
 - **Overview** (`#/platform`) — cards summarizing the active authentication handler, enabled apps, the user's main app and active storage capabilities (`json`/`sqlite`, transactions, multi-writer, tenant isolation).
 - **Authentication** (`#/platform/auth`) — active handler (`Local accounts` or `LDAP / Active Directory`), shared session/token model summary, available handlers and (for master/tenant admin viewers) non-secret directory details (host/port/encryption/base DN/mapping count). Links to directory settings for master administrators. Secrets/bind passwords are never returned.
-- **Apps & plugins** (`#/platform/apps`) — manifest cards showing version, entry route, runtime/auth model, exposed scopes and requested grants, plus Open links and Enable/Disable controls for tenant/master administrators (`WorkspacePluginService`).
-- **Main app** (`#/platform/main-app`) — per-user, per-tenant selection of the default app after sign-in. Radio options include the core app and enabled workspace plugins only. Saving calls `PATCH /api/platform/main-app` and refreshes the shell metadata.
+- **Apps & plugins** (`#/platform/apps`) — manifest cards for every app (including Tiny Tickets) showing status, built-in marker, version, entry route, runtime/auth model, exposed scopes, requested grants and module/API ownership, plus Open links and Enable/Disable controls for tenant/master administrators (`WorkspacePluginService`).
+- **Main app** (`#/platform/main-app`) — per-user, per-tenant selection of the default app after sign-in. Radio options include all enabled apps (including Tiny Tickets when enabled); disabled apps are not selectable. Saving calls `PATCH /api/platform/main-app` and refreshes shell metadata; if every app is disabled the shell falls back to Setup (`/platform`).
 
 ### Main-app preference and auth flow
 
 - Preferences are stored per tenant/user in `platform_preferences.json` (`platform_preferences.json` tenant document in SQLite/JSON backends).
 - `GET /api/platform/overview`, `GET /api/platform/main-app`, `PATCH /api/platform/main-app` are served by `PlatformModule`/`PlatformController`; metadata contributed to `/api/auth/context` includes `meta.platform.mainApp` (`current`, `entryRoute`, `label`, enabled `options`).
 - Root `/`, post-login redirect and already-authenticated `/login` redirects use `mainAppHash()` (`public/assets/js/core/main-app.js`) to open the preferred app route (fallback `#/dashboard`).
-- If a preferred workspace app is disabled or unknown, `PlatformService` falls back to the core Tiny Tickets app and removes disabled apps from selectable options.
+- If a preferred app is disabled or unknown, `PlatformService` falls back to the first enabled app in manifest order; if no apps are enabled it returns the Setup fallback (`current: platform`, `entryRoute: /platform`, `fallbackToSetup: true`) and removes disabled apps from selectable options.
+- **Backend gating**: `App::handle` maps request paths to manifest `apiPrefixes` and returns `403 plugin_disabled` when the owning app is disabled for the authenticated tenant. `ModuleRegistry::contributeMeta` skips modules owned by disabled apps (`moduleIds`), and frontend `moduleEnabled()`/navigation hide disabled app routes/nav while always keeping Setup reachable.
 
 ## Current architecture boundaries
 
 - Authentication remains the existing Tiny Tickets PHP auth layer (local accounts/LDAP-AD directory, PHP session + CSRF for browsers, hashed bearer API tokens for machine clients).
-- All app pages continue to use the shared `dataSource` JSON API client and `store.state.meta`; the current deployment is still a single modular backend serving in-shell plugin frontends.
+- All app pages continue to use the shared `dataSource` JSON API client and `store.state.meta`; the current deployment is still a single modular backend serving in-shell app frontends. Tiny Tickets now uses the same manifest/enablement/rail/sidebar-header/metadata gating contract as Scope Crepe and Doc Drawer, but its services/repositories are still constructed directly in `App.php` and its storage schema/lifecycle sections are still registered in kernel storage code.
 - Plugin manifests declare scopes and requested grants for the next steps but those scopes are not yet enforced by a service-token/token-exchange layer.
 
 ## Next platform chunks
 
-1. **Short-lived service/plugin credentials and grants** — expiring/rotating access tokens or client-credential exchange for service principals, per-tenant plugin capability grants/consent UI in Setup, audience/scope validation and audit of acting user + calling app; cross-plugin read APIs (e.g. Scope Crepe consuming incidents/problems via granted JSON endpoints rather than local storage).
-2. **Versioned domain API boundary and remote frontend mode** — explicit `/api/v1` contracts/OpenAPI/client SDK, pagination/concurrency/idempotency contracts, authenticated blob/upload endpoints; app frontends served as separately deployable static bundles against the shared API (same-origin/reverse-proxy first, not arbitrary remote iframes).
-3. **Stateless multi-frontend runtime and PostgreSQL topology** — shared session/token state, shared rate-limit/cache, object storage for attachments/drawer blobs, single-flight migrations/setup/workers; PostgreSQL primary + HA standby/read replicas via PgBouncer/cluster endpoint (not per-frontend DB-node round-robin), with tenant-aware routing if sharding is ever needed.
+1. **Backend app ownership extraction** — move Tiny Tickets service/repository construction, storage collection/schema definitions and tenant transfer/delete/archive sections behind the same app registration/provider contract used by plugins; split kernel admin from TT-owned admin (routing/mail/notifications as appropriate).
+2. **Short-lived service/plugin credentials and grants** — expiring/rotating access tokens or client-credential exchange for service principals, per-tenant plugin capability grants/consent UI in Setup, audience/scope validation and audit of acting user + calling app; cross-plugin read APIs (e.g. Scope Crepe consuming incidents/problems via granted JSON endpoints rather than local storage).
+3. **Versioned domain API boundary and remote frontend mode** — explicit `/api/v1` contracts/OpenAPI/client SDK, pagination/concurrency/idempotency contracts, authenticated blob/upload endpoints; app frontends served as separately deployable static bundles against the shared API (same-origin/reverse-proxy first, not arbitrary remote iframes).
+4. **Stateless multi-frontend runtime and PostgreSQL topology** — shared session/token state, shared rate-limit/cache, object storage for attachments/drawer blobs, single-flight migrations/setup/workers; PostgreSQL primary + HA standby/read replicas via PgBouncer/cluster endpoint (not per-frontend DB-node round-robin), with tenant-aware routing if sharding is ever needed.
 
 ## Tests
 
-- PHP (`tests/run.php`): manifest catalogue (core + workspace apps, exposed scopes/requested grants), auth summary default local handler, main-app default/selection/rejection of invalid or disabled apps, metadata contribution/fallback, permission gating.
-- DOM (`tests/dom/platform.test.mjs`): always-present rail with TT/enabled plugins/Setup sprocket, Setup sidebar/context and overview, app manifest cards + plugin toggle refresh, main-app radio/save/sidebar refresh + redirect helper, auth LDAP details.
+- PHP (`tests/run.php`): unified manifest catalogue (Tiny Tickets/Scope Crepe/Doc Drawer, built-in/exposed scopes/requested grants/module/API ownership), auth summary default local handler, main-app default/selection/rejection of invalid or disabled apps, metadata contribution/fallback, Tiny Tickets per-tenant disable/enable with API-prefix and module-meta gating, permission gating.
+- DOM (`tests/dom/platform.test.mjs`): always-present rail with enabled apps/Setup sprocket, unified toggleable Tiny Tickets rail/metadata gating and Setup fallback, Setup sidebar/context and overview, app manifest cards + plugin toggle refresh, main-app radio/save/sidebar refresh + redirect helper, auth LDAP details.

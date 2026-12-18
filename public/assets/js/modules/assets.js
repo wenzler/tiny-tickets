@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'assets',
   routes: [
     { path: '/admin/assets', load: () => import('../pages/assets.js'), exportName: 'renderAssetsPage', permissions: ['assets.view'] },

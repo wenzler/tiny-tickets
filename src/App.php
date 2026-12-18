@@ -333,7 +333,7 @@ final class App
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
         $this->projectAccess = new ProjectAccessService($this->projectsRepo);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
-        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->optional());
+        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
@@ -607,6 +607,20 @@ final class App
                 }
             }
 
+            // Apps are independently enableable, including Tiny Tickets itself.
+            // Gate owned API prefixes centrally before routing to controllers.
+            $gateAppId = $this->platformService->appForApiPath($request->path);
+            if ($gateAppId !== null) {
+                try {
+                    $gateCtx = $this->auth->currentContext();
+                } catch (\Throwable) {
+                    $gateCtx = null;
+                }
+                if ($gateCtx !== null && !$this->workspacePlugins->isEnabled($gateCtx->tenant->id, $gateAppId)) {
+                    $appLabel = $this->pluginCatalog->find($gateAppId)['label'] ?? $gateAppId;
+                    throw HttpException::forbidden($appLabel . ' is disabled for this tenant.', 'plugin_disabled');
+                }
+            }
             return $this->finalize($this->router->dispatch($request));
         } catch (HttpException $e) {
             return $this->finalize(Response::json([

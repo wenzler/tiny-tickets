@@ -3,7 +3,7 @@
   "apps": [
     {
       "id": "tiny_tickets",
-      "kind": "core",
+      "kind": "app",
       "moduleId": "incidents",
       "label": "Tiny Tickets",
       "brand": "Tiny Tickets",
@@ -13,12 +13,12 @@
       "railShortLabel": "TT",
       "entryRoute": "/dashboard",
       "sidebarNote": "ITSM incident desk",
-      "alwaysEnabled": true,
+      "alwaysEnabled": false,
       "manifest": {
         "manifestVersion": 1,
         "apiVersion": "v1",
         "authModel": "shared-session-or-bearer",
-        "runtime": "modular-monolith",
+        "runtime": "in-shell-frontend",
         "exposedScopes": [
           "incidents:read",
           "incidents:write",
@@ -36,12 +36,120 @@
           "tasks:read",
           "approvals:read"
         ],
-        "requestedGrants": []
-      }
+        "requestedGrants": [],
+        "moduleIds": [
+          "incidents",
+          "changes",
+          "problems",
+          "service_requests",
+          "knowledge",
+          "improvement",
+          "customers",
+          "slm",
+          "assets",
+          "categories",
+          "views",
+          "security"
+        ],
+        "frontendModules": [
+          "incidents",
+          "views",
+          "changes",
+          "problems",
+          "service-requests",
+          "knowledge",
+          "improvement",
+          "customers",
+          "slm",
+          "assets",
+          "categories"
+        ],
+        "apiPrefixes": [
+          "/api/tickets",
+          "/api/changes",
+          "/api/change-templates",
+          "/api/change-calendar",
+          "/api/problems",
+          "/api/service-requests",
+          "/api/knowledge",
+          "/api/feedback",
+          "/api/pirs",
+          "/api/improvement-actions",
+          "/api/customers",
+          "/api/sla-levels",
+          "/api/reports",
+          "/api/services",
+          "/api/operations",
+          "/api/views",
+          "/api/vulnerabilities",
+          "/api/assets",
+          "/api/categories",
+          "/api/lists",
+          "/api/routing-rules"
+        ]
+      },
+      "builtIn": true,
+      "primaryAction": {
+        "id": "new-incident",
+        "label": "New incident",
+        "icon": "bi-plus-lg",
+        "href": "/tickets/new",
+        "permission": "tickets.create"
+      },
+      "moduleIds": [
+        "incidents",
+        "changes",
+        "problems",
+        "service_requests",
+        "knowledge",
+        "improvement",
+        "customers",
+        "slm",
+        "assets",
+        "categories",
+        "views",
+        "security"
+      ],
+      "frontendModules": [
+        "incidents",
+        "views",
+        "changes",
+        "problems",
+        "service-requests",
+        "knowledge",
+        "improvement",
+        "customers",
+        "slm",
+        "assets",
+        "categories"
+      ],
+      "apiPrefixes": [
+        "/api/tickets",
+        "/api/changes",
+        "/api/change-templates",
+        "/api/change-calendar",
+        "/api/problems",
+        "/api/service-requests",
+        "/api/knowledge",
+        "/api/feedback",
+        "/api/pirs",
+        "/api/improvement-actions",
+        "/api/customers",
+        "/api/sla-levels",
+        "/api/reports",
+        "/api/services",
+        "/api/operations",
+        "/api/views",
+        "/api/vulnerabilities",
+        "/api/assets",
+        "/api/categories",
+        "/api/lists",
+        "/api/routing-rules"
+      ]
     },
     {
       "id": "scope_crepe",
-      "kind": "workspace",
+      "kind": "app",
       "moduleId": "projects",
       "label": "Scope Crepe",
       "brand": "Scope Crepe",
@@ -81,12 +189,36 @@
               "problems:read"
             ]
           }
+        ],
+        "moduleIds": [
+          "projects"
+        ],
+        "frontendModules": [
+          "projects"
+        ],
+        "apiPrefixes": [
+          "/api/projects",
+          "/api/work-items",
+          "/api/sprints"
         ]
-      }
+      },
+      "builtIn": true,
+      "alwaysEnabled": false,
+      "moduleIds": [
+        "projects"
+      ],
+      "frontendModules": [
+        "projects"
+      ],
+      "apiPrefixes": [
+        "/api/projects",
+        "/api/work-items",
+        "/api/sprints"
+      ]
     },
     {
       "id": "doc_drawer",
-      "kind": "workspace",
+      "kind": "app",
       "moduleId": "drawer",
       "label": "Doc Drawer",
       "brand": "Doc Drawer",
@@ -114,8 +246,28 @@
           "drawer_files:read",
           "drawer_files:write"
         ],
-        "requestedGrants": []
-      }
+        "requestedGrants": [],
+        "moduleIds": [
+          "drawer"
+        ],
+        "frontendModules": [
+          "doc-drawer"
+        ],
+        "apiPrefixes": [
+          "/api/drawer"
+        ]
+      },
+      "builtIn": true,
+      "alwaysEnabled": false,
+      "moduleIds": [
+        "drawer"
+      ],
+      "frontendModules": [
+        "doc-drawer"
+      ],
+      "apiPrefixes": [
+        "/api/drawer"
+      ]
     }
   ]
 }

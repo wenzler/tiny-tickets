@@ -6,7 +6,7 @@
  */
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
-import { activePluginForPath } from '../modules/index.js';
+import { activePluginForPath, appEnabled } from '../modules/index.js';
 
 const TT_RAIL = {
   id: 'tiny_tickets',
@@ -22,7 +22,7 @@ function pluginEntries(meta = store.state.meta) {
   const entries = [];
   for (const id of enabled) {
     const plugin = available[id];
-    if (!plugin || plugin.enabled === false) continue;
+    if (!plugin || plugin.enabled === false || id === 'tiny_tickets') continue;
     entries.push({
       id: plugin.id || id,
       label: plugin.label || plugin.brand || id,
@@ -57,8 +57,18 @@ export function renderAppRail(path, meta = store.state.meta) {
   const plugins = pluginEntries(meta);
   const activePlugin = activePluginForPath(path, meta);
   const setupActive = path === '/platform' || path.startsWith('/platform/');
+  const ttEnabled = appEnabled('tiny_tickets', meta);
+  const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
+  const ttItem = {
+    ...TT_RAIL,
+    label: ttMeta.label || TT_RAIL.label,
+    shortLabel: ttMeta.railShortLabel || TT_RAIL.shortLabel,
+    icon: ttMeta.railIcon || TT_RAIL.icon,
+    route: ttMeta.entryRoute || TT_RAIL.route,
+    active: activePlugin === null && !setupActive && ttEnabled,
+  };
   const items = [
-    { ...TT_RAIL, active: activePlugin === null && !setupActive },
+    ...(ttEnabled ? [ttItem] : []),
     ...plugins.map((plugin) => ({ ...plugin, active: activePlugin === plugin.id })),
     { ...SETUP_RAIL, active: setupActive, setup: true },
   ];

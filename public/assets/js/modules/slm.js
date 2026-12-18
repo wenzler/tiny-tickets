@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'slm',
   routes: [
     { path: '/services', load: () => import('../pages/services.js'), exportName: 'renderServicesPage' },

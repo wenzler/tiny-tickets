@@ -75,9 +75,8 @@ function manifestHtml(app) {
 function appsCardsHtml(overview) {
   return `<div class="tt-plugin-grid">${(overview.apps || []).map((app) => {
     const enabled = Boolean(app.enabled);
-    const statusBadge = app.core
-      ? badge('Core app · always on', 'primary', 'bi-ticket-perforated-fill')
-      : (enabled ? badge('Enabled', 'success', 'bi-check2-circle') : badge('Disabled', 'secondary', 'bi-slash-circle'));
+    const statusBadge = enabled ? badge('Enabled', 'success', 'bi-check2-circle') : badge('Disabled', 'secondary', 'bi-slash-circle');
+    const builtInBadge = app.builtIn ? badge('Built-in app', 'primary', 'bi-box-seam') : '';
     let toggle = '';
     if (app.canToggle) {
       toggle = `<button type="button" class="btn btn-sm ${enabled ? 'btn-outline-danger' : 'btn-primary'}" data-platform-action="toggle-plugin" data-plugin-id="${escapeHtml(app.id)}" data-enabled="${enabled ? '1' : '0'}"><i class="bi ${enabled ? 'bi-slash-circle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>${enabled ? 'Disable' : 'Enable'}</button>`;
@@ -86,7 +85,7 @@ function appsCardsHtml(overview) {
     return `<div class="tt-plugin-card" data-plugin-id="${escapeHtml(app.id)}" data-app-kind="${escapeHtml(app.kind)}">
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
         <div class="min-w-0">
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')} me-1" aria-hidden="true"></i>${escapeHtml(app.brand || app.label)}</strong>${statusBadge}<span class="tt-chip">v${escapeHtml(app.version || '1.0.0')}</span></div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')} me-1" aria-hidden="true"></i>${escapeHtml(app.brand || app.label)}</strong>${statusBadge}${builtInBadge}<span class="tt-chip">v${escapeHtml(app.version || '1.0.0')}</span></div>
           <p class="small text-body-secondary mb-1">${escapeHtml(app.description || '')}</p>
           <div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(app.id)}</span> · ${escapeHtml(app.kind)} · entry <span class="tt-mono">${escapeHtml(app.entryRoute)}</span></div>
         </div>
@@ -100,17 +99,21 @@ function appsCardsHtml(overview) {
 function mainAppCardsHtml(overview, editable = true) {
   const main = overview.mainApp || {};
   const options = main.options || [];
+  if (!options.length) {
+    return `<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>No apps are enabled for this workspace. Open <a href="#/platform/apps">Apps &amp; plugins</a> to enable Tiny Tickets or another app; until then the shell falls back to Setup after sign-in.</div>
+      <a class="btn btn-outline-secondary" href="#/platform/apps"><i class="bi bi-puzzle me-1" aria-hidden="true"></i>Apps &amp; plugins</a>`;
+  }
   return `<div class="d-grid gap-2" data-platform-main-app-options>${options.map((option) => `<label class="tt-rule-test-result d-flex align-items-start gap-3" style="cursor:${editable ? 'pointer' : 'default'};">
       <input class="form-check-input mt-1" type="radio" name="platform-main-app" value="${escapeHtml(option.id)}"${option.id === main.current ? ' checked' : ''}${editable ? '' : ' disabled'}>
       <span class="min-w-0">
-        <span class="d-flex flex-wrap align-items-center gap-2"><strong><i class="bi ${escapeHtml(option.railIcon || 'bi-window')} me-1" aria-hidden="true"></i>${escapeHtml(option.label)}</strong>${option.id === main.current ? badge('Current main app', 'success', 'bi-check2-circle') : ''}<span class="tt-chip">${escapeHtml(option.kind)}</span></span>
+        <span class="d-flex flex-wrap align-items-center gap-2"><strong><i class="bi ${escapeHtml(option.railIcon || 'bi-window')} me-1" aria-hidden="true"></i>${escapeHtml(option.label)}</strong>${option.id === main.current ? badge('Current main app', 'success', 'bi-check2-circle') : ''}<span class="tt-chip">${escapeHtml(option.kind)}</span>${option.builtIn ? '<span class="tt-chip">Built-in</span>' : ''}</span>
         <span class="small text-body-secondary d-block mt-1">${escapeHtml(option.description || '')}</span>
         <span class="small text-body-secondary d-block mt-1">Entry route: <span class="tt-mono">${escapeHtml(option.entryRoute)}</span></span>
       </span>
     </label>`).join('')}</div>
     <div class="d-flex flex-wrap gap-2 mt-3">
       ${editable ? '<button type="button" class="btn btn-primary" data-platform-action="save-main-app"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save main app</button>' : ''}
-      <a class="btn btn-outline-secondary" href="#${escapeHtml(main.entryRoute || '/dashboard')}"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open ${escapeHtml(main.label || 'main app')}</a>
+      <a class="btn btn-outline-secondary" href="#${escapeHtml(main.entryRoute || '/platform')}"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open ${escapeHtml(main.label || 'Setup')}</a>
     </div>`;
 }
 

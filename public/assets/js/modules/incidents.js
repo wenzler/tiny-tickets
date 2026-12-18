@@ -1,4 +1,5 @@
 export default {
+  app: 'tiny_tickets',
   id: 'incidents',
   routes: [
     { path: '/dashboard', load: () => import('../pages/dashboard.js'), exportName: 'renderDashboardPage' },
