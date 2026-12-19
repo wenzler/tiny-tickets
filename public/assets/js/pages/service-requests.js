@@ -3,12 +3,37 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { FormRenderer } from '../ui/form-renderer.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast, formatDateTime, formatDuration } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { contactButton } from '../ui/contacts.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
+
+function serviceRequestSlaHtml(sla) {
+  if (!sla) return '';
+  const sourceLabels = { service_request_policy: 'Service request policy', contract: 'Contract entitlement', priority_sla: 'Priority SLA' };
+  const stateLabel = (v) => v === 'pending' ? 'Running' : v === 'met' ? 'Met' : v === 'breached' ? 'Breached' : v === 'cancelled' ? 'Cancelled' : v === 'not_applicable' ? 'Not applicable' : String(v || '—');
+  const tone = (v) => v === 'breached' ? 'danger' : v === 'met' ? 'success' : v === 'cancelled' ? 'secondary' : 'info';
+  const tz = store.timezone();
+  return `<div class="tt-rule-test-result mt-3" data-service-request-sla>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <h3 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-1 text-primary" aria-hidden="true"></i>Service request SLA clocks</h3>
+      <span class="small text-body-secondary">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Service request policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      ${badge(`Response ${sla.responseTargetMinutes} min · ${stateLabel(sla.responseState)}`, tone(sla.responseState), 'bi-reply')}
+      ${badge(`Fulfilment ${sla.resolutionTargetMinutes} min · ${stateLabel(sla.resolutionState)}`, tone(sla.resolutionState), 'bi-check2-circle')}
+      ${sla.paused ? badge(`Paused ${formatDuration(sla.pausedMs || 0)}`, 'warning', 'bi-pause-circle') : ''}
+      ${sla.nearBreach ? badge('Near breach', 'warning', 'bi-hourglass-split') : ''}
+    </div>
+    <div class="small text-body-secondary">
+      Response due ${escapeHtml(formatDateTime(sla.responseDueAt, tz))}${sla.firstResponseAt ? ` · first response ${escapeHtml(formatDateTime(sla.firstResponseAt, tz))}` : ''}
+      · Fulfilment due ${escapeHtml(formatDateTime(sla.resolutionDueAt, tz))}${sla.resolvedAt ? ` · fulfilled ${escapeHtml(formatDateTime(sla.resolvedAt, tz))}` : ''}
+    </div>
+    ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>Pause history:</strong> ${sla.pauseHistory.map((entry) => `${escapeHtml(String(entry.status || '').replace(/_/g, ' '))} at ${escapeHtml(formatDateTime(entry.pausedAt, tz))}${entry.resumedAt ? ' → ' + escapeHtml(formatDateTime(entry.resumedAt, tz)) : ' (ongoing)'}`).join(' · ')}</div>` : ''}
+  </div>`;
+}
 
 export async function renderServiceRequestsPage(navCtx) {
   const canCreate = store.can('app:tiny_tickets:service_requests.create') || store.can('app:tiny_tickets:service_requests.manage');
@@ -51,7 +76,7 @@ export async function renderServiceRequestsPage(navCtx) {
       if (['approved','in_progress'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}${r.catalogueItemVersion ? ` <span class="tt-chip">v${escapeHtml(String(r.catalogueItemVersion))}</span>` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` · threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Support queue</dt><dd>${escapeHtml(r.supportGroupName || r.supportGroupId || '—')}${r.assigneeName ? ` <span class="tt-chip">${escapeHtml(r.assigneeName)}</span>` : ''}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.join(', ') : (v === null || v === undefined ? '—' : String(v)))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}${r.catalogueItemVersion ? ` <span class="tt-chip">v${escapeHtml(String(r.catalogueItemVersion))}</span>` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` · threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Support queue</dt><dd>${escapeHtml(r.supportGroupName || r.supportGroupId || '—')}${r.assigneeName ? ` <span class="tt-chip">${escapeHtml(r.assigneeName)}</span>` : ''}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${serviceRequestSlaHtml(r.sla)}${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.join(', ') : (v === null || v === undefined ? '—' : String(v)))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'service_request',
         entityId: r.id,

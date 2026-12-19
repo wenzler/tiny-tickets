@@ -75,6 +75,9 @@ use TinyTickets\Data\Json\JsonServiceRequestRepository;
 use TinyTickets\Data\Json\JsonServiceCatalogRepository;
 use TinyTickets\Contracts\ServiceCatalogRepositoryInterface;
 use TinyTickets\Data\Json\JsonSlaLevelRepository;
+use TinyTickets\Data\Json\JsonSlaCalendarRepository;
+use TinyTickets\Data\Json\JsonSlaPolicyRepository;
+use TinyTickets\Data\Json\JsonSlaAlertRepository;
 use TinyTickets\Data\Json\JsonSequenceRepository;
 use TinyTickets\Data\Json\JsonTenantRepository;
 use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
@@ -146,6 +149,9 @@ use TinyTickets\Support\ProjectCatalog;
 use TinyTickets\Services\ServiceRequestService;
 use TinyTickets\Services\ServiceCatalogService;
 use TinyTickets\Services\SlaLevelService;
+use TinyTickets\Services\SlaCalendarService;
+use TinyTickets\Services\SlaPolicyService;
+use TinyTickets\Services\SlaAlertService;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\SlaService;
@@ -215,6 +221,9 @@ final class App
     public readonly JsonCategoryRepository $categoriesRepo;
     public readonly JsonDataListRepository $dataListsRepo;
     public readonly JsonSlaLevelRepository $slaLevelsRepo;
+    public readonly JsonSlaCalendarRepository $slaCalendarsRepo;
+    public readonly JsonSlaPolicyRepository $slaPoliciesRepo;
+    public readonly JsonSlaAlertRepository $slaAlertsRepo;
     public readonly JsonProblemRepository $problemsRepo;
     public readonly JsonServiceRequestRepository $serviceRequestsRepo;
     public readonly JsonKnowledgeRepository $knowledgeRepo;
@@ -261,6 +270,9 @@ final class App
     public readonly CategoryService $categoryService;
     public readonly DataListService $dataListService;
     public readonly SlaLevelService $slaLevelService;
+    public readonly SlaCalendarService $slaCalendarService;
+    public readonly SlaPolicyService $slaPolicyService;
+    public readonly SlaAlertService $slaAlertService;
     public readonly ProblemService $problemService;
     public readonly ServiceRequestService $serviceRequestService;
     public readonly ServiceCatalogService $serviceCatalogService;
@@ -375,6 +387,9 @@ final class App
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
+        $this->slaCalendarsRepo = new JsonSlaCalendarRepository($this->store);
+        $this->slaPoliciesRepo = new JsonSlaPolicyRepository($this->store);
+        $this->slaAlertsRepo = new JsonSlaAlertRepository($this->store);
         $this->problemsRepo = new JsonProblemRepository($this->store, $this->archiveStore);
         $this->serviceRequestsRepo = new JsonServiceRequestRepository($this->store, $this->archiveStore);
         $this->knowledgeRepo = new JsonKnowledgeRepository($this->store);
@@ -391,7 +406,6 @@ final class App
         );
 
         // --- Domain services -------------------------------------------------
-        $this->sla = new SlaService($this->itsm);
         $this->privacy = new PrivacyService($this->usersRepo, $this->ticketsRepo);
 
         $baseUrl = (string) ($config['app_url'] ?? '');
@@ -429,6 +443,8 @@ final class App
             $this->itsm,
             $this->dataListService
         );
+        $this->slaCalendarService = new SlaCalendarService($this->slaCalendarsRepo, $this->assetsRepo, $this->groupsRepo, $this->contractsRepo);
+        $this->slaPolicyService = new SlaPolicyService($this->slaPoliciesRepo, $this->itsm);
         $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo, $this->itsm);
         $this->userDirectories = new UserDirectoryManager(
             new LocalUserDirectoryProvider($this->usersRepo, $this->readOnly),
@@ -462,6 +478,7 @@ final class App
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
+        $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService);
         $this->assetService = new AssetService(
@@ -475,7 +492,7 @@ final class App
             $this->dataListService,
             $this->customerService
         );
-        $changeTransformer = new ChangeTransformer($this->itsm);
+        $changeTransformer = new ChangeTransformer($this->itsm, $this->sla);
         $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService);
         $this->calendarWindowService = new ChangeCalendarWindowService($this->calendarWindowsRepo, $this->assetsRepo);
         $this->changeService = new ChangeService(
@@ -490,7 +507,8 @@ final class App
             $this->changeTemplateService,
             $this->calendarWindowService,
             $this->customerService,
-            $this->releasesRepo
+            $this->releasesRepo,
+            $this->sla
         );
         $this->releaseService = new ReleaseService(
             $this->releasesRepo,
@@ -545,6 +563,19 @@ final class App
             $this->itsm,
             $this->pirService
         );
+        $this->slaAlertService = new SlaAlertService(
+            $this->slaAlertsRepo,
+            $this->sla,
+            $this->ticketsRepo,
+            $this->serviceRequestsRepo,
+            $this->changesRepo,
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->tenantsRepo,
+            $this->notifications,
+            $this->itsm,
+            $this->assetsRepo
+        );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
         $this->modules->register(new IncidentModule());
@@ -587,7 +618,7 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -641,9 +672,10 @@ final class App
             $this->slaLevelService,
             $this->assetService,
             $this->vulnerabilityService,
-            $this->dataListService
+            $this->dataListService,
+            $this->sla
         );
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);

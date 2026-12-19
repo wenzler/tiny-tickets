@@ -8,6 +8,8 @@ use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ChangeDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\SlaService;
+use TinyTickets\Support\Dates;
 use TinyTickets\Support\ItsmConfig;
 
 /**
@@ -21,7 +23,7 @@ use TinyTickets\Support\ItsmConfig;
  */
 final class ChangeTransformer
 {
-    public function __construct(private readonly ItsmConfig $config)
+    public function __construct(private readonly ItsmConfig $config, private readonly ?SlaService $sla = null)
     {
     }
 
@@ -81,6 +83,7 @@ final class ChangeTransformer
             'createdAt' => $change->createdAt,
             'updatedAt' => $change->updatedAt,
             'archived' => $change->archived,
+            'sla' => $change->sla !== null && $this->sla !== null ? $this->sla->describeChange($change->sla, $change->status, Dates::now(), $change->tenantId) : null,
         ];
     }
 

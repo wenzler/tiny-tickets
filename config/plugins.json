@@ -40,6 +40,7 @@
         "moduleIds": [
           "incidents",
           "changes",
+          "releases",
           "problems",
           "service_requests",
           "knowledge",
@@ -94,7 +95,11 @@
           "/api/notifications/settings",
           "/api/support-queues",
           "/api/data-changes",
-          "/api/service-catalog"
+          "/api/service-catalog",
+          "/api/releases",
+          "/api/sla-calendars",
+          "/api/sla-policy",
+          "/api/sla-alerts"
         ]
       },
       "builtIn": true,
@@ -108,6 +113,7 @@
       "moduleIds": [
         "incidents",
         "changes",
+        "releases",
         "problems",
         "service_requests",
         "knowledge",
@@ -162,7 +168,11 @@
         "/api/notifications/settings",
         "/api/support-queues",
         "/api/data-changes",
-        "/api/service-catalog"
+        "/api/service-catalog",
+        "/api/releases",
+        "/api/sla-calendars",
+        "/api/sla-policy",
+        "/api/sla-alerts"
       ]
     },
     {

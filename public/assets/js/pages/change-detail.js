@@ -92,6 +92,33 @@ function planCard(title, iconName, text) {
     </div>`;
 }
 
+function changeSlaHtml(sla) {
+  if (!sla) return '';
+  const sourceLabels = { change_policy: 'Change policy', contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA' };
+  const stateLabel = (v) => v === 'pending' ? 'Running' : v === 'met' ? 'Met' : v === 'breached' ? 'Breached' : v === 'cancelled' ? 'Cancelled' : String(v || '—');
+  const tone = (v) => v === 'breached' ? 'danger' : v === 'met' ? 'success' : v === 'cancelled' ? 'secondary' : 'info';
+  return `
+    <section class="tt-card mb-4" aria-labelledby="change-sla-title" data-change-sla>
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title" id="change-sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Implementation SLA clock</h2>
+          <p class="tt-card-subtitle">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Change policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</p>
+        </div>
+        ${badge(stateLabel(sla.resolutionState), tone(sla.resolutionState), 'bi-stopwatch')}
+      </div>
+      <div class="tt-card-body pt-1">
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          ${badge(`Implementation target ${sla.resolutionTargetMinutes} min`, 'secondary', 'bi-clock')}
+          ${sla.paused ? badge(`Paused ${Math.round((sla.pausedMs || 0) / 60000)} min`, 'warning', 'bi-pause-circle') : ''}
+          ${sla.nearBreach ? badge('Near breach', 'warning', 'bi-hourglass-split') : ''}
+          ${sla.resolutionBreached ? badge('Breached', 'danger', 'bi-exclamation-octagon') : ''}
+        </div>
+        <div class="small text-body-secondary">Implementation due ${escapeHtml(String(sla.resolutionDueAt || '—').slice(0, 16).replace('T', ' '))} UTC${sla.resolvedAt ? ` · outcome recorded ${escapeHtml(String(sla.resolvedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}</div>
+        ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>Pause history:</strong> ${sla.pauseHistory.map((entry) => `${escapeHtml(String(entry.status || '').replace(/_/g, ' '))} at ${escapeHtml(String(entry.pausedAt || '').slice(0, 16).replace('T', ' '))}${entry.resumedAt ? ' → ' + escapeHtml(String(entry.resumedAt).slice(0, 16).replace('T', ' ')) : ' (ongoing)'}`).join(' · ')}</div>` : ''}
+      </div>
+    </section>`;
+}
+
 function fullDetailHtml(vm) {
   const currentUserId = store.state.user.id;
   const isOwn = vm.createdById === currentUserId;
@@ -177,6 +204,8 @@ function fullDetailHtml(vm) {
             </div>
           </div>
         </section>
+
+        ${changeSlaHtml(vm.sla)}
 
         <section class="tt-card mb-4" aria-labelledby="change-approval-title">
           <div class="tt-card-head">

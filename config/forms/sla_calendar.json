@@ -1,0 +1,32 @@
+{
+  "id": "sla_calendar",
+  "title": "SLA business calendar",
+  "description": "Working intervals are interpreted in the selected IANA timezone. Holidays are local dates (YYYY-MM-DD, optionally followed by comma/dash and a label). Add one interval row per working period.",
+  "submitLabel": "Save calendar",
+  "fields": [
+    { "name": "name", "label": "Calendar name", "type": "text", "col": 6, "required": true, "minLength": 2, "maxLength": 120, "requiredMessage": "Enter a calendar name.", "placeholder": "e.g. UK business hours" },
+    { "name": "timezone", "label": "Timezone", "type": "select", "col": 3, "required": true, "optionsSource": "timezones", "default": "UTC" },
+    { "name": "isDefault", "label": "Default tenant calendar", "type": "checkbox", "switch": true, "col": 3, "default": false, "help": "Used when no contract, CI/service or support-group calendar matches." },
+    { "name": "is24x7", "label": "24/7 coverage", "type": "checkbox", "switch": true, "col": 3, "default": false, "help": "When on, clocks run continuously and ignore intervals/holidays." },
+    { "name": "active", "label": "Active", "type": "checkbox", "switch": true, "col": 3, "default": true },
+    {
+      "name": "intervals",
+      "label": "Weekly working intervals",
+      "type": "list",
+      "col": 12,
+      "addLabel": "Add working interval",
+      "itemFields": [
+        { "name": "day", "label": "Day", "type": "select", "col": 4, "options": [
+          { "value": "0", "label": "Sunday" }, { "value": "1", "label": "Monday" }, { "value": "2", "label": "Tuesday" },
+          { "value": "3", "label": "Wednesday" }, { "value": "4", "label": "Thursday" }, { "value": "5", "label": "Friday" }, { "value": "6", "label": "Saturday" }
+        ] },
+        { "name": "start", "label": "Start (HH:MM)", "type": "text", "col": 3, "placeholder": "08:00" },
+        { "name": "end", "label": "End (HH:MM or 24:00)", "type": "text", "col": 5, "placeholder": "18:00" }
+      ]
+    },
+    { "name": "holidays", "label": "Holidays / exception dates", "type": "textarea", "col": 12, "rows": 3, "maxLength": 12000, "placeholder": "2026-12-25, Christmas Day\n2027-01-01, New Year's Day", "help": "One date per line. Optional label after a comma, dash or colon." },
+    { "name": "supportGroupIds", "label": "Assigned support groups", "type": "checkbox-group", "col": 12, "optionsSource": "slaSupportGroups" },
+    { "name": "assetIds", "label": "Assigned configuration items / services", "type": "checkbox-group", "col": 12, "optionsSource": "slaAssets" },
+    { "name": "contractIds", "label": "Assigned customer contracts", "type": "checkbox-group", "col": 12, "optionsSource": "slaContracts" }
+  ]
+}

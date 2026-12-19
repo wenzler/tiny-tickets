@@ -244,7 +244,6 @@ final class TicketService
         }
         $ticket->priority = $this->config->derivePriority($ticket->impact, $ticket->urgency, $ticket->majorIncident);
         $ticket->number = $this->sequences->nextTicketNumber($ctx->tenant->id);
-        $ticket->sla = $this->sla->initial($ticket->priority, $now, $links['override']);
 
         $sameRequester = strtolower($ticket->requester->email) === strtolower($ctx->user->email);
         $reportedBy = $sameRequester
@@ -313,6 +312,16 @@ final class TicketService
                 $now
             );
         }
+
+        $ticket->sla = $this->sla->initial(
+            $ticket->priority,
+            $now,
+            $links['override'],
+            $ctx->tenant->id,
+            $ticket->contractId,
+            $ticket->assetIds,
+            $ticket->groupId
+        );
 
         // Acknowledgement email (GDPR-minimal; never contains routing details).
         if ($ticket->requester->notifyRequester) {
@@ -551,6 +560,7 @@ final class TicketService
         }
 
         // --- Linked configuration items (CMDB) ---------------------------
+        $assetsChanged = false;
         if (array_key_exists('assetIds', $changes)) {
             $proposed = is_array($changes['assetIds']) ? array_values($changes['assetIds']) : [];
             $assetErrors = $this->validateAssetIds($proposed, $old->assetIds, $ctx->tenant->id);
@@ -560,6 +570,7 @@ final class TicketService
                 $added = array_values(array_diff($proposed, $old->assetIds));
                 $removed = array_values(array_diff($old->assetIds, $proposed));
                 $ticket->assetIds = $proposed;
+                $assetsChanged = true;
                 $this->addAssetLinkEvent($ticket, $ctx, $added, $removed, $now);
             }
         }
@@ -617,17 +628,6 @@ final class TicketService
                 }
             }
         }
-        $contractOverride = null;
-        if ($this->customers !== null && $ticket->contractId !== null) {
-            $contract = $this->customers->findContract($ctx->tenant->id, $ticket->contractId);
-            if ($contract !== null) {
-                $contractOverride = $contract->slaOverride();
-            }
-        }
-        if ($priorityChanged || $linkChanged) {
-            $this->sla->onPriorityChanged($ticket, $ticket->priority, $now, $contractOverride);
-        }
-
         // --- Group and assignee ------------------------------------------
         $groupChanged = false;
         if (array_key_exists('groupId', $changes)) {
@@ -695,6 +695,17 @@ final class TicketService
                     );
                 }
             }
+        }
+
+        $contractOverride = null;
+        if ($this->customers !== null && $ticket->contractId !== null) {
+            $contract = $this->customers->findContract($ctx->tenant->id, $ticket->contractId);
+            if ($contract !== null) {
+                $contractOverride = $contract->slaOverride();
+            }
+        }
+        if ($priorityChanged || $linkChanged || $groupChanged || $assetsChanged) {
+            $this->sla->onPriorityChanged($ticket, $ticket->priority, $now, $contractOverride);
         }
 
         // --- Status and workflow -----------------------------------------

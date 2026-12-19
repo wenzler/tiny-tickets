@@ -20,7 +20,7 @@ final class JsonLayoutMigrationService
         'groups.json', 'assets.json', 'tickets.json', 'changes.json', 'problems.json',
         'service_requests.json', 'knowledge.json', 'attachments.json', 'routing_rules.json',
         'outbox.json', 'mail_queues.json', 'tenant_directories.json', 'tenant_categories.json',
-        'tenant_value_lists.json', 'sla_levels.json', 'mail_agents.json', 'change_templates.json',
+        'tenant_value_lists.json', 'sla_levels.json', 'sla_calendars.json', 'sla_policies.json', 'sla_alerts.json', 'mail_agents.json', 'change_templates.json',
         'change_calendar_windows.json', 'releases.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',
         'customer_organisations.json', 'customer_contacts.json', 'customer_sites.json',
         'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'view_preferences.json', 'platform_preferences.json', 'notification_settings.json', 'data_changes.json', 'service_catalog_items.json', 'reporting_read_model.json', 'major_incident_updates.json',

@@ -16,6 +16,7 @@ use TinyTickets\Dto\PirDTO;
 use TinyTickets\Dto\ProblemDTO;
 use TinyTickets\Dto\ReleaseDTO;
 use TinyTickets\Dto\ReportQueryDTO;
+use TinyTickets\Dto\SlaDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\TicketDTO;
 use TinyTickets\Core\HttpException;
@@ -36,6 +37,7 @@ final class ReportingService
         private readonly ?VulnerabilityService $vulnerabilities = null,
         private readonly ?ReportingQueryService $queries = null,
         private readonly ?ItsmConfig $config = null,
+        private readonly ?SlaService $sla = null,
     ) {
     }
 
@@ -300,6 +302,8 @@ final class ReportingService
             'resolutionMet' => 0, 'resolutionTotal' => 0,
             'openBreached' => 0, 'backlogOver30Days' => 0,
             'reopenCount' => 0, 'firstContactResolved' => 0,
+            'nearBreach' => 0, 'pausedOpen' => 0, 'pausedTotalMs' => 0,
+            'slaMetTotal' => 0, 'slaOutcomeTotal' => 0,
             'byPriority' => [], 'byCategory' => [], 'byGroup' => [],
             'satisfactionPercent' => null, 'csatAverage' => null, 'feedbackResponses' => 0, 'pendingFeedback' => 0, 'feedbackResponseRatePercent' => null,
         ];
@@ -334,6 +338,20 @@ final class ReportingService
             }
             $incident['reopenCount'] += $reopened;
             if ($isResolved && $reopened === 0) { $incident['firstContactResolved']++; }
+            $state = $this->sla?->describe($t->sla, $t, $now);
+            if ($state !== null) {
+                if ($isOpen && !empty($state['nearBreach'])) { $incident['nearBreach']++; }
+                if ($isOpen && !empty($state['paused'])) { $incident['pausedOpen']++; }
+                $incident['pausedTotalMs'] += (int) ($state['pausedMs'] ?? 0);
+            }
+            if ($t->sla->firstResponseAt !== null) {
+                $incident['slaOutcomeTotal']++;
+                if ($t->sla->firstResponseAt <= $t->sla->responseDueAt) { $incident['slaMetTotal']++; }
+            }
+            if ($t->resolvedAt !== null) {
+                $incident['slaOutcomeTotal']++;
+                if ($t->resolvedAt <= $t->sla->resolutionDueAt) { $incident['slaMetTotal']++; }
+            }
         }
         $csat = $this->summarizeFeedback($feedbacks);
         $incident['csatAverage'] = $csat['averageScore'];
@@ -348,9 +366,12 @@ final class ReportingService
         $incident['resolutionSlaPercent'] = $incident['resolutionTotal'] > 0 ? (int) round($incident['resolutionMet'] / $incident['resolutionTotal'] * 100) : null;
         $incident['reopenRatePercent'] = $incident['volume'] > 0 ? round($incident['reopenCount'] / $incident['volume'] * 100, 1) : 0.0;
         $incident['firstContactResolutionPercent'] = $incident['resolved'] > 0 ? round($incident['firstContactResolved'] / $incident['resolved'] * 100, 1) : null;
-        unset($incident['responseSamples'], $incident['responseTotalMinutes'], $incident['resolutionSamples'], $incident['resolutionTotalMinutes'], $incident['firstResponseMet'], $incident['firstResponseTotal'], $incident['resolutionMet'], $incident['resolutionTotal']);
+        $incident['pausedTotalHours'] = round($incident['pausedTotalMs'] / 3600000, 2);
+        $incident['slaAttainmentPercent'] = $incident['slaOutcomeTotal'] > 0 ? round($incident['slaMetTotal'] / $incident['slaOutcomeTotal'] * 100, 1) : null;
+        $incident['slaBreachPercent'] = $incident['slaOutcomeTotal'] > 0 ? round(100 - ($incident['slaMetTotal'] / $incident['slaOutcomeTotal'] * 100), 1) : null;
+        unset($incident['responseSamples'], $incident['responseTotalMinutes'], $incident['resolutionSamples'], $incident['resolutionTotalMinutes'], $incident['firstResponseMet'], $incident['firstResponseTotal'], $incident['resolutionMet'], $incident['resolutionTotal'], $incident['pausedTotalMs'], $incident['slaMetTotal'], $incident['slaOutcomeTotal']);
 
-        $requestStats = ['volume' => count($requests), 'open' => 0, 'fulfilled' => 0, 'rejected' => 0, 'cancelled' => 0, 'byStatus' => [], 'fulfilSamples' => 0, 'fulfilHoursTotal' => 0.0];
+        $requestStats = ['volume' => count($requests), 'open' => 0, 'fulfilled' => 0, 'rejected' => 0, 'cancelled' => 0, 'byStatus' => [], 'fulfilSamples' => 0, 'fulfilHoursTotal' => 0.0, 'slaBreached' => 0, 'slaNearBreach' => 0, 'pausedTotalMs' => 0, 'fulfilledWithinSla' => 0, 'fulfilledSlaSamples' => 0];
         foreach ($requests as $r) {
             $requestStats['byStatus'][$r->status] = ($requestStats['byStatus'][$r->status] ?? 0) + 1;
             if (in_array($r->status, ['fulfilled', 'rejected', 'cancelled'], true)) {
@@ -362,11 +383,23 @@ final class ReportingService
                 $requestStats['fulfilSamples']++;
                 $requestStats['fulfilHoursTotal'] += max(0, Dates::diffMs($r->createdAt, $r->fulfilledAt) / 3600000);
             }
+            if ($r->sla !== null && $this->sla !== null) {
+                $state = $this->sla->describeRequest($r->sla, $r->status, $now, $tenantId);
+                if (!empty($state['breached'])) { $requestStats['slaBreached']++; }
+                if (!empty($state['nearBreach'])) { $requestStats['slaNearBreach']++; }
+                $requestStats['pausedTotalMs'] += (int) ($state['pausedMs'] ?? 0);
+                if ($r->status === 'fulfilled') {
+                    $requestStats['fulfilledSlaSamples']++;
+                    if (empty($state['breached'])) { $requestStats['fulfilledWithinSla']++; }
+                }
+            }
         }
         $requestStats['averageFulfilmentHours'] = $requestStats['fulfilSamples'] > 0 ? round($requestStats['fulfilHoursTotal'] / $requestStats['fulfilSamples'], 2) : null;
-        unset($requestStats['fulfilSamples'], $requestStats['fulfilHoursTotal']);
+        $requestStats['pausedTotalHours'] = round($requestStats['pausedTotalMs'] / 3600000, 2);
+        $requestStats['fulfilmentSlaPercent'] = $requestStats['fulfilledSlaSamples'] > 0 ? round($requestStats['fulfilledWithinSla'] / $requestStats['fulfilledSlaSamples'] * 100, 1) : null;
+        unset($requestStats['fulfilSamples'], $requestStats['fulfilHoursTotal'], $requestStats['pausedTotalMs'], $requestStats['fulfilledWithinSla'], $requestStats['fulfilledSlaSamples']);
 
-        $changeStats = ['volume' => count($changes), 'completed' => 0, 'failed' => 0, 'cancelled' => 0, 'openActive' => 0, 'emergency' => 0, 'normal' => 0, 'standard' => 0, 'leadSamples' => 0, 'leadHoursTotal' => 0.0, 'onTimeSamples' => 0, 'onTimeMet' => 0, 'byStatus' => [], 'byType' => []];
+        $changeStats = ['volume' => count($changes), 'completed' => 0, 'failed' => 0, 'cancelled' => 0, 'openActive' => 0, 'emergency' => 0, 'normal' => 0, 'standard' => 0, 'leadSamples' => 0, 'leadHoursTotal' => 0.0, 'onTimeSamples' => 0, 'onTimeMet' => 0, 'byStatus' => [], 'byType' => [], 'slaBreached' => 0, 'slaNearBreach' => 0, 'pausedTotalMs' => 0, 'doneWithinSla' => 0, 'doneSlaSamples' => 0];
         foreach ($changes as $c) {
             $changeStats['byStatus'][$c->status] = ($changeStats['byStatus'][$c->status] ?? 0) + 1;
             $changeStats['byType'][$c->type] = ($changeStats['byType'][$c->type] ?? 0) + 1;
@@ -383,6 +416,16 @@ final class ReportingService
                 $changeStats['onTimeSamples']++;
                 if ($c->actualEndAt <= $c->plannedEnd) { $changeStats['onTimeMet']++; }
             }
+            if ($c->sla !== null && $this->sla !== null) {
+                $state = $this->sla->describeChange($c->sla, $c->status, $now, $tenantId);
+                if (!empty($state['breached'])) { $changeStats['slaBreached']++; }
+                if (!empty($state['nearBreach'])) { $changeStats['slaNearBreach']++; }
+                $changeStats['pausedTotalMs'] += (int) ($state['pausedMs'] ?? 0);
+                if (in_array($c->status, ['completed', 'failed'], true)) {
+                    $changeStats['doneSlaSamples']++;
+                    if (empty($state['breached'])) { $changeStats['doneWithinSla']++; }
+                }
+            }
         }
         $changeStats['averageLeadHours'] = $changeStats['leadSamples'] > 0 ? round($changeStats['leadHoursTotal'] / $changeStats['leadSamples'], 2) : null;
         $changeStats['onTimePercent'] = $changeStats['onTimeSamples'] > 0 ? (int) round($changeStats['onTimeMet'] / $changeStats['onTimeSamples'] * 100) : null;
@@ -391,7 +434,9 @@ final class ReportingService
         $changeStats['successRatePercent'] = $decided > 0 ? round($changeStats['completed'] / $decided * 100, 1) : null;
         $changeStats['failureRatePercent'] = $decided > 0 ? round($changeStats['failed'] / $decided * 100, 1) : null;
         $changeStats['rollbackRatePercent'] = $changeStats['volume'] > 0 ? round($changeStats['failed'] / $changeStats['volume'] * 100, 1) : 0.0;
-        unset($changeStats['leadSamples'], $changeStats['leadHoursTotal'], $changeStats['onTimeSamples'], $changeStats['onTimeMet']);
+        $changeStats['pausedTotalHours'] = round($changeStats['pausedTotalMs'] / 3600000, 2);
+        $changeStats['implementationSlaPercent'] = $changeStats['doneSlaSamples'] > 0 ? round($changeStats['doneWithinSla'] / $changeStats['doneSlaSamples'] * 100, 1) : null;
+        unset($changeStats['leadSamples'], $changeStats['leadHoursTotal'], $changeStats['onTimeSamples'], $changeStats['onTimeMet'], $changeStats['pausedTotalMs'], $changeStats['doneWithinSla'], $changeStats['doneSlaSamples']);
 
         $releaseStats = [
             'volume' => count($releases), 'planned' => 0, 'ready' => 0, 'deploying' => 0, 'deployed' => 0,

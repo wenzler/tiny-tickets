@@ -37,6 +37,8 @@ use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\RoutingRuleDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\ServiceCatalogItemDTO;
+use TinyTickets\Dto\SlaCalendarDTO;
+use TinyTickets\Dto\SlaPolicyDTO;
 use TinyTickets\Dto\SlaLevelDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
@@ -129,6 +131,8 @@ final class TenantTransferService
             ))),
             'valueLists' => array_map(static fn (DataListEntryDTO $v): array => $v->toArray(), $this->app->dataListsRepo->forTenant($tenantId)),
             'slaLevels' => array_map(static fn (SlaLevelDTO $s): array => $s->toArray(), $this->app->slaLevelsRepo->forTenant($tenantId)),
+            'slaCalendars' => array_map(static fn (SlaCalendarDTO $c): array => $c->toArray(), $this->app->slaCalendarsRepo->forTenant($tenantId)),
+            'slaPolicies' => array_values(array_map(static fn (SlaPolicyDTO $p): array => $p->toArray(), array_filter([$this->app->slaPoliciesRepo->findForTenant($tenantId)]))),
             'knowledge' => array_map(static fn (KnowledgeArticleDTO $k): array => $k->toArray(), $this->app->knowledgeRepo->forTenant($tenantId)),
             'changeTemplates' => array_map(static fn (ChangeTemplateDTO $t): array => $t->toArray(), $this->app->changeTemplatesRepo->forTenant($tenantId)),
             'calendarWindows' => array_map(static fn (ChangeCalendarWindowDTO $w): array => $w->toArray(), $this->app->calendarWindowsRepo->forTenant($tenantId)),
@@ -1119,6 +1123,53 @@ final class TenantTransferService
             $counts['calendarWindows']++;
             if (!$dry) {
                 $this->app->calendarWindowsRepo->save(ChangeCalendarWindowDTO::fromArray($raw));
+            }
+        }
+
+        // --- SLA calendars & tenant SLA policy ----------------------------
+        $counts['slaCalendars'] = 0;
+        $existingCalendars = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->slaCalendarsRepo->forTenant($realTarget) as $calendar) {
+                $existingCalendars[mb_strtolower($calendar->name)] = $calendar;
+            }
+        }
+        foreach (($sections['slaCalendars'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $name = trim((string) ($raw['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $existing = $existingCalendars[mb_strtolower($name)] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('slacal');
+            $raw['tenantId'] = $realTarget;
+            $raw['supportGroupIds'] = $this->mapList($raw['supportGroupIds'] ?? [], $groupMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $raw['contractIds'] = $this->mapList($raw['contractIds'] ?? [], $contractMap);
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['slaCalendars']++;
+            if (!$dry) {
+                $this->app->slaCalendarsRepo->save(SlaCalendarDTO::fromArray($raw));
+            }
+        }
+        $counts['slaPolicies'] = 0;
+        foreach (($sections['slaPolicies'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $existingPolicy = $isDryPlaceholder ? null : $this->app->slaPoliciesRepo->findForTenant($realTarget);
+            $raw['id'] = $existingPolicy?->id ?? Ids::new('slapol');
+            $raw['tenantId'] = $realTarget;
+            if ($existingPolicy !== null) {
+                $raw['createdAt'] = $existingPolicy->createdAt;
+            }
+            $counts['slaPolicies']++;
+            if (!$dry) {
+                $this->app->slaPoliciesRepo->save(SlaPolicyDTO::fromArray($raw));
             }
         }
 

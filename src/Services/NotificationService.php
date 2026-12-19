@@ -220,6 +220,83 @@ final class NotificationService
         return $message;
     }
 
+    /**
+     * Queue a privacy-minimal staff SLA near-breach/breach pointer to the
+     * outbox. Core never sends SMTP directly; delivery stays with mail agents.
+     */
+    public function queueSlaAlert(
+        TenantDTO $tenant,
+        string $entityType,
+        string $entityId,
+        string $reference,
+        string $kind,
+        string $headline,
+        string $intro,
+        string $toEmail,
+        string $toName,
+        ?string $groupId = null
+    ): ?OutboxMessageDTO {
+        $toEmail = strtolower(trim($toEmail));
+        if (!Input::isEmail($toEmail)) {
+            return null;
+        }
+        $queue = $this->resolveQueue($tenant, $groupId);
+        if (!$queue->enabled || !Input::isEmail($queue->email)) {
+            return null;
+        }
+        $base = rtrim($this->baseUrl, '/');
+        if ($base === '') {
+            $base = 'http://localhost';
+        }
+        $label = match ($entityType) {
+            'service_request' => 'Service request',
+            'change' => 'Change',
+            default => 'Incident',
+        };
+        $vars = [
+            'tenantName' => $tenant->name,
+            'recipientName' => $toName !== '' ? $toName : 'team',
+            'headline' => $headline,
+            'intro' => $intro,
+            'entityLabel' => $label,
+            'reference' => $reference,
+            'portalUrl' => $base . '/#/',
+            'privacyUrl' => $base . '/#/privacy',
+        ];
+        $textBody = $this->render('sla_alert.text.php', $vars);
+        $htmlBody = $this->render('sla_alert.html.php', $vars);
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $messageId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
+        $now = Dates::now();
+        $message = new OutboxMessageDTO(
+            id: Ids::new('msg'),
+            tenantId: $tenant->id,
+            ticketId: $entityId,
+            ticketNumber: $reference,
+            kind: $kind,
+            toEmail: $toEmail,
+            toName: $toName,
+            replyTo: null,
+            subject: $this->sanitizeSubject(sprintf('[%s] %s', $reference, $headline)),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            status: OutboxMessageDTO::STATUS_QUEUED,
+            transport: null,
+            error: null,
+            attempts: 0,
+            createdAt: $now,
+            updatedAt: $now,
+            sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: $messageId,
+            leaseToken: null,
+            leaseExpiresAt: null,
+        );
+        $this->outbox->save($message);
+        return $message;
+    }
+
     /** Requeue a failed or queued message for agent delivery. */
     public function retry(string $tenantId, string $id): OutboxMessageDTO
     {

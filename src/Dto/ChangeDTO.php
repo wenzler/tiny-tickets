@@ -60,6 +60,7 @@ final class ChangeDTO
         public bool $preApproved = false,
         public ?string $customerOrganisationId = null,
         public ?string $contractId = null,
+        public ?SlaDTO $sla = null,
     ) {
     }
 
@@ -120,6 +121,7 @@ final class ChangeDTO
             preApproved: (bool) ($data['preApproved'] ?? false),
             customerOrganisationId: self::nullableString($data, 'customerOrganisationId'),
             contractId: self::nullableString($data, 'contractId'),
+            sla: is_array($data['sla'] ?? null) ? SlaDTO::fromArray($data['sla']) : null,
         );
     }
 
@@ -167,6 +169,7 @@ final class ChangeDTO
             'preApproved' => $this->preApproved,
             'customerOrganisationId' => $this->customerOrganisationId,
             'contractId' => $this->contractId,
+            'sla' => $this->sla?->toArray(),
         ];
     }
 

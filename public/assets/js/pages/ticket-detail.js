@@ -105,6 +105,12 @@ function slaCardHtml(vm) {
   const pausedNote = sla.paused && sla.pausedAt
     ? `<div class="alert alert-warning small mt-3 mb-0 py-2" role="note"><i class="bi bi-pause-circle me-1" aria-hidden="true"></i>Resolution clock paused at ${escapeHtml(formatDateTime(sla.pausedAt, store.timezone()))} · ${escapeHtml(formatDuration(sla.pausedMs))} paused so far.</div>`
     : '';
+  const sourceLabels = { contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA', service_request_policy: 'Service request policy', change_policy: 'Change policy' };
+  const basisLabel = `${sourceLabels[sla.policySource] || sla.policySource || 'Priority SLA'} · Calendar: ${sla.calendarName || '24/7 fallback'} (${sla.calendarTimezone || 'UTC'})`;
+  const history = Array.isArray(sla.pauseHistory) ? sla.pauseHistory : [];
+  const historyHtml = history.length
+    ? `<div class="small text-body-secondary mt-2" data-sla-pause-history><strong>Pause history:</strong> ${history.map((entry) => `${escapeHtml(String(entry.status || '').replace(/_/g, ' '))} at ${escapeHtml(formatDateTime(entry.pausedAt, store.timezone()))}${entry.resumedAt ? ' → ' + escapeHtml(formatDateTime(entry.resumedAt, store.timezone())) + ' (' + escapeHtml(formatDuration(entry.durationMs || 0)) + ')' : ' (ongoing)'}`).join(' · ')}</div>`
+    : '';
 
   return `
     <section class="tt-card mb-4" aria-labelledby="sla-title">
@@ -112,6 +118,7 @@ function slaCardHtml(vm) {
         <div>
           <h2 class="tt-card-title" id="sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Service levels</h2>
           <p class="tt-card-subtitle">${escapeHtml(vm.priorityLabel)} policy, snapshotted when the incident was created.</p>
+          <div class="small text-body-secondary mt-1" data-sla-basis>${escapeHtml(basisLabel)}</div>
         </div>
         ${badge(sla.badgeLabel, sla.tone, sla.badgeIcon)}
       </div>
@@ -119,6 +126,7 @@ function slaCardHtml(vm) {
         ${buildBlock('response')}
         ${buildBlock('resolution')}
         ${pausedNote}
+        ${historyHtml}
         <div class="tt-sla-note mt-3">
           ${sla.resolutionState === 'met'
             ? 'Resolved incidents are measured against the resolution due date. Reopening extends the due date by the time spent Resolved or Closed.'

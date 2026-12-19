@@ -110,6 +110,8 @@ const EVENT_META = {
   change_completed: { icon: 'bi-check2-all', label: 'Implementation completed' },
   change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed' },
   change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled' },
+  sla_paused: { icon: 'bi-pause-circle', label: 'SLA clock paused' },
+  sla_resumed: { icon: 'bi-play-circle', label: 'SLA clock resumed' },
   release_created: { icon: 'bi-plus-circle', label: 'Release planned' },
   release_updated: { icon: 'bi-pencil', label: 'Release updated' },
   release_ready: { icon: 'bi-clipboard-check', label: 'Release ready for deployment' },

@@ -71,6 +71,7 @@ final class ChangeService
         private readonly ?ChangeCalendarWindowService $calendarWindows = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?ReleaseRepositoryInterface $releases = null,
+        private readonly ?SlaService $sla = null,
     ) {
     }
 
@@ -330,23 +331,40 @@ final class ChangeService
                 return true;
             }
         }
-        $queueIds = $release->supportGroupId !== null ? [$release->supportGroupId] : [];
-        foreach ($assetIds as $assetId) {
-            $asset = $assetsById[$assetId] ?? null;
-            if ($asset !== null && $asset->supportGroupId !== null && !in_array($asset->supportGroupId, $queueIds, true)) {
-                $queueIds[] = $asset->supportGroupId;
+        if ($assetIds === []) {
+            if ($release->supportGroupId === null) {
+                return false;
             }
+            foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
+                if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$release->supportGroupId])) {
+                    return true;
+                }
+            }
+            return false;
         }
         foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
             if (!$ctx->can($permission)) {
                 continue;
             }
-            if ($assetIds !== [] && $ctx->allowsScoped($permission, 'ci', $assetIds)) {
-                return true;
+            $allCovered = true;
+            foreach ($assetIds as $assetId) {
+                $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
+                $asset = $assetsById[$assetId] ?? null;
+                if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
+                    $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
+                }
+                if (!$covered) {
+                    $allCovered = false;
+                    break;
+                }
             }
-            if ($queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds)) {
-                return true;
+            if (!$allCovered) {
+                continue;
             }
+            if ($release->supportGroupId !== null && !$ctx->allowsScoped($permission, 'queue', [$release->supportGroupId])) {
+                continue;
+            }
+            return true;
         }
         return false;
     }
@@ -387,6 +405,7 @@ final class ChangeService
         $this->requireManage($ctx, null, $clean['assetIds']);
 
         $preApproved = $template !== null && $template->preApproved && $clean['type'] === 'standard';
+        $sla = $this->sla?->initialChange($ctx->tenant->id, $clean['type'], $now, $clean['contractId'], $clean['assetIds']);
         $change = new ChangeDTO(
             id: Ids::new('chg'),
             tenantId: $ctx->tenant->id,
@@ -428,6 +447,7 @@ final class ChangeService
             preApproved: $preApproved,
             customerOrganisationId: $clean['customerOrganisationId'],
             contractId: $clean['contractId'],
+            sla: $sla,
         );
         $this->addEvent(
             $change,
@@ -495,6 +515,14 @@ final class ChangeService
 
         $now = Dates::now();
         $backToDraft = $existing->status === 'rejected';
+        $sla = $existing->sla;
+        if ($this->sla !== null) {
+            if ($sla === null) {
+                $sla = $this->sla->initialChange($ctx->tenant->id, $clean['type'], $existing->createdAt, $clean['contractId'], $clean['assetIds']);
+            } else {
+                $this->sla->recalculateChange($sla, $ctx->tenant->id, $clean['type'], $existing->createdAt, $now, $clean['contractId'], $clean['assetIds']);
+            }
+        }
         $change = new ChangeDTO(
             id: $existing->id,
             tenantId: $existing->tenantId,
@@ -536,7 +564,11 @@ final class ChangeService
             preApproved: $existing->preApproved,
             customerOrganisationId: $clean['customerOrganisationId'],
             contractId: $clean['contractId'],
+            sla: $sla,
         );
+        if ($backToDraft) {
+            $this->transitionClock($change, 'rejected', 'draft', $ctx, $now);
+        }
         $this->addEvent(
             $change,
             'change_updated',
@@ -564,7 +596,9 @@ final class ChangeService
         $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = 'submitted';
+        $this->transitionClock($change, $fromStatus, 'submitted', $ctx, $now);
         $change->submittedAt = $now;
         $change->submittedById = $ctx->user->id;
         $change->decidedAt = null;
@@ -605,7 +639,9 @@ final class ChangeService
         $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = 'approved';
+        $this->transitionClock($change, $fromStatus, 'approved', $ctx, $now);
         $change->decidedAt = $now;
         $change->decidedById = $ctx->user->id;
         $change->decisionNote = $note !== '' ? $note : null;
@@ -637,7 +673,9 @@ final class ChangeService
         }
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = 'rejected';
+        $this->transitionClock($change, $fromStatus, 'rejected', $ctx, $now);
         $change->decidedAt = $now;
         $change->decidedById = $ctx->user->id;
         $change->decisionNote = $reason;
@@ -669,7 +707,9 @@ final class ChangeService
         $this->assertNoFreezeConflict($change);
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = 'in_progress';
+        $this->transitionClock($change, $fromStatus, 'in_progress', $ctx, $now);
         $change->startedAt = $now;
         $change->startedById = $ctx->user->id;
         $change->updatedAt = $now;
@@ -700,7 +740,9 @@ final class ChangeService
         }
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = $outcome;
+        $this->transitionClock($change, $fromStatus, $outcome, $ctx, $now);
         $change->outcome = $outcome;
         $change->actualEndAt = $now;
         $change->implementationNotes = $notes !== '' ? $notes : null;
@@ -732,7 +774,9 @@ final class ChangeService
         }
 
         $now = Dates::now();
+        $fromStatus = $change->status;
         $change->status = 'cancelled';
+        $this->transitionClock($change, $fromStatus, 'cancelled', $ctx, $now);
         $change->cancelledAt = $now;
         $change->cancelledById = $ctx->user->id;
         $change->cancelReason = $reason;
@@ -847,6 +891,20 @@ final class ChangeService
     // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
+
+    private function transitionClock(ChangeDTO $change, string $from, string $to, AuthContextDTO $ctx, string $now): void
+    {
+        if ($this->sla === null || $change->sla === null || $from === $to) {
+            return;
+        }
+        $result = $this->sla->onClockTransition($change->sla, $from, $to, $now, $this->sla->changeClockOptions($change->tenantId));
+        if ($result['paused']) {
+            $this->addEvent($change, 'sla_paused', $ctx, sprintf('SLA implementation clock paused (%s).', $this->config->changeStatusLabel($to)), ['status' => $to], $now);
+        }
+        if ($result['resumed']) {
+            $this->addEvent($change, 'sla_resumed', $ctx, 'SLA implementation clock resumed; paused time added to the implementation due date.', ['pausedMs' => $result['pausedMs']], $now);
+        }
+    }
 
     private function findOrFail(AuthContextDTO $ctx, string $id): ChangeDTO
     {

@@ -2126,7 +2126,7 @@
       "label": "Incident lifecycle, routing, priority and SLA clocks",
       "status": "implemented",
       "componentId": "incidents",
-      "summary": "Priority matrix, routing strategies, workflow transitions, SLA response/resolution clocks, on-hold pause, reopen extension, comments/timeline and scope-aware search.",
+      "summary": "Priority matrix, routing strategies, workflow transitions, unified SLA response/resolution clocks with business calendars, pause statuses/history, reopen extension, comments/timeline and scope-aware search.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2857,9 +2857,9 @@
     {
       "id": "unified_sla_calendars",
       "label": "Unified SLA/SLM with business calendars, breach alerts and SR/change clocks",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "slm_reporting",
-      "summary": "Tenant business calendars/holidays/timezones, pause conditions, effective policy source, breach/near-breach alerts and SR/change clocks.",
+      "summary": "Unified SLA/SLM engine across incidents, service requests and changes: tenant business calendars with IANA timezones/weekly intervals/holidays/assignments, calendar/policy precedence, configurable pause statuses and history, idempotent near-breach/breach alerts/outbox escalation, unified reporting metrics, UI management and transfer/delete coverage.",
       "roles": [
         "service_manager",
         "service_operations_manager"
@@ -2867,9 +2867,18 @@
       "views": [
         "sla_matrix",
         "service_report",
-        "operations_dashboard"
+        "operations_dashboard",
+        "sla_calendars"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "docs/sla-calendars.md",
+        "src/Services/SlaService.php",
+        "src/Services/SlaCalendarService.php",
+        "src/Services/SlaPolicyService.php",
+        "src/Services/SlaAlertService.php",
+        "public/assets/js/pages/sla.js",
+        "bin/sla-check"
+      ],
       "issues": [
         "#6"
       ],
@@ -4119,6 +4128,32 @@
         "strategic_product_manager": 1,
         "people_manager_team_lead": 3
       }
+    },
+    {
+      "id": "sla_calendars",
+      "label": "SLA calendars & policy workspace",
+      "route": "#/sla",
+      "status": "implemented",
+      "componentIds": [
+        "slm_reporting"
+      ],
+      "description": "Manage tenant business calendars (working intervals, timezone, holidays, contract/CI/group/default assignments), tenant SLA policy (pause statuses, service-request/change target maps, near-breach threshold) and the idempotent escalation alert log.",
+      "contentSections": [
+        "business calendars and assignment precedence",
+        "weekly intervals and holiday exceptions",
+        "tenant SLA policy maps and pause conditions",
+        "near-breach/breach alert log",
+        "CI criticality × environment matrix link"
+      ],
+      "roleFit": {
+        "service_manager": 4,
+        "service_operations_manager": 3,
+        "product_owner": 0,
+        "product_area_owner": 1,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 0
+      }
     }
   ],
   "gaps": [
@@ -4213,7 +4248,7 @@
         "incidents"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#6"
       ]
@@ -5517,6 +5552,43 @@
         "incidents",
         "continual_improvement",
         "slm_reporting"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ]
+    },
+    {
+      "id": "DEC-034",
+      "title": "Unified SLA/SLM engine with tenant business calendars, configurable pause conditions, SR/change clocks and idempotent escalation alerts",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Incident SLA used a fixed 24/7 priority policy while SLM levels were only reporting metadata; there were no business hours/holidays, configurable pause statuses, service-request or change clocks, breach alerting or unified SLA reporting. Existing tenants and incident tests required backward-compatible 24/7 defaults.",
+      "decision": "Add tenant SlaCalendarDTO/JsonSlaCalendarRepository/SlaCalendarService (weekly intervals in IANA timezone, holidays, contract/CI/group/default assignment precedence and 24/7 fallback) and SlaPolicyDTO/JsonSlaPolicyRepository/SlaPolicyService (incident/request/change pause statuses, request response/fulfilment targets by priority, change implementation targets by type, near-breach threshold). Extend SlaDTO/ticket/service-request/change aggregates with calendar/source metadata, pause history and described clock states; resolve incident targets contract -> service/CI matrix -> priority default; calculate due dates in working time with exact millisecond semantics and DST handling. Add SlaAlertService/bin/sla-check for idempotent near-breach/breach logging and outbox staff escalation, extend ReportingService/ServiceProfileService metrics, manage calendars/policy/alerts at #/sla with data-driven forms, display SLA basis/clocks/pause history on ticket/SR/change detail, include calendars/policies in tenant transfer/clone remapping, purge all SLA files on deletion, add SQLite migration 4 and seed a default demo business calendar/policy fixture. Also harden service-request approval actions/reopen and Work Plaza decisions so approval-required requests cannot bypass approval or desynchronize approval state.",
+      "rationale": "Delivers issue #6 with one coherent SLA engine and backward-compatible defaults while adding business-hours accuracy, transparent policy/calendar provenance, configurable pauses, actionable alerts and cross-entity reporting.",
+      "alternatives": [
+        "Keep 24/7 incident clocks and add separate calendars only for reporting",
+        "Store working hours solely on contracts or support groups",
+        "Use fixed 24/7 request/change targets with no tenant policy maps",
+        "Run alert checks inline on every API request"
+      ],
+      "consequences": [
+        "Tenants without calendars keep exact 24/7 behavior and existing tests remain compatible",
+        "Business calendars calculate working-time due dates across timezones, DST, weekends and holidays",
+        "Incident policy provenance is visible and follows contract -> CI matrix -> priority precedence",
+        "Service requests and changes carry pause/breach clocks and appear in unified KPI/report metrics",
+        "Cron-run bin/sla-check creates idempotent alerts and outbox staff pointers without direct SMTP",
+        "Calendars/policies transfer/clone/delete and use dedicated SQLite tables",
+        "Approval-required requests cannot be started or decided around their approval chain"
+      ],
+      "components": [
+        "slm_reporting",
+        "incidents",
+        "service_requests",
+        "changes",
+        "platform_core"
       ],
       "roles": [
         "service_manager",

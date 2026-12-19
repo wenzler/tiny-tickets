@@ -295,12 +295,21 @@ final class ReleaseService
         $refs = $this->refs($ctx->tenant->id);
         $this->assertDeployable($release, $refs);
         $now = Dates::now();
-        foreach ($release->changeIds as $changeId) {
-            $change = $refs['changesById'][$changeId] ?? null;
-            if ($change === null) {
-                continue;
+        $originals = [];
+        try {
+            foreach ($release->changeIds as $changeId) {
+                $change = $refs['changesById'][$changeId] ?? null;
+                if ($change === null) {
+                    continue;
+                }
+                $originals[$change->id] = clone $change;
+                $this->changeService->start($ctx, $change->id);
             }
-            $this->changeService->start($ctx, $change->id);
+        } catch (\Throwable $e) {
+            foreach ($originals as $original) {
+                $this->changesRepo->save($original);
+            }
+            throw $e;
         }
         $release->status = 'deploying';
         $release->actualStart = $now;
@@ -368,10 +377,19 @@ final class ReleaseService
             ? $input['incidentIds']
             : (array_key_exists('linkedIncidentIds', $input) ? $input['linkedIncidentIds'] : $release->incidentIds);
         $incidentIds = Input::stringList($incidentRaw);
+        $scopeRefs = null;
         foreach ($incidentIds as $incidentId) {
-            if ($this->tickets->find($ctx->tenant->id, $incidentId) === null) {
+            $ticket = $this->tickets->find($ctx->tenant->id, $incidentId);
+            if ($ticket === null) {
                 $errors['incidentIds'] = 'One or more linked incidents do not exist in this tenant.';
                 break;
+            }
+            if (!$ctx->tenantCan('app:tiny_tickets:changes.manage')) {
+                $scopeRefs ??= $this->refs($ctx->tenant->id);
+                if (!$this->scopeCoversAssets($ctx, ['app:tiny_tickets:changes.manage'], $ticket->assetIds, $scopeRefs['assetsById'], $ticket->groupId, false)) {
+                    $errors['incidentIds'] = 'One or more linked incidents are outside your change scope.';
+                    break;
+                }
             }
         }
         if ($errors !== []) {
@@ -381,18 +399,27 @@ final class ReleaseService
         $now = Dates::now();
         $refs = $this->refs($ctx->tenant->id);
         $linkedChanges = $this->linkedChanges($release, $refs['changesById']);
-        foreach ($linkedChanges as $change) {
-            if ($change->status !== 'in_progress') {
-                continue;
+        $originals = [];
+        try {
+            foreach ($linkedChanges as $change) {
+                if ($change->status !== 'in_progress') {
+                    continue;
+                }
+                $originals[$change->id] = clone $change;
+                $suffix = $outcome === 'deployed'
+                    ? sprintf('Release %s deployed.%s', $release->reference, $outcomeNotes !== '' ? ' ' . $outcomeNotes : '')
+                    : sprintf('Release %s rolled back (%s). Reason: %s', $release->reference, $outcome === 'failed' ? 'failed' : 'rolled back', $rollbackReason);
+                $notes = mb_substr($suffix, 0, 2000);
+                $this->changeService->complete($ctx, $change->id, [
+                    'outcome' => $outcome === 'deployed' ? 'completed' : 'failed',
+                    'implementationNotes' => $notes,
+                ]);
             }
-            $suffix = $outcome === 'deployed'
-                ? sprintf('Release %s deployed.%s', $release->reference, $outcomeNotes !== '' ? ' ' . $outcomeNotes : '')
-                : sprintf('Release %s rolled back (%s). Reason: %s', $release->reference, $outcome === 'failed' ? 'failed' : 'rolled back', $rollbackReason);
-            $notes = mb_substr($suffix, 0, 2000);
-            $this->changeService->complete($ctx, $change->id, [
-                'outcome' => $outcome === 'deployed' ? 'completed' : 'failed',
-                'implementationNotes' => $notes,
-            ]);
+        } catch (\Throwable $e) {
+            foreach ($originals as $original) {
+                $this->changesRepo->save($original);
+            }
+            throw $e;
         }
 
         $release->status = $outcome === 'deployed' ? 'deployed' : 'rolled_back';
@@ -1009,6 +1036,61 @@ final class ReleaseService
         throw HttpException::forbidden('You do not have permission to manage releases in this scope.');
     }
 
+    /**
+     * True only when every provided asset (and, when required, the release
+     * support group) is inside the actor's scope for at least one of the
+     * supplied permissions. Scoped users never gain access to a release with
+     * a single in-scope CI when other linked CIs or queues are out of scope.
+     *
+     * @param string[] $permissions
+     * @param string[] $assetIds
+     * @param array<string, AssetDTO> $assetsById
+     */
+    private function scopeCoversAssets(AuthContextDTO $ctx, array $permissions, array $assetIds, array $assetsById, ?string $supportGroupId = null, bool $requireGroup = true): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($ctx->tenantCan($permission)) {
+                return true;
+            }
+        }
+        if ($assetIds === []) {
+            if ($supportGroupId === null || $supportGroupId === '') {
+                return false;
+            }
+            foreach ($permissions as $permission) {
+                if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        foreach ($permissions as $permission) {
+            if (!$ctx->can($permission)) {
+                continue;
+            }
+            $allCovered = true;
+            foreach ($assetIds as $assetId) {
+                $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
+                $asset = $assetsById[$assetId] ?? null;
+                if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
+                    $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
+                }
+                if (!$covered) {
+                    $allCovered = false;
+                    break;
+                }
+            }
+            if (!$allCovered) {
+                continue;
+            }
+            if ($requireGroup && $supportGroupId !== null && $supportGroupId !== '' && !$ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     /** @param array<string, mixed>|null $refs @param string[]|null $assetIds */
     private function canManageRelease(AuthContextDTO $ctx, ?ReleaseDTO $release, ?string $supportGroupId, ?array $refs, ?array $assetIds = null): bool
     {
@@ -1018,53 +1100,27 @@ final class ReleaseService
         if ($ctx->tenantCan('app:tiny_tickets:changes.manage')) {
             return true;
         }
+        if ($refs === null) {
+            $refs = $this->refs($release?->tenantId ?? $ctx->tenant->id);
+        }
         if ($assetIds === null) {
-            if ($refs === null) {
-                $refs = $this->refs($release?->tenantId ?? $ctx->tenant->id);
-            }
             $assetIds = $release !== null ? $this->releaseAssetIds($release, $refs['changesById']) : [];
         }
         $assetsById = $refs['assetsById'] ?? $this->assetMap($ctx->tenant->id);
-        if ($assetIds !== [] && $ctx->allowsScoped('app:tiny_tickets:changes.manage', 'ci', $assetIds)) {
-            return true;
-        }
-        $queueIds = $supportGroupId !== null ? [$supportGroupId] : [];
-        foreach ($assetIds as $assetId) {
-            $asset = $assetsById[$assetId] ?? null;
-            if ($asset !== null && $asset->supportGroupId !== null && !in_array($asset->supportGroupId, $queueIds, true)) {
-                $queueIds[] = $asset->supportGroupId;
-            }
-        }
-        return $queueIds !== [] && $ctx->allowsScoped('app:tiny_tickets:changes.manage', 'queue', $queueIds);
+        return $this->scopeCoversAssets($ctx, ['app:tiny_tickets:changes.manage'], $assetIds, $assetsById, $supportGroupId, true);
     }
 
     /** @param string[] $assetIds @param array<string, mixed> $refs */
     private function canViewRelease(AuthContextDTO $ctx, ReleaseDTO $release, array $assetIds, array $refs): bool
     {
-        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
-            if ($ctx->tenantCan($permission)) {
-                return true;
-            }
-        }
-        $queueIds = $release->supportGroupId !== null ? [$release->supportGroupId] : [];
-        foreach ($assetIds as $assetId) {
-            $asset = $refs['assetsById'][$assetId] ?? null;
-            if ($asset !== null && $asset->supportGroupId !== null && !in_array($asset->supportGroupId, $queueIds, true)) {
-                $queueIds[] = $asset->supportGroupId;
-            }
-        }
-        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
-            if (!$ctx->can($permission)) {
-                continue;
-            }
-            if ($assetIds !== [] && $ctx->allowsScoped($permission, 'ci', $assetIds)) {
-                return true;
-            }
-            if ($queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds)) {
-                return true;
-            }
-        }
-        return false;
+        return $this->scopeCoversAssets(
+            $ctx,
+            ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'],
+            $assetIds,
+            $refs['assetsById'],
+            $release->supportGroupId,
+            true
+        );
     }
 
     /** @return array<string, AssetDTO> */

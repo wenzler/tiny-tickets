@@ -486,6 +486,15 @@ export class HttpDataSource {
   async getCeremonyRecord(id, recordId) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records/${encodeURIComponent(recordId)}`)).data; }
   async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
 
+  // --- SLA calendars, policy and alerts -----------------------------------
+  async listSlaCalendars(params = {}) { return (await this.http.get('/sla-calendars', params)).data; }
+  async createSlaCalendar(payload) { return (await this.http.post('/sla-calendars', payload)).data; }
+  async updateSlaCalendar(id, payload) { return (await this.http.patch(`/sla-calendars/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSlaCalendar(id) { return (await this.http.delete(`/sla-calendars/${encodeURIComponent(id)}`)).data; }
+  async getSlaPolicy() { return (await this.http.get('/sla-policy')).data; }
+  async updateSlaPolicy(payload) { return (await this.http.patch('/sla-policy', payload)).data; }
+  async listSlaAlerts(params = {}) { return (await this.http.get('/sla-alerts', params)).data; }
+
   // --- Reporting, SLA levels, categories, change calendar ------------------
   async getServiceOwnerReport(serviceId = '') { return (await this.http.get('/reports/service-owner', serviceId ? { serviceId } : {})).data; }
 

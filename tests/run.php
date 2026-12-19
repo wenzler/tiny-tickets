@@ -2854,6 +2854,15 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(count($demoPirs) >= 4, 'demo PIRs seeded');
     $demoActions = $app->improvementActionService->overview($demoCtx);
     ok($demoActions['summary']['total'] >= 6 && $demoActions['summary']['overdue'] >= 1, 'demo improvement actions and overdue items seeded');
+    $demoSlaCalendars = $app->slaCalendarsRepo->forTenant($tenant->id);
+    ok(count($demoSlaCalendars) >= 1, 'demo SLA business calendar fixture seeded');
+    $demoDefaultCalendar = null;
+    foreach ($demoSlaCalendars as $candidateCalendar) {
+        if ($candidateCalendar->isDefault) { $demoDefaultCalendar = $candidateCalendar; break; }
+    }
+    ok($demoDefaultCalendar !== null && $demoDefaultCalendar->timezone === 'Europe/London' && count($demoDefaultCalendar->holidays) >= 1, 'demo default business calendar has timezone and holidays');
+    $demoSlaPolicy = $app->slaPoliciesRepo->findForTenant($tenant->id);
+    ok($demoSlaPolicy !== null && $demoSlaPolicy->nearBreachPercent === 20, 'demo tenant SLA policy fixture persisted');
     $demoReports = $app->reportingService->serviceOwnerReport($demoCtx);
     ok(($demoReports['satisfaction']['responses'] ?? 0) >= 1, 'demo owned-scope CSAT appears in service report');
     $demoOwnedServiceCsat = false;
@@ -6165,6 +6174,44 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     $messageDetail = $app->workPlazaService->requestMessage($requesterCtx, $second['id'], ['body' => 'Thanks — please confirm delivery day.']);
     ok(in_array('service_request_message', array_column($messageDetail['events'], 'type'), true), 'requester follow-up message recorded');
 
+    // Security regression: approval-required requests cannot skip approval through actions or reopen; view-only approvers cannot save decisions.
+    $third = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Pending approval guard request ' . $tag, 'description' => 'Request used to verify approval start and direct action guards.'],
+    ]);
+    expectHttp(fn () => $app->serviceRequestService->action($managerCtx, $third['id'], ['action' => 'start']), 409, 'service_request_not_approved');
+    expectHttp(fn () => $app->serviceRequestService->action($managerCtx, $third['id'], ['action' => 'approve', 'note' => 'Bypass attempt']), 409, 'approval_decision_required');
+    $reopenedRejected = $app->serviceRequestService->action($requesterCtx, $submitted['id'], ['action' => 'reopen']);
+    same('new', $reopenedRejected->status);
+    $reopenedApprovals = $app->approvalsRepo->forParent($tenantId, 'service_request', $submitted['id']);
+    ok(count(array_filter($reopenedApprovals, static fn ($a): bool => $a->status === 'pending')) >= 1, 'reopening an approval-required request creates a fresh pending approval chain');
+    expectHttp(fn () => $app->serviceRequestService->action($managerCtx, $submitted['id'], ['action' => 'start']), 409, 'service_request_not_approved');
+    $coordViewOnly = $app->userService->create($adminCtx, [
+        'name' => 'Coordinator View Only ' . $tag, 'email' => 'plaza.coord.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_request_coordinator', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $coordCtx = $app->auth->contextForUser($coordViewOnly);
+    $custom = $app->approvalService->create($adminCtx, [
+        'parentType' => 'service_request', 'parentId' => $third['id'], 'chainName' => 'Coordinator review ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Coordinator review', 'approverType' => 'user', 'approverId' => $coordViewOnly->id]],
+    ]);
+    $customApprovalId = (string) $custom['approval']['id'];
+    expectHttp(fn () => $app->workPlazaService->decideApproval($coordCtx, $customApprovalId, ['action' => 'approve', 'note' => 'View-only attempt']), 403, 'forbidden');
+    same('pending', $app->approvalsRepo->find($tenantId, $customApprovalId)?->status, 'view-only approver cannot desynchronize approval state');
+    same('new', $app->serviceRequestsRepo->find($tenantId, $third['id'])?->status);
+    $noTicketUser = $app->userService->create($adminCtx, [
+        'name' => 'No Ticket Reply ' . $tag, 'email' => 'plaza.noticket.' . $tag . '@northwind.example',
+        'role' => 'app:doc_drawer:drawer_reader', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $noTicketCtx = $app->auth->contextForUser($noTicketUser);
+    $noTicketIncident = $app->ticketService->create($adminCtx, [
+        'title' => 'No reply permission incident ' . $tag, 'description' => 'Incident owned by a user without ticket create or update permission.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => $noTicketUser->name, 'requesterEmail' => $noTicketUser->email, 'notifyRequester' => false,
+    ]);
+    same(false, $app->workPlazaService->overview($noTicketCtx)['permissions']['canReplyIncidents']);
+    expectHttp(fn () => $app->workPlazaService->incidentReply($noTicketCtx, $noTicketIncident['id'], ['body' => 'Blocked reply']), 403, 'forbidden');
+
     // Incidents: own-only safe projections, public replies, internal note isolation and automatic reopen.
     $incident = $app->ticketService->create($requesterCtx, [
         'title' => 'Work Plaza incident fixture ' . $tag,
@@ -6260,6 +6307,10 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     ok(in_array('incidents', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     ok(in_array('routing_rules', $apps['tiny_tickets']['manifest']['moduleIds'], true));
     ok(in_array('/api/tickets', $apps['tiny_tickets']['manifest']['apiPrefixes'], true));
+    ok(in_array('releases', $apps['tiny_tickets']['manifest']['moduleIds'], true));
+    foreach (['/api/releases', '/api/sla-calendars', '/api/sla-policy', '/api/sla-alerts'] as $ttPrefix) {
+        ok(in_array($ttPrefix, $apps['tiny_tickets']['manifest']['apiPrefixes'], true), 'TT manifest owns ' . $ttPrefix);
+    }
     ok($app->modules->get('routing_rules') !== null, 'TT routing rules module registered separately from kernel admin');
     same('tiny_tickets', $app->pluginCatalog->appForModule('routing_rules'));
     $sharedIds = array_column($overview['sharedAdmin'], 'id');
@@ -6307,6 +6358,10 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/tickets'), 'TT API prefix disabled');
     ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/problems/123'), 'nested TT API prefix disabled');
     ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/routing-rules'), 'TT-owned routing rules API disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/releases'), 'TT-owned releases API disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/sla-calendars'), 'TT-owned SLA calendars API disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/sla-policy'), 'TT-owned SLA policy API disabled');
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/sla-alerts/1'), 'TT-owned SLA alerts API disabled');
     ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/auth/context'), 'core API stays enabled');
     ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/users'), 'shared user management stays enabled');
     ok($app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/groups'), 'shared support groups stay enabled');
@@ -6833,7 +6888,7 @@ test('releases group approved changes, enforce go/no-go, freeze/collision checks
     $scopedUser = $app->userService->create($adminCtx, [
         'name' => 'Scoped Release Coordinator ' . $tag, 'email' => 'release.scope.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ci1->id]],
+        'assignments' => [['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ci1->id], ['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ci2->id], ['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'queue', 'scopeId' => $group->id]],
     ]);
     $scopedCtx = $app->auth->contextForUser($scopedUser);
     $scopedOverview = $app->releaseService->overview($scopedCtx);
@@ -6936,6 +6991,79 @@ test('release data transfers/clones with remapped references and is cascade-dele
 
     $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $cloneSlug]);
     same([], $app->releasesRepo->forTenant($newTenantId), 'releases cascade-deleted with tenant');
+});
+
+test('release scoping uses all-linked-change scope, scoped metadata hides out-of-scope options and TT plugin gating covers releases', function () use ($app, &$adminCtx, &$changeAgentCtx, &$changeManagerCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $groupA = $app->groupService->create($adminCtx, ['name' => 'Release Scope A ' . $tag, 'code' => 'RSECA-' . strtoupper($tag), 'routingStrategy' => 'queue']);
+    $groupB = $app->groupService->create($adminCtx, ['name' => 'Release Scope B ' . $tag, 'code' => 'RSECB-' . strtoupper($tag), 'routingStrategy' => 'queue']);
+    $ciA = $app->assetService->create($adminCtx, ['name' => 'Release Scope CI A ' . $tag, 'type' => 'service', 'supportGroupId' => $groupA->id]);
+    $ciB = $app->assetService->create($adminCtx, ['name' => 'Release Scope CI B ' . $tag, 'type' => 'service', 'supportGroupId' => $groupB->id]);
+    $chgA = $app->changeService->create($changeAgentCtx, changePayload([$ciA->id], '2031-06-10T10:00:00Z', '2031-06-10T12:00:00Z', ['title' => 'Release scope change A ' . $tag]));
+    $chgA = $app->changeService->approve($changeManagerCtx, $app->changeService->submit($changeAgentCtx, $chgA->id)->id, []);
+    $chgB = $app->changeService->create($changeAgentCtx, changePayload([$ciB->id], '2031-06-11T10:00:00Z', '2031-06-11T12:00:00Z', ['title' => 'Release scope change B ' . $tag]));
+    $chgB = $app->changeService->approve($changeManagerCtx, $app->changeService->submit($changeAgentCtx, $chgB->id)->id, []);
+    $scopedUser = $app->userService->create($adminCtx, [
+        'name' => 'Release Scoped ' . $tag, 'email' => 'release.scoped.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ciA->id],
+            ['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'queue', 'scopeId' => $groupA->id],
+        ],
+    ]);
+    $scopedCtx = $app->auth->contextForUser($scopedUser);
+    $ticketA = $app->ticketService->create($adminCtx, [
+        'title' => 'Release scope ticket A ' . $tag, 'description' => 'Ticket linked to release scope CI A for metadata filtering.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Scope Requester', 'requesterEmail' => 'scope.req.' . $tag . '@northwind.example',
+        'assetIds' => [$ciA->id], 'notifyRequester' => false,
+    ]);
+    $ticketB = $app->ticketService->create($adminCtx, [
+        'title' => 'Release scope ticket B ' . $tag, 'description' => 'Ticket linked to release scope CI B for metadata filtering.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Scope Requester', 'requesterEmail' => 'scope.req.' . $tag . '@northwind.example',
+        'assetIds' => [$ciB->id], 'notifyRequester' => false,
+    ]);
+    $scopedMeta = $app->metaService->build($scopedCtx);
+    $metaChangeIds = array_column($scopedMeta['releaseChanges'] ?? [], 'id');
+    ok(in_array($chgA->id, $metaChangeIds, true) && !in_array($chgB->id, $metaChangeIds, true), 'scoped release metadata only lists in-scope changes');
+    $metaIncidentIds = array_column($scopedMeta['releaseIncidents'] ?? [], 'id');
+    ok(in_array($ticketA['id'], $metaIncidentIds, true) && !in_array($ticketB['id'], $metaIncidentIds, true), 'scoped release metadata only lists in-scope incidents');
+    ok(($scopedMeta['releaseOwners'] ?? []) !== [] && !array_key_exists('email', $scopedMeta['releaseOwners'][0]), 'release owner metadata omits user emails');
+    ok(in_array($groupA->id, array_column($scopedMeta['releaseSupportGroups'] ?? [], 'id'), true) && !in_array($groupB->id, array_column($scopedMeta['releaseSupportGroups'] ?? [], 'id'), true), 'scoped release metadata only lists in-scope support groups');
+
+    $e = expectHttp(fn () => $app->releaseService->create($scopedCtx, [
+        'name' => 'Out of scope release ' . $tag, 'version' => '1.0', 'ownerId' => $scopedUser->id, 'supportGroupId' => $groupA->id,
+        'plannedStart' => '2031-06-10T10:00:00Z', 'plannedEnd' => '2031-06-12T12:00:00Z',
+        'changeIds' => [$chgA->id, $chgB->id], 'goNoGo' => [['label' => 'Checked', 'done' => true]],
+    ]), 403, 'forbidden');
+    $tenantRelease = $app->releaseService->create($changeAgentCtx, [
+        'name' => 'Tenant scope release ' . $tag, 'version' => '1.0', 'ownerId' => $changeAgentCtx->user->id, 'supportGroupId' => $groupA->id,
+        'plannedStart' => '2031-06-10T10:00:00Z', 'plannedEnd' => '2031-06-12T12:00:00Z',
+        'changeIds' => [$chgA->id, $chgB->id], 'goNoGo' => [['label' => 'Checked', 'done' => true]],
+    ]);
+    ok(!in_array($tenantRelease->id, array_column($app->releaseService->overview($scopedCtx)['items'], 'id'), true), 'partially in-scope release is hidden from scoped manager');
+    expectHttp(fn () => $app->releaseService->show($scopedCtx, $tenantRelease->id), 404, 'release_not_found');
+    $cal = $app->changeService->calendar($scopedCtx, '2031-06-01', '2031-06-30');
+    ok(!in_array($tenantRelease->id, array_column($cal['releases'] ?? [], 'id'), true), 'calendar hides partially in-scope release markers');
+
+    // Tiny Tickets plugin gating also covers release and SLA API prefixes.
+    $token = $app->userService->createApiToken($adminCtx, $changeAgentCtx->user->id, ['name' => 'Release gate ' . $tag, 'type' => 'full'])['token'];
+    $call = function (string $method, string $path) use ($app, $token): array {
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    $adminTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $app->workspacePlugins->setEnabled($adminTenantCtx, 'tiny_tickets', false);
+    foreach (['/api/releases', '/api/sla-calendars', '/api/sla-policy'] as $path) {
+        [$status, $payload] = $call('GET', $path);
+        same(403, $status, $path . ' blocked when TT disabled');
+        same('plugin_disabled', $payload['error']['code'] ?? null);
+    }
+    $app->workspacePlugins->setEnabled($adminTenantCtx, 'tiny_tickets', true);
 });
 
 test('KPI reporting read models respect dates, timezones, filters, bounded limits, permissions and CSV export', function () use ($app, &$adminCtx, &$requesterCtx): void {
@@ -7303,6 +7431,312 @@ test('data approval covers SLA, customers, routing rules, support queues and tea
     }
 });
 
+
+echo "\nUnified SLA calendars, policies, clocks and alerts\n";
+
+test('SLA business calendars calculate working time across DST and holidays, resolve assignments and transfer/delete cleanly', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'SLA Tenant ' . $tag, 'slug' => 'sla-' . $tag,
+        'supportEmail' => 'sla.' . $tag . '@northwind.example', 'timezone' => 'Europe/London',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->mailQueueService->create($ctx, ['name' => 'SLA Mail ' . $tag, 'email' => 'sla.mail.' . $tag . '@northwind.example', 'isDefault' => true]);
+    $group = $app->groupService->create($ctx, ['name' => 'SLA Group ' . $tag, 'code' => 'SLAG-' . strtoupper($tag), 'routingStrategy' => 'queue']);
+    $service = $app->assetService->create($ctx, ['name' => 'SLA Service ' . $tag, 'type' => 'service', 'criticality' => 'critical', 'environment' => 'production', 'supportGroupId' => $group->id]);
+    $org = $app->customerService->createOrganisation($ctx, ['name' => 'SLA Customer ' . $tag]);
+    $contract = $app->customerService->createContract($ctx, [
+        'organisationId' => $org->id, 'name' => 'SLA Contract ' . $tag, 'reference' => 'SLACTR-' . strtoupper($tag),
+        'status' => 'active', 'incidentResponseMinutes' => 10, 'incidentResolutionMinutes' => 120, 'coveredAssetIds' => [$service->id],
+    ]);
+    $requester = $app->userService->create($ctx, [
+        'name' => 'SLA Requester ' . $tag, 'email' => 'sla.requester.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123',
+    ]);
+    $requesterCtx = $app->auth->contextForUser($requester);
+    $coordinator = $app->userService->create($ctx, [
+        'name' => 'SLA Coordinator ' . $tag, 'email' => 'sla.coord.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:change_coordinator', 'password' => 'Str0ngPassword!123',
+    ]);
+    $coordCtx = $app->auth->contextForUser($coordinator);
+    $manager = $app->userService->create($ctx, [
+        'name' => 'SLA Manager ' . $tag, 'email' => 'sla.manager.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:change_manager', 'app:tiny_tickets:service_request_manager'], 'password' => 'Str0ngPassword!123',
+    ]);
+    $mgrCtx = $app->auth->contextForUser($manager);
+    $agent = $app->userService->create($ctx, [
+        'name' => 'SLA Agent ' . $tag, 'email' => 'sla.agent.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:support_agent', 'password' => 'Str0ngPassword!123', 'groupIds' => [$group->id],
+    ]);
+
+    // Validation.
+    $e = expectHttp(fn () => $app->slaCalendarService->create($ctx, ['name' => 'Bad TZ', 'timezone' => 'Mars/Olympus', 'intervals' => [['day' => 1, 'start' => '09:00', 'end' => '17:00']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['timezone']));
+    $e = expectHttp(fn () => $app->slaCalendarService->create($ctx, ['name' => 'No intervals', 'timezone' => 'UTC', 'is24x7' => false, 'intervals' => []]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['intervals']));
+    $e = expectHttp(fn () => $app->slaCalendarService->create($ctx, ['name' => 'Overlap', 'timezone' => 'UTC', 'intervals' => [['day' => 1, 'start' => '09:00', 'end' => '13:00'], ['day' => 1, 'start' => '12:00', 'end' => '17:00']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['intervals']));
+    $e = expectHttp(fn () => $app->slaCalendarService->create($ctx, ['name' => 'Bad holiday', 'timezone' => 'UTC', 'is24x7' => true, 'holidays' => 'not-a-date']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['holidays']));
+    expectHttp(fn () => $app->slaCalendarService->create($requesterCtx, ['name' => 'Unauthorized ' . $tag, 'timezone' => 'UTC', 'is24x7' => true]), 403, 'forbidden');
+
+    // 24/7 default and precedence calendars.
+    $defaultCal = $app->slaCalendarService->create($ctx, [
+        'name' => 'Default 24x7 ' . $tag, 'timezone' => 'UTC', 'is24x7' => true, 'isDefault' => true,
+    ]);
+    ok($app->slaCalendarService->addWorkingMinutes('2026-06-15T10:00:00.000Z', 90, $defaultCal) === '2026-06-15T11:30:00.000Z', '24/7 calendar adds continuous minutes');
+    $contractCal = $app->slaCalendarService->create($ctx, [
+        'name' => 'Contract business hours ' . $tag, 'timezone' => 'Europe/London', 'is24x7' => false,
+        'intervals' => [
+            ['day' => 1, 'start' => '09:00', 'end' => '17:00'], ['day' => 2, 'start' => '09:00', 'end' => '17:00'],
+            ['day' => 3, 'start' => '09:00', 'end' => '17:00'], ['day' => 4, 'start' => '09:00', 'end' => '17:00'],
+            ['day' => 5, 'start' => '09:00', 'end' => '17:00'],
+        ],
+        'holidays' => [],
+        'contractIds' => [$contract->id], 'isDefault' => false,
+    ]);
+    $assetCal = $app->slaCalendarService->create($ctx, [
+        'name' => 'Asset 24x7 ' . $tag, 'timezone' => 'UTC', 'is24x7' => true, 'assetIds' => [$service->id],
+    ]);
+    $groupCal = $app->slaCalendarService->create($ctx, [
+        'name' => 'Group 24x7 ' . $tag, 'timezone' => 'UTC', 'is24x7' => true, 'supportGroupIds' => [$group->id],
+    ]);
+    same($contractCal->id, $app->slaCalendarService->resolveForEntity($tenant->id, $contract->id, [$service->id], $group->id)?->id, 'contract calendar takes precedence');
+    same($assetCal->id, $app->slaCalendarService->resolveForEntity($tenant->id, null, [$service->id], $group->id)?->id, 'asset calendar precedes group/default');
+    same($groupCal->id, $app->slaCalendarService->resolveForEntity($tenant->id, null, [], $group->id)?->id, 'group calendar precedes default');
+    same($defaultCal->id, $app->slaCalendarService->resolveForEntity($tenant->id, null, [], null)?->id, 'default calendar fallback');
+    $secondDefault = $app->slaCalendarService->create($ctx, ['name' => 'Second default ' . $tag, 'timezone' => 'UTC', 'is24x7' => true, 'isDefault' => true]);
+    same(false, $app->slaCalendarsRepo->find($tenant->id, $defaultCal->id)?->isDefault, 'new default clears previous default flag');
+    same(true, $app->slaCalendarsRepo->find($tenant->id, $secondDefault->id)?->isDefault);
+    $app->slaCalendarService->update($ctx, $secondDefault->id, ['active' => false]);
+    same(false, $app->slaCalendarsRepo->find($tenant->id, $secondDefault->id)?->active);
+    // Delete the throwaway second default and restore the original default calendar.
+    $app->slaCalendarService->delete($ctx, $secondDefault->id);
+    $app->slaCalendarService->update($ctx, $defaultCal->id, ['isDefault' => true]);
+
+    // Business-hours math with DST and holiday skipping.
+    // 2026-03-27 16:30 UTC = 16:30 GMT Friday; 60 working minutes -> 30m Friday + 30m Monday (BST) = 08:30 UTC Monday.
+    same('2026-03-30T08:30:00.000Z', $app->slaCalendarService->addWorkingMinutes('2026-03-27T16:30:00.000Z', 60, $contractCal), 'working minutes cross the weekend and DST correctly');
+    $contractCal = $app->slaCalendarService->update($ctx, $contractCal->id, ['holidays' => [['date' => '2026-03-30', 'label' => 'Spring holiday']]]);
+    // Monday 2026-03-30 is now a configured holiday, so the next working day is Tuesday 2026-03-31.
+    same('2026-03-31T08:30:00.000Z', $app->slaCalendarService->addWorkingMinutes('2026-03-27T16:30:00.000Z', 60, $contractCal), 'holiday dates are skipped in local timezone');
+    // Before opening on a BST day: 07:00 UTC = 08:00 local, clock starts at 09:00 local (08:00 UTC) + 60m = 09:00 UTC.
+    same('2026-04-01T09:00:00.000Z', $app->slaCalendarService->addWorkingMinutes('2026-04-01T07:00:00.000Z', 60, $contractCal), 'clock waits for the next working interval');
+    $contractCal = $app->slaCalendarService->update($ctx, $contractCal->id, ['holidays' => []]);
+    $updatedCal = $app->slaCalendarService->update($ctx, $contractCal->id, ['name' => 'Contract business hours updated ' . $tag]);
+    same('Contract business hours updated ' . $tag, $updatedCal->name);
+
+    // Policy defaults, validation, update and custom clocks.
+    $policy = $app->slaPolicyService->forTenant($tenant->id);
+    same(20, $policy->nearBreachPercent);
+    expectHttp(fn () => $app->slaPolicyService->update($requesterCtx, ['nearBreachPercent' => 10]), 403, 'forbidden');
+    $e = expectHttp(fn () => $app->slaPolicyService->update($ctx, ['nearBreachPercent' => 0]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['nearBreachPercent']));
+    $e = expectHttp(fn () => $app->slaPolicyService->update($ctx, ['requestResponseMinutes' => ['critical' => 0, 'high' => 10, 'medium' => 20, 'low' => 30]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['requestResponseMinutes']));
+    $e = expectHttp(fn () => $app->slaPolicyService->update($ctx, ['incidentPauseStatuses' => ['not_a_status']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['incidentPauseStatuses']));
+    $updatedPolicy = $app->slaPolicyService->update($ctx, [
+        'incidentPauseStatuses' => ['assigned'],
+        'requestResponseMinutes' => ['critical' => 5, 'high' => 10, 'medium' => 45, 'low' => 90],
+        'requestFulfilmentMinutes' => ['critical' => 30, 'high' => 60, 'medium' => 180, 'low' => 360],
+        'changeImplementationMinutes' => ['emergency' => 90, 'normal' => 360, 'standard' => 60],
+        'requestPauseStatuses' => ['approved'],
+        'changePauseStatuses' => ['submitted'],
+        'nearBreachPercent' => 25,
+    ]);
+    ok(in_array('on_hold', $updatedPolicy->incidentPauseStatuses, true) && in_array('assigned', $updatedPolicy->incidentPauseStatuses, true), 'on_hold plus configured incident pause status persisted');
+    same(45, $updatedPolicy->requestResponseMinutes['medium']);
+    same(25, $updatedPolicy->nearBreachPercent);
+    $policyApi = $app->slaPolicyService->api($ctx);
+    ok(isset($policyApi['defaults']['requestResponseMinutes'], $policyApi['priorityIds'], $policyApi['changeTypeIds']));
+
+    // Incident precedence: contract -> service/CI matrix -> priority default, plus calendar metadata.
+    $plainTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'SLA plain incident ' . $tag, 'description' => 'Incident without linked assets or contract for default priority SLA.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'notifyRequester' => false,
+    ]);
+    same(480, $plainTicket['sla']['responseTargetMinutes']);
+    same(2880, $plainTicket['sla']['resolutionTargetMinutes']);
+    same('priority_sla', $plainTicket['sla']['policySource']);
+    same($defaultCal->name, $plainTicket['sla']['calendarName'] ?? null);
+
+    $matrixTicket = $app->ticketService->create($ctx, [
+        'title' => 'SLA matrix incident ' . $tag, 'description' => 'Incident linked to a critical production service for matrix SLA.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'SLA Requester ' . $tag, 'requesterEmail' => 'sla.requester.' . strtolower($tag) . '@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    same(15, $matrixTicket['sla']['responseTargetMinutes'], 'service/CI SLA matrix overrides priority default');
+    same(240, $matrixTicket['sla']['resolutionTargetMinutes']);
+    same('service_ci_matrix', $matrixTicket['sla']['policySource']);
+    same($assetCal->name, $matrixTicket['sla']['calendarName'] ?? null);
+
+    $contractTicket = $app->ticketService->create($ctx, [
+        'title' => 'SLA contract incident ' . $tag, 'description' => 'Incident linked to a customer contract with SLA override.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'SLA Requester ' . $tag, 'requesterEmail' => 'sla.requester.' . strtolower($tag) . '@northwind.example',
+        'customerOrganisationId' => $org->id, 'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    same($contract->id, $contractTicket['contractId']);
+    same(10, $contractTicket['sla']['responseTargetMinutes'], 'contract override wins over service/CI matrix');
+    same(120, $contractTicket['sla']['resolutionTargetMinutes']);
+    same('contract', $contractTicket['sla']['policySource']);
+    same($updatedCal->name, $contractTicket['sla']['calendarName'] ?? null);
+    $fixedDue = $app->sla->initial(
+        'low', '2026-03-27T16:30:00.000Z', ['responseMinutes' => 60, 'resolutionMinutes' => 120],
+        $tenant->id, $contract->id, [$service->id], $group->id
+    );
+    same('2026-03-30T08:30:00.000Z', $fixedDue->responseDueAt, 'incident response due uses effective business calendar');
+    same('2026-03-30T09:30:00.000Z', $fixedDue->resolutionDueAt, 'incident resolution due uses effective business calendar');
+
+    // Configurable incident pause status: assigned pauses, in_progress resumes, history and events recorded.
+    $pausedTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'SLA pause status incident ' . $tag, 'description' => 'Incident used to verify configurable pause statuses and pause history.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'notifyRequester' => false,
+    ]);
+    $assigned = $app->ticketService->update($ctx, $pausedTicket['id'], ['status' => 'assigned']);
+    same(true, $assigned['sla']['paused'], 'configured incident pause status pauses resolution clock');
+    ok(!empty($assigned['sla']['pauseHistory']) && $assigned['sla']['pauseHistory'][0]['status'] === 'assigned');
+    ok(in_array('sla_paused', array_column($assigned['events'], 'type'), true));
+    $resumedTicket = $app->ticketService->update($ctx, $pausedTicket['id'], ['status' => 'in_progress']);
+    same(false, $resumedTicket['sla']['paused']);
+    ok($resumedTicket['sla']['pauseHistory'][0]['resumedAt'] !== null);
+    ok(in_array('sla_resumed', array_column($resumedTicket['events'], 'type'), true));
+
+    // Service request clocks: policy targets, configured pause status, state transitions and events.
+    $request = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'SLA request clock ' . $tag, 'description' => 'Service request used to verify response and fulfilment SLA clocks.',
+        'catalogItem' => 'other', 'priority' => 'medium', 'supportGroupId' => $group->id,
+    ]);
+    same(45, $request->sla?->responseTargetMinutes);
+    same(180, $request->sla?->resolutionTargetMinutes);
+    same('service_request_policy', $request->sla?->policySource);
+    $requestDetail = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same('pending', $requestDetail['sla']['responseState']);
+    same('pending', $requestDetail['sla']['resolutionState']);
+    same($request->sla?->calendarId, $requestDetail['sla']['calendarId'] ?? null);
+    $approvedRequest = $app->serviceRequestService->action($ctx, $request->id, ['action' => 'approve', 'note' => 'Approved for SLA clock check']);
+    same(true, $approvedRequest->sla?->pausedAt !== null, 'configured service request pause status pauses clock');
+    $approvedDetail = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same(true, $approvedDetail['sla']['paused']);
+    ok(!empty($approvedDetail['sla']['pauseHistory']) && $approvedDetail['sla']['pauseHistory'][0]['status'] === 'approved');
+    $startedRequest = $app->serviceRequestService->action($ctx, $request->id, ['action' => 'start']);
+    same(false, $startedRequest->sla?->pausedAt !== null);
+    ok($startedRequest->sla?->firstResponseAt !== null);
+    $startedDetail = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same(false, $startedDetail['sla']['paused']);
+    ok($startedDetail['sla']['pauseHistory'][0]['resumedAt'] !== null);
+    ok(in_array('sla_paused', array_column($startedDetail['events'], 'type'), true) && in_array('sla_resumed', array_column($startedDetail['events'], 'type'), true));
+    $fulfilledRequest = $app->serviceRequestService->action($ctx, $request->id, ['action' => 'fulfill', 'note' => 'SLA request fulfilled']);
+    same('fulfilled', $fulfilledRequest->status);
+    $fulfilledDetail = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same('met', $fulfilledDetail['sla']['resolutionState']);
+
+    // Change implementation clock: policy target, configured pause status, transitions and detail projection.
+    $change = $app->changeService->create($coordCtx, changePayload([$service->id], '2035-07-10T10:00:00Z', '2035-07-10T12:00:00Z', ['title' => 'SLA change clock ' . $tag]));
+    same(360, $change->sla?->resolutionTargetMinutes, 'change implementation target comes from tenant SLA policy');
+    same('change_policy', $change->sla?->policySource);
+    $changeDetail = $app->changeService->show($coordCtx, $change->id);
+    ok(isset($changeDetail['sla']) && $changeDetail['sla']['resolutionState'] === 'pending');
+    same($service->id, $change->assetIds[0]);
+    $submittedChange = $app->changeService->submit($coordCtx, $change->id);
+    ok($submittedChange->sla?->pausedAt !== null, 'configured change pause status pauses clock');
+    $submittedDetail = $app->changeService->show($coordCtx, $change->id);
+    same(true, $submittedDetail['sla']['paused']);
+    ok(!empty($submittedDetail['sla']['pauseHistory']) && $submittedDetail['sla']['pauseHistory'][0]['status'] === 'submitted');
+    $approvedChange = $app->changeService->approve($mgrCtx, $change->id, ['note' => 'Approved for SLA test']);
+    same(null, $approvedChange->sla?->pausedAt);
+    $approvedChangeDetail = $app->changeService->show($coordCtx, $change->id);
+    same(false, $approvedChangeDetail['sla']['paused']);
+    ok($approvedChangeDetail['sla']['pauseHistory'][0]['resumedAt'] !== null);
+    ok(in_array('sla_paused', array_column($approvedChangeDetail['events'], 'type'), true) && in_array('sla_resumed', array_column($approvedChangeDetail['events'], 'type'), true));
+    $startedChange = $app->changeService->start($coordCtx, $change->id);
+    $completedChange = $app->changeService->complete($coordCtx, $change->id, ['outcome' => 'completed', 'implementationNotes' => 'SLA change completed.']);
+    same('completed', $completedChange->status);
+    $completedDetail = $app->changeService->show($coordCtx, $change->id);
+    same('met', $completedDetail['sla']['resolutionState']);
+
+    // Idempotent near-breach/breach alerts, outbox escalation and alert API.
+    $breachTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'SLA breach fixture ' . $tag, 'description' => 'Open incident forced past resolution due for alert idempotency test.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'notifyRequester' => false,
+    ]);
+    $storedBreach = $app->ticketsRepo->find($tenant->id, $breachTicket['id']);
+    ok($storedBreach !== null);
+    $storedBreach->sla->resolutionDueAt = '2020-01-01T00:00:00.000Z';
+    $app->ticketsRepo->save($storedBreach);
+    $nearTicket = $app->ticketService->create($requesterCtx, [
+        'title' => 'SLA near-breach fixture ' . $tag, 'description' => 'Open incident close to resolution due for near-breach alert test.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'notifyRequester' => false,
+    ]);
+    $storedNear = $app->ticketsRepo->find($tenant->id, $nearTicket['id']);
+    ok($storedNear !== null);
+    $storedNear->sla->resolutionDueAt = \TinyTickets\Support\Dates::addMinutes(\TinyTickets\Support\Dates::now(), 5);
+    $app->ticketsRepo->save($storedNear);
+    $outboxBefore = count(array_filter($app->outboxRepo->search($tenant->id, null, 'createdAt', 'asc', 0, 500)['items'], static fn ($m): bool => in_array($m->kind, ['sla_breach', 'sla_near_breach'], true)));
+    $firstRun = $app->slaAlertService->checkTenant($tenant->id);
+    ok($firstRun['created'] >= 2, 'breach and near-breach alerts created');
+    $keys = array_map(static fn (array $a): string => $a['entityType'] . ':' . $a['entityId'] . ':' . $a['clock'] . ':' . $a['threshold'], $firstRun['alerts']);
+    same(count($keys), count(array_unique($keys)), 'alert keys are unique per run');
+    $alertRows = $app->slaAlertsRepo->forTenant($tenant->id);
+    ok(count(array_filter($alertRows, static fn ($a): bool => $a->entityId === $breachTicket['id'] && $a->threshold === 'breach')) >= 1);
+    ok(count(array_filter($alertRows, static fn ($a): bool => $a->entityId === $nearTicket['id'] && $a->threshold === 'near_breach')) >= 1);
+    $outboxAfterFirst = count(array_filter($app->outboxRepo->search($tenant->id, null, 'createdAt', 'asc', 0, 500)['items'], static fn ($m): bool => in_array($m->kind, ['sla_breach', 'sla_near_breach'], true)));
+    ok($outboxAfterFirst > $outboxBefore, 'escalation pointers queued through outbox when a recipient queue is available');
+    $secondRun = $app->slaAlertService->checkTenant($tenant->id);
+    same(0, $secondRun['created'], 'second alert check is idempotent');
+    ok($secondRun['skipped'] >= 2);
+    $outboxAfterSecond = count(array_filter($app->outboxRepo->search($tenant->id, null, 'createdAt', 'asc', 0, 500)['items'], static fn ($m): bool => in_array($m->kind, ['sla_breach', 'sla_near_breach'], true)));
+    same($outboxAfterFirst, $outboxAfterSecond, 'idempotent check does not duplicate outbox alerts');
+    $alertApi = $app->slaAlertService->listApi($ctx);
+    ok($alertApi['counts']['breach'] >= 1 && $alertApi['counts']['near_breach'] >= 1);
+    ok(!array_key_exists('slaAlerts', $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full'])['sections']), 'operational alert log is not cloned');
+
+    // KPI and service owner reporting expose unified SLA/pause/near-breach metrics.
+    $range = ['from' => gmdate('Y-m-d', strtotime('-30 days')), 'to' => gmdate('Y-m-d', strtotime('+30 days')), 'timezone' => 'UTC', 'limit' => 5000];
+    $kpi = $app->reportingService->kpiReport($ctx, $range);
+    ok(array_key_exists('nearBreach', $kpi['kpis']['incidents']) && array_key_exists('pausedTotalHours', $kpi['kpis']['incidents']) && array_key_exists('slaAttainmentPercent', $kpi['kpis']['incidents']) && array_key_exists('slaBreachPercent', $kpi['kpis']['incidents']));
+    ok(array_key_exists('slaBreached', $kpi['kpis']['service_requests']) && array_key_exists('slaNearBreach', $kpi['kpis']['service_requests']) && array_key_exists('pausedTotalHours', $kpi['kpis']['service_requests']) && array_key_exists('fulfilmentSlaPercent', $kpi['kpis']['service_requests']));
+    ok(array_key_exists('slaBreached', $kpi['kpis']['changes']) && array_key_exists('slaNearBreach', $kpi['kpis']['changes']) && array_key_exists('implementationSlaPercent', $kpi['kpis']['changes']));
+    $ownerReport = $app->reportingService->serviceOwnerReport($ctx);
+    ok(isset($ownerReport['services']) && is_array($ownerReport['services']), 'service owner report still loads');
+    $serviceProfile = $app->serviceProfileService->profile($ctx, $service->id);
+    ok(isset($serviceProfile['years']), 'service profile includes SLA year stats');
+
+    // Tenant transfer/clone remaps calendar assignments; deletion purges calendars, policy and alerts.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full']);
+    ok(count($bundle['sections']['slaCalendars'] ?? []) >= 4, 'blueprint/full export includes SLA calendars');
+    ok(count($bundle['sections']['slaPolicies'] ?? []) === 1, 'export includes tenant SLA policy');
+    $cloneSlug = 'sla-clone-' . $tag;
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'SLA Clone ' . $tag, 'slug' => $cloneSlug]);
+    $cloneId = (string) $clone['tenant']['id'];
+    $clonedCalendars = $app->slaCalendarsRepo->forTenant($cloneId);
+    same(count($bundle['sections']['slaCalendars']), count($clonedCalendars));
+    $clonedContractCal = null;
+    foreach ($clonedCalendars as $calendar) {
+        if (str_starts_with($calendar->name, 'Contract business hours')) { $clonedContractCal = $calendar; break; }
+    }
+    ok($clonedContractCal !== null && $clonedContractCal->id !== $contractCal->id);
+    ok(count($clonedContractCal->contractIds) === 1 && $clonedContractCal->contractIds[0] !== $contract->id, 'calendar contract assignment remapped');
+    $clonedServiceCal = null;
+    $clonedGroupCal = null;
+    foreach ($clonedCalendars as $calendar) {
+        if (str_starts_with($calendar->name, 'Asset 24x7')) { $clonedServiceCal = $calendar; }
+        if (str_starts_with($calendar->name, 'Group 24x7')) { $clonedGroupCal = $calendar; }
+    }
+    ok($clonedServiceCal !== null && $clonedServiceCal->assetIds !== [] && !in_array($service->id, $clonedServiceCal->assetIds, true), 'calendar asset assignment remapped');
+    ok($clonedGroupCal !== null && $clonedGroupCal->supportGroupIds !== [] && !in_array($group->id, $clonedGroupCal->supportGroupIds, true), 'calendar support group assignment remapped');
+    $clonedPolicy = $app->slaPolicyService->forTenant($cloneId);
+    same(45, $clonedPolicy->requestResponseMinutes['medium']);
+    same(25, $clonedPolicy->nearBreachPercent);
+    ok(in_array('assigned', $clonedPolicy->incidentPauseStatuses, true));
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+    same([], $app->slaCalendarsRepo->forTenant($cloneId), 'SLA calendars purged with tenant');
+    same(null, $app->slaPoliciesRepo->findForTenant($cloneId), 'SLA policy purged with tenant');
+    same([], $app->slaAlertsRepo->forTenant($cloneId), 'SLA alerts purged with tenant');
+});
+
 test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {
     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
         ok(true, 'pdo_sqlite is not available in this PHP runtime; SQLite backend test skipped.');
@@ -7384,7 +7818,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         // Dedicated relational tables and indexed core columns exist.
         $pdo = new PDO('sqlite:' . $target);
         $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['tickets', 'changes', 'problems', 'service_requests', 'knowledge_articles', 'assets', 'users', 'groups', 'tasks', 'approvals', 'outbox_messages', 'drawer_revisions', 'schema_migrations'] as $table) {
+        foreach (['tickets', 'changes', 'releases', 'sla_calendars', 'sla_policies', 'sla_alerts', 'problems', 'service_requests', 'knowledge_articles', 'assets', 'users', 'groups', 'tasks', 'approvals', 'outbox_messages', 'drawer_revisions', 'schema_migrations'] as $table) {
             ok(in_array($table, $tables, true), 'SQLite table missing: ' . $table);
         }
         $columns = array_column($pdo->query('PRAGMA table_info(tickets)')->fetchAll(PDO::FETCH_ASSOC), 'name');
@@ -7392,7 +7826,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
             ok(in_array($col, $columns, true), 'tickets table column missing: ' . $col);
         }
         $versions = array_map('intval', $pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
-        ok(in_array(1, $versions, true) && in_array(2, $versions, true));
+        ok(in_array(1, $versions, true) && in_array(2, $versions, true) && in_array(3, $versions, true) && in_array(4, $versions, true));
 
         // Core mutations through services work on SQLite: create incident, route, outbox and sequences.
         $created = $sqlApp->ticketService->create($sqlCtx, [

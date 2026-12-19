@@ -88,7 +88,7 @@ final class WorkPlazaService
             'permissions' => [
                 'canSubmitRequests' => $ctx->can('app:tiny_tickets:service_requests.create') || $ctx->can('app:tiny_tickets:service_requests.manage'),
                 'canViewApprovals' => $canViewApprovals,
-                'canDecideApprovals' => $canViewApprovals && ($ctx->can('app:tiny_tickets:approvals.decide') || $ctx->can('app:tiny_tickets:approvals.manage')),
+                'canDecideApprovals' => $canViewApprovals && $ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
                 'canReplyIncidents' => $ctx->can('app:tiny_tickets:tickets.create') || $ctx->can('app:tiny_tickets:tickets.update'),
             ],
             'counts' => [
@@ -218,6 +218,9 @@ final class WorkPlazaService
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function incidentReply(AuthContextDTO $ctx, string $id, array $input): array
     {
+        if (!$ctx->can('app:tiny_tickets:tickets.create') && !$ctx->can('app:tiny_tickets:tickets.update')) {
+            throw HttpException::forbidden('You do not have permission to reply to incidents.');
+        }
         $ticket = $this->ownTicketOrFail($ctx, $id);
         $body = is_string($input['body'] ?? null) ? trim((string) $input['body']) : '';
         if (mb_strlen($body) < 2 || mb_strlen($body) > 5000) {
@@ -270,6 +273,29 @@ final class WorkPlazaService
         if (!in_array($action, ['approve', 'reject', 'delegate'], true)) {
             throw HttpException::validation(['action' => 'Select approve, reject or delegate.']);
         }
+        $approvalBefore = $this->approvalsRepo->find($ctx->tenant->id, $approvalId);
+        if ($approvalBefore === null) {
+            throw HttpException::notFound('Approval not found.', 'approval_not_found');
+        }
+        if (!in_array($action, ['approve', 'reject', 'delegate'], true)) {
+            throw HttpException::validation(['action' => 'Select approve, reject or delegate.']);
+        }
+        if (!in_array($action, ['delegate'], true) && !$ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve'])) {
+            throw HttpException::forbidden('You do not have permission to decide approvals.');
+        }
+        $parentRequest = null;
+        if ($approvalBefore->parentType === 'service_request') {
+            $parentRequest = $this->serviceRequestsRepo->find($ctx->tenant->id, $approvalBefore->parentId);
+            if ($parentRequest === null) {
+                throw HttpException::notFound('Service request not found.', 'service_request_not_found');
+            }
+            if ($parentRequest->archived) {
+                throw HttpException::conflict('Archived service requests are read-only.', 'record_archived');
+            }
+            if ($parentRequest->status !== 'new') {
+                throw HttpException::conflict('Only service requests awaiting approval can be decided.', 'service_request_invalid_transition');
+            }
+        }
         $decisionInput = ['action' => $action, 'note' => trim((string) ($input['note'] ?? $input['reason'] ?? ''))];
         if ($action === 'delegate') {
             $decisionInput['userId'] = trim((string) ($input['userId'] ?? ''));
@@ -277,9 +303,15 @@ final class WorkPlazaService
         $result = $this->approvalService->decide($ctx, $approvalId, $decisionInput);
         $approval = $result['approval'];
         $parent = $result['parent'];
-        $request = null;
+        $request = $parentRequest;
         if (($parent['type'] ?? '') === 'service_request' && in_array((string) ($approval['status'] ?? ''), ['approved', 'rejected'], true)) {
-            $request = $this->serviceRequests->applyApprovalDecision($ctx, (string) $parent['id'], (string) $approval['status'], (string) ($decisionInput['note'] ?? ''));
+            try {
+                $request = $this->serviceRequests->applyApprovalDecision($ctx, (string) $parent['id'], (string) $approval['status'], (string) ($decisionInput['note'] ?? ''));
+            } catch (\Throwable $e) {
+                // Restore the approval chain if applying the parent decision fails.
+                $this->approvalsRepo->save($approvalBefore);
+                throw $e;
+            }
             $approved = $approval['status'] === 'approved';
             $this->notifications->queueServiceRequestUpdate(
                 $ctx->tenant,
@@ -292,7 +324,7 @@ final class WorkPlazaService
                 $approved ? null : (string) ($decisionInput['note'] ?? ''),
                 $approved ? 'Approved' : 'Rejected'
             );
-        } else {
+        } elseif ($parentRequest === null) {
             $request = $this->serviceRequestsRepo->find($ctx->tenant->id, (string) ($parent['id'] ?? ''));
         }
         return [

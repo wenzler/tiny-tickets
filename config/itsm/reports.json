@@ -20,7 +20,11 @@
           "resolutionSlaPercent",
           "reopenRatePercent",
           "backlogOver30Days",
-          "satisfactionPercent"
+          "satisfactionPercent",
+          "nearBreach",
+          "pausedTotalHours",
+          "slaAttainmentPercent",
+          "slaBreachPercent"
         ],
         "description": "Incident volume, response/resolution times, SLA compliance, reopen rate, aged backlog and CSAT."
       },
@@ -31,7 +35,11 @@
           "volume",
           "open",
           "fulfilled",
-          "averageFulfilmentHours"
+          "averageFulfilmentHours",
+          "slaBreached",
+          "slaNearBreach",
+          "pausedTotalHours",
+          "fulfilmentSlaPercent"
         ],
         "description": "Request fulfilment volume and average fulfilment time."
       },
@@ -46,7 +54,11 @@
           "failureRatePercent",
           "emergencyPercent",
           "averageLeadHours",
-          "rollbackRatePercent"
+          "rollbackRatePercent",
+          "slaBreached",
+          "slaNearBreach",
+          "pausedTotalHours",
+          "implementationSlaPercent"
         ],
         "description": "Change volume, success/failure, emergency proportion and implementation lead time."
       },

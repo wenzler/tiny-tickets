@@ -56,6 +56,7 @@ final class ServiceProfileService
         private readonly AssetService $assetService,
         private readonly ?VulnerabilityService $vulnerabilities = null,
         private readonly ?DataListService $dataLists = null,
+        private readonly ?SlaService $sla = null,
     ) {
     }
 
@@ -582,22 +583,27 @@ final class ServiceProfileService
     /** @param TicketDTO[] $rows @return array<string, mixed> */
     private function slaYearStats(array $rows, string $now): array
     {
-        $responseTotal = 0; $responseMet = 0; $resolutionTotal = 0; $resolutionMet = 0; $resolved = 0; $breached = 0;
+        $responseTotal = 0; $responseMet = 0; $resolutionTotal = 0; $resolutionMet = 0; $resolved = 0; $breached = 0; $nearBreach = 0; $pausedTotalMs = 0;
         foreach ($rows as $ticket) {
+            $state = $this->sla?->describe($ticket->sla, $ticket, $now);
             if ($ticket->sla->firstResponseAt !== null) {
                 $responseTotal++;
-                if ($ticket->sla->firstResponseAt <= $ticket->sla->responseDueAt) {
+                if ($state !== null ? !($state['responseBreached'] ?? false) : $ticket->sla->firstResponseAt <= $ticket->sla->responseDueAt) {
                     $responseMet++;
                 }
             }
             if ($ticket->resolvedAt !== null) {
                 $resolved++;
                 $resolutionTotal++;
-                if ($ticket->resolvedAt <= $ticket->sla->resolutionDueAt) {
+                if ($state !== null ? !($state['resolutionBreached'] ?? false) : $ticket->resolvedAt <= $ticket->sla->resolutionDueAt) {
                     $resolutionMet++;
                 }
-            } elseif (Dates::isPast($ticket->sla->resolutionDueAt, $now)) {
+            } elseif ($state !== null ? ($state['resolutionBreached'] ?? false) : Dates::isPast($ticket->sla->resolutionDueAt, $now)) {
                 $breached++;
+            }
+            if ($state !== null) {
+                if (in_array($ticket->status, self::OPEN_TICKET_STATUSES, true) && !empty($state['nearBreach'])) { $nearBreach++; }
+                $pausedTotalMs += (int) ($state['pausedMs'] ?? 0);
             }
         }
         return [
@@ -605,6 +611,8 @@ final class ServiceProfileService
             'open' => count(array_filter($rows, static fn (TicketDTO $t): bool => in_array($t->status, self::OPEN_TICKET_STATUSES, true))),
             'resolved' => $resolved,
             'breached' => $breached,
+            'nearBreach' => $nearBreach,
+            'pausedTotalHours' => round($pausedTotalMs / 3600000, 2),
             'responseCompliance' => $responseTotal > 0 ? (int) round($responseMet / $responseTotal * 100) : null,
             'resolutionCompliance' => $resolutionTotal > 0 ? (int) round($resolutionMet / $resolutionTotal * 100) : null,
             'responseMet' => $responseMet,

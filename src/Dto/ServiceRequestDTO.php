@@ -45,6 +45,7 @@ final class ServiceRequestDTO
         public ?float $estimatedCost = null,
         public ?string $currency = null,
         public array $approvalPolicy = [],
+        public ?SlaDTO $sla = null,
     ) {
     }
 
@@ -101,6 +102,7 @@ final class ServiceRequestDTO
             isset($d['estimatedCost']) && $d['estimatedCost'] !== '' ? (float) $d['estimatedCost'] : null,
             $n('currency'),
             is_array($d['approvalPolicy'] ?? null) ? $d['approvalPolicy'] : [],
+            is_array($d['sla'] ?? null) ? SlaDTO::fromArray($d['sla']) : null,
         );
     }
 
@@ -124,6 +126,7 @@ final class ServiceRequestDTO
             'catalogueItemId' => $this->catalogueItemId, 'catalogueItemVersion' => $this->catalogueItemVersion,
             'catalogueItemName' => $this->catalogueItemName, 'formData' => $this->formData,
             'estimatedCost' => $this->estimatedCost, 'currency' => $this->currency, 'approvalPolicy' => $this->approvalPolicy,
+            'sla' => $this->sla?->toArray(),
         ];
     }
 }

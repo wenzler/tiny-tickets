@@ -294,6 +294,7 @@ final class DemoSeeder
 
     private function seedData(): void
     {
+        $this->seedSla();
         $this->app->slaLevelService->listForTenant($this->tenantId);
         $this->seedInfrastructure();
         $this->seedCustomers();
@@ -1265,6 +1266,7 @@ final class DemoSeeder
             'incidents' => count($this->app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $this->tenantId, scope: 'all'), 0, 1_000_000)->items),
             'problems' => count($this->app->problemsRepo->forTenant($this->tenantId)),
             'changes' => count($this->app->changesRepo->forTenant($this->tenantId)),
+            'slaCalendars' => count($this->app->slaCalendarsRepo->forTenant($this->tenantId)),
             'releases' => count($this->app->releasesRepo->forTenant($this->tenantId)),
             'serviceRequests' => count($this->app->serviceRequestsRepo->forTenant($this->tenantId)),
             'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
@@ -1374,6 +1376,46 @@ final class DemoSeeder
     private function createAsset(array $input): AssetDTO
     {
         return $this->app->assetService->create($this->ctx, $input);
+    }
+
+    /** Standing SLA fixtures: a default UK business-hours calendar with a holiday and a persisted tenant policy. */
+    private function seedSla(): void
+    {
+        try {
+            $existing = $this->app->slaCalendarsRepo->forTenant($this->tenantId);
+            if ($existing === []) {
+                $this->app->slaCalendarService->create($this->ctx, [
+                    'name' => 'Northwind UK business hours',
+                    'timezone' => 'Europe/London',
+                    'is24x7' => false,
+                    'intervals' => [
+                        ['day' => 1, 'start' => '08:00', 'end' => '18:00'],
+                        ['day' => 2, 'start' => '08:00', 'end' => '18:00'],
+                        ['day' => 3, 'start' => '08:00', 'end' => '18:00'],
+                        ['day' => 4, 'start' => '08:00', 'end' => '18:00'],
+                        ['day' => 5, 'start' => '08:00', 'end' => '18:00'],
+                    ],
+                    'holidays' => [['date' => '2026-12-25', 'label' => 'Christmas Day'], ['date' => '2027-01-01', 'label' => 'New Year’s Day']],
+                    'supportGroupIds' => array_values(array_filter([$this->groupId('servicedesk')])),
+                    'assetIds' => [],
+                    'contractIds' => [],
+                    'isDefault' => true,
+                    'active' => true,
+                ]);
+            }
+            $defaults = $this->app->slaPolicyService->defaults($this->tenantId);
+            $this->app->slaPolicyService->update($this->ctx, [
+                'incidentPauseStatuses' => $defaults->incidentPauseStatuses,
+                'requestResponseMinutes' => $defaults->requestResponseMinutes,
+                'requestFulfilmentMinutes' => $defaults->requestFulfilmentMinutes,
+                'changeImplementationMinutes' => $defaults->changeImplementationMinutes,
+                'requestPauseStatuses' => $defaults->requestPauseStatuses,
+                'changePauseStatuses' => $defaults->changePauseStatuses,
+                'nearBreachPercent' => $defaults->nearBreachPercent,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] SLA verification fixtures skipped: ' . $e->getMessage());
+        }
     }
 
     private function seedInfrastructure(): void

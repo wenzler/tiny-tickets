@@ -1,0 +1,70 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Detect SLA near-breach and breach thresholds for incidents, service requests
+ * and changes. Alerts are idempotent per entity/clock/threshold (sla_alerts.json)
+ * and staff escalation pointers are queued to the outbox; core never sends SMTP.
+ *
+ * Usage:
+ *   php bin/sla-check [--tenant=<slug|id>] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+
+$dryRun = false;
+$tenantFilter = '';
+$help = false;
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--dry-run') {
+        $dryRun = true;
+    } elseif (str_starts_with($arg, '--tenant=')) {
+        $tenantFilter = substr($arg, 9);
+    } elseif ($arg === '--help' || $arg === '-h') {
+        $help = true;
+    }
+}
+if ($help) {
+    echo "Usage: php bin/sla-check [--tenant=<slug|id>] [--dry-run]\n";
+    echo "Checks near-breach and breach thresholds for open incidents, service requests and changes.\n";
+    echo "Alerts are recorded idempotently in sla_alerts.json and staff escalation pointers are queued to the outbox.\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+$app = new App($config);
+try {
+    $results = $app->slaAlertService->checkAll($dryRun, $tenantFilter);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'SLA check failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+echo ($dryRun ? 'SLA check dry run' : 'SLA check complete') . ":\n";
+if ($results === []) {
+    echo "  No matching tenants.\n";
+}
+$totalCreated = 0;
+foreach ($results as $slug => $summary) {
+    $totalCreated += $summary['created'];
+    echo sprintf(
+        "  %-20s checked=%d created=%d skipped=%d\n",
+        $slug,
+        $summary['checked'],
+        $summary['created'],
+        $summary['skipped']
+    );
+    foreach ($summary['alerts'] as $alert) {
+        echo sprintf(
+            "    - %s %s %s (%s)\n",
+            strtoupper((string) $alert['threshold']),
+            (string) $alert['entityType'],
+            (string) $alert['reference'],
+            (string) $alert['clock']
+        );
+    }
+}
+echo sprintf("Total new alerts: %d%s\n", $totalCreated, $dryRun ? ' (dry run, nothing written)' : '');

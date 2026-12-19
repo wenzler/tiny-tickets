@@ -38,20 +38,80 @@ final class ReleaseModule implements ModuleInterface
             return $meta;
         }
         $tenantId = $ctx->tenant->id;
+        $tenantWide = $ctx->tenantCan('app:tiny_tickets:changes.viewAll') || $ctx->tenantCan('app:tiny_tickets:changes.manage');
+        $permissions = ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'];
+        $assetsById = [];
+        foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+        $groupAllowed = static function (string $groupId) use ($ctx, $permissions, $tenantWide): bool {
+            if ($tenantWide) {
+                return true;
+            }
+            foreach ($permissions as $permission) {
+                if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$groupId])) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        $scopeCovers = static function (array $assetIds, ?string $supportGroupId = null, bool $requireGroup = false) use ($ctx, $permissions, $tenantWide, $assetsById, $groupAllowed): bool {
+            if ($tenantWide) {
+                return true;
+            }
+            if ($assetIds === []) {
+                return $supportGroupId !== null && $supportGroupId !== '' && $groupAllowed($supportGroupId);
+            }
+            foreach ($permissions as $permission) {
+                if (!$ctx->can($permission)) {
+                    continue;
+                }
+                $allCovered = true;
+                foreach ($assetIds as $assetId) {
+                    $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
+                    $asset = $assetsById[$assetId] ?? null;
+                    if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
+                        $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
+                    }
+                    if (!$covered) {
+                        $allCovered = false;
+                        break;
+                    }
+                }
+                if (!$allCovered) {
+                    continue;
+                }
+                if ($requireGroup && $supportGroupId !== null && $supportGroupId !== '' && !$ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        };
+
+        // Release owners: active users who hold a change-management role (no emails exposed).
         $owners = [];
         foreach ($app->usersRepo->forTenant($tenantId) as $user) {
-            $owners[] = [
-                'id' => $user->id,
-                'label' => $user->name . ($user->active ? '' : ' (inactive)') . ' · ' . $user->email,
-                'name' => $user->name,
-                'active' => $user->active,
-            ];
+            if (!$user->active && $user->id !== $ctx->user->id) {
+                continue;
+            }
+            $rolePermissions = $app->itsm->permissionsForRoles($user->roles);
+            $canOwn = $user->id === $ctx->user->id
+                || in_array('*', $rolePermissions, true)
+                || array_intersect(['app:tiny_tickets:changes.manage', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.approve'], $rolePermissions) !== [];
+            if (!$canOwn) {
+                continue;
+            }
+            $owners[] = ['id' => $user->id, 'label' => $user->name . ($user->active ? '' : ' (inactive)'), 'name' => $user->name, 'active' => $user->active];
         }
         usort($owners, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
         $meta['releaseOwners'] = $owners;
 
         $groups = [];
         foreach ($app->groupsRepo->forTenant($tenantId) as $group) {
+            if (!$groupAllowed($group->id)) {
+                continue;
+            }
             $groups[] = ['id' => $group->id, 'label' => $group->name . ($group->active ? '' : ' (inactive)'), 'name' => $group->name, 'active' => $group->active];
         }
         usort($groups, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
@@ -59,6 +119,9 @@ final class ReleaseModule implements ModuleInterface
 
         $changes = [];
         foreach ($app->changesRepo->forTenant($tenantId) as $change) {
+            if (!$scopeCovers($change->assetIds)) {
+                continue;
+            }
             $changes[] = [
                 'id' => $change->id,
                 'label' => sprintf('%s · %s (%s)', $change->reference, $change->title, $app->itsm->changeStatusLabel($change->status)),
@@ -73,6 +136,10 @@ final class ReleaseModule implements ModuleInterface
         $windows = [];
         foreach ($app->calendarWindowService->allForTenant($tenantId, true) as $window) {
             if ($window->type !== 'maintenance') {
+                continue;
+            }
+            $allowed = $window->assetIds === [] ? $tenantWide : $scopeCovers($window->assetIds);
+            if (!$allowed) {
                 continue;
             }
             $windows[] = [
@@ -92,6 +159,12 @@ final class ReleaseModule implements ModuleInterface
 
         $incidents = [];
         foreach ($app->ticketsRepo->search(new TicketFilterDTO(tenantId: $tenantId, scope: 'all'), 0, 500)->items as $ticket) {
+            $allowed = $tenantWide
+                ? true
+                : (($ticket->assetIds !== [] && $scopeCovers($ticket->assetIds)) || ($ticket->groupId !== null && $groupAllowed($ticket->groupId)));
+            if (!$allowed) {
+                continue;
+            }
             $incidents[] = [
                 'id' => $ticket->id,
                 'label' => sprintf('%s · %s (%s)', $ticket->number, $ticket->title, $app->itsm->statusLabel($ticket->status)),

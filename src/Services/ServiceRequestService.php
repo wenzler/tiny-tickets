@@ -18,6 +18,7 @@ final class ServiceRequestService
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
         private readonly ?ServiceCatalogService $catalogue = null,
         private readonly ?ApprovalRepositoryInterface $approvals = null,
+        private readonly ?SlaService $sla = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -100,6 +101,7 @@ final class ServiceRequestService
                 'approvalPolicy'=>[
                     'required'=>$catalogueItem->approvalRequired,
                     'approverType'=>$catalogueItem->approverType,
+                    'approverOwnerId'=>$catalogueItem->ownerId,
                     'thresholdCost'=>$catalogueItem->approvalThresholdCost,
                     'linkedChangeTemplateId'=>$catalogueItem->linkedChangeTemplateId,
                     'fulfilmentChecklist'=>$catalogueItem->fulfilmentChecklist,
@@ -159,6 +161,7 @@ final class ServiceRequestService
             }
         }
         $now=Dates::now();
+        $clock=$this->sla?->initialRequest($ctx->tenant->id,$priority,$now,$contractId,$assetIds,$groupId!==''?$groupId:null);
         $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle,false,$orgId,$contactId,$siteId,$contractId,
             catalogueItemId: $catalogueItem?->id,
             catalogueItemVersion: $catalogueItem?->version,
@@ -167,6 +170,7 @@ final class ServiceRequestService
             estimatedCost: $catalogueItem?->cost,
             currency: $catalogueItem?->currency,
             approvalPolicy: $snapshot['approvalPolicy'] ?? [],
+            sla: $clock,
         );
         $eventMessage=$catalogueItem!==null
             ? sprintf('Service request created from catalogue item “%s” (v%d).', $catalogueItem->name, $catalogueItem->version)
@@ -206,6 +210,7 @@ final class ServiceRequestService
         $r=$this->findOrFail($ctx,$id);
         if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived');
         if($r->status!=='new') throw HttpException::conflict('Only new requests awaiting approval can be decided.','service_request_invalid_transition');
+        $fromStatus=$r->status;
         $decision=strtolower(trim($decision));
         $now=Dates::now();
         if($decision==='approved' || $decision==='approve'){
@@ -216,20 +221,52 @@ final class ServiceRequestService
         } else {
             throw HttpException::validation(['action'=>'Select a valid approval decision.']);
         }
-        $r->updatedAt=$now; $this->requests->save($r); return $r;
+        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
-        $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
+        $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage'); $fromStatus=$r->status;
+        $isOwner=$this->isRequester($ctx,$r) || $this->canViewAll($ctx);
         switch($action){
-            case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
-            case 'reject': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
-            case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); $r->status='in_progress'; $assigneeId=isset($input['assigneeId'])&&is_string($input['assigneeId'])?trim($input['assigneeId']):''; if($assigneeId!==''){ $u=$this->users->findById($assigneeId); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); if($r->supportGroupId!==null && !in_array($r->supportGroupId,$u->groupIds,true)) throw HttpException::validation(['assigneeId'=>'Assignee must belong to the owning support queue.']); $r->assigneeId=$u->id; } elseif($r->assigneeId===null && $r->supportGroupId!==null && in_array($r->supportGroupId,$ctx->user->groupIds,true)) { $r->assigneeId=$ctx->user->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
-            case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
-            case 'cancel': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot cancel this service request.'); if(in_array($r->status,['fulfilled','rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be cancelled.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a cancellation reason.']); $r->status='cancelled'; $r->cancelledAt=$now; $r->decisionNote=$note; $this->event($r,'service_request_cancelled',$ctx,'Service request cancelled.'); break;
-            case 'reopen': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot reopen this service request.'); if(!in_array($r->status,['rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be reopened.','service_request_invalid_transition'); $r->status='new'; $r->cancelledAt=null; $this->event($r,'service_request_reopened',$ctx,'Service request reopened.'); break;
+            case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); $this->assertNoPendingApprovalChain($r); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
+            case 'reject': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); $this->assertNoPendingApprovalChain($r); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
+            case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); if($this->approvalBlocksStart($r)) throw HttpException::conflict('This request requires approval before fulfilment can start.','service_request_not_approved'); $r->status='in_progress'; $assigneeId=isset($input['assigneeId'])&&is_string($input['assigneeId'])?trim($input['assigneeId']):''; if($assigneeId!==''){ $u=$this->users->findById($assigneeId); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); if($r->supportGroupId!==null && !in_array($r->supportGroupId,$u->groupIds,true)) throw HttpException::validation(['assigneeId'=>'Assignee must belong to the owning support queue.']); $r->assigneeId=$u->id; } elseif($r->assigneeId===null && $r->supportGroupId!==null && in_array($r->supportGroupId,$ctx->user->groupIds,true)) { $r->assigneeId=$ctx->user->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
+            case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); if($this->approvalBlocksStart($r)) throw HttpException::conflict('This request requires approval before fulfilment can complete.','service_request_not_approved'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
+            case 'cancel': if(!$isOwner && !$manage) throw HttpException::forbidden('You cannot cancel this service request.'); if(in_array($r->status,['fulfilled','rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be cancelled.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a cancellation reason.']); $r->status='cancelled'; $r->cancelledAt=$now; $r->decisionNote=$note; $this->event($r,'service_request_cancelled',$ctx,'Service request cancelled.'); break;
+            case 'reopen': if(!$isOwner && !$manage) throw HttpException::forbidden('You cannot reopen this service request.'); if(!in_array($r->status,['rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be reopened.','service_request_invalid_transition'); $r->status='new'; $r->cancelledAt=null; $r->decisionNote=''; $this->event($r,'service_request_reopened',$ctx,'Service request reopened.'); if(!empty($r->approvalPolicy['required'])){ $policy=$r->approvalPolicy; $this->createApprovalChain($ctx,$r,(string)($r->catalogueItemName??$r->title), (string)($policy['approverType']??'manager'), isset($policy['approverOwnerId'])&&is_string($policy['approverOwnerId'])?$policy['approverOwnerId']:null); $this->event($r,'service_request_approval_requested',$ctx,'Reopened request resubmitted for approval.'); } break;
             default: throw HttpException::validation(['action'=>'Select a valid service request action.']);
         }
-        $r->updatedAt=$now; $this->requests->save($r); return $r;
+        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r); return $r;
+    }
+
+    private function isRequester(AuthContextDTO $ctx, ServiceRequestDTO $r): bool {
+        return $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email);
+    }
+
+    /** @return ApprovalDTO[] */
+    private function approvalsFor(ServiceRequestDTO $r): array {
+        if($this->approvals===null) return [];
+        $rows=$this->approvals->forParent($r->tenantId,'service_request',$r->id);
+        usort($rows, static fn(ApprovalDTO $a, ApprovalDTO $b): int => strcmp($b->createdAt,$a->createdAt));
+        return $rows;
+    }
+
+    private function assertNoPendingApprovalChain(ServiceRequestDTO $r): void {
+        foreach($this->approvalsFor($r) as $approval){
+            if($approval->status==='pending'){
+                throw HttpException::conflict('Decide this request through its approval chain or Work Plaza approval inbox.','approval_decision_required');
+            }
+        }
+    }
+
+    private function approvalBlocksStart(ServiceRequestDTO $r): bool {
+        $required=!empty($r->approvalPolicy['required']);
+        $rows=$this->approvalsFor($r);
+        if($rows===[]){
+            return $required;
+        }
+        $latest=$rows[0];
+        if($latest->status==='approved') return false;
+        return $required || in_array($latest->status,['pending','rejected','cancelled','expired'],true);
     }
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
@@ -237,9 +274,15 @@ final class ServiceRequestService
         $label = $r->catalogueItemName ?? ($this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem);
         $group = $r->supportGroupId!==null ? $this->groups->find($r->tenantId,$r->supportGroupId) : null;
         $assignee = $r->assigneeId!==null ? $this->users->findById($r->assigneeId) : null;
-        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
+    }
+    private function transitionClock(ServiceRequestDTO $r,string $from,string $to,AuthContextDTO $ctx,string $now): void {
+        if($this->sla===null||$r->sla===null||$from===$to) return;
+        $result=$this->sla->onClockTransition($r->sla,$from,$to,$now,$this->sla->requestClockOptions($r->tenantId));
+        if($result['paused']) $this->event($r,'sla_paused',$ctx,'Service request SLA clock paused.');
+        if($result['resumed']) $this->event($r,'sla_resumed',$ctx,'Service request SLA clock resumed; paused time added to the fulfilment due date.');
     }
     private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,[]); }
 }
