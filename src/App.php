@@ -164,6 +164,7 @@ use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\TinyTicketsPortalApi;
 use TinyTickets\Services\LocalWorkPlazaApiClient;
 use TinyTickets\Services\AppGrantService;
+use TinyTickets\Services\AppCredentialService;
 use TinyTickets\Services\AppTokenService;
 use TinyTickets\Modules\TinyTicketsPortalModule;
 use TinyTickets\Services\TaskService;
@@ -309,6 +310,7 @@ final class App
     public readonly StandupService $standupService;
     public readonly WorkspacePluginService $workspacePlugins;
     public readonly AppGrantService $appGrants;
+    public readonly AppCredentialService $appCredentials;
     public readonly AppTokenService $appTokens;
     public readonly TinyTicketsPortalApi $tinyTicketsPortalApi;
     public readonly PluginCatalog $pluginCatalog;
@@ -388,16 +390,17 @@ final class App
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
         $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly);
+        $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly);
         $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
         if ($appTokenTtl < 1 || $appTokenTtl > 3600) {
             $appTokenTtl = 300;
         }
-        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl);
+        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
-        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants);
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
@@ -723,7 +726,7 @@ final class App
     {
         try {
             if ($this->readOnly && in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
-                $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant'];
+                $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant', '/api/platform/app-tokens/client-credentials'];
                 if (!in_array($request->path, $readOnlyAllowed, true)) {
                     throw new HttpException(403, 'read_only', 'This deployment is read-only. Records and attachments cannot be changed.');
                 }
@@ -742,7 +745,8 @@ final class App
             }
 
             $publicTokenPost = $request->method === 'POST'
-                && preg_match('#^/api/feedback/[^/]+$#', $request->path) === 1;
+                && (preg_match('#^/api/feedback/[^/]+$#', $request->path) === 1
+                    || $request->path === '/api/platform/app-tokens/client-credentials');
             if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request) && !$publicTokenPost) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {

@@ -123,15 +123,48 @@ function appGrantsHtml(app) {
   }).join('');
 }
 
+function appCredentialsHtml(app, overview) {
+  const credentials = Array.isArray(app.credentials) ? app.credentials : [];
+  const grants = Array.isArray(app.grants) ? app.grants : [];
+  if (!credentials.length && !grants.length) return '';
+  const canManage = Boolean(app.canToggle);
+  const rows = credentials.map((cred) => {
+    const status = cred.active ? badge('Active', 'success', 'bi-check-circle') : badge('Revoked', 'secondary', 'bi-slash-circle');
+    const scopes = Array.isArray(cred.scopes) ? cred.scopes.join(', ') : '';
+    return `<div class="border rounded p-2 mt-2 small" data-app-credential="${escapeHtml(cred.id)}" data-credential-app="${escapeHtml(app.id)}">
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+        <div class="min-w-0">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || 'Service credential')}</strong>${status}<span class="tt-chip">${escapeHtml(cred.providerLabel || cred.provider || '')}</span></div>
+          <div class="text-body-secondary">Client ID: <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> · Actor: <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '—')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
+          <div class="text-body-secondary">Scopes: <span class="tt-mono">${escapeHtml(scopes || '—')}</span></div>
+          <div class="text-body-secondary">Created ${escapeHtml(String(cred.createdAt || '').slice(0, 16).replace('T', ' '))}${cred.lastUsedAt ? ` · Last used ${escapeHtml(String(cred.lastUsedAt).slice(0, 16).replace('T', ' '))}` : ''}${cred.revokedAt ? ` · Revoked ${escapeHtml(String(cred.revokedAt).slice(0, 16).replace('T', ' '))}` : ''}</div>
+        </div>
+        ${canManage && cred.active ? `<div class="d-flex flex-wrap gap-1">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-platform-action="rotate-app-credential" data-app-id="${escapeHtml(app.id)}" data-credential-id="${escapeHtml(cred.id)}">Rotate</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-platform-action="revoke-app-credential" data-app-id="${escapeHtml(app.id)}" data-credential-id="${escapeHtml(cred.id)}">Revoke</button>
+        </div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="mt-3 border-top pt-2" data-app-credentials data-credentials-app="${escapeHtml(app.id)}">
+    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+      <div class="small"><strong>Service-principal client credentials</strong> <span class="text-body-secondary">for standalone apps and background workers</span></div>
+      ${canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-platform-action="new-app-credential" data-app-id="${escapeHtml(app.id)}"><i class="bi bi-key me-1" aria-hidden="true"></i>New credential</button>` : ''}
+    </div>
+    ${rows || '<div class="small text-body-secondary mt-2">No client credentials configured.</div>'}
+  </div>`;
+}
+
 function grantAuditHtml(overview) {
   const entries = Array.isArray(overview.grantAudit) ? overview.grantAudit : [];
   if (!entries.length) return '';
   const rows = entries.slice(0, 20).map((entry) => {
-    const typeLabel = entry.type === 'grant_updated' ? 'Grant updated' : 'API call';
-    const tone = entry.outcome === 'denied' ? 'danger' : entry.outcome === 'updated' ? 'info' : 'success';
+    const isCredential = entry.type === 'app_credential';
+    const typeLabel = entry.type === 'grant_updated' ? 'Grant updated' : (isCredential ? `Credential ${entry.outcome || 'updated'}` : 'API call');
+    const tone = entry.outcome === 'denied' ? 'danger' : (entry.outcome === 'updated' || entry.outcome === 'created' || entry.outcome === 'rotated') ? 'info' : (entry.outcome === 'revoked' ? 'warning' : 'success');
     return `<tr data-grant-audit-entry>
       <td class="small text-body-secondary">${escapeHtml(String(entry.at || '').slice(0, 16).replace('T', ' '))} UTC</td>
-      <td>${badge(typeLabel, tone, entry.type === 'grant_updated' ? 'bi-sliders' : 'bi-plug')}</td>
+      <td>${badge(typeLabel, tone, entry.type === 'grant_updated' ? 'bi-sliders' : (isCredential ? 'bi-key' : 'bi-plug'))}</td>
       <td class="small"><span class="tt-mono">${escapeHtml(String(entry.app || ''))}</span> → <span class="tt-mono">${escapeHtml(String(entry.provider || ''))}</span></td>
       <td class="small">${escapeHtml(String(entry.actorName || entry.actorId || 'System'))}</td>
       <td class="small">${escapeHtml(String(entry.action || entry.outcome || ''))}</td>
@@ -162,6 +195,7 @@ function appsCardsHtml(overview) {
       </div>
       ${manifestHtml(app)}
       ${appGrantsHtml(app)}
+      ${appCredentialsHtml(app, overview)}
     </div>`;
   }).join('')}</div>`;
 }
@@ -315,6 +349,86 @@ export async function renderPlatformPage(navCtx) {
     modal.show();
   }
 
+  function showCredentialSecret(result, rotated = false) {
+    const credential = result.credential || {};
+    const modal = openModal({
+      title: rotated ? 'Client credential rotated' : 'Client credential created',
+      size: 'modal-lg',
+      bodyHtml: `<div class="alert alert-warning small" role="note"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>The client secret is shown only once. Store it now; it cannot be retrieved later.</div>
+        <dl class="tt-info-list">
+          <div class="tt-info-row"><dt>Name</dt><dd>${escapeHtml(credential.name || '')}</dd></div>
+          <div class="tt-info-row"><dt>Provider</dt><dd>${escapeHtml(credential.providerLabel || credential.provider || '')}</dd></div>
+          <div class="tt-info-row"><dt>Service actor</dt><dd>${escapeHtml(credential.serviceUserName || credential.serviceUserId || '—')}</dd></div>
+        </dl>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-id">Client ID</label><input class="form-control form-control-sm tt-mono" id="credential-client-id" readonly value="${escapeHtml(result.clientId || credential.clientId || credential.id || '')}"></div>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-secret">Client secret</label><input class="form-control form-control-sm tt-mono" id="credential-client-secret" readonly value="${escapeHtml(result.clientSecret || '')}"></div>
+        <p class="small text-body-secondary mb-0">Exchange at <span class="tt-mono">POST /api/platform/app-tokens/client-credentials</span> with <span class="tt-mono">clientId</span> and <span class="tt-mono">clientSecret</span> to obtain a short-lived delegated app token.</p>`,
+      footerHtml: '<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>',
+    });
+    modal.show();
+  }
+
+  function openCreateCredentialModal(app) {
+    const providers = (app.grants || []).map((grant) => ({
+      id: grant.provider || grant.app,
+      label: grant.providerLabel || grant.provider || grant.app,
+      scopes: (grant.scopes || []).filter((scope) => scope.granted && scope.available !== false).map((scope) => scope.id),
+    })).filter((provider) => provider.id);
+    if (!providers.length) {
+      toast('Grant at least one cross-app scope before creating a service credential.', { type: 'info', title: 'No granted scopes' });
+      return;
+    }
+    const accounts = Array.isArray(overview.serviceAccounts) ? overview.serviceAccounts : [];
+    const accountOptions = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name || account.email || account.id)} · ${escapeHtml(account.email || '')}</option>`).join('');
+    const providerOptions = providers.map((provider) => `<option value="${escapeHtml(provider.id)}">${escapeHtml(provider.label)}</option>`).join('');
+    const modal = openModal({
+      title: `New service credential — ${app.brand || app.label || app.id}`,
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `<div class="alert alert-danger small d-none" data-credential-error role="alert"></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="credential-name">Credential name</label><input class="form-control form-control-sm" id="credential-name" placeholder="e.g. Work Plaza nightly sync"></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="credential-provider">Provider app</label><select class="form-select form-select-sm" id="credential-provider">${providerOptions}</select></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="credential-service-user">Service account actor</label><select class="form-select form-select-sm" id="credential-service-user"${accounts.length ? '' : ' disabled'}><option value="">${accounts.length ? 'Select a service account…' : 'Create an API-only service account first'}</option>${accountOptions}</select><div class="form-text">The credential acts as this existing API-only service account; its roles and the granted scopes are enforced on every call.</div></div>
+        <div class="mb-2"><div class="small fw-semibold mb-1">Allowed scopes</div><div class="d-flex flex-wrap gap-3" id="credential-scopes"></div></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-app-credential><i class="bi bi-key me-1" aria-hidden="true"></i>Create credential</button>`,
+    });
+    const renderScopes = () => {
+      const provider = modal.el.querySelector('#credential-provider').value;
+      const scopes = providers.find((row) => row.id === provider)?.scopes || [];
+      modal.el.querySelector('#credential-scopes').innerHTML = scopes.length
+        ? scopes.map((scope, index) => `<div class="form-check small"><input class="form-check-input" type="checkbox" id="credential-scope-${index}" data-credential-scope value="${escapeHtml(scope)}" checked><label class="form-check-label" for="credential-scope-${index}">${escapeHtml(scope)}</label></div>`).join('')
+        : '<span class="small text-body-secondary">No granted scopes available.</span>';
+    };
+    renderScopes();
+    modal.el.querySelector('#credential-provider').addEventListener('change', renderScopes);
+    modal.el.querySelector('[data-save-app-credential]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const errorEl = modal.el.querySelector('[data-credential-error]');
+      errorEl.classList.add('d-none');
+      const scopes = Array.from(modal.el.querySelectorAll('[data-credential-scope]:checked')).map((input) => input.value);
+      const payload = {
+        name: modal.el.querySelector('#credential-name').value.trim(),
+        providerApp: modal.el.querySelector('#credential-provider').value,
+        serviceUserId: modal.el.querySelector('#credential-service-user').value,
+        scopes,
+      };
+      button.disabled = true;
+      try {
+        const result = await dataSource.createPlatformAppCredential(app.id, payload);
+        modal.hide();
+        showCredentialSecret(result, false);
+        await reloadOverview();
+        toast(`Credential “${result.credential?.name || payload.name}” created.`, { type: 'success', title: 'Service credential created' });
+      } catch (error) {
+        const fields = error?.fields || {};
+        errorEl.textContent = Object.values(fields)[0] || error.message || 'Unable to create app credential.';
+        errorEl.classList.remove('d-none');
+        button.disabled = false;
+      }
+    });
+    modal.show();
+  }
+
   async function openDirectoryConfig() {
     if (!overview.permissions?.canManageDirectory) return;
     let current;
@@ -454,6 +568,36 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'role-mappings') {
       await openRoleMappingsModal();
+      return;
+    }
+    if (action === 'new-app-credential') {
+      const app = (overview.apps || []).find((row) => row.id === button.dataset.appId);
+      if (app) openCreateCredentialModal(app);
+      return;
+    }
+    if (action === 'rotate-app-credential') {
+      button.disabled = true;
+      try {
+        const result = await dataSource.rotatePlatformAppCredential(button.dataset.appId, button.dataset.credentialId);
+        showCredentialSecret(result, true);
+        await reloadOverview();
+        toast('Client credential rotated; previously issued tokens are now invalid.', { type: 'success', title: 'Credential rotated' });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || 'Unable to rotate app credential.', { type: 'danger' });
+      }
+      return;
+    }
+    if (action === 'revoke-app-credential') {
+      button.disabled = true;
+      try {
+        await dataSource.revokePlatformAppCredential(button.dataset.appId, button.dataset.credentialId);
+        await reloadOverview();
+        toast('Client credential revoked; its tokens and secret can no longer be used.', { type: 'success', title: 'Credential revoked' });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || 'Unable to revoke app credential.', { type: 'danger' });
+      }
       return;
     }
     if (action === 'save-grants') {

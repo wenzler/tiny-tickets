@@ -51,6 +51,9 @@ export class HttpDataSource {
   // --- Platform shell / setup hub -----------------------------------------
   async getPlatformOverview() { return (await this.http.get('/platform/overview')).data; }
   async updatePlatformAppGrants(appId, payload) { return (await this.http.patch(`/platform/apps/${encodeURIComponent(appId)}/grants`, payload)).data; }
+  async createPlatformAppCredential(appId, payload) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials`, payload)).data; }
+  async rotatePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/rotate`, {})).data; }
+  async revokePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/revoke`, {})).data; }
   async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
 
   // --- Data-driven form templates ----------------------------------------

@@ -50,4 +50,53 @@ final class PlatformController
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->appTokens->issue($ctx, $request->json())]);
     }
+
+    public function clientCredentialsToken(Request $request): Response
+    {
+        if ($this->appTokens === null) {
+            throw new HttpException(500, 'server_error', 'App token exchange is not configured.');
+        }
+        $input = $request->json();
+        $authorization = (string) ($request->header('authorization') ?? '');
+        if (preg_match('/^\s*Basic\s+([A-Za-z0-9+\/=]+)\s*$/i', $authorization, $matches) === 1) {
+            $decoded = base64_decode($matches[1], true);
+            if (is_string($decoded) && str_contains($decoded, ':')) {
+                [$basicId, $basicSecret] = explode(':', $decoded, 2);
+                if (!isset($input['clientId']) && !isset($input['client_id'])) {
+                    $input['clientId'] = rawurldecode($basicId);
+                }
+                if (!isset($input['clientSecret']) && !isset($input['client_secret'])) {
+                    $input['clientSecret'] = rawurldecode($basicSecret);
+                }
+            }
+        }
+        return Response::json(['data' => $this->appTokens->issueClientCredentials($input)]);
+    }
+
+    public function createAppCredential(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->createAppCredential(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            $request->json()
+        )], 201);
+    }
+
+    public function rotateAppCredential(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->rotateAppCredential(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            (string) ($params['credentialId'] ?? '')
+        )]);
+    }
+
+    public function revokeAppCredential(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->revokeAppCredential(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            (string) ($params['credentialId'] ?? '')
+        )]);
+    }
 }

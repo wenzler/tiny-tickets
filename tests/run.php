@@ -3038,6 +3038,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(1, count($fixtureInbox), 'Work Plaza fixture appears in manager approval inbox');
     $enabledDemoPlugins = $app->workspacePlugins->enabledIds($tenant->id);
     ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
+    $demoCredentials = $app->appCredentials->credentialsForTenant($tenant->id, 'work_plaza');
+    ok(count($demoCredentials) >= 1 && $demoCredentials[0]['active'] === true && $demoCredentials[0]['serviceUserName'] !== null, 'demo Work Plaza service-principal credential fixture seeded');
+    ok(!array_key_exists('secretHash', $demoCredentials[0]) && !array_key_exists('clientSecret', $demoCredentials[0]), 'credential listings never expose secret material');
+    $demoServiceAccounts = $app->appCredentials->serviceAccountsForTenant($tenant->id);
+    ok(in_array($demoCredentials[0]['serviceUserId'], array_column($demoServiceAccounts, 'id'), true), 'demo credential is bound to an active API-only service account');
     // Standing release/deployment fixtures: planned, ready and rolled-back releases with linked PIR/action.
     $demoReleases = $app->releasesRepo->forTenant($tenant->id);
     ok(count($demoReleases) >= 3, 'demo verification releases seeded');
@@ -6579,6 +6584,144 @@ test('delegated app tokens protect provider HTTP API and standalone Work Plaza H
     $app->knowledgeService->action($adminCtx, $helpArticle->id, ['action' => 'publish']);
     ok(in_array($helpArticle->id, array_column($remotePlaza->helpList($requesterCtx, ['search' => 'Remote'])['items'], 'id'), true), 'HTTP client lists published end-user help');
     same($helpArticle->body, $remotePlaza->helpShow($requesterCtx, $helpArticle->id)['body'] ?? null);
+});
+
+test('service-principal client credentials support scoped token issuance, rotation and immediate revocation', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $rawCall = function (string $method, string $path, array $headers = [], ?array $body = null) use ($app): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request(
+            $method,
+            $path,
+            [],
+            $headers,
+            $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            [],
+            '127.0.0.1'
+        );
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    $worker = $app->userService->create($adminCtx, [
+        'name' => 'Work Plaza Service Principal ' . $tag,
+        'email' => 'svc.plaza.' . strtolower($tag) . '@northwind.example',
+        'title' => 'Work Plaza background worker',
+        'roles' => ['app:tiny_tickets:service_request_manager'],
+        'accountType' => 'service',
+        'active' => true,
+        'groupIds' => [],
+    ]);
+    same('service', $worker->accountType);
+    ok($worker->apiOnly, 'service account is API-only');
+    $serviceAccounts = $app->appCredentials->serviceAccountsForTenant($tenantId);
+    ok(in_array($worker->id, array_column($serviceAccounts, 'id'), true), 'active API-only service account is selectable for credentials');
+
+    // Admin gating and validation: person users, missing scopes and unrequested providers are rejected.
+    expectHttp(fn () => $app->platformService->createAppCredential($requesterCtx, 'work_plaza', ['providerApp' => 'tiny_tickets', 'name' => 'No access', 'serviceUserId' => $worker->id, 'scopes' => ['knowledge:read']]), 403, 'forbidden');
+    $personError = expectHttp(fn () => $app->platformService->createAppCredential($adminCtx, 'work_plaza', ['providerApp' => 'tiny_tickets', 'name' => 'Person actor', 'serviceUserId' => $requesterCtx->user->id, 'scopes' => ['knowledge:read']]), 422, 'validation_failed');
+    ok(isset($personError->details['fields']['serviceUserId']), 'credential must bind an API-only service account');
+    $providerError = expectHttp(fn () => $app->platformService->createAppCredential($adminCtx, 'work_plaza', ['providerApp' => 'scope_crepe', 'name' => 'Bad provider', 'serviceUserId' => $worker->id, 'scopes' => ['knowledge:read']]), 422, 'validation_failed');
+    ok(isset($providerError->details['fields']['providerApp']), 'credential provider must be declared by the app manifest');
+    $scopeError = expectHttp(fn () => $app->platformService->createAppCredential($adminCtx, 'work_plaza', ['providerApp' => 'tiny_tickets', 'name' => 'Bad scopes', 'serviceUserId' => $worker->id, 'scopes' => ['assets:write']]), 422, 'validation_failed');
+    ok(isset($scopeError->details['fields']['scopes']), 'credential scopes must be currently granted');
+
+    // Create a credential with a least-privilege scope subset and verify metadata hiding.
+    $created = $app->platformService->createAppCredential($adminCtx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets',
+        'name' => 'Plaza sync worker ' . $tag,
+        'serviceUserId' => $worker->id,
+        'scopes' => ['service_catalog:read', 'knowledge:read'],
+    ]);
+    $credentialId = (string) ($created['clientId'] ?? '');
+    ok($credentialId !== '' && str_starts_with((string) ($created['clientSecret'] ?? ''), 'ttcred_'), 'credential creation returns client id and one-time secret');
+    ok(!array_key_exists('secretHash', $created['credential'] ?? []) && !array_key_exists('clientSecret', $created['credential'] ?? []), 'public credential metadata hides secret material');
+    $overview = $app->platformService->overview($adminCtx);
+    $appRow = null;
+    foreach ($overview['apps'] as $row) { if (($row['id'] ?? '') === 'work_plaza') { $appRow = $row; break; } }
+    ok($appRow !== null);
+    $credentialRow = firstById($appRow['credentials'] ?? [], $credentialId);
+    ok($credentialRow !== null && ($credentialRow['active'] ?? false) === true && ($credentialRow['serviceUserId'] ?? '') === $worker->id && !array_key_exists('secretHash', $credentialRow), 'platform overview lists credential metadata without secret hash');
+    ok(($credentialRow['clientId'] ?? '') === $credentialId && ($credentialRow['providerLabel'] ?? '') === 'Tiny Tickets' && ($credentialRow['scopes'] ?? []) === ['service_catalog:read', 'knowledge:read'], 'credential metadata includes provider, client id and scope subset');
+    $audit = $app->appGrants->auditEntries($tenantId, 120);
+    $credentialAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['type'] ?? '') === 'app_credential' && ($e['outcome'] ?? '') === 'created' && ($e['credentialId'] ?? '') === $credentialId));
+    ok($credentialAudit !== [] && ($credentialAudit[0]['actorId'] ?? '') === $adminCtx->user->id && ($credentialAudit[0]['serviceUserId'] ?? '') === $worker->id, 'credential creation audited');
+
+    // Client-credentials exchange works unauthenticated (JSON body) and with HTTP Basic.
+    [$status, $tokenPayload] = $rawCall('POST', '/api/platform/app-tokens/client-credentials', [], ['clientId' => $credentialId, 'clientSecret' => $created['clientSecret']]);
+    same(200, $status, 'client credentials exchange works: ' . json_encode($tokenPayload));
+    $serviceToken = $tokenPayload['data'] ?? [];
+    ok(str_starts_with((string) ($serviceToken['token'] ?? ''), 'ttapp_') && ($serviceToken['subjectType'] ?? '') === 'service_principal', 'client credentials issue a service-principal delegated token');
+    same($worker->id, $serviceToken['actor']['id'] ?? null);
+    same(['service_catalog:read', 'knowledge:read'], $serviceToken['scopes'] ?? []);
+    $claims = $app->appTokens->verify((string) $serviceToken['token']);
+    ok(is_array($claims) && ($claims['credId'] ?? '') === $credentialId && ($claims['credVersion'] ?? 0) === 1 && ($claims['actorType'] ?? '') === 'service_principal', 'service token claims carry credential id/version and subject type');
+    $serviceAudit = array_values(array_filter($app->appGrants->auditEntries($tenantId, 160), static fn (array $e): bool => ($e['action'] ?? '') === 'app_token.client_credentials' && ($e['credentialId'] ?? '') === $credentialId && ($e['outcome'] ?? '') === 'allowed'));
+    ok($serviceAudit !== [] && ($serviceAudit[0]['actorId'] ?? '') === $worker->id && ($serviceAudit[0]['app'] ?? '') === 'work_plaza', 'service token issuance audited with calling app, service actor and credential');
+
+    // Requested token scopes must stay within the credential's granted subset.
+    $narrow = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $created['clientSecret'], 'scopes' => ['knowledge:read']]);
+    same(['knowledge:read'], $narrow['scopes']);
+    [$status, $scopeDenied] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', ['authorization' => 'Bearer ' . $narrow['token']]);
+    same(403, $status);
+    same('app_token_scope_missing', $scopeDenied['error']['code'] ?? null, 'service token cannot exceed requested scope subset');
+    [$status, $helpOk] = $rawCall('GET', '/api/tiny-tickets/v1/portal/help', ['authorization' => 'Bearer ' . $narrow['token']]);
+    same(200, $status);
+    [$status, $catalogueOk] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', ['authorization' => 'Bearer ' . $serviceToken['token']]);
+    same(200, $status, 'service-principal token accesses provider portal catalogue within granted scopes');
+    expectHttp(fn () => $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $created['clientSecret'], 'scopes' => ['service_requests:write']]), 403, 'app_grant_missing');
+    $basic = base64_encode($credentialId . ':' . $created['clientSecret']);
+    [$status, $basicPayload] = $rawCall('POST', '/api/platform/app-tokens/client-credentials', ['authorization' => 'Basic ' . $basic], null);
+    same(200, $status, 'HTTP Basic client credentials exchange works');
+    ok(str_starts_with((string) ($basicPayload['data']['token'] ?? ''), 'ttapp_'));
+    [$status, $wrongSecret] = $rawCall('POST', '/api/platform/app-tokens/client-credentials', [], ['clientId' => $credentialId, 'clientSecret' => 'ttcred_wrong']);
+    same(401, $status);
+    same('invalid_client', $wrongSecret['error']['code'] ?? null);
+
+    // Current tenant grants apply after issuance: revoking knowledge:read blocks an already-issued token.
+    $requested = $app->appGrants->requestedScopes('work_plaza', 'tiny_tickets');
+    $withoutKnowledge = array_values(array_diff($requested, ['knowledge:read']));
+    $app->platformService->setAppGrants($tenantAdminCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $withoutKnowledge]]]);
+    [$status, $grantRevoked] = $rawCall('GET', '/api/tiny-tickets/v1/portal/help', ['authorization' => 'Bearer ' . $serviceToken['token']]);
+    same(403, $status);
+    same('app_grant_missing', $grantRevoked['error']['code'] ?? null, 'current tenant grant revocation overrides existing service token scopes');
+    $app->platformService->setAppGrants($tenantAdminCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requested]]]);
+
+    // App disablement blocks client-credentials issuance.
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', false);
+    expectHttp(fn () => $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $created['clientSecret']]), 403, 'plugin_disabled');
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+
+    // Rotation issues a new secret, invalidates the old secret and immediately invalidates outstanding tokens.
+    $rotated = $app->platformService->rotateAppCredential($tenantAdminCtx, 'work_plaza', $credentialId);
+    $newSecret = (string) ($rotated['clientSecret'] ?? '');
+    ok($newSecret !== '' && $newSecret !== $created['clientSecret'], 'rotation issues a new secret');
+    ok(!array_key_exists('secretHash', $rotated['credential'] ?? []), 'rotation response hides hash');
+    expectHttp(fn () => $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $created['clientSecret']]), 401, 'invalid_client');
+    [$status, $oldTokenRejected] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', ['authorization' => 'Bearer ' . $serviceToken['token']]);
+    same(401, $status);
+    same('unauthenticated', $oldTokenRejected['error']['code'] ?? null, 'rotated credential invalidates previously issued tokens');
+    $newIssued = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $newSecret]);
+    [$status, $newTokenOk] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', ['authorization' => 'Bearer ' . $newIssued['token']]);
+    same(200, $status, 'new rotated secret issues working tokens');
+    $rotatedAudit = array_values(array_filter($app->appGrants->auditEntries($tenantId, 200), static fn (array $e): bool => ($e['type'] ?? '') === 'app_credential' && ($e['outcome'] ?? '') === 'rotated' && ($e['credentialId'] ?? '') === $credentialId));
+    ok($rotatedAudit !== [] && ($rotatedAudit[0]['actorId'] ?? '') === $tenantAdminCtx->user->id, 'credential rotation audited');
+
+    // Revocation invalidates the credential and all tokens immediately; revoked credentials cannot rotate.
+    $revoked = $app->platformService->revokeAppCredential($tenantAdminCtx, 'work_plaza', $credentialId);
+    same(false, $revoked['credential']['active'] ?? null, 'credential shown inactive after revoke');
+    ok(($revoked['credential']['revokedAt'] ?? null) !== null);
+    expectHttp(fn () => $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $newSecret]), 401, 'invalid_client');
+    [$status, $newTokenRejected] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', ['authorization' => 'Bearer ' . $newIssued['token']]);
+    same(401, $status, 'revoked credential invalidates its outstanding tokens');
+    expectHttp(fn () => $app->platformService->rotateAppCredential($tenantAdminCtx, 'work_plaza', $credentialId), 409, 'app_credential_revoked');
+    $revokedAudit = array_values(array_filter($app->appGrants->auditEntries($tenantId, 220), static fn (array $e): bool => ($e['type'] ?? '') === 'app_credential' && ($e['outcome'] ?? '') === 'revoked' && ($e['credentialId'] ?? '') === $credentialId));
+    ok($revokedAudit !== [] && ($revokedAudit[0]['actorId'] ?? '') === $tenantAdminCtx->user->id, 'credential revocation audited');
+    expectHttp(fn () => $app->platformService->rotateAppCredential($requesterCtx, 'work_plaza', $credentialId), 403, 'forbidden');
 });
 
 echo "\nSQLite storage backend, migration and contract\n";

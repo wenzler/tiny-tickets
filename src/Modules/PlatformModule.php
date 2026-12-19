@@ -24,6 +24,10 @@ final class PlatformModule implements ModuleInterface
         $router->patch('/api/platform/main-app', fn (Request $r, array $p = []) => $controller->updateMainApp($r));
         $router->patch('/api/platform/apps/{id}/grants', fn (Request $r, array $p) => $controller->updateAppGrants($r, $p));
         $router->post('/api/platform/app-tokens/exchange', fn (Request $r, array $p = []) => $controller->exchangeAppToken($r));
+        $router->post('/api/platform/app-tokens/client-credentials', fn (Request $r, array $p = []) => $controller->clientCredentialsToken($r));
+        $router->post('/api/platform/apps/{id}/credentials', fn (Request $r, array $p) => $controller->createAppCredential($r, $p));
+        $router->post('/api/platform/apps/{id}/credentials/{credentialId}/rotate', fn (Request $r, array $p) => $controller->rotateAppCredential($r, $p));
+        $router->post('/api/platform/apps/{id}/credentials/{credentialId}/revoke', fn (Request $r, array $p) => $controller->revokeAppCredential($r, $p));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array

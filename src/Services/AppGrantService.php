@@ -478,6 +478,12 @@ final class AppGrantService
         return $this->grantStateFor($tenantId, $appId);
     }
 
+    /** Append a bounded audit entry for another app-security operation. @param array<string, mixed> $entry */
+    public function recordAudit(string $tenantId, array $entry): void
+    {
+        $this->appendAudit($tenantId, $entry);
+    }
+
     /** @return array<int, array<string, mixed>> newest first */
     public function auditEntries(string $tenantId, int $limit = 50): array
     {

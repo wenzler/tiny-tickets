@@ -318,6 +318,7 @@ final class DemoSeeder
         $this->seedVerificationDataGovernance();
         $this->seedVerificationMajorIncident();
         $this->seedVerificationWorkPlaza();
+        $this->seedAppCredentials();
     }
 
     /**
@@ -1243,6 +1244,37 @@ final class DemoSeeder
         }
     }
 
+    /** Standing fixture: a Work Plaza service-principal credential bound to an API-only demo service account. */
+    private function seedAppCredentials(): void
+    {
+        try {
+            if ($this->app->appCredentials->credentialsForTenant($this->tenantId, 'work_plaza') !== []) {
+                return;
+            }
+            $email = $this->uniqueEmail('svc-work-plaza@northwind.example');
+            $serviceUser = $this->app->usersRepo->findByEmail($email);
+            if ($serviceUser === null) {
+                $serviceUser = $this->app->userService->create($this->ctx, [
+                    'name' => 'Work Plaza Service Principal',
+                    'email' => $email,
+                    'title' => 'Work Plaza API service account',
+                    'roles' => ['app:tiny_tickets:service_request_manager'],
+                    'accountType' => 'service',
+                    'active' => true,
+                    'groupIds' => [],
+                ]);
+            }
+            $this->app->appCredentials->create($this->ctx, 'work_plaza', [
+                'providerApp' => 'tiny_tickets',
+                'name' => 'Demo Work Plaza service principal',
+                'serviceUserId' => $serviceUser->id,
+                'scopes' => ['service_catalog:read', 'service_requests:read', 'service_requests:write', 'approvals:read', 'knowledge:read'],
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] app credential verification fixture skipped: ' . $e->getMessage());
+        }
+    }
+
     /** @return array<string, mixed> */
     private function summary(string $tenantName, string $tenantSlug): array
     {
@@ -1285,6 +1317,7 @@ final class DemoSeeder
             'projects' => count($this->app->projectsRepo->forTenant($this->tenantId)),
             'workItems' => count($this->app->workItemsRepo->forTenant($this->tenantId)),
             'drawers' => count($this->app->drawersRepo->drawersForTenant($this->tenantId)),
+            'appCredentials' => count($this->app->appCredentials->credentialsForTenant($this->tenantId, 'work_plaza')),
         ];
     }
 

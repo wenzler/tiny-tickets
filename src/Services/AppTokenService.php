@@ -7,6 +7,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Support\Dates;
 
 /**
  * Short-lived delegated app tokens for standalone apps consuming another
@@ -28,6 +29,7 @@ final class AppTokenService
         private readonly AppGrantService $grants,
         private readonly WorkspacePluginService $plugins,
         private readonly int $ttlSeconds = 300,
+        private readonly ?AppCredentialService $credentials = null,
     ) {
     }
 
@@ -143,6 +145,132 @@ final class AppTokenService
         ];
     }
 
+    /**
+     * Issue a delegated app token from tenant client credentials plus a
+     * dedicated API-only service account actor (client-credentials flow).
+     *
+     * @param array<string, mixed> $input `{clientId, clientSecret, scopes?}`
+     * @return array<string, mixed>
+     */
+    public function issueClientCredentials(array $input): array
+    {
+        if ($this->credentials === null) {
+            throw new HttpException(500, 'server_error', 'App client credentials are not configured.');
+        }
+        $clientId = trim((string) ($input['clientId'] ?? $input['client_id'] ?? ''));
+        $clientSecret = trim((string) ($input['clientSecret'] ?? $input['client_secret'] ?? ''));
+        $auth = $this->credentials->authenticate($clientId, $clientSecret);
+        $tenantId = $auth['tenantId'];
+        $credential = $auth['credential'];
+        $user = $auth['user'];
+        $appId = (string) ($credential['app'] ?? '');
+        $providerAppId = (string) ($credential['provider'] ?? '');
+        if (!$this->plugins->isEnabled($tenantId, $appId)) {
+            $label = (string) ($this->catalog->find($appId)['brand'] ?? $appId);
+            throw HttpException::forbidden($label . ' is disabled for this tenant.', 'plugin_disabled');
+        }
+        if (!$this->plugins->isEnabled($tenantId, $providerAppId)) {
+            $label = (string) ($this->catalog->find($providerAppId)['brand'] ?? $providerAppId);
+            throw HttpException::forbidden($label . ' is disabled for this tenant.', 'plugin_disabled');
+        }
+        $effective = $this->grants->effectiveScopes($tenantId, $appId, $providerAppId);
+        $credentialScopes = array_values(array_map('strval', is_array($credential['scopes'] ?? null) ? $credential['scopes'] : []));
+        $allowed = array_values(array_intersect($effective, $credentialScopes));
+        $requestedScopes = $input['scopes'] ?? null;
+        if ($requestedScopes !== null) {
+            if (!is_array($requestedScopes)) {
+                throw HttpException::validation(['scopes' => 'Scopes must be a list of credential scope identifiers.']);
+            }
+            $clean = [];
+            foreach ($requestedScopes as $scope) {
+                if (!is_string($scope) || trim($scope) === '') {
+                    throw HttpException::validation(['scopes' => 'Scopes must be non-empty strings.']);
+                }
+                $scope = trim($scope);
+                if (!in_array($scope, $clean, true)) {
+                    $clean[] = $scope;
+                }
+            }
+            $missing = array_values(array_diff($clean, $allowed));
+            if ($missing !== []) {
+                $this->grants->recordAudit($tenantId, [
+                    'type' => 'app_call',
+                    'outcome' => 'denied',
+                    'app' => $appId,
+                    'provider' => $providerAppId,
+                    'actorId' => $user->id,
+                    'actorName' => $user->name,
+                    'action' => 'app_token.client_credentials',
+                    'scopes' => $clean,
+                    'missingScopes' => $missing,
+                    'credentialId' => (string) ($credential['id'] ?? ''),
+                    'actorType' => 'service_principal',
+                    'at' => Dates::now(),
+                ]);
+                throw new HttpException(403, 'app_grant_missing', 'The requested scope(s) are not granted to this app credential.', [
+                    'app' => $appId,
+                    'provider' => $providerAppId,
+                    'missingScopes' => $missing,
+                ]);
+            }
+            $scopes = array_values(array_intersect($effective, $clean));
+        } else {
+            $scopes = $allowed;
+        }
+        $credentialId = (string) ($credential['id'] ?? '');
+        $credentialVersion = (int) ($credential['tokenVersion'] ?? 1);
+        $now = time();
+        $expires = $now + $this->ttlSeconds;
+        $jti = bin2hex(random_bytes(16));
+        $claims = [
+            'typ' => 'app',
+            'iss' => $appId,
+            'aud' => $providerAppId,
+            'sub' => $user->id,
+            'tenantId' => $tenantId,
+            'scopes' => array_values(array_map('strval', $scopes)),
+            'iat' => $now,
+            'exp' => $expires,
+            'jti' => $jti,
+            'credId' => $credentialId,
+            'credVersion' => $credentialVersion,
+            'actorType' => 'service_principal',
+        ];
+        $payloadB64 = self::base64UrlEncode(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $signature = self::base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->signingKey(), true));
+        $this->credentials->markUsed($tenantId, $credentialId);
+        $this->grants->recordAudit($tenantId, [
+            'type' => 'app_call',
+            'outcome' => 'allowed',
+            'app' => $appId,
+            'provider' => $providerAppId,
+            'actorId' => $user->id,
+            'actorName' => $user->name,
+            'action' => 'app_token.client_credentials',
+            'scopes' => $claims['scopes'],
+            'credentialId' => $credentialId,
+            'clientId' => $credentialId,
+            'actorType' => 'service_principal',
+            'at' => Dates::now(),
+        ]);
+        return [
+            'token' => self::PREFIX . $payloadB64 . '.' . $signature,
+            'tokenType' => 'Bearer',
+            'subjectType' => 'service_principal',
+            'appId' => $appId,
+            'providerApp' => $providerAppId,
+            'clientId' => $credentialId,
+            'credentialId' => $credentialId,
+            'scopes' => $claims['scopes'],
+            'tenantId' => $tenantId,
+            'actor' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email],
+            'issuedAt' => gmdate('Y-m-d\TH:i:s\Z', $now),
+            'expiresAt' => gmdate('Y-m-d\TH:i:s\Z', $expires),
+            'expiresIn' => $this->ttlSeconds,
+            'jti' => $jti,
+        ];
+    }
+
     /** @return array<string, mixed>|null verified claims or null when invalid/expired */
     public function verify(string $token): ?array
     {
@@ -184,6 +312,14 @@ final class AppTokenService
         $now = time();
         if ($claims['exp'] <= $now || $claims['iat'] > $now + 60) {
             return null;
+        }
+        if (array_key_exists('credId', $claims) || array_key_exists('credVersion', $claims)) {
+            if (!is_string($claims['credId'] ?? null) || $claims['credId'] === '' || !is_int($claims['credVersion'] ?? null)) {
+                return null;
+            }
+            if ($this->credentials === null || !$this->credentials->verifyToken((string) $claims['tenantId'], $claims['credId'], $claims['credVersion'])) {
+                return null;
+            }
         }
         $scopes = [];
         foreach ($claims['scopes'] as $scope) {

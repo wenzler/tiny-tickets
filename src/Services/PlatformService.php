@@ -25,6 +25,7 @@ final class PlatformService
         private readonly StorageInterface $store,
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
         private readonly ?AppGrantService $grants = null,
+        private readonly ?AppCredentialService $credentials = null,
     ) {
     }
 
@@ -82,6 +83,7 @@ final class PlatformService
             'auth' => $auth,
             'mainApp' => $this->mainApp($ctx),
             'grantAudit' => $this->grants?->auditEntries($tenantId, 30) ?? [],
+            'serviceAccounts' => $this->credentials?->serviceAccountsForTenant($tenantId) ?? [],
             'storage' => $this->store->capabilities()->toArray(),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
             'permissions' => [
@@ -90,6 +92,41 @@ final class PlatformService
                 'canManageDirectory' => $canManageDirectory,
                 'canChooseMainApp' => true,
             ],
+        ];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function createAppCredential(AuthContextDTO $ctx, string $appId, array $input): array
+    {
+        if ($this->credentials === null) {
+            throw new HttpException(500, 'server_error', 'App credentials are not configured.');
+        }
+        $result = $this->credentials->create($ctx, $appId, $input);
+        $result['credentials'] = $this->credentials->credentialsForTenant($ctx->tenant->id, $appId);
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    public function rotateAppCredential(AuthContextDTO $ctx, string $appId, string $credentialId): array
+    {
+        if ($this->credentials === null) {
+            throw new HttpException(500, 'server_error', 'App credentials are not configured.');
+        }
+        $result = $this->credentials->rotate($ctx, $appId, $credentialId);
+        $result['credentials'] = $this->credentials->credentialsForTenant($ctx->tenant->id, $appId);
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    public function revokeAppCredential(AuthContextDTO $ctx, string $appId, string $credentialId): array
+    {
+        if ($this->credentials === null) {
+            throw new HttpException(500, 'server_error', 'App credentials are not configured.');
+        }
+        $credential = $this->credentials->revoke($ctx, $appId, $credentialId);
+        return [
+            'credential' => $credential,
+            'credentials' => $this->credentials->credentialsForTenant($ctx->tenant->id, $appId),
         ];
     }
 
@@ -262,6 +299,7 @@ final class PlatformService
             'canToggle' => $canManage,
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
             'grants' => $this->grants?->grantStateFor($tenantId, (string) $app['id']) ?? [],
+            'credentials' => $this->credentials?->credentialsForTenant($tenantId, (string) $app['id']) ?? [],
         ];
     }
 }

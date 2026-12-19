@@ -237,6 +237,105 @@ test('Setup apps page manages cross-app grant checkboxes and renders the grant a
   assert.match(document.querySelector('[data-grant-audit-entry]').textContent, /Dana Demo/);
 });
 
+test('Setup apps page creates, rotates and revokes service-principal client credentials', async () => {
+  let credentials = [{
+    id: 'appcred_1', clientId: 'appcred_1', app: 'scope_crepe', provider: 'tiny_tickets', providerLabel: 'Tiny Tickets',
+    name: 'Existing sync worker', scopes: ['incidents:read'], serviceUserId: 'usr_svc', serviceUserName: 'Worker One',
+    serviceUserEmail: 'worker.one@example.test', active: true, hasSecret: true, createdAt: '2026-12-19T08:00:00Z',
+    rotatedAt: null, revokedAt: null, lastUsedAt: null,
+  }];
+  let nextId = 2;
+  const createCalls = [];
+  const rotateCalls = [];
+  const revokeCalls = [];
+  const overview = () => {
+    const base = overviewPayload();
+    base.apps[1].grants = [{
+      app: 'tiny_tickets', provider: 'tiny_tickets', providerLabel: 'Tiny Tickets',
+      requested: ['incidents:read', 'problems:read'], exposed: ['incidents:read', 'problems:read'],
+      granted: ['incidents:read', 'problems:read'], explicit: true, source: 'explicit',
+      scopes: ['incidents:read', 'problems:read'].map((id) => ({ id, label: id, description: '', available: true, granted: true })),
+      updatedAt: '2026-12-19T09:00:00Z', updatedBy: 'usr_demo', updatedByName: 'Dana Demo',
+    }];
+    base.apps[1].credentials = credentials.map((row) => ({ ...row }));
+    base.serviceAccounts = [{ id: 'usr_svc', name: 'Worker One', email: 'worker.one@example.test', roles: ['app:tiny_tickets:support_agent'] }];
+    base.grantAudit = [];
+    return base;
+  };
+  stubDataSource({
+    getPlatformOverview: async () => overview(),
+    getContext: async () => contextPayload(null),
+    createPlatformAppCredential: async (appId, payload) => {
+      createCalls.push({ appId, payload });
+      const id = `appcred_${nextId++}`;
+      const row = {
+        id, clientId: id, app: appId, provider: payload.providerApp, providerLabel: 'Tiny Tickets',
+        name: payload.name, scopes: payload.scopes, serviceUserId: payload.serviceUserId, serviceUserName: 'Worker One',
+        serviceUserEmail: 'worker.one@example.test', active: true, hasSecret: true, createdAt: '2026-12-19T10:00:00Z',
+        rotatedAt: null, revokedAt: null, lastUsedAt: null,
+      };
+      credentials = [row, ...credentials];
+      return { credential: row, clientId: id, clientSecret: 'ttcred_created_secret', credentials: credentials.map((r) => ({ ...r })) };
+    },
+    rotatePlatformAppCredential: async (appId, credentialId) => {
+      rotateCalls.push({ appId, credentialId });
+      credentials = credentials.map((row) => row.id === credentialId ? { ...row, rotatedAt: '2026-12-19T10:05:00Z' } : row);
+      return { credential: credentials.find((row) => row.id === credentialId), clientId: credentialId, clientSecret: 'ttcred_rotated_secret', credentials: credentials.map((r) => ({ ...r })) };
+    },
+    revokePlatformAppCredential: async (appId, credentialId) => {
+      revokeCalls.push({ appId, credentialId });
+      credentials = credentials.map((row) => row.id === credentialId ? { ...row, active: false, revokedAt: '2026-12-19T10:10:00Z' } : row);
+      return { credential: credentials.find((row) => row.id === credentialId), credentials: credentials.map((r) => ({ ...r })) };
+    },
+  });
+  await renderPlatformPage({ path: '/admin/apps', params: {}, query: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-app-credentials][data-credentials-app="scope_crepe"]'));
+  assert.match(card.textContent, /Service-principal client credentials/);
+  const existingRow = card.querySelector('[data-app-credential="appcred_1"]');
+  assert.ok(existingRow, 'existing service credential listed');
+  assert.match(existingRow.textContent, /Existing sync worker/);
+  assert.match(existingRow.textContent, /Worker One/);
+  assert.match(existingRow.textContent, /incidents:read/);
+  assert.match(existingRow.textContent, /Active/);
+
+  card.querySelector('[data-platform-action="new-app-credential"]').click();
+  let modal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('[data-save-app-credential]')));
+  modal.querySelector('#credential-name').value = 'Nightly sync';
+  modal.querySelector('#credential-service-user').value = 'usr_svc';
+  const scopeChecks = Array.from(modal.querySelectorAll('[data-credential-scope]'));
+  assert.equal(scopeChecks.length, 2);
+  scopeChecks.find((input) => input.value === 'problems:read').checked = false;
+  modal.querySelector('[data-save-app-credential]').click();
+  await waitFor(() => createCalls.length === 1);
+  assert.equal(createCalls[0].appId, 'scope_crepe');
+  assert.deepEqual(createCalls[0].payload, { name: 'Nightly sync', providerApp: 'tiny_tickets', serviceUserId: 'usr_svc', scopes: ['incidents:read'] });
+  const secretModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('#credential-client-secret')));
+  assert.equal(secretModal.querySelector('#credential-client-id').value, 'appcred_2');
+  assert.equal(secretModal.querySelector('#credential-client-secret').value, 'ttcred_created_secret');
+  assert.match(secretModal.textContent, /shown only once/);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  window.bootstrap.Modal.getInstance(secretModal)?.hide();
+  await waitFor(() => !Array.from(document.querySelectorAll('.modal.show')).some((el) => el.querySelector('#credential-client-secret')));
+  await waitFor(() => document.querySelector('[data-app-credential="appcred_2"]'));
+
+  const newRow = document.querySelector('[data-app-credential="appcred_2"]');
+  newRow.querySelector('[data-platform-action="rotate-app-credential"]').click();
+  await waitFor(() => rotateCalls.length === 1);
+  assert.deepEqual(rotateCalls[0], { appId: 'scope_crepe', credentialId: 'appcred_2' });
+  const rotatedModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('#credential-client-secret')?.value === 'ttcred_rotated_secret'));
+  assert.equal(rotatedModal.querySelector('#credential-client-id').value, 'appcred_2');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  window.bootstrap.Modal.getInstance(rotatedModal)?.hide();
+  await waitFor(() => !Array.from(document.querySelectorAll('.modal.show')).some((el) => el.querySelector('#credential-client-secret')));
+
+  const afterRotate = await waitFor(() => document.querySelector('[data-app-credential="appcred_2"]'));
+  afterRotate.querySelector('[data-platform-action="revoke-app-credential"]').click();
+  await waitFor(() => revokeCalls.length === 1);
+  assert.deepEqual(revokeCalls[0], { appId: 'scope_crepe', credentialId: 'appcred_2' });
+  await waitFor(() => document.querySelector('[data-app-credential="appcred_2"]')?.textContent.includes('Revoked'));
+  assert.equal(document.querySelector('[data-app-credential="appcred_2"] [data-platform-action="rotate-app-credential"]'), null, 'revoked credential hides rotate action');
+});
+
 test('personal main-app preference lives in the user menu and refreshes metadata', async () => {
   const options = [
     { id: 'tiny_tickets', label: 'Tiny Tickets', description: 'ITSM desk.', entryRoute: '/dashboard', railIcon: 'bi-ticket-perforated-fill', kind: 'core' },

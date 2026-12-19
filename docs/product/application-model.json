@@ -5714,8 +5714,45 @@
         "Standalone Work Plaza can call Tiny Tickets portal APIs with delegated app tokens instead of ambient sessions",
         "Tokens are bound to calling app, provider audience, actor, tenant, granted scopes and short expiry; tampered/expired/wrong-audience tokens are rejected",
         "Token exchange and provider calls remain backed by tenant grant checks and acting-user permissions/own-scope projections",
-        "Actorless service-principal credentials and app-secret rotation/revocation lists remain follow-up platform work",
-        "Scope Crepe/Doc Drawer cross-app pointers still need migration to granted provider APIs"
+        "Scope Crepe/Doc Drawer cross-app pointers still need migration to granted provider APIs",
+        "Service-principal client credentials bound to API-only service accounts add rotation/revocation with immediate token invalidation; fully actorless non-user tokens remain future work"
+      ],
+      "components": [
+        "platform_core",
+        "service_requests",
+        "knowledge",
+        "incidents",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-039",
+      "title": "Add service-principal client credentials with one-time secrets, rotation and immediate token revocation",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Background/standalone jobs and workers need to obtain delegated app tokens without an interactive human session while retaining tenant-scoped grants, actor permissions and auditability.",
+      "decision": "Add AppCredentialService backed by tenant app_credentials.json and admin APIs/UI on Apps & plugins. Credentials bind calling app, provider, a currently granted scope subset and an active API-only tenant service account actor; plaintext ttcred_ secrets are returned once and stored as keyed hashes, metadata listings never expose hashes. Add POST /api/platform/app-tokens/client-credentials accepting JSON or HTTP Basic client credentials to issue short-lived ttapp_ service-principal tokens carrying credId/credVersion and preserving current tenant-grant and token-scope enforcement. Rotating replaces the secret and bumping tokenVersion, while revoking makes the credential inactive and bumps tokenVersion, both invalidating outstanding tokens immediately; all credential lifecycle and token issuance events are audited. Include app_credentials.json in deletion/migration but exclude credentials from tenant exports because secret material is not portable; seed a Work Plaza demo service account and credential fixture.",
+      "rationale": "Gives standalone apps a standard credential flow for background work while keeping every provider call tied to an accountable tenant service account, a narrow scope ceiling and revocable short-lived tokens.",
+      "alternatives": [
+        "Require a human session or long-lived user API tokens for all automation",
+        "Issue non-expiring credential tokens",
+        "Bind credentials to human accounts without API-only safeguards",
+        "Export hashed credentials in tenant bundles"
+      ],
+      "consequences": [
+        "Admins can create, rotate and revoke per-app service credentials in Apps & plugins",
+        "Old secrets and outstanding tokens stop working immediately after rotation or revocation",
+        "Credentials always act as an active API-only service account and remain subject to current grants and actor permissions",
+        "Credential files are deleted/migrated with tenants but not exported; credentials must be recreated after import/clone",
+        "Fully actorless tokens for endpoints without a user actor remain follow-up work"
       ],
       "components": [
         "platform_core",
