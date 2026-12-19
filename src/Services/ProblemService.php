@@ -7,7 +7,7 @@ use TinyTickets\Contracts\SequenceRepositoryInterface; use TinyTickets\Contracts
 use TinyTickets\Contracts\UserRepositoryInterface; use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ProblemDTO; use TinyTickets\Contracts\ProjectRepositoryInterface; use TinyTickets\Contracts\WorkItemRepositoryInterface;
 use TinyTickets\Dto\TimelineEventDTO;
-use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig; use TinyTickets\Support\TableQuery;
 final class ProblemService
 {
     public function __construct(
@@ -31,7 +31,15 @@ final class ProblemService
             elseif($p->status==='known_error'){ $buckets['open'][]=$item; $buckets['knownErrors'][]=$item; }
             else $buckets['past'][]=$item;
         }
-        return ['open'=>$buckets['open'],'knownErrors'=>$buckets['knownErrors'],'past'=>$buckets['past'],'counts'=>['open'=>count($buckets['open']),'knownErrors'=>count($buckets['knownErrors']),'past'=>count($buckets['past'])]];
+        $counts=['open'=>count($buckets['open']),'knownErrors'=>count($buckets['knownErrors']),'past'=>count($buckets['past'])];
+        if(TableQuery::isTableRequest($params)){
+            $bucket=(string)($params['bucket']??$params['tab']??'open');
+            if($bucket==='known_errors') $bucket='knownErrors';
+            if(!in_array($bucket,['open','knownErrors','past'],true)) $bucket='open';
+            $page=TableQuery::apply($buckets[$bucket],$params,['reference','title','description','workaround','symptoms','priorityLabel','ownerName','status','assets'],['reference','title','priority','status','updatedAt','createdAt'],'updatedAt','desc');
+            return ['counts'=>$counts,'bucket'=>$bucket,'total'=>$page['total'],'rows'=>$page['rows']];
+        }
+        return ['open'=>$buckets['open'],'knownErrors'=>$buckets['knownErrors'],'past'=>$buckets['past'],'counts'=>$counts];
     }
     public function show(AuthContextDTO $ctx,string $id): array {
         if(!$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');

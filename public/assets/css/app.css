@@ -3087,3 +3087,121 @@ a.tt-asset-linked:hover {
 
 .tt-app-rail-setup { margin-top: auto; border-top: 1px solid color-mix(in srgb, var(--tt-border) 70%, transparent); padding-top: 12px; }
 .tt-shell.is-setup-app .tt-sidebar { border-right-color: color-mix(in srgb, var(--tt-accent) 22%, var(--tt-border)); }
+
+/* ---------- Stacked bootstrap-table rows & report metrics ----------------- */
+.tt-report-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 14px;
+}
+
+.tt-report-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (max-width: 767.98px) {
+  .bootstrap-table .fixed-table-toolbar .search {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+
+  .bootstrap-table .fixed-table-container .fixed-table-body {
+    overflow-x: visible;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack {
+    display: block;
+    width: 100% !important;
+    min-width: 0;
+    border-collapse: separate;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack thead {
+    display: none;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody {
+    display: block;
+    padding: 10px 12px;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody tr {
+    display: block;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--tt-border);
+    border-radius: var(--tt-radius);
+    background: var(--tt-surface);
+    box-shadow: var(--tt-shadow-sm);
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody tr:hover td {
+    background-color: transparent !important;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody td {
+    display: block;
+    width: 100% !important;
+    padding: 5px 2px !important;
+    border: 0 !important;
+    text-align: left !important;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody td:empty {
+    display: none;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody tr.no-records-found {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  .bootstrap-table .fixed-table-container .table.tt-table-stack tbody tr.no-records-found td {
+    padding: 0 !important;
+  }
+
+  .bootstrap-table .table.tt-table-stack td[class*="tt-col-"]::before {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--tt-muted);
+  }
+
+  .bootstrap-table .table.tt-table-stack td.tt-col-change::before { content: "Change"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-problem::before { content: "Problem"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-release::before { content: "Release"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-request::before { content: "Request"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-service::before { content: "Service"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-cve::before { content: "Finding"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-item::before { content: "Item"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-schedule::before { content: "Schedule"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-status::before { content: "Status"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-updated::before { content: "Updated"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-trends::before { content: "SLO trends & KCS"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-coverage::before { content: "Satisfaction & risk"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-severity::before { content: "Severity"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-ci::before { content: "CI"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-product::before { content: "Matched product / version"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-category::before { content: "Category"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-name::before { content: "Name"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-date::before { content: "Date"; }
+
+  .bootstrap-table .table.tt-table-stack td.tt-col-action {
+    padding-top: 8px !important;
+    text-align: right !important;
+  }
+
+  .bootstrap-table .table.tt-table-stack td.tt-col-action::before {
+    content: none;
+  }
+}

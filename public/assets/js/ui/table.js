@@ -58,10 +58,12 @@ export function initServerTable(selector, {
   tableClass = '',
   onLoadSuccess = null,
   onError = null,
+  rowAttributes = null,
 } = {}) {
   const $table = destroyExisting(selector);
   $table.bootstrapTable({
     ...baseOptions(selector),
+    ...(typeof rowAttributes === 'function' ? { rowAttributes } : {}),
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     onLoadSuccess: (data) => {
       toggleEmptyPagination($table, data);
@@ -118,10 +120,12 @@ export function initDataTable(selector, {
   tableClass = '',
   onLoadSuccess = null,
   onError = null,
+  rowAttributes = null,
 } = {}) {
   const $table = destroyExisting(selector);
   const options = {
     ...baseOptions(selector),
+    ...(typeof rowAttributes === 'function' ? { rowAttributes } : {}),
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     columns,
     onLoadSuccess: (loaded) => {
@@ -152,11 +156,17 @@ export function initDataTable(selector, {
   return $table;
 }
 
-export function refreshServerTable(selector) {
+export function refreshServerTable(selector, { resetPage = false } = {}) {
   const $table = $(selector);
-  if ($table.data('bootstrap.table')) {
-    $table.bootstrapTable('refresh');
+  if (!$table.data('bootstrap.table')) return;
+  if (resetPage) {
+    const page = $table.bootstrapTable('getOptions').pageNumber;
+    if (page > 1) {
+      $table.bootstrapTable('selectPage', 1);
+      return;
+    }
   }
+  $table.bootstrapTable('refresh');
 }
 
 export function destroyTable(selector) {

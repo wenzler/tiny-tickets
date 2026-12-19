@@ -30,6 +30,7 @@ use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\TableQuery;
 
 /**
  * Lightweight ITIL release and deployment management on top of changes.
@@ -108,14 +109,46 @@ final class ReleaseService
             }
         }
         $completed = $counts['deployed'] + $counts['rolledBack'];
+        $summary = [
+            'total' => $counts['total'],
+            'active' => $counts['planned'] + $counts['ready'] + $counts['deploying'],
+            'successRatePercent' => $completed > 0 ? round($counts['deployed'] / $completed * 100, 1) : null,
+        ];
+        if (TableQuery::isTableRequest($params)) {
+            $tab = trim((string) ($params['tab'] ?? $params['bucket'] ?? 'all'));
+            if (!in_array($tab, ['all', 'active', 'past'], true)) {
+                $tab = 'all';
+            }
+            $tableRows = array_values(array_filter($items, static function (array $row) use ($tab): bool {
+                $status = (string) ($row['status'] ?? '');
+                if ($tab === 'active') {
+                    return in_array($status, ['planned', 'ready', 'deploying'], true);
+                }
+                if ($tab === 'past') {
+                    return in_array($status, ['deployed', 'rolled_back', 'cancelled'], true);
+                }
+                return true;
+            }));
+            $page = TableQuery::apply(
+                $tableRows,
+                $params,
+                ['reference', 'name', 'description', 'ownerName', 'supportGroupName', 'statusLabel', 'version', 'outcomeLabel'],
+                ['reference', 'name', 'status', 'plannedStart', 'updatedAt', 'createdAt', 'version'],
+                'updatedAt',
+                'desc'
+            );
+            return [
+                'counts' => $counts,
+                'summary' => $summary,
+                'tab' => $tab,
+                'total' => $page['total'],
+                'rows' => $page['rows'],
+            ];
+        }
         return [
             'items' => $items,
             'counts' => $counts,
-            'summary' => [
-                'total' => $counts['total'],
-                'active' => $counts['planned'] + $counts['ready'] + $counts['deploying'],
-                'successRatePercent' => $completed > 0 ? round($counts['deployed'] / $completed * 100, 1) : null,
-            ],
+            'summary' => $summary,
         ];
     }
 

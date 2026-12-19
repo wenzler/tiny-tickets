@@ -22,6 +22,7 @@ use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\TableQuery;
 use TinyTickets\Transformers\ChangeInputTransformer;
 use TinyTickets\Transformers\ChangeTransformer;
 
@@ -89,6 +90,7 @@ final class ChangeService
         $buckets = ['current' => [], 'upcoming' => [], 'past' => []];
         $scope = 'basic';
         $ownedCiCount = 0;
+        $activeCollisionCount = 0;
 
         if ($ctx->can('app:tiny_tickets:changes.viewAll')) {
             $scope = 'full';
@@ -105,6 +107,9 @@ final class ChangeService
                 $freezes = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                     ? $this->freezeConflicts($change, $refs['assetsById'])
                     : [];
+                if ($collisions !== []) {
+                    $activeCollisionCount++;
+                }
                 $buckets[$this->config->changeStatusGroup($change->status)][] = [
                     'sort' => $change->plannedStart,
                     'item' => $this->transformer->toSummary($change, $refs, $collisions, $freezes),
@@ -146,17 +151,45 @@ final class ChangeService
             $result[$bucket] = array_map(static fn (array $row): array => $row['item'], $rows);
         }
 
+        $counts = [
+            'current' => count($result['current']),
+            'upcoming' => count($result['upcoming']),
+            'past' => count($result['past']),
+        ];
+        if (TableQuery::isTableRequest($params)) {
+            $bucket = (string) ($params['bucket'] ?? $params['tab'] ?? '');
+            if (in_array($bucket, ['current', 'upcoming', 'past'], true)) {
+                $tableRows = $result[$bucket];
+            } else {
+                $bucket = 'all';
+                $tableRows = array_merge($result['current'], $result['upcoming'], $result['past']);
+            }
+            $page = TableQuery::apply(
+                $tableRows,
+                $params,
+                ['reference', 'title', 'description', 'typeLabel', 'statusLabel', 'riskLabel', 'impactLabel', 'createdByName', 'assets'],
+                ['reference', 'title', 'status', 'plannedStart', 'updatedAt', 'createdAt', 'risk'],
+                'updatedAt',
+                'desc'
+            );
+            return [
+                'scope' => $scope,
+                'ownedCiCount' => $ownedCiCount,
+                'counts' => $counts,
+                'collisionCount' => $activeCollisionCount,
+                'bucket' => $bucket,
+                'total' => $page['total'],
+                'rows' => $page['rows'],
+            ];
+        }
         return [
             'scope' => $scope,
             'ownedCiCount' => $ownedCiCount,
             'current' => $result['current'],
             'upcoming' => $result['upcoming'],
             'past' => $result['past'],
-            'counts' => [
-                'current' => count($result['current']),
-                'upcoming' => count($result['upcoming']),
-                'past' => count($result['past']),
-            ],
+            'counts' => $counts,
+            'collisionCount' => $activeCollisionCount,
         ];
     }
 

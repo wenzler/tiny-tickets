@@ -248,6 +248,7 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
   assert.match(incidentsText, /Service Desk\s*3/);
   assert.match(incidentsText, /Unrouted\s*1/);
   assert.ok(body.querySelector('[data-kpi-breakdown="byGroup"] [data-kpi-breakdown-item="grp_1"]'));
+  assert.ok(body.querySelector('[data-kpi-section="incidents"] .bootstrap-table'), 'scalar KPI metrics use bootstrap-table');
   const exportLink = body.querySelector('[data-action="export-kpis"]');
   assert.ok(exportLink && exportLink.getAttribute('href').includes('/api/reports/kpis/export'));
   assert.ok(exportLink.getAttribute('href').includes('format=csv'));

@@ -8324,6 +8324,62 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
     }
 });
 
+
+echo "\nServer-side table list queries\n";
+
+test('change, problem, release and service request lists support server-side table search, sort, bucket filters and pagination', function () use ($app, &$adminCtx, &$changeAgentCtx): void {
+    $tag = 'tbl' . bin2hex(random_bytes(3));
+
+    // Changes: two draft (upcoming) records with a shared search token.
+    $ci = $app->assetService->create($adminCtx, ['name' => 'Table Query CI ' . $tag, 'type' => 'service', 'criticality' => 'medium']);
+    $chgA = $app->changeService->create($changeAgentCtx, changePayload([$ci->id], '2031-01-10T10:00:00Z', '2031-01-10T11:00:00Z', ['title' => 'Table change A ' . $tag]));
+    $chgB = $app->changeService->create($changeAgentCtx, changePayload([$ci->id], '2031-01-11T10:00:00Z', '2031-01-11T11:00:00Z', ['title' => 'Table change B ' . $tag]));
+    $changePage = $app->changeService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'upcoming', 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 0]);
+    same('full', $changePage['scope']);
+    same(2, $changePage['total']);
+    same(1, count($changePage['rows']));
+    same('Table change A ' . $tag, $changePage['rows'][0]['title']);
+    $changeNext = $app->changeService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'upcoming', 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 1]);
+    same('Table change B ' . $tag, $changeNext['rows'][0]['title']);
+    same(0, $app->changeService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'past'])['total'], 'bucket filter excludes other change buckets');
+    $legacyChanges = $app->changeService->overview($changeAgentCtx);
+    ok(isset($legacyChanges['current'], $legacyChanges['upcoming'], $legacyChanges['past']) && !isset($legacyChanges['rows']), 'non-table change overview shape is preserved');
+
+    // Problems: two open records with shared token.
+    $prbA = $app->problemService->create($adminCtx, ['title' => 'Table problem A ' . $tag, 'description' => 'Problem table query fixture A.', 'category' => 'other', 'priority' => 'medium', 'assetIds' => []]);
+    $prbB = $app->problemService->create($adminCtx, ['title' => 'Table problem B ' . $tag, 'description' => 'Problem table query fixture B.', 'category' => 'other', 'priority' => 'high', 'assetIds' => [$ci->id]]);
+    $problemPage = $app->problemService->overview($adminCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'open', 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 0]);
+    same(2, $problemPage['total']);
+    same('Table problem A ' . $tag, $problemPage['rows'][0]['title']);
+    $problemNext = $app->problemService->overview($adminCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'open', 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 1]);
+    same($prbB->id, $problemNext['rows'][0]['id']);
+    same(0, $app->problemService->overview($adminCtx, ['table' => '1', 'search' => $tag, 'bucket' => 'past'])['total']);
+    ok($problemPage['counts']['open'] >= 2, 'problem bucket counts are retained alongside table rows');
+
+    // Service requests: two records with shared token; sort and paginate.
+    $srA = $app->serviceRequestService->create($adminCtx, ['title' => 'Table request A ' . $tag, 'description' => 'Service request table fixture A.', 'catalogItem' => 'other', 'category' => 'other', 'priority' => 'medium']);
+    $srB = $app->serviceRequestService->create($adminCtx, ['title' => 'Table request B ' . $tag, 'description' => 'Service request table fixture B.', 'catalogItem' => 'other', 'category' => 'other', 'priority' => 'low']);
+    $srPage = $app->serviceRequestService->overview($adminCtx, ['table' => '1', 'search' => $tag, 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 0]);
+    same(2, $srPage['total']);
+    same('Table request A ' . $tag, $srPage['rows'][0]['title']);
+    $srNext = $app->serviceRequestService->overview($adminCtx, ['table' => '1', 'search' => $tag, 'sort' => 'title', 'order' => 'asc', 'limit' => 1, 'offset' => 1]);
+    same($srB->id, $srNext['rows'][0]['id']);
+    ok(isset($srPage['catalog'], $srPage['counts']['total']), 'service request catalogue and counts remain available to the list page');
+    ok(isset($app->serviceRequestService->overview($adminCtx)['items']), 'non-table service request overview shape is preserved');
+
+    // Releases: two planned records with shared token; tab filter and pagination.
+    $relA = $app->releaseService->create($changeAgentCtx, ['name' => 'Table release A ' . $tag, 'plannedStart' => '2031-02-10T10:00:00Z', 'plannedEnd' => '2031-02-10T12:00:00Z']);
+    $relB = $app->releaseService->create($changeAgentCtx, ['name' => 'Table release B ' . $tag, 'plannedStart' => '2031-02-11T10:00:00Z', 'plannedEnd' => '2031-02-11T12:00:00Z']);
+    $releasePage = $app->releaseService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'tab' => 'active', 'sort' => 'name', 'order' => 'asc', 'limit' => 1, 'offset' => 0]);
+    same(2, $releasePage['total']);
+    same('Table release A ' . $tag, $releasePage['rows'][0]['name']);
+    $releaseNext = $app->releaseService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'tab' => 'active', 'sort' => 'name', 'order' => 'asc', 'limit' => 1, 'offset' => 1]);
+    same($relB->id, $releaseNext['rows'][0]['id']);
+    same(0, $app->releaseService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'tab' => 'past'])['total']);
+    ok(isset($releasePage['counts']['total'], $releasePage['summary']['active']), 'release counts and summary are retained alongside table rows');
+    ok(isset($app->releaseService->overview($changeAgentCtx)['items']), 'non-table release overview shape is preserved');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

@@ -5,7 +5,7 @@ use TinyTickets\Contracts\ApprovalRepositoryInterface; use TinyTickets\Contracts
 use TinyTickets\Contracts\SequenceRepositoryInterface; use TinyTickets\Contracts\ServiceRequestRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface; use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApprovalDTO; use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ServiceRequestDTO; use TinyTickets\Dto\TimelineEventDTO;
-use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig; use TinyTickets\Support\TableQuery;
 final class ServiceRequestService
 {
     public function __construct(
@@ -54,7 +54,12 @@ final class ServiceRequestService
         }
         usort($rows,fn($a,$b)=>strcmp($b['createdAt'],$a['createdAt']));
         $counts=['total'=>count($rows)]; foreach(['new','approved','in_progress','fulfilled','rejected','cancelled'] as $s){ $counts[$s]=count(array_filter($rows,fn($x)=>$x['status']===$s)); }
-        return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$this->lists !== null ? $this->lists->optionsFor($ctx->tenant->id, DataListService::SERVICE_CATALOG) : ($this->config->all()['serviceCatalog']??[])];
+        $catalog = $this->lists !== null ? $this->lists->optionsFor($ctx->tenant->id, DataListService::SERVICE_CATALOG) : ($this->config->all()['serviceCatalog']??[]);
+        if(TableQuery::isTableRequest($params)){
+            $page=TableQuery::apply($rows,$params,['reference','title','description','catalogItemLabel','catalogueItemName','requesterName','requesterEmail','supportGroupName','assigneeName','status','priorityLabel','assets'],['reference','title','status','priority','updatedAt','createdAt','requesterName'],'createdAt','desc');
+            return ['type'=>'service_requests','counts'=>$counts,'total'=>$page['total'],'rows'=>$page['rows'],'catalog'=>$catalog];
+        }
+        return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$catalog];
     }
     public function show(AuthContextDTO $ctx,string $id): array { $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $this->transform($r,true); }
     public function create(AuthContextDTO $ctx,array $input): ServiceRequestDTO {

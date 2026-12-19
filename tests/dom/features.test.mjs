@@ -808,15 +808,17 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
     }),
   });
   await renderReportsPage({ query: {}, params: {}, isCurrent: () => true });
-  await waitFor(() => document.querySelector('[data-vulnerability-report]'));
-  const section = document.querySelector('[data-vulnerability-report]');
+  const section = await waitFor(() => {
+    const el = document.querySelector('[data-vulnerability-report]');
+    return el && el.textContent.includes('CVE-2026-1001') ? el : null;
+  });
   assert.match(document.body.textContent, /Vulnerability management — NIST NVD findings/);
   assert.match(section.textContent, /2 findings/);
   assert.match(section.textContent, /7 CVE definitions imported/);
   assert.match(section.textContent, /CVE-2026-1001/);
   assert.match(section.textContent, /CVE-2026-1005/);
   assert.match(section.textContent, /Windows Server 2022 SMB RCE/);
-  assert.match(section.textContent, /Critical · 9.8/);
+  assert.match(section.textContent, /Critical - 9.8/);
   assert.match(section.textContent, /matched 2022/);
   assert.ok(section.querySelector('a[href="https://nvd.nist.gov/vuln/detail/CVE-2026-1001"]'));
   assert.match(document.body.textContent, /Vulnerabilities \(service \+ dependencies\)/);
