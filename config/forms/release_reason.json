@@ -1,0 +1,19 @@
+{
+  "id": "release_reason",
+  "title": "Cancel release",
+  "description": "Cancelling a planned or ready release records the reason on its audit timeline. Linked changes are not modified.",
+  "submitLabel": "Cancel release",
+  "fields": [
+    {
+      "name": "reason",
+      "label": "Cancellation reason",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 500,
+      "rows": 3,
+      "requiredMessage": "Enter a cancellation reason (3–500 characters)."
+    }
+  ]
+}

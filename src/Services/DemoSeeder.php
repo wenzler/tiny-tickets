@@ -308,6 +308,7 @@ final class DemoSeeder
         $this->seedKnowledge();
         $this->seedAttachments();
         $this->seedContinualImprovement();
+        $this->seedReleases();
         $this->seedProjects();
         $this->seedVerificationProject();
         $this->seedVerificationWorkflow();
@@ -1264,6 +1265,7 @@ final class DemoSeeder
             'incidents' => count($this->app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $this->tenantId, scope: 'all'), 0, 1_000_000)->items),
             'problems' => count($this->app->problemsRepo->forTenant($this->tenantId)),
             'changes' => count($this->app->changesRepo->forTenant($this->tenantId)),
+            'releases' => count($this->app->releasesRepo->forTenant($this->tenantId)),
             'serviceRequests' => count($this->app->serviceRequestsRepo->forTenant($this->tenantId)),
             'knowledgeArticles' => count($this->app->knowledgeRepo->forTenant($this->tenantId)),
             'attachments' => count($this->app->attachmentsRepo->forTenant($this->tenantId)),
@@ -2346,6 +2348,142 @@ final class DemoSeeder
                 'outcome' => $desired === 'failed' ? 'failed' : 'completed',
                 'implementationNotes' => $desired === 'failed' ? 'Implementation hit an unexpected dependency issue; rollback plan executed successfully.' : 'Change implemented successfully and verified with the service owner.',
             ]);
+        }
+    }
+
+    /**
+     * Standing release/deployment verification fixtures: a planned release
+     * grouping approved changes with an incomplete go/no-go checklist, a ready
+     * release with completed checks, and a rolled-back release linked to an
+     * incident, PIR and improvement action.
+     */
+    private function seedReleases(): void
+    {
+        try {
+            $approved = array_values(array_filter(
+                $this->app->changesRepo->forTenant($this->tenantId),
+                static fn ($change): bool => $change->status === 'approved'
+            ));
+            if (count($approved) < 3) {
+                return;
+            }
+            usort($approved, static fn ($a, $b): int => [$a->plannedStart, $a->id] <=> [$b->plannedStart, $b->id]);
+            $tomId = $this->userId('tom');
+            $infraGroup = $this->groupId('infrastructure');
+            $window = static function (array $changes): array {
+                $starts = array_map(static fn ($c): string => $c->plannedStart, $changes);
+                $ends = array_map(static fn ($c): string => $c->plannedEnd, $changes);
+                return [min($starts), max($ends)];
+            };
+
+            $plannedChanges = [$approved[0], $approved[1]];
+            [$start, $end] = $window($plannedChanges);
+            $this->app->releaseService->create($this->ctx, [
+                'name' => 'December payroll & portal service pack',
+                'description' => 'Grouped approved payroll database and customer portal changes for the December deployment window.',
+                'version' => '2026.12',
+                'ownerId' => $tomId,
+                'supportGroupId' => $infraGroup,
+                'plannedStart' => $start,
+                'plannedEnd' => $end,
+                'changeIds' => array_map(static fn ($c): string => $c->id, $plannedChanges),
+                'goNoGo' => [
+                    ['label' => 'Release notes and rollback plan reviewed', 'done' => true],
+                    ['label' => 'Change owners confirmed implementation readiness', 'done' => true],
+                    ['label' => 'Go/no-go meeting complete', 'done' => false],
+                ],
+            ]);
+
+            $readyChanges = [$approved[2]];
+            [$start, $end] = $window($readyChanges);
+            $ready = $this->app->releaseService->create($this->ctx, [
+                'name' => 'January infrastructure readiness release',
+                'description' => 'Approved infrastructure change with all go/no-go checks complete and ready to deploy.',
+                'version' => '2027.01',
+                'ownerId' => $tomId,
+                'supportGroupId' => $infraGroup,
+                'plannedStart' => $start,
+                'plannedEnd' => $end,
+                'changeIds' => array_map(static fn ($c): string => $c->id, $readyChanges),
+                'goNoGo' => [
+                    ['label' => 'Backup and rollback verified', 'done' => true],
+                    ['label' => 'Service owner sign-off recorded', 'done' => true],
+                ],
+            ]);
+            $this->app->releaseService->markReady($this->ctx, $ready->id);
+
+            $rollbackChange = $approved[3];
+            [$start, $end] = $window([$rollbackChange]);
+            $rolled = $this->app->releaseService->create($this->ctx, [
+                'name' => 'Emergency firewall recovery release',
+                'description' => 'Rollback of a failed network deployment with linked incident, PIR and improvement action.',
+                'version' => '2026.11-hotfix',
+                'ownerId' => $tomId,
+                'supportGroupId' => $this->groupId('network') ?? $infraGroup,
+                'plannedStart' => $start,
+                'plannedEnd' => $end,
+                'changeIds' => [$rollbackChange->id],
+                'goNoGo' => [
+                    ['label' => 'Emergency change approved', 'done' => true],
+                    ['label' => 'Rollback procedure confirmed', 'done' => true],
+                ],
+            ]);
+            $this->app->releaseService->markReady($this->ctx, $rolled->id);
+            $this->app->releaseService->start($this->ctx, $rolled->id);
+            $incidentId = null;
+            $incident = null;
+            $candidates = $this->app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $this->tenantId, scope: 'all'), 0, 200)->items;
+            foreach ($candidates as $ticket) {
+                if (!in_array($ticket->status, ['resolved', 'closed'], true)) {
+                    continue;
+                }
+                if ($this->app->pirRepo->findForTicket($this->tenantId, $ticket->id) !== null) {
+                    continue;
+                }
+                $incident = $ticket;
+                $incidentId = $ticket->id;
+                break;
+            }
+            $rolled = $this->app->releaseService->recordOutcome($this->ctx, $rolled->id, [
+                'outcome' => 'failed',
+                'outcomeNotes' => 'Deployment failed validation; rollback plan executed and service restored.',
+                'rollbackReason' => 'Post-deployment connectivity checks failed for remote users.',
+                'verificationResult' => 'failed',
+                'incidentIds' => $incidentId !== null ? [$incidentId] : [],
+            ]);
+            if ($incident !== null) {
+                try {
+                    $this->app->pirService->create($this->ctx, [
+                        'ticketId' => $incident->id,
+                        'releaseId' => $rolled->id,
+                        'changeId' => $rollbackChange->id,
+                        'title' => 'Post-incident review — ' . $rolled->name,
+                        'status' => 'draft',
+                        'summary' => 'Release rollback caused a short connectivity outage; review go/no-go checks and rollback timing.',
+                        'rootCause' => 'Validation step did not cover remote-user connectivity after firewall rollback.',
+                        'lessonsLearned' => 'Add a remote-access connectivity check to the release go/no-go checklist.',
+                        'facilitatorId' => $this->userId('tom'),
+                    ]);
+                } catch (\Throwable) {
+                }
+            }
+            try {
+                $this->app->improvementActionService->create($this->ctx, [
+                    'title' => 'Add remote-access connectivity check to release go/no-go',
+                    'description' => 'Verify remote-access connectivity after network release deployments and rollback rehearsals.',
+                    'sourceType' => 'release_failure',
+                    'sourceId' => $rolled->id,
+                    'sourceLabel' => $rolled->reference,
+                    'priority' => 'high',
+                    'status' => 'open',
+                    'ownerId' => $tomId,
+                    'dueDate' => $this->date(14),
+                    'benefit' => 'Reduce rollback risk for network and firewall releases.',
+                ]);
+            } catch (\Throwable) {
+            }
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] release verification fixtures skipped: ' . $e->getMessage());
         }
     }
 

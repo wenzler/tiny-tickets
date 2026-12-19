@@ -51,17 +51,17 @@
   "changeImpacts": [
     {
       "id": "low",
-      "label": "Low — minimal disruption, single team",
+      "label": "Low \u2014 minimal disruption, single team",
       "shortLabel": "Low"
     },
     {
       "id": "medium",
-      "label": "Medium — noticeable disruption to a team or service",
+      "label": "Medium \u2014 noticeable disruption to a team or service",
       "shortLabel": "Medium"
     },
     {
       "id": "high",
-      "label": "High — major service disruption or organisation-wide impact",
+      "label": "High \u2014 major service disruption or organisation-wide impact",
       "shortLabel": "High"
     }
   ],
@@ -149,6 +149,44 @@
       "id": "cancelled",
       "label": "Cancelled",
       "group": "past",
+      "color": "secondary",
+      "icon": "bi-slash-circle"
+    }
+  ],
+  "releaseStatuses": [
+    {
+      "id": "planned",
+      "label": "Planned",
+      "color": "secondary",
+      "icon": "bi-calendar2-plus"
+    },
+    {
+      "id": "ready",
+      "label": "Ready for deployment",
+      "color": "info",
+      "icon": "bi-clipboard-check"
+    },
+    {
+      "id": "deploying",
+      "label": "Deploying",
+      "color": "warning",
+      "icon": "bi-rocket-takeoff"
+    },
+    {
+      "id": "deployed",
+      "label": "Deployed",
+      "color": "success",
+      "icon": "bi-check2-circle"
+    },
+    {
+      "id": "rolled_back",
+      "label": "Rolled back",
+      "color": "danger",
+      "icon": "bi-arrow-counterclockwise"
+    },
+    {
+      "id": "cancelled",
+      "label": "Cancelled",
       "color": "secondary",
       "icon": "bi-slash-circle"
     }

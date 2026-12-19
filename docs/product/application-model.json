@@ -2825,9 +2825,9 @@
     {
       "id": "release_management",
       "label": "Release and deployment management",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "changes",
-      "summary": "Group changes into releases, plan deployment windows, go/no-go checklists, record outcome/rollback and link incidents.",
+      "summary": "Group approved changes into releases with UTC deployment windows, go/no-go checklists, freeze/collision gates, deployment outcomes/rollback, linked incidents, PIRs and improvement actions, calendar markers, release KPIs and transfer/delete coverage.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2835,11 +2835,18 @@
         "product_area_owner"
       ],
       "views": [
+        "releases",
         "product_delivery_workspace",
         "changes",
         "change_calendar"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "docs/release-management.md",
+        "src/Services/ReleaseService.php",
+        "src/Modules/ReleaseModule.php",
+        "public/assets/js/pages/releases.js",
+        "public/assets/js/pages/release-detail.js"
+      ],
       "issues": [
         "#5"
       ],
@@ -3404,6 +3411,34 @@
         "affected CIs",
         "implementation/rollback/test plans",
         "collision warnings"
+      ],
+      "roleFit": {
+        "service_manager": 3,
+        "service_operations_manager": 3,
+        "product_owner": 2,
+        "product_area_owner": 2,
+        "portfolio_manager": 0,
+        "strategic_product_manager": 0,
+        "people_manager_team_lead": 2
+      }
+    },
+    {
+      "id": "releases",
+      "label": "Releases & deployment workspace",
+      "route": "#/releases",
+      "status": "implemented",
+      "componentIds": [
+        "changes"
+      ],
+      "description": "Group approved changes into releases, plan UTC deployment windows, run go/no-go checks, start deployments, record outcomes/rollback and link incidents, PIRs and improvement actions.",
+      "contentSections": [
+        "active/past/all releases and status counts",
+        "planned UTC window and maintenance window link",
+        "linked changes and go/no-go checklist",
+        "collision/freeze warnings and readiness blockers",
+        "deployment outcome, verification and rollback notes",
+        "linked incidents, PIRs and improvement actions",
+        "audit timeline"
       ],
       "roleFit": {
         "service_manager": 3,
@@ -4160,7 +4195,7 @@
         "changes"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#5"
       ]
@@ -5453,6 +5488,41 @@
         "service_operations_manager",
         "people_manager_team_lead",
         "product_owner"
+      ]
+    },
+    {
+      "id": "DEC-033",
+      "title": "Release and deployment management layers release grouping, go/no-go gates and outcome metrics over changes",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Change management already supported individual changes, templates, standard-change pre-approval, collisions and a freeze/maintenance calendar, but there was no release entity grouping approved changes, no deployment/go-no-go checklist/outcome, no release calendar markers or roadmap view and no rollback/failure KPI linkage.",
+      "decision": "Add ReleaseDTO/ReleaseRepository/ReleaseService/ReleaseController/ReleaseModule backed by releases.json and REL- references, reusing changes.viewAll/changes.manage with scoped CI/queue rules. Group changes into planned/ready/deploying/deployed/rolled_back/cancelled releases with UTC planned windows, optional maintenance-window link and go/no-go checklist; require approved changes and complete checks to become ready; block deployment with clear 409 codes for freeze conflicts, unapproved changes and collisions; start linked changes through ChangeService and auto-complete or fail in-progress linked changes on deployed or rolled-back/failed outcomes, recording actual times, outcome notes, rollback reason, verification result and linked incidents. Add release markers/window warnings to the change calendar, #/releases and #/releases/{id} pages with data-driven forms, release KPI metrics in ReportingService/reports, PIR releaseId/changeId and improvement-action release_failure links, release transfer/clone remapping, cascade deletion, SQLite table and demo verification fixtures.",
+      "rationale": "Delivers issue #5 with a lightweight release layer that reuses the stable change workflow, approval/collision/freeze gates and reporting primitives without introducing pipeline automation or changing existing change transitions.",
+      "alternatives": [
+        "Add release fields directly to individual changes",
+        "Require a separate deployment tool integration before grouping releases",
+        "Create a parallel change status/workflow engine for releases",
+        "Store releases only as saved views or calendar windows"
+      ],
+      "consequences": [
+        "Approved changes can be grouped into releases with UTC windows and go/no-go checklists",
+        "Deployment start is blocked by unapproved changes, freeze conflicts and collisions with explicit 409 codes",
+        "Deployed and rolled-back/failed outcomes synchronize linked in-progress changes and record audit events, incidents/follow-ups and KPIs",
+        "Change calendar shows release windows and warnings without breaking existing feeds",
+        "Releases participate in tenant export/clone/delete and SQLite storage",
+        "Existing change statuses/transitions remain backward compatible"
+      ],
+      "components": [
+        "changes",
+        "incidents",
+        "continual_improvement",
+        "slm_reporting"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
       ]
     }
   ]

@@ -13,7 +13,7 @@ use TinyTickets\Contracts\StorageInterface;
 final class JsonSequenceRepository implements SequenceRepositoryInterface
 {
     private const FILE = 'counters.json';
-    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => [], 'problemCounters' => [], 'serviceRequestCounters' => [], 'knowledgeCounters' => []];
+    private const DEFAULT_DOC = ['version' => 1, 'ticketCounters' => [], 'assetCounters' => [], 'changeCounters' => [], 'problemCounters' => [], 'serviceRequestCounters' => [], 'knowledgeCounters' => [], 'releaseCounters' => []];
 
     public function __construct(
         private readonly StorageInterface $store,
@@ -23,6 +23,7 @@ final class JsonSequenceRepository implements SequenceRepositoryInterface
         private readonly string $problemPrefix = 'PRB-',
         private readonly string $serviceRequestPrefix = 'SR-',
         private readonly string $knowledgePrefix = 'KB-',
+        private readonly string $releasePrefix = 'REL-',
     ) {
     }
 
@@ -54,6 +55,11 @@ final class JsonSequenceRepository implements SequenceRepositoryInterface
     public function nextKnowledgeNumber(string $tenantId): string
     {
         return $this->next('knowledgeCounters', $tenantId, $this->knowledgePrefix);
+    }
+
+    public function nextReleaseNumber(string $tenantId): string
+    {
+        return $this->next('releaseCounters', $tenantId, $this->releasePrefix);
     }
 
     private function next(string $bucket, string $tenantId, string $prefix): string

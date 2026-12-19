@@ -6,6 +6,7 @@
 import incidents from './incidents.js';
 import views from './views.js';
 import changes from './changes.js';
+import releases from './releases.js';
 import problems from './problems.js';
 import serviceRequests from './service-requests.js';
 import knowledge from './knowledge.js';
@@ -28,6 +29,7 @@ export const MODULES = [
   incidents,
   views,
   changes,
+  releases,
   problems,
   serviceRequests,
   knowledge,

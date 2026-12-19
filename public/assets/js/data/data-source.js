@@ -193,6 +193,16 @@ export class HttpDataSource {
   async updateCalendarWindow(id, payload) { return (await this.http.patch(`/change-calendar/windows/${encodeURIComponent(id)}`, payload)).data; }
   async deleteCalendarWindow(id) { return (await this.http.delete(`/change-calendar/windows/${encodeURIComponent(id)}`)).data; }
 
+  // --- Releases & deployment management -----------------------------------
+  async listReleases(params = {}) { return (await this.http.get('/releases', params)).data; }
+  async getRelease(id) { return (await this.http.get(`/releases/${encodeURIComponent(id)}`)).data; }
+  async createRelease(payload) { return (await this.http.post('/releases', payload)).data; }
+  async updateRelease(id, payload) { return (await this.http.patch(`/releases/${encodeURIComponent(id)}`, payload)).data; }
+  async markReleaseReady(id) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/ready`, {})).data; }
+  async startRelease(id) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/start`, {})).data; }
+  async recordReleaseOutcome(id, payload) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/outcome`, payload)).data; }
+  async cancelRelease(id, payload) { return (await this.http.post(`/releases/${encodeURIComponent(id)}/cancel`, payload)).data; }
+
   // --- Feedback, PIRs and continual improvement ---------------------------
   async listFeedback(params = {}) { return (await this.http.get('/feedback', params)).data; }
   async getFeedback(token) { return (await this.http.get(`/feedback/${encodeURIComponent(token)}`)).data; }

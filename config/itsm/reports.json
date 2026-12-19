@@ -7,13 +7,121 @@
       "note": "JSON mode scans the tenant collection and applies the same filters/limit as SQL mode; SQLite mode pushes date, filter and limit predicates into indexed tenant table queries."
     },
     "definitions": [
-      { "id": "incidents", "label": "Incident management", "metrics": ["volume", "open", "resolved", "mttaMinutes", "mttrHours", "firstResponseSlaPercent", "resolutionSlaPercent", "reopenRatePercent", "backlogOver30Days", "satisfactionPercent"], "description": "Incident volume, response/resolution times, SLA compliance, reopen rate, aged backlog and CSAT." },
-      { "id": "service_requests", "label": "Service requests", "metrics": ["volume", "open", "fulfilled", "averageFulfilmentHours"], "description": "Request fulfilment volume and average fulfilment time." },
-      { "id": "changes", "label": "Change enablement", "metrics": ["volume", "completed", "failed", "successRatePercent", "failureRatePercent", "emergencyPercent", "averageLeadHours"], "description": "Change volume, success/failure, emergency proportion and implementation lead time." },
-      { "id": "problems", "label": "Problem management", "metrics": ["volume", "open", "closed", "knownErrors", "averageResolutionDays", "backlogOver30Days"], "description": "Problem lifecycle, known-error coverage and ageing." },
-      { "id": "knowledge", "label": "Knowledge management", "metrics": ["total", "published", "draft", "inReview", "archived", "staleReviews"], "description": "Knowledge article lifecycle and stale review count." },
-      { "id": "improvement", "label": "Continual improvement", "metrics": ["pirs", "publishedPirs", "actions", "openActions", "overdueActions", "doneActions"], "description": "PIR completion and improvement action register health." },
-      { "id": "customers", "label": "Customers & contracts", "metrics": ["organisations", "activeOrganisations", "contracts", "activeContracts", "expiringWithin90Days"], "description": "Customer organisation and contract coverage summary." }
+      {
+        "id": "incidents",
+        "label": "Incident management",
+        "metrics": [
+          "volume",
+          "open",
+          "resolved",
+          "mttaMinutes",
+          "mttrHours",
+          "firstResponseSlaPercent",
+          "resolutionSlaPercent",
+          "reopenRatePercent",
+          "backlogOver30Days",
+          "satisfactionPercent"
+        ],
+        "description": "Incident volume, response/resolution times, SLA compliance, reopen rate, aged backlog and CSAT."
+      },
+      {
+        "id": "service_requests",
+        "label": "Service requests",
+        "metrics": [
+          "volume",
+          "open",
+          "fulfilled",
+          "averageFulfilmentHours"
+        ],
+        "description": "Request fulfilment volume and average fulfilment time."
+      },
+      {
+        "id": "changes",
+        "label": "Change enablement",
+        "metrics": [
+          "volume",
+          "completed",
+          "failed",
+          "successRatePercent",
+          "failureRatePercent",
+          "emergencyPercent",
+          "averageLeadHours",
+          "rollbackRatePercent"
+        ],
+        "description": "Change volume, success/failure, emergency proportion and implementation lead time."
+      },
+      {
+        "id": "releases",
+        "label": "Release & deployment",
+        "metrics": [
+          "volume",
+          "planned",
+          "ready",
+          "deploying",
+          "deployed",
+          "rolledBack",
+          "failed",
+          "successRatePercent",
+          "failureRatePercent",
+          "rollbackRatePercent",
+          "onTimePercent",
+          "averageLeadHours",
+          "linkedChanges",
+          "linkedIncidents"
+        ],
+        "description": "Release deployment volume and outcomes (success, failure/rollback, on-time completion, lead time, linked changes and incidents)."
+      },
+      {
+        "id": "problems",
+        "label": "Problem management",
+        "metrics": [
+          "volume",
+          "open",
+          "closed",
+          "knownErrors",
+          "averageResolutionDays",
+          "backlogOver30Days"
+        ],
+        "description": "Problem lifecycle, known-error coverage and ageing."
+      },
+      {
+        "id": "knowledge",
+        "label": "Knowledge management",
+        "metrics": [
+          "total",
+          "published",
+          "draft",
+          "inReview",
+          "archived",
+          "staleReviews"
+        ],
+        "description": "Knowledge article lifecycle and stale review count."
+      },
+      {
+        "id": "improvement",
+        "label": "Continual improvement",
+        "metrics": [
+          "pirs",
+          "publishedPirs",
+          "actions",
+          "openActions",
+          "overdueActions",
+          "doneActions"
+        ],
+        "description": "PIR completion and improvement action register health."
+      },
+      {
+        "id": "customers",
+        "label": "Customers & contracts",
+        "metrics": [
+          "organisations",
+          "activeOrganisations",
+          "contracts",
+          "activeContracts",
+          "expiringWithin90Days"
+        ],
+        "description": "Customer organisation and contract coverage summary."
+      }
     ]
   }
 }

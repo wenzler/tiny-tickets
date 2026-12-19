@@ -110,6 +110,12 @@ const EVENT_META = {
   change_completed: { icon: 'bi-check2-all', label: 'Implementation completed' },
   change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed' },
   change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled' },
+  release_created: { icon: 'bi-plus-circle', label: 'Release planned' },
+  release_updated: { icon: 'bi-pencil', label: 'Release updated' },
+  release_ready: { icon: 'bi-clipboard-check', label: 'Release ready for deployment' },
+  release_started: { icon: 'bi-rocket-takeoff', label: 'Deployment started' },
+  release_outcome_recorded: { icon: 'bi-flag', label: 'Deployment outcome recorded' },
+  release_cancelled: { icon: 'bi-slash-circle', label: 'Release cancelled' },
   major_incident_declared: { icon: 'bi-exclamation-octagon-fill', label: 'Major incident declared' },
   major_incident_undeclared: { icon: 'bi-exclamation-octagon', label: 'Major incident declaration removed' },
   major_incident_command_updated: { icon: 'bi-people-fill', label: 'Major incident command updated' },
@@ -259,6 +265,30 @@ export function toChangeView(change) {
     isCurrent: change.statusGroup === 'current',
     isUpcoming: change.statusGroup === 'upcoming',
     isPast: change.statusGroup === 'past',
+  };
+}
+
+/** View model for a release/deployment record. */
+export function toReleaseView(release) {
+  const tz = store.timezone();
+  const now = store.nowMs();
+  const utcLabel = (iso) => (iso ? formatDateTime(iso, 'UTC') : '—');
+  const linkedChanges = Array.isArray(release.linkedChanges) ? release.linkedChanges : [];
+  return {
+    ...release,
+    plannedStartLabel: utcLabel(release.plannedStart),
+    plannedEndLabel: utcLabel(release.plannedEnd),
+    windowLabel: `${utcLabel(release.plannedStart)} → ${utcLabel(release.plannedEnd)}`,
+    actualStartLabel: utcLabel(release.actualStart),
+    actualEndLabel: utcLabel(release.actualEnd),
+    createdLabel: formatDateTime(release.createdAt, tz),
+    updatedLabel: relativeTime(release.updatedAt, now, tz),
+    linkedChanges: linkedChanges.map((change) => ({
+      ...change,
+      windowLabel: `${utcLabel(change.plannedStart)} → ${utcLabel(change.plannedEnd)}`,
+    })),
+    timeline: Array.isArray(release.events) ? release.events.map(toTimelineItem) : [],
+    hasDescription: Boolean(release.description),
   };
 }
 

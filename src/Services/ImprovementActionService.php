@@ -16,7 +16,7 @@ use TinyTickets\Support\Input;
 /** Continual improvement register: owned actions with source, due date and status. */
 final class ImprovementActionService
 {
-    private const SOURCES = ['pir', 'problem', 'feedback', 'change_failure', 'audit', 'other'];
+    private const SOURCES = ['pir', 'problem', 'feedback', 'change_failure', 'release_failure', 'audit', 'other'];
     private const PRIORITIES = ['low', 'medium', 'high'];
     private const STATUSES = ['open', 'in_progress', 'done', 'cancelled'];
 

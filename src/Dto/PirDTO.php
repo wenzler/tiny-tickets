@@ -25,6 +25,8 @@ final class PirDTO
         public string $createdById,
         public string $createdAt,
         public string $updatedAt,
+        public ?string $releaseId = null,
+        public ?string $changeId = null,
     ) {
     }
 
@@ -48,6 +50,8 @@ final class PirDTO
             (string) ($data['createdById'] ?? ''),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            isset($data['releaseId']) && $data['releaseId'] !== '' ? (string) $data['releaseId'] : null,
+            isset($data['changeId']) && $data['changeId'] !== '' ? (string) $data['changeId'] : null,
         );
     }
 
@@ -72,6 +76,8 @@ final class PirDTO
             'createdById' => $this->createdById,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'releaseId' => $this->releaseId,
+            'changeId' => $this->changeId,
         ];
     }
 }

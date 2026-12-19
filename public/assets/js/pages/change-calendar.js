@@ -50,7 +50,7 @@ export async function renderChangeCalendarPage(navCtx) {
     path: '/changes',
     title: 'Change calendar',
     subtitle: 'Plan around approved windows, maintenance periods and change freezes. Weeks and times are UTC.',
-    actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a> ${canManage ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> <button type="button" class="btn btn-primary" data-action="new-window"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New window</button>' : ''}`,
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Releases</a> ${canManage ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> <button type="button" class="btn btn-primary" data-action="new-window"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New window</button>' : ''}`,
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading change calendar…</div></div>',
   });
 
@@ -65,15 +65,18 @@ export async function renderChangeCalendarPage(navCtx) {
 
   const changes = Array.isArray(calendar.changes) ? calendar.changes : [];
   const windows = Array.isArray(calendar.windows) ? calendar.windows : [];
+  const releases = Array.isArray(calendar.releases) ? calendar.releases : [];
   const monthStart = isoDay(anchor);
   const monthEnd = isoDay(new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 0)));
   const monthWindows = windows.filter((w) => w.start.slice(0, 10) <= monthEnd && w.end.slice(0, 10) >= monthStart);
+  const monthReleases = releases.filter((r) => r.plannedStart.slice(0, 10) <= monthEnd && r.plannedEnd.slice(0, 10) >= monthStart);
   const days = [];
   for (let i = 0; i < 42; i++) {
     const date = addDays(isoDay(gridStart), i);
     const day = isoDay(date);
     const dayChanges = changes.filter((c) => overlapsDay(c.plannedStart, c.plannedEnd, day));
     const dayWindows = windows.filter((w) => overlapsDay(w.start, w.end, day));
+    const dayReleases = releases.filter((r) => overlapsDay(r.plannedStart, r.plannedEnd, day));
     const inMonth = date.getUTCMonth() === anchor.getUTCMonth();
     const isToday = day === isoDay(new Date());
     days.push(`
@@ -81,6 +84,7 @@ export async function renderChangeCalendarPage(navCtx) {
         <div class="tt-cal-day-num">${escapeHtml(String(date.getUTCDate()))}</div>
         <div class="tt-cal-day-items">
           ${dayWindows.map((w) => `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(w.typeLabel || w.type)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`).join('')}
+          ${dayReleases.map((r) => `<a class="tt-cal-event tt-cal-release" href="#/releases/${encodeURIComponent(r.id)}" data-cal-release="${escapeHtml(r.id)}" title="${escapeHtml(`${r.reference} · ${r.name} · ${r.plannedStart} → ${r.plannedEnd} UTC · ${r.changeCount} linked change${r.changeCount === 1 ? '' : 's'}`)}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${badge(r.statusLabel || r.status, r.statusColor || 'secondary')} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(String(r.changeCount || 0))} chg</span>${r.hasFreezeConflict ? ' ⚠' : ''}${r.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
           ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' · ' + c.title)}">${badge(c.statusLabel || c.status, c.statusColor || 'secondary')} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' ⚠' : ''}${c.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
         </div>
       </div>`);
@@ -99,6 +103,7 @@ export async function renderChangeCalendarPage(navCtx) {
         <span class="tt-chip"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Change</span>
         <span class="tt-chip"><i class="bi bi-snow" aria-hidden="true"></i>Freeze</span>
         <span class="tt-chip"><i class="bi bi-tools" aria-hidden="true"></i>Maintenance</span>
+        <span class="tt-chip"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release</span>
       </div>
     </div>
     <div class="tt-calendar tt-card mb-4">
@@ -130,6 +135,31 @@ export async function renderChangeCalendarPage(navCtx) {
               <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-window" data-window-id="${escapeHtml(w.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
             </div>` : ''}
           </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No change freezes or maintenance windows overlap this month.</div>'}
+      </div>
+    </section>
+    <section class="tt-card mt-4" aria-labelledby="calendar-releases-title">
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title" id="calendar-releases-title"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release windows this month</h2>
+          <p class="tt-card-subtitle">Planned deployment windows with linked change counts, collision and freeze warnings. Open a release to run go/no-go checks and record outcomes.</p>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="#/releases"><i class="bi bi-list-ul me-1" aria-hidden="true"></i>All releases</a>
+      </div>
+      <div class="tt-card-body pt-1" data-calendar-releases>
+        ${monthReleases.length ? `<div class="tt-list-tight">${monthReleases.map((r) => `
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-calendar-release-id="${escapeHtml(r.id)}">
+            <div>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                ${badge(r.statusLabel || r.status, r.statusColor || 'secondary', r.statusIcon || 'bi-rocket-takeoff')}
+                <a class="fw-semibold" href="#/releases/${encodeURIComponent(r.id)}"><span class="tt-mono">${escapeHtml(r.reference)}</span> · ${escapeHtml(r.name)}</a>
+                ${r.version ? `<span class="tt-chip">v${escapeHtml(r.version)}</span>` : ''}
+                ${r.hasFreezeConflict ? badge(`${r.freezeCount} freeze conflict${r.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
+                ${r.hasCollisions ? badge(`${r.collisionCount} collision${r.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
+              </div>
+              <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(r.plannedStart)} → ${escapeHtml(r.plannedEnd)} UTC · ${escapeHtml(String(r.changeCount || 0))} linked change${(r.changeCount || 0) === 1 ? '' : 's'}</div>
+            </div>
+            <a class="btn btn-sm btn-outline-secondary" href="#/releases/${encodeURIComponent(r.id)}">Open release</a>
+          </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No release windows overlap this month.</div>'}
       </div>
     </section>`;
 

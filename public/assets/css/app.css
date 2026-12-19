@@ -2767,6 +2767,8 @@ a.tt-asset-linked:hover {
 .tt-cal-freeze { background: rgba(240, 88, 107, 0.18); color: #f0586b; border-left: 3px solid #f0586b; }
 .tt-cal-maintenance { background: rgba(79, 140, 255, 0.16); color: #6ea8ff; border-left: 3px solid #4f8cff; }
 .tt-cal-change { background: rgba(127, 127, 127, 0.12); color: inherit; }
+.tt-cal-release { background: rgba(155, 108, 255, 0.16); color: #b18cff; border-left: 3px solid #9b6cff; }
+.tt-cal-release:hover { background: rgba(155, 108, 255, 0.26); color: #cbb3ff; }
 .tt-cal-change:hover { background: rgba(127, 127, 127, 0.22); }
 @media (max-width: 767.98px) {
   .tt-cal-day { min-height: 78px; padding: 0.3rem; }

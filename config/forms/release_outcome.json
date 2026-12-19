@@ -1,0 +1,60 @@
+{
+  "id": "release_outcome",
+  "title": "Record deployment outcome",
+  "description": "Record whether the release deployed successfully or was rolled back/failed. Switching to deployed auto-completes linked in-progress changes; rolled-back/failed outcomes mark them failed.",
+  "submitLabel": "Record outcome",
+  "fields": [
+    {
+      "name": "outcome",
+      "label": "Deployment outcome",
+      "type": "select",
+      "col": 12,
+      "required": true,
+      "requiredMessage": "Select the deployment outcome.",
+      "options": [
+        { "value": "deployed", "label": "Deployed successfully" },
+        { "value": "rolled_back", "label": "Rolled back" },
+        { "value": "failed", "label": "Failed and rolled back" }
+      ]
+    },
+    {
+      "name": "verificationResult",
+      "label": "Verification result",
+      "type": "select",
+      "col": 12,
+      "default": "verified",
+      "options": [
+        { "value": "verified", "label": "Verified / passed" },
+        { "value": "failed", "label": "Verification failed" },
+        { "value": "not_verified", "label": "Not verified yet" }
+      ]
+    },
+    {
+      "name": "outcomeNotes",
+      "label": "Deployment / outcome notes",
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 5000,
+      "rows": 3,
+      "placeholder": "What happened during deployment and post-deployment verification?"
+    },
+    {
+      "name": "rollbackReason",
+      "label": "Rollback / failure reason",
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000,
+      "rows": 2,
+      "help": "Required when the outcome is rolled back or failed.",
+      "placeholder": "Why was the release rolled back or marked failed?"
+    },
+    {
+      "name": "incidentIds",
+      "label": "Linked post-release incidents",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "releaseIncidents",
+      "help": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release."
+    }
+  ]
+}

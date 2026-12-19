@@ -3001,6 +3001,20 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(1, count($fixtureInbox), 'Work Plaza fixture appears in manager approval inbox');
     $enabledDemoPlugins = $app->workspacePlugins->enabledIds($tenant->id);
     ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
+    // Standing release/deployment fixtures: planned, ready and rolled-back releases with linked PIR/action.
+    $demoReleases = $app->releasesRepo->forTenant($tenant->id);
+    ok(count($demoReleases) >= 3, 'demo verification releases seeded');
+    $releaseStatuses = array_values(array_unique(array_map(static fn ($r): string => $r->status, $demoReleases)));
+    ok(in_array('planned', $releaseStatuses, true) && in_array('ready', $releaseStatuses, true) && in_array('rolled_back', $releaseStatuses, true), 'verification releases cover planned, ready and rolled-back states');
+    $rolledFixture = null;
+    foreach ($demoReleases as $releaseRow) {
+        if ($releaseRow->outcome === 'failed') { $rolledFixture = $releaseRow; break; }
+    }
+    ok($rolledFixture !== null, 'demo verification includes a failed/rolled-back release');
+    ok($rolledFixture->rollbackReason !== null && $rolledFixture->rollbackReason !== '', 'rolled-back release fixture records rollback reason');
+    ok($rolledFixture->verificationResult === 'failed' && $rolledFixture->incidentIds !== [], 'rolled-back release fixture links incident and failed verification');
+    $rolledDetail = $app->releaseService->show($demoCtx, $rolledFixture->id);
+    ok(count($rolledDetail['linkedPirs']) >= 1 && count($rolledDetail['improvementActions']) >= 1, 'rolled-back release fixture links PIR and improvement action');
 
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);
@@ -6594,6 +6608,334 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
     ok(!$app->store->tenantFileExists($cloneTenant->id, 'service_catalog_items.json'), 'catalogue items removed with tenant deletion');
     $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
+});
+
+
+echo "\nRelease and deployment management\n";
+
+test('releases group approved changes, enforce go/no-go, freeze/collision checks and record deployment outcomes', function () use ($app, &$adminCtx, &$changeAgentCtx, &$changeManagerCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $owner = $app->usersRepo->forTenant($tenantId)[0] ?? null;
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($owner !== null && $group !== null, 'release fixture owner and group exist');
+    $ci1 = $app->assetService->create($adminCtx, ['name' => 'Release CI One ' . $tag, 'type' => 'service', 'supportGroupId' => $group->id]);
+    $ci2 = $app->assetService->create($adminCtx, ['name' => 'Release CI Two ' . $tag, 'type' => 'service', 'supportGroupId' => $group->id]);
+    $ci3 = $app->assetService->create($adminCtx, ['name' => 'Release CI Three ' . $tag, 'type' => 'service', 'supportGroupId' => $group->id]);
+    $ci4 = $app->assetService->create($adminCtx, ['name' => 'Release CI Four ' . $tag, 'type' => 'service', 'supportGroupId' => $group->id]);
+
+    $makeApprovedChange = function (string $ciId, string $day, string $title) use ($app, $changeAgentCtx, $changeManagerCtx) {
+        $change = $app->changeService->create($changeAgentCtx, changePayload([$ciId], $day . 'T10:00:00Z', $day . 'T12:00:00Z', ['title' => $title]));
+        $change = $app->changeService->submit($changeAgentCtx, $change->id);
+        return $app->changeService->approve($changeManagerCtx, $change->id, ['note' => 'Approved for release verification.']);
+    };
+
+    $chg1 = $makeApprovedChange($ci1->id, '2030-06-10', 'Release payroll change ' . $tag);
+    $chg2 = $makeApprovedChange($ci2->id, '2030-06-10', 'Release portal change ' . $tag);
+    $window = $app->calendarWindowService->create($changeAgentCtx, [
+        'name' => 'Release maintenance window ' . $tag, 'type' => 'maintenance',
+        'start' => '2030-06-10T09:00:00Z', 'end' => '2030-06-10T18:00:00Z', 'assetIds' => [$ci1->id, $ci2->id],
+    ]);
+
+    // Validation and permissions.
+    $e = expectHttp(fn () => $app->releaseService->create($changeAgentCtx, ['name' => 'Bad', 'plannedStart' => 'bad']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['plannedStart'], $e->details['fields']['plannedEnd']));
+    $e = expectHttp(fn () => $app->releaseService->create($changeAgentCtx, [
+        'name' => 'Invalid window release ' . $tag, 'plannedStart' => '2030-06-10T10:00:00Z', 'plannedEnd' => '2030-06-10T12:00:00Z',
+        'changeIds' => ['chg_missing_' . $tag],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['changeIds']));
+    expectHttp(fn () => $app->releaseService->create($requesterCtx, [
+        'name' => 'Requester release ' . $tag, 'plannedStart' => '2030-06-10T10:00:00Z', 'plannedEnd' => '2030-06-10T12:00:00Z',
+    ]), 403, 'forbidden');
+
+    $release = $app->releaseService->create($changeAgentCtx, [
+        'name' => 'June payroll & portal release ' . $tag,
+        'description' => 'Grouped approved payroll and portal changes for the June deployment window.',
+        'version' => '2030.06',
+        'ownerId' => $owner->id,
+        'supportGroupId' => $group->id,
+        'plannedStart' => '2030-06-10T10:00:00Z',
+        'plannedEnd' => '2030-06-10T14:00:00Z',
+        'maintenanceWindowId' => $window->id,
+        'changeIds' => [$chg1->id, $chg2->id],
+        'goNoGo' => [
+            ['label' => 'Release notes reviewed', 'done' => true],
+            ['label' => 'Go/no-go meeting complete', 'done' => false],
+        ],
+    ]);
+    ok(str_starts_with($release->reference, 'REL-'), 'release gets REL- reference');
+    same('planned', $release->status);
+    same($owner->id, $release->ownerId);
+    $detail = $app->releaseService->show($changeAgentCtx, $release->id);
+    same(2, $detail['linkedChangeCount']);
+    same(1, $detail['goNoGoCompleted']);
+    same(2, $detail['goNoGoTotal']);
+    ok($detail['maintenanceWindow'] !== null && $detail['maintenanceWindow']['name'] === 'Release maintenance window ' . $tag);
+    ok($detail['permissions']['canEdit'] && $detail['permissions']['canMarkReady'] && !$detail['permissions']['canStart']);
+    same($release->reference, $app->releaseService->show($changeManagerCtx, $release->id)['reference']);
+
+    // Go/no-go incomplete blocks ready; unapproved changes also block ready.
+    $e = expectHttp(fn () => $app->releaseService->markReady($changeAgentCtx, $release->id), 409, 'release_go_no_go_incomplete');
+    same(1, count($e->details['remaining']));
+    $draftChange = $app->changeService->create($changeAgentCtx, changePayload([$ci2->id], '2030-06-11T10:00:00Z', '2030-06-11T12:00:00Z', ['title' => 'Unapproved release change ' . $tag]));
+    $unapprovedRelease = $app->releaseService->create($changeAgentCtx, [
+        'name' => 'Unapproved release ' . $tag, 'version' => '0.1', 'ownerId' => $owner->id,
+        'plannedStart' => '2030-06-11T10:00:00Z', 'plannedEnd' => '2030-06-11T12:00:00Z',
+        'changeIds' => [$draftChange->id], 'goNoGo' => [['label' => 'All checks', 'done' => true]],
+    ]);
+    $e = expectHttp(fn () => $app->releaseService->markReady($changeAgentCtx, $unapprovedRelease->id), 409, 'release_changes_not_approved');
+    same($draftChange->id, $e->details['changes'][0]['id']);
+    $cancelledRelease = $app->releaseService->cancel($changeAgentCtx, $unapprovedRelease->id, ['reason' => 'Deferred pending change approval.']);
+    same('cancelled', $cancelledRelease->status);
+    expectHttp(fn () => $app->releaseService->cancel($changeAgentCtx, $unapprovedRelease->id, []), 409, 'release_not_cancellable');
+
+    // Complete checklist and mark ready.
+    $updated = $app->releaseService->update($changeAgentCtx, $release->id, [
+        'goNoGo' => [
+            ['label' => 'Release notes reviewed', 'done' => true],
+            ['label' => 'Go/no-go meeting complete', 'done' => true],
+        ],
+    ]);
+    same(2, count($updated->goNoGo));
+    $ready = $app->releaseService->markReady($changeAgentCtx, $release->id);
+    same('ready', $ready->status);
+    expectHttp(fn () => $app->releaseService->markReady($changeAgentCtx, $release->id), 409, 'release_not_planned');
+
+    // Calendar feed includes the release window marker with linked change count.
+    $cal = $app->changeService->calendar($changeManagerCtx, '2030-06-01', '2030-06-30');
+    $marker = firstById($cal['releases'] ?? [], $release->id);
+    ok($marker !== null, 'calendar includes release marker');
+    same(2, $marker['linkedChangeCount'] ?? $marker['changeCount']);
+    ok(isset($marker['plannedStart'], $marker['plannedEnd'], $marker['statusLabel']));
+
+    // Freeze across the release window blocks start with 409 release_freeze.
+    $freeze = $app->calendarWindowService->create($changeAgentCtx, [
+        'name' => 'Release freeze ' . $tag, 'type' => 'freeze',
+        'start' => '2030-06-10T13:00:00Z', 'end' => '2030-06-10T15:00:00Z', 'assetIds' => [$ci1->id],
+    ]);
+    $detail = $app->releaseService->show($changeAgentCtx, $release->id);
+    ok($detail['hasFreezeConflict'] && $detail['freezeCount'] >= 1);
+    $cal = $app->changeService->calendar($changeManagerCtx, '2030-06-01', '2030-06-30');
+    $marker = firstById($cal['releases'] ?? [], $release->id);
+    ok($marker !== null && $marker['hasFreezeConflict']);
+    $e = expectHttp(fn () => $app->releaseService->start($changeAgentCtx, $release->id), 409, 'release_freeze');
+    ok(isset($e->details['freezes'][0]['name']));
+    $app->calendarWindowService->delete($changeAgentCtx, $freeze->id);
+
+    // Start deployment moves linked changes to in_progress.
+    $deploying = $app->releaseService->start($changeAgentCtx, $release->id);
+    same('deploying', $deploying->status);
+    ok($deploying->actualStart !== null);
+    same('in_progress', $app->changesRepo->find($tenantId, $chg1->id)->status);
+    same('in_progress', $app->changesRepo->find($tenantId, $chg2->id)->status);
+    $events = array_column($app->releaseService->show($changeAgentCtx, $release->id)['events'], 'type');
+    ok(in_array('release_ready', $events, true) && in_array('release_started', $events, true));
+
+    // Outcome validation and deployed outcome with linked incident.
+    $e = expectHttp(fn () => $app->releaseService->recordOutcome($changeAgentCtx, $release->id, ['outcome' => 'rolled_back']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['rollbackReason']));
+    $e = expectHttp(fn () => $app->releaseService->recordOutcome($changeAgentCtx, $release->id, ['outcome' => 'nope']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['outcome']));
+    $incident = $app->ticketService->create($adminCtx, [
+        'title' => 'Post-release issue ' . $tag, 'description' => 'Incident linked to release outcome verification.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'phone',
+        'requesterName' => 'Release Requester', 'requesterEmail' => 'release.' . $tag . '@northwind.example', 'notifyRequester' => false,
+    ]);
+    $app->ticketService->update($adminCtx, $incident['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($adminCtx, $incident['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Resolved after release verification.']);
+    $deployed = $app->releaseService->recordOutcome($changeAgentCtx, $release->id, [
+        'outcome' => 'deployed',
+        'outcomeNotes' => 'Deployment completed and smoke tests passed.',
+        'verificationResult' => 'verified',
+        'incidentIds' => [$incident['id']],
+    ]);
+    same('deployed', $deployed->status);
+    same('deployed', $deployed->outcome);
+    same('verified', $deployed->verificationResult);
+    same([$incident['id']], $deployed->incidentIds);
+    ok($deployed->actualEnd !== null);
+    same('completed', $app->changesRepo->find($tenantId, $chg1->id)->status);
+    same('completed', $app->changesRepo->find($tenantId, $chg2->id)->status);
+    $detail = $app->releaseService->show($changeAgentCtx, $release->id);
+    same('Deployed', $detail['outcomeLabel']);
+    same(1, count($detail['incidents']));
+    ok(in_array('release_outcome_recorded', array_column($detail['events'], 'type'), true));
+    expectHttp(fn () => $app->releaseService->update($changeAgentCtx, $release->id, ['name' => 'Edit after deployment']), 409, 'release_not_editable');
+
+    // Collision across linked changes blocks start with 409 release_collision.
+    $chg3 = $makeApprovedChange($ci3->id, '2030-06-12', 'Release collision base ' . $tag);
+    $releaseCollision = $app->releaseService->create($changeAgentCtx, [
+        'name' => 'Collision release ' . $tag, 'version' => '1.1', 'ownerId' => $owner->id,
+        'plannedStart' => '2030-06-12T10:00:00Z', 'plannedEnd' => '2030-06-12T12:00:00Z',
+        'changeIds' => [$chg3->id], 'goNoGo' => [['label' => 'Checked', 'done' => true]],
+    ]);
+    $app->releaseService->markReady($changeAgentCtx, $releaseCollision->id);
+    $conflicting = $app->changeService->create($changeAgentCtx, changePayload([$ci3->id], '2030-06-12T11:00:00Z', '2030-06-12T13:00:00Z', ['title' => 'Hard-scheduled conflicting change ' . $tag]));
+    $storedConflict = $app->changesRepo->find($tenantId, $conflicting->id);
+    ok($storedConflict !== null);
+    $storedConflict->status = 'approved';
+    $app->changesRepo->save($storedConflict);
+    $e = expectHttp(fn () => $app->releaseService->start($changeAgentCtx, $releaseCollision->id), 409, 'release_collision');
+    ok(isset($e->details['collisions'][0]['reference']));
+    $app->releaseService->cancel($changeAgentCtx, $releaseCollision->id, ['reason' => 'Collision could not be resolved.']);
+
+    // Failed / rolled-back outcome marks linked changes failed and links PIRs/actions.
+    $chg4 = $makeApprovedChange($ci4->id, '2030-06-13', 'Release rollback base ' . $tag);
+    $rollbackRelease = $app->releaseService->create($changeAgentCtx, [
+        'name' => 'Rollback release ' . $tag, 'version' => '1.2', 'ownerId' => $owner->id,
+        'plannedStart' => '2030-06-13T10:00:00Z', 'plannedEnd' => '2030-06-13T12:00:00Z',
+        'changeIds' => [$chg4->id], 'goNoGo' => [['label' => 'Checked', 'done' => true]],
+    ]);
+    $app->releaseService->markReady($changeAgentCtx, $rollbackRelease->id);
+    $app->releaseService->start($changeAgentCtx, $rollbackRelease->id);
+    $rolled = $app->releaseService->recordOutcome($changeAgentCtx, $rollbackRelease->id, [
+        'outcome' => 'failed',
+        'outcomeNotes' => 'Verification failed after rollout; rollback executed.',
+        'rollbackReason' => 'Service health checks failed after deployment.',
+        'verificationResult' => 'failed',
+        'incidentIds' => [$incident['id']],
+    ]);
+    same('rolled_back', $rolled->status);
+    same('failed', $rolled->outcome);
+    same('failed', $app->changesRepo->find($tenantId, $chg4->id)->status);
+    $pir = $app->pirService->create($adminCtx, [
+        'ticketId' => $incident['id'], 'releaseId' => $rolled->id, 'changeId' => $chg4->id,
+        'title' => 'Release rollback PIR ' . $tag, 'status' => 'draft',
+        'summary' => 'Review release rollback and verification gap.',
+    ]);
+    same($rolled->id, $pir->releaseId);
+    same($chg4->id, $pir->changeId);
+    $action = $app->improvementActionService->create($adminCtx, [
+        'title' => 'Release rollback improvement ' . $tag,
+        'description' => 'Add connectivity validation to release go/no-go checks.',
+        'sourceType' => 'release_failure', 'sourceId' => $rolled->id, 'sourceLabel' => $rolled->reference,
+        'priority' => 'high', 'status' => 'open', 'ownerId' => $owner->id, 'dueDate' => '2026-12-31',
+    ]);
+    $rollbackDetail = $app->releaseService->show($changeAgentCtx, $rolled->id);
+    same('Failed and rolled back', $rollbackDetail['outcomeLabel']);
+    ok(in_array($pir->id, array_column($rollbackDetail['linkedPirs'], 'id'), true));
+    ok(in_array($action->id, array_column($rollbackDetail['improvementActions'], 'id'), true));
+    expectHttp(fn () => $app->pirService->create($adminCtx, ['ticketId' => $incident['id'], 'releaseId' => 'rel_missing', 'title' => 'Bad PIR release link']), 422, 'validation_failed');
+
+    // KPIs include release deployment outcome metrics.
+    $kpi = $app->reportingService->kpiReport($adminCtx, ['from' => '2026-01-01', 'to' => '2027-12-31', 'timezone' => 'UTC']);
+    ok(($kpi['kpis']['releases']['volume'] ?? 0) >= 3);
+    ok(($kpi['kpis']['releases']['deployed'] ?? 0) >= 1);
+    ok(($kpi['kpis']['releases']['rolledBack'] ?? 0) >= 1);
+    ok(($kpi['kpis']['releases']['failed'] ?? 0) >= 1);
+    ok(isset($kpi['kpis']['releases']['successRatePercent'], $kpi['kpis']['releases']['failureRatePercent'], $kpi['kpis']['releases']['averageLeadHours']));
+    ok(isset($kpi['kpis']['changes']['rollbackRatePercent'], $kpi['kpis']['changes']['averageLeadHours'], $kpi['kpis']['changes']['emergencyPercent']));
+    $definitions = $app->reportingService->reportDefinitions()['definitions'];
+    ok(in_array('releases', array_column($definitions, 'id'), true), 'release KPI definition exposed');
+
+    // Scoped CI/queue rules match change visibility.
+    $scopedUser = $app->userService->create($adminCtx, [
+        'name' => 'Scoped Release Coordinator ' . $tag, 'email' => 'release.scope.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ci1->id]],
+    ]);
+    $scopedCtx = $app->auth->contextForUser($scopedUser);
+    $scopedOverview = $app->releaseService->overview($scopedCtx);
+    ok(in_array($release->id, array_column($scopedOverview['items'], 'id'), true), 'CI-scoped coordinator sees release on scoped CI');
+    same($release->reference, $app->releaseService->show($scopedCtx, $release->id)['reference']);
+    $otherScopedUser = $app->userService->create($adminCtx, [
+        'name' => 'Other Scoped Release Coordinator ' . $tag, 'email' => 'release.other.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:change_coordinator', 'scopeType' => 'ci', 'scopeId' => $ci4->id]],
+    ]);
+    // Use a CI not linked to the deployed release (ci4 is linked to the rolled-back release, not $release).
+    $otherScopedCtx = $app->auth->contextForUser($otherScopedUser);
+    ok(!in_array($release->id, array_column($app->releaseService->overview($otherScopedCtx)['items'], 'id'), true), 'other CI scope cannot list release');
+    expectHttp(fn () => $app->releaseService->show($otherScopedCtx, $release->id), 404, 'release_not_found');
+    expectHttp(fn () => $app->releaseService->start($requesterCtx, $release->id), 403, 'forbidden');
+});
+
+test('release data transfers/clones with remapped references and is cascade-deleted with the tenant', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $sourceReleases = $app->releasesRepo->forTenant($tenantId);
+    ok(count($sourceReleases) >= 1, 'release fixtures exist for transfer');
+    $source = null;
+    foreach ($sourceReleases as $release) {
+        if ($release->outcome === 'failed' && $release->changeIds !== [] && $release->incidentIds !== []) {
+            $source = $release;
+            break;
+        }
+    }
+    if ($source === null) {
+        $source = $sourceReleases[0];
+    }
+    $blueprint = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'blueprint']);
+    ok(isset($blueprint['sections']['releases']) && count($blueprint['sections']['releases']) >= 1, 'blueprint includes releases');
+    $full = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full']);
+    ok(isset($full['sections']['releases']) && count($full['sections']['releases']) >= 1, 'full export includes releases');
+    $exported = firstById($full['sections']['releases'], $source->id);
+    ok($exported !== null && ($exported['outcome'] ?? null) === $source->outcome, 'release outcome metadata exported');
+    if ($source->rollbackReason !== null) {
+        same($source->rollbackReason, $exported['rollbackReason'] ?? null);
+    }
+
+    $cloneName = 'Release Clone ' . $tag;
+    $cloneSlug = 'release-clone-' . strtolower($tag);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $full, ['name' => $cloneName, 'slug' => $cloneSlug]);
+    $newTenantId = (string) $clone['tenant']['id'];
+    ok(($clone['counts']['releases'] ?? 0) >= count($sourceReleases), 'clone reports imported releases');
+    $clonedReleases = $app->releasesRepo->forTenant($newTenantId);
+    same(count($sourceReleases), count($clonedReleases));
+    $clonedChanges = $app->changesRepo->forTenant($newTenantId);
+    $clonedChangeIds = array_map(static fn ($c): string => $c->id, $clonedChanges);
+    $clonedSource = null;
+    foreach ($clonedReleases as $candidate) {
+        if ($candidate->name === $source->name) {
+            $clonedSource = $candidate;
+            break;
+        }
+    }
+    ok($clonedSource !== null, 'cloned release exists');
+    ok($clonedSource->id !== $source->id, 'cloned release id is remapped');
+    ok(str_starts_with($clonedSource->reference, 'REL-'), 'cloned release gets a fresh REL- reference');
+    same(count($clonedReleases), count(array_unique(array_map(static fn ($r): string => $r->reference, $clonedReleases))), 'cloned release references are unique');
+    same($source->outcome, $clonedSource->outcome);
+    same($source->verificationResult, $clonedSource->verificationResult);
+    same($source->rollbackReason, $clonedSource->rollbackReason);
+    same($source->outcomeNotes, $clonedSource->outcomeNotes);
+    same(count($source->changeIds), count($clonedSource->changeIds), 'cloned release keeps linked change count');
+    foreach ($clonedSource->changeIds as $changeId) {
+        ok(in_array($changeId, $clonedChangeIds, true), 'release changeIds remapped to cloned changes');
+        ok(!in_array($changeId, $source->changeIds, true), 'release changeIds do not keep old ids');
+    }
+    same(count($source->incidentIds), count($clonedSource->incidentIds), 'cloned release keeps linked incident count');
+    foreach ($clonedSource->incidentIds as $incidentId) {
+        ok($app->ticketsRepo->find($newTenantId, $incidentId) !== null, 'release incidentIds remapped to cloned tickets');
+    }
+    if ($source->supportGroupId !== null) {
+        ok($clonedSource->supportGroupId !== null && $clonedSource->supportGroupId !== $source->supportGroupId, 'release support group remapped');
+    }
+    if ($source->maintenanceWindowId !== null) {
+        ok($clonedSource->maintenanceWindowId !== null && $clonedSource->maintenanceWindowId !== $source->maintenanceWindowId, 'maintenance window remapped');
+    }
+    $clonedPirs = $app->pirRepo->forTenant($newTenantId);
+    $linkedPir = null;
+    foreach ($clonedPirs as $pir) {
+        if ($pir->releaseId === $clonedSource->id) {
+            $linkedPir = $pir;
+            break;
+        }
+    }
+    ok($linkedPir !== null, 'PIR releaseId remapped to cloned release');
+    $clonedActions = $app->improvementActionsRepo->forTenant($newTenantId);
+    $linkedAction = null;
+    foreach ($clonedActions as $action) {
+        if ($action->sourceType === 'release_failure' && $action->sourceId === $clonedSource->id) {
+            $linkedAction = $action;
+            break;
+        }
+    }
+    ok($linkedAction !== null, 'improvement action release sourceId remapped');
+
+    $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $cloneSlug]);
+    same([], $app->releasesRepo->forTenant($newTenantId), 'releases cascade-deleted with tenant');
 });
 
 test('KPI reporting read models respect dates, timezones, filters, bounded limits, permissions and CSV export', function () use ($app, &$adminCtx, &$requesterCtx): void {

@@ -587,6 +587,38 @@ final class ItsmConfig
         return in_array($group, ['current', 'upcoming', 'past'], true) ? $group : 'upcoming';
     }
 
+    /** @return array<int, array<string, mixed>> */
+    public function releaseStatuses(): array
+    {
+        return $this->data['releaseStatuses'] ?? [];
+    }
+
+    public function releaseStatus(string $id): ?array
+    {
+        return $this->find($this->releaseStatuses(), $id);
+    }
+
+    /** @return string[] */
+    public function releaseStatusIds(): array
+    {
+        return array_map(static fn (array $s): string => (string) $s['id'], $this->releaseStatuses());
+    }
+
+    public function releaseStatusLabel(string $id): string
+    {
+        return (string) ($this->releaseStatus($id)['label'] ?? $id);
+    }
+
+    public function releaseStatusColor(string $id): string
+    {
+        return (string) ($this->releaseStatus($id)['color'] ?? 'secondary');
+    }
+
+    public function releaseStatusIcon(string $id): string
+    {
+        return (string) ($this->releaseStatus($id)['icon'] ?? 'bi-circle');
+    }
+
     /** Convert any config list with `id` + `label` keys into id => label. */
     public function labelMap(string $key): array
     {

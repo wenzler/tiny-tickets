@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Contracts\PirRepositoryInterface;
+use TinyTickets\Contracts\ReleaseRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -30,6 +32,8 @@ final class PirService
         private readonly PirRepositoryInterface $repo,
         private readonly TicketRepositoryInterface $tickets,
         private readonly UserRepositoryInterface $users,
+        private readonly ?ChangeRepositoryInterface $changes = null,
+        private readonly ?ReleaseRepositoryInterface $releases = null,
     ) {
     }
 
@@ -94,6 +98,8 @@ final class PirService
             createdById: $ctx->user->id,
             createdAt: $now,
             updatedAt: $now,
+            releaseId: $clean['releaseId'],
+            changeId: $clean['changeId'],
         );
         $this->repo->save($pir);
         return $pir;
@@ -129,6 +135,8 @@ final class PirService
             createdById: $existing->createdById,
             createdAt: $existing->createdAt,
             updatedAt: $now,
+            releaseId: $clean['releaseId'],
+            changeId: $clean['changeId'],
         );
         $this->repo->save($pir);
         return $pir;
@@ -242,6 +250,16 @@ final class PirService
             }
         }
         $clean['facilitatorId'] = $facilitatorId !== '' ? $facilitatorId : null;
+        $releaseId = Input::str($input, 'releaseId', $existing?->releaseId ?? '') ?? '';
+        if ($releaseId !== '' && $this->releases !== null && $this->releases->find($ctx->tenant->id, $releaseId) === null) {
+            $errors['releaseId'] = 'Select a release in this tenant.';
+        }
+        $changeId = Input::str($input, 'changeId', $existing?->changeId ?? '') ?? '';
+        if ($changeId !== '' && $this->changes !== null && $this->changes->find($ctx->tenant->id, $changeId) === null) {
+            $errors['changeId'] = 'Select a change in this tenant.';
+        }
+        $clean['releaseId'] = $releaseId !== '' ? $releaseId : null;
+        $clean['changeId'] = $changeId !== '' ? $changeId : null;
         return $clean;
     }
 }

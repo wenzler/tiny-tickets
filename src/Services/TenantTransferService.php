@@ -26,6 +26,7 @@ use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\PirDTO;
 use TinyTickets\Dto\ProblemDTO;
 use TinyTickets\Dto\ProjectDTO;
+use TinyTickets\Dto\ReleaseDTO;
 use TinyTickets\Dto\SprintDTO;
 use TinyTickets\Dto\StandupDTO;
 use TinyTickets\Dto\StandupSessionDTO;
@@ -67,7 +68,7 @@ final class TenantTransferService
     public const SCHEMA_VERSION = 1;
     private const COUNTER_BUCKETS = [
         'ticketCounters', 'assetCounters', 'changeCounters',
-        'problemCounters', 'serviceRequestCounters', 'knowledgeCounters',
+        'problemCounters', 'serviceRequestCounters', 'knowledgeCounters', 'releaseCounters',
     ];
     private const FULL_SECTIONS = [
         'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'pirs', 'improvementActions', 'attachments', 'majorIncidentUpdates',
@@ -131,6 +132,7 @@ final class TenantTransferService
             'knowledge' => array_map(static fn (KnowledgeArticleDTO $k): array => $k->toArray(), $this->app->knowledgeRepo->forTenant($tenantId)),
             'changeTemplates' => array_map(static fn (ChangeTemplateDTO $t): array => $t->toArray(), $this->app->changeTemplatesRepo->forTenant($tenantId)),
             'calendarWindows' => array_map(static fn (ChangeCalendarWindowDTO $w): array => $w->toArray(), $this->app->calendarWindowsRepo->forTenant($tenantId)),
+            'releases' => array_map(static fn (ReleaseDTO $r): array => $r->toArray(), $this->app->releasesRepo->forTenant($tenantId)),
             'mailQueues' => array_map(static fn (MailQueueDTO $m): array => $m->toArray(), $this->app->mailQueuesRepo->forTenant($tenantId)),
             'views' => array_map(static fn ($v): array => $v->toArray(), $this->app->viewsRepo->forTenant($tenantId)),
             'vulnerabilities' => array_map(static fn ($v): array => $v->toArray(), $this->app->vulnerabilitiesRepo->forTenant($tenantId)),
@@ -1084,6 +1086,7 @@ final class TenantTransferService
 
         // --- Calendar windows --------------------------------------------
         $counts['calendarWindows'] = 0;
+        $windowMap = [];
         $existingWindows = [];
         if (!$isDryPlaceholder) {
             foreach ($this->app->calendarWindowsRepo->forTenant($realTarget) as $w) {
@@ -1096,7 +1099,11 @@ final class TenantTransferService
             }
             $key = ((string) ($raw['name'] ?? '')) . '|' . ((string) ($raw['start'] ?? ''));
             $existing = $existingWindows[$key] ?? null;
+            $oldWindowId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
             $raw['id'] = $existing?->id ?? Ids::new('cw');
+            if ($oldWindowId !== null) {
+                $windowMap[$oldWindowId] = $raw['id'];
+            }
             $raw['tenantId'] = $realTarget;
             $assetIds = [];
             foreach (($raw['assetIds'] ?? []) as $oldAssetId) {
@@ -1189,7 +1196,61 @@ final class TenantTransferService
         $feedbackMap = [];
         $pirMap = [];
         $deferredDuplicateLinks = [];
+        $releaseMap = [];
         $full = ($sections['counters'] ?? null) !== null || array_key_exists('tickets', $sections) || array_key_exists('changes', $sections);
+        $importReleases = function () use ($sections, $realTarget, $dry, $ctx, $userMap, $groupMap, $windowMap, &$changeMap, &$ticketMap, &$counts, &$releaseMap): void {
+            $counts['releases'] = 0;
+            foreach (($sections['releases'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldReleaseId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newReleaseId = Ids::new('rel');
+                if ($oldReleaseId !== null) {
+                    $releaseMap[$oldReleaseId] = $newReleaseId;
+                }
+                $raw['id'] = $newReleaseId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'REL-000000') : $this->app->sequenceRepo->nextReleaseNumber($realTarget);
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['maintenanceWindowId'] = $this->mapId($raw['maintenanceWindowId'] ?? null, $windowMap);
+                $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
+                $raw['incidentIds'] = $this->mapList($raw['incidentIds'] ?? [], $ticketMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $raw['cancelledById'] = $this->mapId($raw['cancelledById'] ?? null, $userMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $goNoGo = [];
+                foreach (($raw['goNoGo'] ?? []) as $item) {
+                    if (is_string($item)) {
+                        $label = trim($item);
+                        if ($label !== '') {
+                            $goNoGo[] = ['id' => Ids::new('gng'), 'label' => $label, 'done' => false, 'notes' => ''];
+                        }
+                        continue;
+                    }
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $label = trim((string) ($item['label'] ?? $item['title'] ?? $item['name'] ?? ''));
+                    if ($label === '') {
+                        continue;
+                    }
+                    $goNoGo[] = [
+                        'id' => Ids::new('gng'),
+                        'label' => $label,
+                        'done' => (bool) ($item['done'] ?? false),
+                        'notes' => trim((string) ($item['notes'] ?? '')),
+                    ];
+                }
+                $raw['goNoGo'] = $goNoGo;
+                $raw['archived'] = false;
+                $counts['releases']++;
+                if (!$dry) {
+                    $this->app->releasesRepo->save(ReleaseDTO::fromArray($raw));
+                }
+            }
+        };
         if ($full && $includeTransactions) {
             // Tickets first (problems/changes reference them; feedback/PIR attach to them).
             $counts['tickets'] = 0;
@@ -1280,6 +1341,8 @@ final class TenantTransferService
                     $this->app->changesRepo->save(ChangeDTO::fromArray($raw));
                 }
             }
+
+            $importReleases();
 
             $counts['problems'] = 0;
             foreach (($sections['problems'] ?? []) as $raw) {
@@ -1377,6 +1440,8 @@ final class TenantTransferService
                 }
                 $raw['facilitatorId'] = $this->mapId($raw['facilitatorId'] ?? null, $userMap);
                 $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctx->user->id;
+                $raw['releaseId'] = $this->mapId($raw['releaseId'] ?? null, $releaseMap);
+                $raw['changeId'] = $this->mapId($raw['changeId'] ?? null, $changeMap);
                 $counts['pirs']++;
                 if (!$dry) {
                     $this->app->pirRepo->save(PirDTO::fromArray($raw));
@@ -1396,6 +1461,7 @@ final class TenantTransferService
                     'pir' => $pirMap,
                     'problem' => $problemMap,
                     'change_failure' => $changeMap,
+                    'release_failure' => $releaseMap,
                     'feedback' => $feedbackMap,
                     default => [],
                 };
@@ -1612,6 +1678,9 @@ final class TenantTransferService
             }
         } elseif ($full && !$includeTransactions) {
             $counts['transactionsSkipped'] = 1;
+        }
+        if (!($full && $includeTransactions)) {
+            $importReleases();
         }
 
         // --- Attachments --------------------------------------------------

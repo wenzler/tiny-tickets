@@ -584,6 +584,7 @@ final class SqlDocumentStore implements StorageInterface
             'sla_levels.json' => ['table' => 'sla_levels', 'columns' => ['criticality' => 'criticality', 'environment' => 'environment']],
             'change_templates.json' => ['table' => 'change_templates', 'columns' => ['name' => 'name', 'active' => 'active', 'version' => 'version']],
             'change_calendar_windows.json' => ['table' => 'change_calendar_windows', 'columns' => ['name' => 'name', 'type' => 'type', 'start_at' => 'start', 'end_at' => 'end', 'active' => 'active']],
+            'releases.json' => ['table' => 'releases', 'columns' => ['reference' => 'reference', 'name' => 'name', 'version' => 'version', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
             'feedback.json' => ['table' => 'feedback', 'columns' => ['ticket_id' => 'ticketId', 'score' => 'score', 'created_at' => 'createdAt']],
             'pirs.json' => ['table' => 'pirs', 'columns' => ['ticket_id' => 'ticketId', 'title' => 'title']],
             'improvement_actions.json' => ['table' => 'improvement_actions', 'columns' => ['priority' => 'priority', 'owner_id' => 'ownerId', 'source_type' => 'sourceType', 'source_id' => 'sourceId', 'due_date' => 'dueDate']],

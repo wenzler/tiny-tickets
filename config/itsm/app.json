@@ -8,6 +8,7 @@
     "changePrefix": "CHG-",
     "problemPrefix": "PRB-",
     "serviceRequestPrefix": "SR-",
-    "knowledgePrefix": "KB-"
+    "knowledgePrefix": "KB-",
+    "releasePrefix": "REL-"
   }
 }

@@ -35,7 +35,7 @@ function priorityBadge(priority) {
 }
 
 function sourceLabel(source) {
-  const map = { pir: 'Post-incident review', problem: 'Problem / known error', feedback: 'Customer feedback', change_failure: 'Failed change', audit: 'Audit finding', other: 'Other' };
+  const map = { pir: 'Post-incident review', problem: 'Problem / known error', feedback: 'Customer feedback', change_failure: 'Failed change', release_failure: 'Failed / rolled-back release', audit: 'Audit finding', other: 'Other' };
   return map[source] || source || 'Other';
 }
 

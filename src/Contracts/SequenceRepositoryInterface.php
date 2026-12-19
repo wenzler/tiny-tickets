@@ -20,4 +20,7 @@ interface SequenceRepositoryInterface
     public function nextServiceRequestNumber(string $tenantId): string;
 
     public function nextKnowledgeNumber(string $tenantId): string;
+
+    /** Atomically allocate the next human-readable release reference for a tenant. */
+    public function nextReleaseNumber(string $tenantId): string;
 }

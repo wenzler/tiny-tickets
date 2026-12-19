@@ -31,6 +31,7 @@ final class TenantDeletionService
         'mail_agents.json',
         'change_templates.json',
         'change_calendar_windows.json',
+        'releases.json',
         'feedback.json',
         'pirs.json',
         'improvement_actions.json',

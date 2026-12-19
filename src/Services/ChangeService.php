@@ -8,12 +8,14 @@ use DateTimeImmutable;
 use DateTimeZone;
 use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\ChangeRepositoryInterface;
+use TinyTickets\Contracts\ReleaseRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ChangeDTO;
+use TinyTickets\Dto\ReleaseDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
@@ -68,6 +70,7 @@ final class ChangeService
         private readonly ?ChangeTemplateService $templates = null,
         private readonly ?ChangeCalendarWindowService $calendarWindows = null,
         private readonly ?CustomerService $customers = null,
+        private readonly ?ReleaseRepositoryInterface $releases = null,
     ) {
     }
 
@@ -210,8 +213,11 @@ final class ChangeService
         $fromIso = $fromDate . 'T00:00:00.000Z';
         $toIso = $toDate . 'T23:59:59.999Z';
         $refs = $this->refs($ctx->tenant->id);
+        $allChanges = $this->changes->forTenant($ctx->tenant->id);
+        $changesById = [];
         $rows = [];
-        foreach ($this->changes->forTenant($ctx->tenant->id) as $change) {
+        foreach ($allChanges as $change) {
+            $changesById[$change->id] = $change;
             if (!$this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
                 continue;
             }
@@ -230,7 +236,119 @@ final class ChangeService
         $windows = $this->calendarWindows !== null
             ? $this->calendarWindows->rowsForRange($ctx->tenant->id, $fromIso, $toIso)
             : [];
-        return ['from' => $fromDate, 'to' => $toDate, 'changes' => $rows, 'windows' => $windows];
+        $releases = [];
+        if ($this->releases !== null) {
+            foreach ($this->releases->forTenant($ctx->tenant->id) as $release) {
+                if ($release->plannedStart >= $toIso || $release->plannedEnd <= $fromIso) {
+                    continue;
+                }
+                $linked = [];
+                $assetIds = [];
+                foreach ($release->changeIds as $changeId) {
+                    $change = $changesById[$changeId] ?? null;
+                    if ($change === null) {
+                        continue;
+                    }
+                    $linked[] = $change;
+                    foreach ($change->assetIds as $assetId) {
+                        if (!in_array($assetId, $assetIds, true)) {
+                            $assetIds[] = $assetId;
+                        }
+                    }
+                }
+                if (!$this->canViewReleaseFull($ctx, $release, $assetIds, $refs['assetsById'])) {
+                    continue;
+                }
+                $collisionCount = 0;
+                foreach ($linked as $change) {
+                    if (in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)) {
+                        $collisionCount += count($this->collisions($change, $refs['assetsById']));
+                    }
+                }
+                $freezes = $this->freezeConflictsForRelease($release, $assetIds, $refs['assetsById']);
+                $releases[] = [
+                    'id' => $release->id,
+                    'tenantId' => $release->tenantId,
+                    'reference' => $release->reference,
+                    'name' => $release->name,
+                    'version' => $release->version,
+                    'description' => $release->description,
+                    'status' => $release->status,
+                    'statusLabel' => $this->config->releaseStatusLabel($release->status),
+                    'statusColor' => $this->config->releaseStatusColor($release->status),
+                    'statusIcon' => $this->config->releaseStatusIcon($release->status),
+                    'plannedStart' => $release->plannedStart,
+                    'plannedEnd' => $release->plannedEnd,
+                    'changeIds' => array_values($release->changeIds),
+                    'changeCount' => count($release->changeIds),
+                    'linkedChangeCount' => count($linked),
+                    'hasCollisions' => $collisionCount > 0,
+                    'collisionCount' => $collisionCount,
+                    'hasFreezeConflict' => $freezes !== [],
+                    'freezeCount' => count($freezes),
+                    'outcome' => $release->outcome,
+                ];
+            }
+            usort($releases, static fn (array $a, array $b): int => [$a['plannedStart'], $a['id']] <=> [$b['plannedStart'], $b['id']]);
+        }
+        return ['from' => $fromDate, 'to' => $toDate, 'changes' => $rows, 'windows' => $windows, 'releases' => $releases];
+    }
+
+    /**
+     * Active freeze windows overlapping a release window for its affected CIs.
+     *
+     * @param string[] $assetIds
+     * @param array<string,AssetDTO> $assetsById
+     * @return array<int, array<string, mixed>>
+     */
+    private function freezeConflictsForRelease(ReleaseDTO $release, array $assetIds, array $assetsById): array
+    {
+        if ($this->calendarWindows === null) {
+            return [];
+        }
+        return $this->calendarWindows->freezeConflictsForWindow(
+            $release->tenantId,
+            $release->plannedStart,
+            $release->plannedEnd,
+            $assetIds,
+            $assetsById
+        );
+    }
+
+    /**
+     * Release visibility follows change visibility and scoped CI/queue rules.
+     * A release is visible when its linked changes' CIs (or its own support
+     * group) are inside the actor's change scope.
+     *
+     * @param string[] $assetIds
+     * @param array<string,AssetDTO> $assetsById
+     */
+    private function canViewReleaseFull(AuthContextDTO $ctx, ReleaseDTO $release, array $assetIds, array $assetsById): bool
+    {
+        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
+            if ($ctx->tenantCan($permission)) {
+                return true;
+            }
+        }
+        $queueIds = $release->supportGroupId !== null ? [$release->supportGroupId] : [];
+        foreach ($assetIds as $assetId) {
+            $asset = $assetsById[$assetId] ?? null;
+            if ($asset !== null && $asset->supportGroupId !== null && !in_array($asset->supportGroupId, $queueIds, true)) {
+                $queueIds[] = $asset->supportGroupId;
+            }
+        }
+        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
+            if (!$ctx->can($permission)) {
+                continue;
+            }
+            if ($assetIds !== [] && $ctx->allowsScoped($permission, 'ci', $assetIds)) {
+                return true;
+            }
+            if ($queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function calendarDate(string $value): ?string

@@ -4,9 +4,9 @@
   "submitLabel": "Save action",
   "fields": [
     { "name": "title", "label": "Action title", "type": "text", "col": 8, "required": true, "minLength": 5, "maxLength": 160, "requiredMessage": "Enter an action title." },
-    { "name": "sourceType", "label": "Source", "type": "select", "col": 4, "default": "other", "options": [ { "value": "pir", "label": "Post-incident review" }, { "value": "problem", "label": "Problem / known error" }, { "value": "feedback", "label": "Customer feedback" }, { "value": "change_failure", "label": "Failed change / rollback" }, { "value": "audit", "label": "Audit / compliance finding" }, { "value": "other", "label": "Other" } ] },
+    { "name": "sourceType", "label": "Source", "type": "select", "col": 4, "default": "other", "options": [ { "value": "pir", "label": "Post-incident review" }, { "value": "problem", "label": "Problem / known error" }, { "value": "feedback", "label": "Customer feedback" }, { "value": "change_failure", "label": "Failed change / rollback" }, { "value": "release_failure", "label": "Failed / rolled-back release" }, { "value": "audit", "label": "Audit / compliance finding" }, { "value": "other", "label": "Other" } ] },
     { "name": "sourceLabel", "label": "Source reference", "type": "text", "col": 6, "maxLength": 160, "placeholder": "e.g. PIR-… or INC-000123" },
-    { "name": "sourceId", "label": "Source record id", "type": "text", "col": 6, "maxLength": 100, "help": "Optional internal id of the PIR, problem, ticket or change." },
+    { "name": "sourceId", "label": "Source record id", "type": "text", "col": 6, "maxLength": 100, "help": "Optional internal id of the PIR, problem, ticket, change or release." },
     { "name": "priority", "label": "Priority", "type": "select", "col": 4, "default": "medium", "options": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" } ] },
     { "name": "status", "label": "Status", "type": "select", "col": 4, "default": "open", "options": [ { "value": "open", "label": "Open" }, { "value": "in_progress", "label": "In progress" }, { "value": "done", "label": "Done" }, { "value": "cancelled", "label": "Cancelled" } ] },
     { "name": "ownerId", "label": "Owner", "type": "select", "col": 4, "optionsSource": "assignableUsers", "emptyOption": "Unassigned" },

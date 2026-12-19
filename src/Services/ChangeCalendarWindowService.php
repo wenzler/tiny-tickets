@@ -144,16 +144,33 @@ final class ChangeCalendarWindowService
         if ($candidate->plannedStart === '' || $candidate->plannedEnd === '') {
             return [];
         }
-        $assets = $assets ?? $this->assetMap($candidate->tenantId);
+        return $this->freezeConflictsForWindow($candidate->tenantId, $candidate->plannedStart, $candidate->plannedEnd, $candidate->assetIds, $assets);
+    }
+
+    /**
+     * Active freeze windows overlapping an arbitrary UTC window for a set of
+     * affected CIs. Used by release deployment checks across the whole release
+     * window as well as individual changes.
+     *
+     * @param string[] $assetIds
+     * @param array<string, AssetDTO>|null $assets
+     * @return array<int, array<string, mixed>>
+     */
+    public function freezeConflictsForWindow(string $tenantId, string $start, string $end, array $assetIds, ?array $assets = null): array
+    {
+        if ($start === '' || $end === '') {
+            return [];
+        }
+        $assets = $assets ?? $this->assetMap($tenantId);
         $out = [];
-        foreach ($this->allForTenant($candidate->tenantId, true) as $window) {
+        foreach ($this->allForTenant($tenantId, true) as $window) {
             if ($window->type !== self::TYPE_FREEZE) {
                 continue;
             }
-            if ($candidate->plannedStart >= $window->end || $window->start >= $candidate->plannedEnd) {
+            if ($start >= $window->end || $window->start >= $end) {
                 continue;
             }
-            if ($window->assetIds !== [] && array_intersect($candidate->assetIds, $window->assetIds) === []) {
+            if ($window->assetIds !== [] && array_intersect($assetIds, $window->assetIds) === []) {
                 continue;
             }
             $out[] = $this->toApi($window, $assets) + ['appliesToAll' => $window->assetIds === []];

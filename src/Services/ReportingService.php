@@ -14,6 +14,7 @@ use TinyTickets\Dto\ImprovementActionDTO;
 use TinyTickets\Dto\KnowledgeArticleDTO;
 use TinyTickets\Dto\PirDTO;
 use TinyTickets\Dto\ProblemDTO;
+use TinyTickets\Dto\ReleaseDTO;
 use TinyTickets\Dto\ReportQueryDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\TicketDTO;
@@ -276,6 +277,7 @@ final class ReportingService
             $feedbacks[] = $fb;
         }
         $changes = array_map(static fn (array $r): ChangeDTO => ChangeDTO::fromArray($r), $read('changes'));
+        $releases = array_map(static fn (array $r): ReleaseDTO => ReleaseDTO::fromArray($r), $read('releases'));
         $problems = array_map(static fn (array $r): ProblemDTO => ProblemDTO::fromArray($r), $read('problems'));
         $requests = array_map(static fn (array $r): ServiceRequestDTO => ServiceRequestDTO::fromArray($r), $read('service_requests'));
         $knowledge = array_map(static fn (array $r): KnowledgeArticleDTO => KnowledgeArticleDTO::fromArray($r), $read('knowledge'));
@@ -391,6 +393,47 @@ final class ReportingService
         $changeStats['rollbackRatePercent'] = $changeStats['volume'] > 0 ? round($changeStats['failed'] / $changeStats['volume'] * 100, 1) : 0.0;
         unset($changeStats['leadSamples'], $changeStats['leadHoursTotal'], $changeStats['onTimeSamples'], $changeStats['onTimeMet']);
 
+        $releaseStats = [
+            'volume' => count($releases), 'planned' => 0, 'ready' => 0, 'deploying' => 0, 'deployed' => 0,
+            'rolledBack' => 0, 'failed' => 0, 'cancelled' => 0, 'linkedChanges' => 0, 'linkedIncidents' => 0,
+            'rollbackRatePercent' => 0.0, 'leadSamples' => 0, 'leadHoursTotal' => 0.0,
+            'onTimeSamples' => 0, 'onTimeMet' => 0, 'byStatus' => [],
+        ];
+        foreach ($releases as $release) {
+            $releaseStats['byStatus'][$release->status] = ($releaseStats['byStatus'][$release->status] ?? 0) + 1;
+            match ($release->status) {
+                'planned' => $releaseStats['planned']++,
+                'ready' => $releaseStats['ready']++,
+                'deploying' => $releaseStats['deploying']++,
+                'deployed' => $releaseStats['deployed']++,
+                'rolled_back' => $releaseStats['rolledBack']++,
+                'cancelled' => $releaseStats['cancelled']++,
+                default => null,
+            };
+            if ($release->status === 'rolled_back' && $release->outcome === 'failed') {
+                $releaseStats['failed']++;
+            }
+            $releaseStats['linkedChanges'] += count($release->changeIds);
+            $releaseStats['linkedIncidents'] += count($release->incidentIds);
+            if ($release->actualStart !== null) {
+                $releaseStats['leadSamples']++;
+                $releaseStats['leadHoursTotal'] += max(0, Dates::diffMs($release->createdAt, $release->actualStart) / 3600000);
+            }
+            if ($release->actualEnd !== null && $release->plannedEnd !== '') {
+                $releaseStats['onTimeSamples']++;
+                if ($release->actualEnd <= $release->plannedEnd) {
+                    $releaseStats['onTimeMet']++;
+                }
+            }
+        }
+        $releaseStats['averageLeadHours'] = $releaseStats['leadSamples'] > 0 ? round($releaseStats['leadHoursTotal'] / $releaseStats['leadSamples'], 2) : null;
+        $releaseStats['onTimePercent'] = $releaseStats['onTimeSamples'] > 0 ? (int) round($releaseStats['onTimeMet'] / $releaseStats['onTimeSamples'] * 100) : null;
+        $releaseDecided = $releaseStats['deployed'] + $releaseStats['rolledBack'];
+        $releaseStats['successRatePercent'] = $releaseDecided > 0 ? round($releaseStats['deployed'] / $releaseDecided * 100, 1) : null;
+        $releaseStats['failureRatePercent'] = $releaseDecided > 0 ? round($releaseStats['rolledBack'] / $releaseDecided * 100, 1) : null;
+        $releaseStats['rollbackRatePercent'] = $releaseStats['volume'] > 0 ? round($releaseStats['rolledBack'] / $releaseStats['volume'] * 100, 1) : 0.0;
+        unset($releaseStats['leadSamples'], $releaseStats['leadHoursTotal'], $releaseStats['onTimeSamples'], $releaseStats['onTimeMet']);
+
         $problemStats = ['volume' => count($problems), 'open' => 0, 'closed' => 0, 'knownErrors' => 0, 'backlogOver30Days' => 0, 'resolutionSamples' => 0, 'resolutionDaysTotal' => 0.0, 'linkedIncidents' => 0, 'byStatus' => []];
         $linkedIncidentIds = [];
         foreach ($problems as $p) {
@@ -470,6 +513,7 @@ final class ReportingService
                 'incidents' => $incident,
                 'service_requests' => $requestStats,
                 'changes' => $changeStats,
+                'releases' => $releaseStats,
                 'problems' => $problemStats,
                 'knowledge' => $knowledgeStats,
                 'improvement' => $improvementStats,

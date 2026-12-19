@@ -23,6 +23,7 @@ use TinyTickets\Modules\AssetModule;
 use TinyTickets\Modules\AttachmentModule;
 use TinyTickets\Modules\CategoryModule;
 use TinyTickets\Modules\ChangeModule;
+use TinyTickets\Modules\ReleaseModule;
 use TinyTickets\Modules\CoreModule;
 use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
@@ -49,6 +50,7 @@ use TinyTickets\Data\Json\JsonAttachmentRepository;
 use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
 use TinyTickets\Data\Json\JsonChangeRepository;
+use TinyTickets\Data\Json\JsonReleaseRepository;
 use TinyTickets\Data\Json\JsonChangeTemplateRepository;
 use TinyTickets\Data\Json\JsonViewRepository;
 use TinyTickets\Data\Json\JsonVulnerabilityRepository;
@@ -96,6 +98,7 @@ use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
+use TinyTickets\Services\ReleaseService;
 use TinyTickets\Services\ChangeTemplateService;
 use TinyTickets\Services\ChangeCalendarWindowService;
 use TinyTickets\Services\FeedbackService;
@@ -186,6 +189,7 @@ final class App
     public readonly AttachmentStorage $attachmentStorage;
     public readonly JsonArchiveStore $archiveStore;
     public readonly JsonChangeRepository $changesRepo;
+    public readonly JsonReleaseRepository $releasesRepo;
     public readonly JsonChangeTemplateRepository $changeTemplatesRepo;
     public readonly JsonChangeCalendarWindowRepository $calendarWindowsRepo;
     public readonly JsonFeedbackRepository $feedbackRepo;
@@ -222,6 +226,7 @@ final class App
     public readonly AssetService $assetService;
     public readonly AttachmentService $attachmentService;
     public readonly ChangeService $changeService;
+    public readonly ReleaseService $releaseService;
     public readonly ChangeTemplateService $changeTemplateService;
     public readonly ChangeCalendarWindowService $calendarWindowService;
     public readonly FeedbackService $feedbackService;
@@ -339,6 +344,7 @@ final class App
         $this->approvalsRepo = new JsonApprovalRepository($this->store);
         $this->majorIncidentUpdatesRepo = new JsonMajorIncidentUpdateRepository($this->store);
         $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
+        $this->releasesRepo = new JsonReleaseRepository($this->store);
         $this->changeTemplatesRepo = new JsonChangeTemplateRepository($this->store);
         $this->calendarWindowsRepo = new JsonChangeCalendarWindowRepository($this->store);
         $this->feedbackRepo = new JsonFeedbackRepository($this->store);
@@ -380,7 +386,8 @@ final class App
             (string) ($appConfig['changePrefix'] ?? 'CHG-'),
             (string) ($appConfig['problemPrefix'] ?? 'PRB-'),
             (string) ($appConfig['serviceRequestPrefix'] ?? 'SR-'),
-            (string) ($appConfig['knowledgePrefix'] ?? 'KB-')
+            (string) ($appConfig['knowledgePrefix'] ?? 'KB-'),
+            (string) ($appConfig['releasePrefix'] ?? 'REL-')
         );
 
         // --- Domain services -------------------------------------------------
@@ -482,10 +489,25 @@ final class App
             $this->categoryService,
             $this->changeTemplateService,
             $this->calendarWindowService,
-            $this->customerService
+            $this->customerService,
+            $this->releasesRepo
+        );
+        $this->releaseService = new ReleaseService(
+            $this->releasesRepo,
+            $this->sequenceRepo,
+            $this->changesRepo,
+            $this->changeService,
+            $this->assetsRepo,
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->calendarWindowService,
+            $this->ticketsRepo,
+            $this->pirRepo,
+            $this->improvementActionsRepo,
+            $this->itsm
         );
         $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo);
-        $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo);
+        $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo);
@@ -527,6 +549,7 @@ final class App
         $this->modules->register(new CoreModule());
         $this->modules->register(new IncidentModule());
         $this->modules->register(new ChangeModule());
+        $this->modules->register(new ReleaseModule());
         $this->modules->register(new ProblemModule());
         $this->modules->register(new RoutingRuleModule());
         $this->modules->register(new DataChangeModule());

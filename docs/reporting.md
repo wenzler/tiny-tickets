@@ -16,7 +16,7 @@
 
 ## KPI sections
 
-Incidents (volume, open/resolved, MTTA minutes, MTTR hours, first-response and resolution SLA %, reopen rate, aged backlog, open breaches, CSAT), service requests (volume, open/fulfilled, average fulfilment hours), changes (volume, completed/failed/cancelled, success/failure/rollback %, emergency %, lead hours, on-time %), problems (open/closed, known errors, backlog >30 days, average resolution days, linked incidents), knowledge (lifecycle counts, stale reviews >180 days), continual improvement (PIRs, actions by status, overdue actions) and customers/contracts (organisations, active contracts, contracts expiring within 90 days).
+Incidents (volume, open/resolved, MTTA minutes, MTTR hours, first-response and resolution SLA %, reopen rate, aged backlog, open breaches, CSAT), service requests (volume, open/fulfilled, average fulfilment hours), changes (volume, completed/failed/cancelled, success/failure/rollback %, emergency %, lead hours, on-time %), releases/deployment (volume, planned/ready/deploying/deployed/rolled-back/failed/cancelled, success/failure/rollback %, on-time %, average lead hours, linked changes and incidents), problems (open/closed, known errors, backlog >30 days, average resolution days, linked incidents), knowledge (lifecycle counts, stale reviews >180 days), continual improvement (PIRs, actions by status, overdue actions) and customers/contracts (organisations, active contracts, contracts expiring within 90 days).
 
 ## Offline read-model snapshots
 

@@ -122,6 +122,7 @@ echo '  Assets:    ' . $summary['assets'] . ' (' . $summary['servers'] . " serve
 echo '  Incidents: ' . $summary['incidents'] . "\n";
 echo '  Problems:  ' . $summary['problems'] . "\n";
 echo '  Changes:   ' . $summary['changes'] . "\n";
+if (isset($summary['releases'])) { echo '  Releases:  ' . $summary['releases'] . "\n"; }
 echo '  Requests:  ' . $summary['serviceRequests'] . "\n";
 echo '  Knowledge: ' . $summary['knowledgeArticles'] . "\n";
 echo '  Customers: ' . ($summary['customerOrganisations'] ?? 0) . ' organisations, ' . ($summary['customerContacts'] ?? 0) . ' contacts, ' . ($summary['customerSites'] ?? 0) . ' sites, ' . ($summary['customerContracts'] ?? 0) . " contracts\n";

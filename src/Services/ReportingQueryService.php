@@ -19,6 +19,7 @@ final class ReportingQueryService
     private const FILES = [
         'tickets' => 'tickets.json',
         'changes' => 'changes.json',
+        'releases' => 'releases.json',
         'problems' => 'problems.json',
         'service_requests' => 'service_requests.json',
         'knowledge' => 'knowledge.json',
@@ -33,6 +34,7 @@ final class ReportingQueryService
     private const SUPPORTED_FILTERS = [
         'tickets' => ['priority', 'category', 'groupId', 'serviceId', 'customerOrganisationId', 'contractId'],
         'changes' => ['category', 'serviceId', 'customerOrganisationId', 'contractId'],
+        'releases' => [],
         'problems' => ['priority', 'category', 'groupId', 'serviceId', 'customerOrganisationId', 'contractId'],
         'service_requests' => ['priority', 'category', 'groupId', 'serviceId', 'customerOrganisationId', 'contractId'],
         'knowledge' => ['category', 'serviceId'],

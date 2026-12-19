@@ -78,7 +78,7 @@ export async function renderChangesPage(navCtx) {
       ? 'Current implementations, upcoming schedule and past outcomes — with approval and collision handling.'
       : 'Basic information about approved and past changes affecting the configuration items you own.',
     actionsHtml: full
-      ? `${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> ${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
+      ? `${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Releases</a> ${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
       : '',
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading changes…</div></div>`,
   });

@@ -30,6 +30,7 @@ Template management requires `changes.manage`. Templates are per-tenant and incl
 **Changes → Calendar** (`#/change-calendar`) shows a monthly UTC calendar containing:
 
 - changes (colour by status, links to change detail, collision/freeze warning markers);
+- **releases** (rocket marker linking to `#/releases/{id}` with status, linked change count and collision/freeze warnings);
 - **freeze / blackout** windows (red snow marker);
 - **maintenance** windows (blue tools marker).
 
@@ -41,4 +42,4 @@ Calendar windows are stored in `change_calendar_windows.json` and managed by use
 - Submitting, approving or starting an overlapping change is blocked with HTTP `409` and error code `change_freeze` (`details.freezes`). Drafts can still be saved so coordinators can plan first.
 - Maintenance windows are informational planning aids; they do not block changes. The change-creation page's eight-day nearby strip shows both changes and windows and warns on freeze days.
 
-`GET /api/changes/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` returns `{from, to, changes, windows}`. The range is inclusive of UTC calendar days. Calendar windows are per-tenant, included in export/import/clone bundles and purged when a tenant is deleted.
+`GET /api/changes/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` returns `{from, to, changes, windows, releases}`. The range is inclusive of UTC calendar days. Release markers include the planned deployment window, status, linked change count and collision/freeze warnings; the month view also lists release windows for the month. Calendar windows and releases are per-tenant, included in export/import/clone bundles and purged when a tenant is deleted. See [`release-management.md`](release-management.md) for release grouping, go/no-go checks and deployment outcomes.

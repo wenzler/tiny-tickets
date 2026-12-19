@@ -85,7 +85,7 @@ export async function renderKpiReportPage(navCtx) {
   const shell = renderShell({
     path: '/reports/kpis',
     title: 'KPI report',
-    subtitle: 'Standard incident, request, change, problem, knowledge, improvement and customer KPIs with explicit date range, timezone, filters and bounded read-model queries.',
+    subtitle: 'Standard incident, request, change, release/deployment, problem, knowledge, improvement and customer KPIs with explicit date range, timezone, filters and bounded read-model queries.',
     actionsHtml: '',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading KPI report…</div></div>',
   });
@@ -157,6 +157,7 @@ export async function renderKpiReportPage(navCtx) {
       <div class="col-xl-6" data-kpi-section="incidents">${sectionCard('incidents', 'Incidents', 'bi-ticket-perforated', k.incidents)}</div>
       <div class="col-xl-6" data-kpi-section="service_requests">${sectionCard('service_requests', 'Service requests', 'bi-cart-check', k.service_requests)}</div>
       <div class="col-xl-6" data-kpi-section="changes">${sectionCard('changes', 'Changes', 'bi-arrow-left-right', k.changes)}</div>
+      <div class="col-xl-6" data-kpi-section="releases">${sectionCard('releases', 'Releases & deployment', 'bi-rocket-takeoff', k.releases)}</div>
       <div class="col-xl-6" data-kpi-section="problems">${sectionCard('problems', 'Problems', 'bi-life-preserver', k.problems)}</div>
       <div class="col-xl-6" data-kpi-section="knowledge">${sectionCard('knowledge', 'Knowledge', 'bi-journal-bookmark', k.knowledge)}</div>
       <div class="col-xl-6" data-kpi-section="improvement">${sectionCard('improvement', 'Continual improvement', 'bi-graph-up-arrow', k.improvement)}</div>
