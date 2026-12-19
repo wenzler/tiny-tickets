@@ -161,6 +161,9 @@ use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\MajorIncidentService;
 use TinyTickets\Services\WorkPlazaService;
+use TinyTickets\Services\TinyTicketsPortalApi;
+use TinyTickets\Services\LocalWorkPlazaApiClient;
+use TinyTickets\Services\AppGrantService;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\NotificationSettingsService;
@@ -303,6 +306,7 @@ final class App
     public readonly SprintService $sprintService;
     public readonly StandupService $standupService;
     public readonly WorkspacePluginService $workspacePlugins;
+    public readonly AppGrantService $appGrants;
     public readonly PluginCatalog $pluginCatalog;
     public readonly PlatformService $platformService;
 
@@ -379,11 +383,12 @@ final class App
         $this->projectAccess = new ProjectAccessService($this->projectsRepo);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
+        $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
-        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo);
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
@@ -626,7 +631,10 @@ final class App
         );
         $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo);
         $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm);
-        $this->workPlazaService = new WorkPlazaService(
+        // Work Plaza is an API consumer: its facade only knows the client
+        // contract. The in-shell adapter calls the Tiny Tickets portal API
+        // boundary where tenant grants and actor permissions are enforced.
+        $portalApi = new TinyTicketsPortalApi(
             $this->ticketsRepo,
             $this->ticketService,
             $this->serviceRequestsRepo,
@@ -638,8 +646,10 @@ final class App
             $this->feedbackService,
             $this->knowledgeRepo,
             $this->notifications,
-            $this->itsm
+            $this->itsm,
+            $this->appGrants
         );
+        $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($portalApi));
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

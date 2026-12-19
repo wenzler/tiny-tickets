@@ -50,6 +50,7 @@ export class HttpDataSource {
 
   // --- Platform shell / setup hub -----------------------------------------
   async getPlatformOverview() { return (await this.http.get('/platform/overview')).data; }
+  async updatePlatformAppGrants(appId, payload) { return (await this.http.patch(`/platform/apps/${encodeURIComponent(appId)}/grants`, payload)).data; }
   async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
 
   // --- Data-driven form templates ----------------------------------------

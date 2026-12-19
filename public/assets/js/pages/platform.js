@@ -89,6 +89,58 @@ function manifestHtml(app) {
     ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>Requested cross-app grants:</strong> ${grants.map((g) => `<span class="tt-chip me-1">${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}</span>`).join('')}</div>` : ''}`;
 }
 
+function appGrantsHtml(app) {
+  const grants = Array.isArray(app.grants) ? app.grants : [];
+  if (!grants.length) return '';
+  const canManage = Boolean(app.canToggle);
+  return grants.map((grant) => {
+    const provider = String(grant.provider || grant.app || '');
+    const scopes = Array.isArray(grant.scopes) && grant.scopes.length
+      ? grant.scopes
+      : (Array.isArray(grant.requested) ? grant.requested : []).map((id) => ({ id, granted: false, available: true, description: '' }));
+    const meta = grant.explicit
+      ? badge('Custom', 'info', 'bi-sliders')
+      : badge('Manifest defaults', 'secondary', 'bi-shield-check');
+    const updated = grant.explicit && grant.updatedAt
+      ? `<span class="small text-body-secondary">Updated ${escapeHtml(String(grant.updatedAt).slice(0, 16).replace('T', ' '))} UTC${grant.updatedByName ? ` by ${escapeHtml(grant.updatedByName)}` : ''}</span>`
+      : '<span class="small text-body-secondary">Using manifest defaults until customised.</span>';
+    return `<div class="mt-3 border-top pt-2" data-grant-provider="${escapeHtml(provider)}" data-grant-app="${escapeHtml(app.id)}">
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+        <div class="small"><strong>Cross-app grants from ${escapeHtml(grant.providerLabel || provider)}</strong> ${meta}</div>
+        ${updated}
+      </div>
+      <div class="d-flex flex-wrap gap-3 mt-2">
+        ${scopes.map((scope) => {
+          const id = String(scope.id || scope.label || '');
+          const inputId = `grant-${app.id}-${provider}-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+          const disabled = !canManage || scope.available === false;
+          return `<div class="form-check small"><input class="form-check-input" type="checkbox" id="${escapeHtml(inputId)}" data-grant-scope value="${escapeHtml(id)}"${scope.granted ? ' checked' : ''}${disabled ? ' disabled' : ''}><label class="form-check-label" for="${escapeHtml(inputId)}" title="${escapeHtml(scope.description || '')}">${escapeHtml(id)}</label></div>`;
+        }).join('')}
+      </div>
+      ${scopes.some((scope) => scope.description) ? `<div class="small text-body-secondary mt-1">${scopes.map((scope) => scope.description ? `<div><span class="tt-mono">${escapeHtml(scope.id || '')}</span> — ${escapeHtml(scope.description)}</div>` : '').join('')}</div>` : ''}
+      ${canManage ? `<button type="button" class="btn btn-sm btn-outline-primary mt-2" data-platform-action="save-grants" data-app-id="${escapeHtml(app.id)}" data-provider="${escapeHtml(provider)}"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Save grants</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function grantAuditHtml(overview) {
+  const entries = Array.isArray(overview.grantAudit) ? overview.grantAudit : [];
+  if (!entries.length) return '';
+  const rows = entries.slice(0, 20).map((entry) => {
+    const typeLabel = entry.type === 'grant_updated' ? 'Grant updated' : 'API call';
+    const tone = entry.outcome === 'denied' ? 'danger' : entry.outcome === 'updated' ? 'info' : 'success';
+    return `<tr data-grant-audit-entry>
+      <td class="small text-body-secondary">${escapeHtml(String(entry.at || '').slice(0, 16).replace('T', ' '))} UTC</td>
+      <td>${badge(typeLabel, tone, entry.type === 'grant_updated' ? 'bi-sliders' : 'bi-plug')}</td>
+      <td class="small"><span class="tt-mono">${escapeHtml(String(entry.app || ''))}</span> → <span class="tt-mono">${escapeHtml(String(entry.provider || ''))}</span></td>
+      <td class="small">${escapeHtml(String(entry.actorName || entry.actorId || 'System'))}</td>
+      <td class="small">${escapeHtml(String(entry.action || entry.outcome || ''))}</td>
+      <td class="small">${escapeHtml(Array.isArray(entry.scopes) ? entry.scopes.join(', ') : '')}</td>
+    </tr>`;
+  }).join('');
+  return `<section class="tt-card mt-4" aria-labelledby="platform-grant-audit-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-grant-audit-title"><i class="bi bi-shield-check" aria-hidden="true"></i>Grant &amp; app access audit</h2><p class="tt-card-subtitle">Recent tenant grant decisions and scoped app calls, including the acting user and calling app.</p></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Grant and app access audit"><thead><tr><th>At</th><th>Event</th><th>Calling app → provider</th><th>Actor</th><th>Action</th><th>Scopes</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+
 function appsCardsHtml(overview) {
   return `<div class="tt-plugin-grid">${(overview.apps || []).map((app) => {
     const enabled = Boolean(app.enabled);
@@ -109,6 +161,7 @@ function appsCardsHtml(overview) {
         <div class="d-flex flex-wrap gap-1">${open}${toggle}</div>
       </div>
       ${manifestHtml(app)}
+      ${appGrantsHtml(app)}
     </div>`;
   }).join('')}</div>`;
 }
@@ -180,7 +233,7 @@ export async function renderPlatformPage(navCtx) {
       html = `<section class="tt-card" aria-labelledby="platform-auth-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-auth-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">The shell authenticates users and plugins share the resulting user and tenant context.</p></div></div><div class="tt-card-body pt-1">${authSummaryHtml(overview)}</div></section>`;
     } else if (section === '/apps') {
       const canManage = Boolean(overview.permissions?.canManagePlugins);
-      html = `${canManage ? '' : '<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Only master administrators or tenant administrators can enable or disable workspace plugins.</div>'}${appsCardsHtml(overview)}`;
+      html = `${canManage ? '' : '<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Only master administrators or tenant administrators can enable or disable workspace plugins.</div>'}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
     } else {
       html = overviewHtml(overview);
     }
@@ -401,6 +454,23 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'role-mappings') {
       await openRoleMappingsModal();
+      return;
+    }
+    if (action === 'save-grants') {
+      const appId = button.dataset.appId || '';
+      const provider = button.dataset.provider || '';
+      const scopeHost = button.closest('[data-grant-provider]');
+      const scopes = Array.from((scopeHost || document).querySelectorAll('[data-grant-scope]:checked')).map((input) => input.value);
+      button.disabled = true;
+      try {
+        await dataSource.updatePlatformAppGrants(appId, { grants: [{ app: provider, scopes }] });
+        await reloadOverview();
+        toast(`Grants for ${appId} from ${provider} saved.`, { type: 'success', title: 'Cross-app grants updated' });
+      } catch (error) {
+        button.disabled = false;
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error.message || 'Unable to update app grants.', { type: 'danger' });
+      }
       return;
     }
     if (action === 'toggle-plugin') {

@@ -2799,7 +2799,7 @@
       "label": "Work Plaza self-service portal and manager approval client",
       "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza with eligible offering browsing/search/categories, dynamic request forms, strictly own-scoped requests/incidents (public replies, expected dates, follow-up messages), shared-approval manager inbox, own feedback links and published help articles; portal-safe projections exclude internal notes/staff internals.",
+      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza consuming Tiny Tickets through the standalone-ready WorkPlazaApiClientInterface boundary with tenant-scoped cross-app grants (defaults/custom consent, audit, 403 app_grant_missing) plus actor permissions; eligible offering browsing/search/categories, dynamic request forms, strictly own-scoped requests/incidents (public replies, expected dates, follow-up messages), shared-approval manager inbox, own feedback links and published end-user help articles; portal-safe projections exclude internal notes/staff internals.",
       "roles": [
         "service_manager",
         "product_owner",
@@ -5657,6 +5657,43 @@
         "product_owner",
         "product_area_owner",
         "service_operations_manager"
+      ]
+    },
+    {
+      "id": "DEC-037",
+      "title": "Enforce tenant-scoped cross-app capability grants and make Work Plaza an API consumer of Tiny Tickets",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Manifest exposedScopes/requestedGrants were declarative only while Work Plaza directly used Tiny Tickets services and roles, mixing app capabilities with human TT permissions and blocking standalone app deployment. The platform plan called for per-tenant plugin capability grants, consent, audit and cross-plugin APIs.",
+      "decision": "Add AppGrantService backed by tenant app_grants.json and bounded app_grant_audit.json. Effective grants are requested scopes intersected with provider exposed scopes; built-in manifest defaults preserve compatibility until an administrator saves explicit per-provider scopes (including explicit empty revocation). Enforce grants in TinyTicketsPortalApi with 403 app_grant_missing in addition to actor permissions and own-scope portal projections, and audit grant updates plus allowed/denied app calls with calling app, provider, actor/action/scopes. Expose grant state and audit in platform overview, add PATCH /api/platform/apps/{id}/grants plus Administration Apps & plugins checkbox controls, include explicit grants in tenant export/import with user remapping, and purge/migrate files with tenant data. Refactor WorkPlazaService to depend only on WorkPlazaApiClientInterface with LocalWorkPlazaApiClient forwarding to TinyTicketsPortalApi; keep Work Plaza human authority in Tiny Tickets roles instead of creating duplicate roles.",
+      "rationale": "Separates app capability ceilings from human role permissions, gives tenants explicit least-privilege consent and audit, preserves existing built-in behavior through manifest defaults, and creates a clean client contract that can be swapped for HTTP transport when Work Plaza runs standalone.",
+      "alternatives": [
+        "Keep declarative manifest scopes and direct service injection",
+        "Grant broad provider scopes without domain/row scoping",
+        "Create duplicate Work Plaza permissions mirroring every Tiny Tickets role",
+        "Require explicit grants with no defaults and break existing in-shell tenants"
+      ],
+      "consequences": [
+        "Grant revocation returns 403 app_grant_missing and disables related portal capability flags",
+        "Grant decisions and app calls are audited and visible in Administration",
+        "Explicit grants travel with tenant export/clone and are deleted/migrated with tenant files",
+        "Work Plaza does not depend on Tiny Tickets repositories/services and can swap in an HTTP API client later",
+        "Expiring service credentials/token exchange and HTTP transport remain the next platform chunk"
+      ],
+      "components": [
+        "platform_core",
+        "service_requests",
+        "knowledge",
+        "incidents",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
       ]
     }
   ]

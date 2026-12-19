@@ -148,6 +148,22 @@ final class TenantTransferService
         ];
         $pluginDoc = $this->app->store->readTenant($tenantId, 'workspace_plugins.json', ['version' => 1, 'enabled' => []]);
         $sections['workspacePlugins'] = array_values(array_map('strval', is_array($pluginDoc['enabled'] ?? null) ? $pluginDoc['enabled'] : []));
+        $grantDoc = $this->app->store->readTenant($tenantId, AppGrantService::FILE, AppGrantService::DEFAULT_DOC);
+        $grantRows = [];
+        foreach (($grantDoc['grants'] ?? []) as $grantRow) {
+            if (!is_array($grantRow) || !is_string($grantRow['app'] ?? null) || !is_string($grantRow['provider'] ?? null)) {
+                continue;
+            }
+            $grantRows[] = [
+                'app' => $grantRow['app'],
+                'provider' => $grantRow['provider'],
+                'scopes' => array_values(array_map('strval', is_array($grantRow['scopes'] ?? null) ? $grantRow['scopes'] : [])),
+                'explicit' => true,
+                'updatedAt' => $grantRow['updatedAt'] ?? null,
+                'updatedBy' => $grantRow['updatedBy'] ?? null,
+            ];
+        }
+        $sections['appGrants'] = $grantRows;
 
         if ($mode === 'full') {
             $sections['tickets'] = array_map(static fn (TicketDTO $t): array => $t->toArray(), $this->app->ticketsRepo->forTenant($tenantId));
@@ -733,6 +749,31 @@ final class TenantTransferService
                     $doc['enabled'] = $enabledPlugins;
                     $doc['updatedAt'] = Dates::now();
                 }, ['version' => 1, 'enabled' => []]);
+            }
+        }
+        if (is_array($sections['appGrants'] ?? null)) {
+            $importedGrants = [];
+            foreach ($sections['appGrants'] as $grantRow) {
+                if (!is_array($grantRow) || !is_string($grantRow['app'] ?? null) || !is_string($grantRow['provider'] ?? null)) {
+                    continue;
+                }
+                $importedGrants[] = [
+                    'app' => $grantRow['app'],
+                    'provider' => $grantRow['provider'],
+                    'scopes' => array_values(array_unique(array_map('strval', is_array($grantRow['scopes'] ?? null) ? $grantRow['scopes'] : []))),
+                    'explicit' => true,
+                    'updatedAt' => is_string($grantRow['updatedAt'] ?? null) ? $grantRow['updatedAt'] : Dates::now(),
+                    'updatedBy' => $this->mapId($grantRow['updatedBy'] ?? null, $userMap) ?? $ctx->user->id,
+                ];
+            }
+            $counts['appGrants'] = count($importedGrants);
+            if (!$dry && $realTarget !== '') {
+                $now = Dates::now();
+                $this->app->store->mutateTenant($realTarget, AppGrantService::FILE, static function (array &$doc) use ($importedGrants, $now): void {
+                    $doc['version'] = 1;
+                    $doc['grants'] = $importedGrants;
+                    $doc['updatedAt'] = $now;
+                }, AppGrantService::DEFAULT_DOC);
             }
         }
 

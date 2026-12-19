@@ -6337,6 +6337,79 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     ok(in_array($submitted['id'], array_column($payload['data']['items'], 'id'), true), 'HTTP Work Plaza request list is own-scoped');
 });
 
+test('cross-app grants govern Work Plaza API scopes through tenant consent, defaults, audit and export', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $tenantId = $ctx->tenant->id;
+    $overview = $app->platformService->overview($ctx);
+    $apps = [];
+    foreach ($overview['apps'] as $row) { $apps[$row['id']] = $row; }
+    $workPlazaGrants = $apps['work_plaza']['grants'] ?? [];
+    same(1, count($workPlazaGrants), 'Work Plaza exposes one provider grant row');
+    $grant = $workPlazaGrants[0];
+    same('tiny_tickets', $grant['provider']);
+    same('default', $grant['source']);
+    ok($grant['explicit'] === false);
+    $requested = array_values(array_map('strval', $grant['requested'] ?? []));
+    ok(in_array('service_catalog:read', $requested, true) && in_array('service_requests:write', $requested, true));
+    same([], array_values(array_diff($requested, array_values(array_map('strval', $grant['exposed'] ?? [])))), 'Tiny Tickets exposes every Work Plaza requested scope');
+    same($requested, $app->appGrants->effectiveScopes($tenantId, 'work_plaza', 'tiny_tickets'), 'built-in app manifests provide backward-compatible default grants');
+    $scopeCrepeGrants = $apps['scope_crepe']['grants'][0] ?? [];
+    ok(in_array('incidents:read', $scopeCrepeGrants['granted'] ?? [], true) && in_array('problems:read', $scopeCrepeGrants['granted'] ?? [], true), 'Scope Crepe default grants resolve from manifests');
+    ok(isset($apps['work_plaza']['manifest']['requestedGrants'][0]['scopes']));
+
+    // Work Plaza's facade depends only on the standalone-ready API client contract.
+    $reflection = new ReflectionClass(\TinyTickets\Services\WorkPlazaService::class);
+    $params = $reflection->getConstructor()?->getParameters() ?? [];
+    same(1, count($params), 'Work Plaza facade has one dependency');
+    same(\TinyTickets\Contracts\WorkPlazaApiClientInterface::class, $params[0]->getType()?->getName(), 'Work Plaza consumes the API client contract, not Tiny Tickets services');
+
+    // Only tenant administrators may change grants and unrequested scopes are rejected.
+    expectHttp(fn () => $app->platformService->setAppGrants($requesterCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requested]]]), 403, 'forbidden');
+    $invalid = expectHttp(fn () => $app->platformService->setAppGrants($ctx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => array_merge($requested, ['unrequested:scope'])]]]), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['scopes']), 'unrequested scope is rejected');
+    $unknownProvider = expectHttp(fn () => $app->platformService->setAppGrants($ctx, 'work_plaza', ['grants' => [['app' => 'unknown_provider', 'scopes' => []]]]), 422, 'validation_failed');
+    ok(isset($unknownProvider->details['fields']['grants']), 'unknown provider is rejected');
+
+    // Explicit tenant grant can revoke a scope; TT enforces it at the provider boundary and audits the denial.
+    $withoutCatalogue = array_values(array_diff($requested, ['service_catalog:read']));
+    $saved = $app->platformService->setAppGrants($ctx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $withoutCatalogue]]]);
+    same('explicit', $saved['grants'][0]['source']);
+    same($withoutCatalogue, $saved['grants'][0]['granted']);
+    $catalogueScope = firstById($saved['grants'][0]['scopes'], 'service_catalog:read');
+    ok($catalogueScope !== null && $catalogueScope['granted'] === false, 'revoked scope shown as unchecked in grant state');
+    $denied = expectHttp(fn () => $app->workPlazaService->catalogueList($requesterCtx), 403, 'app_grant_missing');
+    same(['service_catalog:read'], $denied->details['missingScopes'] ?? []);
+    $plazaOverview = $app->workPlazaService->overview($requesterCtx);
+    same(false, $plazaOverview['permissions']['canSubmitRequests'], 'submission capability disabled when catalogue scope is revoked');
+    ok(!in_array('service_catalog:read', $plazaOverview['integration']['scopes'], true));
+    ok(in_array('knowledge:read', $plazaOverview['integration']['scopes'], true), 'other granted scopes remain usable');
+    ok(isset($app->workPlazaService->helpList($requesterCtx, ['search' => 'zzzz-no-match'])['items']), 'non-revoked scope still works');
+    $audit = $app->appGrants->auditEntries($tenantId, 80);
+    $deniedAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['type'] ?? '') === 'app_call' && ($e['outcome'] ?? '') === 'denied' && ($e['app'] ?? '') === 'work_plaza'));
+    ok($deniedAudit !== [] && ($deniedAudit[0]['actorId'] ?? '') === $requesterCtx->user->id && in_array('service_catalog:read', $deniedAudit[0]['missingScopes'] ?? [], true), 'denied app call audited with calling app, actor and missing scope');
+    $grantAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['type'] ?? '') === 'grant_updated' && ($e['app'] ?? '') === 'work_plaza'));
+    ok($grantAudit !== [] && ($grantAudit[0]['actorId'] ?? '') === $ctx->user->id && ($grantAudit[0]['provider'] ?? '') === 'tiny_tickets', 'grant update audited with actor and provider');
+    $platformOverview = $app->platformService->overview($ctx);
+    ok(!empty($platformOverview['grantAudit']), 'platform overview exposes recent grant/access audit');
+
+    // Revoking every scope is an explicit decision, distinct from defaults, and blocks all app calls.
+    $none = $app->platformService->setAppGrants($ctx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => []]]]);
+    same(true, $none['grants'][0]['explicit']);
+    same([], $none['grants'][0]['granted']);
+    expectHttp(fn () => $app->workPlazaService->helpList($requesterCtx), 403, 'app_grant_missing');
+
+    // Restore the full requested set as an explicit choice for later tests and verify export carries grants.
+    $restored = $app->platformService->setAppGrants($ctx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requested]]]);
+    same($requested, $restored['grants'][0]['granted']);
+    ok(is_array($app->workPlazaService->catalogueList($requesterCtx)), 'Work Plaza catalogue works after restoring grants');
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'blueprint', 'includeAttachments' => false]);
+    $exportedGrant = null;
+    foreach (($bundle['sections']['appGrants'] ?? []) as $row) {
+        if (($row['app'] ?? '') === 'work_plaza' && ($row['provider'] ?? '') === 'tiny_tickets') { $exportedGrant = $row; break; }
+    }
+    ok($exportedGrant !== null && ($exportedGrant['scopes'] ?? []) === $requested, 'tenant blueprint export includes explicit cross-app grants');
+});
+
 echo "\nSQLite storage backend, migration and contract\n";
 
 test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin, &$requesterCtx): void {

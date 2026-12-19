@@ -39,6 +39,14 @@ Examples:
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
 
+## Cross-app grants are not roles
+
+App manifests declare `exposedScopes` and cross-app `requestedGrants`; tenant administrators consent to those capabilities in **Administration → Apps & plugins**. `AppGrantService` stores the decision in `app_grants.json` and audits grant changes/app calls in `app_grant_audit.json`.
+
+- A grant describes what a calling app may ask a provider app for at the tenant boundary. It is **not** a user role and never replaces the acting user's role permissions, ownership or scoped assignment checks.
+- Work Plaza currently has no dedicated human roles: it consumes Tiny Tickets through `WorkPlazaApiClientInterface` / `TinyTicketsPortalApi` using its granted scopes plus the signed-in user's Tiny Tickets permissions (for example `service_requester`, approval and ticket permissions). Catalogue, service-request, approval, fulfilment, data-governance and CMDB roles stay owned by Tiny Tickets.
+- If Work Plaza later owns new objects itself (for example subscription/inventory administration or offering ownership), those should introduce namespaced `app:work_plaza:*` roles scoped to those Work Plaza-owned records. No compatibility aliases or duplicate Tiny Tickets permission names are planned.
+
 ## Identity providers and tenant namespace
 
 Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterface`:

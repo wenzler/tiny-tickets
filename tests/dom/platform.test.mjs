@@ -185,6 +185,58 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
   assert.match(ttToggle.textContent, /Disable/);
 });
 
+test('Setup apps page manages cross-app grant checkboxes and renders the grant audit log', async () => {
+  let granted = ['incidents:read', 'problems:read'];
+  let explicit = false;
+  const updates = [];
+  const grantOverview = () => {
+    const base = overviewPayload();
+    base.apps[1].grants = [{
+      app: 'tiny_tickets', provider: 'tiny_tickets', providerLabel: 'Tiny Tickets',
+      requested: ['incidents:read', 'problems:read'], exposed: ['incidents:read', 'problems:read'],
+      granted: [...granted], explicit, source: explicit ? 'explicit' : 'default',
+      scopes: ['incidents:read', 'problems:read'].map((id) => ({
+        id, label: id, description: id === 'incidents:read' ? 'Read project-linked incidents.' : 'Read project-linked problems.',
+        available: true, granted: granted.includes(id),
+      })),
+      updatedAt: explicit ? '2026-12-19T10:00:00Z' : null, updatedBy: explicit ? 'usr_demo' : null, updatedByName: explicit ? 'Dana Demo' : null,
+    }];
+    base.grantAudit = [
+      { type: 'app_call', outcome: 'allowed', app: 'scope_crepe', provider: 'tiny_tickets', actorName: 'Dana Demo', actorId: 'usr_demo', action: 'overview', scopes: ['incidents:read'], at: '2026-12-19T10:00:00Z' },
+      { type: 'grant_updated', outcome: 'updated', app: 'scope_crepe', provider: 'tiny_tickets', actorName: 'Dana Demo', actorId: 'usr_demo', action: '', scopes: [...granted], at: '2026-12-19T09:55:00Z' },
+    ];
+    return base;
+  };
+  stubDataSource({
+    getPlatformOverview: async () => grantOverview(),
+    updatePlatformAppGrants: async (appId, payload) => {
+      updates.push({ appId, payload });
+      granted = payload.grants[0].scopes;
+      explicit = true;
+      return { appId, grants: [], grantAudit: grantOverview().grantAudit };
+    },
+    getContext: async () => contextPayload(null),
+  });
+  await renderPlatformPage({ path: '/admin/apps', params: {}, query: {}, isCurrent: () => true });
+  const block = await waitFor(() => document.querySelector('[data-grant-provider="tiny_tickets"][data-grant-app="scope_crepe"]'));
+  assert.match(block.textContent, /Cross-app grants from Tiny Tickets/);
+  assert.match(block.textContent, /Manifest defaults/);
+  assert.match(block.textContent, /Read project-linked incidents/);
+  const checks = Array.from(block.querySelectorAll('[data-grant-scope]'));
+  assert.equal(checks.length, 2);
+  assert.equal(checks.find((input) => input.value === 'incidents:read').checked, true);
+  assert.equal(checks.find((input) => input.value === 'problems:read').checked, true);
+  checks.find((input) => input.value === 'problems:read').checked = false;
+  block.querySelector('[data-platform-action="save-grants"]').click();
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].appId, 'scope_crepe');
+  assert.deepEqual(updates[0].payload, { grants: [{ app: 'tiny_tickets', scopes: ['incidents:read'] }] });
+  await waitFor(() => document.querySelector('[data-grant-provider="tiny_tickets"][data-grant-app="scope_crepe"]')?.textContent.includes('Custom'));
+  const auditRow = await waitFor(() => document.querySelector('[data-grant-audit-entry]'));
+  assert.match(auditRow.textContent, /scope_crepe/);
+  assert.match(document.querySelector('[data-grant-audit-entry]').textContent, /Dana Demo/);
+});
+
 test('personal main-app preference lives in the user menu and refreshes metadata', async () => {
   const options = [
     { id: 'tiny_tickets', label: 'Tiny Tickets', description: 'ITSM desk.', entryRoute: '/dashboard', railIcon: 'bi-ticket-perforated-fill', kind: 'core' },

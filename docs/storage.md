@@ -34,6 +34,8 @@ data/
       sla_calendars.json
       sla_policies.json
       sla_alerts.json
+      app_grants.json
+      app_grant_audit.json
       change_templates.json
       change_calendar_windows.json
       releases.json

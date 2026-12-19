@@ -27,4 +27,13 @@ final class PlatformController
     {
         return Response::json(['data' => $this->platform->setMainApp($this->auth->requireContext(), $request->json())]);
     }
+
+    public function updateAppGrants(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->setAppGrants(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            $request->json()
+        )]);
+    }
 }

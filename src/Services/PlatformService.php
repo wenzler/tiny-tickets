@@ -24,6 +24,7 @@ final class PlatformService
         private readonly WorkspacePluginService $plugins,
         private readonly StorageInterface $store,
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
+        private readonly ?AppGrantService $grants = null,
     ) {
     }
 
@@ -45,7 +46,7 @@ final class PlatformService
         $apps = [];
         foreach ($this->catalog->all() as $app) {
             $enabled = in_array($app['id'], $enabledOptional, true);
-            $apps[] = $this->appPayload($app, $enabled, (bool) $pluginList['canManage']);
+            $apps[] = $this->appPayload($app, $enabled, (bool) $pluginList['canManage'], $tenantId);
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
@@ -80,6 +81,7 @@ final class PlatformService
             'enabledApps' => array_values(array_map(static fn (array $a): string => $a['id'], array_filter($apps, static fn (array $a): bool => $a['enabled']))),
             'auth' => $auth,
             'mainApp' => $this->mainApp($ctx),
+            'grantAudit' => $this->grants?->auditEntries($tenantId, 30) ?? [],
             'storage' => $this->store->capabilities()->toArray(),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
             'permissions' => [
@@ -88,6 +90,20 @@ final class PlatformService
                 'canManageDirectory' => $canManageDirectory,
                 'canChooseMainApp' => true,
             ],
+        ];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function setAppGrants(AuthContextDTO $ctx, string $appId, array $input): array
+    {
+        if ($this->grants === null) {
+            throw new HttpException(500, 'server_error', 'Application grants are not configured.');
+        }
+        $grants = $this->grants->setGrants($ctx, $appId, $input);
+        return [
+            'appId' => $appId,
+            'grants' => $grants,
+            'grantAudit' => $this->grants->auditEntries($ctx->tenant->id, 30),
         ];
     }
 
@@ -227,7 +243,7 @@ final class PlatformService
     }
 
     /** @param array<string, mixed> $app @return array<string, mixed> */
-    private function appPayload(array $app, bool $enabled, bool $canManage): array
+    private function appPayload(array $app, bool $enabled, bool $canManage, string $tenantId): array
     {
         return [
             'id' => (string) $app['id'],
@@ -245,6 +261,7 @@ final class PlatformService
             'enabled' => $enabled,
             'canToggle' => $canManage,
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
+            'grants' => $this->grants?->grantStateFor($tenantId, (string) $app['id']) ?? [],
         ];
     }
 }

@@ -26,15 +26,18 @@
           "changes:write",
           "problems:read",
           "problems:write",
+          "service_catalog:read",
           "service_requests:read",
           "service_requests:write",
+          "feedback:read",
           "knowledge:read",
           "knowledge:write",
           "assets:read",
           "assets:write",
           "users:read",
           "tasks:read",
-          "approvals:read"
+          "approvals:read",
+          "approvals:write"
         ],
         "requestedGrants": [],
         "moduleIds": [

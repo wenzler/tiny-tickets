@@ -49,6 +49,8 @@ final class TenantDeletionService
         'service_catalog_items.json',
         'reporting_read_model.json',
         'workspace_plugins.json',
+        'app_grants.json',
+        'app_grant_audit.json',
         'projects.json',
         'work_items.json',
         'sprints.json',
