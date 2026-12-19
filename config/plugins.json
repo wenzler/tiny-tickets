@@ -286,6 +286,73 @@
       "apiPrefixes": [
         "/api/drawer"
       ]
+    },
+    {
+      "id": "work_plaza",
+      "kind": "app",
+      "moduleId": "work_plaza",
+      "label": "Work Plaza",
+      "brand": "Work Plaza",
+      "version": "1.0.0",
+      "description": "Self-service portal and manager approvals: browse eligible offerings, submit requests, follow own requests/incidents, approve requests, give feedback and read published help articles.",
+      "railIcon": "bi-shop-window",
+      "railShortLabel": "WP",
+      "entryRoute": "/plaza",
+      "sidebarNote": "Self-service portal and approvals",
+      "alwaysEnabled": false,
+      "builtIn": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "plaza:read",
+          "plaza:write",
+          "requests:read",
+          "requests:write",
+          "approvals:read",
+          "approvals:write",
+          "feedback:read",
+          "knowledge:read",
+          "incidents:read",
+          "incidents:reply"
+        ],
+        "requestedGrants": [
+          {
+            "app": "tiny_tickets",
+            "scopes": [
+              "service_catalog:read",
+              "service_requests:read",
+              "service_requests:write",
+              "approvals:read",
+              "approvals:write",
+              "feedback:read",
+              "knowledge:read",
+              "incidents:read",
+              "incidents:write"
+            ]
+          }
+        ],
+        "moduleIds": [
+          "work_plaza"
+        ],
+        "frontendModules": [
+          "work-plaza"
+        ],
+        "apiPrefixes": [
+          "/api/plaza"
+        ]
+      },
+      "moduleIds": [
+        "work_plaza"
+      ],
+      "frontendModules": [
+        "work-plaza"
+      ],
+      "apiPrefixes": [
+        "/api/plaza"
+      ]
     }
   ]
 }

@@ -315,6 +315,49 @@ final class DemoSeeder
         $this->seedVerificationDrawer();
         $this->seedVerificationDataGovernance();
         $this->seedVerificationMajorIncident();
+        $this->seedVerificationWorkPlaza();
+    }
+
+    /**
+     * Standing verification fixture for Work Plaza: a requester catalogue
+     * request routed into the manager approval inbox, with a requester
+     * follow-up message. Work Plaza consumes the existing demo catalogue items
+     * and published knowledge articles.
+     */
+    private function seedVerificationWorkPlaza(): void
+    {
+        try {
+            $requesterUser = $this->users['emma'] ?? $this->users['sofia'] ?? null;
+            if ($requesterUser === null) {
+                return;
+            }
+            $item = null;
+            foreach ($this->app->serviceCatalogRepo->forTenant($this->tenantId) as $candidate) {
+                if ($candidate->code === 'new-starter-onboarding') {
+                    $item = $candidate;
+                    break;
+                }
+            }
+            if ($item === null) {
+                return;
+            }
+            $plazaCtx = $this->app->auth->contextForUser($requesterUser);
+            $request = $this->app->serviceRequestService->create($plazaCtx, [
+                'catalogueItemId' => $item->id,
+                'formData' => [
+                    'title' => 'Work Plaza verification new starter',
+                    'description' => 'Verification fixture submitted from the Work Plaza offering form.',
+                    'startDate' => $this->date(14),
+                    'equipment' => 'laptop',
+                    'accessories' => ['dock', 'headset'],
+                ],
+            ]);
+            $this->app->workPlazaService->requestMessage($plazaCtx, $request->id, [
+                'body' => 'Verification fixture follow-up: please confirm the laptop will be ready before the start date.',
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] Work Plaza verification fixtures skipped: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -1096,7 +1139,7 @@ final class DemoSeeder
         try {
             $this->app->store->mutateTenant($this->tenantId, 'workspace_plugins.json', static function (array &$doc): void {
                 $doc['version'] = 1;
-                $doc['enabled'] = ['scope_crepe'];
+                $doc['enabled'] = ['scope_crepe', 'work_plaza'];
                 $doc['updatedAt'] = Dates::now();
             }, ['version' => 1, 'enabled' => []]);
             $demoId = $this->userId('demo');

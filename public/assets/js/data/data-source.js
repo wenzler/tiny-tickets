@@ -416,6 +416,24 @@ export class HttpDataSource {
   async createServiceRequest(payload) { return (await this.http.post('/service-requests', payload)).data; }
   async actionServiceRequest(id, payload) { return (await this.http.post(`/service-requests/${encodeURIComponent(id)}/action`, payload)).data; }
 
+  // --- Work Plaza self-service portal (plugin app) --------------------------
+  async getPlazaOverview() { return (await this.http.get('/plaza/overview')).data; }
+  async listPlazaCatalogue(params = {}) { return (await this.http.get('/plaza/catalogue', params)).data; }
+  async getPlazaCatalogueItem(id) { return (await this.http.get(`/plaza/catalogue/${encodeURIComponent(id)}`)).data; }
+  async listPlazaRequests() { return (await this.http.get('/plaza/requests')).data; }
+  async getPlazaRequest(id) { return (await this.http.get(`/plaza/requests/${encodeURIComponent(id)}`)).data; }
+  async createPlazaRequest(payload) { return (await this.http.post('/plaza/requests', payload)).data; }
+  async actionPlazaRequest(id, payload) { return (await this.http.post(`/plaza/requests/${encodeURIComponent(id)}/action`, payload)).data; }
+  async messagePlazaRequest(id, payload) { return (await this.http.post(`/plaza/requests/${encodeURIComponent(id)}/messages`, payload)).data; }
+  async listPlazaIncidents() { return (await this.http.get('/plaza/incidents')).data; }
+  async getPlazaIncident(id) { return (await this.http.get(`/plaza/incidents/${encodeURIComponent(id)}`)).data; }
+  async replyPlazaIncident(id, payload) { return (await this.http.post(`/plaza/incidents/${encodeURIComponent(id)}/replies`, payload)).data; }
+  async listPlazaApprovals() { return (await this.http.get('/plaza/approvals')).data; }
+  async decidePlazaApproval(id, payload) { return (await this.http.post(`/plaza/approvals/${encodeURIComponent(id)}/decision`, payload)).data; }
+  async listPlazaFeedback() { return (await this.http.get('/plaza/feedback')).data; }
+  async listPlazaHelp(params = {}) { return (await this.http.get('/plaza/help', params)).data; }
+  async getPlazaHelp(id) { return (await this.http.get(`/plaza/help/${encodeURIComponent(id)}`)).data; }
+
   // --- Knowledge -----------------------------------------------------------
   async listKnowledge(params = {}) { return (await this.http.get('/knowledge', params)).data; }
   async getKnowledge(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}`)).data; }

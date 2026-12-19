@@ -10,6 +10,7 @@ use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
+use TinyTickets\Dto\ServiceRequestDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
 use TinyTickets\Support\Dates;
@@ -149,6 +150,72 @@ final class NotificationService
             leaseExpiresAt: null,
         );
 
+        $this->outbox->save($message);
+        return $message;
+    }
+
+    /**
+     * Queue a transactional update for a Work Plaza service request (e.g. a
+     * manager approval/rejection decision). Core still only renders into the
+     * outbox; delivery remains the mail agent's job.
+     */
+    public function queueServiceRequestUpdate(TenantDTO $tenant, ServiceRequestDTO $request, string $kind, string $headline, string $intro, ?string $comment = null, string $statusLabel = ''): ?OutboxMessageDTO
+    {
+        $toEmail = strtolower(trim($request->requesterEmail));
+        if (!Input::isEmail($toEmail)) {
+            return null;
+        }
+        $queue = $this->resolveQueue($tenant, $request->supportGroupId);
+        if (!$queue->enabled || !Input::isEmail($queue->email)) {
+            return null;
+        }
+        $base = rtrim($this->baseUrl, '/');
+        if ($base === '') {
+            $base = 'http://localhost';
+        }
+        $status = $statusLabel !== '' ? $statusLabel : ucfirst(str_replace('_', ' ', $request->status));
+        $vars = [
+            'tenantName' => $tenant->name,
+            'requesterName' => $this->firstName($request->requesterName),
+            'headline' => $headline,
+            'intro' => $intro,
+            'requestReference' => $request->reference,
+            'requestTitle' => $request->title,
+            'statusLabel' => $status,
+            'comment' => $comment !== null && trim($comment) !== '' ? trim($comment) : null,
+            'portalUrl' => $base . '/#/plaza?tab=requests',
+            'privacyUrl' => $base . '/#/privacy',
+        ];
+        $textBody = $this->render('service_request.text.php', $vars);
+        $htmlBody = $this->render('service_request.html.php', $vars);
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $messageId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
+        $now = Dates::now();
+        $message = new OutboxMessageDTO(
+            id: Ids::new('msg'),
+            tenantId: $tenant->id,
+            ticketId: $request->id,
+            ticketNumber: $request->reference,
+            kind: $kind,
+            toEmail: $toEmail,
+            toName: $request->requesterName,
+            replyTo: null,
+            subject: $this->sanitizeSubject(sprintf('[%s] %s', $request->reference, $headline)),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            status: OutboxMessageDTO::STATUS_QUEUED,
+            transport: null,
+            error: null,
+            attempts: 0,
+            createdAt: $now,
+            updatedAt: $now,
+            sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: $messageId,
+            leaseToken: null,
+            leaseExpiresAt: null,
+        );
         $this->outbox->save($message);
         return $message;
     }

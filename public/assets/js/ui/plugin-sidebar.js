@@ -330,6 +330,28 @@ export function renderDrawerSidebar(shell, payload = {}) {
  * Populate a plugin sidebar for error pages so it never stays on the loading
  * placeholder. Uses cached metadata project/drawer lists for a complete tree.
  */
+function workPlazaSidebarBodyHtml({ active = 'offerings' } = {}) {
+  const links = [
+    { key: 'offerings', href: '#/plaza', label: 'Offerings', icon: 'bi-shop-window' },
+    { key: 'requests', href: '#/plaza?tab=requests', label: 'My requests', icon: 'bi-cart-check' },
+    { key: 'incidents', href: '#/plaza?tab=incidents', label: 'My incidents', icon: 'bi-ticket-perforated' },
+    { key: 'approvals', href: '#/plaza?tab=approvals', label: 'Approvals', icon: 'bi-check2-square' },
+    { key: 'feedback', href: '#/plaza?tab=feedback', label: 'Feedback', icon: 'bi-chat-heart' },
+    { key: 'help', href: '#/plaza?tab=help', label: 'Help', icon: 'bi-question-circle' },
+  ];
+  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="Work Plaza navigation" data-work-plaza-sidebar>
+    <div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-compass" aria-hidden="true"></i>Self-service</div>
+      <div class="tt-tree-links">${links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-work-plaza-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}</div>
+    </div>
+  </nav>`;
+}
+
+export function renderWorkPlazaSidebar(shell, active = 'offerings') {
+  if (!shell?.sidebarBodyEl) return;
+  shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active });
+}
+
 export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!shell?.sidebarBodyEl) return false;
   const meta = store.state.meta || {};
@@ -349,6 +371,10 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     const match = /^\/drawer\/drawers\/([^/]+)/.exec(path);
     const activeDrawerId = match ? decodeURIComponent(match[1]) : '';
     renderDrawerSidebar(shell, { drawers, activeDrawerId, view: 'home' });
+    return true;
+  }
+  if (id === 'work_plaza') {
+    renderWorkPlazaSidebar(shell, 'offerings');
     return true;
   }
   return false;

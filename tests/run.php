@@ -2978,6 +2978,30 @@ test('demo tenant can be added to an existing installation, switched to and perm
         return $vis;
     })($verMajorUpdates), 'verification major incident covers public, stakeholder and internal updates');
 
+    // Standing Work Plaza fixture: requester catalogue request, follow-up message and pending manager approval inbox.
+    $plazaRequester = $app->usersRepo->findByEmail('emma.clarke@northwind.example');
+    ok($plazaRequester !== null, 'requester account exists for Work Plaza fixture');
+    $demoPlazaCtx = $app->auth->contextForUser($plazaRequester);
+    $demoPlazaRequests = $app->workPlazaService->requestList($demoPlazaCtx)['items'];
+    $workPlazaFixture = null;
+    foreach ($demoPlazaRequests as $reqRow) {
+        if (($reqRow['title'] ?? '') === 'Work Plaza verification new starter') { $workPlazaFixture = $reqRow; break; }
+    }
+    ok($workPlazaFixture !== null, 'demo verification Work Plaza request seeded for requester');
+    ok(!empty($workPlazaFixture['approvalPending']), 'Work Plaza verification request awaits manager approval');
+    $demonstrated = array_column($app->workPlazaService->requestShow($demoPlazaCtx, $workPlazaFixture['id'])['events'] ?? [], 'type');
+    ok(in_array('service_request_message', $demonstrated, true), 'Work Plaza verification request includes a requester follow-up message');
+    $alexDemo = null;
+    foreach ($app->usersRepo->forTenant($tenant->id) as $candidate) {
+        if ($candidate->hasRole('app:tiny_tickets:service_request_manager')) { $alexDemo = $candidate; break; }
+    }
+    ok($alexDemo !== null, 'demo service request manager exists');
+    $inboxRows = $app->workPlazaService->approvalInbox($app->auth->contextForUser($alexDemo))['items'];
+    $fixtureInbox = array_values(array_filter($inboxRows, static fn (array $row): bool => ($row['request']['id'] ?? '') === $workPlazaFixture['id']));
+    same(1, count($fixtureInbox), 'Work Plaza fixture appears in manager approval inbox');
+    $enabledDemoPlugins = $app->workspacePlugins->enabledIds($tenant->id);
+    ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
+
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);
     ok(count($demoOrgs) >= 3, 'demo customer organisations seeded');
@@ -6015,6 +6039,188 @@ test('shared tasks/checklists and approval chains work across parent records', f
     }
 });
 
+test('Work Plaza plugin app provides scoped self-service offerings, requests, approvals, incidents, feedback and help', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    ok($app->workspacePlugins->isEnabled($tenantId, 'work_plaza'), 'Work Plaza plugin enabled for tenant');
+
+    // Catalogue: eligible public offering is listed with portal-safe fields; restricted offering stays hidden.
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Work Plaza laptop offering ' . $tag,
+        'code' => 'plaza-laptop-' . strtolower($tag),
+        'description' => 'Offer standard laptops through Work Plaza.',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium',
+        'supportGroupId' => $group->id,
+        'formFields' => [
+            ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12],
+            ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+        ],
+        'cost' => 900.0, 'currency' => 'GBP', 'approvalRequired' => true, 'approverType' => 'manager',
+    ]);
+    $restricted = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Restricted Work Plaza offering ' . $tag, 'code' => 'plaza-restricted-' . strtolower($tag),
+        'category' => 'access', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $group->id,
+        'eligibility' => ['mode' => 'all', 'roles' => ['app:tiny_tickets:incident_manager']],
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
+    ]);
+    $catalogue = $app->workPlazaService->catalogueList($requesterCtx);
+    $offeringRow = firstById($catalogue, $offering->id);
+    ok($offeringRow !== null, 'eligible offering listed in Work Plaza');
+    same('Work Plaza laptop offering ' . $tag, $offeringRow['name']);
+    ok(!array_key_exists('eligibility', $offeringRow) && !array_key_exists('supportGroupId', $offeringRow) && !array_key_exists('ownerId', $offeringRow), 'catalogue projection excludes internal governance fields');
+    ok(!in_array($restricted->id, array_column($catalogue, 'id'), true), 'ineligible offering hidden from requester');
+    expectHttp(fn () => $app->workPlazaService->catalogueShow($requesterCtx, $restricted->id), 404, 'work_plaza_offering_not_found');
+
+    // Submit a catalogue request: validation, own-only visibility, approval chain and safe status fields.
+    $e = expectHttp(fn () => $app->workPlazaService->submitRequest($requesterCtx, ['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Missing details']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['description']));
+    $submitted = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Plaza laptop request ' . $tag, 'description' => 'Please provide a standard laptop for the new starter.'],
+    ]);
+    same('new', $submitted['status']);
+    same('Awaiting approval', $submitted['statusLabel']);
+    same(true, $submitted['approvalPending']);
+    same($offering->id, $app->serviceRequestService->show($requesterCtx, $submitted['id'])['catalogueItemId']);
+    $eventTypes = array_column($submitted['events'], 'type');
+    ok(in_array('service_request_created', $eventTypes, true) && in_array('service_request_approval_requested', $eventTypes, true), 'request created and approval requested events recorded');
+    ok(!array_key_exists('fulfillmentNotes', $submitted), 'portal-safe request excludes staff fulfilment notes');
+    $myRequests = $app->workPlazaService->requestList($requesterCtx)['items'];
+    ok(in_array($submitted['id'], array_column($myRequests, 'id'), true), 'own request visible in My requests');
+    $otherRequester = $app->userService->create($adminCtx, [
+        'name' => 'Other Plaza Requester ' . $tag, 'email' => 'plaza.other.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $otherCtx = $app->auth->contextForUser($otherRequester);
+    ok(!in_array($submitted['id'], array_column($app->workPlazaService->requestList($otherCtx)['items'], 'id'), true), 'other requester cannot list request');
+    expectHttp(fn () => $app->workPlazaService->requestShow($otherCtx, $submitted['id']), 404, 'service_request_not_found');
+    expectHttp(fn () => $app->workPlazaService->requestShow($adminCtx, $submitted['id']), 404, 'service_request_not_found');
+    expectHttp(fn () => $app->workPlazaService->requestShow($app->auth->contextForUser($adminCtx->user, $tenantB->id), $submitted['id']), 404, 'service_request_not_found');
+
+    // Manager approval inbox: reject requires a reason, decision updates request/event/outbox, then approve another request.
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Plaza Manager ' . $tag, 'email' => 'plaza.manager.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_request_manager', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $managerCtx = $app->auth->contextForUser($manager);
+    expectHttp(fn () => $app->workPlazaService->approvalInbox($requesterCtx), 403, 'forbidden');
+    $inbox = $app->workPlazaService->approvalInbox($managerCtx)['items'];
+    $row = null;
+    foreach ($inbox as $candidate) {
+        if (($candidate['request']['id'] ?? '') === $submitted['id']) { $row = $candidate; break; }
+    }
+    ok($row !== null, 'pending service request appears in manager approval inbox');
+    same('pending', $row['approval']['status']);
+    same($offering->id, $row['request']['catalogueItemId'] ?? $offering->id);
+    same($submitted['reference'], $row['request']['reference']);
+    ok(!array_key_exists('fulfillmentNotes', $row['request']), 'approval inbox summary is portal-safe');
+    $approvalId = (string) $row['approval']['id'];
+    $e = expectHttp(fn () => $app->workPlazaService->decideApproval($managerCtx, $approvalId, ['action' => 'reject', 'note' => '']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['note']));
+    $rejected = $app->workPlazaService->decideApproval($managerCtx, $approvalId, ['action' => 'reject', 'note' => 'Not approved for this quarter.']);
+    same('rejected', $rejected['approval']['status']);
+    same('rejected', $rejected['request']['status']);
+    $rejectedDetail = $app->workPlazaService->requestShow($requesterCtx, $submitted['id']);
+    same('Not approved for this quarter.', $rejectedDetail['decisionNote']);
+    ok(in_array('service_request_rejected', array_column($rejectedDetail['events'], 'type'), true), 'decision audit event reflected');
+    $outbox = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 150)['items'];
+    $decisionMail = array_values(array_filter($outbox, static fn ($m): bool => $m->kind === 'service_request_decided' && $m->ticketId === $submitted['id']));
+    ok(count($decisionMail) === 1, 'manager decision queues notification');
+    same('rita@northwind.example', $decisionMail[0]->toEmail);
+    ok(str_contains($decisionMail[0]->subject, $submitted['reference']) && str_contains($decisionMail[0]->textBody, 'Not approved for this quarter.'), 'decision email includes reference and reason');
+    $inboxAfter = $app->workPlazaService->approvalInbox($managerCtx)['items'];
+    ok(!in_array($approvalId, array_column(array_map(static fn ($r) => $r['approval'], $inboxAfter), 'id'), true), 'decided approval leaves inbox');
+
+    $second = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Second Plaza laptop request ' . $tag, 'description' => 'Approved request fixture for Work Plaza.'],
+    ]);
+    $inbox2 = $app->workPlazaService->approvalInbox($managerCtx)['items'];
+    $secondRow = null;
+    foreach ($inbox2 as $candidate) {
+        if (($candidate['request']['id'] ?? '') === $second['id']) { $secondRow = $candidate; break; }
+    }
+    ok($secondRow !== null);
+    $approved = $app->workPlazaService->decideApproval($managerCtx, (string) $secondRow['approval']['id'], ['action' => 'approve', 'note' => 'Approved for fulfilment.']);
+    same('approved', $approved['request']['status']);
+    ok(in_array('service_request_approved', array_column($app->workPlazaService->requestShow($requesterCtx, $second['id'])['events'], 'type'), true));
+    $messageDetail = $app->workPlazaService->requestMessage($requesterCtx, $second['id'], ['body' => 'Thanks — please confirm delivery day.']);
+    ok(in_array('service_request_message', array_column($messageDetail['events'], 'type'), true), 'requester follow-up message recorded');
+
+    // Incidents: own-only safe projections, public replies, internal note isolation and automatic reopen.
+    $incident = $app->ticketService->create($requesterCtx, [
+        'title' => 'Work Plaza incident fixture ' . $tag,
+        'description' => 'Printer on the third floor keeps jamming for the whole team.',
+        'category' => 'hardware', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $app->ticketService->update($adminCtx, $incident['id'], ['status' => 'in_progress']);
+    $app->ticketService->addComment($adminCtx, $incident['id'], ['body' => 'PUBLIC-REPLY-MAJOR ' . $tag, 'visibility' => 'public', 'viaEmail' => false]);
+    $app->ticketService->addComment($adminCtx, $incident['id'], ['body' => 'INTERNAL-NOTE-SECRET ' . $tag, 'visibility' => 'internal']);
+    $app->ticketService->update($adminCtx, $incident['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'INTERNAL-RESOLUTION-SECRET ' . $tag]);
+    $incidentList = $app->workPlazaService->incidentList($requesterCtx)['items'];
+    ok(in_array($incident['id'], array_column($incidentList, 'id'), true), 'own incident listed in Work Plaza');
+    ok(!in_array($incident['id'], array_column($app->workPlazaService->incidentList($otherCtx)['items'], 'id'), true), 'other requester incident list is own-scoped');
+    expectHttp(fn () => $app->workPlazaService->incidentShow($otherCtx, $incident['id']), 404, 'ticket_not_found');
+    $safeIncident = $app->workPlazaService->incidentShow($requesterCtx, $incident['id']);
+    $safeJson = json_encode($safeIncident);
+    ok(str_contains($safeJson, 'PUBLIC-REPLY-MAJOR ' . $tag), 'public reply visible to requester in Work Plaza');
+    ok(!str_contains($safeJson, 'INTERNAL-NOTE-SECRET') && !str_contains($safeJson, 'INTERNAL-RESOLUTION-SECRET'), 'internal notes and resolution internals excluded from Work Plaza incident projection');
+    ok(!array_key_exists('resolutionNotes', $safeIncident), 'resolution notes not exposed to portal');
+    $feedbackList = $app->workPlazaService->feedbackList($requesterCtx)['items'];
+    $feedbackRow = null;
+    foreach ($feedbackList as $candidate) {
+        if (($candidate['ticketId'] ?? '') === $incident['id']) { $feedbackRow = $candidate; break; }
+    }
+    ok($feedbackRow !== null && $feedbackRow['status'] === 'pending' && is_string($feedbackRow['url']) && str_starts_with($feedbackRow['url'], '#/feedback?token='), 'Work Plaza shows own pending closure feedback link');
+    $reopened = $app->workPlazaService->incidentReply($requesterCtx, $incident['id'], ['body' => 'The printer is jamming again after the fix.']);
+    same('in_progress', $reopened['status'], 'requester reply through Work Plaza reopens a resolved incident');
+    $replyBodies = array_column(array_filter($reopened['timeline'], static fn ($item) => ($item['kind'] ?? '') === 'reply'), 'body');
+    ok(in_array('The printer is jamming again after the fix.', $replyBodies, true), 'requester reply appears in public timeline');
+
+    // Published help articles only; KCS workspace remains internal but Work Plaza can read published self-help.
+    $article = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Work Plaza help article ' . $tag, 'summary' => 'How to reconnect VPN after an update',
+        'body' => 'Detailed published self-service guidance for Work Plaza users reconnecting the VPN client.',
+        'category' => 'howto', 'assetIds' => [], 'tags' => ['vpn', 'plaza'],
+    ]);
+    $app->knowledgeService->action($adminCtx, $article->id, ['action' => 'publish']);
+    $draft = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Work Plaza draft help ' . $tag, 'summary' => 'Draft not visible in plaza',
+        'body' => 'Draft article body that must not appear in Work Plaza published help.',
+        'category' => 'howto', 'assetIds' => [], 'tags' => ['draft'],
+    ]);
+    $help = $app->workPlazaService->helpList($requesterCtx)['items'];
+    ok(in_array($article->id, array_column($help, 'id'), true), 'published help article listed in Work Plaza');
+    ok(!in_array($draft->id, array_column($help, 'id'), true), 'draft article excluded from Work Plaza help');
+    same($article->body, $app->workPlazaService->helpShow($requesterCtx, $article->id)['body']);
+    expectHttp(fn () => $app->workPlazaService->helpShow($requesterCtx, $draft->id), 404, 'work_plaza_help_not_found');
+
+    // API prefix is owned/gated by the Work Plaza plugin app and returns portal data over HTTP.
+    $token = $app->userService->createApiToken($adminCtx, $requesterCtx->user->id, ['name' => 'Work Plaza ' . $tag, 'type' => 'full'])['token'];
+    $call = function (string $method, string $path) use ($app, $token): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    [$status, $payload] = $call('GET', '/api/plaza/overview');
+    same(200, $status);
+    ok(isset($payload['data']['counts']['offerings'], $payload['data']['permissions']['canSubmitRequests']));
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', false);
+    [$status, $payload] = $call('GET', '/api/plaza/overview');
+    same(403, $status);
+    same('plugin_disabled', $payload['error']['code'] ?? null);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    [$status, $payload] = $call('GET', '/api/plaza/requests');
+    same(200, $status);
+    ok(in_array($submitted['id'], array_column($payload['data']['items'], 'id'), true), 'HTTP Work Plaza request list is own-scoped');
+});
+
 echo "\nSQLite storage backend, migration and contract\n";
 
 test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin, &$requesterCtx): void {
@@ -6031,7 +6237,9 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     foreach ($overview['apps'] as $appRow) {
         $apps[$appRow['id']] = $appRow;
     }
-    ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer']), 'manifest catalogue includes core and workspace apps');
+    ok(isset($apps['tiny_tickets'], $apps['scope_crepe'], $apps['doc_drawer'], $apps['work_plaza']), 'manifest catalogue includes core and workspace apps');
+    ok(in_array('work_plaza', $apps['work_plaza']['manifest']['moduleIds'], true) && in_array('/api/plaza', $apps['work_plaza']['manifest']['apiPrefixes'], true), 'Work Plaza owns its module and API prefix');
+    ok(isset($apps['work_plaza']['manifest']['requestedGrants'][0]['scopes']), 'Work Plaza declares requested domain grants');
     same('app', $apps['tiny_tickets']['kind']);
     ok($apps['tiny_tickets']['builtIn'] && $apps['tiny_tickets']['enabled'] && $apps['tiny_tickets']['canToggle']);
     same(1, $apps['tiny_tickets']['manifest']['manifestVersion']);
@@ -6101,6 +6309,8 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     // With every app disabled the shell falls back to the Setup hub.
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', false);
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', false);
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', false);
+    ok(!$app->platformService->isApiPathEnabled($ctx->tenant->id, '/api/plaza/overview'), 'Work Plaza API prefix disabled');
     $setupMain = $app->platformService->mainApp($ctx);
     same('platform', $setupMain['current']);
     same('/admin/overview', $setupMain['entryRoute']);
@@ -6113,6 +6323,7 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
     $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
 });
 
 test('mail accounts, support queue bindings and per-queue/default notification routing work', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$networkGroup, &$serviceDeskGroup): void {
@@ -6818,7 +7029,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         $sqlCtx = $sqlApp->auth->contextForUser($sqlDemo);
         same(120, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
-        same(3, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)));
+        same(4, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)), 'demo approvals include Work Plaza pending request fixture');
         // KPI read models produce identical values on JSON and SQLite backends for the same fixture.
         $jsonCtx = $jsonApp->auth->contextForUser($demoUser);
         $kpiParams = ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000];

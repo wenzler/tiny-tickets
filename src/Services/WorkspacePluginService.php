@@ -94,6 +94,9 @@ final class WorkspacePluginService
         if (isset($this->catalog['tiny_tickets'])) {
             $ids[] = 'tiny_tickets';
         }
+        if (isset($this->catalog['work_plaza'])) {
+            $ids[] = 'work_plaza';
+        }
         if (isset($this->catalog[self::PROJECTS]) && $this->projects->forTenant($tenantId) !== []) {
             $ids[] = self::PROJECTS;
         }

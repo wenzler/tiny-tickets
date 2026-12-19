@@ -2797,9 +2797,9 @@
     {
       "id": "self_service_portal",
       "label": "Work Plaza self-service portal and manager approval client",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Work Plaza plugin/app: separate requester/manager client for eligible catalogue browsing, item forms, own requests/incidents, manager approval inbox, feedback and corporate-backend offering hooks.",
+      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza with eligible offering browsing/search/categories, dynamic request forms, strictly own-scoped requests/incidents (public replies, expected dates, follow-up messages), shared-approval manager inbox, own feedback links and published help articles; portal-safe projections exclude internal notes/staff internals.",
       "roles": [
         "service_manager",
         "product_owner",
@@ -2809,7 +2809,12 @@
         "self_service_portal",
         "approvals_tasks"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "docs/work-plaza.md",
+        "src/Services/WorkPlazaService.php",
+        "src/Modules/WorkPlazaModule.php",
+        "public/assets/js/pages/work-plaza.js"
+      ],
       "issues": [
         "#4"
       ],
@@ -3969,7 +3974,7 @@
     {
       "id": "self_service_portal",
       "label": "Work Plaza self-service portal & manager approval",
-      "status": "planned",
+      "status": "implemented",
       "componentIds": [
         "service_requests",
         "incidents",
@@ -4136,7 +4141,7 @@
         "service_requests"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#4"
       ]
@@ -5412,6 +5417,42 @@
         "service_manager",
         "service_operations_manager",
         "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-032",
+      "title": "Work Plaza plugin app delivers the self-service portal, own-scoped requests/incidents and manager approval inbox",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Requesters had only simplified staff pages and no catalogue browsing/request client, manager approval inbox, customer-facing feedback history or published help surface. The service catalogue backend and shared approval primitive were available, and DEC-031 named the self-service portal Work Plaza as a plugin/app.",
+      "decision": "Implement Work Plaza as manifest app work_plaza (own frontend module work-plaza at #/plaza, backend module work_plaza and API prefix /api/plaza, toggleable per tenant, declared scopes and requested grants). Add WorkPlazaService/Controller/Module facade over existing catalogue, service-request, approval, feedback, incident and knowledge services: portal-safe eligible catalogue browse/search/category and per-item FormRenderer submission; strictly requester-email-scoped My requests and My incidents with public-only reply timelines, expected dates, follow-up messages and automatic reply reopen; shared approval-chain creation for approvalRequired offerings and manager approval inbox with approve/reject/delegate, request status/event synchronization and service_request_decided outbox notification; own feedback invitations/responses with tokenised public links; published help articles. Exclude internal notes, resolution/fulfilment internals, staff CI/change details, other users and other tenants from portal responses. Seed a demo Work Plaza pending request/follow-up fixture and document deployment as an in-shell plugin app sharing session/API boundaries.",
+      "rationale": "Delivers issue #4 as a clearly separated, tenant-toggleable plugin app reusing stable domain services and the shared approval primitive without scattering portal conditionals through staff pages.",
+      "alternatives": [
+        "Add requester portal pages inside Tiny Tickets staff routes",
+        "Create a separate backend/business-logic stack for the portal",
+        "Use service-request status actions directly instead of shared approval chains",
+        "Expose staff incident/request transforms with client-side filtering"
+      ],
+      "consequences": [
+        "Work Plaza is a manifest-declared toggleable app with its own routes, sidebar tree and /api/plaza facade",
+        "Requesters browse eligible offerings and submit dynamic forms while seeing only their own requests/incidents and public updates",
+        "Managers approve/reject pending service requests from a shared-approval inbox with audit event and outbox notification",
+        "Published help and own feedback links are available without exposing the KCS workspace or internal data",
+        "Existing staff SPA remains functional and no new storage files are required"
+      ],
+      "components": [
+        "service_requests",
+        "platform_core",
+        "incidents",
+        "knowledge",
+        "customers_contracts",
+        "admin_governance"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead",
+        "product_owner"
       ]
     }
   ]

@@ -120,6 +120,7 @@ use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
 use TinyTickets\Modules\ProjectModule;
 use TinyTickets\Modules\DrawerModule;
+use TinyTickets\Modules\WorkPlazaModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
 use TinyTickets\Services\DrawerService;
@@ -150,6 +151,7 @@ use TinyTickets\Services\TenantTransferService;
 use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\MajorIncidentService;
+use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\NotificationSettingsService;
@@ -241,6 +243,7 @@ final class App
     public readonly RoutingRuleService $routingRuleService;
     public readonly TicketService $ticketService;
     public readonly MajorIncidentService $majorIncidentService;
+    public readonly WorkPlazaService $workPlazaService;
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
@@ -545,6 +548,7 @@ final class App
         $this->modules->register(new SecurityModule());
         $this->modules->register(new ProjectModule());
         $this->modules->register(new DrawerModule());
+        $this->modules->register(new WorkPlazaModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -560,7 +564,7 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -568,6 +572,20 @@ final class App
         );
         $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo);
         $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm);
+        $this->workPlazaService = new WorkPlazaService(
+            $this->ticketsRepo,
+            $this->ticketService,
+            $this->serviceRequestsRepo,
+            $this->serviceRequestService,
+            $this->serviceCatalogService,
+            $this->approvalsRepo,
+            $this->approvalService,
+            $this->feedbackRepo,
+            $this->feedbackService,
+            $this->knowledgeRepo,
+            $this->notifications,
+            $this->itsm
+        );
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

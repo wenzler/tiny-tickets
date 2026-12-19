@@ -127,7 +127,7 @@ The PHP suite validates internal references: every role capability/gap, capabili
 ## Decisions accepted (2026-12-17)
 
 1. **Organization roles are product personas** mapped to existing RBAC roles for now. Scoped governance read views come first; real dedicated roles/permissions are introduced only when a persona needs actions that differ from current operational roles (`DEC-009`).
-2. **Keep `/api/...` unversioned for now.** Contract versioning lives in component `specVersion`, DTO/interface `contractVersion` and offline data generations; introduce `/api/v1` when the separate self-service portal client — the Work Plaza plugin/app (`DEC-031`) — starts (`DEC-010`).
+2. **Keep `/api/...` unversioned for now.** Contract versioning lives in component `specVersion`, DTO/interface `contractVersion` and offline data generations; the Work Plaza self-service portal plugin/app (`DEC-031`) owns `/api/plaza` with manifest `apiVersion: v1`; introduce global `/api/v1` path versioning only when an external/remote client or public API contract requires it (`DEC-010`).
 3. **First governance slice: Service profile workspace** (`DEC-011`). It is implemented at `#/services` / `#/services/:id` via `GET /api/services` and `GET /api/services/{id}/profile`; see [`service-profiles.md`](../service-profiles.md). It composes existing components through a shared `ServiceProfileService` read model reused by the service-owner report.
 4. **Fit scale: numeric 0–4 plus labels** (`DEC-012`) — `not_applicable`, `context`, `oversight`, `operational`, `primary`, with matching detail semantics as documented above.
 

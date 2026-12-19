@@ -48,6 +48,31 @@ final class ApprovalService
         ];
     }
 
+    /** @return array{approvals:array<int,array<string,mixed>>,total:int} */
+    public function inbox(AuthContextDTO $ctx, array $parentTypes = []): array
+    {
+        $this->requireView($ctx);
+        $rows = [];
+        foreach ($this->approvals->forTenant($ctx->tenant->id) as $approval) {
+            if ($approval->status !== 'pending') {
+                continue;
+            }
+            if ($parentTypes !== [] && !in_array($approval->parentType, $parentTypes, true)) {
+                continue;
+            }
+            $this->expireIfDue($approval);
+            if ($approval->status !== 'pending') {
+                continue;
+            }
+            if ($this->matchingStepIndex($ctx, $approval) === null) {
+                continue;
+            }
+            $rows[] = $this->transform($ctx, $approval);
+        }
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')));
+        return ['approvals' => $rows, 'total' => count($rows)];
+    }
+
     /** @return array<string, mixed> */
     public function show(AuthContextDTO $ctx, string $id): array
     {

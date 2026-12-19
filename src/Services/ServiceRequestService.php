@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 namespace TinyTickets\Services;
-use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\ApprovalRepositoryInterface; use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface; use TinyTickets\Contracts\ServiceRequestRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface; use TinyTickets\Core\HttpException;
-use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ServiceRequestDTO; use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Dto\ApprovalDTO; use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ServiceRequestDTO; use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig;
 final class ServiceRequestService
 {
@@ -17,6 +17,7 @@ final class ServiceRequestService
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
         private readonly ?ServiceCatalogService $catalogue = null,
+        private readonly ?ApprovalRepositoryInterface $approvals = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -170,7 +171,52 @@ final class ServiceRequestService
         $eventMessage=$catalogueItem!==null
             ? sprintf('Service request created from catalogue item “%s” (v%d).', $catalogueItem->name, $catalogueItem->version)
             : 'Service request created.';
-        $this->event($r,'service_request_created',$ctx,$eventMessage); $this->requests->save($r); return $r;
+        $this->event($r,'service_request_created',$ctx,$eventMessage);
+        if($catalogueItem!==null && $catalogueItem->approvalRequired){
+            $this->createApprovalChain($ctx,$r,$catalogueItem->name,$catalogueItem->approverType,$catalogueItem->ownerId);
+            $this->event($r,'service_request_approval_requested',$ctx,'Submitted for manager approval.');
+        }
+        $this->requests->save($r); return $r;
+    }
+    private function createApprovalChain(AuthContextDTO $ctx, ServiceRequestDTO $request, string $itemName, string $approverType, ?string $ownerId): void {
+        if($this->approvals===null) return;
+        $stepType='role'; $stepId='app:tiny_tickets:service_request_manager'; $stepLabel=$this->config->roleLabel($stepId);
+        if($approverType==='owner' && $ownerId!==null && $ownerId!==''){
+            $owner=$this->users->findById($ownerId);
+            if($owner!==null && $owner->tenantId===$ctx->tenant->id && $owner->active){ $stepType='user'; $stepId=$owner->id; $stepLabel=$owner->name; }
+        }
+        $now=Dates::now();
+        $title=mb_substr($request->reference.' — '.($itemName!==''?$itemName:$request->title),0,200);
+        $steps=[[
+            'id'=>Ids::new('ast'), 'name'=>'Service request approval', 'order'=>1,
+            'approverType'=>$stepType, 'approverId'=>$stepId, 'approverLabel'=>$stepLabel,
+            'status'=>'pending', 'decidedById'=>null, 'decidedByName'=>null, 'decidedAt'=>null,
+            'decisionNote'=>'', 'delegatedFromId'=>null,
+        ]];
+        $approval=new ApprovalDTO(
+            Ids::new('apr'), $ctx->tenant->id, 'service_request', $request->id, $title,
+            'Service request approval', 'single', 'pending', $ctx->user->id, $now, null, $steps,
+            [new TimelineEventDTO(Ids::new('evt'),'approval_requested',$now,$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,'Approval requested for service request '.$request->reference,['mode'=>'single','stepCount'=>1])],
+            true, false, $now, $now
+        );
+        $this->approvals->save($approval);
+    }
+    public function applyApprovalDecision(AuthContextDTO $ctx,string $id,string $decision,string $note=''): ServiceRequestDTO {
+        if(!$ctx->canAny(['app:tiny_tickets:approvals.decide','app:tiny_tickets:approvals.manage','app:tiny_tickets:service_requests.approve'])) throw HttpException::forbidden('You do not have permission to decide service request approvals.');
+        $r=$this->findOrFail($ctx,$id);
+        if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived');
+        if($r->status!=='new') throw HttpException::conflict('Only new requests awaiting approval can be decided.','service_request_invalid_transition');
+        $decision=strtolower(trim($decision));
+        $now=Dates::now();
+        if($decision==='approved' || $decision==='approve'){
+            $r->status='approved'; $r->decisionNote=trim($note); $this->event($r,'service_request_approved',$ctx,'Service request approved.');
+        } elseif($decision==='rejected' || $decision==='reject'){
+            if(mb_strlen(trim($note))<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']);
+            $r->status='rejected'; $r->decisionNote=trim($note); $this->event($r,'service_request_rejected',$ctx,'Service request rejected.');
+        } else {
+            throw HttpException::validation(['action'=>'Select a valid approval decision.']);
+        }
+        $r->updatedAt=$now; $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
         $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
