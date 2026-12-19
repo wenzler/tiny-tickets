@@ -195,7 +195,7 @@ export async function renderUsersPage(navCtx) {
       const created = await openFormModal({
         title: 'Add local user',
         formName: 'user',
-        values: { accountType: 'person', apiOnly: false, roles: ['app:tiny_tickets:incident_coordinator'], assignments: [], groupIds: [], active: true },
+        values: { accountType: 'person', apiOnly: false, roles: ['app:tiny_tickets:support_agent'], assignments: [], groupIds: [], active: true },
         context: { isCreate: true },
         submitLabel: 'Create user',
         busyLabel: 'Creating user…',

@@ -15,7 +15,11 @@ final class KnowledgeService
         if($ctx->can('app:tiny_tickets:knowledge.manage')) return true;
         return $ctx->can('app:tiny_tickets:knowledge.create') && $a->authorId===$ctx->user->id && in_array($a->status,['draft','in_review'],true);
     }
+    private function canViewKnowledge(AuthContextDTO $ctx): bool {
+        return $ctx->canAny(['app:tiny_tickets:knowledge.viewAll','app:tiny_tickets:knowledge.viewPublished','app:tiny_tickets:knowledge.create','app:tiny_tickets:knowledge.manage']);
+    }
     public function overview(AuthContextDTO $ctx,array $params=[]): array {
+        if(!$this->canViewKnowledge($ctx)) throw HttpException::forbidden('You do not have permission to view knowledge articles.');
         $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??''); $mine=in_array((string)($params['mine']??''),['1','me','true'],true);
         $viewAll=$this->canViewAll($ctx); $rows=[];
         foreach($this->articles->forTenant($ctx->tenant->id) as $a){
@@ -29,6 +33,7 @@ final class KnowledgeService
         return ['items'=>$rows,'counts'=>$counts];
     }
     public function show(AuthContextDTO $ctx,string $id): array {
+        if(!$this->canViewKnowledge($ctx)) throw HttpException::forbidden('You do not have permission to view knowledge articles.');
         $a=$this->findOrFail($ctx,$id);
         if($a->status!=='published' && !$this->canViewAll($ctx) && $a->authorId!==$ctx->user->id) throw HttpException::notFound('Article not found.','knowledge_not_found');
         return $this->transform($a,$this->canViewAll($ctx),true);

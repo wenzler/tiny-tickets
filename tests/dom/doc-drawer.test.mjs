@@ -490,3 +490,32 @@ test('Doc Drawer upload modal lists allowed file types, OpenDocument support and
   const accept = modal.querySelector('#drawer-file-input').getAttribute('accept');
   assert.equal(accept, '.png,.pdf,.odt,.docx');
 });
+
+
+test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigation', async () => {
+  stubDataSource({
+    getDrawer: async () => { const error = new Error('Drawer not found.'); error.status = 404; throw error; },
+    getDrawerNode: async () => { const error = new Error('Page not found.'); error.status = 404; throw error; },
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_missing' }, path: '/drawer/drawers/drw_missing', query: {}, isCurrent: () => true });
+  assert.equal(document.querySelector('[data-page-title]').textContent, 'Drawer not found');
+  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Doc Drawer');
+  let sidebar = document.querySelector('.tt-sidebar');
+  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.doesNotMatch(sidebar.textContent, /Loading project navigation/);
+  assert.ok(sidebar.querySelector('[data-tree-root-switcher]'));
+  assert.match(sidebar.textContent, /Service Docs/);
+  let card = document.querySelector('[data-error-page]');
+  assert.equal(card.dataset.errorCode, '404');
+  assert.equal(card.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
+  assert.equal(card.querySelector('[data-error-back]').getAttribute('href'), '#/drawer');
+
+  await renderDrawerPagePage({ params: { id: 'drn_missing' }, path: '/drawer/pages/drn_missing', query: {}, isCurrent: () => true });
+  assert.equal(document.querySelector('[data-page-title]').textContent, 'Document not found');
+  sidebar = document.querySelector('.tt-sidebar');
+  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.doesNotMatch(sidebar.textContent, /Loading project navigation/);
+  card = document.querySelector('[data-error-page]');
+  assert.equal(card.dataset.errorCode, '404');
+  assert.equal(document.querySelector('[data-error-back]').getAttribute('href'), '#/drawer');
+});

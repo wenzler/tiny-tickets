@@ -8,13 +8,76 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'object') return escapeHtml(JSON.stringify(value));
-  if (typeof value === 'number') return escapeHtml(Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2))));
-  return escapeHtml(String(value));
+  if (Array.isArray(value)) return value.length ? escapeHtml(value.map((item) => (typeof item === 'object' ? item.label || item.name || JSON.stringify(item) : String(item))).join(', ')) : '—';
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (!entries.length) return '—';
+    return entries.map(([key, item]) => `${escapeHtml(humanizeKey(key))}: ${escapeHtml(displayScalar(item))}`).join(' · ');
+  }
+  return escapeHtml(displayScalar(value));
 }
 
-function metricRows(metrics, labels = {}) {
-  return `<table class="table table-sm tt-table mb-0"><tbody>${Object.entries(metrics || {}).map(([key, value]) => `<tr><td>${escapeHtml(labels[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()))}</td><td class="text-end fw-semibold">${metricValue(value)}</td></tr>`).join('')}</tbody></table>`;
+function displayScalar(value) {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  return String(value);
+}
+
+function humanizeKey(key) {
+  return String(key)
+    .replace(/_/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase());
+}
+
+const KPI_METRIC_LABELS = {
+  byPriority: 'By priority',
+  byCategory: 'By category',
+  byGroup: 'By support group',
+  byStatus: 'By status',
+  byType: 'By type',
+  actionsBySource: 'Actions by source',
+};
+
+function breakdownLabel(metricKey, rawKey, context = {}) {
+  const key = String(rawKey ?? '');
+  if (metricKey === 'byGroup') {
+    if (key === '' || key === '_unrouted' || key === 'unassigned') return 'Unrouted';
+    return context.groups?.get(key) || key;
+  }
+  if (metricKey === 'byPriority') return context.priorities?.get(key) || humanizeKey(key);
+  if (metricKey === 'byCategory') return context.categories?.get(key) || humanizeKey(key);
+  return humanizeKey(key);
+}
+
+function isBreakdownValue(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function breakdownHtml(metricKey, value, context = {}) {
+  const entries = Object.entries(value || {});
+  if (!entries.length) return '<span class="text-body-secondary small">No data</span>';
+  const sorted = entries.slice().sort((a, b) => {
+    const diff = Number(b[1]) - Number(a[1]);
+    return Number.isFinite(diff) && diff !== 0 ? diff : String(a[0]).localeCompare(String(b[0]));
+  });
+  return `<div class="d-flex flex-wrap gap-2" data-kpi-breakdown="${escapeHtml(metricKey)}">${sorted.map(([key, count]) => `<span class="tt-chip" data-kpi-breakdown-item="${escapeHtml(key)}"><span class="text-body-secondary">${escapeHtml(breakdownLabel(metricKey, key, context))}</span> <strong>${metricValue(count)}</strong></span>`).join('')}</div>`;
+}
+
+function metricRows(metrics, labels = {}, context = {}) {
+  const entries = Object.entries(metrics || {});
+  const scalarRows = entries.filter(([, value]) => !isBreakdownValue(value));
+  const breakdownRows = entries.filter(([, value]) => isBreakdownValue(value));
+  const scalarTable = scalarRows.length
+    ? `<table class="table table-sm tt-table mb-0"><tbody>${scalarRows.map(([key, value]) => `<tr><td>${escapeHtml(labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key))}</td><td class="text-end fw-semibold">${metricValue(value)}</td></tr>`).join('')}</tbody></table>`
+    : '';
+  const breakdowns = breakdownRows.map(([key, value]) => `<div class="p-3 border-top" data-kpi-metric="${escapeHtml(key)}">
+      <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key))}</div>
+      ${breakdownHtml(key, value, context)}
+    </div>`).join('');
+  return `${scalarTable}${breakdowns}`;
 }
 
 export async function renderKpiReportPage(navCtx) {
@@ -51,6 +114,11 @@ export async function renderKpiReportPage(navCtx) {
   const groups = store.state.meta?.groups || [];
   const priorities = store.state.meta?.priorities || [];
   const categories = store.state.meta?.categories || [];
+  const breakdownContext = {
+    groups: new Map(groups.map((g) => [String(g.id), g.name || g.label || String(g.id)])),
+    priorities: new Map(priorities.map((p) => [String(p.id), p.label || String(p.id)])),
+    categories: new Map(categories.map((c) => [String(c.id ?? c.value), c.label || String(c.id ?? c.value)])),
+  };
   const k = report.kpis || {};
   const scope = report.scope || {};
   const exportUrl = dataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
@@ -76,7 +144,7 @@ export async function renderKpiReportPage(navCtx) {
     </div>
     ${scope.truncated ? '<div class="alert alert-warning small" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>One or more datasets reached the row limit. Narrow the date range or filters for exact totals.</div>' : ''}`;
 
-  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(metrics, labels)}</div></section>`;
+  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(metrics, labels, breakdownContext)}</div></section>`;
 
   shell.contentEl.innerHTML = `${filterForm}
     <div class="d-flex flex-wrap gap-2 mb-3">

@@ -377,7 +377,9 @@ final class ServiceCatalogService
             }
         }
         $supportGroupId = trim((string) ($input['supportGroupId'] ?? ''));
-        if ($supportGroupId !== '' && $this->groups->find($tenantId, $supportGroupId) === null) {
+        if ($supportGroupId === '') {
+            $errors['supportGroupId'] = 'Select the support queue that owns this catalogue item.';
+        } elseif ($this->groups->find($tenantId, $supportGroupId) === null) {
             $errors['supportGroupId'] = 'Select a support group from this tenant.';
             $supportGroupId = '';
         }

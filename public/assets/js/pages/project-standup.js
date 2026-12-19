@@ -9,7 +9,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 
@@ -45,7 +45,7 @@ export async function renderProjectStandupPage(navCtx) {
   try {
     data = await dataSource.getStandupBoard(id, queryDate ? { date: queryDate } : {});
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Daily standup', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load standup') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load standup', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
     return;
   }
   if (!navCtx.isCurrent()) return;

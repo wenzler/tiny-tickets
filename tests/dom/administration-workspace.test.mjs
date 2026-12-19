@@ -15,6 +15,7 @@ const { renderReportsPage } = await import('../../public/assets/js/pages/reports
 const { renderServicesPage } = await import('../../public/assets/js/pages/services.js');
 const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
+const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -209,7 +210,12 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
         scope: { driver: 'json', bounded: true, rowLimit: 2000, truncated: true, datasets: {} },
         definitions: [],
         kpis: {
-          incidents: { volume: 4, open: 1, resolved: 3, mttaMinutes: 12.5, mttrHours: 3.2, satisfactionPercent: 90 },
+          incidents: {
+            volume: 4, open: 1, resolved: 3, mttaMinutes: 12.5, mttrHours: 3.2, satisfactionPercent: 90,
+            byPriority: { critical: 1, high: 2, low: 1 },
+            byCategory: { software: 2, hardware: 1, other: 1 },
+            byGroup: { _unrouted: 1, grp_1: 3 },
+          },
           service_requests: { volume: 2, fulfilled: 2 },
           changes: { volume: 1, completed: 1, successRatePercent: 100 },
           problems: { volume: 1, open: 1 },
@@ -233,6 +239,15 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
   assert.match(body.textContent, /Bounded limit 2000/);
   assert.match(body.textContent, /reached the row limit/);
   assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /12.5/);
+  const incidentsText = body.querySelector('[data-kpi-section="incidents"]').textContent;
+  assert.doesNotMatch(incidentsText, /\{\s*"critical"/, 'breakdowns render as readable rows, not raw JSON');
+  assert.doesNotMatch(incidentsText, /grp_1|_unrouted/, 'group ids and internal keys are resolved');
+  assert.match(incidentsText, /By priority/);
+  assert.match(incidentsText, /By support group/);
+  assert.match(incidentsText, /Critical\s*1/);
+  assert.match(incidentsText, /Service Desk\s*3/);
+  assert.match(incidentsText, /Unrouted\s*1/);
+  assert.ok(body.querySelector('[data-kpi-breakdown="byGroup"] [data-kpi-breakdown-item="grp_1"]'));
   const exportLink = body.querySelector('[data-action="export-kpis"]');
   assert.ok(exportLink && exportLink.getAttribute('href').includes('/api/reports/kpis/export'));
   assert.ok(exportLink.getAttribute('href').includes('format=csv'));
@@ -261,6 +276,7 @@ test('Data management service catalogue admin creates an item with JSON form fie
   assert.match(modal.querySelector('.modal-title').textContent, /Add service catalogue item/);
   modal.querySelector('#cat-name').value = 'Equipment request';
   modal.querySelector('#cat-code').value = 'equipment-request';
+  modal.querySelector('#cat-group').value = 'grp_1';
   modal.querySelector('#cat-fields').value = JSON.stringify([{ name: 'title', label: 'Summary', type: 'text', required: true }, { name: 'equipment', label: 'Equipment', type: 'select', required: true, options: [{ value: 'laptop', label: 'Laptop' }] }]);
   modal.querySelector('#cat-eligibility').value = JSON.stringify({ mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
   modal.querySelector('#cat-cost').value = '850.5';
@@ -271,12 +287,24 @@ test('Data management service catalogue admin creates an item with JSON form fie
   modal.querySelector('[data-save-catalogue]').click();
   await waitFor(() => created.length === 1);
   assert.equal(created[0].name, 'Equipment request');
+  assert.equal(created[0].supportGroupId, 'grp_1');
   assert.equal(created[0].formFields.length, 2);
   assert.deepEqual(created[0].eligibility, { mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
   assert.equal(created[0].cost, '850.5');
   assert.equal(created[0].approvalRequired, true);
   assert.equal(created[0].approverType, 'manager');
   assert.deepEqual(created[0].fulfilmentChecklist, ['Pick device', 'Ship device']);
+});
+
+test('Service requester sidebar shows only own submissions entry points and no KCS/change workspaces', () => {
+  store.state.permissions = ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.viewOwn'];
+  renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.ok(sidebar.querySelector('a[href="#/service-requests"]'));
+  assert.equal(sidebar.querySelector('a[href="#/knowledge"]'), null, 'requesters do not see the KCS workspace');
+  assert.equal(sidebar.querySelector('a[href="#/changes"]'), null, 'requesters do not see change overview navigation');
+  assert.equal(sidebar.querySelector('a[href="#/reports"]'), null, 'requesters do not see reports');
+  assert.equal(sidebar.querySelector('a[href="#/data"]'), null, 'requesters do not see data management');
 });
 
 test('New service request renders the selected catalogue item dynamic form and submits form data', async () => {
@@ -313,4 +341,47 @@ test('New service request renders the selected catalogue item dynamic form and s
   assert.equal(submitted[0].catalogueItemId, 'cat_1');
   assert.equal(submitted[0].formData.title, 'Need a laptop');
   assert.equal(submitted[0].formData.equipment, 'desktop');
+});
+
+
+test('403 page follows the current app context, hydrates its sidebar and links only to the default main app', () => {
+  store.state.meta = baseMeta({
+    platform: {
+      canAccessSetup: true,
+      mainApp: { current: 'scope_crepe', entryRoute: '/projects', label: 'Scope Crepe', options: [] },
+    },
+  });
+  store.state.permissions = ['app:tiny_tickets:tickets.create'];
+  renderForbiddenPage({ path: '/projects', pluginId: 'scope_crepe', message: 'Your role does not include permission to open this page.' });
+  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Scope Crepe');
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null, 'sidebar is hydrated, not stuck loading');
+  assert.ok(sidebar.querySelector('a[href="#/projects"]'));
+  assert.doesNotMatch(sidebar.textContent, /Dashboard|Incidents/);
+  const card = document.querySelector('[data-error-page]');
+  assert.ok(card);
+  assert.equal(card.dataset.errorCode, '403');
+  const mainLink = card.querySelector('[data-error-main-app]');
+  assert.equal(mainLink.getAttribute('href'), '#/projects');
+  assert.match(mainLink.textContent, /Go to main page/);
+  assert.equal(card.querySelector('a[href="#/tickets"]'), null, 'no Tiny Tickets-specific links on a Scope Crepe error page');
+  assert.equal(card.querySelector('a[href="#/dashboard"]'), null);
+});
+
+test('403 page for a disabled app uses that app brand with a neutral sidebar and main-app link', () => {
+  store.state.meta = baseMeta({
+    platform: {
+      canAccessSetup: true,
+      mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+    },
+  });
+  renderForbiddenPage({ path: '/drawer', pluginId: 'doc_drawer', message: 'This app is disabled for the current tenant.' });
+  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Doc Drawer');
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.ok(sidebar.querySelector('[data-plugin-sidebar-unavailable]'));
+  assert.doesNotMatch(sidebar.querySelector('.tt-sidebar-nav').textContent, /Tiny Tickets|Dashboard|Incidents/);
+  assert.ok(sidebar.querySelector('.tt-brand-name').textContent.includes('Doc Drawer'));
+  assert.equal(document.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
+  assert.match(document.querySelector('[data-error-page]').textContent, /This app is disabled for the current tenant/);
 });

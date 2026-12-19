@@ -12,7 +12,7 @@
       "required": true,
       "default": "other",
       "optionsSource": "serviceCatalog",
-      "emptyOption": "Select a catalogue item\u2026"
+      "emptyOption": "Select a catalogue item…"
     },
     {
       "name": "category",
@@ -54,12 +54,13 @@
     },
     {
       "name": "supportGroupId",
-      "label": "Fulfilment group",
+      "label": "Support queue / fulfilment team",
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "Auto / unassigned"
+      "emptyOption": "Use the owning queue default (Service Desk)",
+      "help": "Requests are always bound to a support queue. Leave blank for the default Service Desk queue."
     },
     {
       "name": "assetIds",

@@ -3,7 +3,7 @@
 ## Entities and storage
 
 - `ServiceCatalogItemDTO` (`src/Dto/ServiceCatalogItemDTO.php`) is persisted per tenant in `service_catalog_items.json` through `JsonServiceCatalogRepository` (`ServiceCatalogRepositoryInterface`). SQLite stores it in the dedicated `service_catalog_items` table / `tenant_documents`.
-- Item fields: `id`, `tenantId`, `name`, `code` (unique slug), `description`, `category`, `icon`, `color`, `visibility` (`public` | `internal` | `hidden`), `sortOrder`, `active`, `ownerId`, `supportGroupId`, `defaultPriority`, `version`, `formFields`, `eligibility`, `entitlement`, `cost`, `currency`, `approvalRequired`, `approverType`, `approvalThresholdCost`, `fulfilmentChecklist`, `linkedChangeTemplateId`, `referenceKnowledgeArticleId`, `fulfilmentDurationMinutes`, `createdAt`, `updatedAt`.
+- Item fields: `id`, `tenantId`, `name`, `code` (unique slug), `description`, `category`, `icon`, `color`, `visibility` (`public` | `internal` | `hidden`), `sortOrder`, `active`, `ownerId`, `supportGroupId` (required owning support queue), `defaultPriority`, `version`, `formFields`, `eligibility`, `entitlement`, `cost`, `currency`, `approvalRequired`, `approverType`, `approvalThresholdCost`, `fulfilmentChecklist`, `linkedChangeTemplateId`, `referenceKnowledgeArticleId`, `fulfilmentDurationMinutes`, `createdAt`, `updatedAt`.
 - `version` increments on every update and is snapshotted into submitted service requests.
 
 ## Forms and validation
@@ -21,11 +21,11 @@
 - `GET /api/service-catalog` — eligible active visible items for the requester plus `permissions.canManage`.
 - `GET /api/service-catalog?manage=1` — all tenant items for catalogue managers (`app:tiny_tickets:service_catalog.manage`).
 - `GET /api/service-catalog/{id}`, `POST /api/service-catalog`, `PATCH /api/service-catalog/{id}`, `DELETE /api/service-catalog/{id}` (deactivate). Mutations are staged through the data approval workflow for non-approvers; the Data Manager approves/rejects via `/api/data-changes`.
-- Service request creation accepts `{ catalogueItemId, formData }`; the request snapshots `catalogueItemId`, `catalogueItemVersion`, `catalogueItemName`, validated `formData`, `estimatedCost`, `currency` and `approvalPolicy` snapshot. Later item edits do not alter existing requests. Creation records an audit event referencing the catalogue item and version.
+- Service request creation accepts `{ catalogueItemId, formData }`; the request snapshots `catalogueItemId`, `catalogueItemVersion`, `catalogueItemName`, validated `formData`, `estimatedCost`, `currency` and `approvalPolicy` snapshot, and is bound to the catalogue item's required owning support queue (caller-supplied support groups do not override it). Later item edits do not alter existing requests. Creation records an audit event referencing the catalogue item and version.
 
 ## Admin and request UI
 
-- Tiny Tickets → Data → Data management → **Service catalogue** tab lists items and edits item metadata, JSON form fields, eligibility JSON, cost, approval policy, checklist and linked references. Pending changes go to Approvals.
+- Tiny Tickets → Data → Data management → **Service catalogue** tab lists items with their owning support queue and edits item metadata, required support queue, JSON form fields, eligibility JSON, cost, approval policy, checklist and linked references. Pending changes go to Approvals.
 - Tiny Tickets → Service requests → **New request** loads eligible catalogue items, renders the selected item's fields with FormRenderer, and submits `{ catalogueItemId, formData }`. Falls back to the legacy generic form when no catalogue items exist.
 - Service request detail displays the catalogue snapshot version, estimated cost, approval policy and submitted form data.
 
@@ -35,4 +35,4 @@
 
 ## Demo verification fixtures
 
-The demo seeder creates **New starter onboarding** (public, custom form, cost/currency, manager approval, fulfilment checklist) and **Privileged access review** (internal, role-restricted eligibility) so the catalogue admin, dynamic request form and approval workflows can be exercised end-to-end.
+The demo seeder creates **New starter onboarding** (public, custom form, cost/currency, manager approval, fulfilment checklist, Workplace support queue) and **Privileged access review** (internal, role-restricted eligibility) so the catalogue admin, dynamic request form, queue ownership and approval workflows can be exercised end-to-end. Demo accounts `demo-user` (requester, own requests only) and `demo-agent` (queue-scoped support agent) exercise visibility and fulfilment.

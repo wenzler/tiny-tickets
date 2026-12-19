@@ -7,7 +7,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
@@ -48,7 +48,7 @@ export async function renderProjectOverviewPage(navCtx) {
   try {
     project = await dataSource.getProject(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Project', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load project') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load project', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
     return;
   }
   if (!navCtx.isCurrent()) return;

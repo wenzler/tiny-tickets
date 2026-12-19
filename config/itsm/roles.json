@@ -74,10 +74,18 @@
     {
       "id": "app:tiny_tickets:service_request_coordinator",
       "label": "Service Request Coordinator",
-      "description": "Fulfils service requests and coordinates queues.",
+      "description": "Coordinates service-request queues: starts, assigns and fulfils requests in their support queues.",
       "rank": 33,
       "color": "primary",
       "permission": "app:tiny_tickets:service_requests.manage"
+    },
+    {
+      "id": "app:tiny_tickets:support_agent",
+      "label": "Support Agent",
+      "description": "Frontline support engineer/agent: works incidents and service requests assigned to them or in their support queues, adds internal/public updates, links CIs and contributes to fulfilment.",
+      "rank": 30,
+      "color": "primary",
+      "permission": "app:tiny_tickets:tickets.update"
     },
     {
       "id": "app:tiny_tickets:knowledge_coordinator",
@@ -131,13 +139,6 @@
       "label": "Problem User",
       "description": "Creates and follows problem investigations.",
       "rank": 24,
-      "color": "info"
-    },
-    {
-      "id": "app:tiny_tickets:service_request_user",
-      "label": "Service Request User",
-      "description": "Creates service requests from the catalogue.",
-      "rank": 23,
       "color": "info"
     },
     {

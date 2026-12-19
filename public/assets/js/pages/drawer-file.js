@@ -2,7 +2,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
 
@@ -12,7 +12,7 @@ export async function renderDrawerFilePage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'File', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load file') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load file', notFoundLabel: 'File', backHref: '#/drawer', backLabel: 'Back to drawers' });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'file') return;

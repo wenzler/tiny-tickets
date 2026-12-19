@@ -11,23 +11,24 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - UI: `#/problems`, `#/problems/:id`.
 
 ## Service requests
-- Data: `service_requests.json`, references `SR-000001` per tenant; catalogue items from `serviceCatalog` in `config/itsm/*.json`.
+- Data: `service_requests.json`, references `SR-000001` per tenant; versioned catalogue items in `service_catalog_items.json` extend the legacy `serviceCatalog` option list (see [`service-catalogue.md`](service-catalogue.md)).
 - Lifecycle: `new → approved/rejected`; `new|approved → in_progress → fulfilled`; cancellable/reopenable where applicable.
-- Requester is captured from the signed-in user (or on-behalf fields for staff with `service_requests.createOnBehalf`); optional fulfilment group/assignee, related CIs and fulfilment/decision notes.
-- Roles: `service_request_manager` (approve/manage), `service_request_coordinator` (manage), `service_request_user` (create/view own); requesters can create/view their own.
+- Queue ownership: every request is bound to an owning support queue (`supportGroupId`). Catalogue requests inherit the catalogue item's required owning queue; legacy requests use the selected queue or default to the tenant's Service Desk queue. Starting a request auto-assigns a queue agent when appropriate; explicit assignees must belong to the owning queue.
+- Requester is captured from the signed-in user (or on-behalf fields for staff with `service_requests.createOnBehalf`); related CIs and fulfilment/decision notes are supported.
+- Roles: `support_agent` works queue/assigned requests and incidents; `service_request_coordinator` is queue-scoped (`service_requests.viewGroup`) rather than tenant-wide; `service_request_manager` has tenant-wide visibility (`viewAll`), approval and management; `service_requester` has `viewOwn` only and sees just its own submissions. Lists expose queue/assignee columns and a support-queue filter for staff.
 - APIs: `GET/POST /api/service-requests`, `GET /api/service-requests/{id}`, `POST /api/service-requests/{id}/action`.
 - UI: `#/service-requests`.
 
 ## Knowledge management (KCS)
 - Data: `knowledge.json`, references `KB-000001` per tenant.
 - Lifecycle: `draft → in_review → published → archived` (reopen archived to draft), with tags, category and linked service/CIs.
-- Roles: `knowledge_manager` (publish/archive/manage), `knowledge_coordinator` (manage), `knowledge_user` (create/view all); all authenticated users can read published articles and authors can see their drafts.
+- Roles: `knowledge_manager` (publish/archive/manage), `knowledge_coordinator` (manage), `knowledge_user` (create/view all), and internal service-desk roles with `knowledge.viewPublished`; the KCS workspace is internal only — `service_requester` has no knowledge/KCS permissions or nav entry. Authors can see their drafts.
 - APIs: `GET/POST /api/knowledge`, `GET/PATCH /api/knowledge/{id}`, `POST /api/knowledge/{id}/action`.
 - UI: `#/knowledge`.
 
 ## Service level management and SLO reporting
 - One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm/*.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).
-- Response/resolution targets and optional availability targets are editable per level by `admin.sla` (`service_level_manager`, tenant administrator, master).
+- Response/resolution targets and optional availability targets are editable per level by `app:tiny_tickets:data.manage` (Data Administrator/Data Manager), tenant administrator or master, through the data approval workflow.
 - `GET /api/sla-levels`, `PATCH /api/sla-levels/{id}`; UI `#/data?tab=sla` (Data management tab).
 - Service-owner reporting endpoint `GET /api/reports/service-owner` and UI `#/reports`:
   - **Owned stuff**: all CIs where `ownerId` is the signed-in user, with owned services highlighted.
@@ -43,7 +44,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - UI: Assets & CIs form supports the new types/fields; `#/dcim` provides cascading country → location → room filters (plus plain object search), an accurately positioned rack-unit grid (one explicit grid row per U), and drag/drop moving of servers/switches between empty rack slots with a confirmation popup, server-side capacity/overlap validation and visual move highlighting. The DCIM view uses the normal CI visibility scope: tenant asset viewers see the whole register; scoped/owner-only roles see permitted CIs.
 
 ## Tenant data management (categories and option lists)
-- New `data_administrator` role with `admin.categories` (also granted to tenant administrators/master wildcard).
+- `app:tiny_tickets:data_admin` submits data-management changes and `app:tiny_tickets:data_manager` approves/rejects them (tenant administrators also submit; master admin can approve/bypass).
 - **Categories:** base categories from `config/itsm/*.json` are always included and immutable; tenants add/edit/deactivate custom categories per object type (`incident`, `change`, `asset`, `problem`, `service_request`, `knowledge`) in `tenant_categories.json`. APIs: `GET /api/categories?objectType=…`, `POST /api/categories`, `PATCH/DELETE /api/categories/{id}`.
 - **Option lists:** tenant-managed lists replace formerly free-text or config-only dropdowns:
   - `asset_locations` (asset location), `service_hours` (asset service hours), `availability_targets` (asset availability target **and** SLA level availability target), `asset_vendors` (CI vendor/manufacturer), `asset_operating_systems` (CI operating system), `environments` (shared environment list + SLA matrix), `service_catalog` (service request catalogue items).

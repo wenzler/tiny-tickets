@@ -8,7 +8,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
@@ -24,7 +24,7 @@ export async function renderWorkItemDetailPage(navCtx) {
   try {
     item = await dataSource.getWorkItem(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Work item', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load work item') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load work item', notFoundLabel: 'Work item', backHref: '#/projects', backLabel: 'Back to projects' });
     return;
   }
   if (!navCtx.isCurrent()) return;

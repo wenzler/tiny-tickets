@@ -14,6 +14,7 @@ final class Roles
     public const TENANT_ADMIN = 'core:tenant_administrator';
     public const INCIDENT_MANAGER = 'app:tiny_tickets:incident_manager';
     public const INCIDENT_COORDINATOR = 'app:tiny_tickets:incident_coordinator';
+    public const SUPPORT_AGENT = 'app:tiny_tickets:support_agent';
     public const CHANGE_MANAGER = 'app:tiny_tickets:change_manager';
     public const CHANGE_COORDINATOR = 'app:tiny_tickets:change_coordinator';
     public const CONFIGURATION_MANAGER = 'app:tiny_tickets:configuration_manager';

@@ -170,6 +170,10 @@
           "label": "Incident coordinator"
         },
         {
+          "value": "app:tiny_tickets:support_agent",
+          "label": "Support agent"
+        },
+        {
           "value": "app:tiny_tickets:incident_manager",
           "label": "Incident manager"
         },

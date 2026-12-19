@@ -6,7 +6,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, emptyBlock,
@@ -26,7 +26,7 @@ export async function renderSprintReviewPage(navCtx) {
   try {
     review = await dataSource.getSprintReview(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Sprint review', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load sprint review') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load sprint review', notFoundLabel: 'Sprint', backHref: '#/projects', backLabel: 'Back to projects' });
     return;
   }
   if (!navCtx.isCurrent()) return;

@@ -7,7 +7,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar, renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
@@ -63,7 +63,7 @@ export async function renderRoadmapPage(navCtx) {
   try {
     data = await dataSource.getRoadmap(projectFilter ? { projectId: projectFilter } : {});
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load roadmap');
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/roadmap', title: 'Unable to load roadmap', notFoundLabel: 'Page' });
     return;
   }
   if (!navCtx.isCurrent()) return;

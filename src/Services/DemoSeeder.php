@@ -231,17 +231,17 @@ final class DemoSeeder
     {
         foreach ([
             ['alex', 'Alex Morgan', 'alex.morgan@northwind.example', 'Incident & Problem Manager', ['app:tiny_tickets:incident_manager', 'app:tiny_tickets:problem_manager', 'app:tiny_tickets:service_request_manager', 'app:tiny_tickets:knowledge_manager'], ['servicedesk']],
-            ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:change_coordinator'], ['infrastructure']],
-            ['tom', 'Tom Becker', 'tom.becker@northwind.example', 'Change Coordinator', ['app:tiny_tickets:change_coordinator', 'app:tiny_tickets:incident_coordinator'], ['applications']],
-            ['maya', 'Maya Chen', 'maya.chen@northwind.example', 'Network Engineer', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:configuration_manager'], ['network']],
-            ['oliver', 'Oliver Grant', 'oliver.grant@northwind.example', 'Database & Application Support', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator'], ['applications']],
-            ['sofia', 'Sofia Rossi', 'sofia.rossi@northwind.example', 'Service Desk Analyst', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:service_request_coordinator'], ['servicedesk']],
-            ['liam', 'Liam Walsh', 'liam.walsh@northwind.example', 'Security Analyst', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:change_coordinator'], ['security']],
-            ['hannah', 'Hannah Brooks', 'hannah.brooks@northwind.example', 'Knowledge Manager', ['app:tiny_tickets:knowledge_manager', 'app:tiny_tickets:knowledge_coordinator', 'app:tiny_tickets:incident_coordinator'], ['servicedesk']],
-            ['noah', 'Noah Patel', 'noah.patel@northwind.example', 'DCIM & Asset Manager', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'], ['infrastructure']],
-            ['emma', 'Emma Clarke', 'emma.clarke@northwind.example', 'Workplace Engineer', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:service_request_coordinator'], ['workplace']],
-            ['lucas', 'Lucas Meyer', 'lucas.meyer@northwind.example', 'Applications Lead', ['app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:change_coordinator'], ['applications']],
-            ['nina', 'Nina Kowalski', 'nina.kowalski@northwind.example', 'Data Manager', ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'], ['servicedesk']],
+            ['priya', 'Priya Shah', 'priya.shah@northwind.example', 'Infrastructure Lead', ['app:tiny_tickets:support_agent', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:change_coordinator'], ['infrastructure']],
+            ['tom', 'Tom Becker', 'tom.becker@northwind.example', 'Change Coordinator', ['app:tiny_tickets:change_coordinator', 'app:tiny_tickets:support_agent'], ['applications']],
+            ['maya', 'Maya Chen', 'maya.chen@northwind.example', 'Network Engineer', ['app:tiny_tickets:support_agent', 'app:tiny_tickets:configuration_manager'], ['network']],
+            ['oliver', 'Oliver Grant', 'oliver.grant@northwind.example', 'Database & Application Support', ['app:tiny_tickets:support_agent', 'app:tiny_tickets:problem_coordinator'], ['applications']],
+            ['sofia', 'Sofia Rossi', 'sofia.rossi@northwind.example', 'Service Desk Analyst', ['app:tiny_tickets:support_agent'], ['servicedesk']],
+            ['liam', 'Liam Walsh', 'liam.walsh@northwind.example', 'Security Analyst', ['app:tiny_tickets:support_agent', 'app:tiny_tickets:change_coordinator'], ['security']],
+            ['hannah', 'Hannah Brooks', 'hannah.brooks@northwind.example', 'Knowledge Manager', ['app:tiny_tickets:knowledge_manager', 'app:tiny_tickets:knowledge_coordinator', 'app:tiny_tickets:support_agent'], ['servicedesk']],
+            ['noah', 'Noah Patel', 'noah.patel@northwind.example', 'DCIM & Asset Manager', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'], ['infrastructure']],
+            ['emma', 'Emma Clarke', 'emma.clarke@northwind.example', 'Workplace Engineer', ['app:tiny_tickets:support_agent'], ['workplace']],
+            ['lucas', 'Lucas Meyer', 'lucas.meyer@northwind.example', 'Applications Lead', ['app:tiny_tickets:support_agent', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:change_coordinator'], ['applications']],
+            ['nina', 'Nina Kowalski', 'nina.kowalski@northwind.example', 'Data Manager', ['app:tiny_tickets:data_manager'], ['servicedesk']],
         ] as [$key, $name, $email, $title, $roles, $groupKeys]) {
             $groupIds = array_map(fn (string $gk): string => $this->groups[$gk]['id'], $groupKeys);
             $this->users[$key] = $this->createUser($name, $email, $title, $roles, $groupIds);
@@ -276,11 +276,12 @@ final class DemoSeeder
         $defs = [
             ['demo-tenant-admin', 'Demo Tenant Admin', 'Tenant Administrator', ['core:tenant_administrator'], [$servicedesk]],
             ['demo-user', 'Demo User', 'Service Requester', ['app:tiny_tickets:service_requester'], []],
-            ['demo-service-owner', 'Demo Service Owner', 'Service Owner', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'], [$this->groups['applications']['id'] ?? $servicedesk]],
+            ['demo-agent', 'Demo Support Agent', 'Support Agent', ['app:tiny_tickets:support_agent'], [$servicedesk]],
+            ['demo-service-owner', 'Demo Service Owner', 'Service Owner', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'], [$this->groups['applications']['id'] ?? $servicedesk]],
             ['demo-project-owner', 'Demo Project Owner', 'Project Owner', ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'], [$servicedesk]],
             ['demo-drawer-owner', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
             ['demo-data-admin', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
-            ['demo-data-manager', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'], [$servicedesk]],
+            ['demo-data-manager', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
         ];
         foreach ($defs as [$login, $name, $title, $roles, $groupIds]) {
             if ($this->app->usersRepo->findByEmail($login) !== null) {
@@ -1153,6 +1154,7 @@ final class DemoSeeder
                 'demo-admin' => 'Master Administrator (Installation + tenant switch)',
                 'demo-tenant-admin' => 'Tenant Administrator',
                 'demo-user' => 'Service Requester',
+                'demo-agent' => 'Support Agent (queue-scoped incidents and service requests)',
                 'demo-service-owner' => 'Configuration Manager + Incident Coordinator',
                 'demo-project-owner' => 'Project Manager + Product Owner (Scope Crepe)',
                 'demo-drawer-owner' => 'Drawer Admin (Doc Drawer)',
@@ -1773,7 +1775,7 @@ final class DemoSeeder
                     ['name' => 'expiresOn', 'label' => 'Access expiry date', 'type' => 'date', 'required' => true, 'col' => 6],
                 ],
                 'eligibility' => ['mode' => 'all', 'roles' => [
-                    'app:tiny_tickets:incident_manager', 'app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:configuration_manager',
+                    'app:tiny_tickets:incident_manager', 'app:tiny_tickets:support_agent', 'app:tiny_tickets:configuration_manager',
                     'app:tiny_tickets:security_manager', 'app:tiny_tickets:service_request_manager',
                 ]],
                 'entitlement' => ['slaResponseMinutes' => 120, 'slaResolutionMinutes' => 480],

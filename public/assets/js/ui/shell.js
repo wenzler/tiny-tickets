@@ -91,7 +91,7 @@ function buildTenantSwitcher() {
  * Render the authenticated application shell into #app and return handles for
  * the page script. The page header can be updated later via setHeader().
  */
-export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '' } = {}) {
+export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '', pluginId: forcedPluginId = '' } = {}) {
   const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
@@ -99,8 +99,9 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const canCreate = store.can('app:tiny_tickets:tickets.create');
   const meta = store.state.meta || {};
   const setupMode = path === '/admin' || path.startsWith('/admin/');
-  const activePluginId = activePluginForPath(path, meta);
-  const activePlugin = activePluginId ? pluginById(activePluginId, meta) : null;
+  const routePluginId = activePluginForPath(path, meta);
+  const activePluginId = forcedPluginId || routePluginId;
+  const activePlugin = activePluginId ? pluginById(activePluginId, meta, { includeDisabled: Boolean(forcedPluginId) }) : null;
   const pluginMode = activePlugin !== null && !setupMode;
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
@@ -131,7 +132,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const hasRail = true;
   const pluginSidebar = pluginMode ? `${pluginSidebarHeadHtml(activePlugin, tenant, meta)}
     <div class="tt-sidebar-nav tt-plugin-sidebar-nav">
-      <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml()}</div>
+      <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml(activePlugin)}</div>
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
   const setupLinks = [
@@ -198,7 +199,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     : '';
   app.innerHTML = `
     <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
-      ${renderAppRail(path, meta)}
+      ${renderAppRail(path, meta, forcedPluginId)}
       <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? 'Administration navigation' : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation')}">
         ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
       </aside>
@@ -212,7 +213,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
-              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? 'Administration' : (brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? 'Administration' : (activePlugin?.brand || brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">
@@ -355,7 +356,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const setSidebarBody = (html) => {
     if (sidebarBodyEl) sidebarBodyEl.innerHTML = html;
   };
-  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, sidebarBodyEl, setSidebarBody, closeSidebar: () => setSidebar(false) };
+  return { app, contentEl, titleEl, subtitleEl, actionsEl, setHeader, sidebarBodyEl, setSidebarBody, pluginId: activePluginId, closeSidebar: () => setSidebar(false) };
 }
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */

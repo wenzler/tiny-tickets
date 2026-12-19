@@ -117,11 +117,9 @@
       "app:tiny_tickets:approvals.decide"
     ],
     "app:tiny_tickets:service_requester": [
-      "app:tiny_tickets:changes.viewBasic",
-      "app:tiny_tickets:knowledge.viewPublished",
+      "app:tiny_tickets:tickets.create",
       "app:tiny_tickets:service_requests.create",
-      "app:tiny_tickets:service_requests.viewOwn",
-      "app:tiny_tickets:tickets.create"
+      "app:tiny_tickets:service_requests.viewOwn"
     ],
     "app:tiny_tickets:change_manager": [
       "app:tiny_tickets:changes.viewAll",
@@ -231,7 +229,6 @@
       "app:tiny_tickets:service_catalog.manage"
     ],
     "app:tiny_tickets:service_request_coordinator": [
-      "app:tiny_tickets:service_requests.viewAll",
       "app:tiny_tickets:service_requests.create",
       "app:tiny_tickets:service_requests.createOnBehalf",
       "app:tiny_tickets:service_requests.manage",
@@ -242,13 +239,8 @@
       "app:tiny_tickets:tasks.view",
       "app:tiny_tickets:tasks.manage",
       "app:tiny_tickets:approvals.view",
-      "app:tiny_tickets:approvals.request"
-    ],
-    "app:tiny_tickets:service_request_user": [
-      "app:tiny_tickets:service_requests.viewOwn",
-      "app:tiny_tickets:service_requests.create",
-      "app:tiny_tickets:tasks.view",
-      "app:tiny_tickets:approvals.view"
+      "app:tiny_tickets:approvals.request",
+      "app:tiny_tickets:service_requests.viewGroup"
     ],
     "app:tiny_tickets:knowledge_manager": [
       "app:tiny_tickets:knowledge.viewAll",
@@ -350,6 +342,26 @@
       "app:tiny_tickets:approvals.decide",
       "app:tiny_tickets:approvals.manage",
       "app:tiny_tickets:service_catalog.manage"
+    ],
+    "app:tiny_tickets:support_agent": [
+      "app:tiny_tickets:assets.view",
+      "app:tiny_tickets:changes.viewBasic",
+      "app:tiny_tickets:knowledge.viewPublished",
+      "app:tiny_tickets:service_requests.create",
+      "app:tiny_tickets:service_requests.createOnBehalf",
+      "app:tiny_tickets:service_requests.manage",
+      "app:tiny_tickets:service_requests.viewGroup",
+      "app:tiny_tickets:tickets.assign",
+      "app:tiny_tickets:tickets.commentInternal",
+      "app:tiny_tickets:tickets.create",
+      "app:tiny_tickets:tickets.createOnBehalf",
+      "app:tiny_tickets:tickets.update",
+      "app:tiny_tickets:tickets.viewGroup",
+      "app:tiny_tickets:tasks.view",
+      "app:tiny_tickets:tasks.manage",
+      "app:tiny_tickets:approvals.view",
+      "app:tiny_tickets:approvals.request",
+      "app:tiny_tickets:approvals.decide"
     ]
   }
 }

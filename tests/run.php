@@ -2283,6 +2283,97 @@ test('service request lifecycle, approvals, fulfilment and scoped visibility', f
     same('rejected', $r2->status);
 });
 
+test('service requests are own-scoped for requesters, queue-bound for support agents and coordinators, and support_agent is the base agent role', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $teamA = $app->groupService->create($adminCtx, ['name' => 'Support Queue A ' . $tag, 'code' => 'SUP-A-' . strtoupper($tag)]);
+    $teamB = $app->groupService->create($adminCtx, ['name' => 'Support Queue B ' . $tag, 'code' => 'SUP-B-' . strtoupper($tag)]);
+    $requester2 = $app->userService->create($adminCtx, [
+        'name' => 'Rita Two ' . $tag, 'email' => 'rita.two.' . $tag . '@northwind.example', 'role' => 'app:tiny_tickets:service_requester',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $requester2Ctx = $app->auth->contextForUser($requester2);
+    $agentA = $app->userService->create($adminCtx, [
+        'name' => 'Agent A ' . $tag, 'email' => 'agent.a.' . $tag . '@northwind.example', 'role' => 'app:tiny_tickets:support_agent',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamA->id],
+    ]);
+    $agentCtx = $app->auth->contextForUser($agentA);
+    $coordinatorB = $app->userService->create($adminCtx, [
+        'name' => 'Coordinator B ' . $tag, 'email' => 'coordinator.b.' . $tag . '@northwind.example', 'role' => 'app:tiny_tickets:service_request_coordinator',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamB->id],
+    ]);
+    $coordBCtx = $app->auth->contextForUser($coordinatorB);
+
+    // Role/permission cleanup: base Support Agent exists, redundant service_request_user removed, requesters are minimal.
+    ok(in_array('app:tiny_tickets:support_agent', $app->itsm->roleIds(), true), 'support_agent role exists');
+    ok(!in_array('app:tiny_tickets:service_request_user', $app->itsm->roleIds(), true), 'redundant service_request_user role removed');
+    ok($agentCtx->can('app:tiny_tickets:tickets.viewGroup') && $agentCtx->can('app:tiny_tickets:service_requests.viewGroup'), 'support agent is queue-scoped for incidents and service requests');
+    ok(!$agentCtx->can('app:tiny_tickets:service_requests.viewAll') && !$agentCtx->can('app:tiny_tickets:reports.view'), 'support agent is not tenant-wide and has no reports');
+    ok(!$requesterCtx->can('app:tiny_tickets:knowledge.viewPublished') && !$requesterCtx->can('app:tiny_tickets:changes.viewBasic'), 'requester has no KCS workspace or change overview permission');
+    ok($requesterCtx->can('app:tiny_tickets:service_requests.viewOwn') && $requesterCtx->can('app:tiny_tickets:service_requests.create'), 'requester can create own requests');
+
+    // Legacy request receives a mandatory default owning queue when no supportGroupId is supplied.
+    $req1 = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Requester own request ' . $tag, 'description' => 'Own request for scope isolation testing.', 'catalogItem' => 'other', 'priority' => 'medium',
+    ]);
+    ok($req1->supportGroupId !== null && $req1->supportGroupId !== '', 'legacy request is bound to a default support queue');
+    $req2 = $app->serviceRequestService->create($requester2Ctx, [
+        'title' => 'Second requester request ' . $tag, 'description' => 'Second requester request for isolation testing.', 'catalogItem' => 'other', 'priority' => 'medium', 'supportGroupId' => $teamB->id,
+    ]);
+    same($teamB->id, $req2->supportGroupId);
+
+    // Requesters see only their own submissions and cannot open/action others.
+    $ownIds = array_column($app->serviceRequestService->overview($requesterCtx)['items'], 'id');
+    ok(in_array($req1->id, $ownIds, true) && !in_array($req2->id, $ownIds, true), 'requester overview is own-scoped');
+    ok(in_array($req2->id, array_column($app->serviceRequestService->overview($requester2Ctx)['items'], 'id'), true));
+    ok(!in_array($req1->id, array_column($app->serviceRequestService->overview($requester2Ctx)['items'], 'id'), true), 'second requester does not see first requester request');
+    expectHttp(fn () => $app->serviceRequestService->show($requesterCtx, $req2->id), 404, 'service_request_not_found');
+    expectHttp(fn () => $app->serviceRequestService->action($requesterCtx, $req2->id, ['action' => 'cancel', 'reason' => 'Should not cancel another requester request']), 404, 'service_request_not_found');
+
+    // Catalogue item owns the queue: request binds item queue even if caller sends another group.
+    $item = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Queue bound catalogue item ' . $tag, 'code' => 'queue-bound-' . strtolower($tag), 'category' => 'service',
+        'visibility' => 'public', 'active' => true, 'supportGroupId' => $teamA->id, 'defaultPriority' => 'medium',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+    ]);
+    $catalogueRequest = $app->serviceRequestService->create($requester2Ctx, [
+        'catalogueItemId' => $item->id, 'supportGroupId' => $teamB->id,
+        'formData' => ['title' => 'Queue bound catalogue request', 'description' => 'This request must be owned by the catalogue item queue.'],
+    ]);
+    same($teamA->id, $catalogueRequest->supportGroupId, 'catalogue item owning queue overrides caller input');
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Queue missing ' . $tag, 'code' => 'queue-missing-' . strtolower($tag), 'category' => 'service', 'visibility' => 'public',
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['supportGroupId']), 'catalogue items require an owning support queue');
+
+    // Queue-scoped visibility for support agent and coordinator.
+    // Move req1 to team B for queue isolation checks.
+    $app->serviceRequestService->action($adminCtx, $req1->id, ['action' => 'cancel', 'reason' => 'Recreate in team B']);
+    $teamBRequest = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Team B request ' . $tag, 'description' => 'Request owned by Team B for queue isolation.', 'catalogItem' => 'other', 'priority' => 'medium', 'supportGroupId' => $teamB->id,
+    ]);
+    $agentIds = array_column($app->serviceRequestService->overview($agentCtx)['items'], 'id');
+    ok(in_array($catalogueRequest->id, $agentIds, true), 'support agent sees request in own group queue');
+    ok(!in_array($teamBRequest->id, $agentIds, true), 'support agent does not see request in another group queue');
+    expectHttp(fn () => $app->serviceRequestService->show($agentCtx, $teamBRequest->id), 404, 'service_request_not_found');
+    expectHttp(fn () => $app->serviceRequestService->action($agentCtx, $teamBRequest->id, ['action' => 'start']), 404, 'service_request_not_found');
+    $coordIds = array_column($app->serviceRequestService->overview($coordBCtx)['items'], 'id');
+    ok(in_array($teamBRequest->id, $coordIds, true), 'request coordinator sees own queue');
+    ok(!in_array($catalogueRequest->id, $coordIds, true), 'request coordinator does not see another queue (queue-scoped, not viewAll)');
+
+    // Support agent can work own queue request; auto-assigns to self and validates assignee group on explicit assignment.
+    $started = $app->serviceRequestService->action($agentCtx, $catalogueRequest->id, ['action' => 'start']);
+    same('in_progress', $started->status);
+    same($agentA->id, $started->assigneeId, 'queue agent starting a request is auto-assigned to it');
+    $secondA = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Team A assignment check ' . $tag, 'description' => 'Request used to validate assignee belongs to owning queue.', 'catalogItem' => 'other', 'priority' => 'medium', 'supportGroupId' => $teamA->id,
+    ]);
+    $e = expectHttp(fn () => $app->serviceRequestService->action($agentCtx, $secondA->id, ['action' => 'start', 'assigneeId' => $coordinatorB->id]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['assigneeId']), 'assignee outside owning support queue is rejected');
+    $fulfilled = $app->serviceRequestService->action($agentCtx, $catalogueRequest->id, ['action' => 'fulfill', 'note' => 'Handled by Team A support agent.']);
+    same('fulfilled', $fulfilled->status);
+});
+
 test('knowledge management KCS lifecycle, links and service coverage', function () use ($app, &$adminCtx, &$serviceAsset): void {
     $tag = bin2hex(random_bytes(3));
     $knowledge = $app->userService->create($adminCtx, [
@@ -2302,9 +2393,10 @@ test('knowledge management KCS lifecycle, links and service coverage', function 
     same('in_review', $a->status);
     $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'publish']);
     same('published', $a->status);
-    $listed = $app->knowledgeService->overview($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')));
-    ok(in_array($article->id, array_column($listed['items'], 'id'), true), 'published articles visible to requesters');
-    expectHttp(fn () => $app->knowledgeService->action($app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example')), $article->id, ['action' => 'archive']), 403, 'forbidden');
+    $ritaCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'));
+    expectHttp(fn () => $app->knowledgeService->overview($ritaCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->knowledgeService->show($ritaCtx, $article->id), 403, 'forbidden');
+    ok(!$ritaCtx->can('app:tiny_tickets:knowledge.viewPublished'), 'service requester has no KCS workspace access');
     $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'archive']);
     same('archived', $a->status);
 });
@@ -2698,11 +2790,12 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-admin' => ['core:master_administrator'],
         'demo-tenant-admin' => ['core:tenant_administrator'],
         'demo-user' => ['app:tiny_tickets:service_requester'],
-        'demo-service-owner' => ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:incident_coordinator'],
+        'demo-agent' => ['app:tiny_tickets:support_agent'],
+        'demo-service-owner' => ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'],
         'demo-project-owner' => ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'],
         'demo-drawer-owner' => ['app:doc_drawer:drawer_admin'],
         'demo-data-admin' => ['app:tiny_tickets:data_admin'],
-        'demo-data-manager' => ['app:tiny_tickets:data_manager', 'app:tiny_tickets:incident_coordinator'],
+        'demo-data-manager' => ['app:tiny_tickets:data_manager'],
     ];
     foreach ($expectedDemo as $login => $roles) {
         $account = $app->usersRepo->findByEmail($login);
@@ -5876,6 +5969,8 @@ test('mail accounts, support queue bindings and per-queue/default notification r
 test('service catalogue items define forms, eligibility and snapshots; round-trip through tenant transfer and deletion', function () use ($app, &$adminCtx, &$requesterCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;
+    $catalogueGroup = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($catalogueGroup !== null);
     $fields = [
         ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
         ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 1000, 'rows' => 3],
@@ -5890,7 +5985,7 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
         'name' => 'Catalogue Equipment ' . $tag,
         'code' => 'catalogue-equipment-' . strtolower($tag),
         'description' => 'Order standard equipment through a catalogue-driven form.',
-        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium', 'supportGroupId' => $catalogueGroup->id,
         'formFields' => $fields, 'eligibility' => [], 'cost' => 850.5, 'currency' => 'GBP',
         'approvalRequired' => true, 'approverType' => 'manager',
         'fulfilmentChecklist' => ['Pick device', 'Ship device'], 'fulfilmentDurationMinutes' => 120,
@@ -5941,7 +6036,7 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     // Eligibility: role-restricted item hidden and rejected for requester, visible for matching role.
     $restricted = $app->serviceCatalogService->create($adminCtx, [
         'name' => 'Restricted catalogue item ' . $tag, 'code' => 'restricted-' . strtolower($tag), 'category' => 'access',
-        'visibility' => 'public', 'active' => true, 'defaultPriority' => 'high',
+        'visibility' => 'public', 'active' => true, 'defaultPriority' => 'high', 'supportGroupId' => $catalogueGroup->id,
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
         'eligibility' => ['mode' => 'all', 'roles' => ['app:tiny_tickets:incident_manager']],
     ]);
@@ -5964,13 +6059,13 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
 
     // Internal/hidden/inactive visibility.
     $internal = $app->serviceCatalogService->create($adminCtx, [
-        'name' => 'Internal catalogue item ' . $tag, 'code' => 'internal-' . strtolower($tag), 'visibility' => 'internal',
+        'name' => 'Internal catalogue item ' . $tag, 'code' => 'internal-' . strtolower($tag), 'visibility' => 'internal', 'supportGroupId' => $catalogueGroup->id,
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
     ]);
     ok(!in_array($internal->id, array_column($app->serviceCatalogService->listForRequester($requesterCtx), 'id'), true), 'internal item hidden from requester');
     ok(in_array($internal->id, array_column($app->serviceCatalogService->listForRequester($adminCtx), 'id'), true), 'staff/manager sees internal item');
     $hidden = $app->serviceCatalogService->create($adminCtx, [
-        'name' => 'Hidden catalogue item ' . $tag, 'code' => 'hidden-' . strtolower($tag), 'visibility' => 'hidden',
+        'name' => 'Hidden catalogue item ' . $tag, 'code' => 'hidden-' . strtolower($tag), 'visibility' => 'hidden', 'supportGroupId' => $catalogueGroup->id,
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
     ]);
     ok(!in_array($hidden->id, array_column($app->serviceCatalogService->listForRequester($adminCtx), 'id'), true), 'hidden item not offered for requests');
@@ -6386,7 +6481,7 @@ test('data approval covers SLA, customers, routing rules, support queues and tea
         // Service catalogue item creation through approval workflow.
         $catalogueName = 'Approved catalogue item ' . $tag;
         $submitAndApprove('POST', '/api/service-catalog', [
-            'name' => $catalogueName, 'code' => 'aprcat-' . strtolower($tag), 'category' => 'other', 'visibility' => 'public',
+            'name' => $catalogueName, 'code' => 'aprcat-' . strtolower($tag), 'category' => 'other', 'visibility' => 'public', 'supportGroupId' => $targetGroup->id,
             'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
         ], 'Service catalogue item');
         $catalogueItems = $app->serviceCatalogRepo->forTenant($tenantId);

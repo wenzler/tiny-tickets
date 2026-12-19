@@ -3,7 +3,7 @@ import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { store } from '../core/store.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
@@ -156,7 +156,7 @@ export async function renderDrawerSpacePage(navCtx) {
   try {
     data = await dataSource.getDrawer(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'Drawer', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load drawer') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load drawer', notFoundLabel: 'Drawer', backHref: '#/drawer', backLabel: 'Back to drawers' });
     return;
   }
   if (!navCtx.isCurrent()) return;

@@ -6,7 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import {
   projectHeaderHtml, emptyBlock, formatDate,
 } from '../ui/project-widgets.js';
@@ -188,7 +188,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
   try {
     data = await dataSource.getCeremonyRecords(id, params);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/projects', title: 'Ceremony records', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load ceremony records') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load ceremony records', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
     return;
   }
   if (!navCtx.isCurrent()) return;

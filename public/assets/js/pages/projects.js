@@ -7,7 +7,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 
@@ -83,7 +83,7 @@ export async function renderProjectsPage(navCtx) {
     if (status === 'archived') params.includeArchived = '1';
     data = await dataSource.listProjects(params);
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load projects');
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load projects', notFoundLabel: 'Page' });
     return;
   }
   if (!navCtx.isCurrent()) return;

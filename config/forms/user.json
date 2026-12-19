@@ -93,7 +93,7 @@
       "required": false,
       "optionsSource": "roles",
       "default": [
-        "incident_coordinator"
+        "app:tiny_tickets:support_agent"
       ],
       "requiredMessage": "Select at least one role.",
       "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles."

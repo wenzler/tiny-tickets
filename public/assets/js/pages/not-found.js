@@ -1,26 +1,21 @@
 import { store } from '../core/store.js';
-import { renderShell, renderPublicLayout } from '../ui/shell.js';
+import { renderPublicLayout } from '../ui/shell.js';
+import { renderErrorPage } from '../ui/page-error.js';
 
-export function renderNotFoundPage() {
+function currentHashPath() {
+  const raw = window.location.hash ? window.location.hash.slice(1) : '/';
+  return raw.split('?')[0] || '/';
+}
+
+export function renderNotFoundPage(ctx = {}) {
   if (store.state.authenticated) {
-    const shell = renderShell({
-      path: '',
-      title: 'Page not found',
-      subtitle: 'The page you were looking for does not exist or is no longer available.',
-      contentHtml: `
-        <div class="tt-card">
-          <div class="tt-card-body tt-error-page">
-            <div class="display-4 text-body-secondary mb-2">404</div>
-            <h2 class="h5 fw-bold mb-2">We could not find that page</h2>
-            <p class="text-body-secondary mb-4">Check the address, or head back to somewhere useful.</p>
-            <div class="d-flex justify-content-center flex-wrap gap-2">
-              <a class="btn btn-primary" href="#/dashboard"><i class="bi bi-grid-1x2 me-1" aria-hidden="true"></i>Dashboard</a>
-              <a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>Incidents</a>
-            </div>
-          </div>
-        </div>`,
+    const path = ctx?.path || currentHashPath();
+    return renderErrorPage({
+      path,
+      kind: 'not-found',
+      notFoundLabel: 'Page',
+      pluginId: ctx?.pluginId || '',
     });
-    return shell;
   }
   renderPublicLayout({
     contentHtml: `
@@ -33,22 +28,14 @@ export function renderNotFoundPage() {
   });
 }
 
-export function renderForbiddenPage() {
-  renderShell({
-    path: '',
-    title: 'Access denied',
-    subtitle: 'Your role does not include permission to open this page.',
-    contentHtml: `
-      <div class="tt-card">
-        <div class="tt-card-body tt-error-page">
-          <div class="display-4 text-body-secondary mb-2">403</div>
-          <h2 class="h5 fw-bold mb-2">You do not have access to this area</h2>
-          <p class="text-body-secondary mb-4">If you believe you need this permission, ask a tenant administrator to review your role.</p>
-          <div class="d-flex justify-content-center flex-wrap gap-2">
-            <a class="btn btn-primary" href="#/dashboard"><i class="bi bi-grid-1x2 me-1" aria-hidden="true"></i>Dashboard</a>
-            <a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>Incidents</a>
-          </div>
-        </div>
-      </div>`,
+export function renderForbiddenPage(ctx = {}) {
+  const path = typeof ctx === 'string' ? ctx : (ctx?.path || currentHashPath());
+  const pluginId = typeof ctx === 'object' ? (ctx?.pluginId || '') : '';
+  const message = typeof ctx === 'object' ? (ctx?.message || '') : '';
+  return renderErrorPage({
+    path,
+    kind: 'forbidden',
+    pluginId,
+    message,
   });
 }

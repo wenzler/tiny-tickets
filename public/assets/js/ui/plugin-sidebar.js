@@ -16,6 +16,21 @@ const TT_RAIL = {
   route: '/dashboard',
 };
 
+function pluginEntryFromManifest(id, plugin) {
+  if (!plugin) return null;
+  return {
+    id: plugin.id || id,
+    label: plugin.label || plugin.brand || id,
+    brand: plugin.brand || plugin.label || id,
+    shortLabel: plugin.railShortLabel || (plugin.brand || plugin.label || id).split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
+    icon: plugin.railIcon || 'bi-puzzle',
+    route: plugin.entryRoute || '/projects',
+    description: plugin.description || '',
+    sidebarNote: plugin.sidebarNote || 'Workspace plugin',
+    primaryAction: plugin.primaryAction || null,
+  };
+}
+
 function pluginEntries(meta = store.state.meta) {
   const available = meta?.workspacePlugins?.available || {};
   const enabled = Array.isArray(meta?.workspacePlugins?.enabled) ? meta.workspacePlugins.enabled : [];
@@ -23,17 +38,8 @@ function pluginEntries(meta = store.state.meta) {
   for (const id of enabled) {
     const plugin = available[id];
     if (!plugin || plugin.enabled === false || id === 'tiny_tickets') continue;
-    entries.push({
-      id: plugin.id || id,
-      label: plugin.label || plugin.brand || id,
-      brand: plugin.brand || plugin.label || id,
-      shortLabel: plugin.railShortLabel || (plugin.brand || plugin.label || id).split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
-      icon: plugin.railIcon || 'bi-puzzle',
-      route: plugin.entryRoute || '/projects',
-      description: plugin.description || '',
-      sidebarNote: plugin.sidebarNote || 'Workspace plugin',
-      primaryAction: plugin.primaryAction || null,
-    });
+    const entry = pluginEntryFromManifest(id, plugin);
+    if (entry) entries.push(entry);
   }
   return entries;
 }
@@ -42,8 +48,11 @@ export function enabledPluginEntries(meta = store.state.meta) {
   return pluginEntries(meta);
 }
 
-export function pluginById(pluginId, meta = store.state.meta) {
-  return pluginEntries(meta).find((plugin) => plugin.id === pluginId) || null;
+export function pluginById(pluginId, meta = store.state.meta, { includeDisabled = false } = {}) {
+  const enabledEntry = pluginEntries(meta).find((plugin) => plugin.id === pluginId);
+  if (enabledEntry || !includeDisabled) return enabledEntry || null;
+  const plugin = meta?.workspacePlugins?.available?.[pluginId];
+  return plugin ? pluginEntryFromManifest(pluginId, plugin) : null;
 }
 
 const SETUP_RAIL = {
@@ -53,9 +62,9 @@ const SETUP_RAIL = {
   route: '/admin/overview',
 };
 
-export function renderAppRail(path, meta = store.state.meta) {
+export function renderAppRail(path, meta = store.state.meta, forcedPluginId = '') {
   const plugins = pluginEntries(meta);
-  const activePlugin = activePluginForPath(path, meta);
+  const activePlugin = activePluginForPath(path, meta) || forcedPluginId || null;
   const setupActive = path === '/admin' || path.startsWith('/admin/');
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttMeta = meta?.workspacePlugins?.available?.tiny_tickets || {};
@@ -118,12 +127,14 @@ export function pluginSidebarFootHtml(plugin, meta = store.state.meta) {
   </div>`;
 }
 
-export function pluginSidebarPlaceholderHtml() {
+export function pluginSidebarPlaceholderHtml(plugin = null) {
+  const label = plugin?.brand || plugin?.label || '';
+  const note = label ? `Loading ${label} navigation…` : 'Loading navigation…';
   return `<div class="tt-sidebar-loading" data-plugin-sidebar-loading>
     <div class="tt-skeleton mb-2"></div>
     <div class="tt-skeleton mb-2" style="width:82%"></div>
     <div class="tt-skeleton mb-2" style="width:68%"></div>
-    <div class="tt-sidebar-loading-note">Loading project navigation…</div>
+    <div class="tt-sidebar-loading-note">${escapeHtml(note)}</div>
   </div>`;
 }
 
@@ -313,4 +324,32 @@ export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activ
 export function renderDrawerSidebar(shell, payload = {}) {
   if (!shell?.sidebarBodyEl) return;
   shell.sidebarBodyEl.innerHTML = drawerSidebarBodyHtml(payload);
+}
+
+/**
+ * Populate a plugin sidebar for error pages so it never stays on the loading
+ * placeholder. Uses cached metadata project/drawer lists for a complete tree.
+ */
+export function hydratePluginSidebar(shell, path = '', pluginId = '') {
+  if (!shell?.sidebarBodyEl) return false;
+  const meta = store.state.meta || {};
+  const id = pluginId || activePluginForPath(path, meta);
+  if (!id) return false;
+  if (!appEnabled(id, meta)) {
+    shell.sidebarBodyEl.innerHTML = '<div class="tt-sidebar-loading-note p-3 text-body-secondary" data-plugin-sidebar-unavailable>This app is disabled for the current tenant.</div>';
+    return true;
+  }
+  if (id === 'scope_crepe') {
+    const projects = Array.isArray(meta.projects) ? meta.projects : [];
+    renderPortfolioSidebar(shell, projects, { active: path.startsWith('/roadmap') ? 'roadmap' : 'projects' });
+    return true;
+  }
+  if (id === 'doc_drawer') {
+    const drawers = Array.isArray(meta.drawers) ? meta.drawers : [];
+    const match = /^\/drawer\/drawers\/([^/]+)/.exec(path);
+    const activeDrawerId = match ? decodeURIComponent(match[1]) : '';
+    renderDrawerSidebar(shell, { drawers, activeDrawerId, view: 'home' });
+    return true;
+  }
+  return false;
 }

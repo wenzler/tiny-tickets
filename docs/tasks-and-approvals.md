@@ -19,7 +19,7 @@ Permissions are declared in `config/itsm/permissions.json`:
 - `tasks.view`, `tasks.manage`
 - `approvals.view`, `approvals.request`, `approvals.decide`, `approvals.manage`
 
-Granted to tenant administrators and the relevant coordinators/managers (incident, change, problem, service request, asset managers, service level managers; read-only for `problem_user`/`service_request_user`). Task assignees may update their own task status/checklist without `tasks.manage`.
+Granted to tenant administrators and the relevant coordinators/managers plus `app:tiny_tickets:support_agent` for queue work (incident, change, problem, service request, configuration managers; read-only for `problem_user`). Requesters (`service_requester`) have no task/approval permissions. Task assignees may update their own task status/checklist without `tasks.manage`.
 
 ## APIs
 

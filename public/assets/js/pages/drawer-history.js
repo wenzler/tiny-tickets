@@ -2,7 +2,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { loadDrawerNavigation } from '../ui/drawer-common.js';
 
 function lineDiff(baseText, nextText) {
@@ -56,7 +56,7 @@ export async function renderDrawerHistoryPage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'Revision history', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load revisions') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load revision history', notFoundLabel: 'Document', backHref: '#/drawer', backLabel: 'Back to drawers' });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;

@@ -2,7 +2,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation } from '../ui/drawer-common.js';
 
 function ensureEditorCss() {
@@ -20,7 +20,7 @@ export async function renderDrawerEditorPage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'Edit document', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load document') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load document', notFoundLabel: 'Document', backHref: '#/drawer', backLabel: 'Back to drawers' });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;
@@ -32,13 +32,14 @@ export async function renderDrawerEditorPage(navCtx) {
   const node = data.node;
   const revision = data.revision || { markdown: '', title: node.title };
   if (revision.status === 'in_review') {
-    renderShell({
+    const shell = renderShell({
       path: `/drawer/pages/${encodeURIComponent(id)}`,
       title: `Edit · ${node.title}`,
       subtitle: `${data.drawer.key} · ${data.drawer.name}`,
       actionsHtml: `<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to document</a>`,
       contentHtml: `<div class="alert alert-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>This revision is in review and cannot be edited. Withdraw the submission from the document page to make changes.</div>`,
     });
+    await loadDrawerNavigation(shell, { activeDrawerId: drawerId, activeNodeId: id, view: 'page' });
     return;
   }
   const shell = renderShell({
@@ -126,10 +127,12 @@ export async function renderDrawerEditorPage(navCtx) {
 
 function shellFallback(navCtx, data, message) {
   if (!navCtx.isCurrent()) return;
-  renderShell({
-    path: '/drawer',
-    title: data.node?.title || 'Document',
-    subtitle: data.drawer?.key || '',
-    contentHtml: `<div class="alert alert-warning">${escapeHtml(message)}</div><a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(data.node.id)}">Back to document</a>`,
+  const nodeId = data.node?.id || '';
+  renderPluginLoadError(navCtx, { status: 403, message }, {
+    path: navCtx.path || (nodeId ? `/drawer/pages/${encodeURIComponent(nodeId)}/edit` : '/drawer'),
+    title: 'Unable to edit document',
+    notFoundLabel: 'Document',
+    backHref: nodeId ? `#/drawer/pages/${encodeURIComponent(nodeId)}` : '#/drawer',
+    backLabel: nodeId ? 'Back to document' : 'Back to drawers',
   });
 }

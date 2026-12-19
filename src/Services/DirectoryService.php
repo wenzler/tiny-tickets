@@ -454,7 +454,7 @@ final class DirectoryService
             'app:tiny_tickets:service_requester', 'app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:incident_manager', 'app:tiny_tickets:change_coordinator',
             'app:tiny_tickets:change_manager', 'app:tiny_tickets:configuration_manager', 'app:tiny_tickets:security_manager', 'core:message_gateway', 'app:tiny_tickets:ci_discovery',
             'app:tiny_tickets:problem_manager', 'app:tiny_tickets:problem_coordinator', 'app:tiny_tickets:problem_user',
-            'app:tiny_tickets:service_request_manager', 'app:tiny_tickets:service_request_coordinator', 'app:tiny_tickets:service_request_user',
+            'app:tiny_tickets:service_request_manager', 'app:tiny_tickets:service_request_coordinator', 'app:tiny_tickets:support_agent',
             'app:tiny_tickets:knowledge_manager', 'app:tiny_tickets:knowledge_coordinator', 'app:tiny_tickets:knowledge_user',
             'app:tiny_tickets:data_admin', 'app:tiny_tickets:data_manager',
         ];

@@ -2,7 +2,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import {
   openNewDrawerModal, openNewDocumentModal, canManageDrawers,
@@ -50,7 +50,7 @@ export async function renderDrawerHomePage(navCtx) {
   try {
     data = await dataSource.listDrawers();
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load documentation drawers');
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load documentation drawers', notFoundLabel: 'Page' });
     return;
   }
   if (!navCtx.isCurrent()) return;

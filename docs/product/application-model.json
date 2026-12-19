@@ -488,6 +488,11 @@
       "description": "Fulfils service requests and coordinates queues."
     },
     {
+      "id": "app:tiny_tickets:support_agent",
+      "label": "Support Agent",
+      "description": "Frontline support engineer/agent: works incidents and service requests assigned to them or in their support queues, adds internal/public updates, links CIs and contributes to fulfilment."
+    },
+    {
       "id": "app:tiny_tickets:knowledge_coordinator",
       "type": "process",
       "scope": "tenant/queue/ci",
@@ -558,15 +563,6 @@
       ],
       "label": "Problem User",
       "description": "Creates and follows problem investigations."
-    },
-    {
-      "id": "app:tiny_tickets:service_request_user",
-      "type": "process",
-      "scope": "tenant",
-      "purpose": "Creates service requests from catalogue.",
-      "mapsToOrgRoles": [],
-      "label": "Service Request User",
-      "description": "Creates service requests from the catalogue."
     },
     {
       "id": "core:message_gateway",
@@ -5308,6 +5304,38 @@
         "Catalogue management is governed by Data Manager approval",
         "Legacy generic requests remain supported",
         "Catalogue items export/import/clone and are deleted with tenants"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance",
+        "incidents"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-029",
+      "title": "Own-scoped requesters, queue-bound service requests and a base Support Agent role",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Service request visibility treated viewOwn as tenant-wide, requests could be created without an owning support queue, there was no frontline engineer role below Incident/Service Request Coordinator, and service requesters held KCS workspace and change overview permissions.",
+      "decision": "Fix ServiceRequestService visibility to tenant-wide only for viewAll/manage or explicit queue-scoped groups; requesters see and act on own submissions only (404 for others). Bind every service request to a support queue: catalogue items require supportGroupId and override caller queue input; legacy requests default to the tenant Service Desk queue; starting auto-assigns queue members and explicit assignees must belong to the owning queue; add queue/assignee list columns and filters. Add app:tiny_tickets:support_agent as the frontline engineer role for queue/assigned incidents and service requests with tasks/approvals but no tenant-wide visibility or reports; make service_request_coordinator queue-scoped via viewGroup; remove redundant service_request_user; reduce service_requester to tickets.create, service_requests.create and service_requests.viewOwn and remove KCS/change nav for requesters. Seed demo-agent account and role fixtures.",
+      "rationale": "Aligns service request access with ITIL practice (requester own-scope, agent queue-scope, coordinator queue-scope, manager tenant-wide) and ensures every request has an accountable support queue owner.",
+      "alternatives": [
+        "Leave viewOwn implicitly tenant-wide",
+        "Allow unassigned floating service requests",
+        "Keep service_request_user as a duplicate requester role",
+        "Expose internal KCS workspace to requesters"
+      ],
+      "consequences": [
+        "Requesters cannot enumerate tenant service requests",
+        "Every request is queue-bound and queue agents can work only visible queues",
+        "Support Agent role is the default frontline staff role",
+        "KCS workspace is internal-only",
+        "Demo verification includes demo-user and demo-agent accounts"
       ],
       "components": [
         "platform_core",

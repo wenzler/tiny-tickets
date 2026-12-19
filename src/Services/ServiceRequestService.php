@@ -20,15 +20,34 @@ final class ServiceRequestService
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
-        return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll') || $ctx->tenantCan('app:tiny_tickets:service_requests.viewOwn') || $ctx->tenantCan('app:tiny_tickets:service_requests.manage')
-            || $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email)
-            || ($r->assigneeId!==null&&$r->assigneeId===$ctx->user->id) || ($r->supportGroupId!==null&&in_array($r->supportGroupId,$ctx->user->groupIds,true));
+        if($this->canViewAll($ctx)) return true;
+        $isOwner = $r->requestedById===$ctx->user->id || strtolower($r->requesterEmail)===strtolower($ctx->user->email);
+        if($isOwner) return true;
+        if($r->assigneeId!==null && $r->assigneeId===$ctx->user->id) return true;
+        if($r->supportGroupId!==null && $r->supportGroupId!==''){
+            $queuePerm = $ctx->tenantCan('app:tiny_tickets:service_requests.viewGroup') || $ctx->tenantCan('app:tiny_tickets:service_requests.manage');
+            if($queuePerm && in_array($r->supportGroupId,$ctx->user->groupIds,true)) return true;
+            $scopedQueues = $ctx->scopedQueueIds(['app:tiny_tickets:service_requests.viewGroup','app:tiny_tickets:service_requests.manage']);
+            if(in_array($r->supportGroupId,$scopedQueues,true)) return true;
+        }
+        return false;
+    }
+    private function defaultSupportGroupId(string $tenantId): string {
+        $fallback = '';
+        foreach($this->groups->forTenant($tenantId) as $g){
+            if(!$g->active) continue;
+            if($fallback==='') $fallback=$g->id;
+            if(strtoupper($g->code)==='SERVICE-DESK' || strtoupper($g->code)==='SERVICEDESK') return $g->id;
+        }
+        return $fallback;
     }
     public function overview(AuthContextDTO $ctx, array $params = []): array {
         $openedByMe = ($params['openedBy'] ?? '') === 'me';
+        $queueFilter = trim((string)($params['supportGroupId'] ?? ''));
         $rows=[]; foreach($this->requests->forTenant($ctx->tenant->id) as $r){
             if(!$this->canView($ctx,$r)) continue;
             if($openedByMe && $r->requestedById!==$ctx->user->id && strtolower($r->requesterEmail)!==strtolower($ctx->user->email)) continue;
+            if($queueFilter!=='' && $r->supportGroupId!==$queueFilter) continue;
             $rows[]=$this->transform($r);
         }
         usort($rows,fn($a,$b)=>strcmp($b['createdAt'],$a['createdAt']));
@@ -114,9 +133,14 @@ final class ServiceRequestService
         if($reqPhone!==null&&mb_strlen($reqPhone)>60) $errors['requesterPhone']='Requester phone must be 60 characters or fewer.';
         if($reqLocation!==null&&mb_strlen($reqLocation)>120) $errors['requesterLocation']='Requester location must be 120 characters or fewer.';
         if($reqJobTitle!==null&&mb_strlen($reqJobTitle)>100) $errors['requesterJobTitle']='Requester job title must be 100 characters or fewer.';
-        $groupId=trim((string)($input['supportGroupId']??''));
-        if($groupId==='' && $catalogueItem!==null && $catalogueItem->supportGroupId!==null) $groupId=$catalogueItem->supportGroupId;
-        if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
+        if($catalogueItem!==null){
+            $groupId=trim((string)($catalogueItem->supportGroupId ?? ''));
+            if($groupId==='') $groupId=trim((string)($input['supportGroupId']??''));
+        } else {
+            $groupId=trim((string)($input['supportGroupId']??''));
+        }
+        if($groupId==='') $groupId=$this->defaultSupportGroupId($ctx->tenant->id);
+        if($groupId===''||$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
         if($errors!==[]) throw HttpException::validation($errors);
         if($this->directoryProvisioning!==null && $canOnBehalf && strcasecmp($reqEmail,$ctx->user->email)!==0){ $this->directoryProvisioning->ensureRequesterFromDirectory($ctx,$reqEmail); }
         $orgId=null; $contactId=null; $siteId=null; $contractId=null;
@@ -149,11 +173,11 @@ final class ServiceRequestService
         $this->event($r,'service_request_created',$ctx,$eventMessage); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
-        $r=$this->findOrFail($ctx,$id); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
+        $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
         switch($action){
             case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
             case 'reject': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
-            case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); $r->status='in_progress'; if(isset($input['assigneeId'])&&is_string($input['assigneeId'])){ $u=$this->users->findById($input['assigneeId']); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); $r->assigneeId=$u->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
+            case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); $r->status='in_progress'; $assigneeId=isset($input['assigneeId'])&&is_string($input['assigneeId'])?trim($input['assigneeId']):''; if($assigneeId!==''){ $u=$this->users->findById($assigneeId); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); if($r->supportGroupId!==null && !in_array($r->supportGroupId,$u->groupIds,true)) throw HttpException::validation(['assigneeId'=>'Assignee must belong to the owning support queue.']); $r->assigneeId=$u->id; } elseif($r->assigneeId===null && $r->supportGroupId!==null && in_array($r->supportGroupId,$ctx->user->groupIds,true)) { $r->assigneeId=$ctx->user->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
             case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
             case 'cancel': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot cancel this service request.'); if(in_array($r->status,['fulfilled','rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be cancelled.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a cancellation reason.']); $r->status='cancelled'; $r->cancelledAt=$now; $r->decisionNote=$note; $this->event($r,'service_request_cancelled',$ctx,'Service request cancelled.'); break;
             case 'reopen': if(!$this->canView($ctx,$r)) throw HttpException::forbidden('You cannot reopen this service request.'); if(!in_array($r->status,['rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be reopened.','service_request_invalid_transition'); $r->status='new'; $r->cancelledAt=null; $this->event($r,'service_request_reopened',$ctx,'Service request reopened.'); break;
@@ -165,7 +189,9 @@ final class ServiceRequestService
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
         $label = $r->catalogueItemName ?? ($this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem);
-        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $group = $r->supportGroupId!==null ? $this->groups->find($r->tenantId,$r->supportGroupId) : null;
+        $assignee = $r->assigneeId!==null ? $this->users->findById($r->assigneeId) : null;
+        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

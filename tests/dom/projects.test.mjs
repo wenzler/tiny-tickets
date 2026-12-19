@@ -1021,3 +1021,22 @@ test('ceremony records page renders read-only artifacts, filters, sidebar tree a
   sprintSelect.dispatchEvent(new Event('change', { bubbles: true }));
   assert.equal(window.location.hash, '#/projects/prj_1/ceremonies/records?sprintId=spr_1');
 });
+
+
+test('bad project URL renders a 404 page with hydrated Scope Crepe navigation and a main-app link', async () => {
+  stubDataSource({
+    getProject: async () => { const error = new Error('Project not found.'); error.status = 404; throw error; },
+  });
+  await renderProjectOverviewPage({ params: { id: 'prj_7eae2443e84xxxxx' }, path: '/projects/prj_7eae2443e84xxxxx', query: {}, isCurrent: () => true });
+  assert.equal(document.querySelector('[data-page-title]').textContent, 'Project not found');
+  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Scope Crepe');
+  const sidebar = document.querySelector('.tt-sidebar');
+  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null, 'project navigation does not stay in loading limbo');
+  assert.doesNotMatch(sidebar.textContent, /Loading project navigation/);
+  assert.ok(sidebar.querySelector('a[href="#/projects"]'));
+  const card = document.querySelector('[data-error-page]');
+  assert.ok(card);
+  assert.equal(card.dataset.errorCode, '404');
+  assert.equal(card.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
+  assert.equal(card.querySelector('[data-error-back]').getAttribute('href'), '#/projects');
+});

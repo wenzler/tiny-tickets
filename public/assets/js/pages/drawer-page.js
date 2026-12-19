@@ -2,7 +2,7 @@
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, loadDrawerNavigation, fileContentUrl, openDrawerModal } from '../ui/drawer-common.js';
 
@@ -37,7 +37,7 @@ export async function renderDrawerPagePage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderShell({ path: '/drawer', title: 'Document', subtitle: '', contentHtml: pageErrorHtml(error, 'Unable to load document') });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load document', notFoundLabel: 'Document', backHref: '#/drawer', backLabel: 'Back to drawers' });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;

@@ -20,7 +20,7 @@ import { MODULES, moduleEnabled } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 
-const router = new Router({ fallback: () => renderNotFoundPage() });
+const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
 function rememberIntendedRoute() {
   try {
@@ -75,11 +75,19 @@ const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(asyn
     return;
   }
   if ((plugin || app) && !moduleEnabled({ plugin, app }, store.state.meta)) {
-    renderForbiddenPage();
+    renderForbiddenPage({
+      path: ctx.path,
+      pluginId: plugin || app || '',
+      message: 'This app is disabled for the current tenant.',
+    });
     return;
   }
   if (permissions.length && !permissions.some((permission) => store.can(permission))) {
-    renderForbiddenPage();
+    renderForbiddenPage({
+      path: ctx.path,
+      pluginId: plugin || app || '',
+      message: 'Your role does not include permission to open this page.',
+    });
     return;
   }
   await pageFn(ctx);

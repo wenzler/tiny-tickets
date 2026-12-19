@@ -74,7 +74,8 @@ export async function renderCategoriesPage(navCtx) {
 
   function renderCatalogue() {
     const items = catalogueData?.items || [];
-    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-box-seam mt-1" aria-hidden="true"></i><div>Service catalogue items define custom request forms, eligibility rules, approval policy, cost and fulfilment metadata. Changes are submitted for Data Manager approval.</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">Service catalogue items</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Visibility</th><th>Priority</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> · v${escapeHtml(String(i.version ?? 1))}</div></td><td>${escapeHtml(i.category || 'other')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="7" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
+    const groupNames = new Map((store.state.meta?.groups || []).map((g) => [g.id, g.name]));
+    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-box-seam mt-1" aria-hidden="true"></i><div>Service catalogue items define custom request forms, eligibility rules, approval policy, cost and fulfilment metadata. Every item is owned by a support queue. Changes are submitted for Data Manager approval.</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">Service catalogue items</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Support queue</th><th>Visibility</th><th>Priority</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> · v${escapeHtml(String(i.version ?? 1))}</div></td><td>${escapeHtml(i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '—')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="8" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
   }
 
   function renderApprovals() {
@@ -139,7 +140,7 @@ export async function renderCategoriesPage(navCtx) {
   function openCatalogueModal(item = null) {
     const v = catalogueValues(item);
     const groups = store.state.meta?.groups || [];
-    const users = store.state.meta?.assignableUsers || [];
+    const users = store.state.meta?.assetOwners || store.state.meta?.assignableUsers || [];
     const modal = openModal({
       title: item ? `Edit catalogue item — ${item.name}` : 'Add service catalogue item',
       size: 'modal-xl',
@@ -156,7 +157,7 @@ export async function renderCategoriesPage(navCtx) {
           <div class="col-md-2"><label class="form-label small" for="cat-sort">Sort order</label><input class="form-control" type="number" id="cat-sort" name="sortOrder" value="${escapeHtml(String(v.sortOrder))}"></div>
           <div class="col-md-2"><label class="form-label small" for="cat-priority">Default priority</label><select class="form-select" id="cat-priority" name="defaultPriority">${['low','medium','high'].map((x)=>`<option value="${x}"${v.defaultPriority===x?' selected':''}>${x}</option>`).join('')}</select></div>
           <div class="col-md-2"><div class="form-check mt-4"><input class="form-check-input" type="checkbox" id="cat-active" name="active"${v.active?' checked':''}><label class="form-check-label" for="cat-active">Active</label></div></div>
-          <div class="col-md-4"><label class="form-label small" for="cat-group">Support group</label><select class="form-select" id="cat-group" name="supportGroupId"><option value="">Auto / unassigned</option>${groups.map((g)=>`<option value="${escapeHtml(g.id)}"${v.supportGroupId===g.id?' selected':''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>
+          <div class="col-md-4"><label class="form-label small" for="cat-group">Support queue (required)</label><select class="form-select" id="cat-group" name="supportGroupId" required><option value="">Select a support queue</option>${groups.map((g)=>`<option value="${escapeHtml(g.id)}"${v.supportGroupId===g.id?' selected':''}>${escapeHtml(g.name)}</option>`).join('')}</select><div class="form-text">Requests created from this item are owned by this queue.</div></div>
           <div class="col-md-4"><label class="form-label small" for="cat-owner">Owner</label><select class="form-select" id="cat-owner" name="ownerId"><option value="">No owner</option>${users.map((u)=>`<option value="${escapeHtml(u.id)}"${v.ownerId===u.id?' selected':''}>${escapeHtml(u.name || u.label || u.id)}</option>`).join('')}</select></div>
           <div class="col-md-2"><label class="form-label small" for="cat-cost">Cost</label><input class="form-control" type="number" step="0.01" id="cat-cost" name="cost" value="${escapeHtml(String(v.cost))}"></div>
           <div class="col-md-2"><label class="form-label small" for="cat-currency">Currency</label><input class="form-control" id="cat-currency" name="currency" placeholder="GBP" value="${escapeHtml(v.currency)}"></div>
@@ -198,6 +199,11 @@ export async function renderCategoriesPage(navCtx) {
         fulfilmentChecklist: String(fd.get('fulfilmentChecklist') || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
         formFields, eligibility,
       };
+      if (!payload.supportGroupId) {
+        errorEl.textContent = 'Select the support queue that owns this catalogue item.';
+        errorEl.classList.remove('d-none');
+        return;
+      }
       const save = modal.el.querySelector('[data-save-catalogue]');
       save.disabled = true;
       try {

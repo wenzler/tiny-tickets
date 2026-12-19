@@ -17,21 +17,24 @@ export async function renderServiceRequestsPage(navCtx) {
     actionsHtml: canCreate ? '<button class="btn btn-primary" data-action="new-sr"><i class="bi bi-plus-lg me-1"></i>New request</button>' : '',
     contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading service requests…</div></div>',
   });
-  const isStaff = store.can('app:tiny_tickets:service_requests.viewAll') || store.can('app:tiny_tickets:service_requests.manage');
+  const isStaff = store.can('app:tiny_tickets:service_requests.viewAll') || store.can('app:tiny_tickets:service_requests.manage') || store.can('app:tiny_tickets:service_requests.viewGroup');
   const openedBy = navCtx.query?.openedBy === 'me' ? 'me' : '';
+  const queueFilter = navCtx.query?.supportGroupId || '';
+  const requestParams = () => ({ ...(openedBy === 'me' ? { openedBy: 'me' } : {}), ...(queueFilter ? { supportGroupId: queueFilter } : {}) });
   let data;
-  try { data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {}); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load service requests'); return; }
+  try { data = await dataSource.listServiceRequests(requestParams()); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load service requests'); return; }
   if (!navCtx.isCurrent()) return;
   const statusColor = (s) => ({ fulfilled: 'success', rejected: 'danger', cancelled: 'secondary', approved: 'info', in_progress: 'warning' }[s] || 'primary');
   function render() {
     const items = data.items || [];
-    shell.contentEl.innerHTML = `${isStaff ? `<div class="tt-filter-bar" role="search" aria-label="Filter service requests"><div class="tt-filter"><label for="sr-opened-by">Opened by</label><select class="form-select" id="sr-opened-by"><option value="">Anyone</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option></select></div></div>` : ''}${items.length ? `<div class="tt-change-list">${items.map((r) => `
+    const groups = store.state.meta?.groups || [];
+    shell.contentEl.innerHTML = `${isStaff ? `<div class="tt-filter-bar" role="search" aria-label="Filter service requests"><div class="tt-filter"><label for="sr-opened-by">Opened by</label><select class="form-select" id="sr-opened-by"><option value="">Anyone</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option></select></div><div class="tt-filter"><label for="sr-queue-filter">Support queue</label><select class="form-select" id="sr-queue-filter"><option value="">All visible queues</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${queueFilter === g.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div></div>` : ''}${items.length ? `<div class="tt-change-list">${items.map((r) => `
       <div class="tt-change-card" role="button" tabindex="0" data-action="open-sr" data-id="${escapeHtml(r.id)}">
         <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center">
           <span class="tt-ticket-number">${escapeHtml(r.reference)}</span>${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}${badge(r.priorityLabel, 'secondary', 'bi-flag')}
         </div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(r.title)}</div>
-        <div class="tt-change-meta"><span>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</span><span>Requester: ${escapeHtml(r.requesterName)}</span></div>
+        <div class="tt-change-meta"><span>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</span><span>Requester: ${escapeHtml(r.requesterName)}</span>${r.supportGroupName ? `<span>Queue: ${escapeHtml(r.supportGroupName)}</span>` : ''}${r.assigneeName ? `<span>Assignee: ${escapeHtml(r.assigneeName)}</span>` : ''}</div>
         <div class="tt-change-reason">${escapeHtml(r.description || '')}</div>
       </div>`).join('')}</div>` : '<div class="tt-empty text-center py-5">No service requests visible.</div>'}`;
   }
@@ -48,7 +51,7 @@ export async function renderServiceRequestsPage(navCtx) {
       if (['approved','in_progress'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}${r.catalogueItemVersion ? ` <span class="tt-chip">v${escapeHtml(String(r.catalogueItemVersion))}</span>` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` · threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.join(', ') : (v === null || v === undefined ? '—' : String(v)))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}${r.catalogueItemVersion ? ` <span class="tt-chip">v${escapeHtml(String(r.catalogueItemVersion))}</span>` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` · threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Support queue</dt><dd>${escapeHtml(r.supportGroupName || r.supportGroupId || '—')}${r.assigneeName ? ` <span class="tt-chip">${escapeHtml(r.assigneeName)}</span>` : ''}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.join(', ') : (v === null || v === undefined ? '—' : String(v)))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'service_request',
         entityId: r.id,
@@ -59,13 +62,13 @@ export async function renderServiceRequestsPage(navCtx) {
         const b = e.target.closest('[data-sr-action]'); if (!b) return;
         const action = b.dataset.srAction; const note = ['reject','cancel','fulfill'].includes(action) ? window.prompt(action === 'fulfill' ? 'Fulfilment notes?' : `${action} reason?`) : '';
         if (['reject','cancel'].includes(action) && !note) return;
-        try { await dataSource.actionServiceRequest(id, { action, reason: note || '', note: note || '' }); modal.hide(); data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {}); render(); toast(`Request ${action}ed.`, { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
+        try { await dataSource.actionServiceRequest(id, { action, reason: note || '', note: note || '' }); modal.hide(); data = await dataSource.listServiceRequests(requestParams()); render(); toast(`Request ${action}ed.`, { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
       });
       modal.show();
     } catch (e) { toast(e.message || 'Unable to open request.', { type: 'danger' }); }
   }
   async function refreshRequests() {
-    data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {});
+    data = await dataSource.listServiceRequests(requestParams());
     render();
   }
 
@@ -124,7 +127,15 @@ export async function renderServiceRequestsPage(navCtx) {
     modal.show();
   }
 
-  shell.contentEl.addEventListener('change', (e) => { if (e.target.id !== 'sr-opened-by') return; const q = new URLSearchParams(); if (e.target.value === 'me') q.set('openedBy', 'me'); window.location.hash = `#/service-requests${q.toString() ? '?' + q.toString() : ''}`; });
+  shell.contentEl.addEventListener('change', (e) => {
+    if (e.target.id !== 'sr-opened-by' && e.target.id !== 'sr-queue-filter') return;
+    const opened = shell.contentEl.querySelector('#sr-opened-by')?.value || '';
+    const queue = shell.contentEl.querySelector('#sr-queue-filter')?.value || '';
+    const q = new URLSearchParams();
+    if (opened === 'me') q.set('openedBy', 'me');
+    if (queue !== '') q.set('supportGroupId', queue);
+    window.location.hash = `#/service-requests${q.toString() ? '?' + q.toString() : ''}`;
+  });
   shell.app.addEventListener('click', async (e) => {
     if (e.target.closest('[data-action="new-sr"]')) {
       await openNewRequest();
