@@ -6410,6 +6410,177 @@ test('cross-app grants govern Work Plaza API scopes through tenant consent, defa
     ok($exportedGrant !== null && ($exportedGrant['scopes'] ?? []) === $requested, 'tenant blueprint export includes explicit cross-app grants');
 });
 
+test('delegated app tokens protect provider HTTP API and standalone Work Plaza HTTP client works end to end', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $rawCall = function (string $method, string $path, ?string $bearer = null, ?array $body = null) use ($app): array {
+        $_SESSION = [];
+        $headers = $bearer !== null ? ['authorization' => 'Bearer ' . $bearer] : [];
+        $request = new \TinyTickets\Core\Request(
+            $method,
+            $path,
+            [],
+            $headers,
+            $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            [],
+            '127.0.0.1'
+        );
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+
+    // A signed-in user can exchange their identity for a short-lived delegated app token (here via a user API token).
+    $userToken = $app->userService->createApiToken($adminCtx, $requesterCtx->user->id, ['name' => 'App token exchange ' . $tag, 'type' => 'full'])['token'];
+    [$status, $exchangePayload] = $rawCall('POST', '/api/platform/app-tokens/exchange', $userToken, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']);
+    same(200, $status, 'app token exchange works: ' . json_encode($exchangePayload));
+    $issued = $exchangePayload['data'] ?? [];
+    ok(str_starts_with((string) ($issued['token'] ?? ''), 'ttapp_'), 'exchange returns a ttapp delegated token');
+    same('work_plaza', $issued['appId'] ?? null);
+    same('tiny_tickets', $issued['providerApp'] ?? null);
+    same($requesterCtx->user->id, $issued['actor']['id'] ?? null);
+    ok(($issued['expiresIn'] ?? 0) > 0 && str_ends_with((string) ($issued['token'] ?? ''), '.'.explode('.', (string) $issued['token'])[1] ?? ''), 'token has expiry metadata');
+    $claims = $app->appTokens->verify((string) $issued['token']);
+    ok(is_array($claims) && $claims['iss'] === 'work_plaza' && $claims['aud'] === 'tiny_tickets' && $claims['sub'] === $requesterCtx->user->id && $claims['tenantId'] === $tenantId, 'delegated app token claims bind caller, provider, actor and tenant');
+    ok(in_array('service_catalog:read', $claims['scopes'], true) && in_array('service_requests:write', $claims['scopes'], true), 'delegated token carries granted scopes');
+    $audit = $app->appGrants->auditEntries($tenantId, 120);
+    $exchangeAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['action'] ?? '') === 'app_token.exchange' && ($e['actorId'] ?? '') === $requesterCtx->user->id));
+    ok($exchangeAudit !== [] && ($exchangeAudit[0]['app'] ?? '') === 'work_plaza' && ($exchangeAudit[0]['outcome'] ?? '') === 'allowed', 'app token exchange audited with actor and calling app');
+
+    // Validation: over-scoped token requests, disabled apps, app-token chaining and invalid input fail cleanly.
+    expectHttp(fn () => $app->appTokens->issue($requesterCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets', 'scopes' => ['assets:write']]), 403, 'app_grant_missing');
+    expectHttp(fn () => $app->appTokens->issue($requesterCtx, ['appId' => 'nope', 'providerApp' => 'tiny_tickets']), 422, 'validation_failed');
+    expectHttp(fn () => $app->appTokens->issue($requesterCtx, ['appId' => 'work_plaza', 'providerApp' => 'unknown']), 422, 'validation_failed');
+    [$status, $chained] = $rawCall('POST', '/api/platform/app-tokens/exchange', (string) $issued['token'], ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']);
+    same(403, $status);
+    same('app_token_exchange_forbidden', $chained['error']['code'] ?? null, 'delegated app tokens cannot be exchanged again');
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', false);
+    expectHttp(fn () => $app->appTokens->issue($requesterCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']), 403, 'plugin_disabled');
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+
+    // Provider HTTP API requires an app token; ordinary bearer tokens, tampered tokens and expired tokens are rejected.
+    [$status, $noApp] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', $userToken);
+    same(403, $status);
+    same('app_token_required', $noApp['error']['code'] ?? null, 'normal user bearer token cannot call provider portal API directly');
+    [$status, $tampered] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', (string) $issued['token'] . 'x');
+    same(401, $status);
+    same('unauthenticated', $tampered['error']['code'] ?? null, 'tampered app token is rejected');
+    $expiredService = new \TinyTickets\Services\AppTokenService($app->usersRepo, $app->pluginCatalog, $app->appGrants, $app->workspacePlugins, -1);
+    $expired = $expiredService->issue($requesterCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']);
+    same(null, $expiredService->verify((string) $expired['token']), 'expired delegated token fails verification');
+
+    // A narrower token only exposes its token scopes; current tenant grants and actor permissions still apply.
+    $subset = $app->appTokens->issue($requesterCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets', 'scopes' => ['knowledge:read']]);
+    same(['knowledge:read'], $subset['scopes']);
+    [$status, $scopeDenied] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', (string) $subset['token']);
+    same(403, $status);
+    same('app_token_scope_missing', $scopeDenied['error']['code'] ?? null, 'provider rejects a token missing the required scope');
+    [$status, $subsetHelp] = $rawCall('GET', '/api/tiny-tickets/v1/portal/help', (string) $subset['token']);
+    same(200, $status, 'provider accepts a token carrying the required scope');
+    ok(isset($subsetHelp['data']['items']));
+    $scopeCrepeToken = $app->appTokens->issue($requesterCtx, ['appId' => 'scope_crepe', 'providerApp' => 'tiny_tickets']);
+    [$status, $otherApp] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', (string) $scopeCrepeToken['token']);
+    same(403, $status);
+    same('app_grant_missing', $otherApp['error']['code'] ?? null, 'another app token only has its own granted scopes');
+
+    // Full standalone HTTP client transport against the provider endpoints (fake network transport dispatches inside App).
+    $transport = new class($app) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function __construct(private \TinyTickets\App $app) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array {
+            $parts = parse_url($url);
+            $path = (string) ($parts['path'] ?? '/');
+            $query = [];
+            parse_str((string) ($parts['query'] ?? ''), $query);
+            $parsedHeaders = [];
+            foreach ($headers as $line) {
+                $pos = strpos($line, ':');
+                if ($pos !== false) {
+                    $parsedHeaders[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+                }
+            }
+            $_SESSION = [];
+            $request = new \TinyTickets\Core\Request($method, $path, $query, $parsedHeaders, $body ?? '', [], '127.0.0.1');
+            $response = @$this->app->handle($request);
+            $this->app->auth->setRequest(null);
+            return ['status' => $response->status, 'body' => json_encode($response->data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+        }
+    };
+    $httpClient = new \TinyTickets\Services\HttpWorkPlazaApiClient(
+        'http://tickets.test',
+        $transport,
+        static function (\TinyTickets\Dto\AuthContextDTO $actorCtx) use ($app): string {
+            return (string) $app->appTokens->issue($actorCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets'])['token'];
+        }
+    );
+    $remotePlaza = new \TinyTickets\Services\WorkPlazaService($httpClient);
+
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Remote Work Plaza offering ' . $tag, 'code' => 'remote-plaza-' . strtolower($tag),
+        'description' => 'Offering used to exercise the standalone HTTP Work Plaza client.',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium',
+        'supportGroupId' => $group->id,
+        'formFields' => [
+            ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12],
+            ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+        ],
+        'cost' => 100.0, 'currency' => 'GBP', 'approvalRequired' => true, 'approverType' => 'manager',
+    ]);
+    $remoteOverview = $remotePlaza->overview($requesterCtx);
+    ok(in_array('service_catalog:read', $remoteOverview['integration']['scopes'] ?? [], true) && ($remoteOverview['permissions']['canSubmitRequests'] ?? false), 'HTTP client overview receives integrations/scopes and capability flags');
+    $catalogue = $remotePlaza->catalogueList($requesterCtx);
+    ok(in_array($offering->id, array_column($catalogue, 'id'), true), 'HTTP client lists eligible offerings');
+    same($offering->name, $remotePlaza->catalogueShow($requesterCtx, $offering->id)['name'] ?? null);
+    $submitted = $remotePlaza->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Remote HTTP request ' . $tag, 'description' => 'Submitted through the standalone HTTP Work Plaza client.'],
+    ]);
+    same('new', $submitted['status'] ?? null);
+    ok(in_array($submitted['id'], array_column($remotePlaza->requestList($requesterCtx)['items'], 'id'), true), 'HTTP client lists own submitted request');
+    same($submitted['id'], $remotePlaza->requestShow($requesterCtx, $submitted['id'])['id'] ?? null);
+    $messaged = $remotePlaza->requestMessage($requesterCtx, $submitted['id'], ['body' => 'Remote follow-up message for the service desk.']);
+    ok(in_array('service_request_message', array_column($messaged['events'] ?? [], 'type'), true), 'HTTP client adds request follow-up message');
+    $managerUser = $app->userService->create($adminCtx, [
+        'name' => 'Remote Plaza Manager ' . $tag, 'email' => 'remote.manager.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_request_manager', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $managerCtx = $app->auth->contextForUser($managerUser);
+    $inbox = $remotePlaza->approvalInbox($managerCtx)['items'];
+    $pendingRow = null;
+    foreach ($inbox as $row) {
+        if (($row['request']['id'] ?? '') === $submitted['id']) { $pendingRow = $row; break; }
+    }
+    ok($pendingRow !== null, 'HTTP client manager approval inbox receives pending request');
+    $decided = $remotePlaza->decideApproval($managerCtx, (string) $pendingRow['approval']['id'], ['action' => 'reject', 'note' => 'Remote rejection reason.']);
+    same('rejected', $decided['request']['status'] ?? null);
+    $reopened = $remotePlaza->requestAction($requesterCtx, $submitted['id'], ['action' => 'reopen']);
+    same('new', $reopened['status'] ?? null);
+    $cancelled = $remotePlaza->requestAction($requesterCtx, $submitted['id'], ['action' => 'cancel', 'reason' => 'Remote cancellation reason.']);
+    same('cancelled', $cancelled['status'] ?? null);
+
+    $incident = $app->ticketService->create($requesterCtx, [
+        'title' => 'Remote Work Plaza incident ' . $tag, 'description' => 'Incident used to test standalone HTTP Work Plaza portal calls.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    ok(in_array($incident['id'], array_column($remotePlaza->incidentList($requesterCtx)['items'], 'id'), true), 'HTTP client lists own incidents');
+    same($incident['number'], $remotePlaza->incidentShow($requesterCtx, $incident['id'])['number'] ?? null);
+    $replied = $remotePlaza->incidentReply($requesterCtx, $incident['id'], ['body' => 'Remote public reply on the incident.']);
+    ok(in_array('Remote public reply on the incident.', array_column(array_filter($replied['timeline'] ?? [], static fn ($i) => ($i['kind'] ?? '') === 'reply'), 'body'), true), 'HTTP client adds public incident reply');
+    ok(isset($remotePlaza->feedbackList($requesterCtx)['items']), 'HTTP client lists own feedback');
+    $helpArticle = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Remote end-user help article ' . $tag, 'summary' => 'End-user HTTP help fixture.',
+        'body' => 'End-user help body returned through the delegated provider API.',
+        'category' => 'howto', 'audience' => 'end_user', 'assetIds' => [], 'tags' => ['remote'],
+    ]);
+    $app->knowledgeService->action($adminCtx, $helpArticle->id, ['action' => 'publish']);
+    ok(in_array($helpArticle->id, array_column($remotePlaza->helpList($requesterCtx, ['search' => 'Remote'])['items'], 'id'), true), 'HTTP client lists published end-user help');
+    same($helpArticle->body, $remotePlaza->helpShow($requesterCtx, $helpArticle->id)['body'] ?? null);
+});
+
 echo "\nSQLite storage backend, migration and contract\n";
 
 test('platform shell manifests, auth handler summary and main-app preference work', function () use ($app, &$tenantAdmin, &$requesterCtx): void {

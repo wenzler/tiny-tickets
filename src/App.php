@@ -164,6 +164,8 @@ use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\TinyTicketsPortalApi;
 use TinyTickets\Services\LocalWorkPlazaApiClient;
 use TinyTickets\Services\AppGrantService;
+use TinyTickets\Services\AppTokenService;
+use TinyTickets\Modules\TinyTicketsPortalModule;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\NotificationSettingsService;
@@ -307,6 +309,8 @@ final class App
     public readonly StandupService $standupService;
     public readonly WorkspacePluginService $workspacePlugins;
     public readonly AppGrantService $appGrants;
+    public readonly AppTokenService $appTokens;
+    public readonly TinyTicketsPortalApi $tinyTicketsPortalApi;
     public readonly PluginCatalog $pluginCatalog;
     public readonly PlatformService $platformService;
 
@@ -384,6 +388,11 @@ final class App
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
         $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly);
+        $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
+        if ($appTokenTtl < 1 || $appTokenTtl > 3600) {
+            $appTokenTtl = 300;
+        }
+        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
         $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo);
@@ -476,7 +485,8 @@ final class App
             $throttle,
             $this->authManager,
             $this->credentialVerifier,
-            $this->readOnly
+            $this->readOnly,
+            $this->appTokens
         );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
@@ -608,6 +618,7 @@ final class App
         $this->modules->register(new ProjectModule());
         $this->modules->register(new DrawerModule());
         $this->modules->register(new WorkPlazaModule());
+        $this->modules->register(new TinyTicketsPortalModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -634,7 +645,7 @@ final class App
         // Work Plaza is an API consumer: its facade only knows the client
         // contract. The in-shell adapter calls the Tiny Tickets portal API
         // boundary where tenant grants and actor permissions are enforced.
-        $portalApi = new TinyTicketsPortalApi(
+        $this->tinyTicketsPortalApi = new TinyTicketsPortalApi(
             $this->ticketsRepo,
             $this->ticketService,
             $this->serviceRequestsRepo,
@@ -649,7 +660,7 @@ final class App
             $this->itsm,
             $this->appGrants
         );
-        $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($portalApi));
+        $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi));
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

@@ -60,7 +60,7 @@ final class TinyTicketsPortalApi
     public function overview(AuthContextDTO $ctx, string $callingApp): array
     {
         $this->grants->authorize($ctx, $callingApp, AppGrantService::PROVIDER_TINY_TICKETS, [], 'overview');
-        $effective = $this->grants->effectiveScopes($ctx->tenant->id, $callingApp, AppGrantService::PROVIDER_TINY_TICKETS);
+        $effective = $this->grants->effectiveScopesForContext($ctx, $callingApp, AppGrantService::PROVIDER_TINY_TICKETS);
         $has = static fn (string $scope): bool => in_array($scope, $effective, true);
         $catalogue = $has('service_catalog:read') ? $this->catalogueItems($ctx) : [];
         $requests = $has('service_requests:read') ? $this->ownRequests($ctx) : [];

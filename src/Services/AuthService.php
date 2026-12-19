@@ -44,6 +44,7 @@ final class AuthService
         private readonly AuthManager $authManager,
         private readonly CredentialVerifier $credentials,
         private readonly bool $readOnly = false,
+        private readonly ?AppTokenService $appTokens = null,
     ) {
     }
 
@@ -208,6 +209,11 @@ final class AuthService
         ?string $activeTenantId = null,
         ?array $tokenAbilities = null,
         ?string $tokenId = null,
+        ?string $callingApp = null,
+        ?array $appScopes = null,
+        ?string $appProvider = null,
+        ?string $appTokenId = null,
+        ?int $appTokenExpiresAt = null,
     ): AuthContextDTO {
         if ($user->hasRole(Roles::MASTER)) {
             $tenantId = $this->activeTenantIdFor($user, $activeTenantId);
@@ -241,6 +247,11 @@ final class AuthService
             tokenAbilities: $tokenAbilities,
             tokenId: $tokenId,
             rolePermissionsByRole: $rolePermissionsByRole,
+            callingApp: $callingApp,
+            appScopes: $appScopes !== null ? array_values(array_map('strval', $appScopes)) : null,
+            appProvider: $appProvider,
+            appTokenId: $appTokenId,
+            appTokenExpiresAt: $appTokenExpiresAt,
         );
     }
 
@@ -273,6 +284,42 @@ final class AuthService
         $plain = $matches[1];
         if (strlen($plain) < 20) {
             return null;
+        }
+        if (str_starts_with($plain, AppTokenService::PREFIX)) {
+            if ($this->appTokens === null) {
+                return null;
+            }
+            $claims = $this->appTokens->verify($plain);
+            if ($claims === null) {
+                return null;
+            }
+            $user = $this->users->findById((string) $claims['sub']);
+            if ($user === null || !$user->active) {
+                return null;
+            }
+            $tenantId = (string) $claims['tenantId'];
+            if ($this->tenants->find($tenantId) === null) {
+                return null;
+            }
+            if (!$user->hasRole(Roles::MASTER) && (string) $user->tenantId !== $tenantId) {
+                return null;
+            }
+            $abilities = null;
+            if (isset($claims['userTokenAbilities']) && is_array($claims['userTokenAbilities'])) {
+                $abilities = array_values(array_map('strval', $claims['userTokenAbilities']));
+            }
+            $userTokenId = isset($claims['userTokenId']) && is_string($claims['userTokenId']) ? $claims['userTokenId'] : null;
+            return $this->contextForUser(
+                $user,
+                $tenantId,
+                $abilities,
+                $userTokenId,
+                (string) $claims['iss'],
+                array_values(array_map('strval', $claims['scopes'])),
+                (string) $claims['aud'],
+                (string) $claims['jti'],
+                (int) $claims['exp']
+            );
         }
         $hash = hash('sha256', $plain);
         foreach ($this->users->all() as $user) {

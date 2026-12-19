@@ -5678,7 +5678,44 @@
         "Grant decisions and app calls are audited and visible in Administration",
         "Explicit grants travel with tenant export/clone and are deleted/migrated with tenant files",
         "Work Plaza does not depend on Tiny Tickets repositories/services and can swap in an HTTP API client later",
-        "Expiring service credentials/token exchange and HTTP transport remain the next platform chunk"
+        "Delegated short-lived app token exchange and the Tiny Tickets provider HTTP API complete the standalone Work Plaza HTTP client path; actorless client credentials/secret rotation remain future platform work"
+      ],
+      "components": [
+        "platform_core",
+        "service_requests",
+        "knowledge",
+        "incidents",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-038",
+      "title": "Add short-lived delegated app tokens and the Tiny Tickets portal provider HTTP API for standalone app consumption",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Work Plaza had an in-shell API consumer client boundary, but standalone deployment still needed an authenticated transport between app backends. Manifest scopes/grants and actor permissions had to remain enforced without sharing ambient sessions or exposing broad user API tokens to provider endpoints.",
+      "decision": "Add AppTokenService for HMAC-SHA256 signed short-lived delegated tokens (ttapp_..., TTL TINY_TICKETS_APP_TOKEN_TTL default 300s) carrying caller app iss, provider audience aud, actor sub, tenant, granted scope subset, jti and timestamps; preserve restricted user-token abilities. Add POST /api/platform/app-tokens/exchange for authenticated users with validation of app/provider enablement, requested grants, scope subset and audited app_token.exchange, blocking app-token chaining. Extend AuthService/AuthContextDTO with delegated calling-app/app-provider/app-scope metadata and enforce token scope/audience intersection in AppGrantService. Expose the portal-safe provider contract at /api/tiny-tickets/v1/portal/... under the Tiny Tickets manifest (module tiny_tickets_portal), requiring delegated app tokens and re-checking grants, token scopes, plugin enablement and actor permissions. Add HttpWorkPlazaApiClient plus HttpTransportInterface/StreamHttpTransport so standalone Work Plaza can replace LocalWorkPlazaApiClient without facade/frontend changes, with end-to-end PHP tests for exchange validation, tamper/expiry/audience/scope checks, audits and every HTTP client operation.",
+      "rationale": "Makes apps genuinely consumable over HTTP with actor context and least-privilege short-lived credentials while preserving current in-shell behavior and keeping all provider grant/row/field safety checks at the owning API boundary.",
+      "alternatives": [
+        "Reuse long-lived user API tokens for provider calls with a client-supplied app header",
+        "Trust tokens without re-checking current tenant grants or actor permissions",
+        "Call provider repositories directly or expose a separate duplicate Work Plaza data model",
+        "Wait for full OIDC/SSO and service-principal infrastructure before adding the provider HTTP API"
+      ],
+      "consequences": [
+        "Standalone Work Plaza can call Tiny Tickets portal APIs with delegated app tokens instead of ambient sessions",
+        "Tokens are bound to calling app, provider audience, actor, tenant, granted scopes and short expiry; tampered/expired/wrong-audience tokens are rejected",
+        "Token exchange and provider calls remain backed by tenant grant checks and acting-user permissions/own-scope projections",
+        "Actorless service-principal credentials and app-secret rotation/revocation lists remain follow-up platform work",
+        "Scope Crepe/Doc Drawer cross-app pointers still need migration to granted provider APIs"
       ],
       "components": [
         "platform_core",

@@ -4,13 +4,18 @@ namespace TinyTickets\Controllers;
 
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
+use TinyTickets\Services\AppTokenService;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\PlatformService;
+use TinyTickets\Core\HttpException;
 
 final class PlatformController
 {
-    public function __construct(private readonly PlatformService $platform, private readonly AuthService $auth)
-    {
+    public function __construct(
+        private readonly PlatformService $platform,
+        private readonly AuthService $auth,
+        private readonly ?AppTokenService $appTokens = null,
+    ) {
     }
 
     public function overview(Request $request): Response
@@ -35,5 +40,14 @@ final class PlatformController
             (string) ($params['id'] ?? ''),
             $request->json()
         )]);
+    }
+
+    public function exchangeAppToken(Request $request): Response
+    {
+        if ($this->appTokens === null) {
+            throw new HttpException(500, 'server_error', 'App token exchange is not configured.');
+        }
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->appTokens->issue($ctx, $request->json())]);
     }
 }

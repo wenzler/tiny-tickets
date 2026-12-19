@@ -215,6 +215,21 @@ final class AppGrantService
     }
 
     /**
+     * Effective scopes after intersecting the tenant grant with the scopes
+     * embedded in a delegated app token (if the request uses one).
+     *
+     * @return string[]
+     */
+    public function effectiveScopesForContext(AuthContextDTO $ctx, string $callingAppId, string $providerAppId): array
+    {
+        $effective = $this->effectiveScopes($ctx->tenant->id, $callingAppId, $providerAppId);
+        if ($ctx->isAppToken() && $ctx->callingApp === $callingAppId && $ctx->appProvider === $providerAppId) {
+            $effective = array_values(array_intersect($effective, $ctx->appScopes ?? []));
+        }
+        return $effective;
+    }
+
+    /**
      * Enforce one or more scopes for an app call and append a bounded audit
      * entry containing the calling app, provider app, acting user and action.
      *
@@ -229,9 +244,35 @@ final class AppGrantService
     ): void {
         $required = is_array($requiredScopes) ? $requiredScopes : [$requiredScopes];
         $required = array_values(array_unique(array_filter(array_map('strval', $required), static fn (string $s): bool => $s !== '')));
-        $effective = $this->effectiveScopes($ctx->tenant->id, $callingAppId, $providerAppId);
-        $missing = array_values(array_diff($required, $effective));
+        if ($ctx->isAppToken() && ($ctx->callingApp !== $callingAppId || $ctx->appProvider !== $providerAppId)) {
+            $this->appendAudit($ctx->tenant->id, [
+                'type' => 'app_call',
+                'outcome' => 'denied',
+                'app' => $ctx->callingApp,
+                'provider' => $ctx->appProvider,
+                'actorId' => $ctx->user->id,
+                'actorName' => $ctx->user->name,
+                'action' => $action,
+                'scopes' => $required,
+                'missingScopes' => $required,
+                'reason' => 'app_token_audience',
+                'at' => Dates::now(),
+            ]);
+            throw new HttpException(403, 'app_token_audience', 'The delegated app token audience does not match this provider API.', [
+                'app' => $ctx->callingApp,
+                'provider' => $ctx->appProvider,
+                'requiredApp' => $callingAppId,
+                'requiredProvider' => $providerAppId,
+            ]);
+        }
+        $grantEffective = $this->effectiveScopes($ctx->tenant->id, $callingAppId, $providerAppId);
+        $tokenScopes = $ctx->isAppToken() ? ($ctx->appScopes ?? []) : $grantEffective;
+        $effective = $this->effectiveScopesForContext($ctx, $callingAppId, $providerAppId);
+        $missingGrant = array_values(array_diff($required, $grantEffective));
+        $missingToken = $ctx->isAppToken() ? array_values(array_diff($required, $tokenScopes)) : [];
+        $missing = array_values(array_unique(array_merge($missingGrant, $missingToken)));
         if ($missing !== []) {
+            $reason = $missingGrant !== [] ? 'app_grant_missing' : 'app_token_scope_missing';
             $this->appendAudit($ctx->tenant->id, [
                 'type' => 'app_call',
                 'outcome' => 'denied',
@@ -242,17 +283,28 @@ final class AppGrantService
                 'action' => $action,
                 'scopes' => $required,
                 'missingScopes' => $missing,
+                'reason' => $reason,
                 'at' => Dates::now(),
             ]);
             $label = (string) ($this->catalog->find($callingAppId)['brand'] ?? $callingAppId);
-            $message = sprintf(
-                '%s is not granted the %s scope%s %s for this tenant.',
-                $label,
-                $this->providerLabel($providerAppId),
-                count($missing) === 1 ? '' : 's',
-                implode(', ', $missing)
-            );
-            throw new HttpException(403, 'app_grant_missing', $message, [
+            if ($reason === 'app_token_scope_missing') {
+                $message = sprintf(
+                    'The delegated app token for %s does not include the %s scope%s %s.',
+                    $label,
+                    $this->providerLabel($providerAppId),
+                    count($missing) === 1 ? '' : 's',
+                    implode(', ', $missing)
+                );
+            } else {
+                $message = sprintf(
+                    '%s is not granted the %s scope%s %s for this tenant.',
+                    $label,
+                    $this->providerLabel($providerAppId),
+                    count($missing) === 1 ? '' : 's',
+                    implode(', ', $missing)
+                );
+            }
+            throw new HttpException(403, $reason, $message, [
                 'app' => $callingAppId,
                 'provider' => $providerAppId,
                 'missingScopes' => $missing,

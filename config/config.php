@@ -67,6 +67,9 @@ return [
     // SQLite database path; defaults to <data_dir>/storage.sqlite when blank.
     'sqlite_path' => $str('TINY_TICKETS_SQLITE_PATH', ''),
     'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
+    // Short-lived delegated app token lifetime (seconds, 1-3600) used when a
+    // standalone app consumes another app's granted HTTP API on behalf of a user.
+    'app_token_ttl' => (int) $str('TINY_TICKETS_APP_TOKEN_TTL', '300'),
     'session' => [
         'name' => 'tiny_tickets_sid',
         'lifetime' => 60 * 60 * 12,

@@ -25,6 +25,14 @@ final class AuthContextDTO
         public ?array $tokenAbilities = null,
         public ?string $tokenId = null,
         public array $rolePermissionsByRole = [],
+        /** Delegated app token identity (null for interactive sessions and user API tokens). */
+        public ?string $callingApp = null,
+        /** @var string[]|null scopes embedded in a delegated app token */
+        public ?array $appScopes = null,
+        /** Provider app audience embedded in a delegated app token. */
+        public ?string $appProvider = null,
+        public ?string $appTokenId = null,
+        public ?int $appTokenExpiresAt = null,
     ) {
     }
 
@@ -179,6 +187,12 @@ final class AuthContextDTO
 
     public function isTokenAuth(): bool
     {
-        return $this->tokenId !== null;
+        return $this->tokenId !== null || $this->isAppToken();
+    }
+
+    /** True when the request was authenticated by a delegated cross-app token. */
+    public function isAppToken(): bool
+    {
+        return $this->callingApp !== null && $this->appScopes !== null && $this->appProvider !== null;
     }
 }

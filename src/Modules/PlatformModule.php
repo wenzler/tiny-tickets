@@ -18,11 +18,12 @@ final class PlatformModule implements ModuleInterface
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new PlatformController($app->platformService, $app->auth);
+        $controller = new PlatformController($app->platformService, $app->auth, $app->appTokens);
         $router->get('/api/platform/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/platform/main-app', fn (Request $r, array $p = []) => $controller->mainApp($r));
         $router->patch('/api/platform/main-app', fn (Request $r, array $p = []) => $controller->updateMainApp($r));
         $router->patch('/api/platform/apps/{id}/grants', fn (Request $r, array $p) => $controller->updateAppGrants($r, $p));
+        $router->post('/api/platform/app-tokens/exchange', fn (Request $r, array $p = []) => $controller->exchangeAppToken($r));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array

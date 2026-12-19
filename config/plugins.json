@@ -58,7 +58,8 @@
           "notification_settings",
           "support_queues",
           "data_changes",
-          "service_catalog"
+          "service_catalog",
+          "tiny_tickets_portal"
         ],
         "frontendModules": [
           "incidents",
@@ -102,7 +103,8 @@
           "/api/releases",
           "/api/sla-calendars",
           "/api/sla-policy",
-          "/api/sla-alerts"
+          "/api/sla-alerts",
+          "/api/tiny-tickets"
         ]
       },
       "builtIn": true,
@@ -131,7 +133,8 @@
         "notification_settings",
         "support_queues",
         "data_changes",
-        "service_catalog"
+        "service_catalog",
+        "tiny_tickets_portal"
       ],
       "frontendModules": [
         "incidents",
@@ -175,7 +178,8 @@
         "/api/releases",
         "/api/sla-calendars",
         "/api/sla-policy",
-        "/api/sla-alerts"
+        "/api/sla-alerts",
+        "/api/tiny-tickets"
       ]
     },
     {
