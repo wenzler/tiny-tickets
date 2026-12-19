@@ -297,6 +297,7 @@ final class DemoSeeder
         $this->seedInfrastructure();
         $this->seedCustomers();
         $this->seedBusinessServices();
+        $this->seedServiceCatalogue();
         $this->seedVulnerabilities();
         $this->seedRoutingRules();
         $this->seedIncidents();
@@ -1708,6 +1709,85 @@ final class DemoSeeder
             'siteId' => $site?->id ?? '',
             'contractId' => $profile['contract']->id,
         ];
+    }
+
+    /** Standing demo/verification fixtures for tenant-defined service catalogue items. */
+    private function seedServiceCatalogue(): void
+    {
+        try {
+            $this->app->serviceCatalogService->create($this->ctx, [
+                'name' => 'New starter onboarding',
+                'code' => 'new-starter-onboarding',
+                'description' => 'Provision accounts, devices and access for a new joiner.',
+                'category' => 'service',
+                'icon' => 'bi-person-plus',
+                'color' => 'primary',
+                'visibility' => 'public',
+                'sortOrder' => 10,
+                'active' => true,
+                'ownerId' => $this->userId('sofia') ?? $this->userId('demo'),
+                'supportGroupId' => $this->groupId('workplace') ?? $this->groupId('servicedesk'),
+                'defaultPriority' => 'medium',
+                'formFields' => [
+                    ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
+                    ['name' => 'description', 'label' => 'Start date and role details', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 3],
+                    ['name' => 'startDate', 'label' => 'Start date', 'type' => 'date', 'required' => true, 'col' => 6],
+                    ['name' => 'equipment', 'label' => 'Equipment', 'type' => 'select', 'required' => true, 'col' => 6, 'default' => 'laptop', 'options' => [
+                        ['value' => 'laptop', 'label' => 'Standard laptop'],
+                        ['value' => 'desktop', 'label' => 'Desktop workstation'],
+                        ['value' => 'none', 'label' => 'No device required'],
+                    ]],
+                    ['name' => 'accessories', 'label' => 'Accessories', 'type' => 'checkbox-group', 'col' => 12, 'options' => [
+                        ['value' => 'dock', 'label' => 'Docking station'],
+                        ['value' => 'headset', 'label' => 'Headset'],
+                        ['value' => 'phone', 'label' => 'Mobile phone'],
+                    ]],
+                ],
+                'eligibility' => [],
+                'entitlement' => ['slaResponseMinutes' => 60, 'slaResolutionMinutes' => 1440],
+                'cost' => 1200.0,
+                'currency' => 'GBP',
+                'approvalRequired' => true,
+                'approverType' => 'manager',
+                'approvalThresholdCost' => null,
+                'fulfilmentChecklist' => ['Create directory account', 'Assign licenses and groups', 'Prepare and ship device', 'Confirm handover with manager'],
+                'fulfilmentDurationMinutes' => 480,
+            ]);
+            $this->app->serviceCatalogService->create($this->ctx, [
+                'name' => 'Privileged access review',
+                'code' => 'privileged-access-review',
+                'description' => 'Time-bound elevated access for infrastructure or security work.',
+                'category' => 'access',
+                'icon' => 'bi-shield-lock',
+                'color' => 'warning',
+                'visibility' => 'internal',
+                'sortOrder' => 20,
+                'active' => true,
+                'ownerId' => $this->userId('liam') ?? $this->userId('demo'),
+                'supportGroupId' => $this->groupId('security') ?? $this->groupId('servicedesk'),
+                'defaultPriority' => 'high',
+                'formFields' => [
+                    ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
+                    ['name' => 'description', 'label' => 'Business justification', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 3],
+                    ['name' => 'system', 'label' => 'System', 'type' => 'text', 'required' => true, 'col' => 6, 'maxLength' => 120],
+                    ['name' => 'expiresOn', 'label' => 'Access expiry date', 'type' => 'date', 'required' => true, 'col' => 6],
+                ],
+                'eligibility' => ['mode' => 'all', 'roles' => [
+                    'app:tiny_tickets:incident_manager', 'app:tiny_tickets:incident_coordinator', 'app:tiny_tickets:configuration_manager',
+                    'app:tiny_tickets:security_manager', 'app:tiny_tickets:service_request_manager',
+                ]],
+                'entitlement' => ['slaResponseMinutes' => 120, 'slaResolutionMinutes' => 480],
+                'cost' => null,
+                'currency' => null,
+                'approvalRequired' => true,
+                'approverType' => 'service_request_manager',
+                'approvalThresholdCost' => null,
+                'fulfilmentChecklist' => ['Verify justification', 'Grant time-bound role', 'Schedule access expiry review'],
+                'fulfilmentDurationMinutes' => 240,
+            ]);
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional catalogue fixtures conflict.
+        }
     }
 
     private function seedBusinessServices(): void

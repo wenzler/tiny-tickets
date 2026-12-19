@@ -2690,6 +2690,9 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($demoUser->hasRole('core:tenant_administrator') && !$demoUser->hasRole('core:master_administrator'));
     ok($app->userDirectories->authenticate($demoUser, 'demo'), 'demo/demo credentials work');
     $demoCtx = $app->auth->contextForUser($demoUser);
+    $demoCatalogue = $app->serviceCatalogRepo->forTenant($tenant->id);
+    ok(count($demoCatalogue) >= 2, 'demo service catalogue verification items seeded');
+    ok(in_array('new-starter-onboarding', array_column(array_map(static fn ($i) => $i->toArray(), $demoCatalogue), 'code'), true));
     // Explicit demo role accounts for verifying admin/workspace/approval boundaries.
     $expectedDemo = [
         'demo-admin' => ['core:master_administrator'],
@@ -5870,6 +5873,164 @@ test('mail accounts, support queue bindings and per-queue/default notification r
     $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => $originalStrategy, 'mailAccountId' => '', 'inboundEnabled' => false]);
 });
 
+test('service catalogue items define forms, eligibility and snapshots; round-trip through tenant transfer and deletion', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $fields = [
+        ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
+        ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 1000, 'rows' => 3],
+        ['name' => 'equipment', 'label' => 'Equipment', 'type' => 'select', 'required' => true, 'col' => 6, 'options' => [
+            ['value' => 'laptop', 'label' => 'Laptop'], ['value' => 'desktop', 'label' => 'Desktop'],
+        ]],
+        ['name' => 'accessories', 'label' => 'Accessories', 'type' => 'checkbox-group', 'col' => 6, 'options' => [
+            ['value' => 'dock', 'label' => 'Dock'], ['value' => 'headset', 'label' => 'Headset'],
+        ]],
+    ];
+    $item = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Catalogue Equipment ' . $tag,
+        'code' => 'catalogue-equipment-' . strtolower($tag),
+        'description' => 'Order standard equipment through a catalogue-driven form.',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium',
+        'formFields' => $fields, 'eligibility' => [], 'cost' => 850.5, 'currency' => 'GBP',
+        'approvalRequired' => true, 'approverType' => 'manager',
+        'fulfilmentChecklist' => ['Pick device', 'Ship device'], 'fulfilmentDurationMinutes' => 120,
+    ]);
+    same(1, $item->version);
+    same(4, count($item->formFields));
+    same('equipment', $item->formFields[2]['name']);
+    same('laptop', $item->formFields[2]['options'][0]['value'] ?? null);
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Duplicate code', 'code' => $item->code]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['code']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad field', 'code' => 'bad-field-' . strtolower($tag), 'formFields' => [['name' => 'x', 'label' => 'X', 'type' => 'script']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['formFields']));
+    expectHttp(fn () => $app->serviceCatalogService->create($requesterCtx, ['name' => 'Nope', 'code' => 'nope-' . strtolower($tag)]), 403, 'forbidden');
+
+    // Requesters see eligible public items and form data is validated/sanitised server-side.
+    $listed = $app->serviceCatalogService->listForRequester($requesterCtx);
+    ok(in_array($item->id, array_column($listed, 'id'), true), 'public eligible item visible to requester');
+    // Missing required fields rejected.
+    $e = expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, ['catalogueItemId' => $item->id, 'formData' => []]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['title'], $e->details['fields']['description'], $e->details['fields']['equipment'], $e->details['fields']['formData']));
+    // Invalid select option rejected and unknown fields ignored.
+    $e = expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, [
+        'catalogueItemId' => $item->id,
+        'formData' => ['title' => 'Need laptop', 'description' => 'New starter laptop request.', 'equipment' => 'spaceship'],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['equipment']));
+
+    $request = $app->serviceRequestService->create($requesterCtx, [
+        'catalogueItemId' => $item->id,
+        'formData' => ['title' => 'Need laptop', 'description' => 'New starter laptop request.', 'equipment' => 'laptop', 'accessories' => ['dock', 'unknown'], 'forgedField' => 'ignored'],
+    ]);
+    same($item->id, $request->catalogueItemId);
+    same(1, $request->catalogueItemVersion);
+    same($item->name, $request->catalogueItemName, 'new request snapshot name');
+    same('need laptop', strtolower($request->title));
+    same(['dock'], $request->formData['accessories']);
+    ok(!array_key_exists('forgedField', $request->formData), 'unknown form fields are not stored');
+    same(850.5, $request->estimatedCost);
+    same('GBP', $request->currency);
+    same(true, $request->approvalPolicy['required'] ?? null);
+    $shown = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same($item->name, $shown['catalogItemLabel'], 'shown snapshot label');
+    same($item->id, $shown['catalogueItemId']);
+    same(['Pick device', 'Ship device'], $shown['approvalPolicy']['fulfilmentChecklist'] ?? null);
+    $events = array_column($shown['events'], 'message');
+    ok(count(array_filter($events, static fn ($m): bool => str_contains((string) $m, 'catalogue item'))) >= 1, 'catalogue snapshot recorded in audit event');
+
+    // Eligibility: role-restricted item hidden and rejected for requester, visible for matching role.
+    $restricted = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Restricted catalogue item ' . $tag, 'code' => 'restricted-' . strtolower($tag), 'category' => 'access',
+        'visibility' => 'public', 'active' => true, 'defaultPriority' => 'high',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+        'eligibility' => ['mode' => 'all', 'roles' => ['app:tiny_tickets:incident_manager']],
+    ]);
+    $listedRequester = $app->serviceCatalogService->listForRequester($requesterCtx);
+    ok(!in_array($restricted->id, array_column($listedRequester, 'id'), true), 'role-restricted item hidden from requester');
+    expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, [
+        'catalogueItemId' => $restricted->id, 'formData' => ['title' => 'Restricted request', 'description' => 'Trying to request an ineligible item.'],
+    ]), 422, 'validation_failed');
+    $agentUser = $app->userService->create($adminCtx, [
+        'name' => 'Catalogue Agent ' . $tag, 'email' => 'catalogue.agent.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:incident_manager', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $agentCtx = $app->auth->contextForUser($agentUser);
+    $agentList = $app->serviceCatalogService->listForRequester($agentCtx);
+    ok(in_array($restricted->id, array_column($agentList, 'id'), true), 'manager role sees matching eligible item');
+    $restrictedRequest = $app->serviceRequestService->create($agentCtx, [
+        'catalogueItemId' => $restricted->id, 'formData' => ['title' => 'Restricted request', 'description' => 'Eligible requester submits restricted item.'],
+    ]);
+    same($restricted->id, $restrictedRequest->catalogueItemId);
+
+    // Internal/hidden/inactive visibility.
+    $internal = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Internal catalogue item ' . $tag, 'code' => 'internal-' . strtolower($tag), 'visibility' => 'internal',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+    ]);
+    ok(!in_array($internal->id, array_column($app->serviceCatalogService->listForRequester($requesterCtx), 'id'), true), 'internal item hidden from requester');
+    ok(in_array($internal->id, array_column($app->serviceCatalogService->listForRequester($adminCtx), 'id'), true), 'staff/manager sees internal item');
+    $hidden = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Hidden catalogue item ' . $tag, 'code' => 'hidden-' . strtolower($tag), 'visibility' => 'hidden',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
+    ]);
+    ok(!in_array($hidden->id, array_column($app->serviceCatalogService->listForRequester($adminCtx), 'id'), true), 'hidden item not offered for requests');
+    $deactivated = $app->serviceCatalogService->deactivate($adminCtx, $hidden->id);
+    same(false, $deactivated->active);
+
+    // Snapshot immutability when catalogue item changes afterwards.
+    $updatedItem = $app->serviceCatalogService->update($adminCtx, $item->id, ['name' => 'Catalogue Equipment Renamed ' . $tag, 'cost' => 999.0]);
+    same(2, $updatedItem->version);
+    $oldShown = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same($item->name, $oldShown['catalogItemLabel'], 'old snapshot label immutable');
+    same(1, $oldShown['catalogueItemVersion']);
+    same(850.5, $oldShown['estimatedCost']);
+    $newRequest = $app->serviceRequestService->create($requesterCtx, [
+        'catalogueItemId' => $item->id,
+        'formData' => ['title' => 'Second laptop', 'description' => 'Another new starter laptop request.', 'equipment' => 'desktop'],
+    ]);
+    same(2, $newRequest->catalogueItemVersion);
+    same($updatedItem->name, $newRequest->catalogueItemName, 'updated request snapshot name');
+    same(999.0, $newRequest->estimatedCost);
+
+    // Legacy catalogue key flow remains compatible.
+    $legacy = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Legacy catalogue request ' . $tag, 'description' => 'Legacy generic service request remains supported.',
+        'catalogItem' => 'new-starter', 'priority' => 'medium',
+    ]);
+    same(null, $legacy->catalogueItemId);
+    same([], $legacy->formData);
+    same('new-starter', $legacy->catalogItem);
+
+    // Tenant transfer round-trip and deletion cascade for catalogue items.
+    $src = $app->tenantService->create($adminCtx, ['name' => 'Catalogue Source ' . $tag, 'slug' => 'catalogue-src-' . strtolower($tag), 'supportEmail' => 'desk@catalogue.example', 'timezone' => 'UTC']);
+    $srcCtx = $app->auth->contextForUser($adminCtx->user, $src->id);
+    $srcGroup = $app->groupService->create($srcCtx, ['name' => 'Catalogue Team ' . $tag]);
+    $srcUser = $app->userService->create($srcCtx, ['name' => 'Catalogue Owner ' . $tag, 'email' => 'catalogue.owner.' . $tag . '@catalogue.example', 'role' => 'app:tiny_tickets:service_request_manager', 'password' => 'Str0ngPassword!123', 'active' => true]);
+    $srcItem = $app->serviceCatalogService->create($srcCtx, [
+        'name' => 'Transferred catalogue item ' . $tag, 'code' => 'transfer-' . strtolower($tag), 'ownerId' => $srcUser->id,
+        'supportGroupId' => $srcGroup->id, 'visibility' => 'public', 'active' => true,
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
+        'eligibility' => ['mode' => 'all', 'groups' => [$srcGroup->id]],
+        'cost' => 42.0, 'currency' => 'GBP',
+    ]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'blueprint']);
+    ok(isset($bundle['sections']['serviceCatalogItems']) && count($bundle['sections']['serviceCatalogItems']) === 1, 'catalogue items included in export bundle');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Catalogue Clone ' . $tag, 'slug' => 'catalogue-clone-' . strtolower($tag)]);
+    $cloneTenant = $app->tenantsRepo->find((string) $clone['tenant']['id']);
+    ok($cloneTenant !== null);
+    $clonedItems = $app->serviceCatalogRepo->forTenant($cloneTenant->id);
+    same(1, count($clonedItems));
+    same($srcItem->code, $clonedItems[0]->code);
+    same($srcItem->name, $clonedItems[0]->name);
+    same($srcItem->formFields, $clonedItems[0]->formFields);
+    ok($clonedItems[0]->ownerId !== $srcUser->id, 'cloned owner reference remapped or cleared');
+    ok($clonedItems[0]->supportGroupId !== $srcGroup->id, 'cloned group reference remapped');
+    ok(in_array($clonedItems[0]->eligibility['groups'][0] ?? '', [], true) === false && ($clonedItems[0]->eligibility['groups'][0] ?? '') !== $srcGroup->id, 'eligibility group remapped');
+    $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
+    ok(!$app->store->tenantFileExists($cloneTenant->id, 'service_catalog_items.json'), 'catalogue items removed with tenant deletion');
+    $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
+});
+
 test('KPI reporting read models respect dates, timezones, filters, bounded limits, permissions and CSV export', function () use ($app, &$adminCtx, &$requesterCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;
@@ -6221,6 +6382,15 @@ test('data approval covers SLA, customers, routing rules, support queues and tea
             'name' => $groupName, 'code' => 'APRTEAM' . strtoupper($tag), 'description' => 'Created via approval workflow.', 'active' => true,
         ], 'Team creation');
         ok(in_array($groupName, array_map(static fn ($g): string => (string) $g->name, $app->groupsRepo->forTenant($tenantId)), true), 'approved team is live');
+
+        // Service catalogue item creation through approval workflow.
+        $catalogueName = 'Approved catalogue item ' . $tag;
+        $submitAndApprove('POST', '/api/service-catalog', [
+            'name' => $catalogueName, 'code' => 'aprcat-' . strtolower($tag), 'category' => 'other', 'visibility' => 'public',
+            'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
+        ], 'Service catalogue item');
+        $catalogueItems = $app->serviceCatalogRepo->forTenant($tenantId);
+        ok(in_array($catalogueName, array_map(static fn ($i): string => $i->name, $catalogueItems), true), 'approved service catalogue item is live');
     } finally {
         $app->auth->setRequest(null);
     }

@@ -2,6 +2,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
+import { FormRenderer } from '../ui/form-renderer.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
@@ -47,7 +48,7 @@ export async function renderServiceRequestsPage(navCtx) {
       if (['approved','in_progress'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} — ${r.title}`, bodyHtml: `<div class="mb-2">${badge(r.status.replace(/_/g,' '), statusColor(r.status), 'bi-cart-check')}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} · ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogItemLabel || r.catalogItem)}${r.catalogueItemVersion ? ` <span class="tt-chip">v${escapeHtml(String(r.catalogueItemVersion))}</span>` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` · threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(r.category)}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber+' · '+a.name)}</a>`).join('') || '—'}</dd></div></dl>${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.join(', ') : (v === null || v === undefined ? '—' : String(v)))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'service_request',
         entityId: r.id,
@@ -63,10 +64,70 @@ export async function renderServiceRequestsPage(navCtx) {
       modal.show();
     } catch (e) { toast(e.message || 'Unable to open request.', { type: 'danger' }); }
   }
+  async function refreshRequests() {
+    data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {});
+    render();
+  }
+
+  async function openLegacyNewRequest() {
+    try {
+      const created = await openFormModal({ title: 'New service request', formName: 'service_request', values: { catalogItem: 'other', category: 'other', priority: 'medium', assetIds: [] }, submitLabel: 'Submit request', onRenderer: (renderer) => attachRequesterAutocomplete(renderer), onSubmit: (v) => dataSource.createServiceRequest(v) });
+      if (created) { toast(`${created.reference} submitted.`, { type: 'success' }); await refreshRequests(); }
+    } catch (err) { toast(err.message || 'Unable to create request.', { type: 'danger' }); }
+  }
+
+  async function openNewRequest() {
+    let catalog;
+    try { catalog = await dataSource.getServiceCatalog(); } catch (err) { catalog = { items: [] }; }
+    const items = Array.isArray(catalog?.items) ? catalog.items : [];
+    if (!items.length) { await openLegacyNewRequest(); return; }
+    const modal = openModal({
+      title: 'New service request',
+      size: 'modal-xl',
+      scrollable: true,
+      bodyHtml: `<div class="mb-3"><label class="form-label fw-semibold" for="sr-catalogue-select">Service catalogue item</label><select class="form-select" id="sr-catalogue-select">${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.category ? ` · ${escapeHtml(item.category)}` : ''}</option>`).join('')}</select><div class="form-text" data-sr-cat-desc></div></div><div data-sr-cat-form-host></div>`,
+      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+    });
+    const select = modal.el.querySelector('#sr-catalogue-select');
+    const descEl = modal.el.querySelector('[data-sr-cat-desc]');
+    const host = modal.el.querySelector('[data-sr-cat-form-host]');
+    let renderedItemId = '';
+    const renderItemForm = () => {
+      const item = items.find((x) => x.id === select.value) || items[0];
+      if (!item) return;
+      renderedItemId = item.id;
+      descEl.textContent = item.description || 'Complete the request fields below.';
+      const fields = Array.isArray(item.formFields) && item.formFields.length
+        ? item.formFields
+        : [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }, { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 }];
+      const renderer = new FormRenderer({
+        form: { id: `catalogue-${item.code || item.id}`, fields, submitLabel: 'Submit request' },
+        meta: store.state.meta,
+        permissions: store.state.permissions,
+        values: {},
+        formId: `sr-cat-form-${item.id}`,
+        onSubmit: async (values) => {
+          const created = await dataSource.createServiceRequest({ catalogueItemId: item.id, formData: values });
+          if (created) {
+            modal.hide();
+            toast(`${created.reference || 'Request'} submitted from ${created.catalogueItemName || item.name}.`, { type: 'success' });
+            await refreshRequests();
+          }
+        },
+      });
+      host.innerHTML = '';
+      renderer.mount(host);
+      attachRequesterAutocomplete(renderer);
+    };
+    select.addEventListener('change', renderItemForm);
+    renderItemForm();
+    modal.show();
+  }
+
   shell.contentEl.addEventListener('change', (e) => { if (e.target.id !== 'sr-opened-by') return; const q = new URLSearchParams(); if (e.target.value === 'me') q.set('openedBy', 'me'); window.location.hash = `#/service-requests${q.toString() ? '?' + q.toString() : ''}`; });
   shell.app.addEventListener('click', async (e) => {
     if (e.target.closest('[data-action="new-sr"]')) {
-      try { const created = await openFormModal({ title: 'New service request', formName: 'service_request', values: { catalogItem: 'other', category: 'other', priority: 'medium', assetIds: [] }, submitLabel: 'Submit request', onRenderer: (renderer) => attachRequesterAutocomplete(renderer), onSubmit: (v) => dataSource.createServiceRequest(v) }); if (created) { toast(`${created.reference} submitted.`, { type: 'success' }); data = await dataSource.listServiceRequests(openedBy === 'me' ? { openedBy: 'me' } : {}); render(); } } catch (err) { toast(err.message || 'Unable to create request.', { type: 'danger' }); }
+      await openNewRequest();
       return;
     }
     const card = e.target.closest('[data-action="open-sr"]'); if (card) openDetail(card.dataset.id);

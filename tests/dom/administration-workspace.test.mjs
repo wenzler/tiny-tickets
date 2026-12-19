@@ -14,6 +14,7 @@ const { renderCategoriesPage } = await import('../../public/assets/js/pages/cate
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
 const { renderServicesPage } = await import('../../public/assets/js/pages/services.js');
 const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
+const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -241,4 +242,75 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
   assert.match(window.location.hash, /^#\/reports\/kpis\?/);
   assert.match(window.location.hash, /from=2026-12-01/);
   assert.match(window.location.hash, /timezone=Europe%2FLondon/);
+});
+
+
+test('Data management service catalogue admin creates an item with JSON form fields and eligibility', async () => {
+  store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:service_catalog.manage'];
+  const created = [];
+  let items = [{ id: 'cat_1', name: 'New starter onboarding', code: 'new-starter-onboarding', category: 'service', visibility: 'public', defaultPriority: 'medium', active: true, version: 1, formFields: [{ name: 'title', label: 'Summary', type: 'text', required: true }] }];
+  stubDataSource({
+    getServiceCatalog: async (params, manage) => ({ items, permissions: { canManage: true } }),
+    createServiceCatalogItem: async (payload) => { created.push(payload); const item = { id: 'cat_2', version: 1, ...payload }; items = [...items, item]; return item; },
+  });
+  await renderCategoriesPage({ query: { tab: 'catalogue' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-catalogue-item="cat_1"]'));
+  assert.match(document.querySelector('#cat-host').textContent, /Service catalogue items/);
+  document.querySelector('[data-action="add-catalogue"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Add service catalogue item/);
+  modal.querySelector('#cat-name').value = 'Equipment request';
+  modal.querySelector('#cat-code').value = 'equipment-request';
+  modal.querySelector('#cat-fields').value = JSON.stringify([{ name: 'title', label: 'Summary', type: 'text', required: true }, { name: 'equipment', label: 'Equipment', type: 'select', required: true, options: [{ value: 'laptop', label: 'Laptop' }] }]);
+  modal.querySelector('#cat-eligibility').value = JSON.stringify({ mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
+  modal.querySelector('#cat-cost').value = '850.5';
+  modal.querySelector('#cat-currency').value = 'GBP';
+  modal.querySelector('#cat-approval').value = '1';
+  modal.querySelector('#cat-approver').value = 'manager';
+  modal.querySelector('#cat-checklist').value = 'Pick device\nShip device';
+  modal.querySelector('[data-save-catalogue]').click();
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Equipment request');
+  assert.equal(created[0].formFields.length, 2);
+  assert.deepEqual(created[0].eligibility, { mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
+  assert.equal(created[0].cost, '850.5');
+  assert.equal(created[0].approvalRequired, true);
+  assert.equal(created[0].approverType, 'manager');
+  assert.deepEqual(created[0].fulfilmentChecklist, ['Pick device', 'Ship device']);
+});
+
+test('New service request renders the selected catalogue item dynamic form and submits form data', async () => {
+  store.state.permissions = ['app:tiny_tickets:service_requests.create'];
+  const submitted = [];
+  const item = {
+    id: 'cat_1', name: 'Equipment request', code: 'equipment-request', description: 'Order standard equipment.', category: 'hardware',
+    visibility: 'public', active: true, version: 1, defaultPriority: 'medium',
+    formFields: [
+      { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
+      { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12 },
+      { name: 'equipment', label: 'Equipment', type: 'select', required: true, col: 6, default: 'laptop', options: [{ value: 'laptop', label: 'Laptop' }, { value: 'desktop', label: 'Desktop' }] },
+    ],
+  };
+  stubDataSource({
+    listServiceRequests: async () => ({ items: [], counts: { total: 0 } }),
+    getServiceCatalog: async () => ({ items: [item], permissions: { canManage: false } }),
+    createServiceRequest: async (payload) => { submitted.push(payload); return { id: 'srv_new', reference: 'SR-000099', catalogueItemName: item.name, ...payload }; },
+  });
+  await renderServiceRequestsPage({ query: {}, params: {}, isCurrent: () => true });
+  const newButton = await waitFor(() => document.querySelector('[data-action="new-sr"]'));
+  newButton.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('#sr-catalogue-select'));
+  assert.equal(modal.querySelector('#sr-catalogue-select').value, 'cat_1');
+  assert.match(modal.querySelector('[data-sr-cat-desc]').textContent, /Order standard equipment/);
+  await waitFor(() => modal.querySelector('input[name="title"]'));
+  modal.querySelector('input[name="title"]').value = 'Need a laptop';
+  modal.querySelector('textarea[name="description"]').value = 'New starter requires a standard laptop.';
+  modal.querySelector('select[name="equipment"]').value = 'desktop';
+  modal.querySelector('select[name="equipment"]').dispatchEvent(new Event('change', { bubbles: true }));
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => submitted.length === 1);
+  assert.equal(submitted[0].catalogueItemId, 'cat_1');
+  assert.equal(submitted[0].formData.title, 'Need a laptop');
+  assert.equal(submitted[0].formData.equipment, 'desktop');
 });

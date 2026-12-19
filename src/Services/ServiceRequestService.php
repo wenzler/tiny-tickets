@@ -16,6 +16,7 @@ final class ServiceRequestService
         private readonly ?DataListService $lists = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
+        private readonly ?ServiceCatalogService $catalogue = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -37,15 +38,68 @@ final class ServiceRequestService
     public function show(AuthContextDTO $ctx,string $id): array { $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $this->transform($r,true); }
     public function create(AuthContextDTO $ctx,array $input): ServiceRequestDTO {
         if(!$ctx->can('app:tiny_tickets:service_requests.create')&&!$ctx->can('app:tiny_tickets:service_requests.manage')) throw HttpException::forbidden('You do not have permission to create service requests.');
-        $errors=[]; $title=trim((string)($input['title']??'')); $desc=trim((string)($input['description']??''));
+        $errors=[];
+        $catalogueItem=null; $formValues=[]; $formErrors=[]; $snapshot=[];
+        $catalogueInput=trim((string)($input['catalogueItemId']??$input['catalogItemId']??''));
+        if($catalogueInput==='' && $this->catalogue!==null){
+            $maybe=trim((string)($input['catalogItem']??''));
+            if($maybe!=='' && $this->catalogue->find($ctx->tenant->id,$maybe)!==null) $catalogueInput=$maybe;
+        }
+        if($catalogueInput!=='' && $this->catalogue!==null){
+            $catalogueItem=$this->catalogue->find($ctx->tenant->id,$catalogueInput);
+            if($catalogueItem===null){
+                $errors['catalogueItemId']='Select a valid catalogue item.';
+            } else {
+                $staff=$ctx->canAny(['app:tiny_tickets:service_requests.viewAll','app:tiny_tickets:service_requests.manage','app:tiny_tickets:service_catalog.manage']);
+                if(!$catalogueItem->active || $catalogueItem->visibility==='hidden' || ($catalogueItem->visibility==='internal' && !$staff)){
+                    $errors['catalogueItemId']='This catalogue item is not available.';
+                } else {
+                    $eligibilityContext=[
+                        'customerOrganisationId'=>trim((string)($input['customerOrganisationId']??'')) ?: null,
+                        'contractId'=>trim((string)($input['contractId']??'')) ?: null,
+                        'assetIds'=>Input::stringList($input['assetIds']??[]),
+                        'requesterLocation'=>trim((string)($input['requesterLocation']??($ctx->user->location??''))),
+                    ];
+                    if(!$this->catalogue->eligibleFor($ctx,$catalogueItem,$eligibilityContext)){
+                        $errors['catalogueItemId']='You are not eligible to request this catalogue item.';
+                    }
+                    $validated=$this->catalogue->validateFormData($catalogueItem,$input['formData']??[]);
+                    $formValues=$validated['values']; $formErrors=$validated['errors'];
+                    if($formErrors!==[]){ $errors=array_merge($errors,$formErrors); $errors['formData']='Complete the required catalogue request fields.'; }
+                }
+            }
+        }
+        if($catalogueItem!==null){
+            $title=trim((string)($input['title']??'')) ?: trim((string)($formValues['title']??$formValues['summary']??'')) ?: $catalogueItem->name;
+            $desc=trim((string)($input['description']??'')) ?: trim((string)($formValues['description']??$formValues['details']??'')) ?: ($catalogueItem->description!==''?$catalogueItem->description:$catalogueItem->name);
+            $catalog=$catalogueItem->id;
+            $category=$catalogueItem->category; $priority=trim((string)($input['priority']??'')) ?: $catalogueItem->defaultPriority;
+            $snapshot=[
+                'catalogueItemId'=>$catalogueItem->id,'catalogueItemVersion'=>$catalogueItem->version,'catalogueItemName'=>$catalogueItem->name,
+                'estimatedCost'=>$catalogueItem->cost,'currency'=>$catalogueItem->currency,
+                'approvalPolicy'=>[
+                    'required'=>$catalogueItem->approvalRequired,
+                    'approverType'=>$catalogueItem->approverType,
+                    'thresholdCost'=>$catalogueItem->approvalThresholdCost,
+                    'linkedChangeTemplateId'=>$catalogueItem->linkedChangeTemplateId,
+                    'fulfilmentChecklist'=>$catalogueItem->fulfilmentChecklist,
+                    'fulfilmentDurationMinutes'=>$catalogueItem->fulfilmentDurationMinutes,
+                    'referenceKnowledgeArticleId'=>$catalogueItem->referenceKnowledgeArticleId,
+                ],
+            ];
+        } else {
+            $title=trim((string)($input['title']??'')); $desc=trim((string)($input['description']??''));
+            $catalog=trim((string)($input['catalogItem']??'other')); $catalogRow=null;
+            if($this->lists!==null){ if($this->lists->isValid($ctx->tenant->id,DataListService::SERVICE_CATALOG,$catalog)) $catalogRow=['id'=>$catalog]; }
+            else { foreach(($this->config->all()['serviceCatalog']??[]) as $c){ if((string)$c['id']===$catalog){ $catalogRow=$c; break; } } }
+            if($catalogRow===null) $errors['catalogItem']='Select a valid catalogue item.';
+            $category=trim((string)($input['category']??($catalogRow['category']??'other')));
+            $priority=trim((string)($input['priority']??'medium'));
+        }
         if(mb_strlen($title)<5||mb_strlen($title)>160) $errors['title']='Title must be between 5 and 160 characters.';
         if(mb_strlen($desc)<10||mb_strlen($desc)>5000) $errors['description']='Description must be between 10 and 5000 characters.';
-        $catalog=trim((string)($input['catalogItem']??'other')); $catalogRow=null;
-        if($this->lists!==null){ if($this->lists->isValid($ctx->tenant->id,DataListService::SERVICE_CATALOG,$catalog)) $catalogRow=['id'=>$catalog]; }
-        else { foreach(($this->config->all()['serviceCatalog']??[]) as $c){ if((string)$c['id']===$catalog){ $catalogRow=$c; break; } } }
-        if($catalogRow===null) $errors['catalogItem']='Select a valid catalogue item.';
-        $category=trim((string)($input['category']??($catalogRow['category']??'other'))); if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'service_request',$category) : !in_array($category,array_column($this->config->all()['serviceRequestCategories']??[],'id'),true)) $category='other';
-        $priority=trim((string)($input['priority']??'medium')); if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
+        if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'service_request',$category) : !in_array($category,array_column($this->config->all()['serviceRequestCategories']??[],'id'),true)) $category='other';
+        if($this->config->priority($priority)===null) $errors['priority']='Select a valid priority.';
         $assetIds=Input::stringList($input['assetIds']??[]); foreach($assetIds as $aid){ if($this->assets->find($ctx->tenant->id,$aid)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
         $canOnBehalf=$ctx->can('app:tiny_tickets:service_requests.createOnBehalf');
         $reqName=$ctx->user->name; $reqEmail=$ctx->user->email; $reqPhone=$ctx->user->phone; $reqLocation=$ctx->user->location; $reqJobTitle=$ctx->user->title!==''?$ctx->user->title:null;
@@ -60,7 +114,9 @@ final class ServiceRequestService
         if($reqPhone!==null&&mb_strlen($reqPhone)>60) $errors['requesterPhone']='Requester phone must be 60 characters or fewer.';
         if($reqLocation!==null&&mb_strlen($reqLocation)>120) $errors['requesterLocation']='Requester location must be 120 characters or fewer.';
         if($reqJobTitle!==null&&mb_strlen($reqJobTitle)>100) $errors['requesterJobTitle']='Requester job title must be 100 characters or fewer.';
-        $groupId=trim((string)($input['supportGroupId']??'')); if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
+        $groupId=trim((string)($input['supportGroupId']??''));
+        if($groupId==='' && $catalogueItem!==null && $catalogueItem->supportGroupId!==null) $groupId=$catalogueItem->supportGroupId;
+        if($groupId!==''&&$this->groups->find($ctx->tenant->id,$groupId)===null) $errors['supportGroupId']='Select a support group from this tenant.';
         if($errors!==[]) throw HttpException::validation($errors);
         if($this->directoryProvisioning!==null && $canOnBehalf && strcasecmp($reqEmail,$ctx->user->email)!==0){ $this->directoryProvisioning->ensureRequesterFromDirectory($ctx,$reqEmail); }
         $orgId=null; $contactId=null; $siteId=null; $contractId=null;
@@ -77,8 +133,20 @@ final class ServiceRequestService
                 if($contact!==null){ $reqName=$contact->name; $reqEmail=$contact->email; $reqPhone=$contact->phone; $reqLocation=$contact->location; $reqJobTitle=$contact->jobTitle; }
             }
         }
-        $now=Dates::now(); $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle,false,$orgId,$contactId,$siteId,$contractId);
-        $this->event($r,'service_request_created',$ctx,'Service request created.'); $this->requests->save($r); return $r;
+        $now=Dates::now();
+        $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle,false,$orgId,$contactId,$siteId,$contractId,
+            catalogueItemId: $catalogueItem?->id,
+            catalogueItemVersion: $catalogueItem?->version,
+            catalogueItemName: $catalogueItem?->name,
+            formData: $formValues,
+            estimatedCost: $catalogueItem?->cost,
+            currency: $catalogueItem?->currency,
+            approvalPolicy: $snapshot['approvalPolicy'] ?? [],
+        );
+        $eventMessage=$catalogueItem!==null
+            ? sprintf('Service request created from catalogue item “%s” (v%d).', $catalogueItem->name, $catalogueItem->version)
+            : 'Service request created.';
+        $this->event($r,'service_request_created',$ctx,$eventMessage); $this->requests->save($r); return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
         $r=$this->findOrFail($ctx,$id); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage');
@@ -96,7 +164,8 @@ final class ServiceRequestService
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
+        $label = $r->catalogueItemName ?? ($this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem);
+        $d=['id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

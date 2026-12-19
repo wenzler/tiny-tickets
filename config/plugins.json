@@ -53,7 +53,8 @@
           "routing_rules",
           "notification_settings",
           "support_queues",
-          "data_changes"
+          "data_changes",
+          "service_catalog"
         ],
         "frontendModules": [
           "incidents",
@@ -92,7 +93,8 @@
           "/api/routing-rules",
           "/api/notifications/settings",
           "/api/support-queues",
-          "/api/data-changes"
+          "/api/data-changes",
+          "/api/service-catalog"
         ]
       },
       "builtIn": true,
@@ -119,7 +121,8 @@
         "routing_rules",
         "notification_settings",
         "support_queues",
-        "data_changes"
+        "data_changes",
+        "service_catalog"
       ],
       "frontendModules": [
         "incidents",
@@ -158,7 +161,8 @@
         "/api/routing-rules",
         "/api/notifications/settings",
         "/api/support-queues",
-        "/api/data-changes"
+        "/api/data-changes",
+        "/api/service-catalog"
       ]
     },
     {

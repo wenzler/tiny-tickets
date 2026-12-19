@@ -162,6 +162,7 @@ final class DataChangeService
             '/api/routing-rules' => 'Routing rules',
             '/api/support-queues' => 'Support queues',
             '/api/groups' => 'Teams/groups',
+            '/api/service-catalog' => 'Service catalogue',
         ];
         $topic = 'Data management';
         foreach ($map as $prefix => $label) {

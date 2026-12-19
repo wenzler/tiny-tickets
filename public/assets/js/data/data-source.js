@@ -374,6 +374,14 @@ export class HttpDataSource {
   async updateProblem(id, payload) { return (await this.http.patch(`/problems/${encodeURIComponent(id)}`, payload)).data; }
   async transitionProblem(id, payload) { return (await this.http.post(`/problems/${encodeURIComponent(id)}/transition`, payload)).data; }
 
+  // --- Service catalogue ---------------------------------------------------
+  async getServiceCatalog(params = {}, manage = false) {
+    return (await this.http.get('/service-catalog', { ...params, ...(manage ? { manage: '1' } : {}) })).data;
+  }
+  async createServiceCatalogItem(payload) { return (await this.http.post('/service-catalog', payload)).data; }
+  async updateServiceCatalogItem(id, payload) { return (await this.http.patch(`/service-catalog/${encodeURIComponent(id)}`, payload)).data; }
+  async deactivateServiceCatalogItem(id) { return (await this.http.delete(`/service-catalog/${encodeURIComponent(id)}`)).data; }
+
   // --- Service requests ----------------------------------------------------
   async listServiceRequests(params = {}) { return (await this.http.get('/service-requests', params)).data; }
   async getServiceRequest(id) { return (await this.http.get(`/service-requests/${encodeURIComponent(id)}`)).data; }

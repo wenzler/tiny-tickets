@@ -35,6 +35,7 @@ use TinyTickets\Dto\CommentDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\RoutingRuleDTO;
 use TinyTickets\Dto\ServiceRequestDTO;
+use TinyTickets\Dto\ServiceCatalogItemDTO;
 use TinyTickets\Dto\SlaLevelDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
@@ -114,6 +115,7 @@ final class TenantTransferService
             'users' => $users,
             'groups' => array_map(static fn (GroupDTO $g): array => $g->toArray(), $this->app->groupsRepo->forTenant($tenantId)),
             'routingRules' => array_map(static fn (RoutingRuleDTO $r): array => $r->toArray(), $this->app->rulesRepo->forTenant($tenantId)),
+            'serviceCatalogItems' => array_map(static fn (ServiceCatalogItemDTO $i): array => $i->toArray(), $this->app->serviceCatalogRepo->forTenant($tenantId)),
             'assets' => array_map(static fn (AssetDTO $a): array => $a->toArray(), $this->app->assetsRepo->forTenant($tenantId)),
             'customerOrganisations' => array_map(static fn (CustomerOrganisationDTO $o): array => $o->toArray(), $this->app->customerOrganisationsRepo->forTenant($tenantId)),
             'customerContacts' => array_map(static fn (CustomerContactDTO $c): array => $c->toArray(), $this->app->customerContactsRepo->forTenant($tenantId)),
@@ -956,6 +958,56 @@ final class TenantTransferService
             $counts['routingRules']++;
             if (!$dry) {
                 $this->app->rulesRepo->save(RoutingRuleDTO::fromArray($raw));
+            }
+        }
+
+        // --- Service catalogue items --------------------------------------
+        $counts['serviceCatalogItems'] = 0;
+        $existingCatalog = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->serviceCatalogRepo->forTenant($realTarget) as $item) {
+                $existingCatalog[strtolower($item->code)] = $item;
+            }
+        }
+        $catalogMap = [];
+        foreach (($sections['serviceCatalogItems'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $code = strtolower(trim((string) ($raw['code'] ?? '')));
+            if ($code === '') {
+                $warnings[] = 'Skipped a service catalogue item without a code.';
+                continue;
+            }
+            $existing = $existingCatalog[$code] ?? null;
+            $raw['id'] = $existing?->id ?? Ids::new('cat');
+            if (isset($raw['id']) && isset($existing) === false) {
+                $catalogMap[(string) ($raw['id'] ?? '')] = $raw['id'];
+            }
+            $raw['tenantId'] = $realTarget;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+            if (is_array($raw['eligibility'] ?? null)) {
+                $elig = $raw['eligibility'];
+                if (isset($elig['groups']) && is_array($elig['groups'])) {
+                    $elig['groups'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($groupMap[$id] ?? $id) : null, $elig['groups']))));
+                }
+                if (isset($elig['organisations']) && is_array($elig['organisations'])) {
+                    $elig['organisations'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($orgMap[$id] ?? $id) : null, $elig['organisations']))));
+                }
+                if (isset($elig['contracts']) && is_array($elig['contracts'])) {
+                    $elig['contracts'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($contractMap[$id] ?? $id) : null, $elig['contracts']))));
+                }
+                $raw['eligibility'] = $elig;
+            }
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            } else {
+                $raw['createdAt'] = (string) ($raw['createdAt'] ?? Dates::now());
+            }
+            $counts['serviceCatalogItems']++;
+            if (!$dry) {
+                $this->app->serviceCatalogRepo->save(ServiceCatalogItemDTO::fromArray($raw));
             }
         }
 

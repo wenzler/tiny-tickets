@@ -5288,6 +5288,37 @@
         "service_operations_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-028",
+      "title": "Tenant-configurable service catalogue items with per-item forms, eligibility, approval metadata and immutable request snapshots",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Service requests used one flat catalogue option list and a single generic form; there was no per-item schema, eligibility, cost/approval metadata or snapshot versioning, and catalogue changes needed data-governance approval.",
+      "decision": "Add service_catalog_items repository/service/API: items with code/name/category/visibility/sort/owner/group, versioned JSON FormRenderer formFields, eligibility rules (roles, groups, organisations, contracts, locations, CIs; all/any precedence), entitlement/cost/approval policy, fulfilment checklist/duration and linked change/knowledge metadata. Requester GET /api/service-catalog returns eligible active visible items; service request creation validates per-item fields server-side, rejects ineligible/hidden/inactive items, snapshots catalogue name/version/formData/cost/approval policy and keeps legacy catalogItem option-list requests compatible. Catalogue mutations use the data approval workflow; data management gains a Service catalogue tab and New service request renders dynamic item forms. Items round-trip through tenant transfer and are cascade-deleted.",
+      "rationale": "Moves the catalogue from a label list to a real backend contract that a self-service portal and fulfilment workflow can consume while preserving governance and existing requests.",
+      "alternatives": [
+        "Keep flat service_catalog option list only",
+        "Trust client-side form fields without server validation",
+        "Reject legacy catalogItem requests"
+      ],
+      "consequences": [
+        "Tenants define multiple catalogue items with custom forms and eligibility",
+        "Requests carry immutable catalogue snapshots and audited form data",
+        "Catalogue management is governed by Data Manager approval",
+        "Legacy generic requests remain supported",
+        "Catalogue items export/import/clone and are deleted with tenants"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance",
+        "incidents"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

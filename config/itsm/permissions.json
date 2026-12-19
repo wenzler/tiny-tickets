@@ -58,7 +58,8 @@
       "app:tiny_tickets:approvals.manage",
       "core:admin.auth",
       "app:tiny_tickets:data.manage",
-      "app:tiny_tickets:reports.view"
+      "app:tiny_tickets:reports.view",
+      "app:tiny_tickets:service_catalog.manage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:assets.manage",
@@ -226,7 +227,8 @@
       "app:tiny_tickets:approvals.request",
       "app:tiny_tickets:approvals.decide",
       "app:tiny_tickets:approvals.manage",
-      "app:tiny_tickets:reports.view"
+      "app:tiny_tickets:reports.view",
+      "app:tiny_tickets:service_catalog.manage"
     ],
     "app:tiny_tickets:service_request_coordinator": [
       "app:tiny_tickets:service_requests.viewAll",
@@ -282,7 +284,8 @@
       "app:tiny_tickets:views.manage",
       "app:tiny_tickets:tasks.view",
       "app:tiny_tickets:approvals.view",
-      "app:tiny_tickets:approvals.request"
+      "app:tiny_tickets:approvals.request",
+      "app:tiny_tickets:service_catalog.manage"
     ],
     "app:tiny_tickets:security_manager": [
       "app:tiny_tickets:assets.view",
@@ -345,7 +348,8 @@
       "app:tiny_tickets:reports.view",
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:approvals.decide",
-      "app:tiny_tickets:approvals.manage"
+      "app:tiny_tickets:approvals.manage",
+      "app:tiny_tickets:service_catalog.manage"
     ]
   }
 }

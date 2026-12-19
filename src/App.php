@@ -42,6 +42,7 @@ use TinyTickets\Modules\NotificationSettingsModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\ServiceRequestModule;
+use TinyTickets\Modules\ServiceCatalogModule;
 use TinyTickets\Modules\SlaModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
 use TinyTickets\Data\Json\JsonAttachmentRepository;
@@ -69,6 +70,8 @@ use TinyTickets\Data\Json\JsonOutboxRepository;
 use TinyTickets\Data\Json\JsonProblemRepository;
 use TinyTickets\Data\Json\JsonRoutingRuleRepository;
 use TinyTickets\Data\Json\JsonServiceRequestRepository;
+use TinyTickets\Data\Json\JsonServiceCatalogRepository;
+use TinyTickets\Contracts\ServiceCatalogRepositoryInterface;
 use TinyTickets\Data\Json\JsonSlaLevelRepository;
 use TinyTickets\Data\Json\JsonSequenceRepository;
 use TinyTickets\Data\Json\JsonTenantRepository;
@@ -136,6 +139,7 @@ use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\ProjectCatalog;
 
 use TinyTickets\Services\ServiceRequestService;
+use TinyTickets\Services\ServiceCatalogService;
 use TinyTickets\Services\SlaLevelService;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Services\SetupService;
@@ -247,6 +251,8 @@ final class App
     public readonly SlaLevelService $slaLevelService;
     public readonly ProblemService $problemService;
     public readonly ServiceRequestService $serviceRequestService;
+    public readonly ServiceCatalogService $serviceCatalogService;
+    public readonly ServiceCatalogRepositoryInterface $serviceCatalogRepo;
     public readonly KnowledgeService $knowledgeService;
     public readonly ServiceProfileService $serviceProfileService;
     public readonly ReportingService $reportingService;
@@ -508,6 +514,7 @@ final class App
         $this->modules->register(new WorkflowModule());
         $this->modules->register(new PlatformModule());
         $this->modules->register(new ServiceRequestModule());
+        $this->modules->register(new ServiceCatalogModule());
         $this->modules->register(new KnowledgeModule());
         $this->modules->register(new SlaModule());
         $this->modules->register(new AdminModule());
@@ -533,7 +540,9 @@ final class App
         );
 
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning);
+        $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
+        $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -698,7 +707,7 @@ final class App
         if ($path === '/api/routing-rules/test') {
             return null;
         }
-        $prefixes = ['/api/categories', '/api/lists', '/api/sla-levels', '/api/customers', '/api/routing-rules', '/api/support-queues', '/api/groups'];
+        $prefixes = ['/api/categories', '/api/lists', '/api/sla-levels', '/api/customers', '/api/routing-rules', '/api/support-queues', '/api/groups', '/api/service-catalog'];
         $matches = false;
         foreach ($prefixes as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
@@ -720,7 +729,8 @@ final class App
         if ($this->dataChangeService->canApprove($ctx)) {
             return null;
         }
-        if (!$ctx->can('app:tiny_tickets:data.manage')) {
+        $catalogManage = (str_starts_with($path, '/api/service-catalog')) && $ctx->can('app:tiny_tickets:service_catalog.manage');
+        if (!$ctx->can('app:tiny_tickets:data.manage') && !$catalogManage) {
             return null;
         }
         $body = $request->json();
