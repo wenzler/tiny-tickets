@@ -117,7 +117,7 @@ export async function renderSetupPage() {
       ['Master admin', collected.adminEmail],
       ['Authentication', collected.authBackend === 'ldap' ? 'LDAP / Active Directory' : 'Local accounts'],
       ['First group', collected.groupName],
-      ['Demo tenant', collected.includeDemoTenant === false ? 'Not included' : 'Northwind (Demo) — demo / demo'],
+      ['Demo tenant', collected.includeDemoTenant === false ? 'Not included' : 'Northwind (Demo) — demo@northwind.example / demo'],
     ];
     reviewEl.innerHTML = rows.map(([label, value]) => (
       `<div><span>${escapeHtml(label)}</span><span>${escapeHtml(value || 'Not set yet')}</span></div>`

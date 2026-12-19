@@ -2854,27 +2854,30 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(count($demoPublishedEndUser) >= 2 && count($demoPublishedInternal) >= 2, 'demo knowledge includes both end-user and internal published articles');
     // Explicit demo role accounts for verifying admin/workspace/approval boundaries.
     $expectedDemo = [
-        'demo-admin' => ['core:master_administrator'],
-        'demo-tenant-admin' => ['core:tenant_administrator'],
-        'demo-user' => ['app:tiny_tickets:service_requester'],
-        'demo-agent' => ['app:tiny_tickets:support_agent'],
-        'demo-service-owner' => ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'],
-        'demo-project-owner' => ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'],
-        'demo-drawer-owner' => ['app:doc_drawer:drawer_admin'],
-        'demo-data-admin' => ['app:tiny_tickets:data_admin'],
-        'demo-data-manager' => ['app:tiny_tickets:data_manager'],
+        'demo-admin@northwind.example' => ['core:master_administrator'],
+        'demo-tenant-admin@northwind.example' => ['core:tenant_administrator'],
+        'demo-user@northwind.example' => ['app:tiny_tickets:service_requester'],
+        'demo-agent@northwind.example' => ['app:tiny_tickets:support_agent'],
+        'demo-service-owner@northwind.example' => ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'],
+        'demo-project-owner@northwind.example' => ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'],
+        'demo-drawer-owner@northwind.example' => ['app:doc_drawer:drawer_admin'],
+        'demo-data-admin@northwind.example' => ['app:tiny_tickets:data_admin'],
+        'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
     ];
-    foreach ($expectedDemo as $login => $roles) {
-        $account = $app->usersRepo->findByEmail($login);
-        ok($account !== null, 'demo account exists: ' . $login);
+    foreach ($expectedDemo as $email => $roles) {
+        $account = $app->usersRepo->findByEmail($email);
+        ok($account !== null, 'demo account exists: ' . $email);
+        ok(Input::isEmail($account->email), 'demo account has a valid email address: ' . $email);
         foreach ($roles as $role) {
-            ok($account->hasRole($role), $login . ' has role ' . $role);
+            ok($account->hasRole($role), $email . ' has role ' . $role);
         }
-        ok($app->userDirectories->authenticate($account, 'demo'), $login . ' / demo credentials work');
+        ok($app->userDirectories->authenticate($account, 'demo'), $email . ' / demo credentials work');
     }
-    $demoAdmin = $app->usersRepo->findByEmail('demo-admin');
+    $aliasAccount = $app->credentialVerifier->verify('demo-user', 'demo');
+    ok($aliasAccount !== null && $aliasAccount->email === 'demo-user@northwind.example', 'legacy bare demo username resolves to its valid email address');
+    $demoAdmin = $app->usersRepo->findByEmail('demo-admin@northwind.example');
     ok($demoAdmin !== null && $demoAdmin->tenantId === null, 'demo-admin is global installation master');
-    $demoUserAccount = $app->usersRepo->findByEmail('demo-user');
+    $demoUserAccount = $app->usersRepo->findByEmail('demo-user@northwind.example');
     ok($demoUserAccount !== null && $app->platformService->canAccessSetup($app->auth->contextForUser($demoUserAccount)) === false, 'demo-user has no Administration access');
     ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');
     $verificationChanges = $app->dataChangeService->listFor($demoCtx);
@@ -2883,6 +2886,19 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(in_array('approved', $verificationStatuses, true), 'demo verification fixtures include an approved data change');
     ok(in_array('rejected', $verificationStatuses, true), 'demo verification fixtures include a rejected data change');
     same(125, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
+    $demoRequesterCtx = $app->auth->contextForUser($demoUserAccount);
+    $demoRequesterRequest = $app->serviceRequestService->create($demoRequesterCtx, [
+        'title' => 'Demo requester out-of-box request',
+        'description' => 'Verify the seeded demo requester can submit a service request without editing their email.',
+        'catalogItem' => 'other', 'category' => 'other', 'priority' => 'medium',
+    ]);
+    same('demo-user@northwind.example', $demoRequesterRequest->requesterEmail);
+    $demoRequesterTicket = $app->ticketService->create($demoRequesterCtx, [
+        'title' => 'Demo requester out-of-box incident',
+        'description' => 'Verify the seeded demo requester can submit an incident without editing their email.',
+        'category' => 'network', 'subcategory' => 'vpn', 'impact' => 'medium', 'urgency' => 'medium',
+    ]);
+    same('demo-user@northwind.example', $demoRequesterTicket['requester']['email']);
     $demoPrivacy = $app->privacyRequests->listRequests($demoCtx, []);
     ok(count($demoPrivacy['requests']) >= 10, 'demo privacy request fixtures seeded');
     $demoPrivacyTypes = array_values(array_unique(array_column($demoPrivacy['requests'], 'type')));

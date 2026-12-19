@@ -25,7 +25,7 @@ export async function renderTenantsPage(navCtx) {
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-buildings mt-1" aria-hidden="true"></i>
         <div>${isMaster
-          ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
+          ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo@northwind.example / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
           : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>
       </div>
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
@@ -182,7 +182,7 @@ export async function renderTenantsPage(navCtx) {
   async function openCreateDemo() {
     const confirmed = await confirmDialog({
       title: 'Create demo tenant?',
-      message: 'This creates a separate “Northwind Technology Group (Demo)” workspace with ~100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. Seeding takes a few seconds. You can delete it later from this page.',
+      message: 'This creates a separate “Northwind Technology Group (Demo)” workspace with ~100 servers, incidents, changes, problems, service requests, knowledge articles and a demo@northwind.example / demo login. Seeding takes a few seconds. You can delete it later from this page.',
       confirmLabel: 'Create demo tenant',
       variant: 'primary',
       iconName: 'bi-stars',
@@ -193,7 +193,7 @@ export async function renderTenantsPage(navCtx) {
     try {
       const result = await dataSource.createDemoTenant();
       const demo = result.demo || {};
-      const login = demo.login || { email: 'demo', password: 'demo' };
+      const login = demo.login || { email: 'demo@northwind.example', password: 'demo' };
       toast(`Demo workspace created. Login: ${login.email} / ${login.password}. Switch to it with “Use workspace”.`, { type: 'success', title: 'Demo tenant ready', delay: 8000 });
       await refreshContext();
       await loadTenants();

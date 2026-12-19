@@ -253,14 +253,16 @@ final class DemoSeeder
     /** Explicit demo role accounts for verifying administration, approval and workspace boundaries. */
     private function createDemoRoleAccounts(): void
     {
-        // Installation master account (global, above tenants); create once.
-        if ($this->app->usersRepo->findByEmail('demo-admin') === null) {
+        // Every demo account uses a deliverable-shape email address so seeded
+        // requesters can create tickets and service requests without editing.
+        $masterEmail = 'demo-admin@northwind.example';
+        if (!$this->demoAccountExists($masterEmail)) {
             $now = Dates::now();
             $master = new UserDTO(
                 id: Ids::new('usr'),
                 tenantId: null,
                 name: 'Demo Admin',
-                email: 'demo-admin',
+                email: $masterEmail,
                 title: 'Master Administrator',
                 passwordHash: password_hash('demo', PASSWORD_DEFAULT),
                 roles: [Roles::MASTER],
@@ -275,22 +277,38 @@ final class DemoSeeder
         }
         $servicedesk = $this->groups['servicedesk']['id'] ?? '';
         $defs = [
-            ['demo-tenant-admin', 'Demo Tenant Admin', 'Tenant Administrator', ['core:tenant_administrator'], [$servicedesk]],
-            ['demo-user', 'Demo User', 'Service Requester', ['app:tiny_tickets:service_requester'], []],
-            ['demo-agent', 'Demo Support Agent', 'Support Agent', ['app:tiny_tickets:support_agent'], [$servicedesk]],
-            ['demo-service-owner', 'Demo Service Owner', 'Service Owner', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'], [$this->groups['applications']['id'] ?? $servicedesk]],
-            ['demo-project-owner', 'Demo Project Owner', 'Project Owner', ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'], [$servicedesk]],
-            ['demo-drawer-owner', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
-            ['demo-data-admin', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
-            ['demo-data-manager', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
+            ['demo-tenant-admin', 'demo-tenant-admin@northwind.example', 'Demo Tenant Admin', 'Tenant Administrator', ['core:tenant_administrator'], [$servicedesk]],
+            ['demo-user', 'demo-user@northwind.example', 'Demo User', 'Service Requester', ['app:tiny_tickets:service_requester'], []],
+            ['demo-agent', 'demo-agent@northwind.example', 'Demo Support Agent', 'Support Agent', ['app:tiny_tickets:support_agent'], [$servicedesk]],
+            ['demo-service-owner', 'demo-service-owner@northwind.example', 'Demo Service Owner', 'Service Owner', ['app:tiny_tickets:configuration_manager', 'app:tiny_tickets:support_agent'], [$this->groups['applications']['id'] ?? $servicedesk]],
+            ['demo-project-owner', 'demo-project-owner@northwind.example', 'Demo Project Owner', 'Project Owner', ['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner'], [$servicedesk]],
+            ['demo-drawer-owner', 'demo-drawer-owner@northwind.example', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
+            ['demo-data-admin', 'demo-data-admin@northwind.example', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
+            ['demo-data-manager', 'demo-data-manager@northwind.example', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
         ];
-        foreach ($defs as [$login, $name, $title, $roles, $groupIds]) {
-            if ($this->app->usersRepo->findByEmail($login) !== null) {
+        foreach ($defs as [$login, $email, $name, $title, $roles, $groupIds]) {
+            if ($this->demoAccountExists($email)) {
                 continue;
             }
             $groupIds = array_values(array_filter($groupIds));
-            $this->users[$login] = $this->createUser($name, $login, $title, $roles, $groupIds);
+            $this->users[$login] = $this->createUser($name, $email, $title, $roles, $groupIds);
         }
+    }
+
+    /** Match both the valid demo address and the legacy bare-identifier seed. */
+    private function demoAccountExists(string $email): bool
+    {
+        if ($this->app->usersRepo->findByEmail($email) !== null) {
+            return true;
+        }
+        $domain = '@northwind.example';
+        if (str_ends_with($email, $domain)) {
+            $local = substr($email, 0, -strlen($domain));
+            if (str_starts_with($local, 'demo')) {
+                return $this->app->usersRepo->findByEmail($local) !== null;
+            }
+        }
+        return false;
     }
 
     private function seedData(): void
@@ -1877,15 +1895,15 @@ final class DemoSeeder
             'tenantSlug' => $tenantSlug,
             'login' => ['email' => $this->demoEmail, 'password' => 'demo'],
             'accounts' => [
-                'demo-admin' => 'Master Administrator (Installation + tenant switch)',
-                'demo-tenant-admin' => 'Tenant Administrator',
-                'demo-user' => 'Service Requester',
-                'demo-agent' => 'Support Agent (queue-scoped incidents and service requests)',
-                'demo-service-owner' => 'Configuration Manager + Incident Coordinator',
-                'demo-project-owner' => 'Project Manager + Product Owner (Scope Crepe)',
-                'demo-drawer-owner' => 'Drawer Admin (Doc Drawer)',
-                'demo-data-admin' => 'Data Administrator (submits changes)',
-                'demo-data-manager' => 'Data Manager (approves changes)',
+                'demo-admin@northwind.example' => 'Master Administrator (Installation + tenant switch)',
+                'demo-tenant-admin@northwind.example' => 'Tenant Administrator',
+                'demo-user@northwind.example' => 'Service Requester',
+                'demo-agent@northwind.example' => 'Support Agent (queue-scoped incidents and service requests)',
+                'demo-service-owner@northwind.example' => 'Configuration Manager + Incident Coordinator',
+                'demo-project-owner@northwind.example' => 'Project Manager + Product Owner (Scope Crepe)',
+                'demo-drawer-owner@northwind.example' => 'Drawer Admin (Doc Drawer)',
+                'demo-data-admin@northwind.example' => 'Data Administrator (submits changes)',
+                'demo-data-manager@northwind.example' => 'Data Manager (approves changes)',
             ],
             'servers' => count($this->servers),
             'services' => count($this->services),
@@ -1924,7 +1942,6 @@ final class DemoSeeder
             $candidates[] = $preferred;
             $candidates[] = $local . '+' . $slug . '@' . $domain;
         } else {
-            $candidates[] = $preferred;
             $candidates[] = $preferred . '@northwind.example';
             $candidates[] = $preferred . '+' . $slug . '@northwind.example';
         }
@@ -2406,7 +2423,7 @@ final class DemoSeeder
                     $email = $emailOrUser;
                 } else {
                     $loginEmail = $this->users[$emailOrUser]->email ?? '';
-                    $email = filter_var($loginEmail, FILTER_VALIDATE_EMAIL) !== false ? $loginEmail : ($emailOrUser === 'demo' ? 'dana.demo@northwind.example' : $this->uniqueEmail($emailOrUser));
+                    $email = filter_var($loginEmail, FILTER_VALIDATE_EMAIL) !== false ? $loginEmail : $this->uniqueEmail($emailOrUser);
                 }
                 $contacts[] = $this->app->customerService->createContact($this->ctx, [
                     'organisationId' => $org->id,

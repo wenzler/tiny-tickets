@@ -13,7 +13,7 @@ declare(strict_types=1);
  *   php bin/seed-demo --reset    Wipe the data directory first (demo/sandbox only!)
  *
  * Set TINY_TICKETS_DATA_DIR to target a specific data directory.
- * Demo login: email "demo", password "demo".
+ * Demo login: email "demo@northwind.example" (legacy "demo" accepted), password "demo".
  */
 
 $root = dirname(__DIR__);
@@ -29,7 +29,7 @@ if ($reset && $tenantOnly) { fwrite(STDERR, "Choose either --reset or --tenant, 
 if ($help) {
     echo "Usage: php bin/seed-demo [--reset | --tenant]\n\n";
     echo "Seeds a realistic demo tenant into the configured data directory.\n";
-    echo "Demo login: email \"demo\", password \"demo\".\n";
+    echo "Demo login: email \"demo@northwind.example\" (legacy \"demo\" accepted), password \"demo\".\n";
     echo "--reset wipes existing data first (throwaway/demo environments only).\n";
     echo "--tenant adds a separate demo tenant to an existing installation (switchable and deletable).\n";
     exit(0);

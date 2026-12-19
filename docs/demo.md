@@ -1,6 +1,6 @@
 # Demo tenant and sandbox deployment
 
-`bin/seed-demo` populates a complete demo tenant — **Northwind Technology Group** — for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo / demo` login on purpose.
+`bin/seed-demo` populates a complete demo tenant — **Northwind Technology Group** — for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo@northwind.example / demo` login on purpose (the legacy username `demo` is still accepted).
 
 ## Quick start
 
@@ -17,17 +17,17 @@ php -S 127.0.0.1:8080 -t public public/router.php
 
 Open `http://127.0.0.1:8080/` and sign in with:
 
-- **Email / username:** `demo`
+- **Email:** `demo@northwind.example` (legacy username `demo` also works)
 - **Password:** `demo`
 
-`demo` is a tenant administrator with change-manager and incident-manager capabilities so the main menus, approvals and service-owner reports are usable. Other seeded staff accounts (for example `alex.morgan@northwind.example`, `priya.shah@northwind.example`, `tom.becker@northwind.example`) also use the password `demo`; they are useful for checking role-specific menus and four-eyes change approval.
+`demo@northwind.example` is a tenant administrator with change-manager and incident-manager capabilities so the main menus, approvals and service-owner reports are usable. Other seeded staff and role accounts (for example `alex.morgan@northwind.example`, `priya.shah@northwind.example`, `tom.becker@northwind.example`, `demo-tenant-admin@northwind.example`, `demo-user@northwind.example`, `demo-agent@northwind.example`, `demo-service-owner@northwind.example`, `demo-project-owner@northwind.example`, `demo-drawer-owner@northwind.example`, `demo-data-admin@northwind.example`, `demo-data-manager@northwind.example` and `demo-admin@northwind.example`) also use the password `demo`; they are useful for checking role-specific menus and four-eyes change approval. All seeded demo accounts use valid `.example` email addresses, so requesters can create incidents and service requests immediately.
 
 ## Add the demo tenant to an existing installation
 
 The demo tenant can live alongside your real tenant as a normal isolated workspace:
 
 - **Setup wizard:** leave *Create a sample demo tenant (Northwind Technology Group)* ticked (it is on by default; untick it for a production-only workspace). After setup, the tenant switcher shows both workspaces.
-- **Tenants page (master admin):** click **Add demo tenant**. It creates `Northwind Technology Group (Demo)` (slug `northwind-demo`) with the full dataset and a `demo / demo` login. If the username `demo` is already taken by another user on the installation, the seeder picks the next available address (for example `demo@northwind.example`) and reports it in the toast.
+- **Tenants page (master admin):** click **Add demo tenant**. It creates `Northwind Technology Group (Demo)` (slug `northwind-demo`) with the full dataset and a `demo@northwind.example / demo` login. If that email is already taken by another user on the installation, the seeder picks the next available address (for example `demo+northwind-demo@northwind.example`) and reports it in the toast.
 - **CLI on an existing installation:**
 
   ```sh
@@ -42,7 +42,7 @@ Master administrators can delete any tenant that is **not currently active** fro
 
 Deletion is permanent and cascade-purges:
 
-- tenant row and all tenant users (including the `demo` login)
+- tenant row and all tenant users (including the `demo@northwind.example` login)
 - groups, assets/CIs, tickets, changes, problems, service requests and knowledge articles
 - attachment metadata and stored blob files
 - routing rules, outbox messages, mail queues, mail-agent heartbeats and directory config
@@ -62,7 +62,7 @@ php bin/seed-demo --reset
 
 | Area | Demo content |
 | --- | --- |
-| Tenant / identity | Northwind Technology Group (`northwind-tech`), local accounts, 6 support groups, `demo` tenant administrator + 12 staff users across service desk, infrastructure, network, applications, security and workplace roles. |
+| Tenant / identity | Northwind Technology Group (`northwind-tech`), local accounts with valid `.example` email addresses, 6 support groups, `demo@northwind.example` tenant administrator + explicit demo role accounts and 12 staff users across service desk, infrastructure, network, applications, security and workplace roles. |
 | CMDB / DCIM | 2 data-centre rooms, 14 racks (42U), 10 networks, 14 switches, **exactly 100 servers** (60 rack-mounted physical servers with rack position/height/power and network interfaces + 40 unracked virtual/cloud servers shown in the DCIM unracked-device pool), 8 databases, 10 applications, 18 software products and 15 business services. Empty DCIM rack slots support creating a new CI in place or placing any existing/unracked CI from another location (drag from the unracked pool or click a slot). |
 | Customers / contracts | The tenant organisation is seeded as its own customer (**Northwind Technology Group**) alongside two external clients (**Contoso Manufacturing** and **Fabrikam Retail**). Includes 5 sites, 11 contacts (internal staff linked to tenant users plus external customer contacts), active contracts with incident response/resolution SLA overrides (30/240, 120/1440, 60/480 minutes), plus one draft and one expired contract. Demo incidents/service requests are linked to customers, contacts, sites and contracts; business services are linked to the internal customer/contract/site. |
 | Routing rules | 9 ordered routing rules demonstrating priority (`critical` → Service Desk queue), category + keywords + `any` matching (`VPN/Wi-Fi/connectivity` → Network using group default `least_load`), keyword-only phishing rule → Security queue, channel (`walk_in`) + hardware/keyword triage, email/collaboration keywords → Workplace `round_robin`, software → Applications `least_load`, wildcard catch-all, and every match mode (`all`/`any`) and strategy (`group_default`, `round_robin`, `least_load`, `queue`). |
@@ -88,7 +88,7 @@ The demo tenant keeps a **verification project** (`VER` in Scope Crepe), a **ver
 
 ## Service-owner report
 
-Sign in as `demo` and open **Service report** (`#/reports`) to see:
+Sign in as `demo@northwind.example` and open **Service report** (`#/reports`) to see:
 
 - owned CIs and five owned business services;
 - CMDB health items (refresh due, EOL, vendor support, compliance) for owned CIs;
@@ -129,7 +129,7 @@ TINY_TICKETS_READ_ONLY=1
 ## Notes for a hosted public demo
 
 - The demo data is generated, not committed under `data/`; `data/` remains ignored by git. Run `bin/seed-demo` during deployment/boot.
-- Serve over HTTPS if exposed publicly; the `demo / demo` credentials are intentionally weak and public.
+- Serve over HTTPS if exposed publicly; the `demo@northwind.example / demo` credentials are intentionally weak and public.
 - Use `TINY_TICKETS_READ_ONLY=1` plus read-only data permissions so visitors cannot alter the seeded tenant.
 - Use a disposable data directory/volume and reset on a schedule or before each deployment (`php bin/seed-demo --reset`).
 - Do not reuse the demo installation for real tenant data. Change the master administrator password created by the seed (`root@northwind.example`) or seed into a disposable environment.
