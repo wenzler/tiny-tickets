@@ -467,6 +467,8 @@ export class HttpDataSource {
   async updateProject(id, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(id)}`, payload)).data; }
   async archiveProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/archive`, {})).data; }
   async restoreProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/restore`, {})).data; }
+  async getProjectAccess(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/access`)).data; }
+  async updateProjectAccess(id, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(id)}/access`, payload)).data; }
   async getProjectForecast(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast`)).data; }
   async getProjectForecastSeries(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast-series`, params)).data; }
   async getProjectBoard(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/board`)).data; }

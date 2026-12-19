@@ -143,6 +143,7 @@ export async function renderProjectPrince2Page(navCtx) {
               ${badge(`Approach: ${project.typeLabel}`, 'primary', 'bi-kanban')}
               ${badge(`Size: ${configLabel(config.tailoringSizes, data.tailoring?.size)}`, 'info', 'bi-aspect-ratio')}
               ${badge(`Environment: ${configLabel(config.environments, data.tailoring?.environment)}`, 'secondary', 'bi-globe')}
+              ${badge(`Currency: ${project.currency || 'GBP'}`, 'secondary', 'bi-cash-coin')}
             </div>
             ${data.tailoring?.notes ? `<p class="small mb-3">${escapeHtml(data.tailoring.notes)}</p>` : ''}
             <div class="d-flex flex-wrap gap-2" data-prince2-principles>${(data.principles || []).map((p) => badge(p.tailored ? p.label : `${p.label} (not tailored)`, p.tailored ? 'success' : 'secondary', p.tailored ? 'bi-check-circle' : 'bi-circle')).join('')}</div>
@@ -451,7 +452,8 @@ export async function renderProjectPrince2Page(navCtx) {
     const roleFields = (config.roles || []).map((role) => modalField(`${role.label}${role.board ? ' (board)' : ''}`, `<select class="form-select" name="role-${escapeHtml(role.id)}">${optionList(data.options?.users, roleUserMap[role.id] || '', 'Unassigned')}</select>`, role.description || '', 6)).join('');
     const toleranceFields = (config.tolerances || []).map((def) => {
       const current = toleranceMap[def.id] || {};
-      return `<div class="col-md-6" data-prince2-tolerance-setting="${escapeHtml(def.id)}"><div class="tt-insight-card"><div class="fw-semibold mb-1">${escapeHtml(def.label)} <span class="small text-body-secondary">(${escapeHtml(def.unit || '')})</span></div><div class="row g-2"><div class="col-6"><label class="form-label small mb-0">Threshold</label><input class="form-control form-control-sm" type="number" step="0.01" min="0" name="tolerance-${escapeHtml(def.id)}-threshold" value="${escapeHtml(current.threshold ?? def.default ?? 0)}"></div><div class="col-6"><label class="form-label small mb-0">Baseline</label><input class="form-control form-control-sm" type="number" step="0.01" min="0" name="tolerance-${escapeHtml(def.id)}-baseline" value="${escapeHtml(current.baseline ?? '')}" placeholder="Optional"></div></div><div class="form-text">${escapeHtml(def.description || '')}</div></div></div>`;
+      const unitLabel = def.id === 'cost' ? (project.currency || 'GBP') : (def.unit || '');
+      return `<div class="col-md-6" data-prince2-tolerance-setting="${escapeHtml(def.id)}"><div class="tt-insight-card"><div class="fw-semibold mb-1">${escapeHtml(def.label)} <span class="small text-body-secondary">(${escapeHtml(unitLabel)})</span></div><div class="row g-2"><div class="col-6"><label class="form-label small mb-0">Threshold</label><input class="form-control form-control-sm" type="number" step="0.01" min="0" name="tolerance-${escapeHtml(def.id)}-threshold" value="${escapeHtml(current.threshold ?? def.default ?? 0)}"></div><div class="col-6"><label class="form-label small mb-0">Baseline</label><input class="form-control form-control-sm" type="number" step="0.01" min="0" name="tolerance-${escapeHtml(def.id)}-baseline" value="${escapeHtml(current.baseline ?? '')}" placeholder="Optional"></div></div><div class="form-text">${escapeHtml(def.description || '')}</div></div></div>`;
     }).join('');
     const modal = openModal({
       title: 'Edit PRINCE2 tailoring, roles and tolerances',

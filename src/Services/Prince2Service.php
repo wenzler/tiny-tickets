@@ -1112,6 +1112,7 @@ final class Prince2Service
     private function toleranceStatuses(AuthContextDTO $ctx, ProjectDTO $project, array $doc, ?array $forecast = null): array
     {
         $config = $this->catalog->prince2Config();
+        $projectCurrency = $project->currency ?? (string) $this->catalog->costForecast()['currency'];
         $forecast ??= [];
         try {
             if ($forecast === []) {
@@ -1186,10 +1187,12 @@ final class Prince2Service
             } elseif ($threshold > 0 && $actual >= $threshold * 0.8) {
                 $status = 'warning';
             }
+            $displayUnit = $id === 'cost' ? $projectCurrency : (string) ($def['unit'] ?? '');
             $out[] = [
                 'id' => $id,
                 'label' => (string) ($def['label'] ?? $id),
-                'unit' => (string) ($def['unit'] ?? ''),
+                'unit' => $displayUnit,
+                'currency' => $id === 'cost' ? $projectCurrency : null,
                 'description' => (string) ($def['description'] ?? ''),
                 'threshold' => round($threshold, 2),
                 'baseline' => $baseline,
@@ -1199,7 +1202,7 @@ final class Prince2Service
                 'status' => $status,
                 'escalated' => $status === 'exceeded',
                 'message' => $status === 'exceeded'
-                    ? sprintf('%s tolerance exceeded by %s %s - escalate to the project board.', (string) ($def['label'] ?? $id), round($actual - $threshold, 2), (string) ($def['unit'] ?? ''))
+                    ? sprintf('%s tolerance exceeded by %s %s - escalate to the project board.', (string) ($def['label'] ?? $id), round($actual - $threshold, 2), $displayUnit)
                     : ($status === 'warning' ? sprintf('%s tolerance is close to its threshold.', (string) ($def['label'] ?? $id)) : ''),
             ];
         }
@@ -1414,6 +1417,8 @@ final class Prince2Service
             'governanceFramework' => $project->governanceFramework,
             'status' => $project->status,
             'archived' => $project->archived,
+            'currency' => $project->currency ?? $this->catalog->costForecast()['currency'],
+            'configuredCurrency' => $project->currency,
             'targetDate' => $project->targetDate,
             'sprintLengthDays' => $project->sprintLengthDays,
         ];

@@ -58,6 +58,14 @@ function baseMeta() {
       { id: 'kanban', label: 'Kanban', color: 'info', icon: 'bi-columns-gap' },
       { id: 'waterfall', label: 'Waterfall', color: 'warning', icon: 'bi-water' },
     ],
+    projectCurrencies: [
+      { value: 'GBP', code: 'GBP', label: 'British pound (GBP)' },
+      { value: 'EUR', code: 'EUR', label: 'Euro (EUR)' },
+      { value: 'USD', code: 'USD', label: 'US dollar (USD)' },
+      { value: 'CNY', code: 'CNY', label: 'Chinese yuan (CNY / RMB)' },
+      { value: 'JPY', code: 'JPY', label: 'Japanese yen (JPY)' },
+    ],
+    projectDefaultCurrency: 'GBP',
     projectStatuses: [
       { id: 'active', label: 'Active', color: 'success', icon: 'bi-play-circle' },
       { id: 'on_hold', label: 'On hold', color: 'warning', icon: 'bi-pause-circle' },
@@ -211,12 +219,20 @@ test('projects portfolio renders cards, filters through the hash router and crea
   modal.querySelector('input[name="name"]').value = 'Orbit Delivery';
   modal.querySelector('input[name="key"]').value = 'ORBIT';
   modal.querySelector('input[name="hourlyRate"]').value = '125';
+  const currencySelect = modal.querySelector('select[name="currency"]');
+  assert.ok(currencySelect, 'project form includes a currency selector');
+  assert.ok(Array.from(currencySelect.options).some((o) => o.value === 'EUR' && /Euro/.test(o.textContent)));
+  assert.ok(Array.from(currencySelect.options).some((o) => o.value === 'CNY' && /RMB/.test(o.textContent)));
+  currencySelect.value = 'EUR';
+  currencySelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.match(modal.querySelector('[data-field="hourlyRate"] .input-group-text').textContent, /EUR per hour/, 'hourly rate unit follows the selected project currency');
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => createdPayload !== null);
   assert.equal(createdPayload.name, 'Orbit Delivery');
   assert.equal(createdPayload.key, 'ORBIT');
   assert.equal(createdPayload.type, 'scrum');
   assert.equal(createdPayload.hourlyRate, 125);
+  assert.equal(createdPayload.currency, 'EUR');
   await waitFor(() => window.location.hash === '#/projects/prj_new');
   assert.equal(listCalls.length, 1);
 });
@@ -822,6 +838,102 @@ test('sprint review renders burndown chart, scope-change markers, table fallback
   assert.equal(body.querySelector('[data-sprint-burndown] .tt-chart-svg'), null);
 });
 
+
+test('project overview opens the Access modal, shows coverage/preview and adds/removes ACL entries', async () => {
+  const project = {
+    ...projectHeader(), description: 'Replatform the customer portal.', leadId: 'usr_demo', leadName: 'Dana Demo',
+    startDate: '2026-01-05', targetDate: '2026-06-30', sprintLengthDays: 10,
+    stats: { total: 1, done: 0, inProgress: 0, todo: 1, progress: 0, pointsTotal: 0, pointsDone: 0, activeSprint: null },
+    forecast: { totalHours: 0, completedHours: 0, remainingHours: 0, forecastCost: 0, completedCost: 0, remainingCost: 0, hourlyRate: 75, currency: 'GBP', pointsToHours: 4, unestimatedItems: 0, note: '' },
+    ceremonies: [], methodology: { planningTechniques: [], definitionOfDone: [] }, members: [], linkedIncidents: [], linkedProblems: [],
+    recentCeremonyRecords: [], ceremonyRecordCount: 0, allowedStatuses: ['backlog', 'ready', 'in_progress', 'review', 'done'], phases: [],
+    capabilities: { roadmap: true }, permissions: { canManage: true, canWork: true, canCeremonies: true },
+  };
+  let accessPayload = {
+    project: { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', archived: false },
+    entries: [{ principalType: 'user', principalId: 'usr_milo', principalLabel: 'Milo Member', role: 'app:scope_crepe:project_member', roleLabel: 'Project member', effective: true }],
+    directAssignments: [{ userId: 'usr_demo', userName: 'Dana Demo', active: true, role: 'app:scope_crepe:project_manager', roleLabel: 'Project manager', source: 'users-page' }],
+    effectivePreview: [
+      { userId: 'usr_demo', userName: 'Dana Demo', email: 'demo@example.test', roles: ['Project manager'], sources: ['users-page'], tenantAdminOverride: true, permissions: { view: true, work: true, ceremony: true, manage: true } },
+      { userId: 'usr_milo', userName: 'Milo Member', email: 'milo@example.test', roles: ['Project member'], sources: ['project-acl'], tenantAdminOverride: false, permissions: { view: true, work: true, ceremony: false, manage: false } },
+    ],
+    roleOptions: [
+      { value: 'app:scope_crepe:project_manager', label: 'Project manager' },
+      { value: 'app:scope_crepe:project_product_owner', label: 'Project product owner' },
+      { value: 'app:scope_crepe:project_coordinator', label: 'Project coordinator' },
+      { value: 'app:scope_crepe:project_member', label: 'Project member' },
+    ],
+    users: [{ id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test' }, { id: 'usr_milo', name: 'Milo Member', email: 'milo@example.test' }],
+    groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }],
+    warnings: ['Only one active project manager is mapped. Add a backup project manager; tenant administrators retain break-glass escalation.'],
+    adminCoverage: { activeProjectManagers: 1, tenantAdminBreakGlass: true },
+    events: [{ id: 'pace_1', type: 'access_updated', at: '2026-02-01T10:00:00.000Z', byName: 'Dana Demo', summary: 'Project access updated with 1 entry.' }],
+    permissions: { canManage: true },
+  };
+  const calls = [];
+  const roleLabel = (role) => ({ 'app:scope_crepe:project_manager': 'Project manager', 'app:scope_crepe:project_product_owner': 'Project product owner', 'app:scope_crepe:project_coordinator': 'Project coordinator', 'app:scope_crepe:project_member': 'Project member' }[role] || role);
+  stubDataSource({
+    getProject: async (id) => { assert.equal(id, 'prj_1'); return project; },
+    getProjectForecastSeries: async () => { throw new Error('not needed'); },
+    getProjectAccess: async (id) => { assert.equal(id, 'prj_1'); return accessPayload; },
+    updateProjectAccess: async (id, body) => {
+      calls.push({ id, body });
+      accessPayload = {
+        ...accessPayload,
+        entries: body.entries.map((e) => ({ ...e, principalLabel: e.principalType === 'group' ? 'Service Desk' : e.principalType === 'user' ? (e.principalId === 'usr_milo' ? 'Milo Member' : 'Dana Demo') : e.principalId, roleLabel: roleLabel(e.role), effective: true })),
+        events: [{ id: 'pace_new', type: 'access_updated', at: '2026-02-02T10:00:00.000Z', byName: 'Dana Demo', summary: `Project access updated with ${body.entries.length} entries.` }, ...accessPayload.events],
+      };
+      return accessPayload;
+    },
+  });
+  await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  const accessBtn = await waitFor(() => document.querySelector('[data-action="project-access"]'));
+  accessBtn.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const host = await waitFor(() => modal.querySelector('[data-project-access-entry="0"]'));
+  assert.match(host.textContent, /Milo Member/);
+  assert.match(modal.querySelector('[data-project-access-warning]').textContent, /Only one active project manager/);
+  assert.match(modal.textContent, /Dana Demo - Project manager/);
+  assert.match(modal.querySelector('[data-effective-user="usr_milo"]').textContent, /Project member/);
+  assert.match(modal.querySelector('[data-project-access-preview]').textContent, /view work/);
+  assert.match(modal.textContent, /Project access updated with 1 entry/);
+  const roleOptions = Array.from(modal.querySelectorAll('[data-pa-role] option')).map((o) => o.value);
+  assert.ok(roleOptions.includes('app:scope_crepe:project_manager'));
+  assert.ok(roleOptions.includes('app:scope_crepe:project_member'));
+
+  // Add a support-group entry.
+  modal.querySelector('[data-pa-type]').value = 'group';
+  modal.querySelector('[data-pa-type]').dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => Array.from(modal.querySelectorAll('[data-pa-principal] option')).some((o) => o.value === 'grp_1'));
+  modal.querySelector('[data-pa-principal]').value = 'grp_1';
+  modal.querySelector('[data-pa-role]').value = 'app:scope_crepe:project_coordinator';
+  modal.querySelector('[data-project-access-add]').click();
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].id, 'prj_1');
+  assert.deepEqual(calls[0].body.entries, [
+    { principalType: 'user', principalId: 'usr_milo', role: 'app:scope_crepe:project_member' },
+    { principalType: 'group', principalId: 'grp_1', role: 'app:scope_crepe:project_coordinator' },
+  ]);
+
+  // Add an AD/LDAP directory-group entry without a local user or group id.
+  await waitFor(() => modal.querySelectorAll('[data-project-access-entry]').length === 2);
+  modal.querySelector('[data-pa-type]').value = 'directory_group';
+  modal.querySelector('[data-pa-type]').dispatchEvent(new Event('change', { bubbles: true }));
+  modal.querySelector('[data-pa-directory]').value = 'CN=ProjectBoard,OU=Groups,DC=example';
+  modal.querySelector('[data-pa-role]').value = 'app:scope_crepe:project_product_owner';
+  modal.querySelector('[data-project-access-add]').click();
+  await waitFor(() => calls.length === 2);
+  assert.equal(calls[1].body.entries.length, 3);
+  assert.deepEqual(calls[1].body.entries[2], { principalType: 'directory_group', principalId: 'CN=ProjectBoard,OU=Groups,DC=example', role: 'app:scope_crepe:project_product_owner' });
+
+  // Remove the first entry.
+  await waitFor(() => modal.querySelectorAll('[data-project-access-entry]').length === 3);
+  modal.querySelector('[data-project-access-remove="0"]').click();
+  await waitFor(() => calls.length === 3);
+  assert.equal(calls[2].body.entries.length, 2);
+  assert.equal(calls[2].body.entries[0].principalType, 'group');
+});
 
 test('PRINCE2 governance page renders tailoring, roles, tolerances, processes, products, registers and decisions with modal actions', async () => {
   const payload = {

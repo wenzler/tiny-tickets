@@ -39,7 +39,7 @@ Registers cover quality, risk, issue, change, lessons and benefit/outcome entrie
 Each project stores thresholds and optional baselines for six PRINCE2 tolerances:
 
 - **Time** - expected completion slippage beyond `targetDate` in days.
-- **Cost** - forecast projected cost above the cost baseline.
+- **Cost** - forecast projected cost above the cost baseline, expressed in the project's configured currency (or the installation default).
 - **Scope** - current total story points above the scope baseline.
 - **Quality** - open quality register entries.
 - **Risk** - open high/critical risk register entries.

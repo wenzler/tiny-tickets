@@ -1413,5 +1413,83 @@
       "environment": "standard",
       "notes": ""
     }
-  }
+  },
+  "currencies": [
+    {
+      "code": "GBP",
+      "label": "British pound (GBP)"
+    },
+    {
+      "code": "EUR",
+      "label": "Euro (EUR)"
+    },
+    {
+      "code": "USD",
+      "label": "US dollar (USD)"
+    },
+    {
+      "code": "CNY",
+      "label": "Chinese yuan (CNY / RMB)"
+    },
+    {
+      "code": "JPY",
+      "label": "Japanese yen (JPY)"
+    },
+    {
+      "code": "CHF",
+      "label": "Swiss franc (CHF)"
+    },
+    {
+      "code": "AUD",
+      "label": "Australian dollar (AUD)"
+    },
+    {
+      "code": "CAD",
+      "label": "Canadian dollar (CAD)"
+    },
+    {
+      "code": "INR",
+      "label": "Indian rupee (INR)"
+    },
+    {
+      "code": "SGD",
+      "label": "Singapore dollar (SGD)"
+    },
+    {
+      "code": "NZD",
+      "label": "New Zealand dollar (NZD)"
+    },
+    {
+      "code": "SEK",
+      "label": "Swedish krona (SEK)"
+    },
+    {
+      "code": "NOK",
+      "label": "Norwegian krone (NOK)"
+    },
+    {
+      "code": "DKK",
+      "label": "Danish krone (DKK)"
+    },
+    {
+      "code": "PLN",
+      "label": "Polish zloty (PLN)"
+    },
+    {
+      "code": "ZAR",
+      "label": "South African rand (ZAR)"
+    },
+    {
+      "code": "BRL",
+      "label": "Brazilian real (BRL)"
+    },
+    {
+      "code": "MXN",
+      "label": "Mexican peso (MXN)"
+    },
+    {
+      "code": "AED",
+      "label": "UAE dirham (AED)"
+    }
+  ]
 }

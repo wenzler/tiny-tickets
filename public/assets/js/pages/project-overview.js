@@ -13,6 +13,7 @@ import {
   projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
+import { openProjectAccessModal } from '../ui/project-access-modal.js';
 
 function statCard(label, value, hint, tone, iconName) {
   return `<div class="tt-stat-card tt-stat-${tone}">
@@ -38,6 +39,8 @@ function projectFormValues(project) {
     targetDate: project.targetDate || '',
     sprintLengthDays: project.sprintLengthDays ?? 10,
     hourlyRate: project.hourlyRate ?? '',
+    currency: project.currency || '',
+    governanceFramework: project.governanceFramework || 'standard',
     currentPhase: project.currentPhase || '',
     wipLimits: project.wipLimits || {},
     description: project.description || '',
@@ -190,6 +193,7 @@ export async function renderProjectOverviewPage(navCtx) {
   const active = stats.activeSprint;
   const actions = [];
   if ((perms.canWork || store.can('app:scope_crepe:projects.work')) && !project.archived) actions.push('<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>');
+  if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="project-access"><i class="bi bi-people me-1" aria-hidden="true"></i>Access</button>');
   if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-project"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>');
   if (perms.canManage) actions.push(project.archived
     ? '<button type="button" class="btn btn-outline-success" data-action="restore-project"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore</button>'
@@ -250,6 +254,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${detailRow('Completed effort', `${escapeHtml(formatHours(forecast.completedHours))} - ${escapeHtml(formatMoney(forecast.completedCost, forecast.currency))}`)}
               ${detailRow('Remaining effort', `${escapeHtml(formatHours(forecast.remainingHours))} - ${escapeHtml(formatMoney(forecast.remainingCost, forecast.currency))}`)}
               ${detailRow('Blended rate', `${escapeHtml(formatMoney(forecast.hourlyRate, forecast.currency))} / hour - ${escapeHtml(String(forecast.pointsToHours ?? 4))} h per story point`)}
+              ${detailRow('Cost currency', escapeHtml(project.effectiveCurrency || project.currency || forecast.currency || 'GBP'))}
               ${detailRow('Total forecast', `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(String(forecast.unestimatedItems))} unestimated item(s)</span>` : ''}`)}
             </dl>
             ${forecast.note ? `<p class="small text-body-secondary mb-0 mt-2">${escapeHtml(forecast.note)}</p>` : ''}
@@ -346,6 +351,10 @@ export async function renderProjectOverviewPage(navCtx) {
     if (!btn) return;
     const action = btn.dataset.action;
     try {
+      if (action === 'project-access') {
+        await openProjectAccessModal(project.id);
+        return;
+      }
       if (action === 'edit-project') {
         const updated = await openFormModal({
           title: `Edit ${project.key}`,

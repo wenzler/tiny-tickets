@@ -2972,6 +2972,13 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(count(array_filter($verPrince2['products'], static fn (array $p): bool => ($p['type'] ?? '') === 'pid' && ($p['status'] ?? '') === 'baselined')) >= 1, 'verification PID product baselined');
     ok(count(array_filter($verPrince2['decisions'], static fn (array $d): bool => ($d['type'] ?? '') === 'exception' && ($d['status'] ?? '') === 'pending')) >= 1, 'verification exception decision awaits board approval');
     ok(count(array_filter($verPrince2['decisions'], static fn (array $d): bool => ($d['type'] ?? '') === 'stage_gate' && ($d['status'] ?? '') === 'approved')) >= 1, 'verification stage gate decision recorded');
+    $verAccess = $app->projectAccess->listAccess($demoCtx, $verProject->id);
+    ok(count($verAccess['entries']) >= 4, 'verification project seeds user, support group and directory group project ACL entries');
+    ok(count(array_filter($verAccess['entries'], static fn (array $e): bool => ($e['principalType'] ?? '') === 'directory_group')) >= 1, 'verification project access covers AD/LDAP group mapping');
+    ok(count($verAccess['effectivePreview']) >= 1, 'verification project access preview populated');
+    $verAccessManagers = array_values(array_filter($verAccess['effectivePreview'], static fn (array $r): bool => !empty($r['permissions']['manage'])));
+    ok(count($verAccessManagers) >= 2, 'verification project access preview covers manager and tenant-role manager');
+    ok($verAccess['adminCoverage']['activeProjectManagers'] >= 2);
     ok(count($verOverview['linkedIncidents']) >= 1 && count($verOverview['linkedProblems']) >= 1, 'verification project has one-way incident/problem pointers');
 
     // Standing verification drawer: covers workflow states, ACL principals, files and inline images.
@@ -3235,6 +3242,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->projectHistoryRepo->eventsForTenant($tenant->id));
     same([], $app->projectHistoryRepo->snapshotsForTenant($tenant->id));
     same([], $app->prince2Service->exportForTenant($tenant->id));
+    same([], $app->projectAccess->exportAccessForTenant($tenant->id));
     same([], $app->drawerService->exportTemplatesForTenant($tenant->id));
     same([], $app->drawerService->exportCommentsForTenant($tenant->id));
     same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
@@ -5441,6 +5449,11 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     same(null, $selfIncident['workItemId']);
 
     // Tenant transfer export includes plugin data and project-scoped role assignments.
+    $cloneGroup = $app->groupsRepo->forTenant($tenantAdmin->tenantId)[0] ?? null;
+    $app->projectAccess->updateAccess($tessaCtx, $projectA->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $memberUser->id, 'role' => 'app:scope_crepe:project_member'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=CloneBoard-' . $tag . ',OU=Groups,DC=example', 'role' => 'app:scope_crepe:project_coordinator'],
+    ] + ($cloneGroup !== null ? [['principalType' => 'group', 'principalId' => $cloneGroup->id, 'role' => 'app:scope_crepe:project_member']] : [])]);
     $cloneTemplate = $app->drawerService->createTemplate($tessaCtx, [
         'label' => 'Clone template fixture ' . $tag, 'description' => 'Tenant Doc Drawer template for transfer verification.',
         'titlePrefix' => 'Clone template - ', 'markdown' => "# {{title}}\n\n## Template section\n",
@@ -5448,6 +5461,7 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
     ok(isset($bundle['sections']['projects']) && count($bundle['sections']['projects']) >= 3);
     ok(isset($bundle['sections']['workItems']) && count($bundle['sections']['workItems']) >= 2);
+    ok(isset($bundle['sections']['projectAccess']) && count($bundle['sections']['projectAccess']) >= 1);
     ok(isset($bundle['sections']['standups']) && count($bundle['sections']['standups']) >= 2);
     ok(isset($bundle['sections']['ceremonySessions']) && count($bundle['sections']['ceremonySessions']) >= 2);
     ok(in_array('scope_crepe', $bundle['sections']['workspacePlugins'] ?? [], true));
@@ -5501,6 +5515,22 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     $clonedDrawerTemplates = $app->drawerService->exportTemplatesForTenant($newTenantId);
     same(count($bundle['sections']['drawerTemplates'] ?? []), count($clonedDrawerTemplates), 'Doc Drawer tenant templates cloned');
     ok(in_array('Clone template fixture ' . $tag, array_column($clonedDrawerTemplates, 'label'), true), 'cloned Doc Drawer template fixture present');
+    $clonedAccessDocs = $app->projectAccess->exportAccessForTenant($newTenantId);
+    same(count($bundle['sections']['projectAccess'] ?? []), count($clonedAccessDocs), 'project access ACL documents cloned');
+    $clonedAccessForAlpha = null;
+    foreach ($clonedAccessDocs as $accessDoc) {
+        if (($accessDoc['projectId'] ?? null) === $clonedAlpha->id) { $clonedAccessForAlpha = $accessDoc; break; }
+    }
+    ok($clonedAccessForAlpha !== null, 'project access ACL remapped to cloned project');
+    $clonedAccessTypes = array_count_values(array_column($clonedAccessForAlpha['entries'], 'principalType'));
+    same(1, $clonedAccessTypes['user'] ?? 0);
+    ok(($clonedAccessTypes['directory_group'] ?? 0) === 1);
+    $clonedMemberUser = $app->usersRepo->findByEmail('portable+' . strtolower($tag) . '+milo.' . strtolower($tag) . '@northwind.example');
+    ok($clonedMemberUser !== null);
+    $clonedAccessUserEntry = array_values(array_filter($clonedAccessForAlpha['entries'], static fn (array $e): bool => $e['principalType'] === 'user'))[0];
+    same($clonedMemberUser->id, $clonedAccessUserEntry['principalId'], 'project access user principal remapped');
+    $clonedAccessDirEntry = array_values(array_filter($clonedAccessForAlpha['entries'], static fn (array $e): bool => $e['principalType'] === 'directory_group'))[0];
+    same('CN=CloneBoard-' . $tag . ',OU=Groups,DC=example', $clonedAccessDirEntry['principalId'], 'project access directory group string preserved');
     $app->drawerService->deleteTemplate($tessaCtx, (string) $cloneTemplate['id']);
     $clonedPrince2 = $app->prince2Service->exportForTenant($newTenantId);
     same(count($bundle['sections']['prince2Governance'] ?? []), count($clonedPrince2), 'PRINCE2 governance documents cloned');
@@ -5779,6 +5809,280 @@ test('project delivery history drives bounded burndown, velocity and cost projec
     [$rangeStatus, $rangePayload] = $callCharts('/api/projects/' . $project->id . '/forecast-series', ['from' => '2025-01-01', 'to' => '2026-12-31']);
     same(422, $rangeStatus);
     same('validation_failed', $rangePayload['error']['code'] ?? null);
+});
+
+
+test('project access ACLs map users, support groups and directory groups with preview, coverage and scoped enforcement', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'PA' . $tag, 'name' => 'Access Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+    ]);
+    $otherProject = $app->projectService->create($tessaCtx, [
+        'key' => 'PB' . $tag, 'name' => 'Other Access Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $group = $app->groupService->create($tessaCtx, ['name' => 'Project Access Group ' . $tag]);
+
+    $mkUser = function (string $key, array $extra = []) use ($app, $adminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Access ' . $tag,
+            'email' => strtolower($key) . '.access.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+            'groupIds' => [],
+        ], $extra));
+        return $app->usersRepo->findById($user->id);
+    };
+    $pm = $mkUser('pia');
+    $member = $mkUser('milo');
+    $groupUser = $mkUser('gina', ['groupIds' => [$group->id]]);
+    $dirUser = $mkUser('dina');
+    $outsider = $mkUser('oscar');
+    $pmCtx = $app->auth->contextForUser($pm);
+    $memberCtx = $app->auth->contextForUser($member);
+    $groupCtx = $app->auth->contextForUser($groupUser);
+    $dirCtxBefore = $app->auth->contextForUser($dirUser);
+    $outsiderCtx = $app->auth->contextForUser($outsider);
+
+    // Project managers (and tenant admins) manage ACLs; requester/outsider cannot.
+    expectHttp(fn () => $app->projectAccess->listAccess($outsiderCtx, $project->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectAccess->updateAccess($outsiderCtx, $project->id, ['entries' => []]), 403, 'forbidden');
+    expectHttp(fn () => $app->projectService->show($outsiderCtx, $project->id), 403, 'forbidden');
+
+    $initial = $app->projectAccess->listAccess($tessaCtx, $project->id);
+    same([], $initial['entries']);
+    same(0, $initial['adminCoverage']['activeProjectManagers']);
+    ok(count($initial['warnings']) >= 1, 'empty project access warns about manager coverage');
+    ok($initial['adminCoverage']['tenantAdminBreakGlass'] === true);
+
+    // Validation rejects unknown roles, missing/inactive users or groups, invalid types and blank directory groups.
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $pm->id, 'role' => 'app:scope_crepe:project_member'],
+        ['principalType' => 'user', 'principalId' => 'usr_missing', 'role' => 'app:scope_crepe:project_member'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $pm->id, 'role' => 'not_a_project_role'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'group', 'principalId' => 'grp_missing', 'role' => 'app:scope_crepe:project_member'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'directory_group', 'principalId' => '', 'role' => 'app:scope_crepe:project_member'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => 'not-a-list']), 422, 'validation_failed');
+
+    // User, support group and directory group entries compose with one another.
+    $updated = $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $pm->id, 'role' => 'app:scope_crepe:project_manager'],
+        ['principalType' => 'user', 'principalId' => $member->id, 'role' => 'app:scope_crepe:project_member'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:scope_crepe:project_coordinator'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=ProjectBoard-' . $tag . ',OU=Groups,DC=northwind,DC=example', 'role' => 'app:scope_crepe:project_coordinator'],
+        ['principalType' => 'user', 'principalId' => $member->id, 'role' => 'app:scope_crepe:project_member'],
+    ]]);
+    same(4, count($updated['entries']), 'duplicate ACL entries are deduplicated');
+    same(1, $updated['adminCoverage']['activeProjectManagers']);
+    ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Only one active project manager'), $updated['warnings']), true), 'single manager coverage warning emitted');
+    ok(count($updated['events']) >= 1 && ($updated['events'][0]['type'] ?? '') === 'access_updated');
+    $entryRoles = [];
+    foreach ($updated['entries'] as $entry) {
+        $entryRoles[$entry['principalType'] . ':' . $entry['principalId']] = $entry['role'];
+    }
+    same('app:scope_crepe:project_manager', $entryRoles['user:' . $pm->id] ?? null);
+    same('app:scope_crepe:project_member', $entryRoles['user:' . $member->id] ?? null);
+    same('app:scope_crepe:project_coordinator', $entryRoles['group:' . $group->id] ?? null);
+    same('app:scope_crepe:project_coordinator', $entryRoles['directory_group:CN=ProjectBoard-' . $tag . ',OU=Groups,DC=northwind,DC=example'] ?? null);
+
+    // ACL project manager receives project manage/listAccess rights without tenant-wide project permissions.
+    ok($app->projectService->show($pmCtx, $project->id)['permissions']['canManage']);
+    ok($app->projectAccess->listAccess($pmCtx, $project->id)['permissions']['canManage']);
+    ok(!$pmCtx->tenantCan('app:scope_crepe:projects.view'), 'ACL role does not grant tenant-wide oversight');
+    expectHttp(fn () => $app->projectService->show($pmCtx, $otherProject->id), 403, 'forbidden');
+    same([$project->id], array_column($app->projectService->overview($pmCtx)['projects'], 'id'), 'ACL only exposes the assigned project');
+    $renamed = $app->projectService->update($pmCtx, $project->id, ['name' => 'Access Project Renamed ' . $tag]);
+    same('Access Project Renamed ' . $tag, $renamed->name);
+
+    // Member can work but cannot manage project/access; group member receives coordinator rights.
+    $memberView = $app->projectService->show($memberCtx, $project->id);
+    ok($memberView['permissions']['canWork']);
+    ok(!$memberView['permissions']['canManage']);
+    ok(!$memberView['permissions']['canCeremonies']);
+    expectHttp(fn () => $app->projectService->update($memberCtx, $project->id, ['name' => 'Member rename attempt']), 403, 'forbidden');
+    expectHttp(fn () => $app->projectAccess->listAccess($memberCtx, $project->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectService->show($memberCtx, $otherProject->id), 403, 'forbidden');
+    $groupView = $app->projectService->show($groupCtx, $project->id);
+    ok($groupView['permissions']['canWork'] && $groupView['permissions']['canCeremonies']);
+    ok(!$groupView['permissions']['canManage']);
+    expectHttp(fn () => $app->projectService->show($groupCtx, $otherProject->id), 403, 'forbidden');
+    $groupItem = $app->workItemService->create($groupCtx, $project->id, [
+        'title' => 'Group ACL work item', 'type' => 'task', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+    same('Group ACL work item', $groupItem->title);
+
+    // Directory group membership matches CN/DN after directory sync and never grants tenant-wide permissions.
+    expectHttp(fn () => $app->projectService->show($dirCtxBefore, $project->id), 403, 'forbidden');
+    $dirStored = $app->usersRepo->findById($dirUser->id);
+    $dirStored->directoryGroups = ['CN=ProjectBoard-' . $tag . ',OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($dirStored);
+    $dirCtxAfter = $app->auth->contextForUser($app->usersRepo->findById($dirUser->id));
+    $dirView = $app->projectService->show($dirCtxAfter, $project->id);
+    ok($dirView['permissions']['canWork'] && $dirView['permissions']['canCeremonies']);
+    ok(!$dirView['permissions']['canManage']);
+    ok(!$dirCtxAfter->tenantCan('app:scope_crepe:projects.view'), 'directory group ACL does not add global project roles');
+    same([$project->id], array_column($app->projectService->overview($dirCtxAfter)['projects'], 'id'));
+    expectHttp(fn () => $app->projectService->show($dirCtxAfter, $otherProject->id), 403, 'forbidden');
+    ok($app->projectAccess->directoryGroupMatches(['john.doe@example'], 'CN=OtherGroup,DC=example') === false);
+
+    // Effective access preview matches backend enforcement and direct Users-page assignments compose.
+    $preview = $app->projectAccess->listAccess($tessaCtx, $project->id);
+    $previewByUser = [];
+    foreach ($preview['effectivePreview'] as $row) { $previewByUser[$row['userId']] = $row; }
+    ok(isset($previewByUser[$pm->id], $previewByUser[$member->id], $previewByUser[$groupUser->id], $previewByUser[$dirUser->id]));
+    same([true, true, true, true], [
+        (bool) ($previewByUser[$pm->id]['permissions']['manage'] ?? false),
+        (bool) ($previewByUser[$member->id]['permissions']['view'] ?? false),
+        (bool) ($previewByUser[$groupUser->id]['permissions']['ceremony'] ?? false),
+        (bool) ($previewByUser[$dirUser->id]['permissions']['work'] ?? false),
+    ]);
+    ok(!($previewByUser[$member->id]['permissions']['ceremony'] ?? true));
+    ok(!isset($previewByUser[$outsider->id]));
+
+    // Add a second active project manager via Users-page scoped assignment; warnings clear and directAssignments shows it.
+    $directManager = $app->userService->create($adminCtx, [
+        'name' => 'Dana Direct ' . $tag,
+        'email' => 'dana.direct.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:scope_crepe:project_manager', 'scopeType' => 'project', 'scopeId' => $project->id],
+        ],
+    ]);
+    $directCtx = $app->auth->contextForUser($app->usersRepo->findById($directManager->id));
+    ok($app->projectService->show($directCtx, $project->id)['permissions']['canManage']);
+    expectHttp(fn () => $app->projectService->show($directCtx, $otherProject->id), 403, 'forbidden');
+    $composed = $app->projectAccess->listAccess($tessaCtx, $project->id);
+    same(2, $composed['adminCoverage']['activeProjectManagers']);
+    same([], array_values(array_filter($composed['warnings'], static fn (string $w): bool => str_contains($w, 'project manager'))));
+    ok(in_array('Users page project_manager', array_map(static fn (array $a): string => $a['userName'] . ' ' . $a['roleLabel'], $composed['directAssignments']), true) || count($composed['directAssignments']) >= 1);
+    $composedPreview = [];
+    foreach ($composed['effectivePreview'] as $row) { $composedPreview[$row['userId']] = $row; }
+    ok(isset($composedPreview[$directManager->id]) && ($composedPreview[$directManager->id]['permissions']['manage'] ?? false) === true);
+    ok(in_array('users-page', $composedPreview[$directManager->id]['sources'] ?? [], true));
+
+    // Cross-tenant isolation and archived projects are read-only for ACL changes.
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->projectAccess->listAccess($ctxB, $project->id), 404, 'project_not_found');
+    $app->projectService->archive($tessaCtx, $project->id);
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => []]), 409, 'project_archived');
+    $app->projectService->restore($tessaCtx, $project->id);
+    ok(count($app->projectAccess->exportAccessForTenant($tenantAdmin->tenantId)) >= 1);
+});
+
+
+test('projects support per-project currencies across forecasts, charts, insights and PRINCE2 cost tolerances', function () use ($app, &$tenantAdmin): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $day = static fn (int $offset): string => gmdate('Y-m-d', time() + $offset * 86400);
+
+    $eur = $app->projectService->create($tessaCtx, [
+        'key' => 'EU' . $tag, 'name' => 'Euro Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'hourlyRate' => 80, 'currency' => 'eur', 'sprintLengthDays' => 10,
+    ]);
+    same('EUR', $eur->currency);
+    $story = $app->workItemService->create($tessaCtx, $eur->id, [
+        'title' => 'Euro forecast story', 'type' => 'story', 'status' => 'done', 'priority' => 'medium',
+        'storyPoints' => 5, 'estimateHours' => 10,
+    ]);
+    $forecast = $app->projectService->forecast($tessaCtx, $eur->id);
+    same('EUR', $forecast['currency']);
+    same(800.0, (float) $forecast['forecastCost']);
+    same(80.0, (float) $forecast['hourlyRate']);
+    $show = $app->projectService->show($tessaCtx, $eur->id);
+    same('EUR', $show['currency']);
+    same('EUR', $show['effectiveCurrency']);
+    same('EUR', $show['forecast']['currency']);
+    same('EUR', $show['methodology']['costForecast']['currency']);
+    $overview = $app->projectService->overview($tessaCtx, ['type' => 'scrum', 'search' => 'Euro Project ' . $tag]);
+    $overviewRow = null;
+    foreach ($overview['projects'] as $row) { if ($row['id'] === $eur->id) { $overviewRow = $row; break; } }
+    ok($overviewRow !== null);
+    same('EUR', $overviewRow['forecast']['currency']);
+
+    $sprint = $app->sprintService->create($tessaCtx, $eur->id, [
+        'name' => 'Euro Sprint', 'goal' => 'Validate currency', 'startDate' => $day(-2), 'endDate' => $day(7), 'capacityPoints' => 8,
+    ]);
+    $app->workItemService->update($tessaCtx, $story->id, ['sprintId' => $sprint->id]);
+    $app->sprintService->start($tessaCtx, $sprint->id);
+    $series = $app->projectInsights->forecastSeries($tessaCtx, $eur->id, []);
+    same('EUR', $series['cost']['currency']);
+    same(800.0, (float) $series['cost']['projectedAtCompletion']);
+    ok(str_contains($series['cost']['note'], 'EUR'));
+    same('EUR', $series['project']['currency']);
+    $burndown = $app->projectInsights->sprintBurndown($tessaCtx, $sprint->id, []);
+    same('EUR', $burndown['cost']['currency']);
+    same(800.0, (float) $burndown['cost']['projectedAtCompletion']);
+
+    // RMB is accepted as an alias and normalised to CNY; unknown currency codes are rejected.
+    $cny = $app->projectService->create($tessaCtx, [
+        'key' => 'CN' . $tag, 'name' => 'Yuan Project ' . $tag, 'type' => 'scrum', 'status' => 'active', 'currency' => 'rmb',
+    ]);
+    same('CNY', $cny->currency);
+    same('CNY', $app->projectService->show($tessaCtx, $cny->id)['forecast']['currency']);
+    $bad = expectHttp(fn () => $app->projectService->create($tessaCtx, [
+        'key' => 'XX' . $tag, 'name' => 'Bad Currency ' . $tag, 'type' => 'scrum', 'currency' => 'ZZZ',
+    ]), 422, 'validation_failed');
+    ok(isset($bad->details['fields']['currency']));
+    $badRate = expectHttp(fn () => $app->projectService->update($tessaCtx, $eur->id, ['currency' => 'not-code']), 422, 'validation_failed');
+    ok(isset($badRate->details['fields']['currency']));
+
+    // Clearing the override falls back to the configured installation currency.
+    $default = $app->projectService->create($tessaCtx, [
+        'key' => 'DF' . $tag, 'name' => 'Default Currency ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    same(null, $default->currency);
+    $defaultShow = $app->projectService->show($tessaCtx, $default->id);
+    same('GBP', $defaultShow['effectiveCurrency']);
+    same('GBP', $defaultShow['forecast']['currency']);
+    $cleared = $app->projectService->update($tessaCtx, $cny->id, ['currency' => '']);
+    same(null, $cleared->currency);
+    same('GBP', $app->projectService->show($tessaCtx, $cny->id)['forecast']['currency']);
+
+    // PRINCE2 cost tolerance and escalation messages use the project currency.
+    $jpy = $app->projectService->create($tessaCtx, [
+        'key' => 'JP' . $tag, 'name' => 'Yen PRINCE2 ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'hourlyRate' => 100, 'currency' => 'JPY', 'governanceFramework' => 'prince2', 'governanceFramework' => 'prince2',
+    ]);
+    $app->workItemService->create($tessaCtx, $jpy->id, [
+        'title' => 'Yen delivery story', 'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+        'storyPoints' => 5, 'estimateHours' => 5,
+    ]);
+    $workspace = $app->prince2Service->updateSettings($tessaCtx, $jpy->id, [
+        'tolerances' => ['cost' => ['threshold' => 10, 'baseline' => 100]],
+    ]);
+    $costTol = null;
+    foreach ($workspace['tolerances'] as $tol) { if ($tol['id'] === 'cost') { $costTol = $tol; break; } }
+    ok($costTol !== null);
+    same('JPY', $costTol['currency']);
+    same('JPY', $costTol['unit']);
+    same('exceeded', $costTol['status']);
+    ok(str_contains((string) $costTol['message'], 'JPY'), 'tolerance escalation mentions project currency');
+    same('JPY', $workspace['project']['currency']);
+
+    // Currency is part of DTO serialization/transfer shape.
+    $copy = \TinyTickets\Dto\ProjectDTO::fromArray($eur->toArray());
+    same('EUR', $copy->currency);
+
+    // Demo verification projects demonstrate distinct project currencies.
+    $nsp = $app->projectsRepo->findByKey($tenantAdmin->tenantId, 'NSP');
+    if ($nsp !== null) {
+        same('USD', $nsp->currency);
+        same('USD', $app->projectService->forecast($tessaCtx, $nsp->id)['currency']);
+    }
+    $ver = $app->projectsRepo->findByKey($tenantAdmin->tenantId, 'VER');
+    if ($ver !== null) {
+        same('EUR', $ver->currency);
+        same('EUR', $app->projectInsights->forecastSeries($tessaCtx, $ver->id, [])['cost']['currency']);
+    }
 });
 
 

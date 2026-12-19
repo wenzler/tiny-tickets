@@ -225,6 +225,9 @@ final class AuthService
             throw new \RuntimeException('The user is not attached to an existing tenant.');
         }
         $rolePermissionsByRole = [];
+        foreach ($this->config->roleIds() as $roleId) {
+            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
+        }
         foreach ($user->roles as $role) {
             $rolePermissionsByRole[$role] = $this->config->permissionsForRole($role);
         }

@@ -3298,7 +3298,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate and cost currency (project override with installation fallback) for currency-aware cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers. Project-local Access ACLs add user, support-group and AD/LDAP directory-group entries mapped to project roles, compose with Users-page scoped assignments, preview effective access, warn on manager coverage gaps, enforce project-only permissions without global role overreach and transfer/clone/purge safely.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5989,6 +5989,74 @@
         "Inline quote/offset/revision anchors survive reload and become visibly orphaned when text changes",
         "Comments transfer/clone with drawer references remapped and are purged on deletion",
         "Verification drawer exercises page thread, reply, resolved thread and orphaned inline anchor"
+      ]
+    },
+    {
+      "id": "DEC-046",
+      "title": "Add per-project cost currency with installation fallback across forecasts, charts and PRINCE2 tolerances",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe cost forecasts and project forms used only the installation cost forecast currency (GBP), so projects in EUR, USD, CNY/RMB, JPY or other currencies could not represent or report local costs correctly.",
+      "decision": "Add nullable project currency persisted on ProjectDTO/ProjectService with config-driven supported currencies in config/itsm/projects.json (GBP, EUR, USD, CNY with RMB alias normalisation, JPY and more), a project form currency selector with installation default empty option and currency input unit for hourly rate. Resolve effective currency per project in forecast, insights forecast-series cost model/notes/series, sprint burndown cost, project list/detail/methodology snapshots and PRINCE2 cost tolerance units/escalation messages. Preserve currency through export/clone (DTO serialization), seed USD NSP and EUR VER demo projects, document and test validation, RMB alias, empty fallback, API projections, PRINCE2 tolerance currency and DOM form payload.",
+      "rationale": "Projects can maintain local currency forecasts without changing the installation default or mixing currencies in cost reports, while existing projects with no currency continue to use the configured fallback.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "alternatives": [
+        "Hard-code GBP in all project forecasts",
+        "Store currency only on catalogue items/requests",
+        "Convert currencies automatically using exchange rates (out of scope)"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Project forms expose currency and hourly rate with its currency unit",
+        "Forecast, insights charts/cost series, sprint burndown and portfolio cards use the project currency",
+        "PRINCE2 cost tolerance units and escalation messages use the project currency",
+        "Empty project currency falls back to installation costForecast currency; RMB normalises to CNY",
+        "Currency persists through DTO serialization/export/clone and demo projects showcase USD and EUR"
+      ]
+    },
+    {
+      "id": "DEC-047",
+      "title": "Add project-local Access ACLs, directory-group project role mappings and effective access preview",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe project roles could only be assigned from the global Users page; projects had no local Access panel, no support-group or AD/LDAP directory-group project role mappings, and no effective access/coverage preview or audited ACL changes.",
+      "decision": "Add tenant file project_access.json managed by ProjectAccessService with per-project entries for users, support groups and directory directories mapped to project_manager/project_product_owner/project_coordinator/project_member roles. Extend ProjectAccessService can/accessibleProjectIds/isMember to compose ACL matches (user id, groupIds, case-insensitive directoryGroups full DN/CN matching) with scoped assignments and tenant admin break-glass without granting tenant-wide permissions. Add GET/PATCH /api/projects/{id}/access with validation, deduplication, max entries, archived lock, audit events, direct assignment display, effective access preview and manager coverage warnings, plus a project overview Access modal to add/remove entries. Include projectAccess in tenant export/import/clone with project/user/group remapping and deletion purge, and seed a verification project ACL fixture.",
+      "rationale": "Makes project access manageable where project work lives, supports directory-group-driven project membership without broad global roles, and keeps enforcement, preview and transfer behavior aligned.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Require all project roles to be assigned on the global Users page only",
+        "Grant AD/LDAP group members tenant-wide project roles",
+        "Duplicate project membership into a separate access database disconnected from ProjectAccessService"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core",
+        "directory_identity",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Project managers and tenant admins can manage user, support-group and directory-group project ACL entries and see effective access previews",
+        "ACL roles grant project-scoped permissions only and never tenant-wide role overreach",
+        "LDAP/AD group members gain mapped project access after directory group sync without per-user assignments",
+        "Project access changes are audited and coverage warnings highlight missing backup project managers",
+        "Project ACLs transfer/clone with reference remapping and are purged on deletion"
       ]
     }
   ]

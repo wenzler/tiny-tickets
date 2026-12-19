@@ -482,6 +482,7 @@ final class DemoSeeder
                 'targetDate' => $this->date(60),
                 'sprintLengthDays' => 14,
                 'hourlyRate' => 110,
+                'currency' => 'EUR',
                 'governanceFramework' => 'prince2',
             ]);
 
@@ -833,6 +834,7 @@ final class DemoSeeder
             }
             $this->seedVerificationDeliveryHistory($project, $historySprint, $completedSprint, $activeSprint);
             $this->seedVerificationPrince2($project);
+            $this->seedVerificationProjectAccess($project);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification project fixtures cannot be created.
         }
@@ -943,6 +945,24 @@ final class DemoSeeder
                 'demo',
             ));
         }
+    }
+
+    /**
+     * Project access ACL fixture: direct user, support group and AD/LDAP group
+     * entries plus a single project-manager coverage warning for manual checks.
+     */
+    private function seedVerificationProjectAccess(\TinyTickets\Dto\ProjectDTO $project): void
+    {
+        $servicedesk = $this->groupId('servicedesk');
+        $entries = [
+            ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'app:scope_crepe:project_manager'],
+            ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:scope_crepe:project_coordinator'],
+            ['principalType' => 'directory_group', 'principalId' => 'CN=PRINCE2Board,OU=Groups,DC=northwind,DC=example', 'role' => 'app:scope_crepe:project_product_owner'],
+        ];
+        if ($servicedesk !== null) {
+            $entries[] = ['principalType' => 'group', 'principalId' => $servicedesk, 'role' => 'app:scope_crepe:project_member'];
+        }
+        $this->app->projectAccess->updateAccess($this->ctx, $project->id, ['entries' => $entries]);
     }
 
     /**
@@ -1503,6 +1523,7 @@ final class DemoSeeder
                 'targetDate' => $this->date(75),
                 'sprintLengthDays' => 14,
                 'hourlyRate' => 95,
+                'currency' => 'USD',
             ]);
             $epic = $this->app->workItemService->create($ctx, $project->id, [
                 'title' => 'Give customers clear request status and updates',

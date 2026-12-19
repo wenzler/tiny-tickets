@@ -34,7 +34,8 @@ final class ProjectModule implements ModuleInterface
             $app->auth,
             $app->workspacePlugins,
             $app->ceremonyService,
-            $app->projectInsights
+            $app->projectInsights,
+            $app->projectAccess
         );
 
         $prince2 = new Prince2Controller($app->prince2Service, $app->auth, $app->workspacePlugins);
@@ -45,6 +46,8 @@ final class ProjectModule implements ModuleInterface
         $router->get('/api/projects/roadmap', fn (Request $r, array $p = []) => $controller->roadmap($r));
         $router->get('/api/projects/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->patch('/api/projects/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
+        $router->get('/api/projects/{id}/access', fn (Request $r, array $p) => $controller->projectAccess($r, $p));
+        $router->patch('/api/projects/{id}/access', fn (Request $r, array $p) => $controller->updateProjectAccess($r, $p));
         $router->post('/api/projects/{id}/archive', fn (Request $r, array $p) => $controller->archive($r, $p));
         $router->post('/api/projects/{id}/restore', fn (Request $r, array $p) => $controller->restore($r, $p));
         $router->get('/api/projects/{id}/forecast', fn (Request $r, array $p) => $controller->forecast($r, $p));
@@ -119,6 +122,8 @@ final class ProjectModule implements ModuleInterface
         $meta['standupChecklist'] = $catalog->standupChecklist();
         $meta['definitionOfDone'] = $catalog->definitionOfDone();
         $meta['costForecast'] = $catalog->costForecast();
+        $meta['projectCurrencies'] = $catalog->currencies();
+        $meta['projectDefaultCurrency'] = $catalog->costForecast()['currency'];
         $meta['prince2'] = $catalog->prince2Config();
 
         $tenantId = $ctx->tenant->id;

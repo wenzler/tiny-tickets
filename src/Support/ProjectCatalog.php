@@ -195,6 +195,55 @@ final class ProjectCatalog
         return is_array($cfg) ? $cfg : [];
     }
 
+    /** @return array<int, array{value:string,code:string,label:string}> */
+    public function currencies(): array
+    {
+        $rows = $this->config->get('currencies', []);
+        if (!is_array($rows) || $rows === []) {
+            $rows = [
+                ['code' => 'GBP', 'label' => 'British pound (GBP)'],
+                ['code' => 'EUR', 'label' => 'Euro (EUR)'],
+                ['code' => 'USD', 'label' => 'US dollar (USD)'],
+                ['code' => 'CNY', 'label' => 'Chinese yuan (CNY / RMB)'],
+                ['code' => 'JPY', 'label' => 'Japanese yen (JPY)'],
+            ];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $code = strtoupper(trim((string) ($row['code'] ?? $row['id'] ?? $row['value'] ?? '')));
+            if (preg_match('/^[A-Z]{3}$/', $code) !== 1) {
+                continue;
+            }
+            $out[] = ['value' => $code, 'code' => $code, 'label' => (string) ($row['label'] ?? $code)];
+        }
+        return $out;
+    }
+
+    /** @return string[] */
+    public function currencyCodes(): array
+    {
+        return array_values(array_unique(array_column($this->currencies(), 'code')));
+    }
+
+    public function normalizeCurrency(string $value): ?string
+    {
+        $code = strtoupper(trim($value));
+        if ($code === 'RMB') {
+            $code = 'CNY';
+        }
+        if (preg_match('/^[A-Z]{3}$/', $code) !== 1) {
+            return null;
+        }
+        $codes = $this->currencyCodes();
+        if ($codes !== [] && !in_array($code, $codes, true)) {
+            return null;
+        }
+        return $code;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function prince2Roles(): array
     {

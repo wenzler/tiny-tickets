@@ -107,6 +107,15 @@
       "unit": "{currency} per hour"
     },
     {
+      "name": "currency",
+      "label": "Cost currency",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "projectCurrencies",
+      "emptyOption": "Use installation default",
+      "help": "Currency used for this project's hourly rate, cost forecast, charts and PRINCE2 cost tolerance. RMB is normalised to CNY."
+    },
+    {
       "name": "currentPhase",
       "label": "Waterfall phase",
       "type": "select",

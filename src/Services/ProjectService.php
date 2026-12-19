@@ -121,6 +121,7 @@ final class ProjectService
             $now,
             $clean['status'] === 'archived',
             $clean['governanceFramework'],
+            $clean['currency'],
         );
         $this->projects->save($project);
         return $project;
@@ -155,6 +156,7 @@ final class ProjectService
         $project->wipLimits = $clean['wipLimits'];
         $project->hourlyRate = $clean['hourlyRate'];
         $project->governanceFramework = $clean['governanceFramework'];
+        $project->currency = $clean['currency'];
         $project->updatedAt = Dates::now();
         $this->projects->save($project);
         return $project;
@@ -187,7 +189,7 @@ final class ProjectService
         $project = $this->findOrFail($ctx, $id);
         $this->access->requireView($ctx, $project->id);
         $items = $this->workItems->forProject($ctx->tenant->id, $project->id);
-        return $this->forecastFor($items, $project->hourlyRate);
+        return $this->forecastFor($items, $project->hourlyRate, $project->currency);
     }
 
     public function findOrFail(AuthContextDTO $ctx, string $id): ProjectDTO
@@ -238,11 +240,13 @@ final class ProjectService
             'sprintLengthDays' => $project->sprintLengthDays,
             'wipLimits' => $project->wipLimits,
             'hourlyRate' => $project->hourlyRate,
+            'currency' => $project->currency,
+            'effectiveCurrency' => $project->currency ?? $this->catalog->costForecast()['currency'],
             'governanceFramework' => $project->governanceFramework,
             'prince2Governance' => $project->governanceFramework === 'prince2',
             'archived' => $project->archived,
             'stats' => $stats,
-            'forecast' => $this->forecastFrom($items, $project->hourlyRate),
+            'forecast' => $this->forecastFrom($items, $project->hourlyRate, $project->currency),
             'createdAt' => $project->createdAt,
             'updatedAt' => $project->updatedAt,
             'permissions' => [
@@ -266,6 +270,7 @@ final class ProjectService
                 'definitionOfDone' => $this->catalog->definitionOfDone(),
                 'costForecast' => array_merge($this->catalog->costForecast(), [
                     'hourlyRate' => $project->hourlyRate ?? $this->catalog->costForecast()['hourlyRate'],
+                    'currency' => $project->currency ?? $this->catalog->costForecast()['currency'],
                 ]),
             ];
         }
@@ -347,16 +352,17 @@ final class ProjectService
     }
 
     /** @param WorkItemDTO[] $items */
-    private function forecastFor(array $items, ?float $hourlyRate = null): array
+    private function forecastFor(array $items, ?float $hourlyRate = null, ?string $currency = null): array
     {
-        return $this->forecastFrom($items, $hourlyRate);
+        return $this->forecastFrom($items, $hourlyRate, $currency);
     }
 
     /** @param WorkItemDTO[] $items */
-    private function forecastFrom(array $items, ?float $hourlyRate = null): array
+    private function forecastFrom(array $items, ?float $hourlyRate = null, ?string $currency = null): array
     {
         $cfg = $this->catalog->costForecast();
         $rate = $hourlyRate ?? $cfg['hourlyRate'];
+        $effectiveCurrency = $currency ?? $cfg['currency'];
         $pointsToHours = $cfg['pointsToHours'];
         $totalHours = 0.0;
         $doneHours = 0.0;
@@ -380,7 +386,7 @@ final class ProjectService
         }
         $remainingHours = max(0.0, $totalHours - $doneHours);
         return [
-            'currency' => $cfg['currency'],
+            'currency' => $effectiveCurrency,
             'hourlyRate' => $rate,
             'pointsToHours' => $pointsToHours,
             'totalHours' => round($totalHours, 2),
@@ -511,6 +517,15 @@ final class ProjectService
             $errors['governanceFramework'] = 'Select a valid governance framework.';
         }
 
+        $rawCurrency = trim((string) ($raw['currency'] ?? ''));
+        $currency = null;
+        if ($rawCurrency !== '') {
+            $currency = $this->catalog->normalizeCurrency($rawCurrency);
+            if ($currency === null) {
+                $errors['currency'] = 'Select a valid 3-letter project currency (for example GBP, EUR, USD, CNY/RMB or JPY).';
+            }
+        }
+
         $phase = trim((string) ($raw['currentPhase'] ?? ''));
         $phase = $phase !== '' ? $phase : null;
         if ($type !== 'waterfall') {
@@ -555,6 +570,7 @@ final class ProjectService
             'wipLimits' => $wipLimits,
             'hourlyRate' => $hourlyRate,
             'governanceFramework' => $governanceFramework,
+            'currency' => $currency,
         ];
     }
 

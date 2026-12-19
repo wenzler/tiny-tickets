@@ -8,6 +8,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CeremonyService;
+use TinyTickets\Services\ProjectAccessService;
 use TinyTickets\Services\ProjectInsightsService;
 use TinyTickets\Services\ProjectService;
 use TinyTickets\Services\SprintService;
@@ -30,6 +31,7 @@ final class ProjectController
         private readonly ?WorkspacePluginService $plugins = null,
         private readonly ?CeremonyService $ceremonies = null,
         private readonly ?ProjectInsightsService $insights = null,
+        private readonly ?ProjectAccessService $projectAccess = null,
     ) {
     }
 
@@ -63,6 +65,22 @@ final class ProjectController
         if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
         $project = $this->projects->update($ctx, (string) $p['id'], $r->json());
         return Response::json(['data' => $this->projects->show($ctx, $project->id)]);
+    }
+
+    public function projectAccess(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->projectAccess === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Project access service unavailable.'); }
+        return Response::json(['data' => $this->projectAccess->listAccess($ctx, (string) $p['id'])]);
+    }
+
+    public function updateProjectAccess(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->projectAccess === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Project access service unavailable.'); }
+        return Response::json(['data' => $this->projectAccess->updateAccess($ctx, (string) $p['id'], $r->json())]);
     }
 
     public function archive(Request $r, array $p): Response

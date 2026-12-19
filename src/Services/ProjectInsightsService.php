@@ -398,6 +398,7 @@ final class ProjectInsightsService
         $currentProjectMetrics = $this->metricsForItems($projectItems, null, $this->pointsToHours());
         $costCfg = $this->catalog->costForecast();
         $rate = $project->hourlyRate ?? $costCfg['hourlyRate'];
+        $effectiveCurrency = $project->currency ?? (string) $costCfg['currency'];
 
         return [
             'project' => $this->projectHeader($project),
@@ -455,7 +456,7 @@ final class ProjectInsightsService
             ],
             'cost' => [
                 'unit' => (string) ($costCfg['unit'] ?? 'currency'),
-                'currency' => (string) $costCfg['currency'],
+                'currency' => $effectiveCurrency,
                 'hourlyRate' => $rate,
                 'completedCost' => round($metrics['completedHours'] * $rate, 2),
                 'remainingForecast' => round($metrics['remainingHours'] * $rate, 2),
@@ -1007,7 +1008,7 @@ final class ProjectInsightsService
         $cfg = $this->catalog->costForecast();
         $rate = $project->hourlyRate ?? (float) $cfg['hourlyRate'];
         $unit = (string) ($cfg['unit'] ?? 'currency');
-        $currency = (string) $cfg['currency'];
+        $currency = $project->currency ?? (string) $cfg['currency'];
         $completedHours = (float) $current['completedHours'];
         $remainingHours = (float) $current['remainingHours'];
         $totalHours = (float) $current['totalHours'];
@@ -1379,6 +1380,8 @@ final class ProjectInsightsService
             'targetDate' => $project->targetDate,
             'sprintLengthDays' => $project->sprintLengthDays,
             'hourlyRate' => $project->hourlyRate,
+            'currency' => $project->currency ?? $this->catalog->costForecast()['currency'],
+            'configuredCurrency' => $project->currency,
             'archived' => $project->archived,
         ];
     }

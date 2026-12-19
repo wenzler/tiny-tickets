@@ -27,6 +27,7 @@ final class ProjectDTO
         public string $updatedAt,
         public bool $archived = false,
         public string $governanceFramework = 'standard',
+        public ?string $currency = null,
     ) {
     }
 
@@ -68,6 +69,7 @@ final class ProjectDTO
             (string) ($data['updatedAt'] ?? ''),
             (bool) ($data['archived'] ?? false),
             (string) ($data['governanceFramework'] ?? 'standard'),
+            isset($data['currency']) && trim((string) $data['currency']) !== '' ? strtoupper(trim((string) $data['currency'])) : null,
         );
     }
 
@@ -93,6 +95,7 @@ final class ProjectDTO
             'updatedAt' => $this->updatedAt,
             'archived' => $this->archived,
             'governanceFramework' => $this->governanceFramework,
+            'currency' => $this->currency,
         ];
     }
 }
