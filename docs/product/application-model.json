@@ -3430,7 +3430,7 @@
       "label": "Durable background jobs and leased CLI worker",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Storage-backed durable job/outbox abstraction (jobs.json JSON backend or indexed SQLite jobs table migration 5) with redacted payloads, tenant/global scope, per-scope idempotency keys, atomic lease claims and visibility timeout/reclaim, retry/backoff/dead-lettering, results/errors inspection, leased CLI worker (inspect/enqueue/dry-run/once/concurrent/graceful shutdown), handler registry with real SLA alert and archival consumers, tenant purge and export exclusion.",
+      "summary": "Storage-backed durable job/outbox abstraction (jobs.json JSON backend or indexed SQLite jobs table migration 5) with redacted payloads, tenant/global scope, per-scope idempotency keys, atomic lease claims and visibility timeout/reclaim, retry/backoff/dead-lettering, results/errors inspection, leased CLI worker (inspect/enqueue/dry-run/once/concurrent/graceful shutdown), handler registry with real SLA alert and archival consumers, tenant purge and export exclusion. Includes PostgreSQL PostgresJobRepository and config/sql/postgres_jobs.sql DDL ready for the #18 PostgreSQL storage adapter (FOR UPDATE SKIP LOCKED claims/unique idempotency conflicts).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3451,7 +3451,9 @@
         "src/Services/JobService.php",
         "src/Services/JobHandlerRegistry.php",
         "bin/job-worker",
-        "docs/jobs.md"
+        "docs/jobs.md",
+        "src/Data/Sql/PostgresJobRepository.php",
+        "config/sql/postgres_jobs.sql"
       ],
       "issues": [],
       "docs": [
@@ -6389,7 +6391,7 @@
       "status": "accepted",
       "date": "2026-12-19",
       "context": "Core writes were synchronous except external mail agent; SLA alerts, archival, retention/scheduled exports and future integrations need reliable retries/leases outside HTTP paths without adding daemons or heavy dependencies.",
-      "decision": "Add JobDTO/JobRepositoryInterface with JsonJobRepository (jobs.json locked single-node) and SqlJobRepository (SQLite indexed jobs table, schema migration 5, BEGIN IMMEDIATE atomic claims), JobService (validation, recursive secret payload redaction, 64 KiB cap, per-scope idempotency, exponential backoff capped at 1h, dead-lettering, sanitised errors/results, dispatch batches), JobHandlerInterface/JobHandlerRegistry plus real sla_check and archive_records handlers, and bin/job-worker supporting --once, loop mode with graceful signals, --inspect, --dry-run, --enqueue, --limit, --lease, --worker, --type and --json. Tenant deletion purges tenant jobs while global jobs survive; tenant export bundles exclude runtime jobs; docs/jobs.md covers cron/systemd and JSON-vs-SQLite limits; PostgreSQL binding deferred to #18.",
+      "decision": "Add JobDTO/JobRepositoryInterface with JsonJobRepository (jobs.json locked single-node) and SqlJobRepository (SQLite indexed jobs table, schema migration 5, BEGIN IMMEDIATE atomic claims), JobService (validation, recursive secret payload redaction, 64 KiB cap, per-scope idempotency, exponential backoff capped at 1h, dead-lettering, sanitised errors/results, dispatch batches), JobHandlerInterface/JobHandlerRegistry plus real sla_check and archive_records handlers, and bin/job-worker supporting --once, loop mode with graceful signals, --inspect, --dry-run, --enqueue, --limit, --lease, --worker, --type and --json. Tenant deletion purges tenant jobs while global jobs survive; tenant export bundles exclude runtime jobs; docs/jobs.md covers cron/systemd and JSON-vs-SQLite limits; PostgreSQL PostgresJobRepository and config/sql/postgres_jobs.sql DDL added for the #18 PostgreSQL storage adapter (FOR UPDATE SKIP LOCKED claims, SQLSTATE 23505 idempotency conflict handling); full PostgreSQL application store wiring/partitioning remains #18.",
       "rationale": "Reliable bounded background execution and inspectable retries can be added without coupling HTTP requests to long work or adding an external queue dependency, while keeping JSON small installs usable and SQLite production-safe across concurrent workers.",
       "roles": [
         "service_manager",

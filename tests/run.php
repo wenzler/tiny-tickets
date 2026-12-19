@@ -3686,6 +3686,27 @@ test('SQLite durable job repository uses the jobs table with atomic cross-connec
     }
 });
 
+test('PostgreSQL jobs repository and migration DDL are provided for the PostgreSQL storage adapter', function (): void {
+    $className = \TinyTickets\Data\Sql\PostgresJobRepository::class;
+    ok(class_exists($className), 'PostgresJobRepository class exists');
+    ok(is_subclass_of($className, \TinyTickets\Contracts\JobRepositoryInterface::class), 'PostgresJobRepository implements JobRepositoryInterface');
+    $statements = $className::migrationStatements();
+    ok(count($statements) >= 5);
+    $sqlFile = (string) file_get_contents(__DIR__ . '/../config/sql/postgres_jobs.sql');
+    $normalizedFile = preg_replace('/\s+/', '', $sqlFile) ?? $sqlFile;
+    foreach ($statements as $statement) {
+        $normalizedStatement = preg_replace('/\s+/', '', $statement) ?? $statement;
+        ok(str_contains($normalizedFile, $normalizedStatement), 'PostgreSQL SQL file includes migration statement: ' . substr($normalizedStatement, 0, 80));
+    }
+    foreach (['id', 'tenant_id', 'type', 'status', 'attempts', 'max_attempts', 'available_at', 'leased_by', 'leased_until', 'idempotency_key', 'last_error', 'payload', 'result', 'created_at', 'updated_at', 'finished_at'] as $column) {
+        ok(str_contains($sqlFile, $column), 'PostgreSQL jobs DDL missing column: ' . $column);
+    }
+    ok(str_contains($sqlFile, 'COALESCE(tenant_id, \'\')') && str_contains($sqlFile, 'WHERE idempotency_key IS NOT NULL'), 'PostgreSQL partial unique idempotency index');
+    $repositorySource = (string) file_get_contents(__DIR__ . '/../src/Data/Sql/PostgresJobRepository.php');
+    ok(str_contains($repositorySource, 'FOR UPDATE SKIP LOCKED'), 'PostgreSQL claim uses row locking with SKIP LOCKED');
+    ok(str_contains($repositorySource, '23505'), 'PostgreSQL concurrent idempotency unique violation handled');
+});
+
 test('archiving moves old terminal records into yearly files while detail access and read-only protection remain', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $created = $app->ticketService->create($adminCtx, [
