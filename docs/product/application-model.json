@@ -3563,7 +3563,7 @@
     {
       "id": "sla_matrix",
       "label": "SLA level matrix",
-      "route": "#/admin/sla",
+      "route": "#/data?tab=sla",
       "status": "implemented",
       "componentIds": [
         "slm_reporting"

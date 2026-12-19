@@ -2,7 +2,7 @@
 
 Tiny Tickets is moving towards a thin shared shell with independently deployable app/plugin frontends over shared JSON APIs. This document describes the first implemented platform chunk and the boundaries still to be built.
 
-## Implemented: shared shell + unified app manifests + Setup hub
+## Implemented: shared shell + unified app manifests + Administration hub
 
 ### App manifests (`config/plugins.json`)
 
@@ -16,12 +16,12 @@ Tiny Tickets is moving towards a thin shared shell with independently deployable
 
 Declared scopes/requested grants are **manifest metadata** for now; enforcement of scoped service tokens and cross-plugin grants is a later platform chunk.
 
-### Application rail and Setup sidebar
+### Application rail and Administration sidebar
 
-- The app rail is always rendered for authenticated shells: each **enabled app** (Tiny Tickets TT, Scope Crepe SC, Doc Drawer DD — all manifest-driven and toggleable), and the **Setup** sprocket icon (`bi-gear-wide-connected`, route `/admin/overview`), which is the always-on kernel/setup surface.
-- `/admin/*` routes render a dedicated Setup sidebar (Overview, Authentication, Apps & plugins) and a `Setup` topbar context brand, independent of the workspace plugin sidebar; its footer shows a static shared-shell note without a redundant Open link.
-- Setup is an administration surface: the sprocket and `/api/platform/overview` are available to master/tenant administrators and shared-admin roles (`PlatformService::canAccessSetup`: `admin.users`, `admin.groups`, `admin.tenants`, `admin.tenant`, `admin.mail`, `admin.notifications`, `admin.auth`), exposed as `meta.platform.canAccessSetup` and `permissions.canAccessSetup`. Non-admin users do not see the Setup sprocket; if every app is disabled, the Setup fallback remains visible and the overview remains readable so the workspace is not blank.
-- Disabled plugins still hide their rail entry, routes and metadata; the Setup entry remains available.
+- The app rail is always rendered for authenticated shells: each **enabled app** (Tiny Tickets TT, Scope Crepe SC, Doc Drawer DD — all manifest-driven and toggleable), and for administrators the **Administration** gear (`bi-gear-wide-connected`, route `/admin/overview`). The first-run wizard remains `/setup` only.
+- `/admin/*` routes render a dedicated Administration sidebar and `Administration` topbar context brand, independent of workspace sidebars. Administration groups Overview, Installation (master-only Tenants), Tenant administration (Users & roles, Authentication, Workspace settings, Apps & plugins) and Messaging (Mail accounts & delivery agents, Outbox & email log, Notification bindings).
+- Administration access is restricted to `core:master_administrator` and `core:tenant_administrator` via `PlatformService::canAccessSetup`, exposed as `meta.platform.canAccessSetup`. Non-admin users never see the Administration gear; `/api/platform/overview` is rejected for them while any app is enabled. Master admin switches tenants inside Administration; tenant admins are fixed to their tenant.
+- Disabled plugins still hide their rail entry, routes and metadata; Administration remains available to admins.
 - Plugin sidebars (Scope Crepe, Doc Drawer) use a root switcher dropdown in the tree to move between projects/drawers; the sidebar brand link returns to the plugin home. Redundant footer links (`All projects`/`All drawers`, `Setup & plugins`) and duplicate project-card `Overview` buttons are omitted.
 
 ### Administration (`/admin/overview`)
@@ -29,38 +29,17 @@ Declared scopes/requested grants are **manifest metadata** for now; enforcement 
 - **Overview** (`/admin/overview`) — cards summarizing the active authentication handler, enabled apps, shared administration links and active storage capabilities (`json`/`sqlite`, transactions, multi-writer, tenant isolation).
 - **Authentication** (`/admin/auth`) — active handler (`Local accounts` or `LDAP / Active Directory`), shared session/token model summary, available handlers and (for master/tenant admin viewers) non-secret directory details (host/port/encryption/base DN/mapping count). Viewers with `canManageDirectory` (master administrators, or tenant administrators with `admin.auth` for their own tenant) can configure/edit and test the directory connection and switch the tenant backend through `PUT /api/tenants/{id}/directory`, `POST /api/tenants/{id}/directory/test` and `POST /api/tenants/{id}/directory/backend`. Switching to LDAP enables the stored directory; switching to local requires selecting an active tenant administrator and setting a new local password, then disables the directory. Secrets/bind passwords are never returned.
 - **Apps & plugins** (`/admin/apps`) — manifest cards for every app (including Tiny Tickets) showing status, built-in marker, version, entry route, runtime/auth model, exposed scopes, requested grants and module/API ownership, plus Open links and Enable/Disable controls for tenant/master administrators (`WorkspacePluginService`).
-- **Personal main app** — moved out of Setup into the **user menu** (`#tt-user-main-app`): the signed-in user chooses the default app opened after sign-in/root redirect from enabled manifest apps (including Tiny Tickets when enabled). Saving calls `PATCH /api/platform/main-app` and refreshes metadata; disabled apps are not selectable. If every app is disabled the shell falls back to Setup (`/platform`). The personal preference applies to app usage, not setup administration.
+- **Personal main app** — lives in the **user menu** (`#tt-user-main-app`): the signed-in user chooses the default app opened after sign-in/root redirect from enabled manifest apps (including Tiny Tickets when enabled). Saving calls `PATCH /api/platform/main-app` and refreshes metadata; disabled apps are not selectable. If every app is disabled the shell falls back to Administration (`/admin/overview`).
 
-### Shared administration and central mail
+### Administration and Messaging
 
-The Setup shell owns the shared kernel administration that must remain available even when Tiny Tickets (or every other app) is disabled:
+Administration is master/tenant-admin only. Tenant administration covers Users & roles, Authentication (local/LDAP backend switching, directory connection/test, AD group → role mappings), Workspace settings, Apps & enablement and Messaging:
 
-- **Users & roles** (`#/admin/users`) — tenant accounts, role assignments and API tokens.
-- **Teams & groups** (`#/admin/groups`) — shared identity/team records (name/code/description/active) used for membership, scoped permissions and app ACLs. Tiny Tickets routing strategies and support-queue behaviour are **not** configured here.
-- **Workspace & directory** (`#/admin/tenants`) — organisation settings, tenant transfer and LDAP/AD directory configuration.
-- **Mail accounts & delivery agents** (`#/admin/mail`) — central sender/mailbox identities: one email address (From/mailbox), enabled/default flags, outbound/inbound capability, agent heartbeats. Mail accounts are not support queues; SMTP/IMAP credentials stay in agent config. Legacy `/api/mail-queues` paths remain as compatibility aliases alongside `/api/mail-accounts`.
-- **Outbox & email log** (`#/admin/notifications`) — the actual delivery queue: queued/leased/sent/failed outbox messages, attempts, failures, bounces and retries.
+- **Messaging → Mail accounts & delivery agents** — central sender/mailbox identities, capabilities, default flags and agent heartbeats.
+- **Messaging → Outbox & email log** — delivery queue, attempts, failures, bounces and retries.
+- **Messaging → Notification bindings** — Tiny Tickets default mail account and support-queue mail/inbound bindings ([`/admin/notification-settings`], Tiny Tickets app-owned route in Administration shell).
 
-**Tiny Tickets app administration** (only when the Tiny Tickets app is enabled) owns app-level configuration over these kernel primitives:
-
-- **Support queues** (`#/admin/support-queues`) — support queue identity is a shared Teams & groups record; Tiny Tickets owns its routing strategy, optional linked mail account and inbound eligibility. No support queue is created in Setup.
-- **Notification settings** (`#/admin/notification-settings`) — Tiny Tickets chooses its default central mail account and optional per-support-queue mail account/inbound bindings. If unset, resolution falls back to the tenant default mail account then the first enabled outbound account.
-- **Routing rules**, **Data management**, **SLA levels**, Assets/DCIM remain Tiny Tickets administration.
-- Support-queue groups cannot receive mail from a distinct agent automatically today: the built-in inbound agent skeleton only appends requester replies to existing notification threads; inbound-enabled accounts + support-queue bindings prepare the configuration for future inbound ticket creation.
-
-Administration pages render inside the Administration shell (`/admin/*`) for master and tenant admins. Tiny Tickets workspace routes no longer use `/admin/*`. The Setup sidebar exposes them under **Shared administration**, filtered by the viewer's permissions, and the Setup Overview card lists the available entries. Shared kernel admin entries are not repeated in the Tiny Tickets sidebar: that sidebar only carries Tiny Tickets-owned administration (routing rules, support queues, notification settings, assets/DCIM, data management, SLA). Setup API endpoints for users, groups, tenants, directory, notifications/outbox and mail queues/agents remain ungated when Tiny Tickets is disabled; only Tiny Tickets-owned prefixes (including `/api/routing-rules`) return `403 plugin_disabled`.
-
-Authentication/directory administration is split by permission: master administrators manage any tenant's directory and backend; tenant administrators with `admin.auth` manage only their own tenant's connection, connection test, role mappings and backend switch. `admin.auth` is separate from `admin.users`/`admin.tenant`/`admin.mail` so Setup can later expose narrower auth administration without granting all admin capabilities. Directory overview/detail visibility follows the same permission checks.
-
-Routing rules, support queues and notification settings are explicitly Tiny Tickets-owned: backend routes live in `RoutingRuleModule`, `SupportQueueModule` and `NotificationSettingsModule` (declared in `tiny_tickets.moduleIds`), frontend pages/nav live in `modules/routing.js`, `modules/support-queues.js` and `modules/notification-settings.js` with `app: 'tiny_tickets'`, and their API prefixes are in `tiny_tickets.apiPrefixes`. Disabling Tiny Tickets hides those app surfaces while leaving shared Teams & groups, users and central mail accounts/agents/outbox available.
-
-### Main-app preference and auth flow
-
-- Preferences are stored per tenant/user in `platform_preferences.json` (`platform_preferences.json` tenant document in SQLite/JSON backends).
-- `GET /api/platform/overview`, `GET /api/platform/main-app`, `PATCH /api/platform/main-app` are served by `PlatformModule`/`PlatformController`; metadata contributed to `/api/auth/context` includes `meta.platform.mainApp` (`current`, `entryRoute`, `label`, enabled `options`) and `meta.platform.canAccessSetup`. `/api/platform/overview` is gated for non-admin users while any app is enabled (the all-apps-disabled fallback stays readable).
-- Root `/`, post-login redirect and already-authenticated `/login` redirects use `mainAppHash()` (`public/assets/js/core/main-app.js`) to open the preferred app route (fallback `#/dashboard`).
-- If a preferred app is disabled or unknown, `PlatformService` falls back to the first enabled app in manifest order; if no apps are enabled it returns the Setup fallback (`current: platform`, `entryRoute: /platform`, `fallbackToSetup: true`) and removes disabled apps from selectable options.
-- **Backend gating**: `App::handle` maps request paths to manifest `apiPrefixes` and returns `403 plugin_disabled` when the owning app is disabled for the authenticated tenant. `ModuleRegistry::contributeMeta` skips modules owned by disabled apps (`moduleIds`), and frontend `moduleEnabled()`/navigation hide disabled app routes/nav while always keeping Setup reachable. Kernel admin paths (`/admin/users`, `/admin/groups`, `/admin/tenants`, `/admin/mail`, `/admin/notifications`) always use the Setup shell/sidebar and active sprocket; Tiny Tickets-owned admin paths (`/admin/routing`, `/admin/support-queues`, `/admin/notification-settings`) remain gated by the app.
+Tiny Tickets workspace owns its everyday data/configuration: Services (+ New service), Configuration items, DCIM, Customers & contracts, Data management (Categories, Option lists, SLA levels, Approvals), Teams & groups, Routing rules, Support queues, and Reports (Service reports, Operations, Improvement; `app:tiny_tickets:reports.view` on manager roles). These are delivered through Tiny Tickets APIs owned by the Tiny Tickets manifest and remain gated when Tiny Tickets is disabled.
 
 ## Roles, workspace grouping and data approval
 
@@ -79,7 +58,7 @@ Routing rules, support queues and notification settings are explicitly Tiny Tick
 ## Next platform chunks
 
 1. **Backend app ownership extraction** — move Tiny Tickets service/repository construction, storage collection/schema definitions and tenant transfer/delete/archive sections behind the same app registration/provider contract used by plugins. Kernel admin/mail separation is done; remaining TT-owned admin (routing service wiring) can move behind the TT app provider.
-2. **Short-lived service/plugin credentials and grants** — expiring/rotating access tokens or client-credential exchange for service principals, per-tenant plugin capability grants/consent UI in Setup, audience/scope validation and audit of acting user + calling app; cross-plugin read APIs (e.g. Scope Crepe consuming incidents/problems via granted JSON endpoints rather than local storage).
+2. **Short-lived service/plugin credentials and grants** — expiring/rotating access tokens or client-credential exchange for service principals, per-tenant plugin capability grants/consent UI in Administration, audience/scope validation and audit of acting user + calling app; cross-plugin read APIs (e.g. Scope Crepe consuming incidents/problems via granted JSON endpoints rather than local storage).
 3. **Versioned domain API boundary and remote frontend mode** — explicit `/api/v1` contracts/OpenAPI/client SDK, pagination/concurrency/idempotency contracts, authenticated blob/upload endpoints; app frontends served as separately deployable static bundles against the shared API (same-origin/reverse-proxy first, not arbitrary remote iframes).
 4. **Stateless multi-frontend runtime and PostgreSQL topology** — shared session/token state, shared rate-limit/cache, object storage for attachments/drawer blobs, single-flight migrations/setup/workers; PostgreSQL primary + HA standby/read replicas via PgBouncer/cluster endpoint (not per-frontend DB-node round-robin), with tenant-aware routing if sharding is ever needed.
 
@@ -87,4 +66,4 @@ Routing rules, support queues and notification settings are explicitly Tiny Tick
 
 - PHP (`tests/run.php`): unified manifest catalogue (Tiny Tickets/Scope Crepe/Doc Drawer, built-in/exposed scopes/requested grants/module/API ownership), auth summary default local handler, shared admin overview entries, main-app default/selection/rejection of invalid or disabled apps, metadata contribution/fallback, Tiny Tickets per-tenant disable/enable with API-prefix and module-meta gating, routing owned by TT while users/groups/mail queues/outbox remain enabled, permission gating.
 - DOM (`tests/dom/mail-support.test.mjs`): mail account/agent terminology + capabilities/default badges, Teams & groups kernel form split, Support queues routing/mail-account/inbound modal, Notification settings default/per-queue binding save.
-- DOM (`tests/dom/platform.test.mjs`): always-present rail with enabled apps/Setup sprocket, non-admin sprocket hiding with all-apps-disabled fallback, unified toggleable Tiny Tickets rail/metadata gating and Setup fallback, Setup sidebar/context and overview, shared admin/mail links in Setup shell and kernel admin paths active Setup even with TT enabled, no shared-admin duplicates in TT sidebar, no redundant Setup/plugin footer links or self-overview actions, app manifest cards + plugin toggle refresh, personal main-app selection in the user menu updating metadata and redirect helper, auth LDAP details, directory configuration form, connection test, LDAP/local backend switch and local-admin conversion modal, visibility without `admin.auth`, project/drawer sidebar root switchers.
+- DOM (`tests/dom/platform.test.mjs` and `tests/dom/administration-workspace.test.mjs`): Administration rail/access restrictions, Messaging grouping and icon fix, role-mapping modal under Authentication, Tiny Tickets workspace grouping (Service desk, Service management, Data, Reports, Trust), New service button, SLA/approvals data management tabs, Reports tt-tree + service selector, app manifest cards + toggle refresh, personal main-app user-menu selection, directory configuration/test/backend switch and local-admin conversion modal, project/drawer sidebar root switchers.

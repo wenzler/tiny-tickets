@@ -89,8 +89,6 @@ export async function renderTenantsPage(navCtx) {
         sortable: false,
         formatter: (value, row) => `<span class="tt-row-actions">
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
-          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-directory" data-tenant-id="${escapeHtml(row.id)}" aria-label="Directory settings for ${escapeHtml(row.name)}" title="LDAP / AD directory"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>` : ''}
-          ${(isMaster || row.isCurrent) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-role-mappings" data-tenant-id="${escapeHtml(row.id)}" aria-label="AD role mappings for ${escapeHtml(row.name)}" title="AD / LDAP group → role mappings"><i class="bi bi-person-badge" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} layout" title="Export configuration blueprint (no secrets)"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} full data" title="Export full bundle including transactions and attachments"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Import bundle into ${escapeHtml(row.name)}" title="Import a tenant bundle into this tenant"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
@@ -567,12 +565,6 @@ export async function renderTenantsPage(navCtx) {
     else if (action === 'edit-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) openEdit(tenant);
-    } else if (action === 'edit-directory') {
-      const tenant = findTenant(button.dataset.tenantId);
-      if (tenant) openDirectory(tenant);
-    } else if (action === 'edit-role-mappings') {
-      const tenant = findTenant(button.dataset.tenantId);
-      if (tenant) openRoleMappings(tenant);
     } else if (action === 'switch-tenant') {
       const tenant = findTenant(button.dataset.tenantId);
       if (tenant) switchTenant(tenant, button);

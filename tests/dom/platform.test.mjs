@@ -516,3 +516,50 @@ test('Administration sprocket is hidden for non-admin users', () => {
   assert.equal(rail.querySelector('.tt-app-rail-setup'), null, 'non-admin never sees Administration sprocket');
   assert.equal(rail.querySelector('a[href="#/projects"]'), null);
 });
+
+
+test('Authentication page edits AD group to role mappings for the current tenant', async () => {
+  store.state.meta = baseMeta({ roles: [
+    { id: 'app:tiny_tickets:incident_coordinator', label: 'Incident Coordinator' },
+    { id: 'app:tiny_tickets:change_manager', label: 'Change Manager' },
+  ] });
+  const auth = {
+    handler: 'ldap', handlerLabel: 'LDAP / Active Directory',
+    session: 'PHP session cookie + CSRF token', apiTokens: 'Bearer API tokens (hashed at rest; service accounts supported)',
+    availableHandlers: [{ id: 'local', label: 'Local accounts' }, { id: 'ldap', label: 'LDAP / Active Directory' }],
+    directory: { configured: true, enabled: true, host: 'ldap.example', port: 389, encryption: 'starttls', baseDn: 'dc=northwind,dc=example', userFilter: '(mail={login})', roleMappingsCount: 1, updatedAt: '2026-02-10T10:00:00Z' },
+    canManageDirectory: true, canViewDirectoryDetails: true,
+  };
+  const saves = [];
+  stubDataSource({
+    getPlatformOverview: async () => overviewPayload({ auth, tenant: { id: 'ten_1', name: 'Northwind Test', slug: 'northwind-test' }, permissions: { canAccessSetup: true, canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true } }),
+    getTenantDirectory: async (tenantId) => ({
+      id: 'dir_1', tenantId, enabled: true, host: 'ldap.example', port: 389, baseDn: 'dc=northwind,dc=example',
+      groupAttribute: 'memberOf', defaultRole: 'app:tiny_tickets:service_requester',
+      roleMappings: [{ group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' }],
+    }),
+    saveTenantDirectoryRoleMappings: async (tenantId, mappings) => { saves.push({ tenantId, mappings }); return { roleMappings: mappings }; },
+  });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-platform-action="role-mappings"]'));
+  body.querySelector('[data-platform-action="role-mappings"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /AD group → role mappings — Northwind Test/);
+  const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
+  const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
+  assert.equal(firstGroup.value, 'TinyTickets-Agents');
+  await waitFor(() => firstRole.value === 'app:tiny_tickets:incident_coordinator');
+  assert.ok(Array.from(firstRole.options).every((o) => !['core:master_administrator', 'core:tenant_administrator'].includes(o.value)));
+  modal.querySelector('[data-add-mapping]').click();
+  const rows = modal.querySelectorAll('[data-mapping-row]');
+  rows[1].querySelector('[data-map-group]').value = 'CN=TinyTickets-ChangeManagers,OU=Groups';
+  rows[1].querySelector('[data-map-role]').value = 'app:tiny_tickets:change_manager';
+  modal.querySelector('[data-save-mappings]').click();
+  await waitFor(() => saves.length === 1);
+  assert.equal(saves[0].tenantId, 'ten_1');
+  assert.deepEqual(saves[0].mappings, [
+    { group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' },
+    { group: 'CN=TinyTickets-ChangeManagers,OU=Groups', role: 'app:tiny_tickets:change_manager' },
+  ]);
+});

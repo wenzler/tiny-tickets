@@ -311,6 +311,47 @@ final class DemoSeeder
         $this->seedVerificationWorkflow();
         $this->seedDocDrawer();
         $this->seedVerificationDrawer();
+        $this->seedVerificationDataGovernance();
+    }
+
+    /**
+     * Standing verification fixtures for data-management governance: one pending,
+     * one approved and one rejected data change request for the Data Manager and
+     * Data Administrator demo accounts.
+     */
+    private function seedVerificationDataGovernance(): void
+    {
+        try {
+            $manager = $this->users['demo-data-manager'] ?? $this->users['nina'] ?? null;
+            if ($manager === null) {
+                return;
+            }
+            $managerCtx = $this->app->auth->contextForUser($manager);
+            $changes = $this->app->dataChangeService;
+
+            // Pending fixture: Data Manager can approve it from Data → Data management → Approvals.
+            $pendingSummary = $changes->describe('POST', '/api/categories', ['label' => 'VER pending custom category']);
+            $changes->submit($this->ctx, 'POST', '/api/categories', [], [
+                'objectType' => 'problem', 'id' => 'ver-pending-category', 'label' => 'VER pending custom category',
+                'description' => 'Verification fixture: pending data-management approval.',
+            ], $pendingSummary);
+
+            // Approved fixture.
+            $approvedSummary = $changes->describe('PATCH', '/api/routing-rules/verification', ['name' => 'VER approved routing fixture']);
+            $approved = $changes->submit($this->ctx, 'PATCH', '/api/routing-rules/verification', [], [
+                'name' => 'VER approved routing fixture',
+            ], $approvedSummary);
+            $changes->approve($managerCtx, (string) $approved['id'], ['id' => 'verification-approved-fixture'], 'Seeded verification approval');
+
+            // Rejected fixture.
+            $rejectedSummary = $changes->describe('PATCH', '/api/customers/contracts/verification', ['name' => 'VER rejected contract fixture']);
+            $rejected = $changes->submit($this->ctx, 'PATCH', '/api/customers/contracts/verification', [], [
+                'name' => 'VER rejected contract fixture',
+            ], $rejectedSummary);
+            $changes->reject($managerCtx, (string) $rejected['id'], 'Seeded verification rejection');
+        } catch (\Throwable $e) {
+            // Keep demo seeding resilient if optional verification fixtures cannot be created.
+        }
     }
 
     /**

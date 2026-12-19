@@ -28,7 +28,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 ## Service level management and SLO reporting
 - One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm/*.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).
 - Response/resolution targets and optional availability targets are editable per level by `admin.sla` (`service_level_manager`, tenant administrator, master).
-- `GET /api/sla-levels`, `PATCH /api/sla-levels/{id}`; UI `#/admin/sla`.
+- `GET /api/sla-levels`, `PATCH /api/sla-levels/{id}`; UI `#/data?tab=sla` (Data management tab).
 - Service-owner reporting endpoint `GET /api/reports/service-owner` and UI `#/reports`:
   - **Owned stuff**: all CIs where `ownerId` is the signed-in user, with owned services highlighted.
   - **CMDB health**: CI refresh/revalidation due (≤90 days), end-of-support/EOL, vendor support end, compliance flag expiry and non-compliant status.

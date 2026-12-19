@@ -619,49 +619,19 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   await waitFor(() => !document.querySelector('.modal.show'));
 });
 
-test('tenants page role-mapping modal edits AD group to role mappings', async () => {
+test('workspace settings page no longer mixes directory or role-mapping controls', async () => {
   store.state.meta = baseMeta();
   store.state.tenant = { id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC', brandColor: '#4f8cff' };
-  const saves = [];
   stubDataSource({
     listTenants: async () => ({ total: 1, rows: [{ id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', isCurrent: true, supportEmail: '', timezone: 'UTC', timezoneLabel: 'UTC', brandColor: '#4f8cff', createdLabel: 'Today' }] }),
-    getTenantDirectory: async (tenantId) => ({
-      id: 'dir_1', tenantId, enabled: true, host: 'ldap.example', port: 389, baseDn: 'dc=northwind,dc=example',
-      groupAttribute: 'memberOf', defaultRole: 'app:tiny_tickets:service_requester',
-      roleMappings: [{ group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' }],
-    }),
-    saveTenantDirectoryRoleMappings: async (tenantId, mappings) => { saves.push({ tenantId, mappings }); return { roleMappings: mappings }; },
   });
   await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
-  const button = await waitFor(() => document.querySelector('[data-action="edit-role-mappings"]'));
-  button.click();
-  const modal = await waitFor(() => document.querySelector('.modal.show'));
-  await sleep(350); // let Bootstrap finish its modal show transition before interacting
-  assert.match(modal.querySelector('.modal-title').textContent, /AD group → role mappings/);
-  assert.match(modal.textContent, /never bulk-imported/i);
-  const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
-  const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
-  assert.equal(firstGroup.value, 'TinyTickets-Agents');
-  await waitFor(() => firstRole.value === 'app:tiny_tickets:incident_coordinator');
-  assert.equal(firstRole.value, 'app:tiny_tickets:incident_coordinator');
-  assert.ok(Array.from(firstRole.options).every((o) => !['core:master_administrator', 'core:tenant_administrator'].includes(o.value)));
-
-  // Add a second mapping and save both.
-  modal.querySelector('[data-add-mapping]').click();
-  const rows = modal.querySelectorAll('[data-mapping-row]');
-  assert.equal(rows.length, 2);
-  rows[1].querySelector('[data-map-group]').value = 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example';
-  rows[1].querySelector('[data-map-role]').value = 'app:tiny_tickets:change_manager';
-  modal.querySelector('[data-save-mappings]').click();
-  await waitFor(() => saves.length === 1);
-  assert.equal(saves[0].tenantId, 'ten_demo');
-  assert.deepEqual(saves[0].mappings, [
-    { group: 'TinyTickets-Agents', role: 'app:tiny_tickets:incident_coordinator' },
-    { group: 'CN=TinyTickets-ChangeManagers,OU=Groups,DC=northwind,DC=example', role: 'app:tiny_tickets:change_manager' },
-  ]);
-  await waitFor(() => !document.querySelector('.modal.show'));
+  const body = await waitFor(() => document.querySelector('#tenants-table'));
+  await sleep(60);
+  assert.equal(document.querySelector('[data-action="edit-directory"]'), null, 'directory config lives under Authentication');
+  assert.equal(document.querySelector('[data-action="edit-role-mappings"]'), null, 'role mappings live under Authentication');
+  assert.match(document.body.textContent, /Authentication/);
 });
-
 
 test('DCIM empty slots create a new CI or place an existing/unracked CI from outside the rack', async () => {
   const assets = [

@@ -46,6 +46,7 @@ function authSummaryHtml(overview) {
     controls = `<div class="d-flex flex-wrap gap-2 mt-3" data-auth-actions>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="configure-directory"><i class="bi bi-sliders me-1" aria-hidden="true"></i>${configured ? 'Edit directory connection' : 'Configure directory'}</button>
         ${configured ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="test-directory"><i class="bi bi-plug me-1" aria-hidden="true"></i>Test connection</button>' : ''}
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="role-mappings"><i class="bi bi-person-badge me-1" aria-hidden="true"></i>AD group → role mappings</button>
         ${handler === 'ldap'
           ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="switch-backend-local"><i class="bi bi-person-lock me-1" aria-hidden="true"></i>Switch to local sign-in</button>'
           : `<button type="button" class="btn btn-primary btn-sm" data-platform-action="switch-backend" data-backend="ldap"${configured ? '' : ' disabled'}><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Switch to LDAP / AD sign-in</button>`}
@@ -194,6 +195,73 @@ export async function renderPlatformPage(navCtx) {
     render();
   }
 
+  async function openRoleMappingsModal() {
+    if (!overview.permissions?.canManageDirectory) return;
+    let current = null;
+    try {
+      current = await dataSource.getTenantDirectory(overview.tenant.id);
+    } catch (error) {
+      toast(error.message || 'Unable to load directory settings.', { type: 'danger', title: 'Directory unavailable' });
+      return;
+    }
+    if (!current) {
+      toast('Configure the LDAP / Active Directory connection first.', { type: 'info', title: 'Directory not configured', delay: 6000 });
+      return;
+    }
+    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
+    const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
+    const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
+      <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
+      <select class="form-select form-select-sm" style="max-width:260px" data-map-role><option value="">Select role…</option>${roleOptions}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="Remove mapping" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </div>`;
+    const modal = openModal({
+      title: `AD group → role mappings — ${overview.tenant.name}`,
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `
+        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
+          <i class="bi bi-diagram-2 mt-1" aria-hidden="true"></i>
+          <div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>
+        </div>
+        <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
+        <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save mappings</button>`,
+    });
+    Array.from(modal.el.querySelectorAll('[data-map-role]')).forEach((select, index) => {
+      const mapping = (current.roleMappings || [])[index];
+      if (mapping && mapping.role) select.value = mapping.role;
+    });
+    modal.el.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-add-mapping]')) {
+        modal.el.querySelector('[data-mapping-rows]').insertAdjacentHTML('beforeend', rowHtml({}));
+        return;
+      }
+      const remove = event.target.closest('[data-remove-mapping]');
+      if (remove) {
+        remove.closest('[data-mapping-row]')?.remove();
+        return;
+      }
+      const save = event.target.closest('[data-save-mappings]');
+      if (!save) return;
+      const rows = Array.from(modal.el.querySelectorAll('[data-mapping-row]')).map((row) => ({
+        group: row.querySelector('[data-map-group]').value.trim(),
+        role: row.querySelector('[data-map-role]').value,
+      })).filter((row) => row.group !== '' && row.role !== '');
+      save.disabled = true;
+      try {
+        await dataSource.saveTenantDirectoryRoleMappings(overview.tenant.id, rows);
+        toast(`Saved ${rows.length} AD role mapping${rows.length === 1 ? '' : 's'} for ${overview.tenant.name}.`, { type: 'success', title: 'Role mappings saved' });
+        modal.hide();
+      } catch (error) {
+        toast(error.message || 'Unable to save role mappings.', { type: 'danger', title: 'Save failed' });
+        save.disabled = false;
+      }
+    });
+    modal.show();
+  }
+
   async function openDirectoryConfig() {
     if (!overview.permissions?.canManageDirectory) return;
     let current;
@@ -329,6 +397,10 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'switch-backend-local') {
       await openSwitchLocalModal();
+      return;
+    }
+    if (action === 'role-mappings') {
+      await openRoleMappingsModal();
       return;
     }
     if (action === 'toggle-plugin') {

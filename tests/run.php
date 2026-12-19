@@ -2714,6 +2714,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoUserAccount = $app->usersRepo->findByEmail('demo-user');
     ok($demoUserAccount !== null && $app->platformService->canAccessSetup($app->auth->contextForUser($demoUserAccount)) === false, 'demo-user has no Administration access');
     ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');
+    $verificationChanges = $app->dataChangeService->listFor($demoCtx);
+    $verificationStatuses = array_column($verificationChanges, 'status');
+    ok(in_array('pending', $verificationStatuses, true), 'demo verification fixtures include a pending data change');
+    ok(in_array('approved', $verificationStatuses, true), 'demo verification fixtures include an approved data change');
+    ok(in_array('rejected', $verificationStatuses, true), 'demo verification fixtures include a rejected data change');
     same(120, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
     $demoServers = count(array_filter($app->assetService->list($demoCtx), static fn ($a) => $a->type === 'server'));
     same(100, $demoServers);
@@ -5932,6 +5937,83 @@ test('data-management changes require Data Manager approval and apply on approva
         $entries = $app->dataListService->listFor($adminCtx, 'asset_locations');
         $ids = array_column($entries['entries'] ?? [], 'id');
         ok(!in_array('approval-loc-' . $tag, $ids, true), 'rejected change is not applied');
+    } finally {
+        $app->auth->setRequest(null);
+    }
+});
+
+test('data approval covers SLA, customers, routing rules, support queues and teams/groups', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $dataAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Matrix Data Admin ' . $tag, 'email' => 'matrix.data.admin.' . $tag . '@northwind.example',
+        'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $dataManager = $app->userService->create($adminCtx, [
+        'name' => 'Matrix Data Manager ' . $tag, 'email' => 'matrix.data.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:tiny_tickets:data_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $adminToken = $app->userService->createApiToken($adminCtx, $dataAdmin->id, ['name' => 'Matrix data admin', 'type' => 'full'])['token'];
+    $managerToken = $app->userService->createApiToken($adminCtx, $dataManager->id, ['name' => 'Matrix data manager', 'type' => 'full'])['token'];
+    $call = function (string $method, string $path, string $token, array $body = []) use ($app): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token, 'content-type' => 'application/json'], $body === [] ? '' : json_encode($body, JSON_THROW_ON_ERROR));
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    $submitAndApprove = function (string $method, string $path, array $body, string $label) use ($call, $adminToken, $managerToken): array {
+        [$status, $submitted] = $call($method, $path, $adminToken, $body);
+        same(202, $status, $label . ' should be staged');
+        same(true, $submitted['data']['pending'] ?? false, $label . ' pending flag');
+        $changeId = (string) ($submitted['data']['change']['id'] ?? '');
+        ok($changeId !== '', $label . ' change id');
+        [$approvedStatus, $approved] = $call('POST', '/api/data-changes/' . $changeId . '/approve', $managerToken, ['note' => 'Approved by test manager']);
+        same(200, $approvedStatus, $label . ' approval response');
+        same('approved', $approved['data']['change']['status'] ?? null, $label . ' approved status');
+        return $approved;
+    };
+    try {
+        // SLA level change.
+        $level = $app->slaLevelService->findFor($tenantId, 'critical', 'production');
+        ok($level !== null);
+        $originalResponse = $level->responseMinutes;
+        $submitAndApprove('PATCH', '/api/sla-levels/' . $level->id, ['responseMinutes' => $originalResponse + 3], 'SLA update');
+        same($originalResponse + 3, $app->slaLevelService->findFor($tenantId, 'critical', 'production')->responseMinutes);
+        $app->slaLevelService->update($adminCtx, $level->id, ['responseMinutes' => $originalResponse]);
+
+        // Customer organisation creation.
+        $orgCode = 'APR' . strtoupper($tag);
+        $submitAndApprove('POST', '/api/customers/organisations', [
+            'name' => 'Approved Customer ' . $tag, 'code' => $orgCode, 'status' => 'active', 'description' => 'Created via approval workflow.',
+        ], 'Customer organisation');
+        $orgs = $app->customerOrganisationsRepo->forTenant($tenantId);
+        ok(in_array($orgCode, array_map(static fn ($o): string => (string) $o->code, $orgs), true), 'approved customer organisation is live');
+
+        // Routing rule creation.
+        $groups = $app->groupsRepo->forTenant($tenantId);
+        ok($groups !== []);
+        $targetGroup = $groups[0];
+        $ruleName = 'Approved routing rule ' . $tag;
+        $submitAndApprove('POST', '/api/routing-rules', [
+            'name' => $ruleName, 'order' => 900, 'match' => 'all', 'category' => 'other', 'groupId' => $targetGroup->id, 'strategy' => 'group_default',
+        ], 'Routing rule');
+        $rules = $app->routingRuleService->list($adminCtx);
+        ok(in_array($ruleName, array_map(static fn ($r): string => (string) $r->name, $rules), true), 'approved routing rule is live');
+
+        // Support queue routing strategy change.
+        $originalStrategy = $targetGroup->routingStrategy;
+        $newStrategy = $originalStrategy === 'queue' ? 'round_robin' : 'queue';
+        $submitAndApprove('PATCH', '/api/support-queues/' . $targetGroup->id, ['routingStrategy' => $newStrategy], 'Support queue update');
+        same($newStrategy, $app->groupsRepo->find($tenantId, $targetGroup->id)->routingStrategy);
+        $app->supportQueueService->update($adminCtx, $targetGroup->id, ['routingStrategy' => $originalStrategy]);
+
+        // Teams/groups creation.
+        $groupName = 'Approved Team ' . $tag;
+        $submitAndApprove('POST', '/api/groups', [
+            'name' => $groupName, 'code' => 'APRTEAM' . strtoupper($tag), 'description' => 'Created via approval workflow.', 'active' => true,
+        ], 'Team creation');
+        ok(in_array($groupName, array_map(static fn ($g): string => (string) $g->name, $app->groupsRepo->forTenant($tenantId)), true), 'approved team is live');
     } finally {
         $app->auth->setRequest(null);
     }
