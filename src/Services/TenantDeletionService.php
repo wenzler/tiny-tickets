@@ -71,6 +71,8 @@ final class TenantDeletionService
         'tasks.json',
         'approvals.json',
         'major_incident_updates.json',
+        'privacy_requests.json',
+        'privacy_restrictions.json',
     ];
 
     public function __construct(

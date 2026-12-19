@@ -217,6 +217,8 @@ final class TenantTransferService
             $sections['drawerBlobs'] = $drawerBlobs;
             $sections['drawerComments'] = $this->app->drawerService->exportCommentsForTenant($tenantId);
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
+            $sections['privacyRequests'] = $this->app->privacyRequests->exportForTenant($tenantId);
+            $sections['privacyRestrictions'] = $this->app->privacy->exportRestrictionsForTenant($tenantId);
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
             $sections['majorIncidentUpdates'] = array_map(static fn (MajorIncidentUpdateDTO $u): array => $u->toArray(), $this->app->majorIncidentUpdatesRepo->forTenant($tenantId));
@@ -1663,6 +1665,18 @@ final class TenantTransferService
                     $this->app->feedbackRepo->save(FeedbackDTO::fromArray($raw));
                 }
             }
+
+            $counts['privacyRequests'] = $this->app->privacyRequests->importForTenant(
+                is_array($sections['privacyRequests'] ?? null) ? array_values(array_filter($sections['privacyRequests'], 'is_array')) : [],
+                $realTarget,
+                $userMap,
+                $dry
+            );
+            $counts['privacyRestrictions'] = $this->app->privacy->importRestrictionsForTenant(
+                is_array($sections['privacyRestrictions'] ?? null) ? array_values(array_filter($sections['privacyRestrictions'], 'is_array')) : [],
+                $realTarget,
+                $dry
+            );
 
             $counts['pirs'] = 0;
             foreach (($sections['pirs'] ?? []) as $raw) {

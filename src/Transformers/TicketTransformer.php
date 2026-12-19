@@ -116,6 +116,7 @@ final class TicketTransformer
             'closedAt' => $ticket->closedAt,
             'version' => $ticket->version,
             'archived' => $ticket->archived,
+            'legalHold' => $ticket->legalHold,
             'sla' => $slaState,
         ];
     }
@@ -232,6 +233,7 @@ final class TicketTransformer
             'location' => $ticket->requester->location,
             'jobTitle' => $ticket->requester->jobTitle,
             'notifyRequester' => $ticket->requester->notifyRequester,
+            'processingRestricted' => $ticket->requester->processingRestricted,
             'emailPreferenceUpdatedAt' => $ticket->requester->emailPreferenceUpdatedAt,
             'emailPreferenceSource' => $ticket->requester->emailPreferenceSource,
         ];

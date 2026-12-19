@@ -63,6 +63,7 @@ final class TicketDTO
         public ?string $nextUpdateDueAt = null,
         public ?string $majorStatus = null,
         public ?string $duplicateOfTicketId = null,
+        public bool $legalHold = false,
     ) {
     }
 
@@ -133,6 +134,7 @@ final class TicketDTO
             isset($data['nextUpdateDueAt']) && $data['nextUpdateDueAt'] !== '' ? (string) $data['nextUpdateDueAt'] : null,
             isset($data['majorStatus']) && $data['majorStatus'] !== '' ? (string) $data['majorStatus'] : null,
             isset($data['duplicateOfTicketId']) && $data['duplicateOfTicketId'] !== '' ? (string) $data['duplicateOfTicketId'] : null,
+            (bool) ($data['legalHold'] ?? false),
         );
     }
 
@@ -184,6 +186,7 @@ final class TicketDTO
             'nextUpdateDueAt' => $this->nextUpdateDueAt,
             'majorStatus' => $this->majorStatus,
             'duplicateOfTicketId' => $this->duplicateOfTicketId,
+            'legalHold' => $this->legalHold,
         ];
     }
 

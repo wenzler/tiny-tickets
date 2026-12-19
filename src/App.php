@@ -120,6 +120,7 @@ use TinyTickets\Services\KnowledgeService;
 use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\NotificationService;
+use TinyTickets\Services\PrivacyRequestService;
 use TinyTickets\Services\PrivacyService;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
@@ -257,6 +258,7 @@ final class App
     public readonly ViewService $viewService;
     public readonly VulnerabilityService $vulnerabilityService;
     public readonly PrivacyService $privacy;
+    public readonly PrivacyRequestService $privacyRequests;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
     public readonly SetupService $setup;
@@ -439,7 +441,7 @@ final class App
         );
 
         // --- Domain services -------------------------------------------------
-        $this->privacy = new PrivacyService($this->usersRepo, $this->ticketsRepo);
+        $this->privacy = new PrivacyService($this->usersRepo, $this->ticketsRepo, $this->store);
 
         $baseUrl = (string) ($config['app_url'] ?? '');
         if ($baseUrl === '') {
@@ -455,6 +457,22 @@ final class App
             $this->itsm,
             $this->baseUrl,
             $this->notificationSettingsService
+        );
+        $this->privacyRequests = new PrivacyRequestService(
+            $this->store,
+            $this->privacy,
+            $this->usersRepo,
+            $this->ticketsRepo,
+            $this->serviceRequestsRepo,
+            $this->outboxRepo,
+            $this->feedbackRepo,
+            $this->customerContactsRepo,
+            $this->attachmentsRepo,
+            $this->attachmentStorage,
+            $this->itsm,
+            $this->tenantsRepo,
+            $this->notifications,
+            $this->baseUrl
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,

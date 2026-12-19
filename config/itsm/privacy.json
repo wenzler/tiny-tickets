@@ -1,0 +1,49 @@
+{
+  "privacy": {
+    "responseTargetDays": 30,
+    "exportExpiryDays": 7,
+    "includeInternalNotes": false,
+    "rateLimitMax": 5,
+    "rateLimitWindowMinutes": 15,
+    "contactEmail": "",
+    "allowLegalHoldOverride": true,
+    "requestTypes": [
+      {
+        "id": "access",
+        "label": "Access / copy of my data"
+      },
+      {
+        "id": "portability",
+        "label": "Data portability export"
+      },
+      {
+        "id": "erasure",
+        "label": "Erasure / right to be forgotten"
+      },
+      {
+        "id": "rectification",
+        "label": "Rectification / correction"
+      },
+      {
+        "id": "restriction",
+        "label": "Restriction of processing"
+      },
+      {
+        "id": "objection",
+        "label": "Objection to processing"
+      },
+      {
+        "id": "consent_withdrawal",
+        "label": "Withdraw email updates / consent"
+      },
+      {
+        "id": "complaint",
+        "label": "Complaint or other privacy enquiry"
+      },
+      {
+        "id": "other",
+        "label": "Other privacy enquiry"
+      }
+    ]
+  }
+}

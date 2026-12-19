@@ -20,6 +20,7 @@ final class RequesterDTO
         public ?string $phone = null,
         public ?string $location = null,
         public ?string $jobTitle = null,
+        public bool $processingRestricted = false,
     ) {
     }
 
@@ -34,6 +35,7 @@ final class RequesterDTO
             isset($data['phone']) && $data['phone'] !== '' ? (string) $data['phone'] : null,
             isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
             isset($data['jobTitle']) && $data['jobTitle'] !== '' ? (string) $data['jobTitle'] : null,
+            (bool) ($data['processingRestricted'] ?? false),
         );
     }
 
@@ -48,6 +50,7 @@ final class RequesterDTO
             'phone' => $this->phone,
             'location' => $this->location,
             'jobTitle' => $this->jobTitle,
+            'processingRestricted' => $this->processingRestricted,
         ];
     }
 }

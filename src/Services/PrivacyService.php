@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -18,9 +19,13 @@ use TinyTickets\Support\Ids;
  */
 final class PrivacyService
 {
+    public const RESTRICTIONS_FILE = 'privacy_restrictions.json';
+    private const RESTRICTIONS_DOC = ['version' => 1, 'items' => []];
+
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly TicketRepositoryInterface $tickets,
+        private readonly ?StorageInterface $store = null,
     ) {
     }
 
@@ -91,6 +96,125 @@ final class PrivacyService
             'notifyRequester' => false,
             'alreadyUnsubscribed' => false,
         ];
+    }
+
+
+    /** Restrict outbound processing/email for a requester email in one tenant. */
+    public function restrictEmail(string $tenantId, string $email, string $source = 'privacy_request', string $note = ''): void
+    {
+        $email = strtolower(trim($email));
+        if ($this->store === null || $email === '') {
+            return;
+        }
+        $now = Dates::now();
+        $this->store->mutateTenant($tenantId, self::RESTRICTIONS_FILE, static function (array &$doc) use ($tenantId, $email, $source, $note, $now): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($doc['items'] as $index => $item) {
+                if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId && strtolower((string) ($item['email'] ?? '')) === $email) {
+                    $doc['items'][$index]['updatedAt'] = $now;
+                    $doc['items'][$index]['source'] = $source;
+                    if ($note !== '') {
+                        $doc['items'][$index]['note'] = $note;
+                    }
+                    return;
+                }
+            }
+            $doc['items'][] = [
+                'id' => Ids::new('prst'),
+                'tenantId' => $tenantId,
+                'email' => $email,
+                'source' => $source,
+                'note' => $note,
+                'restrictedAt' => $now,
+                'updatedAt' => $now,
+            ];
+        }, self::RESTRICTIONS_DOC);
+    }
+
+    public function unrestrictEmail(string $tenantId, string $email): void
+    {
+        $email = strtolower(trim($email));
+        if ($this->store === null || $email === '') {
+            return;
+        }
+        $this->store->mutateTenant($tenantId, self::RESTRICTIONS_FILE, static function (array &$doc) use ($tenantId, $email): void {
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'] = array_values(array_filter($items, static fn (mixed $item): bool => !(is_array($item) && ($item['tenantId'] ?? null) === $tenantId && strtolower((string) ($item['email'] ?? '')) === $email)));
+        }, self::RESTRICTIONS_DOC);
+    }
+
+    public function isRestrictedEmail(string $tenantId, string $email): bool
+    {
+        $email = strtolower(trim($email));
+        if ($this->store === null || $email === '') {
+            return false;
+        }
+        $doc = $this->store->readTenant($tenantId, self::RESTRICTIONS_FILE, self::RESTRICTIONS_DOC);
+        foreach (($doc['items'] ?? []) as $item) {
+            if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId && strtolower((string) ($item['email'] ?? '')) === $email) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function restrictedEmails(string $tenantId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::RESTRICTIONS_FILE, self::RESTRICTIONS_DOC);
+        return array_values(array_filter(is_array($doc['items'] ?? null) ? $doc['items'] : [], static fn (mixed $item): bool => is_array($item) && ($item['tenantId'] ?? null) === $tenantId));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function exportRestrictionsForTenant(string $tenantId): array
+    {
+        return $this->restrictedEmails($tenantId);
+    }
+
+    /** @param array<int, array<string, mixed>> $rows */
+    public function importRestrictionsForTenant(array $rows, string $tenantId, bool $dry = false): int
+    {
+        if ($this->store === null) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($rows as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $email = strtolower(trim((string) ($raw['email'] ?? '')));
+            if ($email === '') {
+                continue;
+            }
+            $count++;
+            if ($dry) {
+                continue;
+            }
+            $now = Dates::now();
+            $this->store->mutateTenant($tenantId, self::RESTRICTIONS_FILE, static function (array &$doc) use ($tenantId, $email, $raw, $now): void {
+                $doc['version'] = 1;
+                $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                foreach ($doc['items'] as $index => $item) {
+                    if (is_array($item) && ($item['tenantId'] ?? null) === $tenantId && strtolower((string) ($item['email'] ?? '')) === $email) {
+                        return;
+                    }
+                }
+                $doc['items'][] = [
+                    'id' => Ids::new('prst'),
+                    'tenantId' => $tenantId,
+                    'email' => $email,
+                    'source' => (string) ($raw['source'] ?? 'privacy_request'),
+                    'note' => (string) ($raw['note'] ?? ''),
+                    'restrictedAt' => (string) ($raw['restrictedAt'] ?? $now),
+                    'updatedAt' => $now,
+                ];
+            }, self::RESTRICTIONS_DOC);
+        }
+        return $count;
     }
 
     private static function base64UrlEncode(string $value): string

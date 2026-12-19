@@ -70,6 +70,10 @@ final class NotificationService
             }
         }
 
+        if ($this->privacy->isRestrictedEmail($ticket->tenantId, $toEmail)
+            || (!$isAgent && $ticket->requester->processingRestricted)) {
+            return null;
+        }
         $queue = $this->resolveQueue($tenant, $ticket->groupId);
         if (!$queue->enabled || !Input::isEmail($queue->email)) {
             return null;
@@ -165,6 +169,9 @@ final class NotificationService
         if (!Input::isEmail($toEmail)) {
             return null;
         }
+        if ($this->privacy->isRestrictedEmail($tenant->id, $toEmail)) {
+            return null;
+        }
         $queue = $this->resolveQueue($tenant, $request->supportGroupId);
         if (!$queue->enabled || !Input::isEmail($queue->email)) {
             return null;
@@ -240,6 +247,9 @@ final class NotificationService
         if (!Input::isEmail($toEmail)) {
             return null;
         }
+        if ($this->privacy->isRestrictedEmail($tenant->id, $toEmail)) {
+            return null;
+        }
         $queue = $this->resolveQueue($tenant, $groupId);
         if (!$queue->enabled || !Input::isEmail($queue->email)) {
             return null;
@@ -298,6 +308,84 @@ final class NotificationService
     }
 
     /** Requeue a failed or queued message for agent delivery. */
+    /**
+     * Queue a privacy-safe data-subject request email (generic reference and
+     * link only; legal privacy correspondence is not suppressed by a service
+     * update restriction). No internal handler notes or export data are sent.
+     */
+    public function queuePrivacyMessage(
+        TenantDTO $tenant,
+        string $toEmail,
+        string $toName,
+        string $kind,
+        string $reference,
+        string $headline,
+        string $intro,
+        string $linkUrl = '',
+        string $linkLabel = 'View privacy request',
+    ): ?OutboxMessageDTO {
+        $toEmail = strtolower(trim($toEmail));
+        if (!Input::isEmail($toEmail)) {
+            return null;
+        }
+        $queue = $this->resolveQueue($tenant, null);
+        if (!$queue->enabled || !Input::isEmail($queue->email)) {
+            return null;
+        }
+        $base = rtrim($this->baseUrl, '/');
+        if ($base === '') {
+            $base = 'http://localhost';
+        }
+        $supportEmail = $tenant->supportEmail ?? 'the service desk';
+        $privacyUrl = $base . '/#/privacy?tenant=' . rawurlencode($tenant->slug);
+        $lines = [];
+        $lines[] = sprintf('%s - privacy request %s', $tenant->name, $reference);
+        $lines[] = '';
+        $lines[] = $headline;
+        $lines[] = $intro;
+        if ($linkUrl !== '') {
+            $lines[] = '';
+            $lines[] = $linkLabel . ': ' . $linkUrl;
+        }
+        $lines[] = '';
+        $lines[] = 'Privacy information: ' . $privacyUrl;
+        $lines[] = 'Questions: ' . $supportEmail;
+        $textBody = implode("\n", $lines) . "\n";
+        $esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $htmlBody = '<p>' . $esc($headline) . '</p><p>' . $esc($intro) . '</p>'
+            . ($linkUrl !== '' ? '<p><a href="' . $esc($linkUrl) . '">' . $esc($linkLabel) . '</a></p>' : '')
+            . '<p><small>Reference: ' . $esc($reference) . ' - <a href="' . $esc($privacyUrl) . '">Privacy information</a> - ' . $esc($supportEmail) . '</small></p>';
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $now = Dates::now();
+        $message = new OutboxMessageDTO(
+            id: Ids::new('msg'),
+            tenantId: $tenant->id,
+            ticketId: '',
+            ticketNumber: $reference,
+            kind: $kind,
+            toEmail: $toEmail,
+            toName: $toName,
+            replyTo: null,
+            subject: $this->sanitizeSubject(sprintf('[%s] %s', $tenant->name, $headline)),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            status: OutboxMessageDTO::STATUS_QUEUED,
+            transport: null,
+            error: null,
+            attempts: 0,
+            createdAt: $now,
+            updatedAt: $now,
+            sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
+            leaseToken: null,
+            leaseExpiresAt: null,
+        );
+        $this->outbox->save($message);
+        return $message;
+    }
+
     public function retry(string $tenantId, string $id): OutboxMessageDTO
     {
         $message = $this->outbox->find($tenantId, $id);

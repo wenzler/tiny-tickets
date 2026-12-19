@@ -34,7 +34,7 @@ final class CoreModule implements ModuleInterface
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
         $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
-        $privacyController = new PrivacyController($app->privacy);
+        $privacyController = new PrivacyController($app->privacy, $app->privacyRequests, $app->auth);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
@@ -49,6 +49,20 @@ final class CoreModule implements ModuleInterface
         $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
         $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $privacyController->unsubscribe($r));
+        $router->get('/api/privacy/request-options', fn (Request $r, array $p = []) => $privacyController->requestOptions($r));
+        $router->post('/api/privacy/requests', fn (Request $r, array $p = []) => $privacyController->submitRequest($r));
+        $router->get('/api/privacy/requests/status', fn (Request $r, array $p = []) => $privacyController->requestStatus($r));
+        $router->post('/api/privacy/requests/verify', fn (Request $r, array $p = []) => $privacyController->verifyRequest($r));
+        $router->get('/api/privacy/requests/export', fn (Request $r, array $p = []) => $privacyController->downloadRequestExport($r));
+        $router->get('/api/privacy/requests', fn (Request $r, array $p = []) => $privacyController->listRequests($r));
+        $router->get('/api/privacy/requests/{id}/links', fn (Request $r, array $p) => $privacyController->linkPreview($r, $p));
+        $router->post('/api/privacy/requests/{id}/verify', fn (Request $r, array $p) => $privacyController->verifyStaff($r, $p));
+        $router->post('/api/privacy/requests/{id}/export', fn (Request $r, array $p) => $privacyController->prepareExport($r, $p));
+        $router->get('/api/privacy/requests/{id}/export', fn (Request $r, array $p) => $privacyController->downloadStaffExport($r, $p));
+        $router->post('/api/privacy/requests/{id}/erasure/preview', fn (Request $r, array $p) => $privacyController->erasurePreview($r, $p));
+        $router->post('/api/privacy/requests/{id}/erasure/execute', fn (Request $r, array $p) => $privacyController->erasureExecute($r, $p));
+        $router->patch('/api/privacy/requests/{id}', fn (Request $r, array $p) => $privacyController->updateRequest($r, $p));
+        $router->get('/api/privacy/requests/{id}', fn (Request $r, array $p) => $privacyController->showRequest($r, $p));
         $router->get('/api/workspace/plugins', fn (Request $r, array $p = []) => $pluginController->index($r));
         $router->patch('/api/workspace/plugins/{id}', fn (Request $r, array $p) => $pluginController->update($r, $p));
     }

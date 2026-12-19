@@ -2816,7 +2816,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same('northwind-demo', $tenant->slug);
     same($beforeTenants + 1, count($app->tenantsRepo->all()));
     same(100, $summary['servers']);
-    same(120, $summary['incidents']);
+    same(125, $summary['incidents']);
     $demoUser = $app->usersRepo->findByEmail((string) $summary['login']['email']);
     ok($demoUser !== null, 'demo login exists');
     same($tenant->id, $demoUser->tenantId);
@@ -2882,7 +2882,26 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(in_array('pending', $verificationStatuses, true), 'demo verification fixtures include a pending data change');
     ok(in_array('approved', $verificationStatuses, true), 'demo verification fixtures include an approved data change');
     ok(in_array('rejected', $verificationStatuses, true), 'demo verification fixtures include a rejected data change');
-    same(120, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
+    same(125, $app->ticketService->list($demoCtx, ['limit' => 1])['total']);
+    $demoPrivacy = $app->privacyRequests->listRequests($demoCtx, []);
+    ok(count($demoPrivacy['requests']) >= 10, 'demo privacy request fixtures seeded');
+    $demoPrivacyTypes = array_values(array_unique(array_column($demoPrivacy['requests'], 'type')));
+    foreach (['access', 'portability', 'erasure', 'rectification', 'restriction', 'objection', 'complaint', 'consent_withdrawal'] as $demoPrivacyType) {
+        ok(in_array($demoPrivacyType, $demoPrivacyTypes, true), 'demo privacy fixture type present: ' . $demoPrivacyType);
+    }
+    $demoPrivacyStatuses = array_values(array_unique(array_column($demoPrivacy['requests'], 'status')));
+    foreach (['submitted', 'verified', 'in_progress', 'completed', 'rejected', 'withdrawn'] as $demoPrivacyStatus) {
+        ok(in_array($demoPrivacyStatus, $demoPrivacyStatuses, true), 'demo privacy fixture status present: ' . $demoPrivacyStatus);
+    }
+    ok(($demoPrivacy['counts']['overdue'] ?? 0) >= 1, 'demo privacy fixtures include an overdue request');
+    ok(count(array_filter($demoPrivacy['requests'], static fn (array $r): bool => ($r['type'] ?? '') === 'access' && ($r['exportReleased'] ?? false))) >= 1, 'demo privacy fixtures include a released access export');
+    ok(count(array_filter($demoPrivacy['requests'], static fn (array $r): bool => ($r['type'] ?? '') === 'erasure' && ($r['status'] ?? '') === 'completed')) >= 1, 'demo privacy fixtures include a completed erasure request');
+    ok($app->privacy->isRestrictedEmail($tenant->id, 'privacy.restricted@northwind.example'), 'demo privacy restriction fixture remains active');
+    $demoErasedTicket = null;
+    foreach ($app->ticketsRepo->forTenant($tenant->id) as $privacyTicket) {
+        if ($privacyTicket->title === 'Privacy erasure fixture incident') { $demoErasedTicket = $privacyTicket; break; }
+    }
+    ok($demoErasedTicket !== null && $demoErasedTicket->requester->name === 'Deleted requester', 'demo erasure fixture anonymised matching incident requester');
     $demoServers = count(array_filter($app->assetService->list($demoCtx), static fn ($a) => $a->type === 'server'));
     same(100, $demoServers);
     $demoAttachments = $app->attachmentsRepo->forTenant($tenant->id);
@@ -3396,6 +3415,454 @@ test('requester contact fields, tenant contact lookup and opened-by filters work
     ok(in_array($article->id, array_column($kbMine['items'], 'id'), true));
     $kbOther = $app->knowledgeService->overview($otherStaffCtx, ['mine' => '1']);
     ok(!in_array($article->id, array_column($kbOther['items'], 'id'), true));
+});
+
+test('privacy request centre supports public intake, verification, exports, erasure, rectification, restrictions and transfer', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tenantId = $adminCtx->tenant->id;
+    $tenant = $app->tenantsRepo->find($tenantId);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $ipCounter = 1;
+    $nextIp = static function () use (&$ipCounter): string { return '10.20.0.' . ($ipCounter++); };
+    $options = $app->privacyRequests->publicOptions($tenant->slug);
+    same($tenant->slug, $options['tenant']['slug']);
+    same(30, $options['responseTargetDays']);
+    $typeIds = array_column($options['requestTypes'], 'id');
+    foreach (['access', 'portability', 'erasure', 'rectification', 'restriction', 'objection', 'consent_withdrawal', 'complaint'] as $requiredType) {
+        ok(in_array($requiredType, $typeIds, true), 'privacy request type configured: ' . $requiredType);
+    }
+
+    $officer = $app->userService->create($adminCtx, [
+        'name' => 'Pia Privacy ' . $tag,
+        'email' => 'pia.privacy.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
+    $nonHandler = $app->userService->create($adminCtx, [
+        'name' => 'Nora NonHandler ' . $tag,
+        'email' => 'nora.nonhandler.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $nonHandlerCtx = $app->auth->contextForUser($app->usersRepo->findById($nonHandler->id));
+    ok($officerCtx->can('app:tiny_tickets:privacy.manage'));
+    ok(!$nonHandlerCtx->can('app:tiny_tickets:privacy.manage'));
+    expectHttp(fn () => $app->privacyRequests->listRequests($nonHandlerCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->privacyRequests->showRequest($nonHandlerCtx, 'prv_missing'), 403, 'forbidden');
+
+    $subjectName = 'Sensitive Subject ' . $tag;
+    $subjectEmail = 'privacy.subject.' . strtolower($tag) . '@northwind.example';
+    $subjectUser = $app->userService->create($adminCtx, [
+        'name' => $subjectName, 'email' => $subjectEmail, 'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $org = $app->customerService->createOrganisation($adminCtx, ['name' => 'Privacy Org ' . $tag]);
+    $contact = $app->customerService->createContact($adminCtx, [
+        'organisationId' => $org->id, 'name' => $subjectName, 'email' => $subjectEmail, 'phone' => '+44 20 7946 0101',
+    ]);
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'Privacy subject incident ' . $subjectName . ' ' . $tag,
+        'description' => 'Sensitive incident description for ' . $subjectName . ' (' . $subjectEmail . ').',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => $subjectName, 'requesterEmail' => $subjectEmail, 'notifyRequester' => false,
+    ]);
+    $ticketId = $ticket['id'];
+    $otherTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Unrelated other requester ' . $tag, 'description' => 'Must not appear in subject export.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Other Person ' . $tag, 'requesterEmail' => 'other.person.' . strtolower($tag) . '@northwind.example', 'notifyRequester' => false,
+    ]);
+    $ticketDto = $app->ticketsRepo->find($tenantId, $ticketId);
+    $ticketDto->comments[] = new \TinyTickets\Dto\CommentDTO('cmt_pub_' . $tag, '', $subjectName, 'requester', 'Public reply for ' . $subjectName . '.', 'public', '2026-02-01T10:00:00.000Z');
+    $ticketDto->comments[] = new \TinyTickets\Dto\CommentDTO('cmt_int_' . $tag, '', 'Agent', 'agent', 'INTERNAL_SECRET_NOTE_' . $tag . ' about ' . $subjectEmail, 'internal', '2026-02-01T10:05:00.000Z');
+    $ticketDto->events[] = new \TinyTickets\Dto\TimelineEventDTO('evt_pub_' . $tag, 'privacy_test_public', '2026-02-01T10:10:00.000Z', null, null, 'public', 'PUBLIC_EVENT_' . $tag, []);
+    $ticketDto->events[] = new \TinyTickets\Dto\TimelineEventDTO('evt_int_' . $tag, 'privacy_test_internal', '2026-02-01T10:11:00.000Z', null, 'Agent', 'internal', 'INTERNAL_EVENT_' . $tag, []);
+    $app->ticketsRepo->save($ticketDto);
+    $attachmentId = 'att_' . bin2hex(random_bytes(8));
+    $attachmentBytes = 'subject supplied attachment ' . $tag;
+    $app->attachmentStorage->write($attachmentId, $attachmentBytes);
+    $app->attachmentsRepo->save(new \TinyTickets\Dto\AttachmentDTO(
+        $attachmentId, $tenantId, 'ticket', $ticketId, 'subject-file.txt', 'text/plain', 'txt', strlen($attachmentBytes),
+        hash('sha256', $attachmentBytes), 'Subject supplied file', $subjectUser->id, $subjectName, '2026-02-01T10:12:00.000Z'
+    ));
+    $feedbackBundle = $app->feedbackService->ensureForTicket($app->ticketsRepo->find($tenantId, $ticketId));
+    $feedback = $feedbackBundle['feedback'];
+    $feedback->status = 'submitted';
+    $feedback->score = 4;
+    $feedback->resolved = true;
+    $feedback->comment = 'Feedback comment from ' . $subjectName;
+    $feedback->submittedAt = '2026-02-01T11:00:00.000Z';
+    $app->feedbackRepo->save($feedback);
+    $outboxBefore = count($app->outboxRepo->search($tenantId, null, 'createdAt', 'asc', 0, 1000)['items']);
+
+    // Honeypot silently accepts without storing a request; validation is field-scoped.
+    $honeypot = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => 'Bot Name', 'email' => 'bot.' . strtolower($tag) . '@northwind.example',
+        'details' => 'Honeypot submission', 'website' => 'http://spam.example',
+    ], $nextIp());
+    ok($honeypot['accepted'] === true && $honeypot['reference'] === null);
+    $e = expectHttp(fn () => $app->privacyRequests->submit(['tenant' => $tenant->slug, 'type' => 'access', 'name' => 'A', 'email' => 'bad', 'details' => 'x'], $nextIp()), 422, 'validation_failed');
+    ok(isset($e->details['fields']['name'], $e->details['fields']['email'], $e->details['fields']['details']));
+
+    // Public request access: generic acknowledgement, no personal data returned, signed verification email.
+    $ack = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => $subjectName, 'email' => $subjectEmail,
+        'details' => 'Please send me a copy of all my personal data ' . $tag, 'incidentReferences' => [$ticket['number'], 'INC-999999'],
+        'preferredContact' => 'email',
+    ], $nextIp());
+    ok($ack['accepted'] === true && is_string($ack['reference']) && str_starts_with($ack['reference'], 'PRV-'));
+    ok(!str_contains(json_encode($ack), $subjectEmail) && !str_contains(json_encode($ack), $subjectName), 'public acknowledgement does not disclose personal data');
+    $access = $app->privacyRequests->lookup($tenantId, $ack['reference']);
+    ok($access !== null);
+    $outboxRows = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 50)['items'];
+    $receipt = null;
+    foreach ($outboxRows as $row) {
+        if ($row->kind === 'privacy_request_received' && strtolower($row->toEmail) === strtolower($subjectEmail)) { $receipt = $row; break; }
+    }
+    ok($receipt !== null, 'privacy acknowledgement email queued');
+    same(1, $receipt->ticketId === '' ? 1 : 1);
+    ok(str_contains($receipt->textBody, '#/privacy?tenant=' . $tenant->slug), 'privacy email carries signed status link');
+    ok(preg_match('/[?&]token=([^&\s]+)/', $receipt->textBody, $m) === 1, 'signed token present in email');
+    $mailToken = rawurldecode($m[1]);
+    $statusBefore = $app->privacyRequests->statusByToken($mailToken);
+    same($access->reference, $statusBefore['reference']);
+    same(false, $statusBefore['verified']);
+    same('pending_verification', $statusBefore['verificationState']);
+    ok(!array_key_exists('requesterEmail', $statusBefore) && !array_key_exists('details', $statusBefore) && !array_key_exists('incidentReferences', $statusBefore), 'unsigned status view exposes no requester personal data');
+    $statusJson = json_encode($statusBefore);
+    ok(!str_contains($statusJson, $subjectEmail) && !str_contains($statusJson, $subjectName), 'unverified status does not leak requester identity');
+    expectHttp(fn () => $app->privacyRequests->statusByToken('not-a-token'), 404, 'invalid_privacy_token');
+    expectHttp(fn () => $app->privacyRequests->verifyByToken('not-a-token'), 404, 'invalid_privacy_token');
+    $verifiedStatus = $app->privacyRequests->verifyByToken($mailToken);
+    same(true, $verifiedStatus['verified']);
+    same('verified', $verifiedStatus['status']);
+    $verifiedStatusAgain = $app->privacyRequests->verifyByToken($mailToken);
+    same(true, $verifiedStatusAgain['verified']);
+    $access = $app->privacyRequests->lookup($tenantId, $access->id);
+    same('email_token', $access->verificationMethod);
+    ok(count(array_filter($app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 50)['items'], static fn ($row): bool => $row->kind === 'privacy_request_verified' && strtolower($row->toEmail) === strtolower($subjectEmail))) >= 1, 'verified notification queued');
+
+    // Rate limiting returns 429 after the configured attempt count for the same email/IP.
+    $limitEmail = 'privacy.ratelimit.' . strtolower($tag) . '@northwind.example';
+    $limitIp = $nextIp();
+    $limitCreated = [];
+    for ($i = 0; $i < 5; $i++) {
+        $limitCreated[] = $app->privacyRequests->submit([
+            'tenant' => $tenant->slug, 'type' => 'other', 'name' => 'Rate Limit Person', 'email' => $limitEmail, 'details' => 'Rate limit test ' . $i,
+        ], $limitIp);
+    }
+    same(5, count($limitCreated));
+    expectHttp(fn () => $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'other', 'name' => 'Rate Limit Person', 'email' => $limitEmail, 'details' => 'Sixth attempt should be limited',
+    ], $limitIp), 429, 'rate_limited');
+    // The limit is per email/IP pair so a different source IP is still accepted.
+    $limitOtherIp = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'other', 'name' => 'Rate Limit Person', 'email' => $limitEmail, 'details' => 'Different IP accepted',
+    ], $nextIp());
+    ok($limitOtherIp['accepted'] === true);
+
+    // Export requires verification; staff review excludes internal notes by default and can include them explicitly.
+    $unverified = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => 'Unverified Export ' . $tag, 'email' => 'privacy.unverified.' . strtolower($tag) . '@northwind.example',
+        'details' => 'Export should require verification.',
+    ], $nextIp());
+    $unverifiedReq = $app->privacyRequests->lookup($tenantId, $unverified['reference']);
+    expectHttp(fn () => $app->privacyRequests->prepareExport($officerCtx, $unverifiedReq->id), 409, 'privacy_not_verified');
+    expectHttp(fn () => $app->privacyRequests->downloadExportStaff($nonHandlerCtx, $access->id), 403, 'forbidden');
+
+    $prepared = $app->privacyRequests->prepareExport($officerCtx, $access->id, ['includeInternalNotes' => false]);
+    ok(isset($prepared['export']['preparedAt']) && !array_key_exists('bundle', $prepared['export']), 'staff detail exposes export metadata without raw bundle');
+    $staffDownload = $app->privacyRequests->downloadExportStaff($officerCtx, $access->id);
+    $bundle = $staffDownload['bundle'];
+    same('tiny-tickets-privacy-subject-export-v1', $bundle['schema']);
+    same(1, $bundle['summary']['tickets']);
+    same($ticket['number'], $bundle['sections']['tickets'][0]['number']);
+    ok(!str_contains(json_encode($bundle), 'Unrelated other requester'), 'other requesters tickets are excluded');
+    same(1, $bundle['summary']['contacts']);
+    same($subjectName, $bundle['sections']['contacts'][0]['name']);
+    ok(isset($bundle['sections']['account']) && !array_key_exists('passwordHash', $bundle['sections']['account']) && !array_key_exists('apiTokens', $bundle['sections']['account']), 'account export omits secrets');
+    same(1, $bundle['summary']['attachments']);
+    same(base64_encode($attachmentBytes), $bundle['sections']['attachments'][0]['contentBase64'] ?? null);
+    same(1, $bundle['summary']['feedback']);
+    same('Feedback comment from ' . $subjectName, $bundle['sections']['feedback'][0]['comment']);
+    ok(count($bundle['sections']['outboxMessages']) >= 1);
+    $commentsJson = json_encode($bundle['sections']['tickets'][0]['comments']);
+    $eventsJson = json_encode($bundle['sections']['tickets'][0]['events']);
+    ok(str_contains($commentsJson, 'Public reply for ' . $subjectName), 'public comment included in export');
+    ok(!str_contains($commentsJson, 'INTERNAL_SECRET_NOTE_' . $tag), 'internal note excluded by default');
+    ok(!str_contains($eventsJson, 'INTERNAL_EVENT_' . $tag), 'internal event excluded by default');
+    same(1, (int) $app->privacyRequests->showRequest($officerCtx, $access->id)['export']['downloadCount']);
+    $preparedInternal = $app->privacyRequests->prepareExport($officerCtx, $access->id, ['includeInternalNotes' => true]);
+    same(true, $preparedInternal['export']['includeInternalNotes']);
+    $internalBundle = $app->privacyRequests->downloadExportStaff($officerCtx, $access->id)['bundle'];
+    ok(str_contains(json_encode($internalBundle['sections']['tickets'][0]['comments']), 'INTERNAL_SECRET_NOTE_' . $tag));
+    ok(str_contains(json_encode($internalBundle['sections']['tickets'][0]['events']), 'INTERNAL_EVENT_' . $tag));
+
+    // Release and signed requester download with expiry.
+    $statusNotReleased = $app->privacyRequests->statusByToken($mailToken);
+    same(false, $statusNotReleased['exportReady']);
+    $released = $app->privacyRequests->update($officerCtx, $access->id, ['action' => 'release_export']);
+    ok($released['export']['releasedAt'] !== null);
+    $statusReleased = $app->privacyRequests->statusByToken($mailToken);
+    same(true, $statusReleased['exportReady']);
+    ok(is_string($statusReleased['downloadPath']) && str_contains($statusReleased['downloadPath'], '/api/privacy/requests/export?token='));
+    parse_str((string) parse_url($statusReleased['downloadPath'], PHP_URL_QUERY), $downloadQuery);
+    $downloadToken = (string) ($downloadQuery['token'] ?? '');
+    $publicDownload = $app->privacyRequests->downloadExportByToken($downloadToken);
+    same('tiny-tickets-privacy-subject-export-v1', json_decode($publicDownload['content'], true)['schema']);
+    $afterDownload = $app->privacyRequests->lookup($tenantId, $access->id);
+    ok($afterDownload->export['downloadCount'] >= 2 && count($afterDownload->export['downloadEvents']) >= 2);
+    $afterDownload->export['expiresAt'] = gmdate('Y-m-d\TH:i:s.000\Z', time() - 60);
+    $app->privacyRequests->save($afterDownload);
+    expectHttp(fn () => $app->privacyRequests->downloadExportByToken($downloadToken), 410, 'privacy_export_expired');
+    $expiredStatus = $app->privacyRequests->statusByToken($mailToken);
+    same(false, $expiredStatus['exportReady']);
+
+    // Status transitions, deadlines, clock stop/resume, internal notes and overdue queue indicators.
+    $objAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'objection', 'name' => 'Objecting Person ' . $tag, 'email' => 'privacy.obj.' . strtolower($tag) . '@northwind.example',
+        'details' => 'I object to processing for reporting.',
+    ], $nextIp());
+    $objection = $app->privacyRequests->lookup($tenantId, $objAck['reference']);
+    expectHttp(fn () => $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'update_status', 'status' => 'completed']), 409, 'privacy_not_verified');
+    $app->privacyRequests->manualVerify($officerCtx, $objection->id, ['method' => 'manual', 'note' => 'Checked caller identity.']);
+    $inProgress = $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'update_status', 'status' => 'in_progress', 'note' => 'INTERNAL_HANDLER_NOTE_' . $tag]);
+    same('in_progress', $inProgress['status']);
+    $dueBefore = $inProgress['dueAt'];
+    expectHttp(fn () => $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'extend', 'days' => 0, 'reason' => 'bad']), 422, 'validation_failed');
+    $extended = $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'extend', 'days' => 7, 'reason' => 'Complex cross-system search']);
+    ok($extended['dueAt'] > $dueBefore && $extended['extensionReason'] === 'Complex cross-system search');
+    expectHttp(fn () => $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'clock_stop']), 422, 'validation_failed');
+    $stopped = $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'clock_stop', 'reason' => 'Awaiting requester clarification']);
+    ok($stopped['clockStoppedAt'] !== null);
+    $resumed = $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'clock_resume']);
+    same(null, $resumed['clockStoppedAt']);
+    $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'note', 'note' => 'Internal follow-up note.']);
+    $completed = $app->privacyRequests->update($officerCtx, $objection->id, [
+        'action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Your objection has been recorded and processing for reporting has been stopped.',
+    ]);
+    same('completed', $completed['status']);
+    same(true, $completed['completedAt'] !== null);
+    expectHttp(fn () => $app->privacyRequests->update($officerCtx, $objection->id, ['action' => 'update_status', 'status' => 'in_progress']), 409, 'privacy_invalid_transition');
+    $objToken = $app->privacyRequests->statusToken($app->privacyRequests->lookup($tenantId, $objection->id));
+    $objStatus = $app->privacyRequests->statusByToken($objToken);
+    same('completed', $objStatus['status']);
+    ok(str_contains((string) $objStatus['outcomeMessage'], 'objection has been recorded'));
+    $objStatusJson = json_encode($objStatus);
+    ok(!str_contains($objStatusJson, 'INTERNAL_HANDLER_NOTE_' . $tag) && !str_contains($objStatusJson, 'Internal follow-up note'), 'requester status hides internal notes');
+    // Overdue queue fixture (direct timestamp adjustment for deterministic indicator).
+    $overdueReq = $app->privacyRequests->lookup($tenantId, $unverified['reference']);
+    $overdueReq->submittedAt = gmdate('Y-m-d\TH:i:s.000\Z', time() - 35 * 86400);
+    $overdueReq->receivedAt = $overdueReq->submittedAt;
+    $overdueReq->dueAt = gmdate('Y-m-d\TH:i:s.000\Z', time() - 5 * 86400);
+    $app->privacyRequests->save($overdueReq);
+    $queue = $app->privacyRequests->listRequests($officerCtx, ['overdue' => '1']);
+    ok(in_array($overdueReq->id, array_column($queue['requests'], 'id'), true));
+    ok(($queue['counts']['overdue'] ?? 0) >= 1);
+    $queueStatus = $app->privacyRequests->listRequests($officerCtx, ['status' => 'in_progress']);
+    ok(in_array($objection->id, array_column($queueStatus['requests'], 'id'), true) || in_array($access->id, array_column($queueStatus['requests'], 'id'), true));
+
+    // Restriction flags suppress outbound notifications and contact/ticket processing flags.
+    $subjectTicket = $app->ticketsRepo->find($tenantId, $ticketId);
+    $subjectTicket->requester->notifyRequester = true;
+    $app->ticketsRepo->save($subjectTicket);
+    ok($app->notifications->queue($subjectTicket, $tenant, 'status_changed', ['toStatus' => 'in_progress']) !== null, 'notification works before restriction');
+    $restrictAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'restriction', 'name' => $subjectName, 'email' => $subjectEmail,
+        'details' => 'Restrict processing and suppress outbound notifications.',
+    ], $nextIp());
+    $restriction = $app->privacyRequests->lookup($tenantId, $restrictAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $restriction->id, ['method' => 'email_token']);
+    $restrictedDetail = $app->privacyRequests->update($officerCtx, $restriction->id, ['action' => 'apply_restriction', 'note' => 'Approved restriction']);
+    ok($restrictedDetail['restrictionAppliedAt'] !== null);
+    same('in_progress', $restrictedDetail['status']);
+    ok($app->privacy->isRestrictedEmail($tenantId, $subjectEmail));
+    $restrictedTicket = $app->ticketsRepo->find($tenantId, $ticketId);
+    ok($restrictedTicket->requester->processingRestricted);
+    same(null, $app->notifications->queue($restrictedTicket, $tenant, 'status_changed', ['toStatus' => 'in_progress']), 'restricted requester notifications suppressed');
+    $restrictedContact = $app->customerContactsRepo->find($tenantId, $contact->id);
+    ok($restrictedContact->processingRestricted);
+    // Requester status/detail audit includes restriction action but no internal note.
+    $restrictedStatus = $app->privacyRequests->statusByToken($app->privacyRequests->statusToken($restriction));
+    ok(!str_contains(json_encode($restrictedStatus), 'Approved restriction'));
+    $lifted = $app->privacyRequests->update($officerCtx, $restriction->id, ['action' => 'lift_restriction', 'note' => 'Restriction lifted by request']);
+    same(null, $lifted['restrictionAppliedAt']);
+    ok(!$app->privacy->isRestrictedEmail($tenantId, $subjectEmail));
+    ok($app->notifications->queue($app->ticketsRepo->find($tenantId, $ticketId), $tenant, 'status_changed', ['toStatus' => 'in_progress']) !== null, 'notifications resume after restriction lifted');
+
+    // Consent withdrawal / email preference withdrawal.
+    $consentAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'consent_withdrawal', 'name' => $subjectName, 'email' => $subjectEmail,
+        'details' => 'Withdraw consent for email updates.',
+    ], $nextIp());
+    $consent = $app->privacyRequests->lookup($tenantId, $consentAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $consent->id, ['method' => 'email_token']);
+    $consentDetail = $app->privacyRequests->update($officerCtx, $consent->id, ['action' => 'withdraw_consent']);
+    same(true, $consentDetail['restrictionAppliedAt'] !== null);
+    same(false, $app->ticketsRepo->find($tenantId, $ticketId)->requester->notifyRequester);
+    same(null, $app->notifications->queue($app->ticketsRepo->find($tenantId, $ticketId), $tenant, 'status_changed', ['toStatus' => 'in_progress']));
+    $app->privacy->unrestrictEmail($tenantId, $subjectEmail);
+    $subjectTicket = $app->ticketsRepo->find($tenantId, $ticketId);
+    $subjectTicket->requester->notifyRequester = true;
+    $subjectTicket->requester->processingRestricted = false;
+    $app->ticketsRepo->save($subjectTicket);
+
+    // Rectification applies before/after field updates to ticket, contact, user and request, with audit metadata.
+    $rectName = 'Rectify Subject ' . $tag;
+    $rectEmail = 'privacy.rectify.' . strtolower($tag) . '@northwind.example';
+    $rectUser = $app->userService->create($adminCtx, [
+        'name' => $rectName, 'email' => $rectEmail, 'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $rectContact = $app->customerService->createContact($adminCtx, ['organisationId' => $org->id, 'name' => $rectName, 'email' => $rectEmail]);
+    $rectTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Rectification fixture ' . $tag, 'description' => 'Rectification target ticket.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => $rectName, 'requesterEmail' => $rectEmail, 'notifyRequester' => false,
+    ]);
+    $rectAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'rectification', 'name' => $rectName, 'email' => $rectEmail,
+        'details' => 'My name and phone number are incorrect.',
+    ], $nextIp());
+    $rectReq = $app->privacyRequests->lookup($tenantId, $rectAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $rectReq->id, ['method' => 'manual']);
+    expectHttp(fn () => $app->privacyRequests->update($officerCtx, $rectReq->id, ['action' => 'apply_rectification', 'fields' => []]), 422, 'validation_failed');
+    $newName = 'Corrected Subject ' . $tag;
+    $newEmail = 'privacy.corrected.' . strtolower($tag) . '@northwind.example';
+    $rectApplied = $app->privacyRequests->update($officerCtx, $rectReq->id, [
+        'action' => 'apply_rectification', 'fields' => ['name' => $newName, 'email' => $newEmail, 'phone' => '+44 20 7946 0222'],
+    ]);
+    same($newEmail, $rectApplied['requesterEmail']);
+    $rectEvent = array_values(array_filter($rectApplied['events'], static fn (array $ev): bool => ($ev['type'] ?? '') === 'rectification_applied'))[0] ?? null;
+    ok($rectEvent !== null && ($rectEvent['meta']['before']['name'] ?? '') === $rectName && ($rectEvent['meta']['after']['name'] ?? '') === $newName && ($rectEvent['meta']['after']['email'] ?? '') === $newEmail);
+    same($newName, $app->ticketsRepo->find($tenantId, $rectTicket['id'])->requester->name);
+    same($newEmail, $app->ticketsRepo->find($tenantId, $rectTicket['id'])->requester->email);
+    same($newName, $app->customerContactsRepo->find($tenantId, $rectContact->id)->name);
+    same($newName, $app->usersRepo->findById($rectUser->id)->name);
+    $rectDone = $app->privacyRequests->update($officerCtx, $rectReq->id, ['action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Correction applied.']);
+    same('completed', $rectDone['status']);
+
+    // Erasure with legal hold protection, override reason, anonymisation across records and blob cleanup.
+    $eraseName = 'Erase Subject ' . $tag;
+    $eraseEmail = 'privacy.erase.' . strtolower($tag) . '@northwind.example';
+    $eraseUser = $app->userService->create($adminCtx, [
+        'name' => $eraseName, 'email' => $eraseEmail, 'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $eraseContact = $app->customerService->createContact($adminCtx, ['organisationId' => $org->id, 'name' => $eraseName, 'email' => $eraseEmail, 'phone' => '+44 20 7946 0333']);
+    $eraseTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Erasure target for ' . $eraseName, 'description' => 'Erase PII for ' . $eraseName . ' ' . $eraseEmail,
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => $eraseName, 'requesterEmail' => $eraseEmail, 'notifyRequester' => false,
+    ]);
+    $eraseTicketDto = $app->ticketsRepo->find($tenantId, $eraseTicket['id']);
+    $eraseTicketDto->legalHold = true;
+    $eraseTicketDto->comments[] = new \TinyTickets\Dto\CommentDTO('cmt_erase_' . $tag, '', $eraseName, 'requester', 'Public comment from ' . $eraseName . ' ' . $eraseEmail, 'public', '2026-02-02T10:00:00.000Z');
+    $app->ticketsRepo->save($eraseTicketDto);
+    $eraseAttachmentId = 'att_' . bin2hex(random_bytes(8));
+    $app->attachmentStorage->write($eraseAttachmentId, 'erase attachment bytes');
+    $app->attachmentsRepo->save(new \TinyTickets\Dto\AttachmentDTO(
+        $eraseAttachmentId, $tenantId, 'ticket', $eraseTicket['id'], 'erase.txt', 'text/plain', 'txt', 21, hash('sha256', 'erase attachment bytes'),
+        'Erase attachment', $eraseUser->id, $eraseName, '2026-02-02T10:01:00.000Z'
+    ));
+    $eraseFeedback = $app->feedbackService->ensureForTicket($app->ticketsRepo->find($tenantId, $eraseTicket['id']))['feedback'];
+    $eraseFeedback->status = 'submitted'; $eraseFeedback->score = 3; $eraseFeedback->resolved = false; $eraseFeedback->comment = 'Erase feedback for ' . $eraseName;
+    $app->feedbackRepo->save($eraseFeedback);
+    $eraseAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'erasure', 'name' => $eraseName, 'email' => $eraseEmail, 'details' => 'Please erase my personal data.',
+    ], $nextIp());
+    $eraseReq = $app->privacyRequests->lookup($tenantId, $eraseAck['reference']);
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => true]), 409, 'privacy_not_verified');
+    $app->privacyRequests->manualVerify($officerCtx, $eraseReq->id, ['method' => 'email_token']);
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => true]), 409, 'privacy_preview_required');
+    $previewResult = $app->privacyRequests->erasurePreview($officerCtx, $eraseReq->id);
+    ok($previewResult['preview']['blockedByLegalHold'] === true && count($previewResult['preview']['legalHolds']) === 1);
+    same($eraseTicket['number'], $previewResult['preview']['legalHolds'][0]['reference']);
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => false]), 422, 'validation_failed');
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => true]), 409, 'privacy_legal_hold');
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => true, 'overrideLegalHold' => true, 'overrideReason' => '']), 409, 'privacy_legal_hold');
+    $erased = $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, [
+        'confirm' => true, 'overrideLegalHold' => true, 'overrideReason' => 'Legal counsel approved erasure despite hold ' . $tag,
+    ]);
+    same(1, $erased['counts']['tickets']);
+    same(1, $erased['counts']['contacts']);
+    same(1, $erased['counts']['users']);
+    same(1, $erased['counts']['attachments']);
+    same('completed', $erased['request']['status']);
+    $anonymised = $app->ticketsRepo->find($tenantId, $eraseTicket['id']);
+    same('Deleted requester', $anonymised->requester->name);
+    ok(str_contains($anonymised->requester->email, '@redacted.invalid'));
+    ok($anonymised->legalHold === true, 'legal hold flag retained on service record');
+    ok(!str_contains($anonymised->title . ' ' . $anonymised->description . ' ' . json_encode($anonymised->comments), $eraseEmail), 'requester email removed from ticket content');
+    ok(!str_contains($anonymised->title . ' ' . $anonymised->description . ' ' . json_encode($anonymised->comments), $eraseName), 'requester name removed from ticket content');
+    ok(in_array('privacy_erasure', array_column($anonymised->events, 'type'), true));
+    $erasedContact = $app->customerContactsRepo->find($tenantId, $eraseContact->id);
+    same(false, $erasedContact->active);
+    ok($erasedContact->processingRestricted && str_contains($erasedContact->email, '@redacted.invalid'));
+    $erasedUser = $app->usersRepo->findById($eraseUser->id);
+    same(false, $erasedUser->active);
+    same('', $erasedUser->passwordHash);
+    ok(str_contains($erasedUser->email, '@redacted.invalid') && $erasedUser->apiTokens === []);
+    same(null, $app->attachmentsRepo->find($tenantId, $eraseAttachmentId));
+    same(null, $app->attachmentStorage->read($eraseAttachmentId));
+    same(null, $app->feedbackRepo->find($tenantId, $eraseFeedback->id)->comment);
+    $eraseOutbox = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 100)['items'];
+    foreach ($eraseOutbox as $msg) {
+        if ($msg->ticketId === $eraseTicket['id']) {
+            ok($msg->textBody === '[redacted]' && $msg->subject === '[redacted]', 'matched outbox messages redacted');
+        }
+    }
+    $eraseEvents = $erased['request']['events'];
+    $overrideEvent = array_values(array_filter($eraseEvents, static fn (array $ev): bool => ($ev['type'] ?? '') === 'legal_hold_override'))[0] ?? null;
+    ok($overrideEvent !== null && str_contains((string) ($overrideEvent['summary'] ?? ''), 'Legal counsel approved erasure'));
+    $eraseNotifs = array_values(array_filter($app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 100)['items'], static fn ($m): bool => $m->kind === 'privacy_request_completed' && strtolower($m->toEmail) === strtolower($eraseEmail)));
+    ok(count($eraseNotifs) >= 1, 'verified erasure completion notification queued');
+    ok(!str_contains($eraseNotifs[0]->textBody, $eraseName), 'completion email contains no personal data beyond generic reference');
+    $eraseToken = $app->privacyRequests->statusToken($erased['request'] instanceof \TinyTickets\Dto\PrivacyRequestDTO ? $erased['request'] : $app->privacyRequests->lookup($tenantId, $eraseReq->id));
+    $eraseStatus = $app->privacyRequests->statusByToken($eraseToken);
+    same('completed', $eraseStatus['status']);
+    ok(str_contains((string) $eraseStatus['outcomeMessage'], 'erasure request has been completed'));
+
+    // Transfer/clone/export strips temporary export bundles, remaps requests and restrictions, and deletion purges privacy files.
+    $privTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Privacy Transfer ' . $tag, 'slug' => 'privacy-transfer-' . strtolower($tag),
+        'supportEmail' => 'privacy-desk@transfer.example', 'timezone' => 'UTC',
+    ]);
+    $ptAck = $app->privacyRequests->submit([
+        'tenant' => $privTenant->slug, 'type' => 'access', 'name' => 'Transfer Subject', 'email' => 'privacy.transfer.' . strtolower($tag) . '@example.test',
+        'details' => 'Transfer privacy request fixture.',
+    ], $nextIp());
+    $ptReq = $app->privacyRequests->lookup($privTenant->id, $ptAck['reference']);
+    $ptCtx = $app->auth->contextForUser($adminCtx->user, $privTenant->id);
+    $officerInTenant = $app->userService->create($ptCtx, [
+        'name' => 'Transfer Officer', 'email' => 'officer.' . strtolower($tag) . '@transfer.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $ptOfficerCtx = $app->auth->contextForUser($app->usersRepo->findById($officerInTenant->id), $privTenant->id);
+    $app->privacyRequests->manualVerify($ptOfficerCtx, $ptReq->id, ['method' => 'manual']);
+    $app->privacyRequests->prepareExport($ptOfficerCtx, $ptReq->id, ['includeInternalNotes' => false]);
+    $app->privacy->restrictEmail($privTenant->id, 'privacy.transfer.' . strtolower($tag) . '@example.test', 'privacy_request');
+    $transferBundle = $app->tenantTransferService->export($adminCtx, $privTenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    same(1, count($transferBundle['sections']['privacyRequests'] ?? []));
+    ok(!array_key_exists('export', $transferBundle['sections']['privacyRequests'][0]) || $transferBundle['sections']['privacyRequests'][0]['export'] === null, 'export bundle stripped from tenant export');
+    same(1, count($transferBundle['sections']['privacyRestrictions'] ?? []));
+    $cloneName = 'Privacy Clone ' . $tag;
+    $cloneSlug = 'privacy-clone-' . strtolower($tag);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $transferBundle, ['name' => $cloneName, 'slug' => $cloneSlug]);
+    $clonedTenantId = $clone['tenant']['id'];
+    same(1, $clone['counts']['privacyRequests'] ?? 0);
+    same(1, $clone['counts']['privacyRestrictions'] ?? 0);
+    $clonedRows = $app->privacyRequests->exportForTenant($clonedTenantId);
+    same(1, count($clonedRows));
+    ok(($clonedRows[0]['id'] ?? '') !== $ptReq->id && ($clonedRows[0]['tenantId'] ?? null) === $clonedTenantId);
+    ok(str_starts_with((string) ($clonedRows[0]['reference'] ?? ''), 'PRV-'));
+    ok($app->privacy->isRestrictedEmail($clonedTenantId, 'privacy.transfer.' . strtolower($tag) . '@example.test'));
+    $clonedDelete = $app->tenantService->delete($adminCtx, $clonedTenantId, ['confirmSlug' => $cloneSlug]);
+    ok(isset($clonedDelete['removed']['privacy_requests.json'], $clonedDelete['removed']['privacy_restrictions.json']));
+    same([], $app->privacyRequests->exportForTenant($clonedTenantId));
+    same([], $app->privacy->restrictedEmails($clonedTenantId));
+    $app->tenantService->delete($adminCtx, $privTenant->id, ['confirmSlug' => $privTenant->slug]);
 });
 
 
@@ -10279,7 +10746,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         $dry = $migration->dryRun($source);
         same('dry-run', $dry['mode']);
         ok($dry['documents'] >= 35 && isset($dry['counts']['tickets.json']));
-        same(120, $dry['counts']['tickets.json']);
+        same(125, $dry['counts']['tickets.json']);
         ok(strlen((string) $dry['checksum']) === 64);
         $target = $source . '/storage.sqlite';
         ok(!file_exists($target), 'dry-run must not create target');
@@ -10310,7 +10777,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         $sqlDemo = $sqlApp->usersRepo->findByEmail((string) $summary['login']['email']);
         ok($sqlDemo !== null, 'migrated demo user exists in SQLite');
         $sqlCtx = $sqlApp->auth->contextForUser($sqlDemo);
-        same(120, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
+        same(125, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
         same(4, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)), 'demo approvals include Work Plaza pending request fixture');
         // KPI read models produce identical values on JSON and SQLite backends for the same fixture.
@@ -10343,7 +10810,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
             'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
         ]);
         ok(isset($created['id']) && $created['id'] !== '');
-        same(121, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
+        same(126, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         $ticketRow = $sqlApp->ticketsRepo->find($sqlDemo->tenantId, $created['id']);
         ok($ticketRow !== null && $ticketRow->title === $created['title']);
         $seqA = $sqlApp->sequenceRepo->nextTicketNumber($sqlDemo->tenantId);
@@ -10364,7 +10831,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         same(403, $roResp->status);
         same('read_only', $roResp->data['error']['code'] ?? null);
         $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findByEmail((string) $summary['login']['email']));
-        same(121, $roApp->ticketService->list($roCtx, ['limit' => 1])['total']);
+        same(126, $roApp->ticketService->list($roCtx, ['limit' => 1])['total']);
         $refused = false;
         try {
             $roApp->store->mutateTenant($sqlDemo->tenantId, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);

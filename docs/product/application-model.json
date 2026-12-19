@@ -543,6 +543,15 @@
       "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval."
     },
     {
+      "id": "app:tiny_tickets:privacy_officer",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Handles GDPR/privacy data-subject requests, subject exports, erasure/anonymisation preparation, rectification, restriction, objection and privacy audit workflows.",
+      "mapsToOrgRoles": [],
+      "label": "Privacy Officer",
+      "description": "Handles GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows."
+    },
+    {
       "id": "app:tiny_tickets:incident_coordinator",
       "type": "process",
       "scope": "tenant/queue/ci",
@@ -3373,6 +3382,38 @@
       "docs": [
         "docs/platform-shell.md"
       ]
+    },
+    {
+      "id": "privacy_request_centre",
+      "label": "Privacy request centre (GDPR data-subject requests)",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Public privacy intake with signed verification/status links, privacy officer staff queue, lifecycle/deadline/audit workflow, server-side subject export bundles with expiry and signed downloads, erasure preview/anonymisation with legal-hold protection, rectification, restriction suppression, consent withdrawal and tenant lifecycle handling.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "self_service_portal",
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Dto/PrivacyRequestDTO.php",
+        "src/Services/PrivacyService.php",
+        "src/Services/PrivacyRequestService.php",
+        "src/Controllers/PrivacyController.php",
+        "public/assets/js/pages/privacy.js",
+        "docs/privacy-requests.md"
+      ],
+      "issues": [],
+      "docs": [
+        "docs/privacy-requests.md"
+      ]
     }
   ],
   "views": [
@@ -6128,6 +6169,45 @@
         "Restricted drawers warn when no active direct drawer admin exists while tenant administrators retain break-glass access",
         "ACL and inheritance changes are audited and cloned with remapped references",
         "Administrators can refresh existing LDAP users directory groups with timestamps and failure details without waiting for logins"
+      ]
+    },
+    {
+      "id": "DEC-050",
+      "title": "Make Privacy & data an actionable GDPR request centre with verified exports, erasure and restriction workflows",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "The privacy page only provided information and email contact instructions; there was no request intake, signed identity verification, status tracking, staff queue, subject export, erasure/anonymisation, rectification, restriction enforcement or privacy audit log.",
+      "decision": "Extend PrivacyService with tenant privacy_restrictions.json email suppression checked by NotificationService and add PrivacyRequestService/PrivacyRequestDTO in privacy_requests.json with public tenant-scoped intake (honeypot, per-email/IP rate limit, generic acknowledgement), signed HMAC verification/status/export tokens, redacted requester status view, privacy.manage permission and privacy_officer role, staff queue/detail/actions for lifecycle transitions, manual verification, deadline extension, clock stop/resume, internal/requester audit events, subject export bundle preparation/redaction/release/signed short-lived download with download audit, erasure preview and confirmed anonymisation with legal-hold blocks and mandatory override reason across tickets, service requests, contacts, users, outbox, feedback and attachment blobs, rectification before/after audit, restriction/lift suppression, consent withdrawal, tenant export/clone remapping, cascade deletion and demo fixtures. Policy lives in config/itsm/privacy.json; UI is integrated into #/privacy.",
+      "rationale": "Requesters can exercise privacy rights from the public trust-centre page and verify identity safely, while authorised handlers get an auditable operational workflow that preserves non-personal service history and tenant isolation.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Leave requests to manual email handling",
+        "Email unredacted exports or deletion confirmations without verification",
+        "Delete entire incident records and break auditability",
+        "Apply restriction only in the UI without suppressing notifications"
+      ],
+      "components": [
+        "platform_core",
+        "incidents",
+        "service_requests",
+        "customers_contracts",
+        "attachments",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Public requesters receive generic acknowledgements and signed links; no personal data is disclosed before verification",
+        "Privacy handlers have a tenant-scoped queue with deadline/overdue indicators and immutable-style audit events",
+        "Subject exports are generated server-side from tenant data, exclude third-party/internal content by default and expire behind signed links",
+        "Erasure anonymises matching records while respecting legal holds and retaining non-personal service/audit records",
+        "Restriction flags suppress outbound service notifications and privacy files transfer/clone/purge with the tenant"
       ]
     }
   ]

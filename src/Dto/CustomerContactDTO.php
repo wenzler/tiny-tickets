@@ -25,6 +25,7 @@ final class CustomerContactDTO
         public string $notes,
         public string $createdAt,
         public string $updatedAt,
+        public bool $processingRestricted = false,
     ) {
     }
 
@@ -49,6 +50,7 @@ final class CustomerContactDTO
             (string) ($data['notes'] ?? ''),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (bool) ($data['processingRestricted'] ?? false),
         );
     }
 
@@ -73,6 +75,7 @@ final class CustomerContactDTO
             'notes' => $this->notes,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'processingRestricted' => $this->processingRestricted,
         ];
     }
 }

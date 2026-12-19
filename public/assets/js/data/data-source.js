@@ -620,8 +620,21 @@ export class HttpDataSource {
   }
   async downloadDrawerFile(id) { return this.http.download(`/drawer/files/${encodeURIComponent(id)}/content?download=1`); }
 
-  // --- Privacy (public) ----------------------------------------------------
+  // --- Privacy (public and staff request centre) ---------------------------
   async unsubscribe(token) {
     return (await this.http.post('/privacy/unsubscribe', { token })).data;
   }
+  async getPrivacyRequestOptions(params = {}) { return (await this.http.get('/privacy/request-options', params)).data; }
+  async submitPrivacyRequest(payload) { return (await this.http.post('/privacy/requests', payload)).data; }
+  async getPrivacyRequestStatus(token) { return (await this.http.get('/privacy/requests/status', { token })).data; }
+  async verifyPrivacyRequest(token) { return (await this.http.post('/privacy/requests/verify', { token })).data; }
+  async listPrivacyRequests(params = {}) { return (await this.http.get('/privacy/requests', params)).data; }
+  async getPrivacyRequest(id) { return (await this.http.get(`/privacy/requests/${encodeURIComponent(id)}`)).data; }
+  async updatePrivacyRequest(id, payload) { return (await this.http.patch(`/privacy/requests/${encodeURIComponent(id)}`, payload)).data; }
+  async verifyPrivacyRequestStaff(id, payload = {}) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/verify`, payload)).data; }
+  async preparePrivacyExport(id, payload = {}) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/export`, payload)).data; }
+  async downloadPrivacyExport(id) { return this.http.download(`/privacy/requests/${encodeURIComponent(id)}/export`); }
+  async previewPrivacyErasure(id) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/erasure/preview`, {})).data; }
+  async executePrivacyErasure(id, payload) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/erasure/execute`, payload)).data; }
+  async getPrivacyRequestLinks(id) { return (await this.http.get(`/privacy/requests/${encodeURIComponent(id)}/links`)).data; }
 }

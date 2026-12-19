@@ -258,6 +258,14 @@
       "rank": 25,
       "color": "info",
       "permission": "app:work_plaza:products.manage"
+    },
+    {
+      "id": "app:tiny_tickets:privacy_officer",
+      "label": "Privacy Officer",
+      "description": "Handles GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows.",
+      "rank": 36,
+      "color": "success",
+      "permission": "app:tiny_tickets:privacy.manage"
     }
   ]
 }

@@ -319,6 +319,7 @@ final class DemoSeeder
         $this->seedVerificationDataGovernance();
         $this->seedVerificationMajorIncident();
         $this->seedVerificationWorkPlaza();
+        $this->seedVerificationPrivacy();
         $this->seedAppCredentials();
     }
 
@@ -1490,6 +1491,102 @@ final class DemoSeeder
             ]);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
+        }
+    }
+
+    /**
+     * Standing privacy request centre fixtures covering request types, states,
+     * verification, release, restriction and erasure/anonymisation.
+     */
+    private function seedVerificationPrivacy(): void
+    {
+        try {
+            $ctx = $this->ctx;
+            $tenantId = $this->tenantId;
+            $frontend = $this->app->privacyRequests;
+            $mkTicket = function (string $title, string $name, string $email) use ($ctx): void {
+                $this->app->ticketService->create($ctx, [
+                    'title' => $title,
+                    'description' => 'Privacy verification fixture incident for ' . $email . '.',
+                    'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+                    'requesterName' => $name, 'requesterEmail' => $email, 'notifyRequester' => false,
+                ]);
+            };
+            $mk = function (string $type, string $name, string $email, string $details) use ($frontend): \TinyTickets\Dto\PrivacyRequestDTO {
+                $result = $frontend->submit([
+                    'type' => $type, 'name' => $name, 'email' => $email, 'details' => $details, 'tenant' => $this->tenantSlug,
+                ], '127.0.0.1');
+                $request = $frontend->lookup($this->tenantId, (string) $result['reference']);
+                if ($request === null) {
+                    throw new \RuntimeException('Privacy fixture request was not created.');
+                }
+                return $request;
+            };
+
+            // Pending verification + overdue fixture.
+            $pending = $mk('restriction', 'Pending Person', 'privacy.pending@northwind.example', 'Please restrict processing of my support records while I verify my identity.');
+            $pending->submittedAt = gmdate('Y-m-d\TH:i:s.000\Z', time() - 38 * 86400);
+            $pending->receivedAt = $pending->submittedAt;
+            $pending->dueAt = gmdate('Y-m-d\TH:i:s.000\Z', time() - 8 * 86400);
+            $pending->updatedAt = $pending->submittedAt;
+            $frontend->save($pending);
+
+            // Verified request awaiting handler progress.
+            $verifiedOnly = $mk('access', 'Verified Person', 'privacy.verified@northwind.example', 'Please confirm my verified access request is queued for handling.');
+            $frontend->manualVerify($ctx, $verifiedOnly->id, ['method' => 'email_token']);
+
+            // Completed access request with prepared, released and downloadable export.
+            $mkTicket('Privacy access fixture incident', 'Access Person', 'privacy.access@northwind.example');
+            $access = $mk('access', 'Access Person', 'privacy.access@northwind.example', 'Please provide a copy of the personal data held about me.');
+            $frontend->manualVerify($ctx, $access->id, ['method' => 'email_token', 'note' => 'Verification email confirmed for demo fixture.']);
+            $frontend->prepareExport($ctx, $access->id, ['includeInternalNotes' => false]);
+            $frontend->update($ctx, $access->id, ['action' => 'release_export']);
+            $frontend->update($ctx, $access->id, ['action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Your subject access export was released via a short-lived signed download link.']);
+
+            // Verified in-progress access/portability request with a ready export awaiting release.
+            $mkTicket('Privacy export ready fixture incident', 'Export Person', 'privacy.export@northwind.example');
+            $ready = $mk('portability', 'Export Person', 'privacy.export@northwind.example', 'Please provide a portable machine-readable copy of my data.');
+            $frontend->manualVerify($ctx, $ready->id, ['method' => 'email_token']);
+            $frontend->prepareExport($ctx, $ready->id, ['includeInternalNotes' => false]);
+            $frontend->update($ctx, $ready->id, ['action' => 'release_export']);
+
+            // Active processing restriction fixture.
+            $mkTicket('Privacy restriction fixture incident', 'Restricted Person', 'privacy.restricted@northwind.example');
+            $restriction = $mk('restriction', 'Restricted Person', 'privacy.restricted@northwind.example', 'Please restrict processing and stop automated service update emails.');
+            $frontend->manualVerify($ctx, $restriction->id, ['method' => 'manual', 'note' => 'Identity checked by phone callback.']);
+            $frontend->update($ctx, $restriction->id, ['action' => 'apply_restriction', 'note' => 'Restriction applied for demo fixture.']);
+
+            // Completed erasure/anonymisation fixture.
+            $mkTicket('Privacy erasure fixture incident', 'Erased Person', 'privacy.erased@northwind.example');
+            $erasure = $mk('erasure', 'Erased Person', 'privacy.erased@northwind.example', 'Please erase my personal data where no retention obligation applies.');
+            $frontend->manualVerify($ctx, $erasure->id, ['method' => 'email_token']);
+            $frontend->erasurePreview($ctx, $erasure->id);
+            $frontend->executeErasure($ctx, $erasure->id, ['confirm' => true]);
+
+            // Applied rectification fixture.
+            $mkTicket('Privacy rectification fixture incident', 'Old Rectify Name', 'privacy.rectify@northwind.example');
+            $rectify = $mk('rectification', 'Old Rectify Name', 'privacy.rectify@northwind.example', 'Please correct my contact name and phone number.');
+            $frontend->manualVerify($ctx, $rectify->id, ['method' => 'email_token']);
+            $frontend->update($ctx, $rectify->id, ['action' => 'apply_rectification', 'fields' => ['name' => 'Corrected Rectify Name', 'phone' => '+44 20 7946 0999']]);
+            $frontend->update($ctx, $rectify->id, ['action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Your correction request was applied to matching incident and contact records.']);
+
+            // Objection in progress and complaint withdrawn fixtures.
+            $objection = $mk('objection', 'Objecting Person', 'privacy.objection@northwind.example', 'I object to automated processing of my incident data for reporting.');
+            $frontend->manualVerify($ctx, $objection->id, ['method' => 'manual']);
+            $frontend->update($ctx, $objection->id, ['action' => 'update_status', 'status' => 'in_progress', 'note' => 'Objection routed to privacy officer review.']);
+            $complaint = $mk('complaint', 'Complaint Person', 'privacy.complaint@northwind.example', 'General privacy enquiry about how email notifications are handled.');
+            $frontend->update($ctx, $complaint->id, ['action' => 'update_status', 'status' => 'withdrawn', 'note' => 'Requester withdrew the enquiry.']);
+
+            // Rejected request fixture and consent withdrawal fixture.
+            $rejected = $mk('access', 'Rejected Person', 'privacy.rejected@northwind.example', 'Please send me all records matching my email address.');
+            $frontend->manualVerify($ctx, $rejected->id, ['method' => 'manual']);
+            $frontend->update($ctx, $rejected->id, ['action' => 'update_status', 'status' => 'rejected', 'outcomeMessage' => 'We could not verify the identity or scope of this request; contact the privacy team for assistance.']);
+            $consent = $mk('consent_withdrawal', 'Consent Person', 'privacy.consent@northwind.example', 'Please withdraw my consent for email updates.');
+            $frontend->manualVerify($ctx, $consent->id, ['method' => 'email_token']);
+            $frontend->update($ctx, $consent->id, ['action' => 'withdraw_consent']);
+            $frontend->update($ctx, $consent->id, ['action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Email updates have been withdrawn for matching records.']);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] privacy verification fixtures skipped: ' . $e->getMessage());
         }
     }
 

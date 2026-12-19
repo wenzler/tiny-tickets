@@ -33,6 +33,7 @@
       "app:tiny_tickets:knowledge.publish",
       "app:tiny_tickets:knowledge.viewAll",
       "app:tiny_tickets:major_incidents.manage",
+      "app:tiny_tickets:privacy.manage",
       "app:tiny_tickets:problems.close",
       "app:tiny_tickets:problems.create",
       "app:tiny_tickets:problems.manage",
@@ -371,6 +372,14 @@
     ],
     "app:work_plaza:product_manager": [
       "app:work_plaza:products.manage"
+    ],
+    "app:tiny_tickets:privacy_officer": [
+      "app:tiny_tickets:privacy.manage",
+      "app:tiny_tickets:tickets.viewAll",
+      "app:tiny_tickets:customers.view",
+      "app:tiny_tickets:reports.view",
+      "app:tiny_tickets:tasks.view",
+      "app:tiny_tickets:approvals.view"
     ]
   }
 }
