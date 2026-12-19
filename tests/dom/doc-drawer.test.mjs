@@ -49,6 +49,7 @@ function baseMeta() {
         { id: 'pdf', label: 'PDF document', extensions: ['pdf'] },
         { id: 'odt', label: 'OpenDocument text', extensions: ['odt'] },
         { id: 'docx', label: 'Word document', extensions: ['docx'] },
+        { id: 'drawio', label: 'draw.io diagram', extensions: ['drawio'] },
       ],
     },
     drawerVisibilities: [{ id: 'tenant', label: 'Tenant-wide read' }, { id: 'restricted', label: 'Restricted' }],
@@ -148,7 +149,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -691,9 +692,10 @@ test('Doc Drawer upload modal lists allowed file types, OpenDocument support and
   assert.match(modal.querySelector('[data-upload-limits]').textContent, /PNG image \(\.png\)/);
   assert.match(modal.querySelector('[data-upload-limits]').textContent, /OpenDocument text \(\.odt\)/);
   assert.match(modal.querySelector('[data-upload-limits]').textContent, /Word document \(\.docx\)/);
+  assert.match(modal.querySelector('[data-upload-limits]').textContent, /draw\.io diagram \(\.drawio\)/);
   assert.match(modal.querySelector('[data-upload-limits]').textContent, /Maximum upload size: 2\.0 MB/);
   const accept = modal.querySelector('#drawer-file-input').getAttribute('accept');
-  assert.equal(accept, '.png,.pdf,.odt,.docx');
+  assert.equal(accept, '.png,.pdf,.odt,.docx,.drawio');
 });
 
 
@@ -874,6 +876,139 @@ test('Doc Drawer snapshot manifest without PDF distinguishes audit-only signatur
   } finally {
     globalThis.FileReader = originalFileReader;
   }
+});
+
+test('Doc Drawer draw.io embeds render offline SVG in pages and show clear errors without rendering fenced examples', async () => {
+  const base = pageDetail();
+  const diagramMarkdown = "# Architecture\n\n:::drawio{\"fileId\":\"drf_diagram\",\"caption\":\"Service map\",\"height\":360}\n\n```\n:::drawio{\"fileId\":\"drf_code\"}\n```\n";
+  const publishedRevision = { ...base.revision, status: 'published', markdown: diagramMarkdown };
+  const basePage = {
+    ...base,
+    node: { ...base.node, currentRevisionId: 'drev_2', publishedRevisionId: 'drev_2' },
+    revision: publishedRevision,
+    publishedRevision,
+    permissions: { ...base.permissions, canCreateManifest: false, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    workflow: { status: 'published' },
+    revisions: [{ ...base.revisions[0], id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published', isCurrent: true }],
+    manifests: [],
+  };
+  let currentPage = basePage;
+  let diagramCalls = [];
+  stubDataSource({
+    getDrawerNode: async () => currentPage,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async () => ({ comments: [], permissions: { canComment: false, canResolve: false }, revisionId: 'drev_2' }),
+    listDrawerManifests: async (nodeId) => ({ nodeId, drawerId: 'drw_1', revisionId: 'drev_2', total: 0, manifests: [], permissions: { canCreate: false, canSign: false, canManage: false, canSeeDrafts: false } }),
+    getDrawerDiagram: async (fileId) => {
+      diagramCalls.push(fileId);
+      if (fileId === 'drf_diagram') {
+        return { fileId, filename: 'architecture.drawio', svg: '<svg xmlns="http://www.w3.org/2000/svg" data-test-drawio="1" width="120" height="50"><rect width="100" height="40" fill="#dae8fc"/></svg>', width: 120, height: 50, title: 'Service map', warnings: [] };
+      }
+      if (fileId === 'drf_bad') throw new Error('Unable to render draw.io diagram: broken XML');
+      throw new Error('The requested resource was not found.');
+    },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const figure = await waitFor(() => document.querySelector('[data-drawio-embed][data-drawio-file-id="drf_diagram"]'));
+  await waitFor(() => figure.querySelector('[data-drawio-svg="drf_diagram"]'));
+  assert.match(figure.textContent, /Service map/);
+  assert.match(figure.textContent, /Download \.drawio/);
+  assert.equal(figure.querySelector('[data-drawio-download]').getAttribute('href'), '/api/drawer/files/drf_diagram/content?download=1');
+  assert.ok(figure.querySelector('.tt-drawio-canvas svg[data-test-drawio="1"]'), 'sanitized SVG rendered offline in page view');
+  assert.equal(figure.dataset.drawioLoaded, '1');
+  assert.equal(figure.querySelector('svg').style.maxHeight, '360px');
+  assert.equal(document.querySelector('[data-drawio-embed][data-drawio-file-id="drf_code"]'), null, 'fenced drawio example remains code');
+
+  // Missing/corrupt diagram and malformed embed blocks show clear errors.
+  currentPage = { ...basePage, revision: { ...publishedRevision, markdown: ':::drawio{"fileId":"drf_bad"}\n\n:::drawio{"fileId":"drf_missing"}\n\n:::drawio{bad}' } };
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const badFigure = await waitFor(() => document.querySelector('[data-drawio-embed][data-drawio-file-id="drf_bad"]'));
+  const badError = await waitFor(() => badFigure.querySelector('[data-drawio-error="drf_bad"]'));
+  assert.match(badError.textContent, /Unable to render draw\.io diagram: broken XML/);
+  assert.equal(badFigure.dataset.drawioError, '1');
+  const missingFigure = await waitFor(() => document.querySelector('[data-drawio-embed][data-drawio-file-id="drf_missing"]'));
+  const missingError = await waitFor(() => missingFigure.querySelector('[data-drawio-error="drf_missing"]'));
+  assert.match(missingError.textContent, /The requested resource was not found/);
+  const malformed = await waitFor(() => document.querySelector('[data-drawio-embed-error]:not([data-drawio-error])'));
+  assert.match(malformed.textContent, /Invalid draw\.io embed/);
+  assert.ok(diagramCalls.includes('drf_bad') && diagramCalls.includes('drf_missing'));
+});
+
+test('Doc Drawer file page previews draw.io diagrams as rendered SVG and shows a clear error when invalid', async () => {
+  const fileNode = {
+    node: { id: 'drn_diagram', drawerId: 'drw_1', parentId: null, type: 'file', title: 'Architecture diagram', restricted: false, currentFileId: 'drf_diagram', children: [], breadcrumbs: [] },
+    drawer: { id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', archived: false },
+    permissions: { canEdit: true, canManage: true },
+    file: { id: 'drf_diagram', filename: 'architecture.drawio', extension: 'drawio', mime: 'application/xml; charset=utf-8', sizeBytes: 512, sha256: 'abc123def456', uploadedByName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z' },
+    files: [{ id: 'drf_diagram', filename: 'architecture.drawio', extension: 'drawio', mime: 'application/xml; charset=utf-8', sizeBytes: 512, sha256: 'abc123def456', uploadedByName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z' }],
+    limits: { effectiveMaxBytes: 1048576 },
+  };
+  let shouldFail = false;
+  stubDataSource({
+    getDrawerNode: async () => fileNode,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    getDrawerDiagram: async () => {
+      if (shouldFail) throw new Error('Unable to render draw.io diagram: invalid XML');
+      return { fileId: 'drf_diagram', filename: 'architecture.drawio', svg: '<svg xmlns="http://www.w3.org/2000/svg" data-test-drawio-file="1"><rect width="80" height="30"/></svg>', width: 80, height: 30, title: 'Architecture', warnings: ['This file contains 2 diagram pages; the first page is rendered.'] };
+    },
+  });
+  await renderDrawerFilePage({ params: { id: 'drn_diagram' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-drawio-file-preview] svg[data-test-drawio-file="1"]'));
+  assert.match(body.textContent, /architecture\.drawio/);
+  assert.match(body.textContent, /This file contains 2 diagram pages/);
+  assert.equal(body.querySelector('.tt-drawer-file-frame'), null);
+  shouldFail = true;
+  await renderDrawerFilePage({ params: { id: 'drn_diagram' }, query: {}, isCurrent: () => true });
+  const error = await waitFor(() => document.querySelector('[data-drawio-file-error]'));
+  assert.match(error.textContent, /Unable to render draw\.io diagram: invalid XML/);
+});
+
+test('Doc Drawer editor inserts a draw.io embed block from an uploaded diagram with caption and height', async () => {
+  const saved = [];
+  const diagramCalls = [];
+  stubDataSource({
+    getDrawerNode: async () => pageDetail(),
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerDiagrams: async (drawerId) => {
+      diagramCalls.push(drawerId);
+      return { drawerId, diagrams: [{ nodeId: 'drn_diagram', fileId: 'drf_diagram', title: 'Architecture diagram', filename: 'architecture.drawio' }], total: 1 };
+    },
+    saveDrawerPage: async (id, payload) => { saved.push({ id, payload }); return pageDetail(); },
+  });
+  await renderDrawerEditorPage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#drawer-edit-title'));
+  let mode = 'wysiwyg';
+  try {
+    await waitFor(() => {
+      const fb = body.querySelector('[data-drawer-editor-fallback]');
+      const host = body.querySelector('[data-drawer-editor-host]');
+      if (!fb.hidden) { mode = 'fallback'; return true; }
+      if (host.querySelector('.milkdown') || host.querySelector('[contenteditable]')) return true;
+      return false;
+    }, { timeout: 7000 });
+  } catch (error) {
+    mode = 'fallback';
+  }
+  if (mode === 'fallback') {
+    const fb = body.querySelector('[data-drawer-editor-fallback]');
+    fb.hidden = false;
+    fb.value = '# VPN maintenance summary\n\nExisting draft text.';
+  }
+  document.querySelector('[data-action="insert-drawio"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Insert draw\.io diagram/);
+  assert.match(modal.textContent, /Architecture diagram \(architecture\.drawio\)/);
+  modal.querySelector('#drawer-insert-drawio-file').value = 'drf_diagram';
+  modal.querySelector('#drawer-insert-drawio-caption').value = 'Architecture';
+  modal.querySelector('#drawer-insert-drawio-height').value = '360';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+  assert.deepEqual(diagramCalls, ['drw_1']);
+  document.querySelector('[data-action="save-page"]').click();
+  await waitFor(() => saved.length === 1);
+  assert.match(saved[0].payload.markdown, /:::drawio\{"fileId":"drf_diagram","caption":"Architecture","height":360\}/);
 });
 
 test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigation', async () => {

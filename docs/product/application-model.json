@@ -3334,7 +3334,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3351,7 +3351,8 @@
         "src/Services/TenantTransferService.php",
         "src/Support/DrawerManifestVerifier.php",
         "bin/verify-drawer-manifest",
-        "src/Dto/DrawerRevisionDTO.php"
+        "src/Dto/DrawerRevisionDTO.php",
+        "src/Support/DrawioRenderer.php"
       ]
     },
     {
@@ -6243,6 +6244,38 @@
         "Audit signatures (identity/role/time/hash) are visually and structurally distinct from optional ES256 cryptographic signatures",
         "JSON+PDF audit bundles can be independently verified by the offline CLI without bootstrapping the application",
         "Manifest PDF blobs and metadata transfer/clone with reference/hash remapping and are purged with tenant deletion"
+      ]
+    },
+    {
+      "id": "DEC-052",
+      "title": "Render draw.io diagram embeds offline as sanitized SVG with validated immutable .drawio uploads",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer accepted .drawio uploads but had no way to embed/render diagrams in pages, pin diagram hashes in revision manifests, print diagrams or surface clear errors offline without adding an external viewer/CDN or server-side browser.",
+      "decision": "Add DrawioRenderer (dependency-free XML parser supporting uncompressed and raw-deflate/base64 draw.io diagrams, whitelisted style/shape/edge geometry, sanitized XML-escaped labels, 1500-cell and maxDiagramBytes limits, DOCTYPE/ENTITY rejection) and GET /api/drawer/files/{id}/diagram plus GET /api/drawer/drawers/{id}/diagrams. Add :::drawio{fileId,caption,height} Markdown blocks validated on save and ignored in fenced code blocks; detect embed fileIds in createRevision so revision attachment manifests and signed snapshot manifests pin .drawio hashes. Render offline SVG inline in page view/file preview with clear missing/corrupt/malformed errors and print CSS; add editor Insert draw.io modal using listDrawerDiagrams and revision setMarkdown. Remap embed fileIds during tenant transfer/clone, cover demo fixtures, docs and PHP/DOM tests. Defer in-browser draw.io editing (Phase 2) to a documented later slice.",
+      "rationale": "Teams can keep private/offline draw.io architecture and runbook diagrams versioned and hash-verifiable inside Doc Drawer without relying on external services or heavy rendering dependencies.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Embed an external draw.io viewer/CDN violating offline operation",
+        "Pass through raw SVG from uploaded XML creating XSS risk",
+        "Add a headless browser or PHP DOM extension dependency",
+        "Defer embedding until a full browser editor is built"
+      ],
+      "components": [
+        "doc_drawer"
+      ],
+      "consequences": [
+        "Validated .drawio files remain immutable content-addressed versions and are pinned in revision and snapshot manifests",
+        "Pages and print/PDF render diagrams offline as sanitized SVG with explicit errors for missing, corrupt or malformed diagrams",
+        "Editor authors can insert visible drawer diagrams with caption/height controls while fenced code examples remain literal text",
+        "Transfer/clone rewrites embed fileIds alongside drawer-file:// references and cascade deletion removes diagram blobs"
       ]
     }
   ]

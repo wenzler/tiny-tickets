@@ -260,6 +260,7 @@
         ],
         "markdown": "# {{title}}\n\n**Reporting date:** {{date}}  \n**Project manager:**  \n**Status:** On track / At risk / Off track\n\n## Executive summary\n\nSummarise overall delivery health, scope, timeline and cost in a few sentences.\n\n## Progress\n\n### Completed this period\n\n- \n\n### In progress\n\n- \n\n### Planned next period\n\n- \n\n## Decisions\n\n| Decision | Owner | Date | Rationale |\n| --- | --- | --- | --- |\n|  |  |  |  |\n\n## Risks and issues\n\n| Risk/issue | Severity | Owner | Mitigation |\n| --- | --- | --- | --- |\n|  |  |  |  |\n\n## Next steps\n\n- \n"
       }
-    ]
+    ],
+    "maxDiagramBytes": 1048576
   }
 }

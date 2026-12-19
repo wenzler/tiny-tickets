@@ -3129,6 +3129,20 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(is_array($verSignedManifest['pdf'] ?? null) && ($verSignedManifest['pdf']['filename'] ?? '') === 'verification-signed-snapshot.pdf', 'verification manifest has PDF snapshot');
     same(true, $verSignedManifest['verification']['valid'], 'verification manifest hash, revision source and PDF verify');
     ok(($verSignedManifest['verification']['auditSignatureCount'] ?? 0) >= 1 && ($verSignedManifest['verification']['validCryptoSignatureCount'] ?? 0) >= 1, 'verification manifest covers audit and cryptographic signatures');
+    $verDiagramNode = null;
+    $verDiagramPage = null;
+    foreach ($verNodes as $verNode) {
+        if ($verNode->title === 'Verification architecture diagram (.drawio)') { $verDiagramNode = $verNode; }
+        if ($verNode->title === 'Draw.io diagram embed verification') { $verDiagramPage = $verNode; }
+    }
+    ok($verDiagramNode !== null && $verDiagramPage !== null, 'verification drawer seeds draw.io diagram file and embedded published page');
+    $verDiagramFile = $verDiagramNode->currentFileId !== null ? $app->drawersRepo->findFile($tenant->id, $verDiagramNode->currentFileId) : null;
+    ok($verDiagramFile !== null && $verDiagramFile->extension === 'drawio', 'verification draw.io file uploaded');
+    $verDiagramSvg = $app->drawerService->drawerDiagram($demoCtx, $verDiagramFile->id);
+    ok(str_contains($verDiagramSvg['svg'], 'data-drawio-cell="2"') && str_contains($verDiagramSvg['svg'], 'Service desk'), 'verification draw.io diagram renders offline SVG');
+    $verDiagramPageDetail = $app->drawerService->showNode($demoCtx, $verDiagramPage->id);
+    ok(str_contains((string) ($verDiagramPageDetail['revision']['markdown'] ?? ''), ':::drawio{"fileId":"' . $verDiagramFile->id . '"'), 'verification page embeds uploaded draw.io diagram');
+    ok(count(array_filter($verDiagramPageDetail['revision']['attachments'] ?? [], static fn (array $att): bool => ($att['id'] ?? '') === $verDiagramFile->id && ($att['sha256'] ?? '') === $verDiagramFile->sha256)) === 1, 'verification revision manifest pins draw.io file hash');
 
     // Standing verification fixture: major-incident command roles and structured updates.
     $verMajorTicket = null;
@@ -7759,6 +7773,130 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
 });
 
 
+test('Doc Drawer draw.io diagrams validate uploads, embed offline SVG, sanitize labels, pin manifests and remap references', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $tenantAdmin->tenantId;
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'G' . $tag, 'name' => 'Diagram Docs ' . $tag, 'visibility' => 'restricted',
+    ]);
+    $reader = $app->userService->create($adminCtx, [
+        'name' => 'Rita Diagram ' . $tag,
+        'email' => 'rita.diagram.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:doc_drawer:drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+        ],
+    ]);
+    $readerCtx = $app->auth->contextForUser($app->usersRepo->findById($reader->id));
+    $diagramXml = '<mxfile host="app.diagrams.net"><diagram id="ver-diagram" name="Verification architecture"><mxGraphModel dx="600" dy="400" grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100"><root>'
+        . '<mxCell id="0"/><mxCell id="1" parent="0"/>'
+        . '<mxCell id="2" value="Service desk &lt;script&gt;alert(1)&lt;/script&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="160" height="70" as="geometry"/></mxCell>'
+        . '<mxCell id="3" value="Infrastructure &lt;img src=x onerror=alert(2)&gt;" style="ellipse;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="300" y="50" width="140" height="64" as="geometry"/></mxCell>'
+        . '<mxCell id="4" value="Escalate" style="endArrow=classic;html=1;dashed=1;" edge="1" parent="1" source="2" target="3"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="220" y="130"/></Array></mxGeometry></mxCell>'
+        . '</root></mxGraphModel></diagram></mxfile>';
+    $uploadDiagram = function (string $filename, string $bytes, string $title) use ($app, $tessaCtx, $drawer): array {
+        $tmp = tempnam(sys_get_temp_dir(), 'tt-drawio-test-');
+        file_put_contents($tmp, $bytes);
+        try {
+            return $app->drawerService->uploadFileNode($tessaCtx, $drawer['id'], [
+                'name' => $filename, 'type' => 'application/xml', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => strlen($bytes),
+            ], ['title' => $title]);
+        } finally {
+            @unlink($tmp);
+        }
+    };
+    // Invalid XML and over-limit diagrams are rejected at upload; valid uploads are content-addressed.
+    expectHttp(fn () => $uploadDiagram('broken.drawio', '<mxfile><diagram><mxGraphModel><root><mxCell id="0"', 'Broken diagram'), 422, 'validation_failed');
+    expectHttp(fn () => $uploadDiagram('too-big.drawio', $diagramXml . str_repeat(' ', 1048576), 'Too big diagram'), 422, 'validation_failed');
+    $fileNode = $uploadDiagram('architecture.drawio', $diagramXml, 'Architecture diagram');
+    $fileId = (string) $fileNode['file']['id'];
+    same('drawio', $fileNode['file']['extension']);
+    same(hash('sha256', $diagramXml), $fileNode['file']['sha256']);
+    same($diagramXml, $app->drawerStorage->read($tenantId, $fileNode['file']['sha256']));
+
+    // Offline SVG rendering: basic shapes/edges, compressed draw.io payloads, sanitization and rejects declarations.
+    $rendered = $app->drawerService->drawerDiagram($readerCtx, $fileId);
+    ok(str_starts_with((string) $rendered['svg'], '<svg '));
+    ok(str_contains((string) $rendered['svg'], 'data-drawio-cell="2"'));
+    ok(str_contains((string) $rendered['svg'], 'data-drawio-cell="3"'));
+    ok(str_contains((string) $rendered['svg'], 'data-drawio-edge="4"'));
+    ok(str_contains((string) $rendered['svg'], '<rect ') && str_contains((string) $rendered['svg'], '<ellipse ') && str_contains((string) $rendered['svg'], '<path '));
+    ok(!str_contains((string) $rendered['svg'], '<script') && !str_contains((string) $rendered['svg'], 'onerror='), 'diagram labels are sanitized before SVG output');
+    same('Verification architecture', $rendered['title']);
+    same(1, $rendered['pageCount']);
+    same(hash('sha256', $diagramXml), $rendered['sha256']);
+    $innerModel = '<mxGraphModel pageWidth="850" pageHeight="1100"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="Compressed node" style="rhombus;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="80" as="geometry"/></mxCell></root></mxGraphModel>';
+    $compressedXml = '<mxfile><diagram id="p2" name="Compressed page"><![CDATA[' . rawurlencode(base64_encode(gzdeflate($innerModel, 9))) . ']]></diagram></mxfile>';
+    $compressedRender = \TinyTickets\Support\DrawioRenderer::render($compressedXml);
+    ok(str_contains($compressedRender['svg'], 'Compressed node') && str_contains($compressedRender['svg'], '<polygon '), 'compressed draw.io payload renders');
+    $doctypeRejected = false;
+    try {
+        \TinyTickets\Support\DrawioRenderer::render('<!DOCTYPE mxfile [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><mxfile/>');
+    } catch (RuntimeException $e) {
+        $doctypeRejected = true;
+    }
+    ok($doctypeRejected, 'DOCTYPE/entity declarations are rejected');
+
+    // Embed blocks validate on save and pin the .drawio file hash in immutable revision attachments.
+    $page = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Diagram embed page ' . $tag,
+        'markdown' => "# Architecture overview\n\nBefore diagram.\n\n:::drawio{\"fileId\":\"$fileId\",\"caption\":\"Service escalation diagram\",\"height\":360}\n\nAfter diagram.\n",
+        'message' => 'Initial diagram embed',
+    ]);
+    $pageId = $page['node']['id'];
+    $revisionId = $page['revision']['id'];
+    same(1, count($page['revision']['attachments']));
+    same($fileId, $page['revision']['attachments'][0]['id']);
+    same(hash('sha256', $diagramXml), $page['revision']['attachments'][0]['sha256']);
+    expectHttp(fn () => $app->drawerService->savePage($tessaCtx, $pageId, [
+        'title' => 'Bad embed', 'markdown' => ':::drawio{"fileId":""}', 'message' => 'Invalid embed',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->savePage($tessaCtx, $pageId, [
+        'title' => 'Bad embed', 'markdown' => ':::drawio{not-json}', 'message' => 'Invalid embed',
+    ]), 422, 'validation_failed');
+    $parsedEmbeds = \TinyTickets\Support\DrawioRenderer::parseEmbeds("```\n:::drawio{\"fileId\":\"$fileId\"}\n```\n:::drawio{\"fileId\":\"$fileId\",\"caption\":\"Cap\",\"height\":300}");
+    same($fileId, $parsedEmbeds['blocks'][0]['fileId']);
+    same('Cap', $parsedEmbeds['blocks'][0]['caption']);
+    same(300, $parsedEmbeds['blocks'][0]['height']);
+    $rewritten = \TinyTickets\Support\DrawioRenderer::rewriteEmbedFileIds(":::drawio{\"fileId\":\"$fileId\",\"caption\":\"Cap\"}", [$fileId => 'drf_cloned']);
+    ok(str_contains($rewritten, '"fileId":"drf_cloned"') && str_contains($rewritten, '"caption":"Cap"'));
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'submit']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Diagram approved']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+    $manifest = $app->drawerService->createManifest($tessaCtx, $pageId, ['revisionId' => $revisionId]);
+    same(1, count($manifest['attachments']));
+    same($fileId, $manifest['attachments'][0]['id']);
+    same(hash('sha256', $diagramXml), $manifest['attachments'][0]['sha256']);
+    same(true, $manifest['verification']['valid']);
+
+    // Missing and corrupt diagrams fail clearly; non-diagram files cannot be rendered as diagrams.
+    expectHttp(fn () => $app->drawerService->drawerDiagram($readerCtx, 'drf_missing'), 404, 'drawer_file_not_found');
+    $textNode = $uploadDiagram('notes.drawio', str_replace('Verification architecture', 'Corrupted target', $diagramXml), 'Will be corrupted');
+    $textFileId = (string) $textNode['file']['id'];
+    $app->drawerStorage->write($tenantId, (string) $textNode['file']['sha256'], 'corrupted bytes');
+    expectHttp(fn () => $app->drawerService->drawerDiagram($readerCtx, $textFileId), 500, 'drawer_file_corrupt');
+    $list = $app->drawerService->listDrawerDiagrams($readerCtx, $drawer['id']);
+    same(2, $list['total']);
+    ok(in_array($fileId, array_column($list['diagrams'], 'fileId'), true));
+
+    // HTTP routes for diagram render and drawer diagram listing.
+    $apiToken = $app->userService->createApiToken($adminCtx, $reader->id, ['name' => 'Diagram API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $diagramResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/files/' . $fileId . '/diagram', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $diagramResp->status);
+    ok(str_starts_with((string) ($diagramResp->data['data']['svg'] ?? ''), '<svg '));
+    $_SESSION = [];
+    $listResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/drawers/' . $drawer['id'] . '/diagrams', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $listResp->status);
+    same(2, $listResp->data['data']['total'] ?? null);
+    expectHttp(fn () => $app->drawerService->listDrawerDiagrams($app->auth->contextForUser($adminCtx->user, $tenantB->id), $drawer['id']), 404, 'drawer_not_found');
+});
+
 test('Doc Drawer signed snapshot manifests bind PDF hashes, approval audit and cryptographic signatures with offline verification', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
@@ -8120,9 +8258,17 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
         'name' => 'transfer-diagram.png', 'type' => 'image/png', 'tmp_name' => $pngPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pngBytes),
     ], ['nodeId' => $pageId]);
     $imageFileId = $image['file']['id'];
+    $transferDrawioXml = '<mxfile host="app.diagrams.net"><diagram id="transfer-diagram" name="Transfer diagram"><mxGraphModel pageWidth="850" pageHeight="1100"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="Transfer node" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="30" y="30" width="140" height="60" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+    $transferDrawioPath = tempnam(sys_get_temp_dir(), 'drw-transfer-drawio-');
+    file_put_contents($transferDrawioPath, $transferDrawioXml);
+    $transferDiagram = $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'transfer-diagram.drawio', 'type' => 'application/xml', 'tmp_name' => $transferDrawioPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($transferDrawioXml),
+    ], ['parentId' => $folderId, 'title' => 'Transfer diagram (.drawio)']);
+    $transferDrawioFileId = (string) $transferDiagram['file']['id'];
+    @unlink($transferDrawioPath);
     $app->drawerService->savePage($authorCtx, $pageId, [
         'title' => 'Transfer runbook ' . $tag,
-        'markdown' => "# Transfer runbook\n\n## Summary\n\nPublished body with image.\n\n![Diagram](" . $image['markdownUrl'] . ')',
+        'markdown' => "# Transfer runbook\n\n## Summary\n\nPublished body with image.\n\n![Diagram](" . $image['markdownUrl'] . ")\n\n:::drawio{\"fileId\":\"" . $transferDrawioFileId . "\",\"caption\":\"Transfer diagram\"}",
         'message' => 'Published transfer revision',
     ]);
     $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for transfer test']);
@@ -8176,10 +8322,10 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
     ok(isset($bundle['sections']['drawerDrawers'], $bundle['sections']['drawerNodes'], $bundle['sections']['drawerRevisions'], $bundle['sections']['drawerFiles'], $bundle['sections']['drawerBlobs']));
     same(1, count($bundle['sections']['drawerDrawers']));
-    same(4, count($bundle['sections']['drawerNodes']), 'folder, page, file node and archived page exported');
+    same(5, count($bundle['sections']['drawerNodes']), 'folder, page, diagram file node, file node and archived page exported');
     same(3, count($bundle['sections']['drawerRevisions']), 'page revisions and archived-page initial revision exported');
-    same(3, count($bundle['sections']['drawerFiles']), 'inline image and two file versions exported');
-    ok(count($bundle['sections']['drawerBlobs']) >= 3 && isset($bundle['sections']['drawerBlobs'][$image['file']['sha256']]));
+    same(4, count($bundle['sections']['drawerFiles']), 'inline image, draw.io diagram and two file versions exported');
+    ok(count($bundle['sections']['drawerBlobs']) >= 4 && isset($bundle['sections']['drawerBlobs'][$image['file']['sha256']], $bundle['sections']['drawerBlobs'][hash('sha256', $transferDrawioXml)]));
     $exportedComments = array_values(array_filter($bundle['sections']['drawerComments'] ?? [], static fn (array $c): bool => ($c['nodeId'] ?? null) === $pageId));
     same(4, count($exportedComments), 'page/reply/inline/resolved comments exported');
     same(1, count($bundle['sections']['drawerManifests'] ?? []), 'snapshot manifest exported');
@@ -8225,7 +8371,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ]);
     $newTenantId = $clone['tenant']['id'];
     ok(($clone['counts']['drawerDrawers'] ?? 0) >= 2);
-    ok(($clone['counts']['drawerNodes'] ?? 0) >= 4 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 3 && ($clone['counts']['drawerBlobs'] ?? 0) >= 3);
+    ok(($clone['counts']['drawerNodes'] ?? 0) >= 5 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 4 && ($clone['counts']['drawerBlobs'] ?? 0) >= 4);
     ok(($clone['counts']['drawerComments'] ?? 0) >= 4, 'drawer comments cloned');
     same(1, (int) ($clone['counts']['drawerManifests'] ?? 0), 'snapshot manifest cloned');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a user'), $clone['warnings'] ?? []), true), 'missing cloned user ACL degrades with a warning');
@@ -8258,7 +8404,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same('CN=DocTransfer-' . $tag . ',OU=Groups,DC=transfer,DC=example', $clonedDirAcl['principalId']);
 
     $clonedNodes = $app->drawersRepo->nodesForDrawer($newTenantId, $clonedDrawer->id);
-    same(4, count($clonedNodes), 'all drawer nodes including archived page cloned');
+    same(5, count($clonedNodes), 'all drawer nodes including archived page cloned');
     foreach ($clonedNodes as $node) {
         ok($node->id !== $pageId && $node->id !== $fileNodeId && $node->id !== $folderId);
     }
@@ -8306,13 +8452,22 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
         if ($rev->status === 'published') { $publishedRevision = $rev; }
     }
     ok($publishedRevision !== null && $publishedRevision->id === $clonedPage->publishedRevisionId);
-    same(1, count($publishedRevision->attachments));
+    same(2, count($publishedRevision->attachments), 'revision attachment manifest pins inline image and draw.io diagram');
     $clonedImageFiles = array_values(array_filter($app->drawersRepo->filesForDrawer($newTenantId, $clonedDrawer->id), static fn ($f): bool => $f->filename === 'transfer-diagram.png'));
     ok(count($clonedImageFiles) === 1 && $clonedImageFiles[0]->id !== $imageFileId, 'inline image file cloned with fresh id');
     $newImageFile = $clonedImageFiles[0];
-    same($newImageFile->id, $publishedRevision->attachments[0]['id'], 'revision attachment manifest references cloned file id');
+    $clonedDrawioFiles = array_values(array_filter($app->drawersRepo->filesForDrawer($newTenantId, $clonedDrawer->id), static fn ($f): bool => $f->filename === 'transfer-diagram.drawio'));
+    ok(count($clonedDrawioFiles) === 1 && $clonedDrawioFiles[0]->id !== $transferDrawioFileId, 'draw.io diagram file cloned with fresh id');
+    $newDrawioFile = $clonedDrawioFiles[0];
+    $attachmentById = [];
+    foreach ($publishedRevision->attachments as $attachmentRow) { $attachmentById[$attachmentRow['id']] = $attachmentRow; }
+    ok(isset($attachmentById[$newImageFile->id]) && ($attachmentById[$newImageFile->id]['sha256'] ?? '') === hash('sha256', $pngBytes), 'revision attachment manifest references cloned image file id and hash');
+    ok(isset($attachmentById[$newDrawioFile->id]) && ($attachmentById[$newDrawioFile->id]['sha256'] ?? '') === hash('sha256', $transferDrawioXml), 'revision attachment manifest pins cloned draw.io file id and hash');
     ok(str_contains($publishedRevision->markdown, 'drawer-file://' . $newImageFile->id));
     ok(!str_contains($publishedRevision->markdown, 'drawer-file://' . $imageFileId), 'old drawer-file reference remapped');
+    ok(str_contains($publishedRevision->markdown, ':::drawio{"fileId":"' . $newDrawioFile->id . '","caption":"Transfer diagram"}'), 'draw.io embed fileId remapped in cloned Markdown');
+    ok(!str_contains($publishedRevision->markdown, $transferDrawioFileId), 'old draw.io embed fileId removed');
+    same($transferDrawioXml, $app->drawerService->fileContent($clonedAuthorCtx, $newDrawioFile->id)['bytes'], 'cloned draw.io diagram blob content preserved');
     same($pngBytes, $app->drawerService->fileContent($clonedAuthorCtx, $newImageFile->id)['bytes'], 'cloned inline image blob content preserved');
     same(3, count($publishedRevision->workflow), 'workflow events preserved');
     foreach ($publishedRevision->workflow as $event) {
@@ -8368,6 +8523,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same([], $app->drawerService->exportManifestsForTenant($newTenantId));
     same(null, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned drawer blob removed with tenant');
     same(null, $app->drawerStorage->read($newTenantId, hash('sha256', $transferPdfBytes)), 'cloned manifest PDF blob removed with tenant');
+    same(null, $app->drawerStorage->read($newTenantId, hash('sha256', $transferDrawioXml)), 'cloned draw.io diagram blob removed with tenant');
     $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
 });
 

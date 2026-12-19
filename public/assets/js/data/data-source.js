@@ -619,6 +619,8 @@ export class HttpDataSource {
     return (await this.http.upload(`/drawer/nodes/${encodeURIComponent(nodeId)}/files`, fd)).data;
   }
   async downloadDrawerFile(id) { return this.http.download(`/drawer/files/${encodeURIComponent(id)}/content?download=1`); }
+  async getDrawerDiagram(fileId) { return (await this.http.get(`/drawer/files/${encodeURIComponent(fileId)}/diagram`)).data; }
+  async listDrawerDiagrams(drawerId) { return (await this.http.get(`/drawer/drawers/${encodeURIComponent(drawerId)}/diagrams`)).data; }
   async listDrawerManifests(nodeId) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`)).data; }
   async createDrawerManifest(nodeId, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`, payload)).data; }
   async getDrawerManifest(id) { return (await this.http.get(`/drawer/manifests/${encodeURIComponent(id)}`)).data; }

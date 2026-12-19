@@ -254,6 +254,16 @@ final class DrawerController
         return Response::json(['data' => $result], 201);
     }
 
+    public function drawerDiagram(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->drawerDiagram($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function listDiagrams(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->listDrawerDiagrams($this->ctx(), (string) $p['id'])]);
+    }
+
     public function fileContent(Request $r, array $p): Response
     {
         $payload = $this->drawers->fileContent($this->ctx(), (string) $p['id']);

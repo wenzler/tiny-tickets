@@ -4,7 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
-import { renderMarkdownHtml, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
+import { renderMarkdownHtml, hydrateDrawioEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -230,6 +230,8 @@ export async function renderDrawerPagePage(navCtx) {
       </div>
     </div>
   </div>`;
+
+  await hydrateDrawioEmbeds(shell.contentEl);
 
   const scrollToSection = (anchorId) => {
     if (!anchorId) return false;

@@ -14,6 +14,7 @@ use TinyTickets\Dto\DrawerNodeDTO;
 use TinyTickets\Dto\DrawerRevisionDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\DrawerManifestVerifier;
+use TinyTickets\Support\DrawioRenderer;
 use TinyTickets\Support\DrawerStorage;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
@@ -75,6 +76,7 @@ final class DrawerService
             'maxBytes' => $configured,
             'effectiveMaxBytes' => max(1, $effective),
             'maxPageBytes' => max(1024, (int) ($cfg['maxPageBytes'] ?? 524288)),
+            'maxDiagramBytes' => max(1024, (int) ($cfg['maxDiagramBytes'] ?? 1048576)),
             'php' => [
                 'uploadMaxBytes' => $upload,
                 'postMaxBytes' => $post,
@@ -2098,13 +2100,18 @@ final class DrawerService
                 $position = max($position, $node->position + 1);
             }
         }
+        $pageMarkdown = null;
+        if ($type === 'page') {
+            $pageMarkdown = $template !== null ? $this->renderTemplateMarkdown($template, $title) : (string) ($input['markdown'] ?? '');
+            $this->assertDrawioEmbedsValid($pageMarkdown);
+        }
         $node = new DrawerNodeDTO(
             Ids::new('drn'), $ctx->tenant->id, $drawer->id, $parentId, $type, $title, $position,
             Input::bool($input['restricted'] ?? false, false), null, null, $ctx->user->id, $now, $now, false
         );
         $this->repo->saveNode($node);
         if ($type === 'page') {
-            $markdown = $template !== null ? $this->renderTemplateMarkdown($template, $title) : (string) ($input['markdown'] ?? '');
+            $markdown = (string) $pageMarkdown;
             $message = trim((string) ($input['message'] ?? ''));
             if ($message === '' && $template !== null) {
                 $message = 'Created from template: ' . $template['label'];
@@ -2247,6 +2254,7 @@ final class DrawerService
         if (strlen($markdown) > $limits['maxPageBytes']) {
             throw HttpException::validation(['markdown' => 'Page content is too large.']);
         }
+        $this->assertDrawioEmbedsValid($markdown);
         $message = trim((string) ($input['message'] ?? ''));
         if (mb_strlen($message) > 300) {
             throw HttpException::validation(['message' => 'Revision message must be 300 characters or fewer.']);
@@ -2532,6 +2540,72 @@ final class DrawerService
             throw new HttpException(500, 'drawer_file_corrupt', 'Stored file content failed its integrity check.');
         }
         return ['file' => $file, 'bytes' => $bytes];
+    }
+
+    /** @return array<string, mixed> */
+    public function drawerDiagram(AuthContextDTO $ctx, string $fileId): array
+    {
+        $payload = $this->fileContent($ctx, $fileId);
+        $file = $payload['file'];
+        if (strtolower($file->extension) !== 'drawio') {
+            throw HttpException::validation(['file' => 'Select a .drawio diagram file to render.']);
+        }
+        $bytes = $payload['bytes'];
+        $limits = $this->limits();
+        if (strlen($bytes) > $limits['maxDiagramBytes']) {
+            throw new HttpException(422, 'drawer_diagram_too_large', sprintf('The draw.io diagram exceeds the %d byte render limit.', (int) $limits['maxDiagramBytes']));
+        }
+        try {
+            $rendered = DrawioRenderer::render($bytes);
+        } catch (\RuntimeException $e) {
+            throw new HttpException(422, 'drawer_diagram_invalid', 'Unable to render draw.io diagram: ' . $e->getMessage());
+        }
+        return [
+            'fileId' => $file->id,
+            'filename' => $file->filename,
+            'sha256' => $file->sha256,
+            'svg' => $rendered['svg'],
+            'width' => $rendered['width'],
+            'height' => $rendered['height'],
+            'title' => $rendered['title'],
+            'pageCount' => $rendered['pageCount'],
+            'cellCount' => $rendered['cellCount'],
+            'warnings' => $rendered['warnings'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function listDrawerDiagrams(AuthContextDTO $ctx, string $drawerId): array
+    {
+        $drawer = $this->findDrawerOrFail($ctx, $drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $diagrams = [];
+        foreach ($nodes as $node) {
+            if ($node->archived || $node->type !== 'file' || $node->currentFileId === null) {
+                continue;
+            }
+            $perms = $this->access->nodePermissions($ctx, $drawer, $nodes, $node);
+            if (!$perms['view']) {
+                continue;
+            }
+            $file = $this->repo->findFile($ctx->tenant->id, $node->currentFileId);
+            if ($file === null || strtolower($file->extension) !== 'drawio') {
+                continue;
+            }
+            $diagrams[] = [
+                'nodeId' => $node->id,
+                'fileId' => $file->id,
+                'title' => $node->title,
+                'filename' => $file->filename,
+                'sha256' => $file->sha256,
+                'sizeBytes' => $file->sizeBytes,
+                'restricted' => $node->restricted,
+                'updatedAt' => $node->updatedAt,
+            ];
+        }
+        usort($diagrams, static fn (array $a, array $b): int => strnatcasecmp($a['title'], $b['title']));
+        return ['drawerId' => $drawer->id, 'drawer' => ['id' => $drawer->id, 'key' => $drawer->key, 'name' => $drawer->name], 'diagrams' => $diagrams, 'total' => count($diagrams)];
     }
 
     /** @return array<string, mixed> */
@@ -2827,6 +2901,14 @@ final class DrawerService
         ];
     }
 
+    private function assertDrawioEmbedsValid(string $markdown): void
+    {
+        $parsed = DrawioRenderer::parseEmbeds($markdown);
+        if ($parsed['errors'] !== []) {
+            throw HttpException::validation(['markdown' => $parsed['errors'][0]]);
+        }
+    }
+
     private function createRevision(AuthContextDTO $ctx, DrawerDTO $drawer, DrawerNodeDTO $node, string $title, string $markdown, string $message): DrawerRevisionDTO
     {
         $markdown = $this->normalizeMarkdown($markdown);
@@ -2840,6 +2922,7 @@ final class DrawerService
         if (preg_match_all('/drawer-file:\/\/([a-zA-Z0-9_]+)/', $markdown, $matches)) {
             $fileIds = array_values(array_unique($matches[1]));
         }
+        $fileIds = array_values(array_unique(array_merge($fileIds, DrawioRenderer::embedFileIds($markdown))));
         $attachments = [];
         foreach ($fileIds as $fileId) {
             $file = $this->repo->findFile($ctx->tenant->id, $fileId);
@@ -2927,6 +3010,16 @@ final class DrawerService
         if (!empty($spec['textOnly'])) {
             if (str_contains($bytes, "\0") || preg_match('//u', $bytes) !== 1) {
                 throw HttpException::validation(['file' => 'Text files must be valid UTF-8 without binary content.']);
+            }
+        }
+        if ($extension === 'drawio') {
+            if (strlen($bytes) > $limits['maxDiagramBytes']) {
+                throw HttpException::validation(['file' => sprintf('The draw.io diagram exceeds the %d byte diagram limit.', (int) $limits['maxDiagramBytes'])]);
+            }
+            try {
+                DrawioRenderer::render($bytes);
+            } catch (\RuntimeException $e) {
+                throw HttpException::validation(['file' => 'The file is not a valid draw.io diagram: ' . $e->getMessage()]);
             }
         }
         return ['filename' => $filename, 'extension' => $extension, 'mime' => $contentType, 'contentType' => $contentType];

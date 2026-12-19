@@ -32,8 +32,124 @@ export function drawerVisibilityBadge(visibility) {
     : '<span class="tt-chip"><i class="bi bi-people" aria-hidden="true"></i>Tenant-wide read</span>';
 }
 
+function drawioErrorHtml(message) {
+  return `<div class="alert alert-warning small my-2" role="alert" data-drawio-embed-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+}
+
+function drawioFigureHtml(fileId, caption = '', height = '') {
+  return `<figure class="tt-drawio-embed" data-drawio-embed data-drawio-file-id="${escapeHtml(fileId)}"${caption ? ` data-drawio-caption="${escapeHtml(caption)}"` : ''}${height ? ` data-drawio-height="${escapeHtml(String(height))}"` : ''}>
+    <div class="tt-drawio-toolbar"><span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>draw.io diagram</span><a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(fileContentUrl(fileId, true))}" data-drawio-download="${escapeHtml(fileId)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Download .drawio</a></div>
+    <div class="tt-drawio-canvas" data-drawio-canvas><div class="small text-body-secondary">Loading draw.io diagram...</div></div>
+    ${caption ? `<figcaption class="small text-body-secondary mt-2">${escapeHtml(caption)}</figcaption>` : ''}
+  </figure>`;
+}
+
 export function renderMarkdownHtml(markdown) {
-  return renderDrawerMarkdown(markdown || '', { fileUrl: (id) => fileContentUrl(id) });
+  const source = String(markdown || '');
+  const lines = source.split(/\r?\n/);
+  let html = '';
+  let headings = [];
+  let buffer = [];
+  const flush = () => {
+    if (buffer.length) {
+      const text = buffer.join('\n');
+      if (text.trim() !== '') {
+        const rendered = renderDrawerMarkdown(text, { fileUrl: (id) => fileContentUrl(id) });
+        html += rendered.html || '';
+        if (Array.isArray(rendered.headings)) headings = headings.concat(rendered.headings);
+      }
+      buffer = [];
+    }
+  };
+  let fenceChar = null;
+  for (const line of lines) {
+    const fenceMatch = line.trim().match(/^(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const char = fenceMatch[1][0];
+      if (fenceChar === null) fenceChar = char;
+      else if (fenceChar === char) fenceChar = null;
+      buffer.push(line);
+      continue;
+    }
+    if (fenceChar === null && /^[ \t]*:::drawio(?:\b|\{)/.test(line)) {
+      flush();
+      const match = line.match(/^[ \t]*:::drawio[ \t]*(\{[^\r\n]*\})[ \t]*$/);
+      if (!match) {
+        html += drawioErrorHtml('Invalid draw.io embed block. Use :::drawio{"fileId":"..."}.');
+        continue;
+      }
+      let config = null;
+      try {
+        config = JSON.parse(match[1]);
+      } catch (error) {
+        config = null;
+      }
+      if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        html += drawioErrorHtml('Invalid draw.io embed configuration JSON.');
+        continue;
+      }
+      const fileId = String(config.fileId || '').trim();
+      if (!/^[A-Za-z0-9_]+$/.test(fileId)) {
+        html += drawioErrorHtml('Draw.io embed requires a valid fileId.');
+        continue;
+      }
+      const caption = config.caption != null ? String(config.caption).trim() : '';
+      let height = '';
+      if (config.height != null && config.height !== '') {
+        const numeric = Number(config.height);
+        if (!Number.isFinite(numeric)) {
+          html += drawioErrorHtml('Draw.io embed height must be a number.');
+          continue;
+        }
+        height = String(Math.max(80, Math.min(2000, Math.round(numeric))));
+      }
+      html += drawioFigureHtml(fileId, caption, height);
+    } else {
+      buffer.push(line);
+    }
+  }
+  flush();
+  return { html, headings };
+}
+
+export async function hydrateDrawioEmbeds(container) {
+  if (!container) return;
+  const figures = Array.from(container.querySelectorAll('[data-drawio-embed]'));
+  await Promise.all(figures.map(async (figure) => {
+    const fileId = figure.dataset.drawioFileId || '';
+    const canvas = figure.querySelector('[data-drawio-canvas]');
+    if (!fileId || !canvas) return;
+    try {
+      const diagram = await dataSource.getDrawerDiagram(fileId);
+      const svg = String(diagram?.svg || '').trim();
+      if (!svg.startsWith('<svg')) throw new Error('The server returned an invalid diagram payload.');
+      canvas.innerHTML = svg;
+      const svgEl = canvas.querySelector('svg');
+      if (svgEl) {
+        svgEl.setAttribute('data-drawio-svg', fileId);
+        if (figure.dataset.drawioHeight) {
+          svgEl.style.maxHeight = `${figure.dataset.drawioHeight}px`;
+          svgEl.style.width = 'auto';
+          svgEl.style.maxWidth = '100%';
+        }
+      }
+      if (Array.isArray(diagram?.warnings) && diagram.warnings.length && typeof diagram.warnings[0] === 'string') {
+        const note = document.createElement('div');
+        note.className = 'small text-body-secondary mt-1';
+        note.dataset.drawioWarning = '1';
+        note.textContent = diagram.warnings.join(' ');
+        canvas.insertAdjacentElement('afterend', note);
+      }
+      figure.dataset.drawioLoaded = '1';
+    } catch (error) {
+      const raw = error?.message || 'The diagram file is missing or invalid.';
+      const message = /^Unable to render draw\.io diagram:/i.test(raw) ? raw : `Unable to render draw.io diagram: ${raw}`;
+      canvas.innerHTML = drawioErrorHtml(message);
+      figure.dataset.drawioError = '1';
+      const errorEl = canvas.querySelector('[data-drawio-embed-error]');
+      if (errorEl) errorEl.setAttribute('data-drawio-error', fileId);
+    }
+  }));
 }
 
 export async function loadDrawerNavigation(shell, context = {}) {

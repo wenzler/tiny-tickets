@@ -30,11 +30,14 @@ export async function renderDrawerFilePage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const file = data.file;
   const files = data.files || [];
-  const preview = file ? (file.mime.startsWith('image/')
-    ? `<img class="tt-drawer-file-preview" src="${escapeHtml(fileContentUrl(file.id))}" alt="${escapeHtml(file.filename)}">`
-    : file.mime === 'application/pdf'
-      ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
-      : '<div class="tt-empty py-4 text-center text-body-secondary"><i class="bi bi-file-earmark-arrow-down fs-2 d-block mb-2" aria-hidden="true"></i>No inline preview for this file type. Use Download.</div>') : '';
+  const isDrawio = Boolean(file && (String(file.extension || '').toLowerCase() === 'drawio' || /\.drawio$/i.test(String(file.filename || ''))));
+  const preview = file ? (isDrawio
+    ? '<div class="tt-drawio-file-preview" data-drawio-file-preview data-drawio-file-id="' + escapeHtml(file.id) + '"><div class="small text-body-secondary">Rendering draw.io diagram...</div></div>'
+    : file.mime.startsWith('image/')
+      ? `<img class="tt-drawer-file-preview" src="${escapeHtml(fileContentUrl(file.id))}" alt="${escapeHtml(file.filename)}">`
+      : file.mime === 'application/pdf'
+        ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
+        : '<div class="tt-empty py-4 text-center text-body-secondary"><i class="bi bi-file-earmark-arrow-down fs-2 d-block mb-2" aria-hidden="true"></i>No inline preview for this file type. Use Download.</div>') : '';
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
     ${file ? `<div class="row g-4">
       <div class="col-xl-8">
@@ -56,6 +59,24 @@ export async function renderDrawerFilePage(navCtx) {
       </div>
     </div>` : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-file-earmark-x', 'No file version found', 'Upload a new version to add content.')}</div></div>`}
     <input type="file" hidden data-upload-version-input>`;
+
+  if (isDrawio && file) {
+    const previewHost = shell.contentEl.querySelector('[data-drawio-file-preview]');
+    try {
+      const diagram = await dataSource.getDrawerDiagram(file.id);
+      if (previewHost) {
+        if (!navCtx.isCurrent()) return;
+        previewHost.innerHTML = String(diagram?.svg || '<div class="alert alert-warning small mb-0">The diagram renderer returned no SVG output.</div>')
+          + (Array.isArray(diagram?.warnings) && diagram.warnings.length
+            ? `<div class="small text-body-secondary mt-2" data-drawio-warning>${escapeHtml(diagram.warnings.join(' '))}</div>`
+            : '');
+      }
+    } catch (error) {
+      if (previewHost) {
+        previewHost.innerHTML = `<div class="alert alert-warning small mb-0" role="alert" data-drawio-file-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(error?.message || 'Unable to render this draw.io diagram.')}</div>`;
+      }
+    }
+  }
 
   shell.app.addEventListener('click', async (event) => {
     if (event.target.closest('[data-action="download-current"]') && file) {

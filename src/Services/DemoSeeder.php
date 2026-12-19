@@ -1419,6 +1419,27 @@ final class DemoSeeder
                 @unlink($tmpPng);
             }
 
+            // 9b) draw.io diagram upload and published page embed rendered offline as SVG.
+            $tmpDrawio = tempnam(sys_get_temp_dir(), 'tt-drawer-drawio-');
+            if ($tmpDrawio !== false) {
+                $drawioXml = '<mxfile host="app.diagrams.net"><diagram id="ver-diagram" name="Verification diagram"><mxGraphModel dx="600" dy="400" grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="Service desk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1"><mxGeometry x="40" y="50" width="150" height="64" as="geometry"/></mxCell><mxCell id="3" value="Infrastructure" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" vertex="1" parent="1"><mxGeometry x="290" y="50" width="150" height="64" as="geometry"/></mxCell><mxCell id="4" value="Escalate verified outage" style="endArrow=classic;html=1;" edge="1" parent="1" source="2" target="3"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>';
+                file_put_contents($tmpDrawio, $drawioXml);
+                $diagramNode = $this->app->drawerService->uploadFileNode($ctx, $drawer['id'], [
+                    'name' => 'verification-architecture.drawio', 'type' => 'application/xml', 'tmp_name' => $tmpDrawio,
+                    'error' => UPLOAD_ERR_OK, 'size' => strlen($drawioXml),
+                ], ['title' => 'Verification architecture diagram (.drawio)', 'parentId' => $filesFolder['node']['id']]);
+                $diagramFileId = (string) ($diagramNode['file']['id'] ?? '');
+                if ($diagramFileId !== '') {
+                    $diagramPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                        'type' => 'page', 'title' => 'Draw.io diagram embed verification', 'parentId' => $filesFolder['node']['id'],
+                        'markdown' => "# Draw.io diagram embed verification\n\nThe published revision embeds an uploaded .drawio file and pins its hash in the manifest:\n\n:::drawio{\"fileId\":\"" . $diagramFileId . "\",\"caption\":\"Verification service escalation diagram\",\"height\":320}\n",
+                        'message' => 'Draw.io embed verification fixture',
+                    ]);
+                    $publish($diagramPage['node']['id']);
+                }
+                @unlink($tmpDrawio);
+            }
+
             // 10) Page comments, reply, resolved thread and an orphaned inline anchor fixture.
             $commentPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
                 'type' => 'page', 'title' => 'Page with review comments', 'parentId' => $folderId,

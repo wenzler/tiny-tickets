@@ -3057,6 +3057,13 @@ a.tt-asset-linked:hover {
 .tt-diff-sign { width: 1rem; flex: 0 0 auto; user-select: none; color: var(--tt-muted); }
 .tt-diff-added { background: rgba(25, 135, 84, .14); }
 .tt-diff-removed { background: rgba(220, 53, 69, .14); }
+.tt-drawio-embed { margin: 1.2rem 0; border: 1px solid var(--tt-border); border-radius: .55rem; background: var(--tt-surface); overflow: hidden; }
+.tt-drawio-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .65rem; border-bottom: 1px solid var(--tt-border); background: var(--tt-surface-2); }
+.tt-drawio-canvas { padding: .75rem; overflow: auto; background: #fff; }
+.tt-drawio-canvas svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.tt-drawio-embed figcaption { padding: .1rem .75rem .65rem; }
+.tt-drawio-file-preview { border: 1px solid var(--tt-border); border-radius: .5rem; padding: .75rem; overflow: auto; background: #fff; }
+.tt-drawio-file-preview svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .tt-drawer-editor-host { min-height: 520px; border: 1px solid var(--tt-border); border-radius: .6rem; background: var(--tt-surface); overflow: hidden; }
 .tt-drawer-editor-host .milkdown { --crepe-color-background: var(--tt-surface); --crepe-color-on-background: var(--tt-text); --crepe-color-surface: var(--tt-surface-2); --crepe-color-surface-low: var(--tt-surface-2); --crepe-color-on-surface: var(--tt-text); --crepe-color-on-surface-variant: var(--tt-muted); --crepe-color-outline: var(--tt-border-strong); --crepe-color-primary: var(--tt-accent); --crepe-color-secondary: color-mix(in srgb, var(--tt-accent) 20%, transparent); --crepe-color-on-secondary: var(--tt-text); --crepe-color-inverse: var(--tt-text); --crepe-color-on-inverse: var(--tt-bg); --crepe-color-inline-code: #e06c75; --crepe-color-error: #dc3545; --crepe-color-hover: var(--tt-surface-2); --crepe-color-selected: color-mix(in srgb, var(--tt-accent) 18%, transparent); --crepe-color-inline-area: var(--tt-surface-2); --crepe-font-default: inherit; --crepe-font-title: inherit; }
 .tt-drawer-editor-fallback { font-family: var(--bs-font-monospace); font-size: .86rem; }
@@ -3080,6 +3087,11 @@ a.tt-asset-linked:hover {
   .tt-drawer-doc-content tr, .tt-drawer-doc-content blockquote, .tt-drawer-doc-content pre { break-inside: avoid; }
   .tt-drawer-doc-content h1, .tt-drawer-doc-content h2, .tt-drawer-doc-content h3 { break-after: avoid; }
   .tt-drawer-doc-content pre { border: 1px solid #bbb !important; }
+  .tt-drawio-embed { break-inside: avoid; page-break-inside: avoid; border: 1px solid #bbb !important; background: #fff !important; }
+  .tt-drawio-toolbar { display: none !important; }
+  .tt-drawio-canvas { padding: 6pt !important; overflow: visible !important; background: #fff !important; }
+  .tt-drawio-canvas svg { max-width: 100% !important; height: auto !important; max-height: none !important; }
+  .tt-drawio-embed figcaption { color: #111 !important; padding: 0 6pt 6pt !important; }
 }
 .tt-tree-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0ad4e; flex: 0 0 auto; margin-left: auto; box-shadow: 0 0 0 2px color-mix(in srgb, #f0ad4e 20%, transparent); }
 .tt-access-row { display: grid; grid-template-columns: 140px minmax(180px, 1fr) minmax(150px, 190px) auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }

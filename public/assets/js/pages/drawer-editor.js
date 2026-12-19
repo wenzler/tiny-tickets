@@ -3,7 +3,7 @@ import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
-import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation } from '../ui/drawer-common.js';
+import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation, openDrawerModal } from '../ui/drawer-common.js';
 
 function ensureEditorCss() {
   if (document.getElementById('doc-drawer-editor-css')) return;
@@ -46,7 +46,7 @@ export async function renderDrawerEditorPage(navCtx) {
     path: `/drawer/pages/${encodeURIComponent(id)}/edit`,
     title: `Edit · ${node.title}`,
     subtitle: `${data.drawer.key} · ${data.drawer.name}`,
-    actionsHtml: `<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}">Cancel</a> <button type="button" class="btn btn-primary" data-action="save-page"><i class="bi bi-save me-1" aria-hidden="true"></i>Save revision</button>`,
+    actionsHtml: `<button type="button" class="btn btn-outline-secondary" data-action="insert-drawio"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Insert draw.io</button> <a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}">Cancel</a> <button type="button" class="btn btn-primary" data-action="save-page"><i class="bi bi-save me-1" aria-hidden="true"></i>Save revision</button>`,
     contentHtml: '',
   });
   await loadDrawerNavigation(shell, { activeDrawerId: drawerId, activeNodeId: id, view: 'page' });
@@ -120,7 +120,60 @@ export async function renderDrawerEditorPage(navCtx) {
     }
   };
 
+  const openInsertDrawio = async () => {
+    let result;
+    try {
+      result = await dataSource.listDrawerDiagrams(drawerId);
+    } catch (error) {
+      toast(error?.message || 'Unable to list drawer diagrams.', { type: 'danger', title: 'Draw.io diagrams' });
+      return;
+    }
+    const diagrams = Array.isArray(result?.diagrams) ? result.diagrams : [];
+    if (!diagrams.length) {
+      toast('Upload a .drawio file in this drawer first, then insert it into the page.', { type: 'warning', title: 'No draw.io diagrams' });
+      return;
+    }
+    openDrawerModal({
+      title: 'Insert draw.io diagram',
+      submitLabel: 'Insert diagram',
+      bodyHtml: `<p class="small text-body-secondary">Choose an uploaded <code>.drawio</code> file. The page renders it offline as sanitized inline SVG for viewing and Print / PDF, and the revision manifest pins the diagram file hash.</p>
+        <label class="form-label fw-semibold" for="drawer-insert-drawio-file">Diagram file</label>
+        <select class="form-select mb-2" id="drawer-insert-drawio-file">${diagrams.map((d) => `<option value="${escapeHtml(d.fileId)}">${escapeHtml(d.title || d.filename)} (${escapeHtml(d.filename || 'diagram.drawio')})</option>`).join('')}</select>
+        <label class="form-label fw-semibold" for="drawer-insert-drawio-caption">Caption (optional)</label>
+        <input class="form-control mb-2" id="drawer-insert-drawio-caption" maxlength="300" placeholder="Diagram caption">
+        <label class="form-label fw-semibold" for="drawer-insert-drawio-height">Maximum height in pixels (optional)</label>
+        <input class="form-control mb-2" type="number" min="80" max="2000" id="drawer-insert-drawio-height" placeholder="e.g. 420">
+        <div class="form-text">Inserts a <code>:::drawio{...}</code> embed block. In-browser editing is deferred; use Upload new version on the diagram file to revise it, then update the embed if the file id changes.</div>`,
+      onSubmit: async (form) => {
+        const fileId = form.querySelector('#drawer-insert-drawio-file').value.trim();
+        if (!/^[A-Za-z0-9_]+$/.test(fileId)) throw new Error('Choose a valid draw.io diagram file.');
+        const caption = form.querySelector('#drawer-insert-drawio-caption').value.trim();
+        const heightRaw = form.querySelector('#drawer-insert-drawio-height').value.trim();
+        const config = { fileId };
+        if (caption) config.caption = caption;
+        if (heightRaw) {
+          const height = Number(heightRaw);
+          if (!Number.isFinite(height) || height < 80 || height > 2000) throw new Error('Maximum height must be between 80 and 2000 pixels.');
+          config.height = Math.round(height);
+        }
+        const block = ':::drawio' + JSON.stringify(config);
+        const current = (!usingFallback && builder) ? (builder.getMarkdown() || '') : (fallback.value || '');
+        const separator = current.trim() === '' ? '' : (current.endsWith('\n') ? '\n' : '\n\n');
+        const next = current + separator + block + '\n';
+        if (!usingFallback && builder && typeof builder.setMarkdown === 'function') {
+          builder.setMarkdown(next);
+        } else {
+          fallback.value = next;
+          if (usingFallback) fallback.hidden = false;
+        }
+        toast('Draw.io diagram block inserted.', { type: 'success', title: 'Insert diagram' });
+        return true;
+      },
+    });
+  };
+
   shell.actionsEl.addEventListener('click', (event) => {
+    if (event.target.closest('[data-action="insert-drawio"]')) { openInsertDrawio(); return; }
     if (event.target.closest('[data-action="save-page"]')) save();
   });
 }

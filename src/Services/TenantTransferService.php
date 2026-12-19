@@ -34,6 +34,7 @@ use TinyTickets\Dto\StandupSessionDTO;
 use TinyTickets\Dto\CeremonySessionDTO;
 use TinyTickets\Dto\WorkItemDTO;
 use TinyTickets\Dto\DrawerDTO;
+use TinyTickets\Support\DrawioRenderer;
 use TinyTickets\Dto\DrawerNodeDTO;
 use TinyTickets\Dto\DrawerRevisionDTO;
 use TinyTickets\Dto\DrawerFileDTO;
@@ -2138,6 +2139,7 @@ final class TenantTransferService
             $raw['markdown'] = preg_replace_callback('/drawer-file:\/\/([a-zA-Z0-9_]+)/', static function (array $m) use ($drawerFileMap): string {
                 return 'drawer-file://' . ($drawerFileMap[$m[1]] ?? $m[1]);
             }, $markdown) ?? $markdown;
+            $raw['markdown'] = DrawioRenderer::rewriteEmbedFileIds((string) $raw['markdown'], $drawerFileMap);
             $attachments = [];
             foreach ((is_array($raw['attachments'] ?? null) ? $raw['attachments'] : []) as $attachment) {
                 if (!is_array($attachment)) {

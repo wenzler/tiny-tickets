@@ -59,6 +59,8 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/manifests/{id}/revoke', fn (Request $r, array $p) => $controller->revokeManifest($r, $p));
         $router->get('/api/drawer/manifests/{id}/verify', fn (Request $r, array $p) => $controller->verifyManifest($r, $p));
         $router->get('/api/drawer/files/{id}/content', fn (Request $r, array $p) => $controller->fileContent($r, $p));
+        $router->get('/api/drawer/files/{id}/diagram', fn (Request $r, array $p) => $controller->drawerDiagram($r, $p));
+        $router->get('/api/drawer/drawers/{id}/diagrams', fn (Request $r, array $p) => $controller->listDiagrams($r, $p));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
