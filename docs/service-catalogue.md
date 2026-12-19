@@ -1,6 +1,6 @@
 # Service catalogue backend
 
-> **Product naming and packaging:** the future user-facing service catalogue / offerings experience is named **Work Plaza** and is to be implemented as a **plugin/app** in the platform manifest (`config/plugins.json`) — a toggleable per-tenant app alongside Tiny Tickets, Scope Crepe and Doc Drawer, with its own frontend/module ownership and API boundaries, presenting a plaza of offerings that hook into the organisation's backends. The existing service-catalogue domain model, repositories and `/api/service-catalog` APIs remain the technical backend foundation for now; Work Plaza is the product name and app packaging for the catalogue experience.
+> **Product naming and packaging:** **Work Plaza** is the self-service portal and manager-approval experience (backlog #4), implemented as a **plugin/app** in the platform manifest (`config/plugins.json`) — a toggleable per-tenant app alongside Tiny Tickets, Scope Crepe and Doc Drawer, with its own frontend/module ownership, rail/shell integration and API boundaries. It presents a plaza of all offerings that hook into the organisation's backends: eligible catalogue browsing, item request forms, own requests/incidents, approval inbox and feedback links. The existing service-catalogue domain model, repositories and `/api/service-catalog` APIs remain the technical backend foundation for now; Work Plaza is the product name and app packaging for the self-service portal.
 
 ## Entities and storage
 
