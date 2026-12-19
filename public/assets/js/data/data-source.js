@@ -689,4 +689,11 @@ export class HttpDataSource {
   async getSaleSailCustomers() { return (await this.http.get('/sale-sail/customers')).data; }
   async getSaleSailReports() { return (await this.http.get('/sale-sail/reports')).data; }
   async postSaleSailInbound(payload) { return (await this.http.post('/sale-sail/inbound', payload)).data; }
+  async getSaleSailColdCallingQueue() { return (await this.http.get('/sale-sail/cold-calling')).data; }
+  async postSaleSailColdCallingOutcome(id, payload) { return (await this.http.post(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}/outcome`, payload)).data; }
+  async importSaleSailContacts(file) {
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'contacts.csv');
+    return (await this.http.upload('/sale-sail/cold-calling/import', fd)).data;
+  }
 }

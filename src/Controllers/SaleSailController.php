@@ -201,6 +201,28 @@ final class SaleSailController
         return Response::json(['data' => $this->saleSail->inbound($ctx, $request->json())]);
     }
 
+    public function coldCallingQueue(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->coldCallingQueue($ctx)]);
+    }
+
+    public function coldCallingOutcome(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->coldCallingOutcome($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function importColdCalling(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $file = $request->file('file');
+        if ($file === null) {
+            throw HttpException::validation(['file' => 'Choose a CSV, JSON or vCard file to import.']);
+        }
+        return Response::json(['data' => $this->saleSail->importContacts($ctx, $file)]);
+    }
+
     /**
      * @param string[] $keys
      * @return array<string, string>

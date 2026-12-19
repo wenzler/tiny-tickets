@@ -602,3 +602,100 @@ test('Sale Sail renders granted Tiny Tickets customers and reports, with clear p
   await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
   await waitFor(() => document.querySelector('#app').textContent.includes('does not include permission to view Sale Sail'));
 });
+
+test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/next, callbacks and import', async () => {
+  assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/cold-calling'));
+  const makeQueueLead = (id, overrides = {}) => ({
+    id, companyName: `Company ${id}`, contactName: `Contact ${id}`, email: `${id}@example.test`, phone: '+44 20 7946 0000',
+    jobTitle: 'Operations Director', source: 'outbound_call', status: 'working', rating: 'warm', ownerId: 'usr_demo',
+    estimatedValue: 12000, currency: 'EUR', interest: 'Wants managed service desk', notes: 'Initial notes', nextStep: 'Send pricing',
+    callbackAt: null, callbackDue: false, lastContactAt: null,
+    company: { id: `ssc_${id}`, name: `Company ${id}`, website: 'https://example.test', industry: 'Software', city: 'Berlin', country: 'Germany', description: 'Prospect company' },
+    contact: { id: `ssp_${id}`, name: `Contact ${id}`, email: `${id}@example.test`, phone: '+44 20 7946 0000', jobTitle: 'Operations Director', notes: '' },
+    activities: [{ id: 'ssa_1', type: 'call', subject: 'Discovery call', createdAt: '2026-12-19T09:00:00Z' }],
+    ...overrides,
+  });
+  let queue = {
+    items: [
+      makeQueueLead('ssl_1'),
+      makeQueueLead('ssl_2', { callbackAt: '2026-12-19T08:00:00Z', callbackDue: true, rating: 'hot' }),
+    ],
+    total: 2,
+    scheduledCount: 1,
+    completedCount: 0,
+    waitUntil: null,
+    serverNow: '2026-12-19T09:00:00.000Z',
+    ownerId: 'usr_demo',
+    permissions: { canManage: true },
+  };
+  const outcomes = [];
+  const importedFiles = [];
+  stubDataSource({
+    getSaleSailColdCallingQueue: async () => queue,
+    postSaleSailColdCallingOutcome: async (id, payload) => {
+      outcomes.push({ id, payload });
+      const remaining = queue.items.filter((lead) => lead.id !== id);
+      queue = payload.outcome === 'callback'
+        ? { ...queue, items: remaining, total: remaining.length, scheduledCount: queue.scheduledCount + 1, waitUntil: '2030-01-01T10:00:00.000Z' }
+        : { ...queue, items: remaining, total: remaining.length, waitUntil: remaining.length ? queue.waitUntil : '2030-01-01T10:00:00.000Z' };
+      return { lead: { id, callbackAt: payload.callbackAt || null }, queue };
+    },
+    importSaleSailContacts: async (file) => {
+      importedFiles.push(file);
+      return { format: 'csv', total: 1, imported: 1, updated: 0, skipped: 0, errors: [], errorCount: 0 };
+    },
+  });
+
+  await renderSaleSailPage({ path: '/sale-sail/cold-calling', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="cold-calling"].active'));
+  assert.match(document.querySelector('[data-sale-sail-cold-position]').textContent, /Contact 1 of 2 due/);
+  assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Contact ssl_1/);
+  assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Wants managed service desk/);
+  assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Software/);
+  assert.equal(document.querySelector('[data-sale-sail-cold-prev]').disabled, true);
+  assert.equal(document.querySelector('[data-sale-sail-cold-next]').disabled, false);
+
+  document.querySelector('[data-sale-sail-cold-next]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_2"]'));
+  assert.match(document.querySelector('[data-sale-sail-cold-position]').textContent, /Contact 2 of 2 due/);
+  assert.match(document.querySelector('[data-sale-sail-cold-calling]').textContent, /Callback due/);
+  assert.equal(document.querySelector('[data-sale-sail-cold-next]').disabled, true);
+  assert.equal(document.querySelector('[data-sale-sail-cold-prev]').disabled, false);
+
+  document.querySelector('[data-sale-sail-cold-prev]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
+  document.querySelector('[data-sale-sail-cold-next]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_2"]'));
+  document.querySelector('[data-sale-sail-cold-notes]').value = 'Call back after board meeting';
+  document.querySelector('[data-sale-sail-cold-interest]').value = 'Needs pricing approval';
+  document.querySelector('[data-sale-sail-callback-preset="60"]').click();
+  await waitFor(() => outcomes.length === 1);
+  assert.equal(outcomes[0].id, 'ssl_2');
+  assert.equal(outcomes[0].payload.outcome, 'callback');
+  assert.equal(outcomes[0].payload.notes, 'Call back after board meeting');
+  assert.equal(outcomes[0].payload.interest, 'Needs pricing approval');
+  assert.ok(Date.parse(outcomes[0].payload.callbackAt) > Date.now());
+
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
+  document.querySelector('[data-sale-sail-cold-called]').click();
+  await waitFor(() => outcomes.length === 2);
+  assert.equal(outcomes[1].id, 'ssl_1');
+  assert.equal(outcomes[1].payload.outcome, 'called');
+  const waitEl = await waitFor(() => document.querySelector('[data-sale-sail-cold-wait]'));
+  assert.match(waitEl.textContent, /You are out of contacts to call right now/);
+  assert.match(waitEl.textContent, /Wait until/);
+  assert.match(waitEl.getAttribute('data-sale-sail-cold-wait'), /^2030-01-01T10:00:00/);
+
+  document.querySelector('[data-sale-sail-cold-import]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Import cold-calling contacts/);
+  assert.match(modal.textContent, /CSV, JSON or vCard/);
+  const fileInput = modal.querySelector('[data-sale-sail-import-file]');
+  const file = new File(['Company,Contact,Email\nAcme,Anna,anna@example.test\n'], 'contacts.csv', { type: 'text/csv' });
+  Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+  modal.querySelector('[data-sale-sail-import-submit]').click();
+  await waitFor(() => importedFiles.length === 1);
+  assert.equal(importedFiles[0].name, 'contacts.csv');
+  await waitFor(() => modal.querySelector('[data-sale-sail-import-result]').textContent.includes('Imported 1 new'));
+});

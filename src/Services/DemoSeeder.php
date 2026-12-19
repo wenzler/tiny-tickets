@@ -1884,13 +1884,14 @@ final class DemoSeeder
                 $doc['updatedAt'] = Dates::now();
             }, ['version' => 1, 'enabled' => []]);
             $now = Dates::now();
-            $ownerId = $this->userId('demo');
+            $ownerId = $this->userId('demo-sales-rep') ?? $this->userId('demo');
+            $managerId = $this->userId('demo-sales-manager') ?? $ownerId;
             $companyA = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Harbour Logistics Ltd', 'https://harbour-logistics.example', 'Transport & logistics', '+44 20 7946 0110', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Regional freight operator evaluating a managed service desk pilot.', null, null, $now, $now);
             $contactA = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyA->id, 'Priya Nair', 'priya.nair@harbour-logistics.example', '+44 7700 900110', 'Operations Director', 'Decision maker for service operations.', 'outbound_call', null, null, $now, $now);
             $this->app->saleSailRepo->saveCompany($companyA);
             $this->app->saleSailRepo->saveContact($contactA);
             $checklistNew = ['research_company' => true, 'find_decision_maker' => true, 'confirm_person' => true];
-            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'GBP', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now);
+            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now);
             $this->app->saleSailRepo->saveLead($leadNew);
 
             $companyB = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Meadow Retail Group', 'https://meadow-retail.example', 'Retail', '+44 20 7946 0120', 'Manchester', 'United Kingdom', 'active', 'referral', 'Existing customer expansion: interested in a service desk uplift.', null, null, $now, $now);
@@ -1901,10 +1902,10 @@ final class DemoSeeder
             foreach ($this->app->saleSailService->checklistTemplate() as $item) {
                 $allDone[$item['id']] = true;
             }
-            $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $ownerId, 36000.0, 'GBP', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now);
+            $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $managerId, 36000.0, 'EUR', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now);
             $this->app->saleSailRepo->saveLead($leadQualified);
 
-            $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'GBP', 50, $this->date(21), $ownerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
+            $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
             $this->app->saleSailRepo->saveOpportunity($opportunity);
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));

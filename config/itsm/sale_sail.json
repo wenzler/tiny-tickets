@@ -1,6 +1,6 @@
 {
   "saleSail": {
-    "defaultCurrency": "GBP",
+    "defaultCurrency": "EUR",
     "sources": [
       "outbound_call",
       "inbound_email",

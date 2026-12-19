@@ -40,6 +40,8 @@ final class SaleSailLeadDTO
         public ?string $lastContactAt = null,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public string $interest = '',
+        public ?string $callbackAt = null,
     ) {
     }
 
@@ -71,7 +73,7 @@ final class SaleSailLeadDTO
             in_array($rating, self::RATINGS, true) ? $rating : 'warm',
             $n('ownerId'),
             isset($data['estimatedValue']) && is_numeric($data['estimatedValue']) ? (float) $data['estimatedValue'] : 0.0,
-            strtoupper(trim((string) ($data['currency'] ?? 'GBP'))) ?: 'GBP',
+            strtoupper(trim((string) ($data['currency'] ?? 'EUR'))) ?: 'EUR',
             (string) ($data['notes'] ?? ''),
             (string) ($data['nextStep'] ?? ''),
             $checklist,
@@ -83,6 +85,8 @@ final class SaleSailLeadDTO
             $n('lastContactAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (string) ($data['interest'] ?? ''),
+            $n('callbackAt'),
         );
     }
 
@@ -116,6 +120,8 @@ final class SaleSailLeadDTO
             'lastContactAt' => $this->lastContactAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'interest' => $this->interest,
+            'callbackAt' => $this->callbackAt,
         ];
     }
 }

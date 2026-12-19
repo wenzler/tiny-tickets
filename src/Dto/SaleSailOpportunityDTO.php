@@ -57,7 +57,7 @@ final class SaleSailOpportunityDTO
             strtolower(trim((string) ($data['email'] ?? ''))),
             in_array($stage, self::STAGES, true) ? $stage : 'prospecting',
             isset($data['amount']) && is_numeric($data['amount']) ? (float) $data['amount'] : 0.0,
-            strtoupper(trim((string) ($data['currency'] ?? 'GBP'))) ?: 'GBP',
+            strtoupper(trim((string) ($data['currency'] ?? 'EUR'))) ?: 'EUR',
             max(0, min(100, (int) ($data['probability'] ?? 10))),
             $n('expectedCloseDate'),
             $n('ownerId'),

@@ -64,6 +64,7 @@ function resolveRoute(ctx) {
     m = /^\/sale-sail\/opportunities\/([^/]+)$/.exec(path);
     return { section: 'pipeline', id: decodeURIComponent(m[1]), opportunityDetail: true };
   }
+  if (path === '/sale-sail/cold-calling') return { section: 'cold-calling' };
   if (path === '/sale-sail/leads') return { section: 'leads' };
   if (path === '/sale-sail/pipeline') return { section: 'pipeline' };
   if (path === '/sale-sail/companies') return { section: 'companies' };
@@ -80,8 +81,8 @@ async function openLeadModal(lead, onSaved) {
     companyName: lead.companyName, contactName: lead.contactName, email: lead.email, phone: lead.phone,
     jobTitle: lead.jobTitle, source: lead.source, status: lead.status === 'converted' ? 'qualified' : lead.status,
     rating: lead.rating, ownerId: lead.ownerId || '', estimatedValue: lead.estimatedValue, currency: lead.currency,
-    nextStep: lead.nextStep, notes: lead.notes,
-  } : { currency: 'GBP', source: 'outbound_call', status: 'new', rating: 'warm' };
+    nextStep: lead.nextStep, notes: lead.notes, interest: lead.interest || '',
+  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm' };
   try {
     const saved = await openFormModal({
       title: lead ? `Edit lead — ${lead.companyName}` : 'New lead',
@@ -108,7 +109,7 @@ async function openOpportunityModal(opportunity, onSaved) {
     amount: opportunity.amount, currency: opportunity.currency, probability: opportunity.probability,
     expectedCloseDate: opportunity.expectedCloseDate || '', ownerId: opportunity.ownerId || '',
     nextStep: opportunity.nextStep, lostReason: opportunity.lostReason, notes: opportunity.notes,
-  } : { stage: 'prospecting', currency: 'GBP' };
+  } : { stage: 'prospecting', currency: 'EUR' };
   try {
     const saved = await openFormModal({
       title: opportunity ? `Edit opportunity — ${opportunity.name}` : 'New opportunity',
@@ -780,6 +781,321 @@ async function renderActivities(shell) {
   await draw();
 }
 
+// --- Cold calling focus queue -----------------------------------------------
+
+function localInputToIso(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return `${raw}:00.000Z`;
+  return raw;
+}
+
+function openSaleSailImportModal(onImported) {
+  const controller = openModal({
+    title: 'Import cold-calling contacts',
+    size: 'modal-lg',
+    bodyHtml: `<div data-sale-sail-import>
+      <p class="small text-body-secondary">Upload CSV, JSON or vCard (<code>.vcf</code>) contacts. Valid rows become Sale Sail leads owned by you and enter your cold-calling queue. Existing non-converted leads with the same email are updated instead of duplicated.</p>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="sale-sail-import-file">Contacts file</label>
+        <input class="form-control" id="sale-sail-import-file" type="file" accept=".csv,.json,.vcf,.vcard,text/csv,application/json,text/vcard" data-sale-sail-import-file>
+        <div class="form-text">Maximum 5 MB / 5000 rows. CSV supports comma, semicolon or tab separation.</div>
+      </div>
+      <details class="small text-body-secondary">
+        <summary class="fw-semibold">Supported CSV / JSON fields</summary>
+        <p class="mt-2 mb-1"><code>Company, Contact, Email, Phone, Title, Website, Industry, City, Country, Interest, Notes, Next step, Source, Rating, Status, Currency, Estimated value, Owner email, Callback at</code>. JSON accepts an array, <code>{ "leads": [...] }</code> or objects with nested <code>company</code>, <code>contact</code> and <code>lead</code> blocks. vCard maps <code>FN</code>/<code>N</code>, <code>ORG</code>, <code>TITLE</code>, <code>TEL</code>, <code>EMAIL</code>, <code>URL</code>, <code>ADR</code>, <code>NOTE</code> and <code>CATEGORIES</code>.</p>
+      </details>
+      <div class="mt-3 d-none" data-sale-sail-import-result></div>
+    </div>`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      <button type="button" class="btn btn-primary" data-sale-sail-import-submit><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>`,
+  });
+  const resultEl = controller.el.querySelector('[data-sale-sail-import-result]');
+  const submitBtn = controller.el.querySelector('[data-sale-sail-import-submit]');
+  const fileInput = controller.el.querySelector('[data-sale-sail-import-file]');
+  const showResult = (html, tone = 'info') => {
+    resultEl.className = `mt-3 alert alert-${tone}`;
+    resultEl.innerHTML = html;
+  };
+  submitBtn.addEventListener('click', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) {
+      showResult('Choose a CSV, JSON or vCard file first.', 'warning');
+      fileInput.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Importing…';
+    try {
+      const result = await dataSource.importSaleSailContacts(file);
+      const summary = `Imported ${Number(result.imported || 0)} new and updated ${Number(result.updated || 0)} existing ${Number(result.imported || 0) + Number(result.updated || 0) === 1 ? 'lead' : 'leads'}${result.skipped ? `; ${result.skipped} skipped` : ''}.`;
+      const messages = Array.isArray(result.errors) ? result.errors : [];
+      const errorHtml = messages.length
+        ? `<ul class="small mb-0 mt-2">${messages.slice(0, 8).map((e) => `<li>Row ${escapeHtml(String(e.row ?? '?'))}: ${escapeHtml(String(e.message || 'Invalid contact'))}</li>`).join('')}</ul>${Number(result.errorCount || messages.length) > messages.length ? `<div class="small mt-1">Showing first ${messages.length} of ${escapeHtml(String(result.errorCount || messages.length))} errors.</div>` : ''}`
+        : '';
+      showResult(`<strong>${escapeHtml(summary)}</strong>${errorHtml}`, result.skipped ? 'warning' : 'success');
+      toast(summary, { type: result.skipped ? 'warning' : 'success', title: 'Import complete' });
+      if (typeof onImported === 'function') await onImported(result);
+      if (!result.skipped) setTimeout(() => controller.hide(), 700);
+    } catch (error) {
+      showResult(escapeHtml(errorMessage(error)), 'danger');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts';
+    }
+  });
+  controller.show();
+}
+
+async function renderColdCalling(shell) {
+  let queue = null;
+  let index = 0;
+  let waitTimer = null;
+  const drafts = new Map();
+  const canManage = store.can('app:sale_sail:manage');
+
+  const clearWaitTimer = () => {
+    if (waitTimer) {
+      window.clearTimeout(waitTimer);
+      waitTimer = null;
+    }
+  };
+  const scheduleWaitRefresh = () => {
+    clearWaitTimer();
+    if (!queue || (queue.items || []).length > 0 || !queue.waitUntil) return;
+    const waitMs = new Date(queue.waitUntil).getTime() - new Date(queue.serverNow || Date.now()).getTime();
+    // Auto-refresh only for imminent callbacks (within 15 minutes); longer waits
+    // stay on the wait card with the header Refresh button so pages do not keep
+    // multi-hour timers alive.
+    if (!Number.isFinite(waitMs) || waitMs < 0 || waitMs > 15 * 60 * 1000) return;
+    waitTimer = window.setTimeout(() => { void load(); }, Math.max(1000, waitMs + 800));
+  };
+  const captureDraft = (leadId) => {
+    const card = shell.contentEl.querySelector('[data-sale-sail-cold-calling]');
+    if (!card) return;
+    drafts.set(leadId, {
+      interest: card.querySelector('[data-sale-sail-cold-interest]')?.value ?? '',
+      notes: card.querySelector('[data-sale-sail-cold-notes]')?.value ?? '',
+      nextStep: card.querySelector('[data-sale-sail-cold-next-step]')?.value ?? '',
+      rating: card.querySelector('[data-sale-sail-cold-rating]')?.value ?? 'warm',
+    });
+  };
+  const load = async (preferredIndex = null) => {
+    queue = await dataSource.getSaleSailColdCallingQueue();
+    const count = (queue.items || []).length;
+    index = preferredIndex !== null ? preferredIndex : Math.min(index, Math.max(0, count - 1));
+    index = Math.max(0, Math.min(index, Math.max(0, count - 1)));
+    draw();
+    scheduleWaitRefresh();
+  };
+  const applyOutcome = async (outcome, callbackAt = '') => {
+    const lead = queue?.items?.[index];
+    if (!lead) return;
+    captureDraft(lead.id);
+    const draft = drafts.get(lead.id) || { interest: lead.interest || '', notes: lead.notes || '', nextStep: lead.nextStep || '', rating: lead.rating || 'warm' };
+    if (outcome === 'callback' && !callbackAt) {
+      showError(new Error('Choose or click a callback time first.'), 'Callback time needed');
+      return;
+    }
+    const payload = { outcome, ...draft };
+    if (outcome === 'callback') payload.callbackAt = callbackAt;
+    try {
+      const result = await dataSource.postSaleSailColdCallingOutcome(lead.id, payload);
+      drafts.delete(lead.id);
+      const messages = {
+        called: 'Call logged. Moving to the next contact.',
+        no_answer: 'No answer logged. Moving to the next contact.',
+        callback: 'Callback queued. It will reappear in your queue at the scheduled time.',
+        not_interested: 'Lead marked not interested. Moving to the next contact.',
+      };
+      toast(messages[outcome] || 'Call outcome saved.', { type: 'success', title: 'Cold calling' });
+      if (result?.queue) {
+        queue = result.queue;
+        const count = (queue.items || []).length;
+        index = Math.max(0, Math.min(index, Math.max(0, count - 1)));
+        draw();
+        scheduleWaitRefresh();
+      } else {
+        await load();
+      }
+    } catch (error) {
+      showError(error, 'Call not saved');
+    }
+  };
+
+  const draw = () => {
+    const items = Array.isArray(queue?.items) ? queue.items : [];
+    const lead = items[index] || null;
+    const total = items.length;
+    const headerActions = `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh</button>
+      ${canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-import><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>' : ''}`;
+    shell.setHeader({
+      title: 'Cold calling',
+      subtitle: 'One contact at a time: call, capture interest, schedule callbacks and keep moving.',
+      actionsHtml: headerActions,
+    });
+
+    if (!lead) {
+      const waitUntil = queue?.waitUntil || null;
+      const waitLabel = waitUntil ? safeDate(waitUntil, true) : '';
+      if (waitUntil) {
+        shell.contentEl.innerHTML = `<div class="tt-card" data-sale-sail-cold-empty data-sale-sail-cold-wait="${escapeHtml(waitUntil)}">
+          <div class="tt-card-body text-center py-5">
+            <i class="bi bi-clock-history display-5 text-warning" aria-hidden="true"></i>
+            <h2 class="h4 mt-3 mb-2">You are out of contacts to call right now</h2>
+            <p class="text-body-secondary mb-1">Wait until <strong data-sale-sail-cold-wait-time>${escapeHtml(waitLabel)}</strong> — your next scheduled callback is due then and will reappear in your queue.</p>
+            <p class="small text-body-secondary mb-3">${escapeHtml(String(queue?.scheduledCount ?? 0))} callback${Number(queue?.scheduledCount) === 1 ? '' : 's'} scheduled · ${escapeHtml(String(queue?.completedCount ?? 0))} contacted with no callback scheduled. Imminent callbacks refresh automatically; use Refresh after the listed time.</p>
+          </div>
+        </div>`;
+      } else {
+        shell.contentEl.innerHTML = `<div class="tt-card" data-sale-sail-cold-empty>
+          <div class="tt-card-body text-center py-5">
+            <i class="bi bi-telephone-outbound display-5 text-primary" aria-hidden="true"></i>
+            <h2 class="h4 mt-3 mb-2">No contacts to call</h2>
+            <p class="text-body-secondary mb-3">${canManage ? 'Import CSV, JSON or vCard contacts to prepare your queue. Imported leads are assigned to you automatically.' : 'No due contacts are assigned to you.'}</p>
+            ${canManage ? '<button type="button" class="btn btn-primary" data-sale-sail-cold-import><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>' : ''}
+          </div>
+        </div>`;
+      }
+      shell.actionsEl.querySelector('[data-sale-sail-cold-refresh]')?.addEventListener('click', () => load());
+      shell.contentEl.querySelectorAll('[data-sale-sail-cold-import]').forEach((btn) => btn.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); })));
+      shell.actionsEl.querySelector('[data-sale-sail-cold-import]')?.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); }));
+      return;
+    }
+
+    const draft = drafts.get(lead.id) || {
+      interest: lead.interest || '',
+      notes: lead.notes || '',
+      nextStep: lead.nextStep || '',
+      rating: lead.rating || 'warm',
+    };
+    const phone = lead.contact?.phone || lead.phone || '';
+    const email = lead.contact?.email || lead.email || '';
+    const company = lead.company || null;
+    const contact = lead.contact || null;
+    const latestActivities = (Array.isArray(lead.activities) ? lead.activities : []).slice(0, 3).map((a) => `<div class="small py-1 border-bottom"><strong>${escapeHtml(titleCase(a.type))}</strong> · ${escapeHtml(a.subject || '')} <span class="text-body-secondary">${safeDate(a.createdAt, true)}</span></div>`).join('');
+    shell.contentEl.innerHTML = `<div data-sale-sail-cold-calling data-sale-sail-cold-lead="${escapeHtml(lead.id)}">
+      <div class="tt-card mb-3"><div class="tt-card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge text-bg-light" data-sale-sail-cold-position>Contact ${escapeHtml(String(index + 1))} of ${escapeHtml(String(total))} due</span>
+            ${lead.callbackDue ? badge('Callback due', 'warning', 'bi-clock') : badge('First call', 'info', 'bi-telephone')}
+            ${Number(queue?.scheduledCount ?? 0) > 0 ? badge(`${escapeHtml(String(queue.scheduledCount))} scheduled later`, 'secondary', 'bi-calendar-event') : ''}
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-prev ${index <= 0 ? 'disabled' : ''}><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Previous</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-cold-next ${index >= total - 1 ? 'disabled' : ''}>Next<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+          </div>
+        </div>
+      </div></div>
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="tt-card mb-3" data-sale-sail-cold-card="${escapeHtml(lead.id)}">
+            <div class="tt-card-body">
+              <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div>
+                  <h2 class="h4 mb-1">${escapeHtml(lead.contactName || contact?.name || 'Contact')}</h2>
+                  <div class="text-body-secondary">${escapeHtml(lead.jobTitle || contact?.jobTitle || 'Role not set')} · <strong>${escapeHtml(lead.companyName || company?.name || 'Company')}</strong></div>
+                </div>
+                <div class="d-flex flex-wrap gap-1">${badge(titleCase(lead.status), LEAD_STATUS_TONES[lead.status] || 'secondary')} ${badge(titleCase(lead.rating), LEAD_RATING_TONES[lead.rating] || 'secondary')}</div>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-md-6"><div class="small text-body-secondary">Phone</div>${phone ? `<a class="fs-5 fw-semibold text-decoration-none" href="tel:${escapeHtml(phone)}">${escapeHtml(phone)}</a>` : '<span class="text-body-secondary">No phone</span>'}</div>
+                <div class="col-md-6"><div class="small text-body-secondary">Email</div>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : '<span class="text-body-secondary">No email</span>'}</div>
+              </div>
+              <div class="row g-2 small">
+                <div class="col-md-6"><span class="text-body-secondary">Industry:</span> ${escapeHtml(company?.industry || lead.companyIndustry || '—')}</div>
+                <div class="col-md-6"><span class="text-body-secondary">Location:</span> ${escapeHtml([company?.city || lead.companyCity, company?.country || lead.companyCountry].filter(Boolean).join(', ') || '—')}</div>
+                <div class="col-md-6"><span class="text-body-secondary">Website:</span> ${(company?.website || lead.companyWebsite) ? `<a href="${escapeHtml(company?.website || lead.companyWebsite)}" target="_blank" rel="noopener noreferrer">${escapeHtml(company?.website || lead.companyWebsite)}</a>` : '—'}</div>
+                <div class="col-md-6"><span class="text-body-secondary">Source:</span> ${escapeHtml(sourceLabel(lead.source))} · <span class="text-body-secondary">Value:</span> ${money(lead.estimatedValue, lead.currency)}</div>
+                ${(company?.description || lead.companyDescription) ? `<div class="col-12"><span class="text-body-secondary">Company notes:</span> ${escapeHtml(company?.description || lead.companyDescription)}</div>` : ''}
+                <div class="col-12"><span class="text-body-secondary">Interest:</span> ${lead.interest ? `<strong>${escapeHtml(lead.interest)}</strong>` : '<span class="text-body-secondary">Not captured yet</span>'}</div>
+                ${lead.notes ? `<div class="col-12"><span class="text-body-secondary">Notes:</span> ${escapeHtml(lead.notes)}</div>` : ''}
+                ${lead.nextStep ? `<div class="col-12"><span class="text-body-secondary">Next step:</span> ${escapeHtml(lead.nextStep)}</div>` : ''}
+                ${lead.lastContactAt ? `<div class="col-md-6"><span class="text-body-secondary">Last contact:</span> ${escapeHtml(formatDateTime(lead.lastContactAt, store.timezone()))}</div>` : ''}
+                ${lead.callbackAt ? `<div class="col-md-6"><span class="text-body-secondary">Callback:</span> ${escapeHtml(formatDateTime(lead.callbackAt, store.timezone()))}</div>` : ''}
+              </div>
+              ${latestActivities ? `<div class="mt-3"><div class="small text-uppercase text-body-secondary mb-1">Recent activity</div>${latestActivities}</div>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="tt-card">
+            <div class="tt-card-body">
+              <h2 class="tt-card-title mb-2"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Call outcome</h2>
+              <div class="mb-2">
+                <label class="form-label small" for="sale-sail-cold-interest">Interest / needs</label>
+                <textarea class="form-control" id="sale-sail-cold-interest" rows="2" data-sale-sail-cold-interest ${canManage ? '' : 'disabled'} maxlength="1000">${escapeHtml(draft.interest)}</textarea>
+              </div>
+              <div class="mb-2">
+                <label class="form-label small" for="sale-sail-cold-notes">Call notes</label>
+                <textarea class="form-control" id="sale-sail-cold-notes" rows="3" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-8"><label class="form-label small" for="sale-sail-cold-next-step">Next step</label><input class="form-control" id="sale-sail-cold-next-step" data-sale-sail-cold-next-step value="${escapeHtml(draft.nextStep)}" maxlength="300" ${canManage ? '' : 'disabled'}></div>
+                <div class="col-4"><label class="form-label small" for="sale-sail-cold-rating">Rating</label><select class="form-select" id="sale-sail-cold-rating" data-sale-sail-cold-rating ${canManage ? '' : 'disabled'}>${['hot', 'warm', 'cold'].map((r) => `<option value="${r}" ${draft.rating === r ? 'selected' : ''}>${titleCase(r)}</option>`).join('')}</select></div>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-primary" data-sale-sail-cold-called ${canManage ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Log call &amp; next</button>
+                <button type="button" class="btn btn-outline-secondary" data-sale-sail-cold-no-answer ${canManage ? '' : 'disabled'}>No answer &amp; next</button>
+                <button type="button" class="btn btn-outline-danger" data-sale-sail-cold-disqualify ${canManage ? '' : 'disabled'}>Not interested</button>
+              </div>
+              <div class="border-top pt-3">
+                <div class="fw-semibold mb-1">Deferred — call back later</div>
+                <div class="small text-body-secondary mb-2">Schedules this lead for your queue; it disappears now and reappears at the callback time.</div>
+                <div class="row g-2 align-items-end">
+                  <div class="col-12"><label class="form-label small" for="sale-sail-cold-callback-at">Callback time (UTC)</label><input type="datetime-local" class="form-control" id="sale-sail-cold-callback-at" data-sale-sail-cold-callback-at ${canManage ? '' : 'disabled'}></div>
+                  <div class="col-12 d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-warning btn-sm" data-sale-sail-cold-callback-submit ${canManage ? '' : 'disabled'}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Queue callback &amp; next</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="60" ${canManage ? '' : 'disabled'}>+1 hour</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="240" ${canManage ? '' : 'disabled'}>+4 hours</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="1440" ${canManage ? '' : 'disabled'}>+1 day</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+    shell.actionsEl.querySelector('[data-sale-sail-cold-refresh]')?.addEventListener('click', () => load());
+    shell.actionsEl.querySelector('[data-sale-sail-cold-import]')?.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); }));
+    shell.contentEl.querySelector('[data-sale-sail-cold-prev]')?.addEventListener('click', () => {
+      captureDraft(lead.id);
+      if (index > 0) {
+        index--;
+        draw();
+      }
+    });
+    shell.contentEl.querySelector('[data-sale-sail-cold-next]')?.addEventListener('click', () => {
+      captureDraft(lead.id);
+      if (index < total - 1) {
+        index++;
+        draw();
+      }
+    });
+    shell.contentEl.querySelector('[data-sale-sail-cold-called]')?.addEventListener('click', () => applyOutcome('called'));
+    shell.contentEl.querySelector('[data-sale-sail-cold-no-answer]')?.addEventListener('click', () => applyOutcome('no_answer'));
+    shell.contentEl.querySelector('[data-sale-sail-cold-disqualify]')?.addEventListener('click', () => applyOutcome('not_interested'));
+    shell.contentEl.querySelector('[data-sale-sail-cold-callback-submit]')?.addEventListener('click', () => {
+      const callbackAt = localInputToIso(shell.contentEl.querySelector('[data-sale-sail-cold-callback-at]')?.value || '');
+      applyOutcome('callback', callbackAt);
+    });
+    shell.contentEl.querySelectorAll('[data-sale-sail-callback-preset]').forEach((btn) => btn.addEventListener('click', () => {
+      const minutes = Number(btn.getAttribute('data-sale-sail-callback-preset') || 60);
+      const callbackAt = new Date(store.nowMs() + minutes * 60000).toISOString();
+      applyOutcome('callback', callbackAt);
+    }));
+  };
+
+  try {
+    await load(0);
+  } catch (error) {
+    shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load cold calling');
+  }
+}
+
 // --- Tiny Tickets customers view & reports ----------------------------------
 
 async function renderCustomers(shell) {
@@ -881,6 +1197,7 @@ export async function renderSaleSailPage(ctx = {}) {
   try {
     if (route.leadDetail) await renderLeadDetail(shell, route.id);
     else if (route.opportunityDetail) await renderOpportunityDetail(shell, route.id);
+    else if (route.section === 'cold-calling') await renderColdCalling(shell);
     else if (route.section === 'leads') await renderLeads(shell);
     else if (route.section === 'pipeline') await renderPipelineList(shell);
     else if (route.section === 'companies') await renderCompanies(shell);

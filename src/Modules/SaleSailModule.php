@@ -59,6 +59,9 @@ final class SaleSailModule implements ModuleInterface
         $router->post('/api/sale-sail/activities/{id}/complete', fn (Request $r, array $p) => $controller->completeActivity($r, $p));
         $router->delete('/api/sale-sail/activities/{id}', fn (Request $r, array $p) => $controller->deleteActivity($r, $p));
 
+        $router->get('/api/sale-sail/cold-calling', fn (Request $r, array $p = []) => $controller->coldCallingQueue($r));
+        $router->post('/api/sale-sail/cold-calling/import', fn (Request $r, array $p = []) => $controller->importColdCalling($r));
+        $router->post('/api/sale-sail/cold-calling/leads/{id}/outcome', fn (Request $r, array $p) => $controller->coldCallingOutcome($r, $p));
         $router->get('/api/sale-sail/customers', fn (Request $r, array $p = []) => $controller->linkedCustomers($r));
         $router->get('/api/sale-sail/reports', fn (Request $r, array $p = []) => $controller->reports($r));
         $router->post('/api/sale-sail/inbound', fn (Request $r, array $p = []) => $controller->inbound($r));

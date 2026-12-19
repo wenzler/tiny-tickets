@@ -222,6 +222,8 @@ final class SaleSailService
             checklist: $this->existingChecklist($input),
             createdAt: $now,
             updatedAt: $now,
+            interest: $clean['interest'],
+            callbackAt: $clean['callbackAt'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -308,6 +310,8 @@ final class SaleSailService
             lastContactAt: $existing->lastContactAt,
             createdAt: $existing->createdAt,
             updatedAt: $now,
+            interest: $clean['interest'],
+            callbackAt: $clean['callbackAt'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -770,6 +774,432 @@ final class SaleSailService
         ];
     }
 
+    /**
+     * The caller's focused cold-calling queue: due callbacks and never-called
+     * open leads owned by the current user. Future callbacks are excluded until
+     * due; when nothing is due, waitUntil is the earliest scheduled callback.
+     *
+     * @return array<string, mixed>
+     */
+    public function coldCallingQueue(AuthContextDTO $ctx): array
+    {
+        $this->requireView($ctx);
+        $tenantId = $ctx->tenant->id;
+        $now = Dates::now();
+        $leads = $this->repo->leadsForTenant($tenantId);
+        $companies = [];
+        foreach ($this->repo->companiesForTenant($tenantId) as $company) {
+            $companies[$company->id] = $company;
+        }
+        $contacts = [];
+        foreach ($this->repo->contactsForTenant($tenantId) as $contact) {
+            $contacts[$contact->id] = $contact;
+        }
+        $activitiesByLead = [];
+        foreach ($this->repo->activitiesForTenant($tenantId) as $activity) {
+            if ($activity->leadId !== null) {
+                $activitiesByLead[$activity->leadId][] = $activity;
+            }
+        }
+        foreach ($activitiesByLead as &$activities) {
+            usort($activities, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
+            $activities = array_slice($activities, 0, 5);
+        }
+        unset($activities);
+
+        $due = [];
+        $waitUntil = null;
+        $scheduled = 0;
+        $completed = 0;
+        foreach ($leads as $lead) {
+            if ($lead->ownerId !== $ctx->user->id) {
+                continue;
+            }
+            if (in_array($lead->status, ['converted', 'disqualified'], true)) {
+                continue;
+            }
+            if ($lead->callbackAt !== null) {
+                if (Dates::diffMs($now, $lead->callbackAt) <= 0) {
+                    $due[] = $lead;
+                } else {
+                    $scheduled++;
+                    if ($waitUntil === null || strcmp($lead->callbackAt, $waitUntil) < 0) {
+                        $waitUntil = $lead->callbackAt;
+                    }
+                }
+            } elseif ($lead->lastContactAt === null) {
+                $due[] = $lead;
+            } else {
+                $completed++;
+            }
+        }
+        usort($due, static function (SaleSailLeadDTO $a, SaleSailLeadDTO $b) use ($now): int {
+            $aDue = $a->callbackAt !== null && Dates::diffMs($now, $a->callbackAt) <= 0;
+            $bDue = $b->callbackAt !== null && Dates::diffMs($now, $b->callbackAt) <= 0;
+            if ($aDue !== $bDue) {
+                return $aDue ? -1 : 1;
+            }
+            if ($aDue && $bDue) {
+                return strcmp((string) $a->callbackAt, (string) $b->callbackAt) ?: strcmp($a->id, $b->id);
+            }
+            return strcmp($a->createdAt, $b->createdAt) ?: strcmp($a->id, $b->id);
+        });
+
+        $items = array_map(
+            fn (SaleSailLeadDTO $lead): array => $this->coldCallingLeadView(
+                $lead,
+                $companies[$lead->companyId ?? ''] ?? null,
+                $contacts[$lead->contactId ?? ''] ?? null,
+                $activitiesByLead[$lead->id] ?? []
+            ),
+            $due
+        );
+
+        return [
+            'items' => $items,
+            'total' => count($items),
+            'scheduledCount' => $scheduled,
+            'completedCount' => $completed,
+            'waitUntil' => $waitUntil,
+            'serverNow' => $now,
+            'ownerId' => $ctx->user->id,
+            'permissions' => ['canManage' => $this->canManage($ctx)],
+        ];
+    }
+
+    /**
+     * Record a cold-call outcome (called, no_answer, callback, not_interested)
+     * for one lead in the caller's queue. Callback requires a future callbackAt
+     * and removes the lead from the due queue until that time.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function coldCallingOutcome(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireManage($ctx);
+        $lead = $this->findOwnedLeadOrFail($ctx, $id);
+        if ($lead->status === 'converted') {
+            throw HttpException::conflict('Converted leads are no longer in the cold-calling queue.', 'lead_already_converted');
+        }
+        if ($lead->status === 'disqualified') {
+            throw HttpException::conflict('Disqualified leads are no longer in the cold-calling queue.', 'lead_disqualified');
+        }
+        $outcome = strtolower(trim((string) ($input['outcome'] ?? 'called')));
+        if (!in_array($outcome, ['called', 'no_answer', 'callback', 'not_interested'], true)) {
+            throw HttpException::validation(['outcome' => 'Select a valid call outcome.']);
+        }
+        $now = Dates::now();
+        $errors = [];
+        $callbackAt = null;
+        if ($outcome === 'callback') {
+            $callbackAt = $this->normaliseDateTime($input['callbackAt'] ?? null);
+            if ($callbackAt === null) {
+                $errors['callbackAt'] = 'Choose a valid callback date and time.';
+            } elseif (Dates::diffMs($now, $callbackAt) <= 0) {
+                $errors['callbackAt'] = 'Callback time must be in the future.';
+            }
+        }
+        $merged = $lead->toArray();
+        foreach (['interest', 'notes', 'nextStep', 'rating'] as $field) {
+            if (array_key_exists($field, $input)) {
+                $merged[$field] = $input[$field];
+            }
+        }
+        if ($outcome === 'not_interested') {
+            $merged['status'] = 'disqualified';
+        }
+        $clean = $this->validateLead($ctx, $merged, $lead, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $status = $outcome === 'not_interested' ? 'disqualified' : ($lead->status === 'new' ? 'working' : $lead->status);
+        $lead->status = $status;
+        $lead->rating = $clean['rating'];
+        $lead->interest = $clean['interest'];
+        $lead->notes = $clean['notes'];
+        $lead->nextStep = $clean['nextStep'];
+        $lead->lastContactAt = $now;
+        $lead->callbackAt = $outcome === 'callback' ? $callbackAt : null;
+        $lead->updatedAt = $now;
+        $this->repo->saveLead($lead);
+
+        $subjects = [
+            'called' => 'Cold call — connected',
+            'no_answer' => 'Cold call — no answer',
+            'callback' => 'Cold call — callback scheduled',
+            'not_interested' => 'Cold call — not interested',
+        ];
+        $bodyParts = [];
+        if ($lead->interest !== '') {
+            $bodyParts[] = 'Interest: ' . $lead->interest;
+        }
+        if ($lead->notes !== '') {
+            $bodyParts[] = $lead->notes;
+        }
+        if ($lead->nextStep !== '') {
+            $bodyParts[] = 'Next step: ' . $lead->nextStep;
+        }
+        if ($callbackAt !== null) {
+            $bodyParts[] = 'Callback: ' . $callbackAt;
+        }
+        $this->repo->saveActivity(new SaleSailActivityDTO(
+            id: Ids::new('ssa'),
+            tenantId: $ctx->tenant->id,
+            leadId: $lead->id,
+            opportunityId: null,
+            type: 'call',
+            subject: $subjects[$outcome],
+            body: mb_substr(implode("\n", $bodyParts), 0, 5000),
+            direction: 'outbound',
+            dueAt: null,
+            completedAt: $now,
+            ownerId: $ctx->user->id,
+            source: 'manual',
+            externalId: null,
+            createdAt: $now,
+            updatedAt: $now,
+        ));
+
+        return [
+            'lead' => $this->leadDetail($lead),
+            'queue' => $this->coldCallingQueue($ctx),
+        ];
+    }
+
+    /**
+     * Import CSV, JSON or vCard contacts as Sale Sail leads assigned to the
+     * importing user. Supports row-level validation errors and updates existing
+     * non-converted leads by email instead of duplicating them.
+     *
+     * @param array{name?:string,type?:string,tmp_name?:string,error?:int,size?:int} $file
+     * @return array<string, mixed>
+     */
+    public function importContacts(AuthContextDTO $ctx, array $file): array
+    {
+        $this->requireManage($ctx);
+        $uploadError = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($uploadError !== UPLOAD_ERR_OK) {
+            throw HttpException::validation(['file' => 'Choose a CSV, JSON or vCard file to import.']);
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        if ($tmp === '' || !is_file($tmp)) {
+            throw HttpException::validation(['file' => 'The uploaded file could not be read.']);
+        }
+        $maxBytes = 5 * 1024 * 1024;
+        $declaredSize = (int) ($file['size'] ?? 0);
+        if ($declaredSize > $maxBytes || (int) filesize($tmp) > $maxBytes) {
+            throw HttpException::validation(['file' => 'The import file is too large (maximum 5 MB).']);
+        }
+        $contents = file_get_contents($tmp);
+        if ($contents === false) {
+            throw HttpException::validation(['file' => 'The uploaded file could not be read.']);
+        }
+        if (strlen($contents) > $maxBytes) {
+            throw HttpException::validation(['file' => 'The import file is too large (maximum 5 MB).']);
+        }
+        $name = strtolower(trim((string) ($file['name'] ?? '')));
+        $extension = pathinfo($name, PATHINFO_EXTENSION);
+        $format = match ($extension) {
+            'csv', 'tsv' => 'csv',
+            'json' => 'json',
+            'vcf', 'vcard' => 'vcard',
+            default => $this->detectImportFormat($contents),
+        };
+        if ($format === null) {
+            throw HttpException::validation(['file' => 'Unsupported file type. Upload a CSV, JSON or vCard (.vcf) file.']);
+        }
+        $records = match ($format) {
+            'csv' => $this->parseCsvContacts($contents),
+            'json' => $this->parseJsonContacts($contents),
+            'vcard' => $this->parseVcardContacts($contents),
+            default => [],
+        };
+        if ($records === []) {
+            throw HttpException::validation(['file' => 'No contacts were found in the file.']);
+        }
+        if (count($records) > 5000) {
+            throw HttpException::validation(['file' => 'Too many records in one import (maximum 5000).']);
+        }
+
+        $tenantId = $ctx->tenant->id;
+        $existingLeads = $this->repo->leadsForTenant($tenantId);
+        $leadsByEmail = [];
+        foreach ($existingLeads as $existingLead) {
+            if ($existingLead->email !== '') {
+                $leadsByEmail[$existingLead->email] ??= $existingLead;
+            }
+        }
+        $imported = 0;
+        $updated = 0;
+        $skipped = 0;
+        $createdCompanies = 0;
+        $createdContacts = 0;
+        $errors = [];
+        foreach ($records as $index => $rawRecord) {
+            $rowNumber = $index + 1;
+            if (!is_array($rawRecord)) {
+                continue;
+            }
+            $record = $this->normaliseImportRecord($rawRecord);
+            if ($record['companyName'] === '' && $record['contactName'] === '' && $record['email'] === '') {
+                continue;
+            }
+            $rowErrors = [];
+            if ($record['ownerEmail'] !== '' || $record['ownerId'] !== '') {
+                $ownerId = $this->resolveImportOwner($ctx, $record, $rowErrors);
+            } else {
+                $ownerId = $ctx->user->id;
+            }
+            $existingLead = $record['email'] !== '' ? ($leadsByEmail[$record['email']] ?? null) : null;
+            if ($existingLead !== null && $existingLead->status === 'converted') {
+                $rowErrors['email'] = 'This contact already belongs to a converted lead.';
+            }
+            $provided = $record['_provided'];
+            $leadInput = $record;
+            $leadInput['ownerId'] = $ownerId;
+            if ($existingLead !== null) {
+                if (!in_array('source', $provided, true)) {
+                    $leadInput['source'] = $existingLead->source;
+                }
+                if (!in_array('status', $provided, true)) {
+                    $leadInput['status'] = $existingLead->status;
+                }
+                if (!in_array('rating', $provided, true)) {
+                    $leadInput['rating'] = $existingLead->rating;
+                }
+                if (!in_array('currency', $provided, true)) {
+                    $leadInput['currency'] = $existingLead->currency;
+                }
+                if (!in_array('estimatedValue', $provided, true)) {
+                    $leadInput['estimatedValue'] = $existingLead->estimatedValue;
+                }
+                if (!in_array('notes', $provided, true)) {
+                    $leadInput['notes'] = $existingLead->notes;
+                }
+                if (!in_array('nextStep', $provided, true)) {
+                    $leadInput['nextStep'] = $existingLead->nextStep;
+                }
+                if (!in_array('interest', $provided, true)) {
+                    $leadInput['interest'] = $existingLead->interest;
+                }
+                if (!in_array('callbackAt', $provided, true)) {
+                    $leadInput['callbackAt'] = $existingLead->callbackAt;
+                }
+                if (!in_array('owner', $provided, true)) {
+                    $leadInput['ownerId'] = $existingLead->ownerId;
+                }
+                if (!in_array('phone', $provided, true)) {
+                    $leadInput['phone'] = $existingLead->phone;
+                }
+                if (!in_array('jobTitle', $provided, true)) {
+                    $leadInput['jobTitle'] = $existingLead->jobTitle;
+                }
+            }
+            $leadInput['email'] = strtolower(trim((string) ($leadInput['email'] ?? '')));
+            $clean = $this->validateLead($ctx, $leadInput, $existingLead, $rowErrors);
+            $companyInput = [
+                'name' => $clean['companyName'],
+                'status' => 'prospect',
+                'website' => $record['website'],
+                'industry' => $record['industry'],
+                'phone' => $record['companyPhone'],
+                'city' => $record['city'],
+                'country' => $record['country'],
+                'description' => $record['description'],
+            ];
+            $companyErrors = [];
+            $companyClean = $this->validateCompany($companyInput, null, $companyErrors);
+            foreach ($companyErrors as $field => $message) {
+                if (!isset($rowErrors[$field])) {
+                    $rowErrors[$field] = $message;
+                }
+            }
+            if (mb_strlen($record['contactNotes']) > 2000) {
+                $rowErrors['contactNotes'] = 'Contact notes must be 2000 characters or fewer.';
+            }
+            if ($rowErrors !== []) {
+                $skipped++;
+                if (count($errors) < 100) {
+                    $errors[] = ['row' => $rowNumber, 'fields' => $rowErrors, 'message' => (string) (reset($rowErrors) ?: 'Invalid contact row.')];
+                }
+                continue;
+            }
+            $now = Dates::now();
+            [$company, $companyCreated] = $this->upsertImportedCompany($tenantId, $companyClean, $record, $clean['source'], $now);
+            if ($companyCreated) {
+                $createdCompanies++;
+            }
+            [$contact, $contactCreated] = $this->upsertImportedContact($tenantId, $company->id, $clean, $record, $now);
+            if ($contactCreated) {
+                $createdContacts++;
+            }
+            if ($existingLead !== null) {
+                $existingLead->companyId = $company->id;
+                $existingLead->contactId = $contact->id;
+                $existingLead->companyName = $clean['companyName'];
+                $existingLead->contactName = $clean['contactName'];
+                $existingLead->email = $clean['email'];
+                $existingLead->phone = $clean['phone'];
+                $existingLead->jobTitle = $clean['jobTitle'];
+                $existingLead->source = $clean['source'];
+                $existingLead->status = $clean['status'];
+                $existingLead->rating = $clean['rating'];
+                $existingLead->ownerId = $clean['ownerId'];
+                $existingLead->estimatedValue = $clean['estimatedValue'];
+                $existingLead->currency = $clean['currency'];
+                $existingLead->notes = $clean['notes'];
+                $existingLead->nextStep = $clean['nextStep'];
+                $existingLead->interest = $clean['interest'];
+                $existingLead->callbackAt = $clean['callbackAt'];
+                $existingLead->updatedAt = $now;
+                $this->repo->saveLead($existingLead);
+                $leadsByEmail[$existingLead->email] = $existingLead;
+                $updated++;
+            } else {
+                $lead = new SaleSailLeadDTO(
+                    id: Ids::new('ssl'),
+                    tenantId: $tenantId,
+                    companyId: $company->id,
+                    contactId: $contact->id,
+                    companyName: $clean['companyName'],
+                    contactName: $clean['contactName'],
+                    email: $clean['email'],
+                    phone: $clean['phone'],
+                    jobTitle: $clean['jobTitle'],
+                    source: $clean['source'],
+                    status: $clean['status'],
+                    rating: $clean['rating'],
+                    ownerId: $clean['ownerId'],
+                    estimatedValue: $clean['estimatedValue'],
+                    currency: $clean['currency'],
+                    notes: $clean['notes'],
+                    nextStep: $clean['nextStep'],
+                    checklist: [],
+                    createdAt: $now,
+                    updatedAt: $now,
+                    interest: $clean['interest'],
+                    callbackAt: $clean['callbackAt'],
+                );
+                $this->repo->saveLead($lead);
+                $leadsByEmail[$lead->email] = $lead;
+                $imported++;
+            }
+        }
+
+        return [
+            'format' => $format,
+            'total' => count($records),
+            'imported' => $imported,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'createdCompanies' => $createdCompanies,
+            'createdContacts' => $createdContacts,
+            'errors' => $errors,
+            'errorCount' => $skipped,
+        ];
+    }
+
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function transferLead(AuthContextDTO $ctx, string $id, array $input = []): array
     {
@@ -1096,6 +1526,642 @@ final class SaleSailService
         ];
     }
 
+    /**
+     * @param array<int, SaleSailActivityDTO> $activities
+     * @return array<string, mixed>
+     */
+    private function coldCallingLeadView(
+        SaleSailLeadDTO $lead,
+        ?SaleSailCompanyDTO $company,
+        ?SaleSailContactDTO $contact,
+        array $activities
+    ): array {
+        $now = Dates::now();
+        $row = $lead->toArray();
+        $row['callbackDue'] = $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0;
+        $row['company'] = $company !== null ? [
+            'id' => $company->id,
+            'name' => $company->name,
+            'website' => $company->website,
+            'industry' => $company->industry,
+            'phone' => $company->phone,
+            'city' => $company->city,
+            'country' => $company->country,
+            'description' => $company->description,
+        ] : null;
+        $row['contact'] = $contact !== null ? [
+            'id' => $contact->id,
+            'name' => $contact->name,
+            'email' => $contact->email,
+            'phone' => $contact->phone,
+            'jobTitle' => $contact->jobTitle,
+            'notes' => $contact->notes,
+        ] : null;
+        $row['companyWebsite'] = $company?->website ?? '';
+        $row['companyIndustry'] = $company?->industry ?? '';
+        $row['companyCity'] = $company?->city ?? '';
+        $row['companyCountry'] = $company?->country ?? '';
+        $row['companyDescription'] = $company?->description ?? '';
+        $row['contactNotes'] = $contact?->notes ?? '';
+        $row['activities'] = array_map(
+            fn (SaleSailActivityDTO $activity): array => $this->activityView(
+                $activity,
+                [$lead->id => $lead->companyName . ' · ' . $lead->contactName],
+                []
+            ),
+            $activities
+        );
+        return $row;
+    }
+
+    private function findOwnedLeadOrFail(AuthContextDTO $ctx, string $id): SaleSailLeadDTO
+    {
+        $lead = $this->repo->findLead($ctx->tenant->id, $id);
+        if ($lead === null || $lead->ownerId !== $ctx->user->id) {
+            throw HttpException::notFound('Lead not found in your call queue.', 'sale_sail_lead_not_found');
+        }
+        return $lead;
+    }
+
+    private function detectImportFormat(string $contents): ?string
+    {
+        $trimmed = ltrim($contents, "\xEF\xBB\xBF \t\r\n");
+        if ($trimmed === '') {
+            return null;
+        }
+        if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+            return 'json';
+        }
+        if (stripos($contents, 'BEGIN:VCARD') !== false) {
+            return 'vcard';
+        }
+        $firstLine = '';
+        foreach (preg_split('/\r\n|\n|\r/', substr($contents, 0, 2000)) ?: [] as $line) {
+            if (trim($line) !== '') {
+                $firstLine = $line;
+                break;
+            }
+        }
+        if (str_contains($firstLine, ',') || str_contains($firstLine, ';') || str_contains($firstLine, "\t")) {
+            return 'csv';
+        }
+        return null;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function parseCsvContacts(string $contents): array
+    {
+        $contents = ltrim($contents, "\xEF\xBB\xBF");
+        $firstLine = '';
+        foreach (preg_split('/\r\n|\n|\r/', substr($contents, 0, 2000)) ?: [] as $line) {
+            if (trim($line) !== '') {
+                $firstLine = $line;
+                break;
+            }
+        }
+        $delimiters = [',' => substr_count($firstLine, ','), ';' => substr_count($firstLine, ';'), "\t" => substr_count($firstLine, "\t")];
+        arsort($delimiters);
+        $delimiter = (string) array_key_first($delimiters);
+        if ($delimiter === '' || ($delimiters[$delimiter] ?? 0) === 0) {
+            $delimiter = ',';
+        }
+        $stream = fopen('php://temp', 'r+');
+        if ($stream === false) {
+            throw HttpException::validation(['file' => 'The CSV file could not be parsed.']);
+        }
+        fwrite($stream, $contents);
+        rewind($stream);
+        $headers = fgetcsv($stream, 0, $delimiter, '"', '\\');
+        if (!is_array($headers) || $headers === []) {
+            fclose($stream);
+            return [];
+        }
+        $normalizedHeaders = array_map(fn (mixed $header): string => $this->normaliseImportKey((string) $header), $headers);
+        $records = [];
+        while (($row = fgetcsv($stream, 0, $delimiter, '"', '\\')) !== false) {
+            if (!is_array($row) || $row === [null]) {
+                continue;
+            }
+            $record = [];
+            $nonEmpty = false;
+            foreach ($normalizedHeaders as $index => $header) {
+                if ($header === '') {
+                    continue;
+                }
+                $value = isset($row[$index]) && is_scalar($row[$index]) ? trim((string) $row[$index]) : '';
+                if ($value !== '') {
+                    $nonEmpty = true;
+                }
+                if (!array_key_exists($header, $record)) {
+                    $record[$header] = $value;
+                }
+            }
+            if ($nonEmpty) {
+                $records[] = $record;
+            }
+            if (count($records) > 5000) {
+                break;
+            }
+        }
+        fclose($stream);
+        return $records;
+    }
+
+    /** @return array<int, mixed> */
+    private function parseJsonContacts(string $contents): array
+    {
+        $contents = ltrim($contents, "\xEF\xBB\xBF");
+        try {
+            $decoded = json_decode($contents, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw HttpException::validation(['file' => 'The JSON file is not valid JSON.']);
+        }
+        if (!is_array($decoded)) {
+            throw HttpException::validation(['file' => 'The JSON file must contain an object or an array of contacts.']);
+        }
+        if (array_is_list($decoded)) {
+            return $decoded;
+        }
+        foreach (['leads', 'contacts', 'items', 'data'] as $key) {
+            if (is_array($decoded[$key] ?? null) && array_is_list($decoded[$key])) {
+                return $decoded[$key];
+            }
+        }
+        return [$decoded];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function parseVcardContacts(string $contents): array
+    {
+        $contents = str_replace(["\r\n", "\r"], "\n", $contents);
+        $contents = preg_replace("/\n[ \t]+/", '', $contents) ?? $contents;
+        $lines = explode("\n", $contents);
+        $records = [];
+        $current = null;
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            $upper = strtoupper($line);
+            if ($upper === 'BEGIN:VCARD') {
+                $current = [
+                    'contactName' => '', 'companyName' => '', 'email' => '', 'phone' => '',
+                    'jobTitle' => '', 'website' => '', 'city' => '', 'country' => '',
+                    'notes' => '', 'interest' => '',
+                ];
+                continue;
+            }
+            if ($upper === 'END:VCARD') {
+                if (is_array($current)) {
+                    $current = $this->finaliseVcardRecord($current);
+                    if ($current !== null) {
+                        $records[] = $current;
+                    }
+                }
+                $current = null;
+                continue;
+            }
+            if (!is_array($current)) {
+                continue;
+            }
+            $colon = strpos($line, ':');
+            if ($colon === false) {
+                continue;
+            }
+            $left = substr($line, 0, $colon);
+            $value = substr($line, $colon + 1);
+            $parts = explode(';', $left);
+            $property = strtoupper((string) array_shift($parts));
+            if (str_contains($property, '.')) {
+                $property = substr($property, strrpos($property, '.') + 1);
+            }
+            $params = strtoupper(implode(';', $parts));
+            if (str_contains($params, 'QUOTED-PRINTABLE')) {
+                $value = quoted_printable_decode($value);
+            }
+            if (str_contains($params, 'BASE64')) {
+                $decoded = base64_decode($value, true);
+                if ($decoded !== false) {
+                    $value = $decoded;
+                }
+            }
+            if (in_array($property, ['N', 'ORG', 'ADR'], true)) {
+                $structured = $this->splitVcardStructured($value);
+                if ($property === 'N' && $current['contactName'] === '') {
+                    $given = trim((string) ($structured[1] ?? ''));
+                    $family = trim((string) ($structured[0] ?? ''));
+                    $current['contactName'] = trim($given . ' ' . $family);
+                } elseif ($property === 'ORG' && $current['companyName'] === '') {
+                    $current['companyName'] = trim((string) ($structured[0] ?? ''));
+                } elseif ($property === 'ADR') {
+                    if ($current['city'] === '') {
+                        $current['city'] = trim((string) ($structured[3] ?? ''));
+                    }
+                    if ($current['country'] === '') {
+                        $current['country'] = trim((string) ($structured[6] ?? ''));
+                    }
+                }
+                continue;
+            }
+            $text = $this->decodeVcardText($value);
+            switch ($property) {
+                case 'FN':
+                    if ($current['contactName'] === '' && trim($text) !== '') {
+                        $current['contactName'] = trim($text);
+                    }
+                    break;
+                case 'TITLE':
+                    if ($current['jobTitle'] === '') {
+                        $current['jobTitle'] = trim($text);
+                    }
+                    break;
+                case 'TEL':
+                    if ($current['phone'] === '' && trim($text) !== '') {
+                        $current['phone'] = trim((string) preg_replace('/^tel:/i', '', trim($text)));
+                    }
+                    break;
+                case 'EMAIL':
+                    if ($current['email'] === '' && trim($text) !== '') {
+                        $current['email'] = strtolower(trim((string) preg_replace('/^mailto:/i', '', trim($text))));
+                    }
+                    break;
+                case 'URL':
+                    if ($current['website'] === '' && trim($text) !== '') {
+                        $current['website'] = trim($text);
+                    }
+                    break;
+                case 'NOTE':
+                    $note = trim($text);
+                    if ($note !== '') {
+                        $current['notes'] = $current['notes'] === '' ? $note : $current['notes'] . "\n" . $note;
+                    }
+                    break;
+                case 'CATEGORIES':
+                case 'X-INTEREST':
+                case 'INTEREST':
+                    $interest = trim($text);
+                    if ($interest !== '') {
+                        $current['interest'] = $current['interest'] === '' ? $interest : $current['interest'] . ', ' . $interest;
+                    }
+                    break;
+                case 'X-COMPANY':
+                case 'ORG-NAME':
+                    if ($current['companyName'] === '') {
+                        $current['companyName'] = trim($text);
+                    }
+                    break;
+            }
+        }
+        return $records;
+    }
+
+    /** @param array<string, string> $record @return array<string, mixed>|null */
+    private function finaliseVcardRecord(array $record): ?array
+    {
+        foreach ($record as $key => $value) {
+            $record[$key] = trim((string) $value);
+        }
+        if ($record['contactName'] === '' && $record['email'] !== '' && str_contains($record['email'], '@')) {
+            $record['contactName'] = ucfirst((string) strstr($record['email'], '@', true));
+        }
+        if ($record['companyName'] === '' && $record['email'] !== '' && str_contains($record['email'], '@')) {
+            $record['companyName'] = substr(strrchr($record['email'], '@'), 1) ?: '';
+        }
+        if ($record['companyName'] === '' && $record['contactName'] !== '') {
+            $record['companyName'] = $record['contactName'];
+        }
+        if ($record['contactName'] === '' && $record['companyName'] === '' && $record['email'] === '' && $record['phone'] === '') {
+            return null;
+        }
+        $record['notes'] = $record['notes'];
+        $record['source'] = 'manual';
+        return $record;
+    }
+
+    /** @return string[] */
+    private function splitVcardStructured(string $value): array
+    {
+        $parts = [];
+        $buffer = '';
+        $escaped = false;
+        $length = strlen($value);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $value[$i];
+            if ($escaped) {
+                $buffer .= '\\' . $char;
+                $escaped = false;
+                continue;
+            }
+            if ($char === '\\') {
+                $escaped = true;
+                continue;
+            }
+            if ($char === ';') {
+                $parts[] = $this->decodeVcardText($buffer);
+                $buffer = '';
+                continue;
+            }
+            $buffer .= $char;
+        }
+        if ($escaped) {
+            $buffer .= '\\';
+        }
+        $parts[] = $this->decodeVcardText($buffer);
+        return $parts;
+    }
+
+    private function decodeVcardText(string $value): string
+    {
+        return str_replace(['\\n', '\\N', '\\,', '\\;', '\\\\'], ["\n", "\n", ',', ';', '\\'], $value);
+    }
+
+    private function normaliseImportKey(string $key): string
+    {
+        return strtolower((string) preg_replace('/[^a-z0-9]+/i', '', $key));
+    }
+
+    /** @param array<string, mixed> $raw @return array<string, mixed> */
+    private function normaliseImportRecord(array $raw): array
+    {
+        $flat = [];
+        foreach ($raw as $key => $value) {
+            if (is_string($key) && (is_scalar($value) || $value === null)) {
+                $normalized = $this->normaliseImportKey($key);
+                if ($normalized !== '' && !array_key_exists($normalized, $flat)) {
+                    $flat[$normalized] = is_string($value) ? trim($value) : $value;
+                }
+            }
+        }
+        if (is_array($raw['lead'] ?? null)) {
+            foreach ($raw['lead'] as $key => $value) {
+                if (is_string($key) && (is_scalar($value) || $value === null)) {
+                    $normalized = $this->normaliseImportKey($key);
+                    if ($normalized !== '' && !array_key_exists($normalized, $flat)) {
+                        $flat[$normalized] = is_string($value) ? trim($value) : $value;
+                    }
+                }
+            }
+        }
+        $nested = ['company' => [], 'contact' => []];
+        foreach (['company', 'contact'] as $section) {
+            if (!is_array($raw[$section] ?? null)) {
+                continue;
+            }
+            foreach ($raw[$section] as $key => $value) {
+                if (is_string($key) && (is_scalar($value) || $value === null)) {
+                    $normalized = $this->normaliseImportKey($key);
+                    if ($normalized !== '' && !array_key_exists($normalized, $nested[$section])) {
+                        $nested[$section][$normalized] = is_string($value) ? trim($value) : $value;
+                    }
+                }
+            }
+        }
+        $pick = function (array $flatKeys, ?string $section = null, array $nestedKeys = []) use ($flat, $nested): array {
+            foreach ($flatKeys as $key) {
+                $normalized = $this->normaliseImportKey($key);
+                if (array_key_exists($normalized, $flat)) {
+                    return [trim((string) $flat[$normalized]), true];
+                }
+            }
+            if ($section !== null) {
+                foreach ($nestedKeys as $key) {
+                    $normalized = $this->normaliseImportKey($key);
+                    if (array_key_exists($normalized, $nested[$section] ?? [])) {
+                        return [trim((string) $nested[$section][$normalized]), true];
+                    }
+                }
+            }
+            return ['', false];
+        };
+
+        [$companyName] = $pick(['companyName', 'company', 'organisation', 'organization', 'account', 'employer'], 'company', ['name', 'companyName']);
+        [$contactName] = $pick(['contactName', 'contact', 'fullName', 'name', 'person'], 'contact', ['name', 'contactName', 'fullName']);
+        if ($contactName === '') {
+            [$firstName] = $pick(['firstName', 'givenName'], 'contact', ['firstName', 'givenName']);
+            [$lastName] = $pick(['lastName', 'familyName', 'surname'], 'contact', ['lastName', 'familyName', 'surname']);
+            $contactName = trim($firstName . ' ' . $lastName);
+        }
+        [$email] = $pick(['email', 'emailAddress', 'workEmail', 'primaryEmail', 'mail'], 'contact', ['email', 'emailAddress', 'workEmail']);
+        [$phone] = $pick(['phone', 'phoneNumber', 'mobile', 'mobilePhone', 'workPhone', 'tel', 'telephone', 'cell'], 'contact', ['phone', 'phoneNumber', 'mobile', 'tel']);
+        [$jobTitle] = $pick(['jobTitle', 'title', 'position', 'role', 'designation'], 'contact', ['jobTitle', 'title', 'position', 'role']);
+        [$contactNotes] = $pick(['contactNotes', 'contactNote'], 'contact', ['notes', 'note', 'comments']);
+        [$companyPhone] = $pick(['companyPhone', 'companyTelephone'], 'company', ['phone', 'telephone']);
+        [$website] = $pick(['website', 'url', 'web', 'companyWebsite'], 'company', ['website', 'url', 'web']);
+        [$industry] = $pick(['industry', 'sector'], 'company', ['industry', 'sector']);
+        [$city] = $pick(['city', 'town', 'locality'], 'company', ['city', 'town']);
+        [$country] = $pick(['country'], 'company', ['country']);
+        [$description] = $pick(['description', 'companyDescription', 'about', 'companyAbout'], 'company', ['description', 'about', 'notes']);
+        [$source, $hasSource] = $pick(['source', 'leadSource', 'origin', 'leadOrigin']);
+        [$status, $hasStatus] = $pick(['status', 'leadStatus']);
+        [$rating, $hasRating] = $pick(['rating', 'leadRating', 'temperature']);
+        [$estimatedValue, $hasValue] = $pick(['estimatedValue', 'value', 'dealValue', 'potentialValue', 'amount']);
+        [$currency, $hasCurrency] = $pick(['currency', 'currencyCode']);
+        [$interest, $hasInterest] = $pick(['interest', 'interests', 'needs', 'interestNeeds', 'requirement', 'requirements', 'pain', 'painPoints']);
+        [$notes, $hasNotes] = $pick(['notes', 'note', 'comments', 'remarks']);
+        [$nextStep, $hasNextStep] = $pick(['nextStep', 'nextAction', 'followUp', 'followUpAction']);
+        [$callbackAt, $hasCallback] = $pick(['callbackAt', 'callback', 'callbackTime', 'remindAt', 'reminderTime']);
+        [$ownerEmail, $hasOwner] = $pick(['ownerEmail', 'owner', 'ownerEmailAddress']);
+        [$ownerId] = $pick(['ownerId']);
+
+        $email = strtolower(trim($email));
+        $companyName = trim($companyName);
+        $contactName = trim($contactName);
+        if ($companyName === '' && $email !== '' && str_contains($email, '@')) {
+            $companyName = (string) (substr(strrchr($email, '@'), 1) ?: '');
+        }
+        if ($contactName === '' && $email !== '' && str_contains($email, '@')) {
+            $contactName = ucfirst((string) strstr($email, '@', true));
+        }
+        if ($companyName === '' && $contactName !== '') {
+            $companyName = $contactName;
+        }
+        $sourceRaw = strtolower(trim($source));
+        $sourceKey = $this->normaliseImportKey($sourceRaw);
+        $sourceMap = [
+            'coldcall' => 'outbound_call', 'coldcalling' => 'outbound_call', 'outboundcall' => 'outbound_call',
+            'outbound' => 'outbound_call', 'inbound' => 'inbound_email', 'inboundemail' => 'inbound_email',
+            'website' => 'web', 'web' => 'web', 'referral' => 'referral',
+            'event' => 'event', 'tradeshow' => 'event', 'other' => 'manual', 'othermanual' => 'manual', 'manual' => 'manual',
+        ];
+        $source = $sourceRaw === '' ? 'manual' : ($sourceMap[$sourceKey] ?? $sourceRaw);
+        $status = strtolower(trim($status)) ?: 'new';
+        $rating = strtolower(trim($rating)) ?: 'warm';
+        $currency = strtoupper(trim($currency));
+        if (is_string($estimatedValue)) {
+            $estimatedValue = str_replace([',', ' '], '', trim($estimatedValue));
+        }
+        $provided = [];
+        if ($hasSource) { $provided[] = 'source'; }
+        if ($hasStatus) { $provided[] = 'status'; }
+        if ($hasRating) { $provided[] = 'rating'; }
+        if ($hasValue) { $provided[] = 'estimatedValue'; }
+        if ($hasCurrency) { $provided[] = 'currency'; }
+        if ($hasInterest) { $provided[] = 'interest'; }
+        if ($hasNotes) { $provided[] = 'notes'; }
+        if ($hasNextStep) { $provided[] = 'nextStep'; }
+        if ($hasCallback) { $provided[] = 'callbackAt'; }
+        if ($hasOwner || $ownerId !== '') { $provided[] = 'owner'; }
+        if ($phone !== '') { $provided[] = 'phone'; }
+        if ($jobTitle !== '') { $provided[] = 'jobTitle'; }
+        if ($contactNotes !== '') { $provided[] = 'contactNotes'; }
+        return [
+            'companyName' => $companyName,
+            'contactName' => $contactName,
+            'email' => $email,
+            'phone' => $phone,
+            'companyPhone' => $companyPhone,
+            'jobTitle' => $jobTitle,
+            'contactNotes' => $contactNotes,
+            'website' => $website,
+            'industry' => $industry,
+            'city' => $city,
+            'country' => $country,
+            'description' => $description,
+            'source' => $source,
+            'status' => $status,
+            'rating' => $rating,
+            'estimatedValue' => $estimatedValue,
+            'currency' => $currency,
+            'interest' => $interest,
+            'notes' => $notes,
+            'nextStep' => $nextStep,
+            'callbackAt' => $callbackAt,
+            'ownerEmail' => $ownerEmail,
+            'ownerId' => $ownerId,
+            '_provided' => $provided,
+        ];
+    }
+
+    /** @param array<string, mixed> $record @param array<string, string> $errors */
+    private function resolveImportOwner(AuthContextDTO $ctx, array $record, array &$errors): string
+    {
+        $ownerEmail = strtolower(trim((string) ($record['ownerEmail'] ?? '')));
+        $ownerId = trim((string) ($record['ownerId'] ?? ''));
+        if ($this->users === null) {
+            return $ctx->user->id;
+        }
+        if ($ownerEmail !== '') {
+            $user = $this->users->findByEmail($ownerEmail);
+            if ($user === null || $user->tenantId !== $ctx->tenant->id || !$user->active) {
+                $errors['ownerEmail'] = 'Select an active tenant user as the lead owner.';
+                return $ctx->user->id;
+            }
+            return $user->id;
+        }
+        if ($ownerId !== '') {
+            $user = $this->users->findById($ownerId);
+            if ($user === null || $user->tenantId !== $ctx->tenant->id || !$user->active) {
+                $errors['ownerEmail'] = 'Select an active tenant user as the lead owner.';
+                return $ctx->user->id;
+            }
+            return $user->id;
+        }
+        return $ctx->user->id;
+    }
+
+    /** @param array<string, mixed> $companyClean @param array<string, mixed> $record @return array{0:SaleSailCompanyDTO,1:bool} */
+    private function upsertImportedCompany(string $tenantId, array $companyClean, array $record, string $source, string $now): array
+    {
+        $normalised = mb_strtolower(trim((string) $companyClean['name']));
+        foreach ($this->repo->companiesForTenant($tenantId) as $company) {
+            if (mb_strtolower(trim($company->name)) !== $normalised) {
+                continue;
+            }
+            $updated = new SaleSailCompanyDTO(
+                $company->id,
+                $company->tenantId,
+                $company->name,
+                $record['website'] !== '' ? $record['website'] : $company->website,
+                $record['industry'] !== '' ? $record['industry'] : $company->industry,
+                $record['companyPhone'] !== '' ? $record['companyPhone'] : $company->phone,
+                $record['city'] !== '' ? $record['city'] : $company->city,
+                $record['country'] !== '' ? $record['country'] : $company->country,
+                $company->status,
+                $company->source,
+                $record['description'] !== '' ? $record['description'] : $company->description,
+                $company->convertedOrganisationId,
+                $company->convertedAt,
+                $company->createdAt,
+                $now
+            );
+            if ($updated->toArray() !== $company->toArray()) {
+                $this->repo->saveCompany($updated);
+            }
+            return [$updated, false];
+        }
+        $company = new SaleSailCompanyDTO(
+            Ids::new('ssc'),
+            $tenantId,
+            (string) $companyClean['name'],
+            $record['website'],
+            $record['industry'],
+            $record['companyPhone'],
+            $record['city'],
+            $record['country'],
+            'prospect',
+            $source,
+            $record['description'],
+            null,
+            null,
+            $now,
+            $now
+        );
+        $this->repo->saveCompany($company);
+        return [$company, true];
+    }
+
+    /** @param array<string, mixed> $clean @param array<string, mixed> $record @return array{0:SaleSailContactDTO,1:bool} */
+    private function upsertImportedContact(string $tenantId, string $companyId, array $clean, array $record, string $now): array
+    {
+        $email = (string) $clean['email'];
+        $contactNotes = trim((string) ($record['contactNotes'] ?? ''));
+        if ($contactNotes === '') {
+            $contactNotes = mb_substr(trim((string) $clean['notes']), 0, 2000);
+        }
+        foreach ($this->repo->contactsForTenant($tenantId) as $contact) {
+            if ($contact->email !== $email) {
+                continue;
+            }
+            $updated = new SaleSailContactDTO(
+                $contact->id,
+                $contact->tenantId,
+                $contact->companyId ?? $companyId,
+                $contact->name !== '' ? $contact->name : (string) $clean['contactName'],
+                $contact->email,
+                $contact->phone !== '' ? $contact->phone : (string) $clean['phone'],
+                $contact->jobTitle !== '' ? $contact->jobTitle : (string) $clean['jobTitle'],
+                $contact->notes !== '' ? $contact->notes : $contactNotes,
+                $contact->source,
+                $contact->convertedContactId,
+                $contact->convertedAt,
+                $contact->createdAt,
+                $now
+            );
+            if ($updated->toArray() !== $contact->toArray()) {
+                $this->repo->saveContact($updated);
+            }
+            return [$updated, false];
+        }
+        $contact = new SaleSailContactDTO(
+            Ids::new('ssp'),
+            $tenantId,
+            $companyId,
+            (string) $clean['contactName'],
+            $email,
+            (string) $clean['phone'],
+            (string) $clean['jobTitle'],
+            $contactNotes,
+            $record['source'] ?? 'manual',
+            null,
+            null,
+            $now,
+            $now
+        );
+        $this->repo->saveContact($contact);
+        return [$contact, true];
+    }
+
     /** @param array<string, mixed> $input */
     private function validateLead(AuthContextDTO $ctx, array $input, ?SaleSailLeadDTO $existing, array &$errors): array
     {
@@ -1151,6 +2217,20 @@ final class SaleSailService
         if (mb_strlen($nextStep) > 300) {
             $errors['nextStep'] = 'Next step must be 300 characters or fewer.';
         }
+        $interest = trim((string) ($input['interest'] ?? ''));
+        if (mb_strlen($interest) > 1000) {
+            $errors['interest'] = 'Interest / needs must be 1000 characters or fewer.';
+        }
+        $callbackAt = null;
+        $rawCallback = $input['callbackAt'] ?? ($existing?->callbackAt ?? null);
+        if (is_string($rawCallback) && trim($rawCallback) !== '') {
+            $callbackAt = $this->normaliseDateTime($rawCallback);
+            if ($callbackAt === null) {
+                $errors['callbackAt'] = 'Enter a valid callback date and time.';
+            }
+        } elseif ($rawCallback !== null && !is_string($rawCallback)) {
+            $errors['callbackAt'] = 'Enter a valid callback date and time.';
+        }
         return [
             'companyName' => $companyName,
             'contactName' => $contactName,
@@ -1165,6 +2245,8 @@ final class SaleSailService
             'currency' => $currency,
             'notes' => $notes,
             'nextStep' => $nextStep,
+            'interest' => $interest,
+            'callbackAt' => $callbackAt,
         ];
     }
 
@@ -1695,6 +2777,30 @@ final class SaleSailService
         return checkdate($month, $day, $year) ? $text : null;
     }
 
+    /** Normalize an ISO/HTML datetime-local value to the UTC storage format. */
+    private function normaliseDateTime(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $text = trim($value);
+        if ($text === '') {
+            return null;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/', $text) === 1) {
+            $text = str_replace(' ', 'T', $text) . ':00Z';
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/', $text) !== 1) {
+            return null;
+        }
+        try {
+            $date = new \DateTimeImmutable($text);
+        } catch (\Exception) {
+            return null;
+        }
+        return $date->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.v\Z');
+    }
+
     /**
      * @param array<string, mixed> $input
      * @param array<string, string> $errors
@@ -1809,8 +2915,8 @@ final class SaleSailService
     private function defaultCurrency(): string
     {
         $raw = $this->config->get('saleSail', []);
-        $currency = is_array($raw) ? strtoupper(trim((string) ($raw['defaultCurrency'] ?? 'GBP'))) : 'GBP';
-        return preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : 'GBP';
+        $currency = is_array($raw) ? strtoupper(trim((string) ($raw['defaultCurrency'] ?? 'EUR'))) : 'EUR';
+        return preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : 'EUR';
     }
 
     /** @return string[] */

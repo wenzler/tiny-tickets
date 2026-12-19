@@ -12999,6 +12999,192 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     same([], $app->saleSailRepo->activitiesForTenant($src->id));
 });
 
+echo "\nSale Sail cold calling\n";
+
+test('Sale Sail cold calling queue is owner-scoped, reschedules callbacks and waits until the next due time', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Cold Rep ' . $tag, 'email' => 'cold.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $other = $app->userService->create($adminCtx, [
+        'name' => 'Other Rep ' . $tag, 'email' => 'other.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $emptyRep = $app->userService->create($adminCtx, [
+        'name' => 'No Leads Rep ' . $tag, 'email' => 'empty.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $otherCtx = $app->auth->contextForUser($other);
+    $emptyCtx = $app->auth->contextForUser($emptyRep);
+
+    $first = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Cold One ' . $tag, 'contactName' => 'First Contact', 'email' => 'first.' . $tag . '@cold.example',
+        'phone' => '+44 20 7946 0001', 'ownerId' => $rep->id, 'source' => 'outbound_call',
+        'interest' => 'Interested in managed service desk', 'notes' => 'Warm intro',
+    ]);
+    same('EUR', $first['currency'], 'sale lead default currency is EUR');
+    $future = \TinyTickets\Support\Dates::normalize(gmdate('Y-m-d\TH:i:s\Z', time() + 3600));
+    $scheduledLead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Cold Two ' . $tag, 'contactName' => 'Second Contact', 'email' => 'second.' . $tag . '@cold.example',
+        'ownerId' => $rep->id, 'source' => 'outbound_call', 'callbackAt' => $future,
+        'currency' => 'EUR',
+    ]);
+    $otherLead = $app->saleSailService->createLead($otherCtx, [
+        'companyName' => 'Other Co ' . $tag, 'contactName' => 'Other Contact', 'email' => 'other.' . $tag . '@cold.example',
+        'ownerId' => $other->id, 'source' => 'outbound_call', 'currency' => 'EUR',
+    ]);
+
+    $repQueue = $app->saleSailService->coldCallingQueue($repCtx);
+    same(1, count($repQueue['items']), 'future callbacks and other owners are excluded from the due queue');
+    same($first['id'], $repQueue['items'][0]['id']);
+    same('Interested in managed service desk', $repQueue['items'][0]['interest']);
+    same($future, $repQueue['waitUntil']);
+    same(1, $repQueue['scheduledCount']);
+    ok(!in_array($scheduledLead['id'], array_column($repQueue['items'], 'id'), true));
+    $otherQueue = $app->saleSailService->coldCallingQueue($otherCtx);
+    same([$otherLead['id']], array_column($otherQueue['items'], 'id'), 'each representative only sees their own cold-calling queue');
+    same([], $app->saleSailService->coldCallingQueue($emptyCtx)['items']);
+    same(null, $app->saleSailService->coldCallingQueue($emptyCtx)['waitUntil']);
+
+    expectHttp(fn () => $app->saleSailService->coldCallingOutcome($otherCtx, $first['id'], ['outcome' => 'called']), 404, 'sale_sail_lead_not_found');
+    $pastCallback = gmdate('Y-m-d\TH:i:s\Z', time() - 60);
+    $pastError = expectHttp(fn () => $app->saleSailService->coldCallingOutcome($repCtx, $first['id'], ['outcome' => 'callback', 'callbackAt' => $pastCallback]), 422, 'validation_failed');
+    ok(isset($pastError->details['fields']['callbackAt']), 'callback time must be in the future');
+
+    $callbackAt = gmdate('Y-m-d\TH:i:s\Z', time() + 1800);
+    $callbackResult = $app->saleSailService->coldCallingOutcome($repCtx, $first['id'], [
+        'outcome' => 'callback', 'callbackAt' => $callbackAt, 'interest' => 'Wants pricing', 'notes' => 'Asked for proposal',
+        'nextStep' => 'Send pricing', 'rating' => 'hot',
+    ]);
+    same('working', $callbackResult['lead']['status']);
+    same(\TinyTickets\Support\Dates::normalize($callbackAt), $callbackResult['lead']['callbackAt']);
+    same('Wants pricing', $callbackResult['lead']['interest']);
+    same('hot', $callbackResult['lead']['rating']);
+    same([], $callbackResult['queue']['items'], 'scheduled callback disappears from due queue');
+    same(\TinyTickets\Support\Dates::normalize($callbackAt), $callbackResult['queue']['waitUntil'], 'waitUntil is the earliest future callback');
+    same(2, $callbackResult['queue']['scheduledCount']);
+    $leadActivities = array_values(array_filter($app->saleSailRepo->activitiesForTenant($tenantId), static fn ($a) => $a->leadId === $first['id']));
+    ok(count($leadActivities) >= 1 && str_contains($leadActivities[0]->subject, 'callback scheduled'), 'cold call outcome logs a call activity');
+
+    // Simulate the callback time arriving: the lead reappears due at the front of the queue.
+    $model = $app->saleSailRepo->findLead($tenantId, $first['id']);
+    ok($model !== null);
+    $model->callbackAt = \TinyTickets\Support\Dates::normalize(gmdate('Y-m-d\TH:i:s\Z', time() - 30));
+    $app->saleSailRepo->saveLead($model);
+    $dueQueue = $app->saleSailService->coldCallingQueue($repCtx);
+    same($first['id'], $dueQueue['items'][0]['id'], 'due callback reappears in the queue');
+    same(true, $dueQueue['items'][0]['callbackDue']);
+    $calledResult = $app->saleSailService->coldCallingOutcome($repCtx, $first['id'], [
+        'outcome' => 'called', 'notes' => 'Spoke to the buyer', 'interest' => 'Ready for demo', 'nextStep' => 'Book demo',
+    ]);
+    same(null, $calledResult['lead']['callbackAt']);
+    same('working', $calledResult['lead']['status']);
+    same([], $calledResult['queue']['items'], 'logged lead leaves the due queue');
+    same($future, $calledResult['queue']['waitUntil'], 'waiting is only shown while a future callback exists');
+
+    $token = $app->userService->createApiToken($adminCtx, $rep->id, ['name' => 'Cold calling HTTP ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $request = new \TinyTickets\Core\Request('GET', '/api/sale-sail/cold-calling', [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1');
+    $response = @$app->handle($request);
+    $app->auth->setRequest(null);
+    same(200, $response->status);
+    same($future, $response->data['data']['waitUntil'] ?? null);
+});
+
+test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owner defaults and updates', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Import Rep ' . $tag, 'email' => 'import.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $tempFiles = [];
+    $writeTemp = static function (string $name, string $content) use ($tag, &$tempFiles): string {
+        $path = sys_get_temp_dir() . '/tt-ss-import-' . $tag . '-' . bin2hex(random_bytes(3)) . '-' . $name;
+        file_put_contents($path, $content);
+        $tempFiles[] = $path;
+        return $path;
+    };
+    $upload = static function (string $name, string $mime, string $content) use ($writeTemp): array {
+        $path = $writeTemp($name, $content);
+        return ['name' => $name, 'type' => $mime, 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'size' => filesize($path)];
+    };
+
+    try {
+        $csv = "Company,Contact,Email,Phone,Title,Website,Industry,City,Country,Interest,Notes,Next step,Source,Rating,Status,Currency,Estimated value,Callback at\n"
+            . "\"Acme {$tag} GmbH\",Anna Schmidt,anna.{$tag}@acme.example,+49 30 1234,Head of IT,https://acme.example,Software,Berlin,Germany,\"Wants managed desk\",Existing pain,Send pricing,cold_call,hot,working,EUR,12000,2030-01-15T10:00\n"
+            . "Bad Row,Bad Contact,not-an-email,,IT,,,Paris,France,,,,manual,warm,new,EUR,100,\n";
+        $csvFile = $upload('contacts.csv', 'text/csv', $csv);
+        $csvResult = $app->saleSailService->importContacts($repCtx, $csvFile);
+        same('csv', $csvResult['format']);
+        same(2, $csvResult['total']);
+        same(1, $csvResult['imported']);
+        same(1, $csvResult['skipped']);
+        same(1, $csvResult['createdCompanies']);
+        same(1, $csvResult['createdContacts']);
+        same(2, $csvResult['errors'][0]['row'] ?? null);
+        ok(isset($csvResult['errors'][0]['fields']['email']), 'CSV invalid email is reported as a row error');
+        $anna = $app->saleSailRepo->findLeadByEmail($tenantId, "anna.{$tag}@acme.example");
+        ok($anna !== null);
+        same($rep->id, $anna->ownerId, 'import default owner is the importing user');
+        same('Wants managed desk', $anna->interest);
+        same('EUR', $anna->currency);
+        same(\TinyTickets\Support\Dates::normalize('2030-01-15T10:00:00Z'), $anna->callbackAt);
+        $acme = $app->saleSailRepo->findCompany($tenantId, (string) $anna->companyId);
+        ok($acme !== null && $acme->website === 'https://acme.example' && $acme->industry === 'Software' && $acme->city === 'Berlin' && $acme->country === 'Germany');
+        $annaContact = $app->saleSailRepo->findContact($tenantId, (string) $anna->contactId);
+        ok($annaContact !== null && $annaContact->jobTitle === 'Head of IT' && str_contains((string) $annaContact->phone, '1234'));
+
+        $csvAgain = $app->saleSailService->importContacts($repCtx, $csvFile);
+        same(0, $csvAgain['imported']);
+        same(1, $csvAgain['updated'], 're-import updates existing non-converted lead by email');
+        same(1, count(array_filter($app->saleSailRepo->leadsForTenant($tenantId), static fn ($l) => $l->email === "anna.{$tag}@acme.example")), 're-import does not duplicate lead');
+
+        $json = json_encode(['leads' => [
+            [
+                'company' => ['name' => "Beta {$tag}", 'website' => 'https://beta.example', 'industry' => 'Retail', 'city' => 'Madrid', 'country' => 'Spain'],
+                'contact' => ['name' => 'Luis Perez', 'email' => "luis.{$tag}@beta.example", 'phone' => '+34 600 111 222', 'jobTitle' => 'CTO'],
+                'lead' => ['interest' => 'Interested in CRM', 'notes' => 'Requested demo', 'nextStep' => 'Call Monday', 'source' => 'referral', 'rating' => 'warm', 'ownerEmail' => $rep->email, 'estimatedValue' => 9000, 'currency' => 'EUR'],
+            ],
+            ['companyName' => 'No Email Co', 'contactName' => 'No Email', 'phone' => '123', 'source' => 'manual'],
+        ]]);
+        $jsonResult = $app->saleSailService->importContacts($repCtx, $upload('contacts.json', 'application/json', (string) $json));
+        same('json', $jsonResult['format']);
+        same(1, $jsonResult['imported']);
+        same(1, $jsonResult['skipped']);
+        $luis = $app->saleSailRepo->findLeadByEmail($tenantId, "luis.{$tag}@beta.example");
+        ok($luis !== null && $luis->ownerId === $rep->id && $luis->interest === 'Interested in CRM' && $luis->currency === 'EUR');
+        $beta = $app->saleSailRepo->findCompany($tenantId, (string) $luis->companyId);
+        ok($beta !== null && $beta->city === 'Madrid' && $beta->country === 'Spain');
+        $luisContact = $app->saleSailRepo->findContact($tenantId, (string) $luis->contactId);
+        ok($luisContact !== null && $luisContact->jobTitle === 'CTO');
+
+        $vcard = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Marco Rossi\r\nORG:Contoso Srl;Sales\r\nTITLE:Operations Manager\r\nTEL;TYPE=CELL:+39 333 1234567\r\nEMAIL;TYPE=WORK:marco.rossi.{$tag}@contoso.example\r\nURL:https://contoso.example\r\nADR;TYPE=WORK:;;Via Roma 1;Milan;MI;20100;Italy\r\nNOTE:Met at trade show\\nInterested in onboarding\r\nCATEGORIES:onboarding, managed desk\r\nEND:VCARD\r\n";
+        $vcardResult = $app->saleSailService->importContacts($repCtx, $upload('contacts.vcf', 'text/vcard', $vcard));
+        same('vcard', $vcardResult['format']);
+        same(1, $vcardResult['imported']);
+        $marco = $app->saleSailRepo->findLeadByEmail($tenantId, "marco.rossi.{$tag}@contoso.example");
+        ok($marco !== null && $marco->companyName === 'Contoso Srl' && $marco->contactName === 'Marco Rossi');
+        ok(str_contains($marco->interest, 'managed desk') && str_contains($marco->notes, 'Met at trade show'));
+        $marcoCompany = $app->saleSailRepo->findCompany($tenantId, (string) $marco->companyId);
+        ok($marcoCompany !== null && $marcoCompany->city === 'Milan' && $marcoCompany->country === 'Italy' && $marcoCompany->website === 'https://contoso.example');
+        $marcoContact = $app->saleSailRepo->findContact($tenantId, (string) $marco->contactId);
+        ok($marcoContact !== null && $marcoContact->jobTitle === 'Operations Manager' && $marcoContact->phone === '+39 333 1234567');
+
+        expectHttp(fn () => $app->saleSailService->importContacts($repCtx, ['name' => 'contacts.txt', 'tmp_name' => $writeTemp('contacts.txt', 'hello'), 'error' => UPLOAD_ERR_OK, 'size' => 5]), 422, 'validation_failed');
+        expectHttp(fn () => $app->saleSailService->importContacts($repCtx, ['name' => 'contacts.csv', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0]), 422, 'validation_failed');
+    } finally {
+        foreach ($tempFiles as $path) {
+            @unlink($path);
+        }
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

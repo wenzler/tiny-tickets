@@ -146,9 +146,9 @@
       "label": "Currency",
       "type": "text",
       "col": 4,
-      "default": "GBP",
+      "default": "EUR",
       "maxLength": 3,
-      "placeholder": "GBP"
+      "placeholder": "EUR"
     },
     {
       "name": "nextStep",
@@ -157,6 +157,15 @@
       "col": 12,
       "maxLength": 300,
       "placeholder": "e.g. Book discovery call for Tuesday"
+    },
+    {
+      "name": "interest",
+      "label": "Interest / needs",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 1000,
+      "placeholder": "What are they interested in, priorities and buying signals?"
     },
     {
       "name": "notes",
