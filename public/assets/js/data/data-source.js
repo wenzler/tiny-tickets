@@ -307,6 +307,9 @@ export class HttpDataSource {
   async testTenantDirectory(tenantId, payload = null) {
     return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/directory/test`, payload || {})).data;
   }
+  async syncTenantDirectoryGroups(tenantId) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/directory/sync-groups`, {})).data;
+  }
   async switchTenantAuthBackend(tenantId, payload) {
     return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/directory/backend`, payload)).data;
   }
@@ -579,6 +582,8 @@ export class HttpDataSource {
   async createDrawerNode(drawerId, payload) { return (await this.http.post(`/drawer/drawers/${encodeURIComponent(drawerId)}/nodes`, payload)).data; }
   async getDrawerNode(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
   async updateDrawerNode(id, payload) { return (await this.http.patch(`/drawer/nodes/${encodeURIComponent(id)}`, payload)).data; }
+  async getDrawerNodeAccess(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}/access`)).data; }
+  async updateDrawerNodeAccess(id, payload) { return (await this.http.patch(`/drawer/nodes/${encodeURIComponent(id)}/access`, payload)).data; }
   async deleteDrawerNode(id) { return (await this.http.delete(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
   async saveDrawerPage(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/revisions`, payload)).data; }
   async drawerWorkflow(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/workflow`, payload)).data; }

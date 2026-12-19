@@ -35,6 +35,8 @@ function authSummaryHtml(overview) {
         <div class="tt-info-row"><dt>Encryption</dt><dd>${escapeHtml(String(directory.encryption || '—'))}</dd></div>
         <div class="tt-info-row"><dt>Base DN</dt><dd class="tt-mono small">${escapeHtml(directory.baseDn || '—')}</dd></div>
         <div class="tt-info-row"><dt>Group → role mappings</dt><dd>${escapeHtml(String(directory.roleMappingsCount ?? 0))}</dd></div>
+        <div class="tt-info-row"><dt>Last group refresh</dt><dd>${directory.lastGroupSyncAt ? `${escapeHtml(String(directory.lastGroupSyncAt).slice(0, 16).replace('T', ' '))} UTC` : 'Not synced yet'}</dd></div>
+        <div class="tt-info-row"><dt>Group refresh errors</dt><dd>${escapeHtml(String(directory.groupSyncErrors ?? 0))}</dd></div>
         <div class="tt-info-row"><dt>Updated</dt><dd>${escapeHtml(String(directory.updatedAt || '').slice(0, 16).replace('T', ' '))} UTC</dd></div>
       </dl>`
     : '';
@@ -46,6 +48,7 @@ function authSummaryHtml(overview) {
     controls = `<div class="d-flex flex-wrap gap-2 mt-3" data-auth-actions>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="configure-directory"><i class="bi bi-sliders me-1" aria-hidden="true"></i>${configured ? 'Edit directory connection' : 'Configure directory'}</button>
         ${configured ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="test-directory"><i class="bi bi-plug me-1" aria-hidden="true"></i>Test connection</button>' : ''}
+        ${configured ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="sync-directory-groups"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Refresh directory groups</button>' : ''}
         <button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="role-mappings"><i class="bi bi-person-badge me-1" aria-hidden="true"></i>AD group → role mappings</button>
         ${handler === 'ldap'
           ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="switch-backend-local"><i class="bi bi-person-lock me-1" aria-hidden="true"></i>Switch to local sign-in</button>'
@@ -458,6 +461,29 @@ export async function renderPlatformPage(navCtx) {
     }
   }
 
+  async function syncDirectoryGroups(button) {
+    const resultEl = shell.contentEl.querySelector('[data-directory-test-result]');
+    if (resultEl) resultEl.innerHTML = '<div class="small text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Refreshing directory groups for existing users...</div>';
+    button.disabled = true;
+    try {
+      const result = await dataSource.syncTenantDirectoryGroups(overview.tenant.id);
+      const failed = Number(result?.failed || 0);
+      const errors = Array.isArray(result?.errors) ? result.errors : [];
+      if (resultEl) {
+        resultEl.innerHTML = `<div class="alert alert-${failed ? 'warning' : 'success'} small mb-0" role="status" data-directory-sync-result><i class="bi ${failed ? 'bi-exclamation-triangle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>Refreshed ${escapeHtml(String(result?.synced ?? 0))} of ${escapeHtml(String(result?.processed ?? 0))} directory user(s)${failed ? `; ${escapeHtml(String(failed))} failed` : ''}.${errors.length ? `<ul class="mb-0 mt-1 ps-3">${errors.slice(0, 5).map((err) => `<li><span class="tt-mono">${escapeHtml(err.email || err.userId || '')}</span>: ${escapeHtml(err.message || 'Directory refresh failed.')}</li>`).join('')}</ul>` : ''}</div>`;
+      }
+      toast(failed ? `Directory groups refreshed with ${failed} failure(s).` : 'Directory groups refreshed.', { type: failed ? 'warning' : 'success', title: 'Directory sync' });
+      await reloadOverview();
+    } catch (error) {
+      const fields = error?.fields || {};
+      const message = Object.values(fields)[0] || error.message || 'Unable to refresh directory groups.';
+      if (resultEl) resultEl.innerHTML = `<div class="alert alert-danger small mb-0" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+      toast(message, { type: 'danger', title: 'Directory sync failed' });
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+
   async function testDirectory(button) {
     const resultEl = shell.contentEl.querySelector('[data-directory-test-result]');
     if (!resultEl) return;
@@ -547,6 +573,10 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'test-directory') {
       await testDirectory(button);
+      return;
+    }
+    if (action === 'sync-directory-groups') {
+      await syncDirectoryGroups(button);
       return;
     }
     if (action === 'switch-backend') {

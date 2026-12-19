@@ -10,6 +10,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DirectoryService;
 
 final class TenantDirectoryController
@@ -19,6 +20,7 @@ final class TenantDirectoryController
         private readonly UserDirectoryManager $userDirectories,
         private readonly TenantRepositoryInterface $tenants,
         private readonly AuthService $auth,
+        private readonly ?DirectoryProvisioningService $provisioning = null,
     ) {
     }
 
@@ -29,7 +31,11 @@ final class TenantDirectoryController
         if ($this->tenants->find($tenantId) === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
         }
-        return Response::json(['data' => $this->directories->apiConfig($ctx, $tenantId)]);
+        $config = $this->directories->apiConfig($ctx, $tenantId);
+        if ($config !== null && $this->provisioning !== null) {
+            $config['groupSync'] = $this->provisioning->groupSyncStatus($tenantId);
+        }
+        return Response::json(['data' => $config]);
     }
 
     public function save(Request $request, array $params): Response
@@ -74,6 +80,19 @@ final class TenantDirectoryController
         $body = $request->json();
         $result = $this->directories->test($ctx, $tenantId, $body === [] ? null : $body);
         return Response::json(['data' => $result]);
+    }
+
+    public function syncGroups(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $tenantId = (string) ($params['id'] ?? '');
+        if ($this->tenants->find($tenantId) === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        if ($this->provisioning === null) {
+            throw new HttpException(500, 'server_error', 'Directory provisioning service unavailable.');
+        }
+        return Response::json(['data' => $this->provisioning->syncTenantGroups($ctx, $tenantId)]);
     }
 
     public function lookup(Request $request): Response

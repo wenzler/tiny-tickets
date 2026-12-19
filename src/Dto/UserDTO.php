@@ -44,6 +44,8 @@ final class UserDTO
         public array $directoryRoleKeys = [],
         /** @var string[] directory group DNs/names from the last LDAP/AD sync */
         public array $directoryGroups = [],
+        public ?string $directoryGroupsSyncedAt = null,
+        public ?string $directoryGroupsSyncError = null,
     ) {
         if (!in_array($this->accountType, ['person', 'service'], true)) {
             $this->accountType = 'person';
@@ -149,6 +151,8 @@ final class UserDTO
             isset($data['location']) && $data['location'] !== '' ? (string) $data['location'] : null,
             array_values(array_filter(array_map('strval', is_array($data['directoryRoleKeys'] ?? null) ? $data['directoryRoleKeys'] : []))),
             array_values(array_filter(array_map('strval', is_array($data['directoryGroups'] ?? null) ? $data['directoryGroups'] : []))),
+            isset($data['directoryGroupsSyncedAt']) && $data['directoryGroupsSyncedAt'] !== '' ? (string) $data['directoryGroupsSyncedAt'] : null,
+            isset($data['directoryGroupsSyncError']) && $data['directoryGroupsSyncError'] !== '' ? (string) $data['directoryGroupsSyncError'] : null,
         );
     }
 
@@ -178,6 +182,8 @@ final class UserDTO
             'location' => $this->location,
             'directoryRoleKeys' => array_values($this->directoryRoleKeys),
             'directoryGroups' => array_values($this->directoryGroups),
+            'directoryGroupsSyncedAt' => $this->directoryGroupsSyncedAt,
+            'directoryGroupsSyncError' => $this->directoryGroupsSyncError,
         ];
     }
 

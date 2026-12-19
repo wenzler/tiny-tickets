@@ -4,6 +4,7 @@ namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Support\Dates;
@@ -26,6 +27,7 @@ final class PlatformService
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
         private readonly ?AppGrantService $grants = null,
         private readonly ?AppCredentialService $credentials = null,
+        private readonly ?UserRepositoryInterface $users = null,
     ) {
     }
 
@@ -71,6 +73,8 @@ final class PlatformService
                 'baseDn' => $canViewDirectoryDetails ? $directory->baseDn : null,
                 'userFilter' => $canViewDirectoryDetails ? $directory->userFilter : null,
                 'roleMappingsCount' => $canViewDirectoryDetails ? count($directory->roleMappings) : null,
+                'lastGroupSyncAt' => $canViewDirectoryDetails ? $this->lastDirectoryGroupSync($tenantId) : null,
+                'groupSyncErrors' => $canViewDirectoryDetails ? $this->directoryGroupSyncErrors($tenantId) : 0,
                 'updatedAt' => $directory->updatedAt,
             ],
             'canManageDirectory' => $canManageDirectory,
@@ -93,6 +97,34 @@ final class PlatformService
                 'canChooseMainApp' => true,
             ],
         ];
+    }
+
+    private function lastDirectoryGroupSync(string $tenantId): ?string
+    {
+        if ($this->users === null) {
+            return null;
+        }
+        $last = null;
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if ($user->authSource === 'ldap' && $user->active && $user->directoryGroupsSyncedAt !== null && ($last === null || $user->directoryGroupsSyncedAt > $last)) {
+                $last = $user->directoryGroupsSyncedAt;
+            }
+        }
+        return $last;
+    }
+
+    private function directoryGroupSyncErrors(string $tenantId): int
+    {
+        if ($this->users === null) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if ($user->authSource === 'ldap' && $user->active && $user->directoryGroupsSyncError !== null && $user->directoryGroupsSyncError !== '') {
+                $count++;
+            }
+        }
+        return $count;
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */

@@ -95,6 +95,8 @@ Any account can have hashed API tokens (managed from **Users & roles → API tok
 
 The per-tenant directory tree scope (`baseDn` + `userFilter`) defines the exact userbase the tenant may serve. Tiny Tickets does **not** bulk-import the directory: a directory user becomes a tenant user and customer contact only when they sign in or when an agent selects/logs a request for them. Tenants map AD/LDAP groups to tenant-scoped roles (`roleMappings`), with old mapped roles reconciled and manual roles preserved on each login. See [`customers.md`](customers.md) for full details, configuration fields and security notes.
 
+**Refresh directory groups for existing users:** administrators do not need to wait for each user to sign in after an ACL or group membership change. `POST /api/tenants/{id}/directory/sync-groups` (and **Administration -> Authentication -> Refresh directory groups**) refreshes `directoryGroups`, profile attributes and mapped roles for active LDAP/AD users from the directory. Master administrators and the tenant's own administrators with `core:admin.users`, `core:admin.tenant` or `core:admin.auth` may run it; other users receive `403`. Each user stores `directoryGroupsSyncedAt` and `directoryGroupsSyncError`; a failed lookup records the validation/transport error and keeps the last known groups and last successful sync timestamp. The API returns processed/synced/failed counts, per-user `errors` and a `groupSync` summary, which is also exposed in directory configuration and platform authentication overview. Directories that are missing or disabled return `409 directory_not_configured`.
+
 
 ## Directory-mapped contact attributes
 

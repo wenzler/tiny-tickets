@@ -18,6 +18,8 @@ final class DrawerDTO
         public bool $archived = false,
         /** @var array<int, array{principalType:string,principalId:string,role:string}> */
         public array $access = [],
+        /** @var array<int, array<string, mixed>> */
+        public array $accessEvents = [],
     ) {
     }
 
@@ -41,6 +43,14 @@ final class DrawerDTO
                 }
             }
         }
+        $accessEvents = [];
+        if (is_array($d['accessEvents'] ?? null)) {
+            foreach ($d['accessEvents'] as $event) {
+                if (is_array($event)) {
+                    $accessEvents[] = $event;
+                }
+            }
+        }
         return new self(
             (string) ($d['id'] ?? ''),
             (string) ($d['tenantId'] ?? ''),
@@ -53,6 +63,7 @@ final class DrawerDTO
             (string) ($d['updatedAt'] ?? ''),
             (bool) ($d['archived'] ?? false),
             $access,
+            $accessEvents,
         );
     }
 
@@ -64,6 +75,7 @@ final class DrawerDTO
             'visibility' => $this->visibility, 'createdBy' => $this->createdBy,
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt, 'archived' => $this->archived,
             'access' => array_values($this->access),
+            'accessEvents' => array_values($this->accessEvents),
         ];
     }
 }

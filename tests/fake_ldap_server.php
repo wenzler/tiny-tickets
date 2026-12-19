@@ -196,6 +196,18 @@ $fixtures = [
         ],
     ],
     [
+        'dn' => 'CN=Sync Sam,OU=People,DC=contoso,DC=example',
+        'password' => 'LdapSecret123!',
+        'attrs' => [
+            'displayName' => ['Sync Sam'], 'cn' => ['Sync Sam'],
+            'mail' => ['sync.sam@contoso.example'], 'userPrincipalName' => ['sync.sam@contoso.example'],
+            'uid' => ['sync.sam'], 'sAMAccountName' => ['sync.sam'], 'entryUUID' => ['uuid-sync-0005'],
+            'title' => ['Documentation Lead'], 'telephoneNumber' => ['+44 20 7000 0005'],
+            'physicalDeliveryOfficeName' => ['Leeds Office'], 'company' => ['Contoso Manufacturing'],
+            'memberOf' => ['CN=DocReviewers,OU=Groups,DC=contoso,DC=example', 'CN=TinyTickets-Agents,OU=Groups,DC=contoso,DC=example'],
+        ],
+    ],
+    [
         'dn' => 'CN=Cara Contractor,OU=Contractors,DC=contoso,DC=example',
         'password' => 'LdapSecret123!',
         'attrs' => [

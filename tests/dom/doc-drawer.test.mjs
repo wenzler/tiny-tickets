@@ -71,15 +71,22 @@ const drawerSummary = {
   counts: { pages: 2, folders: 1, files: 1 },
   permissions: { canEdit: true, canManage: true, canViewRestricted: true, canReview: true, canPublish: true },
   access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'app:doc_drawer:drawer_admin', roleLabel: 'Admin' }],
+  accessEvents: [{ id: 'dae_1', type: 'drawer_access_updated', at: '2026-02-10T09:00:00Z', byName: 'Dana Demo', summary: 'Drawer access updated with 1 entry.' }],
+  warnings: ['Only one active drawer admin is mapped. Add a backup drawer admin; tenant administrators retain break-glass access.'],
+  adminCoverage: { activeDrawerAdmins: 1, tenantAdminBreakGlass: true, ownerId: 'usr_demo' },
+  effectiveAccess: [
+    { userId: 'usr_demo', userName: 'Dana Demo', email: 'demo@example.test', roles: ['Admin'], tenantAdminOverride: false, directDrawerAdmin: true, permissions: { view: true, edit: true, review: true, publish: true, manage: true }, drawerPermissions: { view: true, edit: true, review: true, publish: true, manage: true }, blockedByNode: false },
+    { userId: 'usr_milo', userName: 'Milo Member', email: 'milo@example.test', roles: [], tenantAdminOverride: false, directDrawerAdmin: false, permissions: { view: false, edit: false, review: false, publish: false, manage: false }, drawerPermissions: { view: false, edit: false, review: false, publish: false, manage: false }, blockedByNode: false },
+  ],
   tree: [{
-    id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z',
+    id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z', inheritAccess: true, hasAccessOverride: true,
     children: [{
-      id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z', children: [],
+      id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z', children: [], inheritAccess: true, hasAccessOverride: false,
     }],
   }],
   nodes: [
-    { id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z' },
-    { id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z' },
+    { id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z', inheritAccess: true, hasAccessOverride: true },
+    { id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary', position: 1, restricted: false, updatedAt: '2026-02-10T10:00:00Z', inheritAccess: true, hasAccessOverride: false },
   ],
   recentPages: [{ id: 'drn_page', type: 'page', title: 'VPN maintenance summary', updatedAt: '2026-02-10T10:00:00Z' }],
 };
@@ -140,7 +147,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -473,6 +480,10 @@ test('Doc Drawer access modal manages users, support groups and AD directory gro
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.textContent, /Drawer access/);
   assert.match(modal.textContent, /Tenant-wide read/);
+  assert.match(modal.querySelector('[data-drawer-access-warning]').textContent, /Only one active drawer admin/);
+  assert.match(modal.querySelector('[data-drawer-effective-access]').textContent, /Dana Demo/);
+  assert.match(modal.querySelector('[data-drawer-effective-access]').textContent, /manage/);
+  assert.match(modal.querySelector('[data-drawer-access-events]').textContent, /Drawer access updated with 1 entry/);
   assert.equal(modal.querySelectorAll('[data-access-row]').length, 1);
   assert.equal(modal.querySelector('[data-access-principal]').value, 'usr_demo');
   assert.equal(modal.querySelector('[data-access-role]').value, 'app:doc_drawer:drawer_admin');
@@ -493,6 +504,71 @@ test('Doc Drawer access modal manages users, support groups and AD directory gro
   assert.deepEqual(savedAccess[0].payload.access, [
     { principalType: 'user', principalId: 'usr_demo', role: 'app:doc_drawer:drawer_admin' },
     { principalType: 'directory_group', principalId: 'CN=DocEditors,OU=Groups', role: 'app:doc_drawer:drawer_author' },
+  ]);
+});
+
+test('Doc Drawer node access modal manages restrict-only allowlist, inheritance and effective preview', async () => {
+  const savedNodeAccess = [];
+  const nodeAccessPayload = {
+    node: { id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', restricted: false, inheritAccess: true, accessCount: 1 },
+    drawer: { id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'restricted', archived: false },
+    inheritAccess: true,
+    access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'app:doc_drawer:drawer_admin' }],
+    effectiveAccess: [
+      { userId: 'usr_demo', userName: 'Dana Demo', email: 'demo@example.test', roles: ['Admin'], directDrawerAdmin: true, tenantAdminOverride: false, permissions: { view: true, edit: true, review: true, publish: true, manage: true }, drawerPermissions: { view: true, edit: true, review: true, publish: true, manage: true }, blockedByNode: false },
+      { userId: 'usr_milo', userName: 'Milo Member', email: 'milo@example.test', roles: ['Reader'], directDrawerAdmin: false, tenantAdminOverride: false, permissions: { view: false, edit: false, review: false, publish: false, manage: false }, drawerPermissions: { view: true, edit: false, review: false, publish: false, manage: false }, blockedByNode: true },
+    ],
+    warnings: ['Only one active drawer admin is mapped. Add a backup drawer admin; tenant administrators retain break-glass access.'],
+    adminCoverage: { activeDrawerAdmins: 1, tenantAdminBreakGlass: true, ownerId: 'usr_demo' },
+    events: [
+      { id: 'dae_2', type: 'node_inheritance_changed', at: '2026-02-10T10:00:00Z', byName: 'Dana Demo', summary: 'Node "Runbooks" access inheritance broken from parent', nodeTitle: 'Runbooks' },
+      { id: 'dae_1', type: 'node_access_updated', at: '2026-02-10T09:55:00Z', byName: 'Dana Demo', summary: 'Node "Runbooks" restrict-only allowlist updated with 1 entry.', nodeTitle: 'Runbooks' },
+    ],
+    permissions: { canManage: true },
+  };
+  stubDataSource({
+    getDrawer: async () => drawerSummary,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true } }),
+    getDrawerNodeAccess: async (id) => { assert.equal(id, 'drn_folder'); return nodeAccessPayload; },
+    updateDrawerNodeAccess: async (id, payload) => { savedNodeAccess.push({ id, payload }); return nodeAccessPayload; },
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-tree'));
+  assert.match(body.querySelector('.tt-drawer-tree').textContent, /Restricted subtree/);
+  const nodeBtn = body.querySelector('[data-action="node-access"][data-node-id="drn_folder"]');
+  assert.ok(nodeBtn, 'drawer managers can open node access from the tree');
+  nodeBtn.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Node access - Runbooks/);
+  assert.match(modal.querySelector('[data-node-access-warning]').textContent, /Only one active drawer admin/);
+  assert.match(modal.textContent, /restrict-only allowlists/);
+  assert.equal(modal.querySelector('[data-node-inherit-access]').checked, true);
+  assert.equal(modal.querySelectorAll('[data-node-access-row]').length, 1);
+  assert.equal(modal.querySelector('[data-node-access-principal]').value, 'usr_demo');
+  assert.equal(modal.querySelector('[data-node-access-role]').value, 'app:doc_drawer:drawer_admin');
+  const preview = modal.querySelector('[data-node-effective-access]');
+  assert.match(preview.textContent, /Dana Demo/);
+  assert.match(preview.querySelector('[data-effective-user="usr_milo"]').textContent, /Blocked by node override/);
+  assert.match(preview.querySelector('[data-effective-user="usr_milo"] [data-effective-node-permissions]').textContent, /none/);
+  assert.match(modal.querySelector('[data-node-access-events]').textContent, /access inheritance broken from parent/);
+  assert.match(modal.querySelector('[data-node-access-events]').textContent, /restrict-only allowlist updated/);
+
+  modal.querySelector('[data-node-inherit-access]').click();
+  assert.equal(modal.querySelector('[data-node-inherit-access]').checked, false);
+  modal.querySelector('[data-add-node-access]').click();
+  const rows = modal.querySelectorAll('[data-node-access-row]');
+  assert.equal(rows.length, 2);
+  const added = rows[1];
+  added.querySelector('[data-node-access-principal]').value = 'usr_milo';
+  added.querySelector('[data-node-access-role]').value = 'app:doc_drawer:drawer_reader';
+  modal.querySelector('[data-save-node-access]').click();
+  await waitFor(() => savedNodeAccess.length === 1);
+  assert.equal(savedNodeAccess[0].id, 'drn_folder');
+  assert.equal(savedNodeAccess[0].payload.inheritAccess, false);
+  assert.deepEqual(savedNodeAccess[0].payload.access, [
+    { principalType: 'user', principalId: 'usr_demo', role: 'app:doc_drawer:drawer_admin' },
+    { principalType: 'user', principalId: 'usr_milo', role: 'app:doc_drawer:drawer_reader' },
   ]);
 });
 

@@ -120,6 +120,46 @@ test('Administration shell groups Messaging and orders reports under reports.vie
   assert.equal(sidebar.querySelector('a[href="#/admin/groups"]'), null, 'teams/groups moved to Data management');
 });
 
+test('Administration authentication page refreshes directory groups and reports sync failures', async () => {
+  const overview = {
+    tenant: { id: 'ten_1', name: 'Northwind Demo' },
+    apps: [], enabledApps: [],
+    auth: {
+      handler: 'ldap', handlerLabel: 'LDAP / Active Directory', session: 'cookie', apiTokens: 'tokens', availableHandlers: [], canManageDirectory: true, canViewDirectoryDetails: true,
+      directory: {
+        configured: true, enabled: true, host: 'ldap.example.test', port: 389, encryption: 'starttls', baseDn: 'dc=northwind,dc=example',
+        roleMappingsCount: 2, lastGroupSyncAt: '2026-02-10T09:00:00Z', groupSyncErrors: 0, updatedAt: '2026-02-09T09:00:00Z',
+      },
+    },
+    mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+    storage: { driver: 'json', transactions: false, multiWriter: false, tenantScopedTree: true },
+    sharedAdmin: [],
+    permissions: { canAccessSetup: true, canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
+  };
+  const syncCalls = [];
+  stubDataSource({
+    getPlatformOverview: async () => overview,
+    syncTenantDirectoryGroups: async (tenantId) => {
+      syncCalls.push(tenantId);
+      return { processed: 2, synced: 1, failed: 1, errors: [{ userId: 'usr_sam', email: 'sync.sam@contoso.example', message: 'Connection refused' }], groupSync: { lastSyncedAt: '2026-02-10T10:00:00Z', syncedUsers: 1, failedUsers: 1, errors: [] } };
+    },
+    getContext: async () => ({ user: store.state.user, tenant: store.state.tenant, permissions: ['*'], meta: store.state.meta, roles: [], forms: [] }),
+  });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.textContent.includes('Last group refresh'));
+  assert.match(body.textContent, /2026-02-10 09:00 UTC/);
+  assert.match(body.textContent, /Group refresh errors/);
+  const syncBtn = body.querySelector('[data-platform-action="sync-directory-groups"]');
+  assert.ok(syncBtn, 'Refresh directory groups action is visible to directory managers');
+  syncBtn.click();
+  await waitFor(() => syncCalls.length === 1);
+  assert.equal(syncCalls[0], 'ten_1');
+  await waitFor(() => body.querySelector('[data-directory-sync-result]'));
+  assert.match(body.querySelector('[data-directory-sync-result]').textContent, /Refreshed 1 of 2 directory user\(s\); 1 failed/);
+  assert.match(body.querySelector('[data-directory-sync-result]').textContent, /sync.sam@contoso.example: Connection refused/);
+});
+
 test('Services page has New service and creates a service CI through the asset form', async () => {
   store.state.permissions = ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage'];
   const assetForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/asset.json', import.meta.url), 'utf8'));

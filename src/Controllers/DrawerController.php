@@ -115,6 +115,16 @@ final class DrawerController
         return Response::json(['data' => $this->drawers->updateNode($this->ctx(), (string) $p['id'], $r->json())]);
     }
 
+    public function nodeAccess(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->nodeAccessView($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function updateNodeAccess(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->updateNodeAccess($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
     public function deleteNode(Request $r, array $p): Response
     {
         return Response::json(['data' => ['deleted' => $this->drawers->deleteNode($this->ctx(), (string) $p['id'])]]);

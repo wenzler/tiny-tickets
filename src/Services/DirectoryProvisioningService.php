@@ -7,6 +7,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
 use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\TenantDirectoryDTO;
@@ -165,10 +166,105 @@ final class DirectoryProvisioningService
             }
         }
         $this->applyMappedRoles($user, $directory, $entry, false);
-        $user->updatedAt = Dates::now();
+        $now = Dates::now();
+        $user->directoryGroupsSyncedAt = $now;
+        $user->directoryGroupsSyncError = null;
+        $user->updatedAt = $now;
         $this->users->save($user);
         $this->ensureCustomerContact($user, $directory, $entry);
         return $user;
+    }
+
+    /**
+     * Admin-triggered refresh of directory group memberships for existing
+     * LDAP/AD users so ACL changes apply without waiting for each user login.
+     *
+     * @return array<string, mixed>
+     */
+    public function syncTenantGroups(AuthContextDTO $ctx, string $tenantId): array
+    {
+        if (!$ctx->isMasterAdmin() && ($ctx->tenant->id !== $tenantId || !$ctx->canAny(['core:admin.users', 'core:admin.tenant', 'core:admin.auth']))) {
+            throw HttpException::forbidden("Only master administrators or the tenant's own administrators can refresh directory groups.");
+        }
+        if ($this->readOnly) {
+            throw new HttpException(403, 'read_only', 'This deployment is read-only. Directory groups cannot be refreshed.');
+        }
+        $directory = $this->directoryRepo->find($tenantId);
+        if ($directory === null || !$directory->enabled) {
+            throw HttpException::conflict('No enabled LDAP / Active Directory connection is configured for this tenant.', 'directory_not_configured');
+        }
+        $startedAt = Dates::now();
+        $processed = 0;
+        $synced = 0;
+        $failed = 0;
+        $errors = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if ($user->authSource !== 'ldap' || !$user->active || $user->apiOnly || $user->accountType === 'service') {
+                continue;
+            }
+            if ($user->directoryId !== null && $user->directoryId !== $directory->id) {
+                continue;
+            }
+            $processed++;
+            try {
+                $entry = $this->directories->findEntryStrict($directory, $user->email);
+                if ($entry === null) {
+                    throw new \RuntimeException('Directory user was not found in the configured scope.');
+                }
+                $this->syncExisting($user, $directory, $entry);
+                $synced++;
+            } catch (\Throwable $e) {
+                $failed++;
+                $message = trim($e->getMessage()) !== '' ? trim($e->getMessage()) : 'Directory group refresh failed.';
+                $user->directoryGroupsSyncError = $message;
+                $user->updatedAt = Dates::now();
+                try {
+                    $this->users->save($user);
+                } catch (\Throwable) {
+                }
+                $errors[] = ['userId' => $user->id, 'email' => $user->email, 'message' => $message];
+            }
+        }
+        $finishedAt = Dates::now();
+        return [
+            'tenantId' => $tenantId,
+            'directoryId' => $directory->id,
+            'startedAt' => $startedAt,
+            'finishedAt' => $finishedAt,
+            'processed' => $processed,
+            'synced' => $synced,
+            'failed' => $failed,
+            'errors' => $errors,
+            'groupSync' => $this->groupSyncStatus($tenantId),
+        ];
+    }
+
+    /** @return array{lastSyncedAt:?string,syncedUsers:int,failedUsers:int,errors:array<int,array<string,string>>} */
+    public function groupSyncStatus(string $tenantId): array
+    {
+        $last = null;
+        $synced = 0;
+        $errors = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if ($user->authSource !== 'ldap' || !$user->active) {
+                continue;
+            }
+            if ($user->directoryGroupsSyncedAt !== null && ($last === null || $user->directoryGroupsSyncedAt > $last)) {
+                $last = $user->directoryGroupsSyncedAt;
+            }
+            if ($user->directoryGroupsSyncedAt !== null) {
+                $synced++;
+            }
+            if ($user->directoryGroupsSyncError !== null && $user->directoryGroupsSyncError !== '') {
+                $errors[] = ['userId' => $user->id, 'email' => $user->email, 'message' => $user->directoryGroupsSyncError];
+            }
+        }
+        return [
+            'lastSyncedAt' => $last,
+            'syncedUsers' => $synced,
+            'failedUsers' => count($errors),
+            'errors' => $errors,
+        ];
     }
 
     /**
@@ -206,6 +302,7 @@ final class DirectoryProvisioningService
             directoryRoleKeys: [],
         );
         $this->applyMappedRoles($user, $directory, $entry, true);
+        $user->directoryGroupsSyncedAt = $now;
         $this->users->save($user);
         $this->ensureCustomerContact($user, $directory, $entry);
         return $user;

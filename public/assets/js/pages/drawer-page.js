@@ -4,7 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
-import { renderMarkdownHtml, loadDrawerNavigation, fileContentUrl, openDrawerModal } from '../ui/drawer-common.js';
+import { renderMarkdownHtml, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -50,6 +50,7 @@ export async function renderDrawerPagePage(navCtx) {
   if (perms.canApprove) actions.push('<button type="button" class="btn btn-success" data-drawer-workflow="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Approve</button>');
   if (perms.canReject) actions.push('<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Request changes</button>');
   if (perms.canPublish) actions.push('<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>Publish</button>');
+  if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Access</button>');
   actions.push(`<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}/history"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>History &amp; diff</a>`);
   actions.push('<button type="button" class="btn btn-outline-secondary" data-action="print-page"><i class="bi bi-printer me-1" aria-hidden="true"></i>Print / PDF</button>');
 
@@ -297,6 +298,10 @@ export async function renderDrawerPagePage(navCtx) {
     }
     if (event.target.closest('[data-action="print-page"]')) {
       window.print();
+      return;
+    }
+    if (event.target.closest('[data-action="node-access"]')) {
+      await openNodeAccessModal(id);
       return;
     }
     // Tiny Tickets uses hash routing; raw href="#summary" links would replace

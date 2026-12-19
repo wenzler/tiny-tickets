@@ -1455,6 +1455,39 @@ final class DemoSeeder
                 'markdown' => "# Page with review comments\n\n## Review notes\n\nThe statement was revised and the fixture marker removed.\n",
                 'message' => 'Revise text to create an orphaned inline anchor fixture',
             ]);
+
+            // 11) Node-level restrict-only allowlist with inherited and broken inheritance fixtures.
+            $restrictedFolder = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'folder', 'title' => 'Restricted allowlist folder',
+            ]);
+            $restrictedPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Allowlist inherited page', 'parentId' => $restrictedFolder['node']['id'],
+                'markdown' => "# Allowlist inherited page\n\nInherits the folder restrict-only allowlist.\n",
+                'message' => 'Inherited node ACL fixture',
+            ]);
+            $publish($restrictedPage['node']['id']);
+            $this->app->drawerService->updateNodeAccess($ctx, $restrictedFolder['node']['id'], [
+                'inheritAccess' => true,
+                'access' => [
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'app:doc_drawer:drawer_admin'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:doc_drawer:drawer_author'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'app:doc_drawer:drawer_reviewer'],
+                ],
+            ]);
+            $brokenPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Allowlist break-inheritance page', 'parentId' => $restrictedFolder['node']['id'],
+                'markdown' => "# Allowlist break-inheritance page\n\nBreaks parent inheritance while staying within the drawer role ceiling.\n",
+                'message' => 'Break-inheritance node ACL fixture',
+            ]);
+            $publish($brokenPage['node']['id']);
+            $this->app->drawerService->updateNodeAccess($ctx, $brokenPage['node']['id'], [
+                'inheritAccess' => false,
+                'access' => [
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'app:doc_drawer:drawer_admin'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:doc_drawer:drawer_author'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'app:doc_drawer:drawer_publisher'],
+                ],
+            ]);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
         }

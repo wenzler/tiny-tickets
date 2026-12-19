@@ -44,7 +44,7 @@ final class AdminModule implements ModuleInterface
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
-        $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth);
+        $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth, $app->directoryProvisioning);
 
         $router->get('/api/groups', fn (Request $r, array $p = []) => $groupController->index($r));
         $router->post('/api/groups', fn (Request $r, array $p = []) => $groupController->create($r));
@@ -87,6 +87,7 @@ final class AdminModule implements ModuleInterface
         $router->put('/api/tenants/{id}/directory/role-mappings', fn (Request $r, array $p) => $tenantDirectoryController->roleMappings($r, $p));
         $router->post('/api/tenants/{id}/directory/backend', fn (Request $r, array $p) => $tenantDirectoryController->backend($r, $p));
         $router->post('/api/tenants/{id}/directory/test', fn (Request $r, array $p) => $tenantDirectoryController->test($r, $p));
+        $router->post('/api/tenants/{id}/directory/sync-groups', fn (Request $r, array $p) => $tenantDirectoryController->syncGroups($r, $p));
         $router->get('/api/directory/users', fn (Request $r, array $p = []) => $tenantDirectoryController->lookup($r));
 
         $router->get('/api/agent/mail/queues', fn (Request $r, array $p = []) => $mailAgentController->queues($r));

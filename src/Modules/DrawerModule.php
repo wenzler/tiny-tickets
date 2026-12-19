@@ -35,6 +35,8 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/drawers/{id}/images', fn (Request $r, array $p) => $controller->uploadImage($r, $p));
         $router->get('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->showNode($r, $p));
         $router->patch('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->updateNode($r, $p));
+        $router->get('/api/drawer/nodes/{id}/access', fn (Request $r, array $p) => $controller->nodeAccess($r, $p));
+        $router->patch('/api/drawer/nodes/{id}/access', fn (Request $r, array $p) => $controller->updateNodeAccess($r, $p));
         $router->delete('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->deleteNode($r, $p));
         $router->post('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->savePage($r, $p));
         $router->post('/api/drawer/nodes/{id}/workflow', fn (Request $r, array $p) => $controller->workflow($r, $p));

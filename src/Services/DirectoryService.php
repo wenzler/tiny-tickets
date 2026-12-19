@@ -257,6 +257,17 @@ final class DirectoryService
         }
     }
 
+    /**
+     * Find one directory entry and let transport/configuration errors surface
+     * (used by admin-triggered group refresh so failures can be recorded).
+     *
+     * @return array{dn:string, name:string, email:string, title:string, phone:string, location:string, organisation:string, groups:string[]}|null
+     */
+    public function findEntryStrict(TenantDirectoryDTO $directory, string $login): ?array
+    {
+        return $this->client($directory)->findUser($login);
+    }
+
     public function authenticate(UserDTO $user, string $password): bool
     {
         if ($user->authSource !== 'ldap') {

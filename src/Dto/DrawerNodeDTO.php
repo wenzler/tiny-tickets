@@ -21,12 +21,29 @@ final class DrawerNodeDTO
         public string $updatedAt,
         public bool $archived = false,
         public ?string $publishedRevisionId = null,
+        public bool $inheritAccess = true,
+        /** @var array<int, array{principalType:string,principalId:string,role:string}> */
+        public array $access = [],
     ) {
     }
 
     public static function fromArray(array $d): self
     {
         $nullable = static fn (string $k): ?string => isset($d[$k]) && $d[$k] !== '' ? (string) $d[$k] : null;
+        $access = [];
+        if (is_array($d['access'] ?? null)) {
+            foreach ($d['access'] as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $pt = (string) ($entry['principalType'] ?? '');
+                $pid = trim((string) ($entry['principalId'] ?? ''));
+                $role = (string) ($entry['role'] ?? '');
+                if (in_array($pt, ['user', 'group', 'directory_group'], true) && $pid !== '' && $role !== '') {
+                    $access[] = ['principalType' => $pt, 'principalId' => $pid, 'role' => $role];
+                }
+            }
+        }
         return new self(
             (string) ($d['id'] ?? ''), (string) ($d['tenantId'] ?? ''), (string) ($d['drawerId'] ?? ''),
             $nullable('parentId'), (string) ($d['type'] ?? 'page'), (string) ($d['title'] ?? ''),
@@ -35,6 +52,8 @@ final class DrawerNodeDTO
             (string) ($d['createdBy'] ?? ''), (string) ($d['createdAt'] ?? ''),
             (string) ($d['updatedAt'] ?? ''), (bool) ($d['archived'] ?? false),
             isset($d['publishedRevisionId']) && $d['publishedRevisionId'] !== '' ? (string) $d['publishedRevisionId'] : null,
+            !array_key_exists('inheritAccess', $d) || (bool) $d['inheritAccess'],
+            $access,
         );
     }
 
@@ -48,6 +67,8 @@ final class DrawerNodeDTO
             'createdBy' => $this->createdBy, 'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt, 'archived' => $this->archived,
             'publishedRevisionId' => $this->publishedRevisionId,
+            'inheritAccess' => $this->inheritAccess,
+            'access' => array_values($this->access),
         ];
     }
 }

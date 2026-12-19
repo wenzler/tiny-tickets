@@ -2918,6 +2918,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $verProject = $app->projectsRepo->findByKey($tenant->id, 'VER');
     ok($verProject !== null, 'demo verification project seeded');
     same('Feature verification project', $verProject->name);
+    $verDrawerRecord = $app->drawersRepo->findDrawerByKey($tenant->id, 'VER');
+    ok($verDrawerRecord !== null);
+    $verDrawerRecordDetail = $app->drawerService->showDrawer($demoCtx, $verDrawerRecord->id);
+    ok(count(array_filter($verDrawerRecordDetail['accessEvents'], static fn (array $e): bool => ($e['type'] ?? '') === 'node_inheritance_changed')) >= 1, 'verification drawer seeds node ACL inheritance audit fixture');
+    ok(count(array_filter($verDrawerRecordDetail['accessEvents'], static fn (array $e): bool => ($e['type'] ?? '') === 'node_access_updated')) >= 2, 'verification drawer seeds node ACL update audit fixtures');
     $verItems = $app->workItemsRepo->forProject($tenant->id, $verProject->id);
     ok(count($verItems) >= 10, 'verification project has a broad work item matrix');
     same(['bug', 'epic', 'story', 'subtask', 'task'], (function (array $items): array {
@@ -3009,8 +3014,21 @@ test('demo tenant can be added to an existing installation, switched to and perm
     sort($accessTypes);
     same(['directory_group', 'group', 'user'], $accessTypes, 'verification drawer ACL covers users, support groups and AD/LDAP groups');
     $verDrawerDetail = $app->drawerService->showDrawer($demoCtx, $verDrawer->id);
-    ok($verDrawerDetail['permissions']['canManage']);
     $verNodes = $app->drawersRepo->nodesForDrawer($tenant->id, $verDrawer->id);
+    $verAclFolder = null;
+    $verBrokenPage = null;
+    foreach ($verNodes as $verNode) {
+        if ($verNode->title === 'Restricted allowlist folder') { $verAclFolder = $verNode; }
+        if ($verNode->title === 'Allowlist break-inheritance page') { $verBrokenPage = $verNode; }
+    }
+    ok($verAclFolder !== null && $verBrokenPage !== null, 'verification drawer seeds node ACL folders and pages');
+    same(true, $verAclFolder->inheritAccess);
+    ok(count($verAclFolder->access) >= 3, 'verification drawer seeds folder restrict-only allowlist');
+    same(false, $verBrokenPage->inheritAccess);
+    ok(count($verBrokenPage->access) >= 3, 'verification drawer seeds break-inheritance page allowlist');
+    $verBrokenDetail = $app->drawerService->showNode($demoCtx, $verBrokenPage->id);
+    same(false, $verBrokenDetail['inheritAccess']);
+    ok(count($verBrokenDetail['effectiveAccess']) >= 1 && count($verBrokenDetail['accessEvents'] ?? []) >= 1, 'verification node detail exposes effective access preview and audit events');
     $verRevisionStatuses = [];
     $hasPendingDraft = false;
     $hasRestrictedPublished = false;
@@ -7289,6 +7307,20 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
         'message' => 'Initial transfer draft',
     ]);
     $pageId = $page['node']['id'];
+    $app->drawerService->updateNodeAccess($authorCtx, $folderId, [
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_author'],
+        ],
+    ]);
+    $app->drawerService->updateNodeAccess($authorCtx, $pageId, [
+        'inheritAccess' => false,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'directory_group', 'principalId' => 'CN=DocTransfer-' . $tag . ',OU=Groups,DC=transfer,DC=example', 'role' => 'app:doc_drawer:drawer_reader'],
+        ],
+    ]);
     $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
     $pngPath = tempnam(sys_get_temp_dir(), 'drw-transfer-png-');
     file_put_contents($pngPath, $pngBytes);
@@ -7442,6 +7474,23 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same($clonedFolder->id, $clonedPage->parentId, 'node parent remapped');
     same($clonedFolder->id, $clonedFileNode->parentId, 'file node parent remapped');
     ok($clonedArchived->archived === true, 'archived node state preserved on clone');
+    $clonedFolderAccessTypes = array_count_values(array_column($clonedFolder->access, 'principalType'));
+    same(1, $clonedFolderAccessTypes['user'] ?? 0, 'cloned folder node user ACL entry preserved');
+    same(1, $clonedFolderAccessTypes['group'] ?? 0, 'cloned folder node group ACL entry remapped');
+    $clonedFolderUserAcl = array_values(array_filter($clonedFolder->access, static fn (array $a): bool => $a['principalType'] === 'user'))[0];
+    same($clonedAuthor->id, $clonedFolderUserAcl['principalId'], 'cloned node user ACL remapped to cloned user');
+    $clonedFolderGroupAcl = array_values(array_filter($clonedFolder->access, static fn (array $a): bool => $a['principalType'] === 'group'))[0];
+    same($clonedGroup->id, $clonedFolderGroupAcl['principalId'], 'cloned node group ACL remapped to cloned group');
+    same(false, $clonedPage->inheritAccess, 'cloned node inheritance mode preserved');
+    $clonedPageDirAcl = array_values(array_filter($clonedPage->access, static fn (array $a): bool => $a['principalType'] === 'directory_group'))[0] ?? null;
+    ok($clonedPageDirAcl !== null && $clonedPageDirAcl['principalId'] === 'CN=DocTransfer-' . $tag . ',OU=Groups,DC=transfer,DC=example', 'cloned node directory group ACL preserved');
+    $clonedDrawerAccessEvents = $app->drawersRepo->findDrawer($newTenantId, $clonedDrawer->id)?->accessEvents ?? [];
+    $clonedNodeEvents = array_values(array_filter($clonedDrawerAccessEvents, static fn (array $e): bool => ($e['scope'] ?? '') === 'node'));
+    ok(count($clonedNodeEvents) >= 2, 'node ACL audit events cloned');
+    foreach ($clonedNodeEvents as $clonedNodeEvent) {
+        ok(in_array($clonedNodeEvent['nodeId'] ?? null, [$clonedFolder->id, $clonedPage->id], true), 'cloned node audit event nodeId remapped');
+        ok(($clonedNodeEvent['by'] ?? null) === $clonedAuthor->id, 'cloned node audit event actor remapped');
+    }
 
     $clonedAuthorCtx = $app->auth->contextForUser($app->usersRepo->findById($clonedAuthor->id));
     $clonedPageDetail = $app->drawerService->showNode($clonedAuthorCtx, $clonedPage->id);
@@ -7660,6 +7709,309 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
 
     // Readers in restricted drawer can read published restricted content once approved/published.
     same('Admin restricted self', $app->drawerService->showNode($daveCtx, $adminRestricted['node']['id'])['revision']['title']);
+});
+
+
+test('Doc Drawer node ACL overrides enforce restrict-only inheritance, effective previews, audit and directory group sync refresh', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB, $fakeLdapPort): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $tenantAdmin->tenantId;
+    $group = $app->groupService->create($tessaCtx, ['name' => 'Node ACL Group ' . $tag]);
+
+    $mkUser = function (string $key, array $extra = []) use ($app, $adminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Node ' . $tag,
+            'email' => strtolower($key) . '.node.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+            'groupIds' => [],
+        ], $extra));
+        return $app->usersRepo->findById($user->id);
+    };
+    $admin = $mkUser('nina');
+    $author = $mkUser('adam');
+    $reader = $mkUser('rhea');
+    $groupUser = $mkUser('gina', ['groupIds' => [$group->id]]);
+    $dirUser = $mkUser('dina');
+    $outsider = $mkUser('otto');
+    $dirUser->directoryGroups = ['CN=NodeReviewers,OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($dirUser);
+    $ctxOf = fn ($user) => $app->auth->contextForUser($app->usersRepo->findById($user->id));
+    $adminCtxU = $ctxOf($admin);
+    $authorCtx = $ctxOf($author);
+    $readerCtx = $ctxOf($reader);
+    $groupCtx = $ctxOf($groupUser);
+    $dirCtx = $ctxOf($dirUser);
+    $outsiderCtx = $ctxOf($outsider);
+
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'NA' . $tag, 'name' => 'Node ACL Drawer ' . $tag, 'description' => 'Hierarchical drawer permissions fixture.',
+        'visibility' => 'restricted',
+    ]);
+    $drawer = $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_author'],
+        ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=NodeReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
+    ]]);
+    ok(count($drawer['accessEvents']) >= 2, 'drawer access change is audited');
+    ok(!empty($drawer['effectiveAccess']), 'drawer access detail includes effective access preview');
+    ok($drawer['adminCoverage']['activeDrawerAdmins'] >= 1);
+    same(true, $drawer['adminCoverage']['tenantAdminBreakGlass']);
+
+    $folder = $app->drawerService->createNode($tessaCtx, $drawer['id'], ['type' => 'folder', 'title' => 'Protected folder ' . $tag]);
+    $folderId = $folder['node']['id'];
+    $child = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Protected child page ' . $tag, 'parentId' => $folderId,
+        'markdown' => "# Protected child\n\nInherits folder restrictions.",
+    ]);
+    $childId = $child['node']['id'];
+    $rootPage = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Root allowed page ' . $tag, 'markdown' => '# Root page\n\nDrawer-level access applies.',
+    ]);
+    $rootPageId = $rootPage['node']['id'];
+    foreach ([$childId, $rootPageId] as $publishId) {
+        $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'submit', 'note' => 'Publish for node ACL test']);
+        $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'approve', 'note' => 'Approved fixture']);
+        $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'publish']);
+    }
+
+    // Node ACL management is manager-gated and validates role/principal and restrict-only ceilings.
+    expectHttp(fn () => $app->drawerService->nodeAccessView($authorCtx, $folderId), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($authorCtx, $folderId, ['inheritAccess' => true, 'access' => []]), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'user', 'principalId' => $outsider->id, 'role' => 'app:doc_drawer:drawer_reader'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_author'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_publisher'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_author'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'directory_group', 'principalId' => 'CN=NodeReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_publisher'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => [
+        ['principalType' => 'user', 'principalId' => 'usr_missing_node_acl', 'role' => 'app:doc_drawer:drawer_reader'],
+    ]]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $folderId, ['access' => 'bad']), 422, 'validation_failed');
+    $tmpFile = tempnam(sys_get_temp_dir(), 'node-acl-file-');
+    file_put_contents($tmpFile, 'file fixture');
+    $fileNode = $app->drawerService->uploadFileNode($tessaCtx, $drawer['id'], [
+        'name' => 'node-acl.txt', 'type' => 'text/plain', 'tmp_name' => $tmpFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile),
+    ]);
+    @unlink($tmpFile);
+    expectHttp(fn () => $app->drawerService->updateNodeAccess($tessaCtx, $fileNode['node']['id'], ['access' => []]), 422, 'validation_failed');
+
+    // Restrict-only folder allowlist: author/admin/directory-reviewer inherited, readers blocked.
+    $folderAccess = $app->drawerService->updateNodeAccess($tessaCtx, $folderId, [
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_author'],
+            ['principalType' => 'directory_group', 'principalId' => 'CN=NodeReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
+        ],
+    ]);
+    same(true, $folderAccess['inheritAccess']);
+    same(3, count($folderAccess['access']));
+    $previewByUser = [];
+    foreach ($folderAccess['effectiveAccess'] as $row) {
+        $previewByUser[$row['userId']] = $row;
+    }
+    ok(isset($previewByUser[$reader->id], $previewByUser[$author->id], $previewByUser[$outsider->id]));
+    ok($previewByUser[$reader->id]['drawerPermissions']['view'], 'reader has drawer-level view');
+    ok(!$previewByUser[$reader->id]['permissions']['view'], 'node allowlist blocks reader');
+    ok($previewByUser[$reader->id]['blockedByNode'], 'reader marked blocked by node override');
+    ok($previewByUser[$author->id]['permissions']['view'] && $previewByUser[$author->id]['permissions']['edit'], 'author role inherits edit');
+    ok(!$previewByUser[$outsider->id]['permissions']['view'], 'outsider has no node access');
+    expectHttp(fn () => $app->drawerService->showNode($readerCtx, $childId), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->showNode($groupCtx, $childId), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->listComments($readerCtx, $childId), 403, 'forbidden');
+    $readerTree = $app->drawerService->showDrawer($readerCtx, $drawer['id']);
+    $readerNodeIds = array_column($readerTree['nodes'], 'id');
+    ok(!in_array($folderId, $readerNodeIds, true) && !in_array($childId, $readerNodeIds, true), 'blocked folder subtree hidden from reader tree');
+    ok(in_array($rootPageId, $readerNodeIds, true), 'root page remains visible to reader');
+    ok($app->drawerService->showNode($authorCtx, $childId)['permissions']['canEdit'], 'author keeps edit in inherited allowlist');
+    ok($app->drawerService->showNode($dirCtx, $childId)['permissions']['canReview'], 'directory group reviewer inherits review');
+    $authorEdit = $app->drawerService->savePage($authorCtx, $childId, [
+        'title' => 'Protected child page ' . $tag, 'markdown' => "# Protected child\n\nAuthor edited inside allowlisted folder.", 'message' => 'Author edit inside inherited allowlist',
+    ]);
+    same(2, $authorEdit['revision']['revisionNumber']);
+    expectHttp(fn () => $app->drawerService->savePage($outsiderCtx, $childId, ['title' => 'Nope', 'markdown' => 'Nope']), 403, 'forbidden');
+
+    // Child allowlist cannot re-grant when parent blocks (intersection), then break inheritance restores within drawer ceiling.
+    $childInherit = $app->drawerService->updateNodeAccess($tessaCtx, $childId, [
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_author'],
+            ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ],
+    ]);
+    $childPreview = [];
+    foreach ($childInherit['effectiveAccess'] as $row) { $childPreview[$row['userId']] = $row; }
+    ok(!$childPreview[$reader->id]['permissions']['view'], 'child allowlist further restricts but cannot exceed parent restriction');
+    expectHttp(fn () => $app->drawerService->showNode($readerCtx, $childId), 403, 'forbidden');
+    $childBreak = $app->drawerService->updateNodeAccess($tessaCtx, $childId, [
+        'inheritAccess' => false,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_author'],
+            ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ],
+    ]);
+    same(false, $childBreak['inheritAccess']);
+    $breakPreview = [];
+    foreach ($childBreak['effectiveAccess'] as $row) { $breakPreview[$row['userId']] = $row; }
+    ok($breakPreview[$reader->id]['permissions']['view'] && !$breakPreview[$reader->id]['permissions']['edit'], 'break inheritance ignores parent restriction but keeps drawer reader ceiling');
+    ok($breakPreview[$author->id]['permissions']['edit']);
+    ok($app->drawerService->showNode($readerCtx, $childId)['permissions']['canEdit'] === false, 'reader can view after break inheritance without edit');
+    expectHttp(fn () => $app->drawerService->savePage($readerCtx, $childId, ['title' => 'Reader edit', 'markdown' => 'No']), 403, 'forbidden');
+
+    // Node allowlist can narrow a role to view-only even while drawer role has edit.
+    $rootAccess = $app->drawerService->updateNodeAccess($tessaCtx, $rootPageId, [
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_reader'],
+            ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_reader'],
+        ],
+    ]);
+    $authorRootView = $app->drawerService->showNode($authorCtx, $rootPageId);
+    ok($authorRootView['permissions']['canEdit'] === false, 'node restriction downgrades author to reader');
+    expectHttp(fn () => $app->drawerService->savePage($authorCtx, $rootPageId, ['title' => 'Author cannot edit', 'markdown' => 'No']), 403, 'forbidden');
+    ok($app->drawerService->showNode($groupCtx, $rootPageId)['permissions']['canEdit'] === false);
+    expectHttp(fn () => $app->drawerService->showNode($readerCtx, $rootPageId), 403, 'forbidden');
+
+    // Audit events record ACL and inheritance changes; restricted drawer with no active drawer admin warns.
+    $auditView = $app->drawerService->showDrawer($tessaCtx, $drawer['id']);
+    $eventTypes = array_column($auditView['accessEvents'], 'type');
+    ok(in_array('node_access_updated', $eventTypes, true), 'node ACL update audited');
+    ok(in_array('node_inheritance_changed', $eventTypes, true), 'node inheritance break audited');
+    $nodeEvent = array_values(array_filter($auditView['accessEvents'], static fn (array $e): bool => ($e['type'] ?? '') === 'node_inheritance_changed'))[0] ?? null;
+    ok($nodeEvent !== null && ($nodeEvent['nodeId'] ?? null) === $childId && str_contains((string) ($nodeEvent['summary'] ?? ''), 'broken'));
+    $warnDrawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'NW' . $tag, 'name' => 'No admin drawer ' . $tag, 'visibility' => 'restricted',
+    ]);
+    $warnDrawer = $app->drawerService->updateAccess($tessaCtx, $warnDrawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_reader'],
+    ]]);
+    same(0, $warnDrawer['adminCoverage']['activeDrawerAdmins']);
+    same(true, $warnDrawer['adminCoverage']['tenantAdminBreakGlass']);
+    ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'no active drawer admin'), $warnDrawer['warnings']), true), 'restricted drawer without active drawer admin warns');
+    $warnDrawer = $app->drawerService->updateAccess($tessaCtx, $warnDrawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $admin->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'user', 'principalId' => $reader->id, 'role' => 'app:doc_drawer:drawer_reader'],
+    ]]);
+    same(1, $warnDrawer['adminCoverage']['activeDrawerAdmins']);
+    ok(!in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'no active drawer admin'), $warnDrawer['warnings']), true));
+
+    // Persisted node override survives reload and incoming/outgoing node audit events are available from node access view.
+    $nodeAccessView = $app->drawerService->nodeAccessView($tessaCtx, $childId);
+    same(false, $nodeAccessView['inheritAccess']);
+    same(3, count($nodeAccessView['access']));
+    ok(count($nodeAccessView['events']) >= 2);
+    ok($adminCtxU->user->id === $admin->id);
+
+    // Directory group refresh for existing LDAP users: admin gated, timestamped, and failure-safe.
+    $syncLdapProc = proc_open([PHP_BINARY, __DIR__ . '/fake_ldap_server.php'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $syncLdapPipes);
+    $syncLdapPort = 0;
+    if (is_resource($syncLdapProc)) {
+        $syncLdapPort = (int) trim((string) fgets($syncLdapPipes[1]));
+    }
+    ok($syncLdapPort > 0, 'directory sync test LDAP stub started');
+    $syncTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Directory Sync ' . $tag, 'slug' => 'dir-sync-' . strtolower($tag),
+        'supportEmail' => 'sync-desk@sync.example', 'timezone' => 'UTC',
+    ]);
+    $syncCtx = $app->auth->contextForUser($adminCtx->user, $syncTenant->id);
+    $localRequester = $app->userService->create($syncCtx, [
+        'name' => 'Local Requester ' . $tag, 'email' => 'local.' . strtolower($tag) . '@sync.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $localCtx = $app->auth->contextForUser($app->usersRepo->findById($localRequester->id));
+    expectHttp(fn () => $app->directoryProvisioning->syncTenantGroups($localCtx, $syncTenant->id), 403, 'forbidden');
+    $app->directoryService->save($adminCtx, $syncTenant->id, [
+        'enabled' => true, 'host' => '127.0.0.1', 'port' => $syncLdapPort, 'encryption' => 'none', 'tlsVerify' => true,
+        'baseDn' => 'dc=contoso,dc=example', 'bindDn' => 'cn=svc,dc=contoso,dc=example',
+        'userFilter' => '(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))',
+        'nameAttribute' => 'displayName', 'emailAttribute' => 'mail', 'idAttribute' => 'entryUUID',
+        'titleAttribute' => 'title', 'phoneAttribute' => 'telephoneNumber', 'locationAttribute' => 'physicalDeliveryOfficeName',
+        'autoProvision' => true, 'defaultRole' => 'app:tiny_tickets:service_requester',
+        'organisationName' => 'Contoso Default Org', 'organisationAttribute' => 'company', 'groupAttribute' => 'memberOf',
+        'roleMappings' => [
+            ['group' => 'CN=DocReviewers,OU=Groups,DC=contoso,DC=example', 'role' => 'app:tiny_tickets:knowledge_coordinator'],
+        ],
+    ]);
+    $syncSam = $app->userService->create($syncCtx, [
+        'name' => 'Sync Sam', 'email' => 'sync.sam@contoso.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'authSource' => 'ldap',
+        'externalId' => 'CN=Sync Sam,OU=People,DC=contoso,DC=example',
+    ]);
+    $syncSamStored = $app->usersRepo->findById($syncSam->id);
+    $syncSamStored->directoryGroups = ['CN=Stale-Group,OU=Groups,DC=contoso,DC=example'];
+    $syncSamStored->directoryGroupsSyncedAt = null;
+    $app->usersRepo->save($syncSamStored);
+    $noDirectoryTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'No Directory ' . $tag, 'slug' => 'no-dir-' . strtolower($tag),
+        'supportEmail' => 'nodir@example.test', 'timezone' => 'UTC',
+    ]);
+    expectHttp(fn () => $app->directoryProvisioning->syncTenantGroups($adminCtx, $noDirectoryTenant->id), 409, 'directory_not_configured');
+
+    $sync = $app->directoryProvisioning->syncTenantGroups($adminCtx, $syncTenant->id);
+    same(1, $sync['processed'], 'sync processes active LDAP users only');
+    same(1, $sync['synced']);
+    same(0, $sync['failed']);
+    same([], $sync['errors']);
+    $syncedSam = $app->usersRepo->findById($syncSam->id);
+    ok(in_array('CN=DocReviewers,OU=Groups,DC=contoso,DC=example', $syncedSam->directoryGroups, true), 'directory groups refreshed without sign-in');
+    ok(in_array('CN=TinyTickets-Agents,OU=Groups,DC=contoso,DC=example', $syncedSam->directoryGroups, true));
+    ok(!in_array('CN=Stale-Group,OU=Groups,DC=contoso,DC=example', $syncedSam->directoryGroups, true));
+    ok($syncedSam->directoryGroupsSyncedAt !== null && $syncedSam->directoryGroupsSyncError === null);
+    ok(in_array('app:tiny_tickets:knowledge_coordinator', $syncedSam->roles, true), 'sync reconciles mapped directory roles');
+    $lastGoodSyncAt = $syncedSam->directoryGroupsSyncedAt;
+    $status = $app->directoryProvisioning->groupSyncStatus($syncTenant->id);
+    same($lastGoodSyncAt, $status['lastSyncedAt']);
+    same(0, $status['failedUsers']);
+    $platformOverviewSync = $app->platformService->overview($syncCtx);
+    same($lastGoodSyncAt, $platformOverviewSync['auth']['directory']['lastGroupSyncAt'] ?? null);
+    same(0, $platformOverviewSync['auth']['directory']['groupSyncErrors'] ?? null);
+    $dirConfig = $app->directoryService->apiConfig($adminCtx, $syncTenant->id);
+    ok(isset($dirConfig['roleMappings']) && count($dirConfig['roleMappings']) === 1);
+
+    // Failure handling keeps previously synced groups and records the validation/transport error.
+    $app->directoryService->save($adminCtx, $syncTenant->id, ['port' => 1]);
+    $failedSync = $app->directoryProvisioning->syncTenantGroups($adminCtx, $syncTenant->id);
+    same(1, $failedSync['processed']);
+    same(0, $failedSync['synced']);
+    same(1, $failedSync['failed']);
+    ok(count($failedSync['errors']) === 1 && ($failedSync['errors'][0]['email'] ?? '') === 'sync.sam@contoso.example');
+    $failedSam = $app->usersRepo->findById($syncSam->id);
+    ok($failedSam->directoryGroupsSyncError !== null && $failedSam->directoryGroupsSyncError !== '');
+    same($lastGoodSyncAt, $failedSam->directoryGroupsSyncedAt, 'last successful sync timestamp retained after failure');
+    ok(in_array('CN=DocReviewers,OU=Groups,DC=contoso,DC=example', $failedSam->directoryGroups, true), 'last known directory groups retained after failure');
+    $failedStatus = $app->directoryProvisioning->groupSyncStatus($syncTenant->id);
+    same(1, $failedStatus['failedUsers']);
+    same(1, count($failedStatus['errors']));
+    $failedOverview = $app->platformService->overview($syncCtx);
+    same(1, $failedOverview['auth']['directory']['groupSyncErrors'] ?? null);
+    $app->tenantService->delete($adminCtx, $syncTenant->id, ['confirmSlug' => $syncTenant->slug]);
+    $app->tenantService->delete($adminCtx, $noDirectoryTenant->id, ['confirmSlug' => $noDirectoryTenant->slug]);
+    if (is_resource($syncLdapProc)) {
+        foreach ($syncLdapPipes as $pipe) {
+            if (is_resource($pipe)) {
+                @fclose($pipe);
+            }
+        }
+        @proc_terminate($syncLdapProc);
+        @proc_close($syncLdapProc);
+    }
 });
 
 

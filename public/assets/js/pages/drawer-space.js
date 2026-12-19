@@ -9,18 +9,25 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
+  openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
 } from '../ui/drawer-common.js';
 
-function treeHtml(nodes) {
+function nodeAccessButton(node) {
+  if (!['folder', 'page'].includes(node.type)) return '';
+  return `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn ms-1" data-action="node-access" data-node-id="${escapeHtml(node.id)}" title="Node access override" aria-label="Access settings for ${escapeHtml(node.title || 'document')}"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>`;
+}
+
+function treeHtml(nodes, canManage = false) {
   if (!nodes?.length) return '';
   return nodes.map((node) => {
     const id = encodeURIComponent(node.id);
+    const overrideChip = node.hasAccessOverride ? ' <span class="tt-chip" title="Node access override"><i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree</span>' : '';
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong></summary><ul>${treeHtml(node.children || []) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ' <span class="tt-chip"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ' <span class="tt-chip"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>' : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children)}</ul>` : ''}</li>`;
+    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ' <span class="tt-chip"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
   }).join('');
 }
 
@@ -114,10 +121,17 @@ function openAccessModal(drawer) {
           </ul>
         </div>
       </div>
-      <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against the directory groups captured at the user's last LDAP sign-in; changes apply on their next sign-in. Manual drawer role assignments on the Users page are also honoured.</div>
+      <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against directory groups refreshed on next sign-in or by an administrator from Administration -> Authentication (Refresh directory groups). Manual drawer role assignments on the Users page are also honoured. Folder and page overrides are restrict-only allowlists configured per node from the drawer tree.</div>
+      ${(drawer.warnings || []).length ? `<div class="alert alert-warning small" role="note" data-drawer-access-warning><strong>Access coverage</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
       <div class="alert alert-danger small d-none" data-access-error role="alert"></div>
       <div data-access-rows>${(drawer.access || []).map((entry) => rowHtml(entry)).join('') || rowHtml({})}</div>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add access entry</button>`,
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add access entry</button>
+      <hr>
+      <h3 class="h6 fw-bold">Effective access preview</h3>
+      <p class="small text-body-secondary">Resolved drawer-level permissions for active tenant users. Node overrides can further restrict individual folders/pages.</p>
+      <div data-drawer-effective-access>${effectiveAccessPreviewHtml(drawer.effectiveAccess || [])}</div>
+      <h3 class="h6 fw-bold mt-3">Access audit history</h3>
+      <div data-drawer-access-events>${accessEventsHtml(drawer.accessEvents || [])}</div>`,
     footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save access</button>',
   });
   const errorEl = modal.el.querySelector('[data-access-error]');
@@ -213,7 +227,7 @@ export async function renderDrawerSpacePage(navCtx) {
         <section class="tt-card" aria-labelledby="drawer-tree-title">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-tree-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Pages &amp; files</h2><p class="tt-card-subtitle">Section index for this drawer.</p></div></div>
           <div class="tt-card-body">
-            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree)}</ul>` : emptyBlock('bi-journal-plus', 'This drawer is empty', canEdit ? 'Create a document or folder to get started.' : 'No documents have been added yet.')}
+            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage)}</ul>` : emptyBlock('bi-journal-plus', 'This drawer is empty', canEdit ? 'Create a document or folder to get started.' : 'No documents have been added yet.')}
           </div>
         </section>
       </div>
@@ -234,7 +248,9 @@ export async function renderDrawerSpacePage(navCtx) {
     if (action === 'new-page') await openNewPageInDrawer(data.id, data.nodes || []);
     else if (action === 'new-folder') await openNewFolderModal(data.id, data.nodes || []);
     else if (action === 'upload-file') await openUploadFileModal(data.id, data.nodes || []);
-    else if (action === 'access-drawer') {
+    else if (action === 'node-access') {
+      await openNodeAccessModal(button.dataset.nodeId || '');
+    } else if (action === 'access-drawer') {
       openAccessModal(data);
     } else if (action === 'edit-drawer') {
       try {

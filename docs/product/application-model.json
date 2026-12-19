@@ -3325,7 +3325,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -6092,6 +6092,42 @@
         "Delivery report rolls up progress, points/hours, ceremony/decision records, PRINCE2 governance, linked risks/blockers and blocked items",
         "Cost totals are grouped by project currency and never summed across currencies",
         "Print, JSON and CSV exports are available and demo fixtures seed resolved and unresolved cross-project dependencies"
+      ]
+    },
+    {
+      "id": "DEC-049",
+      "title": "Add Doc Drawer node ACL inheritance, restrict-only overrides, effective previews and directory group refresh",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer ACLs were drawer-wide with only a boolean restricted flag on pages, directory group memberships refreshed only on each user login, and restricted drawers had no admin coverage warning or ACL audit trail.",
+      "decision": "Extend DrawerNodeDTO with inheritAccess and restrict-only access allowlists for folders/pages, validated against drawer-level principal role ceilings in DrawerAccessService. Resolve effective node permissions by intersecting drawer permissions down the ancestor chain, resetting parent restrictions on inheritAccess=false, and enforce node permissions across tree visibility, page/node reads, edits, workflow, comments, uploads, moves and deletes. Add GET/PATCH /api/drawer/nodes/{id}/access, effective access previews matching backend enforcement, restricted-drawer active direct admin coverage warnings with tenant-admin break-glass, DrawerDTO accessEvents audit for drawer/node ACL and inheritance/restricted changes, node access modal and drawer Access preview UI. Add DirectoryProvisioningService::syncTenantGroups and POST /api/tenants/{id}/directory/sync-groups plus Administration refresh action to update existing LDAP users directory groups/profiles/mapped roles with per-user directoryGroupsSyncedAt and directoryGroupsSyncError, retaining last-known groups on failure. Remap node ACLs and audit refs on clone, seed demo node ACL fixtures, and cover with PHP/DOM tests and docs.",
+      "rationale": "Hierarchical restrict-only permissions let projects document sensitive subtrees without creating separate drawers or granting extra rights, while synced directory groups and audit/coverage signals keep drawer access understandable and enforceable.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Allow node overrides to grant permissions outside drawer roles",
+        "Refresh directory groups only at user sign-in",
+        "Use separate drawers for every restricted subtree",
+        "Leave ACL changes unaudited"
+      ],
+      "components": [
+        "doc_drawer",
+        "platform_core",
+        "directory_identity",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Node overrides are restrict-only and cannot exceed drawer-level principal permissions; inheritance can be explicitly broken by drawer managers",
+        "Effective node permissions are previewed and enforced consistently for reads, edits, workflow, comments, moves and uploads",
+        "Restricted drawers warn when no active direct drawer admin exists while tenant administrators retain break-glass access",
+        "ACL and inheritance changes are audited and cloned with remapped references",
+        "Administrators can refresh existing LDAP users directory groups with timestamps and failure details without waiting for logins"
       ]
     }
   ]

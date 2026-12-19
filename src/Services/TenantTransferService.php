@@ -1980,6 +1980,12 @@ final class TenantTransferService
                 $this->app->drawerStorage->write($realTarget, $sha, $bytes);
             }
         }
+        $nodeMap = [];
+        foreach (($sections['drawerNodes'] ?? []) as $raw) {
+            if (is_array($raw) && is_string($raw['id'] ?? null)) {
+                $nodeMap[$raw['id']] = Ids::new('drn');
+            }
+        }
         $counts['drawerDrawers'] = 0;
         foreach (($sections['drawerDrawers'] ?? []) as $raw) {
             if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
@@ -2021,18 +2027,28 @@ final class TenantTransferService
                 $access[] = ['principalType' => $type, 'principalId' => $principalId, 'role' => $role];
             }
             $raw['access'] = $access;
+            $accessEvents = [];
+            foreach ((is_array($raw['accessEvents'] ?? null) ? $raw['accessEvents'] : []) as $event) {
+                if (!is_array($event)) {
+                    continue;
+                }
+                $event['by'] = $this->mapId($event['by'] ?? null, $userMap);
+                if (($event['scope'] ?? '') === 'node') {
+                    $mappedEventNode = is_string($event['nodeId'] ?? null) ? ($nodeMap[$event['nodeId']] ?? null) : null;
+                    if ($mappedEventNode === null) {
+                        continue;
+                    }
+                    $event['nodeId'] = $mappedEventNode;
+                }
+                $accessEvents[] = $event;
+            }
+            $raw['accessEvents'] = $accessEvents;
             $counts['drawerDrawers']++;
             if (!$dry) {
                 $this->app->drawersRepo->saveDrawer(DrawerDTO::fromArray($raw));
             }
         }
 
-        $nodeMap = [];
-        foreach (($sections['drawerNodes'] ?? []) as $raw) {
-            if (is_array($raw) && is_string($raw['id'] ?? null)) {
-                $nodeMap[$raw['id']] = Ids::new('drn');
-            }
-        }
         $revisionMap = [];
         foreach (($sections['drawerRevisions'] ?? []) as $raw) {
             if (is_array($raw) && is_string($raw['id'] ?? null)) {
@@ -2136,6 +2152,36 @@ final class TenantTransferService
             $raw['publishedRevisionId'] = $this->mapId($raw['publishedRevisionId'] ?? null, $revisionMap);
             $raw['currentFileId'] = $this->mapId($raw['currentFileId'] ?? null, $drawerFileMap);
             $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $userMap) ?? $ctx->user->id;
+            $nodeAccess = [];
+            foreach ((is_array($raw['access'] ?? null) ? $raw['access'] : []) as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $type = (string) ($entry['principalType'] ?? '');
+                $principalId = (string) ($entry['principalId'] ?? '');
+                $role = (string) ($entry['role'] ?? '');
+                if ($type === 'user') {
+                    $principalId = $this->mapId($principalId, $userMap) ?? '';
+                    if ($principalId === '') {
+                        $warnings[] = sprintf('Skipped drawer node ACL entry for a user that was not imported into the target tenant (node %s).', (string) ($raw['title'] ?? ''));
+                        continue;
+                    }
+                } elseif ($type === 'group') {
+                    $principalId = $this->mapId($principalId, $groupMap) ?? '';
+                    if ($principalId === '') {
+                        $warnings[] = sprintf('Skipped drawer node ACL entry for a support group that was not imported into the target tenant (node %s).', (string) ($raw['title'] ?? ''));
+                        continue;
+                    }
+                } elseif ($type !== 'directory_group') {
+                    continue;
+                }
+                if ($principalId === '' || $role === '') {
+                    continue;
+                }
+                $nodeAccess[] = ['principalType' => $type, 'principalId' => $principalId, 'role' => $role];
+            }
+            $raw['access'] = $nodeAccess;
+            $raw['inheritAccess'] = !array_key_exists('inheritAccess', $raw) || (bool) $raw['inheritAccess'];
             $counts['drawerNodes']++;
             if (!$dry) {
                 $this->app->drawersRepo->saveNode(DrawerNodeDTO::fromArray($raw));
