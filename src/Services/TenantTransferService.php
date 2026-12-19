@@ -214,6 +214,7 @@ final class TenantTransferService
             $sections['drawerRevisions'] = $drawerRevisions;
             $sections['drawerFiles'] = $drawerFiles;
             $sections['drawerBlobs'] = $drawerBlobs;
+            $sections['drawerComments'] = $this->app->drawerService->exportCommentsForTenant($tenantId);
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
@@ -2107,6 +2108,18 @@ final class TenantTransferService
             if (!$dry) {
                 $this->app->drawersRepo->saveNode(DrawerNodeDTO::fromArray($raw));
             }
+        }
+        $counts['drawerComments'] = 0;
+        if (is_array($sections['drawerComments'] ?? null) && $sections['drawerComments'] !== []) {
+            $counts['drawerComments'] = $this->app->drawerService->importComments(
+                array_values(array_filter($sections['drawerComments'], 'is_array')),
+                $realTarget,
+                $drawerMap,
+                $nodeMap,
+                $revisionMap,
+                $userMap,
+                $dry
+            );
         }
 
         // --- Attachments --------------------------------------------------

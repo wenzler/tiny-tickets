@@ -140,7 +140,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -288,6 +288,81 @@ test('Doc Drawer page view renders safe Markdown, heading TOC, child index, imag
   await waitFor(() => document.querySelector('#tt-sidebar .tt-drawer-tree a.active[href="#/drawer/pages/drn_page"]'));
   document.querySelector('[data-action="print-page"]').click();
   assert.equal(printed, true);
+});
+
+test('Doc Drawer page comments render threads, inline orphaned anchors, replies and resolve/reopen actions', async () => {
+  const base = pageDetail();
+  const publishedRevision = { ...base.revision, status: 'published' };
+  const page = {
+    ...base,
+    node: { ...base.node, publishedRevisionId: 'drev_2' },
+    revision: publishedRevision,
+    publishedRevision,
+    workflow: { status: 'published', canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    permissions: { ...base.permissions, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+  };
+  const comments = {
+    nodeId: 'drn_page',
+    drawerId: 'drw_1',
+    revisionId: 'drev_2',
+    total: 4,
+    permissions: { canComment: true, canResolve: true, canSeeDrafts: false },
+    comments: [
+      { id: 'dcm_root', parentId: null, nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', body: 'Review note on the published page.', authorName: 'Dana Demo', createdAt: '2026-02-10T11:00:00Z', isResolved: false, isInline: false, orphaned: false, anchor: null, events: [] },
+      { id: 'dcm_reply', parentId: 'dcm_root', nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', body: 'Reply from a reader.', authorName: 'Milo Member', createdAt: '2026-02-10T11:05:00Z', isResolved: false, isInline: false, orphaned: false, anchor: null, events: [] },
+      { id: 'dcm_inline', parentId: null, nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', body: 'Inline clarification.', authorName: 'Dana Demo', createdAt: '2026-02-10T11:10:00Z', isResolved: false, isInline: true, orphaned: true, anchor: { quote: 'VPN maintenance', start: 2, end: 17, revisionId: 'drev_2' }, events: [] },
+      { id: 'dcm_resolved', parentId: null, nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', body: 'Resolved review note.', authorName: 'Dana Demo', createdAt: '2026-02-10T11:15:00Z', isResolved: true, isInline: false, orphaned: false, anchor: null, resolvedByName: 'Dana Demo', events: [] },
+    ],
+  };
+  const created = [];
+  const resolved = [];
+  const reopened = [];
+  stubDataSource({
+    getDrawerNode: async () => page,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async (nodeId) => { assert.equal(nodeId, 'drn_page'); return comments; },
+    createDrawerComment: async (nodeId, payload) => { created.push({ nodeId, payload }); return { comment: { id: 'dcm_new', ...payload } }; },
+    resolveDrawerComment: async (commentId) => { resolved.push(commentId); return { comment: { id: commentId, isResolved: true } }; },
+    reopenDrawerComment: async (commentId) => { reopened.push(commentId); return { comment: { id: commentId, isResolved: false } }; },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const rootCard = await waitFor(() => document.querySelector('[data-drawer-comment="dcm_root"]'));
+  assert.match(rootCard.textContent, /Review note on the published page/);
+  assert.match(rootCard.closest('[data-drawer-comments-card]').textContent, /Reply from a reader/);
+  const inlineCard = document.querySelector('[data-drawer-comment="dcm_inline"]');
+  assert.match(inlineCard.textContent, /Inline clarification/);
+  assert.match(inlineCard.textContent, /VPN maintenance/);
+  assert.match(inlineCard.textContent, /Anchor orphaned by edit/);
+  const resolvedCard = document.querySelector('[data-drawer-comment="dcm_resolved"]');
+  assert.equal(resolvedCard.dataset.commentResolved, '1');
+  assert.match(resolvedCard.textContent, /Resolved/);
+  assert.equal(document.querySelector('[data-drawer-comment-count]').textContent, '4');
+
+  // Resolve and reopen actions call the status endpoints.
+  rootCard.querySelector('[data-drawer-comment-resolve="dcm_root"]').click();
+  await waitFor(() => resolved.length === 1);
+  assert.equal(resolved[0], 'dcm_root');
+  resolvedCard.querySelector('[data-drawer-comment-reopen="dcm_resolved"]').click();
+  await waitFor(() => reopened.length === 1);
+  assert.equal(reopened[0], 'dcm_resolved');
+
+  // Add page comment modal submits a new thread.
+  document.querySelector('[data-drawer-comment-new]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /immutable Markdown revisions/);
+  modal.querySelector('#drawer-comment-body').value = 'New review comment';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => created.length === 1);
+  assert.deepEqual(created[0], { nodeId: 'drn_page', payload: { body: 'New review comment' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Reply modal posts with the root parentId.
+  document.querySelector('[data-drawer-comment-reply="dcm_root"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('#drawer-comment-body').value = 'New reply from reviewer';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => created.length === 2);
+  assert.deepEqual(created[1], { nodeId: 'drn_page', payload: { body: 'New reply from reviewer', parentId: 'dcm_root' } });
 });
 
 test('Doc Drawer WYSIWYG editor page saves a page revision', async () => {

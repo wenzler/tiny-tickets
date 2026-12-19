@@ -1383,6 +1383,44 @@ final class DemoSeeder
                 }
                 @unlink($tmpPng);
             }
+
+            // 10) Page comments, reply, resolved thread and an orphaned inline anchor fixture.
+            $commentPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Page with review comments', 'parentId' => $folderId,
+                'markdown' => "# Page with review comments\n\n## Review notes\n\nREMOVE_ME Please verify this published statement before approval.\n\nThe rest of the page stays published.\n",
+                'message' => 'Comment verification fixture',
+            ]);
+            $publish($commentPage['node']['id']);
+            $commentPageNode = $this->app->drawerService->showNode($ctx, $commentPage['node']['id']);
+            $publishedRevisionId = (string) ($commentPageNode['publishedRevision']['id'] ?? '');
+            $rootComment = $this->app->drawerService->createComment($ctx, $commentPage['node']['id'], [
+                'body' => 'Reviewer note: confirm the published statement is still accurate.',
+            ])['comment'];
+            $this->app->drawerService->createComment($ctx, $commentPage['node']['id'], [
+                'body' => 'Author reply: statement confirmed against the source evidence.',
+                'parentId' => $rootComment['id'],
+            ]);
+            $inlineAnchor = 'REMOVE_ME Please verify this published statement before approval.';
+            $commentMarkdown = (string) ($commentPageNode['revision']['markdown'] ?? '');
+            $inlineStart = (int) strpos($commentMarkdown, $inlineAnchor);
+            $this->app->drawerService->createComment($ctx, $commentPage['node']['id'], [
+                'body' => 'Inline review: clarify this sentence and remove the fixture marker.',
+                'anchor' => [
+                    'quote' => $inlineAnchor,
+                    'start' => $inlineStart,
+                    'end' => $inlineStart + strlen($inlineAnchor),
+                    'revisionId' => $publishedRevisionId,
+                ],
+            ]);
+            $resolvedThread = $this->app->drawerService->createComment($ctx, $commentPage['node']['id'], [
+                'body' => 'Resolved verification thread fixture.',
+            ])['comment'];
+            $this->app->drawerService->setCommentResolved($ctx, $resolvedThread['id'], true);
+            $this->app->drawerService->savePage($ctx, $commentPage['node']['id'], [
+                'title' => 'Page with review comments',
+                'markdown' => "# Page with review comments\n\n## Review notes\n\nThe statement was revised and the fixture marker removed.\n",
+                'message' => 'Revise text to create an orphaned inline anchor fixture',
+            ]);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
         }

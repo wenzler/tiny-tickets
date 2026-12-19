@@ -560,6 +560,11 @@ export class HttpDataSource {
 
   // --- Doc Drawer documentation plugin ------------------------------------
   async listDrawerTemplates() { return (await this.http.get('/drawer/templates')).data; }
+  async listDrawerComments(nodeId) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(nodeId)}/comments`)).data; }
+  async createDrawerComment(nodeId, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(nodeId)}/comments`, payload)).data; }
+  async resolveDrawerComment(commentId) { return (await this.http.post(`/drawer/comments/${encodeURIComponent(commentId)}/resolve`, {})).data; }
+  async reopenDrawerComment(commentId) { return (await this.http.post(`/drawer/comments/${encodeURIComponent(commentId)}/reopen`, {})).data; }
+  async deleteDrawerComment(commentId) { return (await this.http.delete(`/drawer/comments/${encodeURIComponent(commentId)}`)).data; }
   async createDrawerTemplate(payload) { return (await this.http.post('/drawer/templates', payload)).data; }
   async updateDrawerTemplate(id, payload) { return (await this.http.patch(`/drawer/templates/${encodeURIComponent(id)}`, payload)).data; }
   async deleteDrawerTemplate(id) { return (await this.http.delete(`/drawer/templates/${encodeURIComponent(id)}`)).data; }

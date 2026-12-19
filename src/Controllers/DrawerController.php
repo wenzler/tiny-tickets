@@ -38,6 +38,31 @@ final class DrawerController
         return Response::json(['data' => $this->drawers->deleteTemplate($this->ctx(), (string) $p['id'])]);
     }
 
+    public function listComments(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->listComments($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function createComment(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->createComment($this->ctx(), (string) $p['id'], $r->json())], 201);
+    }
+
+    public function resolveComment(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->setCommentResolved($this->ctx(), (string) $p['id'], true)]);
+    }
+
+    public function reopenComment(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->setCommentResolved($this->ctx(), (string) $p['id'], false)]);
+    }
+
+    public function deleteComment(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->deleteComment($this->ctx(), (string) $p['id'])]);
+    }
+
     private function ctx()
     {
         $ctx = $this->auth->requireContext();

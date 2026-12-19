@@ -37,6 +37,8 @@ final class DrawerService
 
     private const TEMPLATE_FILE = 'drawer_templates.json';
     private const TEMPLATE_DOC = ['version' => 1, 'items' => []];
+    private const COMMENT_FILE = 'drawer_comments.json';
+    private const COMMENT_DOC = ['version' => 1, 'items' => []];
 
     /** @return array<string, mixed> */
     public function limits(): array
@@ -384,6 +386,457 @@ final class DrawerService
     {
         $date ??= gmdate('Y-m-d');
         return str_replace(['{{title}}', '{{date}}'], [$title, $date], (string) ($template['markdown'] ?? ''));
+    }
+
+    /** @return array<string, mixed> */
+    public function listComments(AuthContextDTO $ctx, string $nodeId): array
+    {
+        $node = $this->findNodeOrFail($ctx, $nodeId);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type !== 'page') {
+            throw HttpException::validation(['node' => 'Comments are available on Markdown pages.']);
+        }
+        $canSeeDrafts = $this->canSeeDrafts($ctx, $drawer);
+        if (!$canSeeDrafts && $node->publishedRevisionId === null) {
+            throw HttpException::notFound('Document has not been published yet.', 'drawer_page_unpublished');
+        }
+        $revisions = $this->repo->revisionsForNode($ctx->tenant->id, $node->id);
+        $displayRevision = null;
+        foreach ($revisions as $revision) {
+            if ($canSeeDrafts) {
+                if ($revision->id === $node->currentRevisionId) {
+                    $displayRevision = $revision;
+                    break;
+                }
+            } elseif ($revision->id === $node->publishedRevisionId) {
+                $displayRevision = $revision;
+                break;
+            }
+        }
+        if ($displayRevision === null && $revisions !== []) {
+            $displayRevision = $canSeeDrafts ? $revisions[0] : null;
+        }
+        $users = $this->userNames($ctx->tenant->id);
+        $visibleRevisionIds = [];
+        foreach ($revisions as $revision) {
+            if ($canSeeDrafts || in_array($revision->status, ['published', 'superseded'], true)) {
+                $visibleRevisionIds[$revision->id] = true;
+            }
+        }
+        $rows = [];
+        foreach ($this->commentsForNode($ctx->tenant->id, $node->id) as $comment) {
+            $anchor = is_array($comment['anchor'] ?? null) ? $comment['anchor'] : null;
+            if (!$canSeeDrafts && $anchor !== null) {
+                $anchorRev = (string) ($anchor['revisionId'] ?? '');
+                if ($anchorRev !== '' && !isset($visibleRevisionIds[$anchorRev])) {
+                    continue;
+                }
+            }
+            $rows[] = $this->decorateComment($comment, $displayRevision, $users);
+        }
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) ($a['createdAt'] ?? ''), (string) ($b['createdAt'] ?? '')) ?: strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? '')));
+        $canResolve = $this->access->canEdit($ctx, $drawer->id) || $this->access->canReview($ctx, $drawer->id) || $this->access->canManage($ctx, $drawer->id);
+        $canComment = !$drawer->archived && ($canSeeDrafts || $node->publishedRevisionId !== null);
+        return [
+            'nodeId' => $node->id,
+            'drawerId' => $drawer->id,
+            'revisionId' => $displayRevision?->id,
+            'comments' => $rows,
+            'total' => count($rows),
+            'permissions' => [
+                'canComment' => $canComment,
+                'canResolve' => $canResolve && !$drawer->archived,
+                'canSeeDrafts' => $canSeeDrafts,
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function createComment(AuthContextDTO $ctx, string $nodeId, array $input): array
+    {
+        $node = $this->findNodeOrFail($ctx, $nodeId);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type !== 'page') {
+            throw HttpException::validation(['node' => 'Comments are available on Markdown pages.']);
+        }
+        $canSeeDrafts = $this->canSeeDrafts($ctx, $drawer);
+        if (!$canSeeDrafts && $node->publishedRevisionId === null) {
+            throw HttpException::notFound('Document has not been published yet.', 'drawer_page_unpublished');
+        }
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        $errors = [];
+        $body = trim((string) ($input['body'] ?? ''));
+        if (mb_strlen($body) < 1 || mb_strlen($body) > 4000) {
+            $errors['body'] = 'Comment must be between 1 and 4000 characters.';
+        }
+        $parentId = trim((string) ($input['parentId'] ?? ''));
+        $parentId = $parentId !== '' ? $parentId : null;
+        $parent = null;
+        if ($parentId !== null) {
+            $parent = $this->findComment($ctx->tenant->id, $parentId);
+            if ($parent === null || ($parent['nodeId'] ?? null) !== $node->id) {
+                $errors['parentId'] = 'Select a comment thread from this page.';
+            } else {
+                $rootId = (string) ($parent['parentId'] ?? $parent['id']);
+                $root = $this->findComment($ctx->tenant->id, $rootId);
+                if ($root !== null && !empty($root['resolved'])) {
+                    throw HttpException::conflict('This comment thread is resolved. Reopen it before replying.', 'drawer_comment_thread_resolved');
+                }
+            }
+        }
+        $anchor = null;
+        if (array_key_exists('anchor', $input) && $input['anchor'] !== null && $input['anchor'] !== '') {
+            if (!is_array($input['anchor'])) {
+                $errors['anchor'] = 'Comment anchor must include a quoted selection.';
+            } elseif ($parentId !== null) {
+                $errors['anchor'] = 'Inline anchors can only be set on a new thread.';
+            } else {
+                $quote = trim((string) ($input['anchor']['quote'] ?? ''));
+                $start = Input::int($input['anchor']['start'] ?? null, 0);
+                $end = Input::int($input['anchor']['end'] ?? null, $start + mb_strlen($quote));
+                $anchorRevisionId = trim((string) ($input['anchor']['revisionId'] ?? ($input['revisionId'] ?? '')));
+                if ($anchorRevisionId === '' && $node->currentRevisionId !== null) {
+                    $anchorRevisionId = $node->currentRevisionId;
+                }
+                $revision = $anchorRevisionId !== '' ? $this->repo->findRevision($ctx->tenant->id, $anchorRevisionId) : null;
+                if (mb_strlen($quote) < 1 || mb_strlen($quote) > 1000) {
+                    $errors['anchor'] = 'Select up to 1000 characters to anchor the comment.';
+                } elseif ($start === null || $end === null || $start < 0 || $end < $start) {
+                    $errors['anchor'] = 'Inline anchor offsets are invalid.';
+                } elseif ($revision === null || $revision->nodeId !== $node->id) {
+                    $errors['anchor'] = 'Select a valid page revision for the inline anchor.';
+                } elseif (!$canSeeDrafts && $revision->id !== $node->publishedRevisionId) {
+                    $errors['anchor'] = 'Inline comments can only be anchored to the published revision.';
+                } else {
+                    $anchor = [
+                        'quote' => $quote,
+                        'start' => $start,
+                        'end' => max($end, $start),
+                        'revisionId' => $revision->id,
+                    ];
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $id = Ids::new('dcm');
+        $comment = [
+            'id' => $id,
+            'tenantId' => $ctx->tenant->id,
+            'drawerId' => $drawer->id,
+            'nodeId' => $node->id,
+            'revisionId' => $anchor !== null ? $anchor['revisionId'] : ($node->currentRevisionId ?? $node->publishedRevisionId),
+            'parentId' => $parentId,
+            'body' => $body,
+            'anchor' => $anchor,
+            'resolved' => false,
+            'resolvedBy' => null,
+            'resolvedByName' => null,
+            'resolvedAt' => null,
+            'authorId' => $ctx->user->id,
+            'authorName' => $ctx->user->name,
+            'createdAt' => $now,
+            'updatedAt' => $now,
+            'events' => [[
+                'id' => Ids::new('dce'), 'type' => $parentId !== null ? 'reply' : 'created',
+                'at' => $now, 'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => $parentId !== null ? 'Reply added.' : ($anchor !== null ? 'Inline comment created.' : 'Page comment created.'),
+            ]],
+        ];
+        $this->saveComment($comment);
+        $users = $this->userNames($ctx->tenant->id);
+        $displayRevision = $this->displayRevisionFor($ctx, $drawer, $node);
+        return ['comment' => $this->decorateComment($comment, $displayRevision, $users)];
+    }
+
+    /** @return array<string, mixed> */
+    public function setCommentResolved(AuthContextDTO $ctx, string $commentId, bool $resolved): array
+    {
+        $comment = $this->findComment($ctx->tenant->id, $commentId);
+        if ($comment === null) {
+            throw HttpException::notFound('Comment not found.', 'drawer_comment_not_found');
+        }
+        $node = $this->findNodeOrFail($ctx, (string) $comment['nodeId']);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        $canResolve = $this->access->canEdit($ctx, $drawer->id) || $this->access->canReview($ctx, $drawer->id) || $this->access->canManage($ctx, $drawer->id);
+        if (!$canResolve) {
+            throw HttpException::forbidden('Only drawer authors, reviewers or admins can resolve or reopen comment threads.');
+        }
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        if (($comment['parentId'] ?? null) !== null) {
+            $rootId = (string) $comment['parentId'];
+            $root = $this->findComment($ctx->tenant->id, $rootId);
+            if ($root === null) {
+                throw HttpException::notFound('Comment thread not found.', 'drawer_comment_not_found');
+            }
+            $comment = $root;
+            $commentId = (string) $root['id'];
+        }
+        $already = (bool) ($comment['resolved'] ?? false);
+        if ($already !== $resolved) {
+            $now = Dates::now();
+            $comment['resolved'] = $resolved;
+            $comment['resolvedBy'] = $resolved ? $ctx->user->id : null;
+            $comment['resolvedByName'] = $resolved ? $ctx->user->name : null;
+            $comment['resolvedAt'] = $resolved ? $now : null;
+            $comment['updatedAt'] = $now;
+            $comment['events'] = array_slice(array_merge(is_array($comment['events'] ?? null) ? $comment['events'] : [], [[
+                'id' => Ids::new('dce'), 'type' => $resolved ? 'resolved' : 'reopened',
+                'at' => $now, 'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => $resolved ? 'Thread resolved.' : 'Thread reopened.',
+            ]]), -100);
+            $this->replaceComment($ctx->tenant->id, $comment);
+        }
+        $users = $this->userNames($ctx->tenant->id);
+        $displayRevision = $this->displayRevisionFor($ctx, $drawer, $node);
+        return ['comment' => $this->decorateComment($comment, $displayRevision, $users)];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteComment(AuthContextDTO $ctx, string $commentId): array
+    {
+        $comment = $this->findComment($ctx->tenant->id, $commentId);
+        if ($comment === null) {
+            throw HttpException::notFound('Comment not found.', 'drawer_comment_not_found');
+        }
+        $node = $this->findNodeOrFail($ctx, (string) $comment['nodeId']);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        $isAuthor = ($comment['authorId'] ?? null) === $ctx->user->id;
+        $isManager = $this->access->canManage($ctx, $drawer->id) || $this->access->canEdit($ctx, $drawer->id);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if (!$isAuthor && !$isManager) {
+            throw HttpException::forbidden('Only the comment author or a drawer editor/admin can delete this comment.');
+        }
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        if (($comment['parentId'] ?? null) === null) {
+            $this->store->mutateTenant($ctx->tenant->id, self::COMMENT_FILE, static function (array &$doc) use ($ctx, $commentId): void {
+                $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                $doc['items'] = array_values(array_filter($items, static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $ctx->tenant->id && (($row['id'] ?? null) === $commentId || ($row['parentId'] ?? null) === $commentId))));
+            }, self::COMMENT_DOC);
+        } else {
+            $this->store->mutateTenant($ctx->tenant->id, self::COMMENT_FILE, static function (array &$doc) use ($ctx, $commentId): void {
+                $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                $doc['items'] = array_values(array_filter($items, static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $ctx->tenant->id && ($row['id'] ?? null) === $commentId)));
+            }, self::COMMENT_DOC);
+        }
+        return ['deleted' => true, 'id' => $commentId];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function exportCommentsForTenant(string $tenantId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::COMMENT_FILE, self::COMMENT_DOC);
+        $out = [];
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, string> $drawerMap
+     * @param array<string, string> $nodeMap
+     * @param array<string, string> $revisionMap
+     * @param array<string, string> $userMap
+     */
+    public function importComments(array $rows, string $tenantId, array $drawerMap, array $nodeMap, array $revisionMap, array $userMap, bool $dry = false): int
+    {
+        if ($this->store === null) {
+            return 0;
+        }
+        $commentMap = [];
+        foreach ($rows as $raw) {
+            if (is_array($raw) && is_string($raw['id'] ?? null)) {
+                $commentMap[$raw['id']] = Ids::new('dcm');
+            }
+        }
+        $count = 0;
+        foreach ($rows as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($commentMap[$raw['id']])) {
+                continue;
+            }
+            $mappedNode = $this->mapId($raw['nodeId'] ?? null, $nodeMap);
+            $mappedDrawer = $this->mapId($raw['drawerId'] ?? null, $drawerMap);
+            if ($mappedNode === null || $mappedDrawer === null) {
+                continue;
+            }
+            $raw['id'] = $commentMap[$raw['id']];
+            $raw['tenantId'] = $tenantId;
+            $raw['drawerId'] = $mappedDrawer;
+            $raw['nodeId'] = $mappedNode;
+            $raw['revisionId'] = $this->mapId($raw['revisionId'] ?? null, $revisionMap);
+            $raw['parentId'] = $this->mapId($raw['parentId'] ?? null, $commentMap);
+            $raw['authorId'] = isset($raw['authorId']) && is_string($raw['authorId']) && isset($userMap[$raw['authorId']]) ? $userMap[$raw['authorId']] : null;
+            $raw['resolvedBy'] = isset($raw['resolvedBy']) && is_string($raw['resolvedBy']) && isset($userMap[$raw['resolvedBy']]) ? $userMap[$raw['resolvedBy']] : null;
+            if (is_array($raw['anchor'] ?? null)) {
+                $anchorRev = $raw['anchor']['revisionId'] ?? null;
+                $mappedAnchor = is_string($anchorRev) ? ($revisionMap[$anchorRev] ?? null) : null;
+                if ($mappedAnchor === null) {
+                    $raw['anchor'] = null;
+                } else {
+                    $raw['anchor']['revisionId'] = $mappedAnchor;
+                }
+            }
+            $events = [];
+            foreach ((is_array($raw['events'] ?? null) ? $raw['events'] : []) as $event) {
+                if (!is_array($event)) {
+                    continue;
+                }
+                $event['id'] = Ids::new('dce');
+                $event['byId'] = isset($event['byId']) && is_string($event['byId']) && isset($userMap[$event['byId']]) ? $userMap[$event['byId']] : null;
+                $events[] = $event;
+            }
+            $raw['events'] = $events;
+            $count++;
+            if (!$dry) {
+                $this->saveComment($raw);
+            }
+        }
+        return $count;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function commentsForNode(string $tenantId, string $nodeId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::COMMENT_FILE, self::COMMENT_DOC);
+        $out = [];
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId && ($row['nodeId'] ?? null) === $nodeId) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findComment(string $tenantId, string $id): ?array
+    {
+        if ($this->store === null) {
+            return null;
+        }
+        $doc = $this->store->readTenant($tenantId, self::COMMENT_FILE, self::COMMENT_DOC);
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId && ($row['id'] ?? null) === $id) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    private function saveComment(array $comment): void
+    {
+        if ($this->store === null) {
+            return;
+        }
+        $this->store->mutateTenant((string) $comment['tenantId'], self::COMMENT_FILE, static function (array &$doc) use ($comment): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($doc['items'] as $index => $existing) {
+                if (is_array($existing) && ($existing['tenantId'] ?? null) === ($comment['tenantId'] ?? null) && ($existing['id'] ?? null) === ($comment['id'] ?? null)) {
+                    $doc['items'][$index] = $comment;
+                    return;
+                }
+            }
+            $doc['items'][] = $comment;
+        }, self::COMMENT_DOC);
+    }
+
+    private function replaceComment(string $tenantId, array $comment): void
+    {
+        $this->saveComment($comment);
+    }
+
+    private function displayRevisionFor(AuthContextDTO $ctx, DrawerDTO $drawer, DrawerNodeDTO $node): ?DrawerRevisionDTO
+    {
+        $revisions = $this->repo->revisionsForNode($ctx->tenant->id, $node->id);
+        $canSeeDrafts = $this->canSeeDrafts($ctx, $drawer);
+        if ($canSeeDrafts) {
+            foreach ($revisions as $revision) {
+                if ($revision->id === $node->currentRevisionId) {
+                    return $revision;
+                }
+            }
+            return $revisions[0] ?? null;
+        }
+        foreach ($revisions as $revision) {
+            if ($revision->id === $node->publishedRevisionId) {
+                return $revision;
+            }
+        }
+        return null;
+    }
+
+    /** @param array<string, mixed> $comment @param array<string, string> $users @return array<string, mixed> */
+    private function decorateComment(array $comment, ?DrawerRevisionDTO $displayRevision, array $users): array
+    {
+        $comment['authorName'] = (string) ($comment['authorName'] ?? ($users[(string) ($comment['authorId'] ?? '')] ?? 'Unknown'));
+        $comment['resolvedByName'] = isset($comment['resolvedByName']) && $comment['resolvedByName'] !== null && $comment['resolvedByName'] !== ''
+            ? (string) $comment['resolvedByName']
+            : (isset($comment['resolvedBy']) && is_string($comment['resolvedBy']) ? ($users[$comment['resolvedBy']] ?? null) : null);
+        $anchor = is_array($comment['anchor'] ?? null) ? $comment['anchor'] : null;
+        $orphaned = false;
+        if ($anchor !== null) {
+            $quote = (string) ($anchor['quote'] ?? '');
+            if ($quote === '' || $displayRevision === null) {
+                $orphaned = true;
+            } else {
+                $orphaned = !str_contains($displayRevision->markdown, $quote);
+            }
+        }
+        $comment['anchor'] = $anchor;
+        $comment['orphaned'] = $orphaned;
+        $comment['isInline'] = $anchor !== null;
+        $comment['isResolved'] = (bool) ($comment['resolved'] ?? false);
+        return $comment;
+    }
+
+    /** @return array<string, string> */
+    private function userNames(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $out[$user->id] = $user->name;
+        }
+        return $out;
+    }
+
+    /** @param array<string, mixed> $raw @param array<string, string> $map */
+    private function mapId(mixed $id, array $map): ?string
+    {
+        return is_string($id) && isset($map[$id]) ? $map[$id] : null;
     }
 
     /** @return array<string, mixed> */

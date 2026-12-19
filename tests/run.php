@@ -3024,6 +3024,18 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($verTemplatePage !== null, 'verification drawer includes a page created from the template fixture');
     $verTemplateNode = $app->drawerService->showNode($demoCtx, $verTemplatePage->id);
     ok(str_contains($verTemplateNode['revision']['markdown'] ?? '', '## Verification checklist'), 'template fixture page has rendered Markdown scaffold');
+    $verCommentPage = null;
+    foreach ($verNodes as $node) {
+        if ($node->type === 'page' && $node->title === 'Page with review comments') {
+            $verCommentPage = $node;
+            break;
+        }
+    }
+    ok($verCommentPage !== null, 'verification drawer includes a page comment fixture');
+    $verCommentView = $app->drawerService->listComments($demoCtx, $verCommentPage->id);
+    ok($verCommentView['total'] >= 4, 'verification drawer has page, reply, inline and resolved comments');
+    ok(count(array_filter($verCommentView['comments'], static fn (array $c): bool => !empty($c['isResolved']))) >= 1, 'verification comments cover resolved thread');
+    ok(count(array_filter($verCommentView['comments'], static fn (array $c): bool => !empty($c['orphaned']))) >= 1, 'verification comments cover orphaned inline anchor');
     // Standing workflow fixtures: tasks/checklists and approval chains attached to demo records.
     $verTasks = $app->tasksRepo->forTenant($tenant->id);
     ok(count($verTasks) >= 6, 'demo verification workflow tasks seeded');
@@ -3224,6 +3236,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->projectHistoryRepo->snapshotsForTenant($tenant->id));
     same([], $app->prince2Service->exportForTenant($tenant->id));
     same([], $app->drawerService->exportTemplatesForTenant($tenant->id));
+    same([], $app->drawerService->exportCommentsForTenant($tenant->id));
     same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
     same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
     same([], $app->customerContactsRepo->forTenant($tenant->id));
@@ -6161,6 +6174,173 @@ test('ceremony records become immutable artifacts with action items and history'
 });
 
 
+test('Doc Drawer page comments support threads, resolver permissions, inline anchors and orphan detection', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'C' . $tag, 'name' => 'Comment Docs ' . $tag, 'visibility' => 'restricted',
+    ]);
+    $mkUser = function (string $key, string $role) use ($app, $adminCtx, $tag, $drawer): \TinyTickets\Dto\AuthContextDTO {
+        $user = $app->userService->create($adminCtx, [
+            'name' => ucfirst($key) . ' Comment ' . $tag,
+            'email' => strtolower($key) . '.comment.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [
+                ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                ['role' => $role, 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+            ],
+        ]);
+        return $app->auth->contextForUser($app->usersRepo->findById($user->id));
+    };
+    $authorCtx = $mkUser('anna', 'app:doc_drawer:drawer_author');
+    $reviewerCtx = $mkUser('rhea', 'app:doc_drawer:drawer_reviewer');
+    $readerCtx = $mkUser('rita', 'app:doc_drawer:drawer_reader');
+
+    // Draft pages are hidden from readers and comments are unavailable on them.
+    $draft = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Unpublished comment draft', 'markdown' => "# Draft\n\nNot public yet.",
+    ]);
+    expectHttp(fn () => $app->drawerService->listComments($readerCtx, $draft['node']['id']), 404, 'drawer_page_unpublished');
+    expectHttp(fn () => $app->drawerService->createComment($readerCtx, $draft['node']['id'], ['body' => 'Reader cannot comment on an unpublished draft.']), 404, 'drawer_page_unpublished');
+    $draftComment = $app->drawerService->createComment($authorCtx, $draft['node']['id'], ['body' => 'Author note on draft.'])['comment'];
+    same('Author note on draft.', $draftComment['body']);
+    same(false, $draftComment['isResolved']);
+
+    // Publish a page and start a page-level thread.
+    $page = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Commented runbook ' . $tag,
+        'markdown' => "# Commented runbook\n\n## Summary\n\nPublished statement to review.\n\nSecond paragraph remains.",
+        'message' => 'Initial published comment target',
+    ]);
+    $pageId = $page['node']['id'];
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'submit', 'note' => 'Ready']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Approved']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+    $publishedDetail = $app->drawerService->showNode($tessaCtx, $pageId);
+    $publishedRevisionId = $publishedDetail['publishedRevision']['id'];
+
+    $readerView = $app->drawerService->listComments($readerCtx, $pageId);
+    same([], $readerView['comments']);
+    same(true, $readerView['permissions']['canComment']);
+    same(false, $readerView['permissions']['canResolve']);
+    same($publishedRevisionId, $readerView['revisionId']);
+
+    $root = $app->drawerService->createComment($tessaCtx, $pageId, ['body' => 'Please confirm this published statement.'])['comment'];
+    ok(str_starts_with($root['id'], 'dcm_'));
+    same(null, $root['anchor']);
+    same(false, $root['isInline']);
+    $reply = $app->drawerService->createComment($readerCtx, $pageId, [
+        'body' => 'Reader follow-up question in the thread.', 'parentId' => $root['id'],
+    ])['comment'];
+    same($root['id'], $reply['parentId']);
+    same('Reader follow-up question in the thread.', $reply['body']);
+    expectHttp(fn () => $app->drawerService->createComment($readerCtx, $pageId, ['body' => 'Invalid parent', 'parentId' => 'dcm_missing']), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createComment($requesterCtx, $pageId, ['body' => 'No drawer access comment']), 403, 'forbidden');
+
+    // Only authors/reviewers/admins can resolve or reopen; readers can still participate in open threads.
+    expectHttp(fn () => $app->drawerService->setCommentResolved($readerCtx, $root['id'], true), 403, 'forbidden');
+    $resolved = $app->drawerService->setCommentResolved($reviewerCtx, $root['id'], true)['comment'];
+    same(true, $resolved['isResolved']);
+    same($reviewerCtx->user->id, $resolved['resolvedBy']);
+    ok(in_array('resolved', array_column($resolved['events'], 'type'), true));
+    expectHttp(fn () => $app->drawerService->createComment($readerCtx, $pageId, [
+        'body' => 'Reply after resolve should be blocked', 'parentId' => $root['id'],
+    ]), 409, 'drawer_comment_thread_resolved');
+    $reopened = $app->drawerService->setCommentResolved($authorCtx, $root['id'], false)['comment'];
+    same(false, $reopened['isResolved']);
+    ok(in_array('reopened', array_column($reopened['events'], 'type'), true));
+    $afterReopen = $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Author clarification after reopening.', 'parentId' => $root['id'],
+    ])['comment'];
+    same($root['id'], $afterReopen['parentId']);
+    $threadView = $app->drawerService->listComments($readerCtx, $pageId);
+    same(3, $threadView['total']);
+    $flat = $threadView['comments'];
+    $rootView = null;
+    foreach ($flat as $row) {
+        if ($row['id'] === $root['id']) { $rootView = $row; break; }
+    }
+    ok($rootView !== null);
+    same($tessaCtx->user->name, $rootView['authorName']);
+    ok(count($rootView['events']) >= 3);
+
+    // Inline comments anchor quote/offset/revision; survive reload and become orphaned when text is removed.
+    $quote = 'Published statement to review.';
+    $start = (int) strpos($publishedDetail['revision']['markdown'], $quote);
+    $inline = $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Inline clarification on this sentence.',
+        'anchor' => ['quote' => $quote, 'start' => $start, 'end' => $start + strlen($quote), 'revisionId' => $publishedRevisionId],
+    ])['comment'];
+    same(true, $inline['isInline']);
+    same($quote, $inline['anchor']['quote']);
+    same($start, $inline['anchor']['start']);
+    same($publishedRevisionId, $inline['anchor']['revisionId']);
+    same(false, $inline['orphaned']);
+    $reloaded = $app->drawerService->listComments($tessaCtx, $pageId);
+    $inlineReloaded = null;
+    foreach ($reloaded['comments'] as $row) {
+        if ($row['id'] === $inline['id']) { $inlineReloaded = $row; break; }
+    }
+    ok($inlineReloaded !== null && $inlineReloaded['orphaned'] === false && $inlineReloaded['anchor']['quote'] === $quote, 'inline anchor survives reload');
+    expectHttp(fn () => $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Bad anchor revision', 'anchor' => ['quote' => $quote, 'start' => 0, 'end' => 5, 'revisionId' => 'drev_missing'],
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Anchor on a reply', 'parentId' => $root['id'], 'anchor' => ['quote' => $quote, 'start' => 0, 'end' => 5, 'revisionId' => $publishedRevisionId],
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Empty quote', 'anchor' => ['quote' => '', 'start' => 0, 'end' => 0, 'revisionId' => $publishedRevisionId],
+    ]), 422, 'validation_failed');
+
+    // Edit the page to remove the quoted text: editors see the draft orphan immediately; readers after publication.
+    $app->drawerService->savePage($authorCtx, $pageId, [
+        'title' => 'Commented runbook ' . $tag,
+        'markdown' => "# Commented runbook\n\n## Summary\n\nThe statement was rewritten completely.\n\nSecond paragraph remains.",
+        'message' => 'Rewrite statement to orphan inline comment',
+    ]);
+    $editorView = $app->drawerService->listComments($tessaCtx, $pageId);
+    $editorInline = null;
+    foreach ($editorView['comments'] as $row) {
+        if ($row['id'] === $inline['id']) { $editorInline = $row; break; }
+    }
+    ok($editorInline !== null && $editorInline['orphaned'] === true, 'inline anchor orphaned when draft text changes');
+    $readerDraftView = $app->drawerService->listComments($readerCtx, $pageId);
+    ok($readerDraftView['revisionId'] === $publishedRevisionId, 'reader still sees published revision while draft is unpublished');
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Submit orphan edit']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Approved rewrite']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+    $readerOrphanView = $app->drawerService->listComments($readerCtx, $pageId);
+    $readerInline = null;
+    foreach ($readerOrphanView['comments'] as $row) {
+        if ($row['id'] === $inline['id']) { $readerInline = $row; break; }
+    }
+    ok($readerInline !== null && $readerInline['orphaned'] === true, 'inline anchor marked orphaned for readers after rewritten revision is published');
+    $currentPublished = $app->drawerService->showNode($readerCtx, $pageId);
+    $currentQuote = 'The statement was rewritten completely.';
+    $currentStart = (int) strpos((string) ($currentPublished['revision']['markdown'] ?? ''), $currentQuote);
+    $readerInline = $app->drawerService->createComment($readerCtx, $pageId, [
+        'body' => 'Reader inline comment on current published revision.',
+        'anchor' => ['quote' => $currentQuote, 'start' => $currentStart, 'end' => $currentStart + strlen($currentQuote), 'revisionId' => $readerOrphanView['revisionId']],
+    ])['comment'];
+    same(false, $readerInline['orphaned'], 'reader can create inline comment anchored to current published revision');
+
+    // Comment deletion: author/manager can remove; deleting a root removes its replies.
+    $deletable = $app->drawerService->createComment($readerCtx, $pageId, ['body' => 'Temporary thread to delete.'])['comment'];
+    $deletableReply = $app->drawerService->createComment($authorCtx, $pageId, ['body' => 'Temporary reply to delete.', 'parentId' => $deletable['id']])['comment'];
+    expectHttp(fn () => $app->drawerService->deleteComment($readerCtx, $root['id']), 403, 'forbidden');
+    same(true, $app->drawerService->deleteComment($readerCtx, $deletable['id'])['deleted']);
+    $afterDelete = $app->drawerService->listComments($tessaCtx, $pageId);
+    $remainingIds = array_column($afterDelete['comments'], 'id');
+    ok(!in_array($deletable['id'], $remainingIds, true) && !in_array($deletableReply['id'], $remainingIds, true), 'deleting root removes thread replies');
+    expectHttp(fn () => $app->drawerService->setCommentResolved($tessaCtx, 'dcm_missing', true), 404, 'drawer_comment_not_found');
+
+    // Tenant deletion purges comment storage.
+    $exported = $app->drawerService->exportCommentsForTenant($tenantAdmin->tenantId);
+    ok(count(array_filter($exported, static fn (array $c): bool => ($c['nodeId'] ?? null) === $pageId)) >= 3);
+});
+
+
 test('Doc Drawer page templates provide built-in and tenant scaffolds with permissions, drafts and lifecycle', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB): void {
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
@@ -6562,6 +6742,18 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same('published', $published['revision']['status']);
     same(2, count($published['revisions']));
 
+    // Page/reply/inline/resolved comments attached to the published page revision.
+    $transferRoot = $app->drawerService->createComment($authorCtx, $pageId, ['body' => 'Transfer thread root comment.'])['comment'];
+    $transferReply = $app->drawerService->createComment($authorCtx, $pageId, ['body' => 'Transfer thread reply.', 'parentId' => $transferRoot['id']])['comment'];
+    $transferQuote = 'Published body with image.';
+    $transferStart = (int) strpos((string) $published['revision']['markdown'], $transferQuote);
+    $transferInline = $app->drawerService->createComment($authorCtx, $pageId, [
+        'body' => 'Transfer inline comment.',
+        'anchor' => ['quote' => $transferQuote, 'start' => $transferStart, 'end' => $transferStart + strlen($transferQuote), 'revisionId' => $published['revision']['id']],
+    ])['comment'];
+    $transferResolved = $app->drawerService->createComment($authorCtx, $pageId, ['body' => 'Resolved transfer thread.'])['comment'];
+    $app->drawerService->setCommentResolved($authorCtx, $transferResolved['id'], true);
+
     // File node with two immutable versions, plus an archived page branch.
     $filePath1 = tempnam(sys_get_temp_dir(), 'drw-transfer-file1-');
     file_put_contents($filePath1, 'transfer attachment version one');
@@ -6591,6 +6783,8 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same(3, count($bundle['sections']['drawerRevisions']), 'page revisions and archived-page initial revision exported');
     same(3, count($bundle['sections']['drawerFiles']), 'inline image and two file versions exported');
     ok(count($bundle['sections']['drawerBlobs']) >= 3 && isset($bundle['sections']['drawerBlobs'][$image['file']['sha256']]));
+    $exportedComments = array_values(array_filter($bundle['sections']['drawerComments'] ?? [], static fn (array $c): bool => ($c['nodeId'] ?? null) === $pageId));
+    same(4, count($exportedComments), 'page/reply/inline/resolved comments exported');
 
     // Inject ACL entries for users/groups absent from the bundle to verify safe degradation on clone.
     $portable = $bundle;
@@ -6633,6 +6827,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     $newTenantId = $clone['tenant']['id'];
     ok(($clone['counts']['drawerDrawers'] ?? 0) >= 2);
     ok(($clone['counts']['drawerNodes'] ?? 0) >= 4 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 3 && ($clone['counts']['drawerBlobs'] ?? 0) >= 3);
+    ok(($clone['counts']['drawerComments'] ?? 0) >= 4, 'drawer comments cloned');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a user'), $clone['warnings'] ?? []), true), 'missing cloned user ACL degrades with a warning');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a support group'), $clone['warnings'] ?? []), true), 'missing cloned group ACL degrades with a warning');
 
@@ -6714,6 +6909,23 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ok(!in_array($firstFileId, $clonedNames, true) && !in_array($secondFileId, $clonedNames, true), 'file version ids remapped');
     $clonedBlobSha = hash('sha256', $pngBytes);
     same($pngBytes, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned blob stored under target tenant');
+    $clonedCommentView = $app->drawerService->listComments($clonedAuthorCtx, $clonedPage->id);
+    same(4, $clonedCommentView['total'], 'all cloned page comments visible on cloned page');
+    $byBody = [];
+    foreach ($clonedCommentView['comments'] as $commentRow) {
+        $byBody[$commentRow['body']] = $commentRow;
+        ok(str_starts_with($commentRow['id'], 'dcm_') && $commentRow['id'] !== $transferRoot['id'] && $commentRow['id'] !== $transferReply['id']);
+        same($clonedPage->id, $commentRow['nodeId']);
+        same($clonedDrawer->id, $commentRow['drawerId']);
+        same($clonedAuthor->id, $commentRow['authorId'], 'comment author remapped');
+    }
+    ok(isset($byBody['Transfer thread root comment.'], $byBody['Transfer thread reply.'], $byBody['Transfer inline comment.'], $byBody['Resolved transfer thread.']));
+    same($byBody['Transfer thread root comment.']['id'], $byBody['Transfer thread reply.']['parentId'], 'comment reply parent remapped');
+    same(false, $byBody['Transfer inline comment.']['orphaned']);
+    same($transferQuote, $byBody['Transfer inline comment.']['anchor']['quote']);
+    same($clonedPage->publishedRevisionId, $byBody['Transfer inline comment.']['anchor']['revisionId'], 'inline anchor revision remapped');
+    same(true, $byBody['Resolved transfer thread.']['isResolved']);
+    same($clonedAuthor->id, $byBody['Resolved transfer thread.']['resolvedBy'], 'resolver actor remapped');
 
     // Missing blob file entry is skipped without breaking the drawer import.
     $clonedMissingDrawer = $app->drawersRepo->findDrawerByKey($newTenantId, 'Z' . $slugTag);
@@ -6722,8 +6934,9 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
 
     // Deleting the cloned tenant removes drawer metadata, revisions and blobs.
     $deleted = $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $clone['tenant']['slug']]);
-    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json']));
+    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json'], $deleted['removed']['drawer_comments.json']));
     same([], $app->drawersRepo->drawersForTenant($newTenantId));
+    same([], $app->drawerService->exportCommentsForTenant($newTenantId));
     same(null, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned drawer blob removed with tenant');
     $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
 });

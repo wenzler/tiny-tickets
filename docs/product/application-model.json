@@ -3325,7 +3325,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5957,6 +5957,38 @@
         "ACL and drawer-scoped role assignments map to cloned users/groups and degrade safely when principals are missing",
         "Missing or corrupt blobs are skipped with warnings without aborting the rest of the import",
         "Tenant deletion removes drawer metadata, files and blobs and reports counts"
+      ]
+    },
+    {
+      "id": "DEC-045",
+      "title": "Add Doc Drawer page and inline review comments without altering immutable revisions",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer had revision workflow approvals and immutable Markdown snapshots but no page discussion or inline review anchors; reviewers had to leave the document to discuss changes.",
+      "decision": "Add tenant-scoped drawer_comments.json managed by DrawerService with page-level threaded comments, replies, resolve/reopen and per-thread audit events. Support optional inline anchors storing quote, start/end offsets and revision id; compute orphaned state against the displayed revision (draft for editors, published for readers). Enforce drawer view/visibility rules, allow readers to participate on visible published pages only, disallow readers on unpublished drafts, and require author/reviewer/admin permission to resolve/reopen. Add comment APIs, DataSource methods, a page view Comments side panel with page/selection/reply/resolve modals, full-bundle transfer/clone remapping with missing-reference degradation, deletion purge, demo fixtures and PHP/DOM tests.",
+      "rationale": "Enables Confluence-style review collaboration while keeping Markdown revisions clean, immutable and hash-verified; stores discussion separately so approval audits stay intact.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "alternatives": [
+        "Embed comments in revision Markdown (would mutate immutable content/hashes)",
+        "Allow anonymous public comments",
+        "Discard inline comments when quoted text changes"
+      ],
+      "components": [
+        "doc_drawer",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Authors/reviewers/admins can resolve or reopen threads while readers can view and participate on published pages",
+        "Readers cannot see or comment on unpublished drafts",
+        "Inline quote/offset/revision anchors survive reload and become visibly orphaned when text changes",
+        "Comments transfer/clone with drawer references remapped and are purged on deletion",
+        "Verification drawer exercises page thread, reply, resolved thread and orphaned inline anchor"
       ]
     }
   ]

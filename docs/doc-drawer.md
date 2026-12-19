@@ -83,6 +83,16 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - Files whose blob is absent/invalid are skipped without failing the drawer import; blob writes remain content-addressed under the target tenant tree and are removed by cascade tenant deletion. Deletion summaries now report drawer metadata, versions and files together with the tenant tree purge.
 - Tests cover full-bundle round-trip: drawer/page/file/version/archived nodes, blobs, inline image download, Markdown reference remapping, revision hash/workflow actor remapping, ACL remapping with missing-principal degradation, drawer-scoped role assignment, missing-blob skip, clone counts/warnings and deletion cleanup. The demo verification drawer remains the manual fixture for transfer checks.
 
+### Slice 5: page comments and inline review anchors
+
+- Comments are stored separately in tenant file `drawer_comments.json` (`DrawerService`), bound to page node ids and optionally a revision id; they never modify revision Markdown, hashes, workflow status or ceremony artifacts.
+- Threads support root page comments, threaded replies (`parentId`), resolve/reopen with resolver actor/timestamps and append-only per-thread audit events (`created`, `reply`, `resolved`, `reopened`). Deleting a root removes its replies; the author or a drawer editor/admin can delete; only drawer authors, reviewers, publishers/admins (permission checks via `DrawerAccessService`) can resolve or reopen. Readers with drawer view can view and add page comments/replies to visible published pages; readers never see or comment on unpublished drafts (`404 drawer_page_unpublished`), and resolved threads reject replies (`409 drawer_comment_thread_resolved`).
+- **Inline anchors** store the selected `quote`, character offsets `start`/`end` and `revisionId`. Anchors must reference a revision of the same page; readers can anchor only to the published revision. Comment responses include `isInline` and computed `orphaned`: anchors remain on reload while the quoted text is present in the displayed revision and flip to orphaned once the quote is edited or deleted (editors see draft changes immediately; readers after a new revision is published). Orphaned anchors remain visible with a warning badge rather than disappearing.
+- Page view adds a **Comments** side panel showing open/resolved status, thread replies, inline quote + orphaned badges, and buttons to add page comments, comment on selected article text, reply, resolve, reopen. Existing drawer review workflow, page/history views and immutable revisions remain unchanged.
+- APIs: `GET/POST /api/drawer/nodes/{id}/comments` (`{body, parentId?, anchor?: {quote, start, end, revisionId?}}`), `POST /api/drawer/comments/{id}/resolve`, `POST /api/drawer/comments/{id}/reopen`, `DELETE /api/drawer/comments/{id}`.
+- Transfer/clone includes `drawerComments`: comment ids, node/drawer ids, parent threads, revision ids, inline anchor revision ids and workflow actor references remap; comments whose page/revision is missing are skipped safely. Tenant deletion purges `drawer_comments.json` with the tenant tree. Verification drawer seeds a page comment thread with reply, an inline comment and a resolved thread, plus an orphaned inline anchor after editing the quote text.
+- Tests cover permissions (`403` resolve for readers, no comments on unpublished drafts), thread replies and resolved-thread guard, inline anchor validation, reload persistence, orphan detection for drafts and readers after publish, deletion, tenant isolation, transfer/clone remapping and deletion cleanup; DOM covers side panel rendering, orphan badge, resolve/reopen, page comment and reply modals.
+
 ## API endpoints
 
 All endpoints require an authenticated session, the tenant's `doc_drawer` plugin to be enabled, and tenant scoping.
@@ -110,7 +120,7 @@ All endpoints require an authenticated session, the tenant's `doc_drawer` plugin
 ## Data files
 
 Per tenant under `data/tenants/<tenantId>/`:
-- `drawer_drawers.json`, `drawer_nodes.json`, `drawer_revisions.json`, `drawer_files.json`
+- `drawer_drawers.json`, `drawer_nodes.json`, `drawer_revisions.json`, `drawer_files.json`, `drawer_comments.json`, `drawer_templates.json`
 - `drawer_blobs/<sha256>.bin` + `.htaccess`
 
 ## Files, upload limits and file-type feedback
@@ -124,12 +134,11 @@ Per tenant under `data/tenants/<tenantId>/`:
 - `config/itsm/drawer.json` - allowed upload types, max bytes, max page bytes and built-in page `templates` (service overview/runbook, maintenance summary/change record, project status report).
 - `config/forms/drawer.json` — create/edit drawer modal.
 - `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions`, `drawerLimits` and active `drawerTemplates` (built-in plus tenant custom) only when the plugin is enabled.
-- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload, an inline image page attachment, and a tenant custom page template with a draft page created from its scaffold. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
+- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload, an inline image page attachment, a tenant custom page template with a draft page created from its scaffold, and a page review-comment fixture with a thread reply, resolved thread, inline comment and orphaned inline anchor. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
 - Vendored assets are documented in `public/assets/vendor/doc-drawer/README.md`.
 
 ## Backlog / later slices
 
-- **Comments:** page-level threaded comments; later inline text-anchored comments.
 - **Connectors:** Scope Crepe project-items and backlog connectors (server-side proxy); external connector backlog (Jira, generic HTTP/JSON, generic HTML) with admin-managed encrypted service credentials; publish-time live/snapshot embed flags.
 - **Draw.io:** viewer/import-export first, later editor.
 - **Signing:** signed PDF workflow (client-generated PDF attached/registered against immutable revision manifests; no server Chrome dependency), optional cryptographic signatures on revision/approval hashes.

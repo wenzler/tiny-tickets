@@ -40,6 +40,11 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/nodes/{id}/workflow', fn (Request $r, array $p) => $controller->workflow($r, $p));
         $router->get('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->listRevisions($r, $p));
         $router->get('/api/drawer/nodes/{id}/revisions/{revId}', fn (Request $r, array $p) => $controller->showRevision($r, $p));
+        $router->get('/api/drawer/nodes/{id}/comments', fn (Request $r, array $p) => $controller->listComments($r, $p));
+        $router->post('/api/drawer/nodes/{id}/comments', fn (Request $r, array $p) => $controller->createComment($r, $p));
+        $router->post('/api/drawer/comments/{id}/resolve', fn (Request $r, array $p) => $controller->resolveComment($r, $p));
+        $router->post('/api/drawer/comments/{id}/reopen', fn (Request $r, array $p) => $controller->reopenComment($r, $p));
+        $router->delete('/api/drawer/comments/{id}', fn (Request $r, array $p) => $controller->deleteComment($r, $p));
         $router->post('/api/drawer/nodes/{id}/files', fn (Request $r, array $p) => $controller->uploadFileVersion($r, $p));
         $router->get('/api/drawer/files/{id}/content', fn (Request $r, array $p) => $controller->fileContent($r, $p));
     }
