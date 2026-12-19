@@ -125,7 +125,7 @@ final class ProjectController
     {
         $ctx = $this->auth->requireContext();
         if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
-        return Response::json(['data' => $this->projectService->portfolioReport($ctx, $r->query)]);
+        return Response::json(['data' => $this->projects->portfolioReport($ctx, $r->query)]);
     }
 
     // --- Work items ---------------------------------------------------------

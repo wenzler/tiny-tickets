@@ -6693,6 +6693,12 @@ test('portfolio roadmap filters accessible projects, tracks cross-project depend
     same(null, $holdRow['project']['configuredCurrency']);
     same(round($usdForecast, 2), (float) $currencies['USD']['forecastCost'], 'USD bucket sums only USD projects');
     same(round($eurForecast, 2), (float) $currencies['EUR']['forecastCost'], 'EUR bucket sums only EUR projects including default-currency projects');
+    $reportToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Portfolio report API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $reportResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/projects/report', ['projectId' => $p1->id], ['authorization' => 'Bearer ' . $reportToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $reportResponse->status);
+    same($p1->id, $reportResponse->data['data']['projects'][0]['project']['id'] ?? null, 'delivery report API route returns the portfolio report');
     $betaRow = null;
     foreach ($allReport['projects'] as $projectRow) { if ($projectRow['project']['id'] === $p2->id) { $betaRow = $projectRow; break; } }
     ok($betaRow !== null);
