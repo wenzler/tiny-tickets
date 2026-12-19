@@ -40,6 +40,7 @@ use TinyTickets\Dto\SlaLevelDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Dto\TicketDTO;
 use TinyTickets\Dto\TaskDTO;
+use TinyTickets\Dto\MajorIncidentUpdateDTO;
 use TinyTickets\Dto\ApprovalDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
@@ -69,7 +70,7 @@ final class TenantTransferService
         'problemCounters', 'serviceRequestCounters', 'knowledgeCounters',
     ];
     private const FULL_SECTIONS = [
-        'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'pirs', 'improvementActions', 'attachments',
+        'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'pirs', 'improvementActions', 'attachments', 'majorIncidentUpdates',
     ];
 
     public function __construct(private readonly App $app)
@@ -150,6 +151,7 @@ final class TenantTransferService
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
+            $sections['majorIncidentUpdates'] = array_map(static fn (MajorIncidentUpdateDTO $u): array => $u->toArray(), $this->app->majorIncidentUpdatesRepo->forTenant($tenantId));
             $sections['standups'] = array_map(static fn (StandupDTO $s): array => $s->toArray(), $this->app->standupsRepo->forTenant($tenantId));
             $sections['standupSessions'] = array_map(static fn (StandupSessionDTO $s): array => $s->toArray(), $this->app->standupSessionsRepo->forTenant($tenantId));
             $sections['ceremonySessions'] = array_map(static fn (CeremonySessionDTO $s): array => $s->toArray(), $this->app->ceremonySessionsRepo->forTenant($tenantId));
@@ -1186,6 +1188,7 @@ final class TenantTransferService
         $serviceRequestMap = [];
         $feedbackMap = [];
         $pirMap = [];
+        $deferredDuplicateLinks = [];
         $full = ($sections['counters'] ?? null) !== null || array_key_exists('tickets', $sections) || array_key_exists('changes', $sections);
         if ($full && $includeTransactions) {
             // Tickets first (problems/changes reference them; feedback/PIR attach to them).
@@ -1214,6 +1217,15 @@ final class TenantTransferService
                 $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
                 $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $projectMap);
                 $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
+                $raw['majorIncidentDeclaredById'] = $this->mapId($raw['majorIncidentDeclaredById'] ?? null, $userMap);
+                $raw['incidentCommanderId'] = $this->mapId($raw['incidentCommanderId'] ?? null, $userMap);
+                $raw['commsLeadId'] = $this->mapId($raw['commsLeadId'] ?? null, $userMap);
+                $raw['scribeId'] = $this->mapId($raw['scribeId'] ?? null, $userMap);
+                $oldDuplicateId = is_string($raw['duplicateOfTicketId'] ?? null) && $raw['duplicateOfTicketId'] !== '' ? (string) $raw['duplicateOfTicketId'] : null;
+                $raw['duplicateOfTicketId'] = null;
+                if ($oldDuplicateId !== null) {
+                    $deferredDuplicateLinks[$newId] = $oldDuplicateId;
+                }
                 if (is_array($raw['comments'] ?? null)) {
                     foreach ($raw['comments'] as &$comment) {
                         if (is_array($comment)) {
@@ -1227,6 +1239,18 @@ final class TenantTransferService
                 $counts['tickets']++;
                 if (!$dry) {
                     $this->app->ticketsRepo->save(TicketDTO::fromArray($raw));
+                }
+            }
+            foreach ($deferredDuplicateLinks as $newTicketId => $oldDuplicateId) {
+                if (!isset($ticketMap[$oldDuplicateId])) {
+                    continue;
+                }
+                if (!$dry) {
+                    $linkedTicket = $this->app->ticketsRepo->find($realTarget, $newTicketId);
+                    if ($linkedTicket !== null) {
+                        $linkedTicket->duplicateOfTicketId = $ticketMap[$oldDuplicateId];
+                        $this->app->ticketsRepo->save($linkedTicket);
+                    }
                 }
             }
 
@@ -1460,6 +1484,25 @@ final class TenantTransferService
                 $counts['approvals']++;
                 if (!$dry) {
                     $this->app->approvalsRepo->save(ApprovalDTO::fromArray($raw));
+                }
+            }
+
+            $counts['majorIncidentUpdates'] = 0;
+            foreach (($sections['majorIncidentUpdates'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldTicketId = is_string($raw['ticketId'] ?? null) ? (string) $raw['ticketId'] : '';
+                if ($oldTicketId === '' || !isset($ticketMap[$oldTicketId])) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('miu');
+                $raw['tenantId'] = $realTarget;
+                $raw['ticketId'] = $ticketMap[$oldTicketId];
+                $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctx->user->id;
+                $counts['majorIncidentUpdates']++;
+                if (!$dry) {
+                    $this->app->majorIncidentUpdatesRepo->save(MajorIncidentUpdateDTO::fromArray($raw));
                 }
             }
 

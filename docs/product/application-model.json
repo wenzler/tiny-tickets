@@ -2934,9 +2934,9 @@
     {
       "id": "major_incident_comms",
       "label": "Major incident command, comms and PIR workflow",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "incidents",
-      "summary": "Major incident roles, structured public/internal updates, next-update tracking, links to PIR/problem/changes/CIs.",
+      "summary": "Major incident declaration metadata, commander/comms lead/scribe roles, structured public/stakeholder/internal updates with channels and next-update tracking, linked problems/known errors/changes/freeze context/CIs/children, PIR link, dashboard major incident list and status-aware permissions.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2947,7 +2947,11 @@
         "major_incident_command",
         "continual_improvement"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "docs/major-incidents.md",
+        "src/Services/MajorIncidentService.php",
+        "public/assets/js/pages/ticket-detail.js"
+      ],
       "issues": [
         "#10"
       ],
@@ -3784,7 +3788,7 @@
     {
       "id": "major_incident_command",
       "label": "Major incident command",
-      "status": "planned",
+      "status": "implemented",
       "componentIds": [
         "incidents",
         "continual_improvement"
@@ -4242,7 +4246,7 @@
         "continual_improvement"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#10"
       ]
@@ -5341,6 +5345,38 @@
         "platform_core",
         "admin_governance",
         "incidents"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-030",
+      "title": "Major incident command roles, structured stakeholder updates and linked follow-up records",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Major incidents were only a boolean forcing P1 plus an auto-created draft PIR; there were no commander/comms lead/scribe roles, stakeholder update feed, next-update tracking or linked problem/change/freeze/CI/child context.",
+      "decision": "Extend TicketDTO with backward-compatible major incident declaration/role/summary/status/next-update/duplicate fields and add a separate major_incident_updates.json feed (MajorIncidentUpdateDTO, repository, SQLite table). Add MajorIncidentService/controller routes for panel, declare, undeclare, command update, structured updates and child linking. Gate command mutations by app:tiny_tickets:major_incidents.manage (tenant admin, incident manager, incident coordinator); assigned command roles may post updates. Filter internal updates from requesters and never include internal bodies in requester outbox mail; queue public/stakeholder updates as major_incident_update respecting preferences. Compute related problems/known errors from problem incidentIds, changes and active freezes from shared CIs via the change calendar, and link PIR outcomes. Render the command panel on incident detail with FormRegistry forms and add an open major incidents dashboard list. Include fixture roles/updates in the demo seed and full tenant export/import/clone/delete.",
+      "rationale": "Gives incident managers a compact command and communications surface without replacing the incident workflow or duplicating PIR/improvement, while keeping requester privacy and tenant/queue visibility intact.",
+      "alternatives": [
+        "Store updates only as free-text comments",
+        "Put command fields in PIR only",
+        "Expose internal command notes to requesters",
+        "Skip transfer/deletion coverage for the new update feed"
+      ],
+      "consequences": [
+        "Major incidents carry roles, command status, stakeholder summary and next-update due",
+        "Public/stakeholder/internal updates are structured and auditable",
+        "Internal notes stay out of requester panels and email",
+        "Linked problems, changes, freezes, CIs, children and PIR are visible from one panel",
+        "Existing majorIncident priority/SLA behavior remains compatible"
+      ],
+      "components": [
+        "incidents",
+        "continual_improvement",
+        "platform_core"
       ],
       "roles": [
         "service_manager",

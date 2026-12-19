@@ -19,6 +19,13 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - APIs: `GET/POST /api/service-requests`, `GET /api/service-requests/{id}`, `POST /api/service-requests/{id}/action`.
 - UI: `#/service-requests`.
 
+## Major incident command and communications
+- Incident fields: `majorIncidentDeclaredAt/By`, `incidentCommanderId`, `commsLeadId`, `scribeId`, `stakeholderSummary`, `nextUpdateDueAt`, `majorStatus` (`declared`/`monitoring`/`resolving`/`resolved`) and `duplicateOfTicketId`; existing `majorIncident` priority/SLA behavior remains compatible.
+- Structured updates live in `major_incident_updates.json` (`MajorIncidentUpdateDTO`): title, body, visibility (`public`/`stakeholder`/`internal`), channel (`portal`/`email`/`phone`/`status_page`/`other`), next update due, author and timestamp.
+- Permission `app:tiny_tickets:major_incidents.manage` (tenant administrator, incident manager, incident coordinator) controls declaration, roles, command details and child links; assigned command roles can post updates. Internal updates require `tickets.commentInternal` and are excluded from requester panels and outbox email; public/stakeholder updates queue `major_incident_update` outbox mail respecting requester preferences.
+- APIs: `GET/PATCH /api/tickets/{id}/major-incident`, `POST /api/tickets/{id}/major-incident/declare`, `POST /api/tickets/{id}/major-incident/undeclare`, `POST /api/tickets/{id}/major-incident/updates`, `POST /api/tickets/{id}/major-incident/children`, `DELETE /api/tickets/{id}/major-incident/children/{childId}`.
+- UI: Major incident command panel on incident detail with declare/edit/undeclare, role summary, update feed/composer, related problems/known errors/changes/freeze context/CIs, child/duplicate incidents and PIR link; dashboard open major incidents list. See [`major-incidents.md`](major-incidents.md).
+
 ## Knowledge management (KCS)
 - Data: `knowledge.json`, references `KB-000001` per tenant.
 - Lifecycle: `draft → in_review → published → archived` (reopen archived to draft), with tags, category and linked service/CIs.

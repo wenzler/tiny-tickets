@@ -121,6 +121,7 @@ final class TicketService
         $attention = [];
         $myOpen = [];
         $recent = [];
+        $majorIncidents = [];
 
         foreach ($result->items as $ticket) {
             $isOpen = in_array($ticket->status, $active, true);
@@ -139,6 +140,9 @@ final class TicketService
                 }
                 if ($ticket->majorIncident) {
                     $stats['majorOpen']++;
+                    if (count($majorIncidents) < 10) {
+                        $majorIncidents[] = $this->transformer->toListItem($ticket, $refs, $now);
+                    }
                 }
                 if ($ticket->assigneeId === $ctx->user->id) {
                     $stats['myOpen']++;
@@ -170,7 +174,7 @@ final class TicketService
             array_slice($result->items, 0, 5)
         );
 
-        return ['stats' => $stats, 'recent' => $recent, 'attention' => $attention, 'myOpen' => $myOpen];
+        return ['stats' => $stats, 'recent' => $recent, 'attention' => $attention, 'myOpen' => $myOpen, 'majorIncidents' => $majorIncidents];
     }
 
     /**
@@ -188,6 +192,11 @@ final class TicketService
         $now = Dates::now();
         $id = Ids::new('tkt');
         $ticket = $this->input->fromCreate($input, $ctx, $id, $now);
+        if ($ticket->majorIncident) {
+            $ticket->majorIncidentDeclaredAt = $now;
+            $ticket->majorIncidentDeclaredById = $ctx->user->id;
+            $ticket->majorStatus = $ticket->majorStatus ?? 'declared';
+        }
 
         $errors = $this->validateNewTicket($ticket);
         $assetErrors = $this->validateAssetIds($ticket->assetIds, [], $ctx->tenant->id);
@@ -495,6 +504,20 @@ final class TicketService
         if (array_key_exists('majorIncident', $changes)) {
             $ticket->majorIncident = (bool) $changes['majorIncident'];
             if ($ticket->majorIncident !== $old->majorIncident) {
+                if ($ticket->majorIncident) {
+                    $ticket->majorIncidentDeclaredAt = $now;
+                    $ticket->majorIncidentDeclaredById = $ctx->user->id;
+                    $ticket->majorStatus = 'declared';
+                } else {
+                    $ticket->majorIncidentDeclaredAt = null;
+                    $ticket->majorIncidentDeclaredById = null;
+                    $ticket->incidentCommanderId = null;
+                    $ticket->commsLeadId = null;
+                    $ticket->scribeId = null;
+                    $ticket->stakeholderSummary = '';
+                    $ticket->nextUpdateDueAt = null;
+                    $ticket->majorStatus = null;
+                }
                 $this->addEvent(
                     $ticket,
                     'field_changed',
@@ -744,6 +767,9 @@ final class TicketService
                 $ticket->closedAt = null;
                 $ticket->resolutionCode = null;
                 $ticket->resolutionNotes = null;
+                if ($ticket->majorIncident && $ticket->majorStatus === 'resolved') {
+                    $ticket->majorStatus = 'monitoring';
+                }
                 $this->addEvent(
                     $ticket,
                     'reopened',
@@ -754,6 +780,9 @@ final class TicketService
                     $now
                 );
             } elseif ($targetStatus === 'resolved') {
+                if ($ticket->majorIncident) {
+                    $ticket->majorStatus = 'resolved';
+                }
                 $ticket->resolvedAt = $now;
                 $ticket->closedAt = null;
                 $ticket->resolutionCode = $newResolutionCode;
@@ -768,6 +797,9 @@ final class TicketService
                     $now
                 );
             } elseif ($targetStatus === 'closed') {
+                if ($ticket->majorIncident) {
+                    $ticket->majorStatus = 'resolved';
+                }
                 $ticket->closedAt = $now;
                 $ticket->resolutionCode = $newResolutionCode;
                 $ticket->resolutionNotes = $newResolutionNotes;
@@ -1126,6 +1158,9 @@ final class TicketService
             return true;
         }
         if ($this->isRequesterEmail($ctx, $ticket)) {
+            return true;
+        }
+        if ($ticket->majorIncident && in_array($ctx->user->id, array_values(array_filter([$ticket->incidentCommanderId, $ticket->commsLeadId, $ticket->scribeId], static fn (?string $id): bool => $id !== null && $id !== '')), true)) {
             return true;
         }
         if ($ctx->canAny(['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update'])) {

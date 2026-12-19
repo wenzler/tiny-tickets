@@ -6,7 +6,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
-import { escapeHtml, badge, formatDuration } from '../core/dom.js';
+import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.js';
 import { toTicketView } from '../transformers/view-models.js';
 import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
@@ -23,6 +23,26 @@ function statCard({ tone, iconName, label, value, hint }) {
         <div class="tt-stat-hint">${escapeHtml(hint)}</div>
       </div>
     </div>`;
+}
+
+function majorIncidentItem(vm) {
+  const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
+  return `
+    <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}" data-dashboard-major="${escapeHtml(vm.id)}">
+      <span class="tt-timeline-marker" style="background: color-mix(in srgb, var(--bs-danger) 16%, transparent); color: var(--bs-danger); border-color: transparent;">
+        <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+      </span>
+      <span class="tt-attention-main">
+        <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
+        <span class="tt-attention-meta">
+          ${statusBadge(vm)} ${priorityBadge(vm)}
+          <span class="tt-chip">${escapeHtml(statusLabel)}</span>
+          ${vm.nextUpdateDueAt ? `<span class="tt-sla-line"><i class="bi bi-clock" aria-hidden="true"></i>Next update ${escapeHtml(formatDateTime(vm.nextUpdateDueAt, store.timezone()))}</span>` : ''}
+          ${vm.incidentCommanderName ? `<span class="tt-sla-line"><i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHtml(vm.incidentCommanderName)}</span>` : ''}
+        </span>
+      </span>
+      <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
+    </a>`;
 }
 
 function sideTicketItem(vm) {
@@ -74,6 +94,7 @@ export async function renderDashboardPage(navCtx) {
   const recent = (data.recent || []).map(toTicketView);
   const attention = (data.attention || []).map(toTicketView);
   const myOpen = (data.myOpen || []).map(toTicketView);
+  const majorIncidents = (data.majorIncidents || []).map(toTicketView);
   const isStaff = store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.viewGroup') || store.can('app:tiny_tickets:tickets.viewAll');
   const openHint = stats.myOpen > 0 ? `${stats.myOpen} assigned to you` : (stats.majorOpen > 0 ? `${stats.majorOpen} major incident${stats.majorOpen === 1 ? '' : 's'} open` : 'Currently being worked');
   const breachHint = stats.atRisk > 0 ? `${stats.atRisk} more at risk` : 'No other incidents at risk';
@@ -101,6 +122,18 @@ export async function renderDashboardPage(navCtx) {
         </section>
       </div>
       <div class="col-xl-5">
+        <section class="tt-card mb-4" aria-labelledby="major-incidents-title" data-dashboard-major-incidents>
+          <div class="tt-card-head">
+            <div>
+              <h2 class="tt-card-title" id="major-incidents-title"><i class="bi bi-exclamation-octagon-fill text-danger" aria-hidden="true"></i>Major incidents</h2>
+              <p class="tt-card-subtitle">Open declared major incidents in your scope, with command status and next update.</p>
+            </div>
+            ${majorIncidents.length ? badge(`${majorIncidents.length} open`, 'danger', 'bi-exclamation-octagon') : badge('None', 'secondary', 'bi-check2-circle')}
+          </div>
+          <div class="tt-card-body pt-1">
+            ${majorIncidents.length ? majorIncidents.map(majorIncidentItem).join('') : emptyState('bi-shield-check', 'No open major incidents', 'Declared major incidents in your scope appear here for command and communications tracking.')}
+          </div>
+        </section>
         <section class="tt-card mb-4" aria-labelledby="attention-title">
           <div class="tt-card-head">
             <div>

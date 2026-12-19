@@ -278,6 +278,16 @@ final class NotificationService
             ];
         }
 
+        if ($kind === 'major_incident_update') {
+            $updateTitle = $this->shorten((string) ($context['updateTitle'] ?? 'Major incident update'), 70);
+            return [
+                'subject' => sprintf('[%s] Major incident update: %s', $ticket->number, $updateTitle),
+                'headline' => 'Major incident update',
+                'intro' => sprintf('%s has posted a major incident update for %s. Current status: %s.', $tenant->name, $ticket->number, $this->config->statusLabel($ticket->status)),
+                'comment' => (string) ($context['updateBody'] ?? ''),
+            ];
+        }
+
         // status_changed
         $to = (string) ($context['toStatus'] ?? $ticket->status);
         $reopened = (bool) ($context['reopened'] ?? false);

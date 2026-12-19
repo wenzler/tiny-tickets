@@ -1,0 +1,65 @@
+{
+  "id": "major_incident_update",
+  "title": "Post major incident update",
+  "description": "Post a structured status update. Public and stakeholder updates are customer-safe and may be emailed to the requester; internal updates are never sent outside staff channels.",
+  "submitLabel": "Post update",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Headline",
+      "type": "text",
+      "col": 8,
+      "required": false,
+      "maxLength": 160,
+      "placeholder": "Short update headline"
+    },
+    {
+      "name": "channel",
+      "label": "Channel",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "options": [
+        { "value": "portal", "label": "Self-service portal" },
+        { "value": "email", "label": "Email" },
+        { "value": "phone", "label": "Phone" },
+        { "value": "status_page", "label": "Status page" },
+        { "value": "other", "label": "Other" }
+      ],
+      "default": "portal"
+    },
+    {
+      "name": "visibility",
+      "label": "Visibility",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "options": [
+        { "value": "public", "label": "Public" },
+        { "value": "stakeholder", "label": "Stakeholder" },
+        { "value": "internal", "label": "Internal only" }
+      ],
+      "default": "public",
+      "help": "Internal updates are never included in stakeholder or email channels."
+    },
+    {
+      "name": "nextUpdateDueAt",
+      "label": "Next update due (UTC)",
+      "type": "datetime-local",
+      "col": 4,
+      "required": false
+    },
+    {
+      "name": "body",
+      "label": "Update",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 5000,
+      "rows": 4,
+      "requiredMessage": "Enter the update text.",
+      "placeholder": "What is the current impact, what are we doing, and when is the next update?"
+    }
+  ]
+}

@@ -2931,6 +2931,29 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(in_array('ordered', $approvalModes, true) && in_array('all', $approvalModes, true) && in_array('any', $approvalModes, true), 'verification approvals cover ordered/all/any modes');
     ok(count($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id)) >= 4, 'verification drawer has versioned files, OpenDocument and image blobs');
 
+    // Standing verification fixture: major-incident command roles and structured updates.
+    $verMajorTicket = null;
+    $verMajorUpdates = [];
+    foreach ($app->ticketsRepo->forTenant($tenant->id) as $demoTicket) {
+        if (!$demoTicket->majorIncident) {
+            continue;
+        }
+        $rows = $app->majorIncidentUpdatesRepo->forTicket($tenant->id, $demoTicket->id);
+        if (count($rows) >= 3) {
+            $verMajorTicket = $demoTicket;
+            $verMajorUpdates = $rows;
+            break;
+        }
+    }
+    ok($verMajorTicket !== null, 'demo verification major incident command fixture seeded');
+    ok($verMajorTicket->incidentCommanderId !== null && $verMajorTicket->commsLeadId !== null && $verMajorTicket->scribeId !== null, 'verification major incident has command roles');
+    ok($verMajorTicket->stakeholderSummary !== '' && $verMajorTicket->nextUpdateDueAt !== null, 'verification major incident has summary and next update due');
+    same(['internal', 'public', 'stakeholder'], (function (array $rows): array {
+        $vis = array_values(array_unique(array_column(array_map(static fn ($r) => $r->toArray(), $rows), 'visibility')));
+        sort($vis);
+        return $vis;
+    })($verMajorUpdates), 'verification major incident covers public, stakeholder and internal updates');
+
     // Demo customers: the tenant organisation is its own customer plus external client organisations.
     $demoOrgs = $app->customerService->organisations($tenant->id);
     ok(count($demoOrgs) >= 3, 'demo customer organisations seeded');
@@ -3043,6 +3066,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->changesRepo->forTenant($tenant->id));
     same([], $app->serviceRequestsRepo->forTenant($tenant->id));
     same([], $app->knowledgeRepo->forTenant($tenant->id));
+    same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
     same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
     same([], $app->customerContactsRepo->forTenant($tenant->id));
     same([], $app->customerSitesRepo->forTenant($tenant->id));
@@ -3456,6 +3480,187 @@ test('post-incident reviews auto-create for major incidents and improvement acti
     ok(firstById($app->improvementActionService->overview($adminCtx)['items'], $action->id) === null);
 });
 
+test('major incident command roles, updates, links, notifications, visibility and tenant isolation work', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin, &$agent1, &$tenantB, &$ticketB): void {
+    $tag = bin2hex(random_bytes(3));
+    $asset = $app->assetsRepo->forTenant($adminCtx->tenant->id)[0] ?? null;
+    if ($asset === null) {
+        $asset = $app->assetService->create($adminCtx, ['name' => 'Major incident test service ' . $tag, 'type' => 'service']);
+    }
+    $assetId = $asset->id;
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'Major incident command fixture ' . $tag,
+        'description' => 'Customer portal outage used to verify major incident command roles, updates and links.',
+        'category' => 'network', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'notifyRequester' => true, 'assetIds' => [$assetId],
+    ]);
+    $child = $app->ticketService->create($adminCtx, [
+        'title' => 'Major incident duplicate child ' . $tag,
+        'description' => 'Duplicate report of the major incident used to verify child incident linking.',
+        'category' => 'network', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Child Reporter', 'requesterEmail' => 'child.' . $tag . '@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [$assetId],
+    ]);
+    $scribe = $app->userService->create($adminCtx, [
+        'name' => 'Major Scribe ' . $tag, 'email' => 'major.scribe.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:support_agent', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $scribeCtx = $app->auth->contextForUser($scribe);
+
+    // Permissions and validation: requesters and unassigned support agents cannot declare/manage.
+    expectHttp(fn () => $app->majorIncidentService->declare($requesterCtx, $ticket['id'], []), 403, 'forbidden');
+    expectHttp(fn () => $app->majorIncidentService->updateCommand($scribeCtx, $ticket['id'], ['majorStatus' => 'monitoring']), 403, 'forbidden');
+    $e = expectHttp(fn () => $app->majorIncidentService->declare($adminCtx, $ticket['id'], ['incidentCommanderId' => 'usr_missing']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['incidentCommanderId']));
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    ok($carla !== null);
+    $e = expectHttp(fn () => $app->majorIncidentService->declare($adminCtx, $ticket['id'], ['commsLeadId' => $carla->id]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['commsLeadId']), 'cross-tenant command user rejected');
+    $e = expectHttp(fn () => $app->majorIncidentService->declare($adminCtx, $ticket['id'], ['nextUpdateDueAt' => 'not-a-date']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['nextUpdateDueAt']));
+
+    // Declare with command roles, stakeholder summary and next update due.
+    $declared = $app->majorIncidentService->declare($adminCtx, $ticket['id'], [
+        'incidentCommanderId' => $agent1->id,
+        'commsLeadId' => $tenantAdmin->id,
+        'scribeId' => $scribe->id,
+        'majorStatus' => 'monitoring',
+        'stakeholderSummary' => 'Customer portal unavailable; mitigation in progress and next update due within 30 minutes.',
+        'nextUpdateDueAt' => '2030-01-10T10:00',
+    ]);
+    same(true, $declared['majorIncident']);
+    same('monitoring', $declared['majorStatus']);
+    same('Aaron Agent', $declared['incidentCommanderName']);
+    same('Tessa Admin', $declared['commsLeadName']);
+    same('Major Scribe ' . $tag, $declared['scribeName']);
+    same('2030-01-10T10:00:00.000Z', $declared['nextUpdateDueAt']);
+    same('critical', $declared['priority']);
+    same($adminCtx->user->id, $declared['majorIncidentDeclaredById']);
+    expectHttp(fn () => $app->majorIncidentService->declare($adminCtx, $ticket['id'], []), 409, 'already_major_incident');
+
+    // Assigned scribe can open the incident and post an update without tenant-wide incident view.
+    $scribeTicket = $app->ticketService->show($scribeCtx, $ticket['id']);
+    same(true, $scribeTicket['majorIncident']);
+    $updated = $app->majorIncidentService->addUpdate($scribeCtx, $ticket['id'], [
+        'title' => 'Stakeholder brief — mitigation in progress',
+        'body' => 'Mitigation is in progress and service restoration is being verified.',
+        'visibility' => 'stakeholder', 'channel' => 'email',
+    ]);
+    ok(count($updated['updates']) === 1 && $updated['updates'][0]['visibility'] === 'stakeholder');
+
+    // Admin posts a public update (with next update due) and an internal-only note.
+    $public = $app->majorIncidentService->addUpdate($adminCtx, $ticket['id'], [
+        'title' => 'Public outage update',
+        'body' => 'We are restoring the customer portal in a controlled sequence. Next update at 10:00 UTC.',
+        'visibility' => 'public', 'channel' => 'portal', 'nextUpdateDueAt' => '2030-01-10T10:00',
+    ]);
+    same(2, count($public['updates']));
+    same('2030-01-10T10:00:00.000Z', $public['nextUpdateDueAt']);
+    $internal = $app->majorIncidentService->addUpdate($adminCtx, $ticket['id'], [
+        'title' => 'Internal command log',
+        'body' => 'INTERNAL-SECRET-MAJOR ' . $tag,
+        'visibility' => 'internal', 'channel' => 'other',
+    ]);
+    same(3, count($internal['updates']));
+    $e = expectHttp(fn () => $app->majorIncidentService->addUpdate($adminCtx, $ticket['id'], ['body' => 'Invalid update', 'visibility' => 'board']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['visibility']));
+    $e = expectHttp(fn () => $app->majorIncidentService->addUpdate($adminCtx, $ticket['id'], ['body' => 'x', 'visibility' => 'public']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['body']));
+
+    // Outbox: only non-internal updates are emailed to the requester, internally never leaked.
+    $outbox = $app->outboxRepo->search($adminCtx->tenant->id, null, 'createdAt', 'asc', 0, 500);
+    $majorMessages = array_values(array_filter($outbox['items'], fn ($m): bool => $m->kind === 'major_incident_update' && $m->ticketId === $ticket['id']));
+    same(2, count($majorMessages), 'public and stakeholder updates queue email; internal update does not');
+    foreach ($majorMessages as $message) {
+        same('rita@northwind.example', $message->toEmail);
+        ok(!str_contains($message->subject . $message->textBody . $message->htmlBody, 'INTERNAL-SECRET-MAJOR'), 'internal major note must never leak into outbox mail');
+    }
+    ok(str_contains($majorMessages[0]->subject, 'Public outage update') || str_contains($majorMessages[0]->subject, 'Stakeholder brief'));
+
+    // Requester panel: customer-safe updates only, no internal notes, roles or internal link records.
+    $requesterPanel = $app->majorIncidentService->panel($requesterCtx, $ticket['id']);
+    same(false, $requesterPanel['permissions']['canManage']);
+    same(false, $requesterPanel['permissions']['canPostUpdate']);
+    same(2, count($requesterPanel['updates']));
+    ok(!in_array('internal', array_column($requesterPanel['updates'], 'visibility'), true), 'requester cannot see internal major updates');
+    ok(!str_contains(json_encode($requesterPanel), 'INTERNAL-SECRET-MAJOR'), 'requester panel excludes internal note body');
+    same([], $requesterPanel['links']['problems']);
+    same(null, $requesterPanel['incidentCommanderId']);
+
+    // Staff panel: linked known-error problem, CI, related change with freeze context and child incident.
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Major incident root cause problem ' . $tag,
+        'description' => 'Problem record linked to the major incident for command panel verification.',
+        'category' => 'network', 'priority' => 'high', 'assetIds' => [$assetId], 'incidentIds' => [$ticket['id']],
+    ]);
+    $app->problemService->transition($adminCtx, $problem->id, ['action' => 'investigate']);
+    $app->problemService->transition($adminCtx, $problem->id, ['action' => 'known_error', 'workaround' => 'Use backup network path while the root cause is fixed.']);
+    $change = $app->changeService->create($adminCtx, changePayload([$assetId], '2030-01-10T10:00:00Z', '2030-01-10T12:00:00Z', [
+        'title' => 'Major incident remediation change ' . $tag,
+    ]));
+    $freeze = $app->calendarWindowService->create($adminCtx, [
+        'name' => 'Major fixture freeze ' . $tag, 'type' => 'freeze',
+        'start' => '2030-01-10T09:00:00Z', 'end' => '2030-01-10T13:00:00Z', 'assetIds' => [$assetId],
+    ]);
+    $linked = $app->majorIncidentService->linkChild($adminCtx, $ticket['id'], ['ticketId' => $child['id']]);
+    ok(in_array($child['id'], array_column($linked['links']['children'], 'id'), true), 'child incident linked');
+    $childShown = $app->ticketService->show($adminCtx, $child['id']);
+    same($ticket['id'], $childShown['duplicateOfTicketId']);
+    $e = expectHttp(fn () => $app->majorIncidentService->linkChild($adminCtx, $ticket['id'], ['ticketId' => $ticketB['id']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ticketId']));
+    $e = expectHttp(fn () => $app->majorIncidentService->linkChild($adminCtx, $ticket['id'], ['ticketId' => $ticket['id']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ticketId']));
+
+    $panel = $app->majorIncidentService->panel($adminCtx, $ticket['id']);
+    same(3, count($panel['updates']));
+    ok(in_array($problem->id, array_column($panel['links']['problems'], 'id'), true), 'linked problem included');
+    ok(in_array($problem->id, array_column($panel['links']['knownErrors'], 'id'), true), 'known error listed');
+    ok(in_array($change->id, array_column($panel['links']['changes'], 'id'), true), 'related change included via shared CI');
+    ok(in_array($assetId, array_column($panel['links']['cis'], 'id'), true), 'affected CI included');
+    $changeRow = firstById($panel['links']['changes'], $change->id);
+    ok($changeRow !== null && count($changeRow['freezeConflicts']) >= 1, 'freeze conflict surfaced on related change');
+    ok(in_array($freeze->id, array_column($panel['links']['changeFreezes'], 'id'), true), 'active freeze context included');
+    ok(count($panel['availableChildIncidents']) >= 1);
+
+    // Dashboard exposes open major incidents with command metadata.
+    $dash = $app->ticketService->dashboard($adminCtx);
+    ok(in_array($ticket['id'], array_column($dash['majorIncidents'], 'id'), true), 'dashboard major incident list includes declared incident');
+
+    // Cross-tenant and archived/undeclare checks.
+    expectHttp(fn () => $app->majorIncidentService->panel($adminCtx, $ticketB['id']), 404, 'ticket_not_found');
+    expectHttp(fn () => $app->majorIncidentService->panel($app->auth->contextForUser($adminCtx->user, $tenantB->id), $ticket['id']), 404, 'ticket_not_found');
+    $unlinked = $app->majorIncidentService->unlinkChild($adminCtx, $ticket['id'], $child['id']);
+    same([], $unlinked['links']['children']);
+    same(null, $app->ticketService->show($adminCtx, $child['id'])['duplicateOfTicketId']);
+
+    // Separate low-impact ticket: declare forces critical, undeclare clears metadata and restores derived priority.
+    $low = $app->ticketService->create($adminCtx, [
+        'title' => 'Major declaration toggle check ' . $tag,
+        'description' => 'Low impact incident used to verify declare and undeclare metadata reset.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Toggle Requester', 'requesterEmail' => 'toggle.' . $tag . '@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    $lowMajor = $app->majorIncidentService->declare($adminCtx, $low['id'], ['incidentCommanderId' => $agent1->id]);
+    same('critical', $lowMajor['priority']);
+    same('declared', $lowMajor['majorStatus']);
+    $lowCleared = $app->majorIncidentService->undeclare($adminCtx, $low['id']);
+    same(false, $lowCleared['majorIncident']);
+    same(null, $lowCleared['majorStatus']);
+    same(null, $lowCleared['majorIncidentDeclaredAt']);
+    same(null, $lowCleared['incidentCommanderId']);
+    same('low', $lowCleared['priority']);
+
+    // Resolving the major incident sets majorStatus resolved and links the auto-created PIR in the command panel.
+    $app->ticketService->update($adminCtx, $ticket['id'], ['status' => 'in_progress']);
+    $resolved = $app->ticketService->update($adminCtx, $ticket['id'], [
+        'status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Portal restored and customer access verified.',
+    ]);
+    $resolvedPanel = $app->majorIncidentService->panel($adminCtx, $ticket['id']);
+    same('resolved', $resolvedPanel['majorStatus']);
+    ok($resolvedPanel['pir'] !== null && ($resolvedPanel['pir']['id'] ?? '') === ($resolved['pir']['id'] ?? ''), 'PIR linked in major incident command panel');
+});
+
 echo "\nTenant export, import and clone\n";
 
 test('tenant bundles strip secrets, verify integrity, clone with remapped references and import via dry-run merge', function () use ($app, &$adminCtx, &$tenantB, &$ticketB): void {
@@ -3466,6 +3671,20 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     $contosoAsset = $app->assetsRepo->forTenant($tenantB->id)[0];
     $app->assetService->update($ctxB, $contosoAsset->id, ['ownerId' => $contosoUser->id, 'supportGroupId' => $contosoGroup->id]);
     $app->ticketService->update($ctxB, $ticketB['id'], ['groupId' => $contosoGroup->id, 'assigneeId' => $contosoUser->id]);
+    $contosoAdminCtx = $app->auth->contextForUser($contosoUser);
+    $app->majorIncidentService->declare($contosoAdminCtx, $ticketB['id'], [
+        'incidentCommanderId' => $contosoUser->id,
+        'commsLeadId' => $contosoUser->id,
+        'scribeId' => $contosoUser->id,
+        'majorStatus' => 'monitoring',
+        'stakeholderSummary' => 'Contoso major incident transfer fixture.',
+        'nextUpdateDueAt' => '2030-01-10T10:00',
+    ]);
+    $app->majorIncidentService->addUpdate($contosoAdminCtx, $ticketB['id'], [
+        'title' => 'Contoso major incident update',
+        'body' => 'Major incident transfer coverage update.',
+        'visibility' => 'public', 'channel' => 'portal',
+    ]);
     // Add an attachment to the Contoso incident so full export covers binary blobs.
     $tmpFile = tempnam(sys_get_temp_dir(), 'tt-att-');
     file_put_contents($tmpFile, "Contoso attachment verification content.\n");
@@ -3508,6 +3727,9 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     ok(count($full['sections']['attachments']) === 1);
     ok(isset($full['sections']['attachments'][0]['contentBase64']));
     same(hash('sha256', "Contoso attachment verification content.\n"), $full['sections']['attachments'][0]['sha256']);
+    same(1, count($full['sections']['majorIncidentUpdates'] ?? []));
+    same($contosoUser->id, $full['sections']['tickets'][0]['incidentCommanderId'] ?? null, 'major incident role exported');
+    same('2030-01-10T10:00:00.000Z', $full['sections']['tickets'][0]['nextUpdateDueAt'] ?? null);
 
     // Tampered bundles fail integrity validation.
     $tampered = $full;
@@ -3521,6 +3743,7 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same($tenantsBefore, count($app->tenantsRepo->all()), 'dry-run clone must not create a tenant');
     ok(($dry['counts']['tickets'] ?? 0) === 1);
     ok(($dry['counts']['attachments'] ?? 0) === 1);
+    ok(($dry['counts']['majorIncidentUpdates'] ?? 0) === 1);
 
     // Direct clone into the same installation: existing user emails belong to
     // another tenant, so users are skipped with a warning, while groups, CIs
@@ -3534,6 +3757,7 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same(1, $clone['counts']['assets']);
     same(1, $clone['counts']['tickets']);
     same(1, $clone['counts']['attachments']);
+    same(1, $clone['counts']['majorIncidentUpdates']);
     same(0, $clone['counts']['users']);
     ok(count($clone['warnings']) >= 1 && str_contains(implode(' ', $clone['warnings']), 'another tenant'));
     $clonedGroups = $app->groupsRepo->forTenant($newTenantId);
@@ -3544,6 +3768,10 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     ok($clonedTickets[0]->id !== $ticketB['id'], 'ticket ids are remapped');
     same('INC-000001', $clonedTickets[0]->number, 'imported ticket receives a fresh per-tenant number and counters are merged');
     same($clonedGroups[0]->id, $clonedTickets[0]->groupId, 'group reference remapped');
+    $clonedMajorUpdates = $app->majorIncidentUpdatesRepo->forTenant($newTenantId);
+    same(1, count($clonedMajorUpdates));
+    same($clonedTickets[0]->id, $clonedMajorUpdates[0]->ticketId, 'major update ticket reference remapped');
+    ok($clonedTickets[0]->incidentCommanderId === null, 'skipped foreign-tenant major role reference cleared');
     $clonedAssets = $app->assetsRepo->forTenant($newTenantId);
     same(1, count($clonedAssets));
     ok($clonedAssets[0]->id !== $app->assetsRepo->forTenant($tenantB->id)[0]->id, 'asset ids remapped');
@@ -3590,6 +3818,12 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     ok($importedUser->apiTokens === [], 'API tokens are not imported');
     $importedTicket = $app->ticketsRepo->forTenant($target->id)[0];
     same($importedUser->id, $importedTicket->assigneeId, 'assignee reference remapped to imported user');
+    same($importedUser->id, $importedTicket->incidentCommanderId, 'major incident role remapped to imported user');
+    same($importedUser->id, $importedTicket->majorIncidentDeclaredById, 'major incident declarer remapped to imported user');
+    $importedMajorUpdates = $app->majorIncidentUpdatesRepo->forTenant($target->id);
+    same(1, count($importedMajorUpdates));
+    same($importedTicket->id, $importedMajorUpdates[0]->ticketId, 'imported major update remapped to imported ticket');
+    same($importedUser->id, $importedMajorUpdates[0]->authorId, 'imported major update author remapped');
     $importedAsset = $app->assetsRepo->forTenant($target->id)[0];
     same($importedUser->id, $importedAsset->ownerId, 'asset owner remapped to imported user');
     $importedAttachment = $app->attachmentsRepo->forTenant($target->id)[0];
@@ -3612,6 +3846,7 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same($usersAfterFirstImport, count($app->usersRepo->forTenant($target->id)), 'merge does not duplicate users by email');
     same(1, count(array_filter($app->usersRepo->forTenant($target->id), static fn ($u) => $u->email === 'portable+carla@contoso.example')));
     same(2, count($app->ticketsRepo->forTenant($target->id)), 'merge imports transactions as fresh copies');
+    same(2, count($app->majorIncidentUpdatesRepo->forTenant($target->id)), 'merge imports major updates as fresh copies');
 });
 
 

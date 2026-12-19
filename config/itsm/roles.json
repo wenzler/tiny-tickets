@@ -35,7 +35,7 @@
     {
       "id": "app:tiny_tickets:incident_manager",
       "label": "Incident Manager",
-      "description": "Sees every incident in the tenant, manages configuration items (assets), routing rules and groups, and can review the email outbox.",
+      "description": "Sees every incident in the tenant, declares and commands major incidents, manages configuration items, routing rules and groups, and can review the email outbox.",
       "rank": 40,
       "color": "info"
     },
@@ -130,7 +130,7 @@
     {
       "id": "app:tiny_tickets:incident_coordinator",
       "label": "Incident Coordinator",
-      "description": "Works on incidents assigned to them or routed to their support queues and can view configuration items to relate them to incidents.",
+      "description": "Works on incidents assigned to them or routed to their support queues, coordinates major incident command roles and can view configuration items to relate them to incidents.",
       "rank": 26,
       "color": "success"
     },

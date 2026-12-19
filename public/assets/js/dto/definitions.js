@@ -47,6 +47,16 @@
  * @property {string} impact
  * @property {string} urgency
  * @property {boolean} majorIncident
+ * @property {string|null} majorStatus
+ * @property {string|null} nextUpdateDueAt
+ * @property {string|null} incidentCommanderId
+ * @property {string|null} incidentCommanderName
+ * @property {string|null} commsLeadId
+ * @property {string|null} commsLeadName
+ * @property {string|null} scribeId
+ * @property {string|null} scribeName
+ * @property {string} stakeholderSummary
+ * @property {string|null} duplicateOfTicketId
  * @property {string} category
  * @property {string} categoryLabel
  * @property {string|null} subcategory
@@ -82,6 +92,21 @@
  * @property {Array<Object>} comments
  * @property {Array<Object>} events
  * @property {Array<Object>} timeline
+ *
+ * @typedef {Object} MajorIncidentUpdateDTO
+ * @property {string} id
+ * @property {string} tenantId
+ * @property {string} ticketId
+ * @property {string} title
+ * @property {string} body
+ * @property {'public'|'stakeholder'|'internal'} visibility
+ * @property {string} visibilityLabel
+ * @property {'portal'|'email'|'phone'|'status_page'|'other'} channel
+ * @property {string} channelLabel
+ * @property {string|null} nextUpdateDueAt
+ * @property {string} authorId
+ * @property {string} authorName
+ * @property {string} createdAt
  *
  * @typedef {Object} UserDTO
  * @property {string} id

@@ -110,6 +110,12 @@ const EVENT_META = {
   change_completed: { icon: 'bi-check2-all', label: 'Implementation completed' },
   change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed' },
   change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled' },
+  major_incident_declared: { icon: 'bi-exclamation-octagon-fill', label: 'Major incident declared' },
+  major_incident_undeclared: { icon: 'bi-exclamation-octagon', label: 'Major incident declaration removed' },
+  major_incident_command_updated: { icon: 'bi-people-fill', label: 'Major incident command updated' },
+  major_incident_update_posted: { icon: 'bi-megaphone', label: 'Major incident update posted' },
+  major_incident_child_linked: { icon: 'bi-link-45deg', label: 'Child incident linked' },
+  major_incident_child_unlinked: { icon: 'bi-link-45deg', label: 'Child incident unlinked' },
 };
 
 export function toTimelineItem(item) {

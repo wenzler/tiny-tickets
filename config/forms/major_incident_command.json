@@ -1,0 +1,67 @@
+{
+  "id": "major_incident_command",
+  "title": "Major incident command",
+  "description": "Assign command roles, set the stakeholder summary, major incident status and next stakeholder update time.",
+  "submitLabel": "Save command details",
+  "fields": [
+    {
+      "name": "incidentCommanderId",
+      "label": "Incident commander",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "majorIncidentUsers",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "commsLeadId",
+      "label": "Communications lead",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "majorIncidentUsers",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "scribeId",
+      "label": "Scribe",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "optionsSource": "majorIncidentUsers",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "majorStatus",
+      "label": "Major incident status",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "options": [
+        { "value": "declared", "label": "Declared" },
+        { "value": "monitoring", "label": "Monitoring" },
+        { "value": "resolving", "label": "Resolving" },
+        { "value": "resolved", "label": "Resolved" }
+      ],
+      "help": "Tracks the command status while the incident itself follows the normal incident workflow."
+    },
+    {
+      "name": "nextUpdateDueAt",
+      "label": "Next stakeholder update due (UTC)",
+      "type": "datetime-local",
+      "col": 4,
+      "required": false,
+      "help": "Used to track the next scheduled stakeholder communication."
+    },
+    {
+      "name": "stakeholderSummary",
+      "label": "Stakeholder summary",
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 2000,
+      "rows": 3,
+      "placeholder": "Customer-safe summary of impact, current actions and the next update."
+    }
+  ]
+}

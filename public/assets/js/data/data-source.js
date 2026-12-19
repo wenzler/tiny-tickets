@@ -83,6 +83,34 @@ export class HttpDataSource {
     return (await this.http.post(`/tickets/${encodeURIComponent(id)}/comments`, payload)).data;
   }
 
+  async getMajorIncident(ticketId) {
+    return (await this.http.get(`/tickets/${encodeURIComponent(ticketId)}/major-incident`)).data;
+  }
+
+  async declareMajorIncident(ticketId, payload = {}) {
+    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/declare`, payload)).data;
+  }
+
+  async undeclareMajorIncident(ticketId) {
+    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/undeclare`, {})).data;
+  }
+
+  async updateMajorIncident(ticketId, payload) {
+    return (await this.http.patch(`/tickets/${encodeURIComponent(ticketId)}/major-incident`, payload)).data;
+  }
+
+  async addMajorIncidentUpdate(ticketId, payload) {
+    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/updates`, payload)).data;
+  }
+
+  async linkMajorIncidentChild(ticketId, childTicketId) {
+    return (await this.http.post(`/tickets/${encodeURIComponent(ticketId)}/major-incident/children`, { ticketId: childTicketId })).data;
+  }
+
+  async unlinkMajorIncidentChild(ticketId, childTicketId) {
+    return (await this.http.delete(`/tickets/${encodeURIComponent(ticketId)}/major-incident/children/${encodeURIComponent(childTicketId)}`)).data;
+  }
+
   async getDashboard() {
     return (await this.http.get('/tickets/dashboard')).data;
   }

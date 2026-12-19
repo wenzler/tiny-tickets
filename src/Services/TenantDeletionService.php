@@ -57,6 +57,7 @@ final class TenantDeletionService
         'drawer_files.json',
         'tasks.json',
         'approvals.json',
+        'major_incident_updates.json',
     ];
 
     public function __construct(

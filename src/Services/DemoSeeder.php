@@ -314,6 +314,60 @@ final class DemoSeeder
         $this->seedDocDrawer();
         $this->seedVerificationDrawer();
         $this->seedVerificationDataGovernance();
+        $this->seedVerificationMajorIncident();
+    }
+
+    /**
+     * Standing verification fixture for major-incident command: an existing
+     * open seeded major incident is given command roles, a stakeholder summary,
+     * a next-update deadline and public, stakeholder and internal updates.
+     */
+    private function seedVerificationMajorIncident(): void
+    {
+        try {
+            $major = null;
+            foreach ($this->app->ticketsRepo->forTenant($this->tenantId) as $ticket) {
+                if ($ticket->majorIncident && !$ticket->archived && in_array($ticket->status, ['new', 'assigned', 'in_progress', 'on_hold'], true)) {
+                    $major = $ticket;
+                    break;
+                }
+            }
+            if ($major === null) {
+                return;
+            }
+            $commander = $this->userId('alex') ?? $this->userId('demo');
+            $comms = $this->userId('sofia') ?? $commander;
+            $scribe = $this->userId('demo-agent') ?? $this->userId('demo');
+            $this->app->majorIncidentService->updateCommand($this->ctx, $major->id, [
+                'incidentCommanderId' => $commander,
+                'commsLeadId' => $comms,
+                'scribeId' => $scribe,
+                'majorStatus' => 'monitoring',
+                'stakeholderSummary' => 'Verification fixture: customer-facing summary of impact, current workaround and next update.',
+                'nextUpdateDueAt' => $this->iso(0, 1),
+            ]);
+            $this->app->majorIncidentService->addUpdate($this->ctx, $major->id, [
+                'title' => 'Verification major incident declared',
+                'body' => 'We are investigating a major service disruption affecting multiple users. Command roles are assigned and the next update will follow within 30 minutes.',
+                'visibility' => 'public',
+                'channel' => 'portal',
+                'nextUpdateDueAt' => $this->iso(0, 1),
+            ]);
+            $this->app->majorIncidentService->addUpdate($this->ctx, $major->id, [
+                'title' => 'Stakeholder brief — mitigation in progress',
+                'body' => 'Mitigation is in progress and affected services are being restored in a controlled sequence.',
+                'visibility' => 'stakeholder',
+                'channel' => 'email',
+            ]);
+            $this->app->majorIncidentService->addUpdate($this->ctx, $major->id, [
+                'title' => 'Internal command log',
+                'body' => 'Internal verification note: confirm rollback plan and assign scribe follow-ups before the next bridge call.',
+                'visibility' => 'internal',
+                'channel' => 'other',
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] major incident verification fixtures skipped: ' . $e->getMessage());
+        }
     }
 
     /**

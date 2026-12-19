@@ -21,7 +21,7 @@ The **Operations** dashboard (`#/operations`) is the cross-service reliability v
 - `priorityIncidents`: open visible-service incidents ranked by major → breached → unassigned → critical/high priority, with queue/assignee, resolution due and service links.
 - `activeChanges`: upcoming/current active changes linked to visible services.
 
-No major incident command/comms workflow (#10), monitoring ingestion (#8) or SQL materialized read models (#21) are included; those remain tracked gaps.
+Major incident command/comms workflow (#10) is available on incident detail and the main dashboard; monitoring ingestion (#8) and further SQL materialized read models remain tracked gaps.
 
 ## UI
 

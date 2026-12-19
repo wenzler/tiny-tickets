@@ -79,6 +79,7 @@ use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
 use TinyTickets\Data\Json\JsonTicketRepository;
 use TinyTickets\Data\Json\JsonTaskRepository;
 use TinyTickets\Data\Json\JsonApprovalRepository;
+use TinyTickets\Data\Json\JsonMajorIncidentUpdateRepository;
 use TinyTickets\Data\Json\JsonUserRepository;
 use TinyTickets\Routing\RoutingEngine;
 use TinyTickets\Transformers\AssetInputTransformer;
@@ -148,6 +149,7 @@ use TinyTickets\Services\TenantService;
 use TinyTickets\Services\TenantTransferService;
 use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
+use TinyTickets\Services\MajorIncidentService;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
 use TinyTickets\Services\NotificationSettingsService;
@@ -199,6 +201,7 @@ final class App
     public readonly JsonTicketRepository $ticketsRepo;
     public readonly JsonTaskRepository $tasksRepo;
     public readonly JsonApprovalRepository $approvalsRepo;
+    public readonly JsonMajorIncidentUpdateRepository $majorIncidentUpdatesRepo;
     public readonly JsonOutboxRepository $outboxRepo;
     public readonly JsonSequenceRepository $sequenceRepo;
     public readonly JsonMailQueueRepository $mailQueuesRepo;
@@ -237,6 +240,7 @@ final class App
     public readonly UserService $userService;
     public readonly RoutingRuleService $routingRuleService;
     public readonly TicketService $ticketService;
+    public readonly MajorIncidentService $majorIncidentService;
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
@@ -330,6 +334,7 @@ final class App
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
         $this->tasksRepo = new JsonTaskRepository($this->store);
         $this->approvalsRepo = new JsonApprovalRepository($this->store);
+        $this->majorIncidentUpdatesRepo = new JsonMajorIncidentUpdateRepository($this->store);
         $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
         $this->changeTemplatesRepo = new JsonChangeTemplateRepository($this->store);
         $this->calendarWindowsRepo = new JsonChangeCalendarWindowRepository($this->store);
@@ -501,6 +506,19 @@ final class App
             $this->directoryProvisioning,
             $this->projectsRepo,
             $this->workItemsRepo
+        );
+        $this->majorIncidentService = new MajorIncidentService(
+            $this->ticketsRepo,
+            $this->ticketService,
+            $this->majorIncidentUpdatesRepo,
+            $this->usersRepo,
+            $this->assetsRepo,
+            $this->problemsRepo,
+            $this->changesRepo,
+            $this->calendarWindowService,
+            $this->notifications,
+            $this->itsm,
+            $this->pirService
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());

@@ -8,7 +8,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { toTicketDetailView } from '../transformers/view-models.js';
-import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast } from '../core/dom.js';
+import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast, confirmDialog } from '../core/dom.js';
 import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { contactButton } from '../ui/contacts.js';
@@ -187,6 +187,145 @@ function assetLinksHtml(vm) {
     </section>`;
 }
 
+const MAJOR_STATUS_TONES = { declared: 'danger', monitoring: 'warning', resolving: 'info', resolved: 'success' };
+const MAJOR_STATUS_LABELS = { declared: 'Declared', monitoring: 'Monitoring', resolving: 'Resolving', resolved: 'Resolved' };
+const MAJOR_VISIBILITY_TONES = { public: 'info', stakeholder: 'primary', internal: 'secondary' };
+const MAJOR_VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal only' };
+
+function majorStatusBadge(panel) {
+  const status = panel.majorStatus || 'declared';
+  return badge(panel.majorStatusLabel || MAJOR_STATUS_LABELS[status] || status, MAJOR_STATUS_TONES[status] || 'danger', 'bi-exclamation-octagon-fill');
+}
+
+function majorUpdateHtml(update) {
+  const visibility = update.visibility || 'public';
+  const tone = MAJOR_VISIBILITY_TONES[visibility] || 'secondary';
+  const visibilityLabel = update.visibilityLabel || MAJOR_VISIBILITY_LABELS[visibility] || visibility;
+  const icon = visibility === 'internal' ? 'bi-lock' : (visibility === 'stakeholder' ? 'bi-people' : 'bi-broadcast');
+  return `<article class="border-bottom py-3" data-major-update="${escapeHtml(update.id)}" data-update-visibility="${escapeHtml(visibility)}">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        ${badge(visibilityLabel, tone, icon)}
+        ${update.channelLabel ? `<span class="tt-chip"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(update.channelLabel)}</span>` : ''}
+        <strong class="small">${escapeHtml(update.title || 'Major incident update')}</strong>
+      </div>
+      <span class="small text-body-secondary">${escapeHtml(update.authorName || 'Unknown')} · ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
+    </div>
+    <div class="small" style="white-space:pre-wrap">${escapeHtml(update.body || '')}</div>
+    ${update.nextUpdateDueAt ? `<div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>Next update due ${escapeHtml(formatDateTime(update.nextUpdateDueAt, store.timezone()))}</div>` : ''}
+  </article>`;
+}
+
+function majorIncidentPanelHtml(panel) {
+  if (!panel) return '';
+  const perms = panel.permissions || {};
+  if (!panel.majorIncident) {
+    if (!perms.canManage) return '';
+    return `<section class="tt-card mb-4" data-major-incident-panel data-major-declared="false">
+      <div class="tt-card-head">
+        <div>
+          <h2 class="tt-card-title"><i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Major incident command</h2>
+          <p class="tt-card-subtitle">Declare this incident as major to assign a commander, communications lead and scribe, and post structured updates.</p>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" data-action="declare-major"><i class="bi bi-exclamation-octagon-fill me-1" aria-hidden="true"></i>Declare major incident</button>
+      </div>
+    </section>`;
+  }
+
+  const links = panel.links || {};
+  const problems = Array.isArray(links.problems) ? links.problems : [];
+  const knownErrors = Array.isArray(links.knownErrors) ? links.knownErrors : [];
+  const changes = Array.isArray(links.changes) ? links.changes : [];
+  const freezes = Array.isArray(links.changeFreezes) ? links.changeFreezes : [];
+  const cis = Array.isArray(links.cis) ? links.cis : [];
+  const children = Array.isArray(links.children) ? links.children : [];
+  const availableChildren = Array.isArray(panel.availableChildIncidents) ? panel.availableChildIncidents : [];
+  const updates = Array.isArray(panel.updates) ? panel.updates.slice().reverse() : [];
+  const nextDueOverdue = panel.nextUpdateDueAt && new Date(panel.nextUpdateDueAt).getTime() < Date.now() && panel.majorStatus !== 'resolved';
+
+  const roleRow = (label, name) => `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${name ? escapeHtml(name) : '<span class="text-body-secondary fw-normal">Unassigned</span>'}</dd></div>`;
+  const roleRows = [
+    roleRow('Incident commander', panel.incidentCommanderName),
+    roleRow('Communications lead', panel.commsLeadName),
+    roleRow('Scribe', panel.scribeName),
+  ].join('');
+
+  const problemRows = problems.length ? problems.map((p) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-problem="${escapeHtml(p.id)}">
+      <a class="tt-ticket-number" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.reference)}</a>
+      <a class="small fw-semibold" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.title)}</a>
+      ${badge(p.statusLabel || p.status || 'open', p.isKnownError ? 'warning' : 'secondary', p.isKnownError ? 'bi-lightbulb' : 'bi-life-preserver')}
+      ${p.isKnownError ? '<span class="tt-chip">Known error</span>' : ''}
+    </div>`).join('') : '<span class="small text-body-secondary">No linked problems or known errors.</span>';
+
+  const changeRows = changes.length ? changes.map((c) => `<div class="py-1 border-bottom" data-major-change="${escapeHtml(c.id)}">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <a class="tt-ticket-number" href="#/changes/${encodeURIComponent(c.id)}">${escapeHtml(c.reference)}</a>
+        <a class="small fw-semibold" href="#/changes/${encodeURIComponent(c.id)}">${escapeHtml(c.title)}</a>
+        ${badge(c.statusLabel || c.status || 'draft', 'secondary', 'bi-arrow-left-right')}
+        ${(c.freezeConflicts || []).length ? badge(`Freeze conflict: ${(c.freezeConflicts || [])[0].name || 'window'}`, 'danger', 'bi-snow') : ''}
+      </div>
+      <div class="small text-body-secondary">${escapeHtml(c.typeLabel || c.type || '')} · ${escapeHtml(c.riskLabel || c.risk || '')}${c.plannedStart ? ` · ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} – ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
+    </div>`).join('') : '<span class="small text-body-secondary">No related changes affecting linked CIs.</span>';
+
+  const freezeHtml = freezes.length ? `<div class="d-flex flex-wrap gap-2">${freezes.map((w) => badge(`${w.name || 'Change freeze'} · ${formatDateTime(w.start, store.timezone())} – ${formatDateTime(w.end, store.timezone())}`, 'danger', 'bi-snow')).join('')}</div>` : '<span class="small text-body-secondary">No active change freezes affecting linked CIs.</span>';
+
+  const ciRows = cis.length ? `<div class="d-flex flex-wrap gap-2">${cis.map((a) => `<a class="tt-chip text-decoration-none" href="#/configuration?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('')}</div>` : '<span class="small text-body-secondary">No linked CIs.</span>';
+
+  const childRows = children.length ? children.map((child) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-child="${escapeHtml(child.id)}">
+      <a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.number || child.reference)}</a>
+      <a class="small fw-semibold" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a>
+      ${badge(child.statusLabel || child.status || 'new', 'secondary', 'bi-ticket')}
+      ${perms.canManage ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-action="unlink-major-child" data-child-id="${escapeHtml(child.id)}" aria-label="Unlink ${escapeHtml(child.number || child.reference)}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
+    </div>`).join('') : '<span class="small text-body-secondary">No child or duplicate incidents linked.</span>';
+
+  const linkComposer = perms.canManage ? `<div class="d-flex flex-wrap gap-2 align-items-end mt-2" data-major-child-link>
+      <div class="flex-grow-1" style="min-width:220px"><label class="form-label small mb-1" for="major-child-select">Link child / duplicate incident</label>
+        <select class="form-select form-select-sm" id="major-child-select"${availableChildren.length ? '' : ' disabled'}><option value="">Select incident…</option>${availableChildren.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.reference || c.id)} · ${escapeHtml(c.title)}</option>`).join('')}</select></div>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-action="link-major-child"${availableChildren.length ? '' : ' disabled'}><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>Link incident</button>
+    </div>` : '';
+
+  const staffLinks = panel.permissions && (panel.permissions.canManage || store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.viewAll'))
+    ? `<div class="row g-3 mt-1" data-major-links>
+        <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Problems &amp; known errors</div>${problemRows}</div>
+        <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Related changes</div>${changeRows}</div>
+        <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Change freeze context</div>${freezeHtml}</div>
+        <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Affected CIs</div>${ciRows}</div>
+        <div class="col-12"><div class="small fw-semibold text-body-secondary mb-1">Child / duplicate incidents</div>${childRows}${linkComposer}</div>
+        ${panel.pir ? `<div class="col-12"><div class="small fw-semibold text-body-secondary mb-1">Outcome &amp; post-incident review</div><div data-major-pir><a href="#/improvement" class="text-decoration-none">${badge(panel.pir.status || 'draft', panel.pir.status === 'published' ? 'success' : 'info', 'bi-journal-text')} <span class="small">${escapeHtml(panel.pir.title || 'Post-incident review')}</span></a></div></div>` : ''}
+      </div>`
+    : '';
+
+  return `<section class="tt-card mb-4" data-major-incident-panel data-major-declared="true" data-major-status="${escapeHtml(panel.majorStatus || 'declared')}">
+    <div class="tt-card-head">
+      <div>
+        <h2 class="tt-card-title"><i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>Major incident command</h2>
+        <p class="tt-card-subtitle">Structured command roles and stakeholder updates for ${escapeHtml(panel.reference || '')}.</p>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        ${majorStatusBadge(panel)}
+        ${perms.canPostUpdate ? '<button type="button" class="btn btn-primary btn-sm" data-action="post-major-update"><i class="bi bi-megaphone me-1" aria-hidden="true"></i>Post update</button>' : ''}
+        ${perms.canManage ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-action="edit-major"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit command</button>' : ''}
+        ${perms.canManage ? '<button type="button" class="btn btn-outline-danger btn-sm" data-action="undeclare-major"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>Undeclare</button>' : ''}
+      </div>
+    </div>
+    <div class="tt-card-body pt-1">
+      ${panel.stakeholderSummary ? `<div class="alert alert-warning small mb-3" role="note" data-major-summary><strong>Stakeholder summary:</strong> ${escapeHtml(panel.stakeholderSummary)}</div>` : ''}
+      <div class="row g-3 mb-3">
+        <div class="col-lg-5"><dl class="tt-info-list mb-0">
+          ${roleRows}
+          <div class="tt-info-row"><dt>Declared</dt><dd>${panel.majorIncidentDeclaredAt ? `${escapeHtml(formatDateTime(panel.majorIncidentDeclaredAt, store.timezone()))}${panel.majorIncidentDeclaredByName ? ` · ${escapeHtml(panel.majorIncidentDeclaredByName)}` : ''}` : '—'}</dd></div>
+          <div class="tt-info-row"><dt>Next update due</dt><dd>${panel.nextUpdateDueAt ? `${escapeHtml(formatDateTime(panel.nextUpdateDueAt, store.timezone()))} ${nextDueOverdue ? badge('Overdue', 'danger', 'bi-alarm') : ''}` : '<span class="text-body-secondary fw-normal">Not scheduled</span>'}</dd></div>
+        </dl></div>
+        <div class="col-lg-7">
+          <div class="small fw-semibold text-body-secondary mb-1">Status updates <span class="tt-chip">${escapeHtml(String(updates.length))}</span></div>
+          <div data-major-update-feed>${updates.length ? updates.map(majorUpdateHtml).join('') : '<div class="small text-body-secondary">No major incident updates posted yet.</div>'}</div>
+        </div>
+      </div>
+      ${staffLinks}
+    </div>
+  </section>`;
+}
+
 function detailHtml(vm) {
   const canSeeInternal = Boolean(vm.permissions && vm.permissions.canCommentInternal);
   const requesterNotify = Boolean(vm.requester && vm.requester.notifyRequester);
@@ -249,6 +388,8 @@ function detailHtml(vm) {
             ${resolution}
           </div>
         </section>
+
+        <div data-major-incident-host></div>
 
         <section class="tt-card" aria-labelledby="timeline-title">
           <div class="tt-card-head">
@@ -397,6 +538,31 @@ export async function renderTicketDetailPage(navCtx) {
   });
 
   let current = null;
+  let currentMajorPanel = null;
+
+  async function refreshMajorPanel(ticket) {
+    const ticketId = ticket.id;
+    const host = shell.contentEl.querySelector('[data-major-incident-host]');
+    if (!host) return;
+    const canManageMajor = store.can('app:tiny_tickets:major_incidents.manage');
+    if (!ticket.majorIncident && !canManageMajor) {
+      host.innerHTML = '';
+      currentMajorPanel = null;
+      return;
+    }
+    try {
+      const panel = await dataSource.getMajorIncident(ticketId);
+      if (!navCtx.isCurrent() || !current || current.id !== ticketId) return;
+      currentMajorPanel = panel;
+      const target = shell.contentEl.querySelector('[data-major-incident-host]');
+      if (target) target.innerHTML = majorIncidentPanelHtml(panel);
+    } catch (error) {
+      if (navCtx.isCurrent() && current && current.id === ticketId) {
+        const target = shell.contentEl.querySelector('[data-major-incident-host]');
+        if (target) target.innerHTML = '';
+      }
+    }
+  }
 
   function renderTicket(ticket) {
     current = ticket;
@@ -413,6 +579,7 @@ export async function renderTicketDetailPage(navCtx) {
       canUpload: store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.create'),
     }));
     appendWorkflowPanel(shell, { parentType: 'ticket', parentId: ticket.id });
+    refreshMajorPanel(ticket);
   }
 
   async function refresh({ silent = false } = {}) {
@@ -436,7 +603,7 @@ export async function renderTicketDetailPage(navCtx) {
     const button = event.target.closest('[data-action]');
     if (!button || !current) return;
     const action = button.dataset.action;
-    if (!['edit', 'comment', 'assign-me'].includes(action)) return;
+    if (!['edit', 'comment', 'assign-me', 'declare-major', 'undeclare-major', 'edit-major', 'post-major-update', 'link-major-child', 'unlink-major-child'].includes(action)) return;
     if (!shell.actionsEl.contains(button) && !shell.contentEl.contains(button)) return;
     event.preventDefault();
 
@@ -516,6 +683,123 @@ export async function renderTicketDetailPage(navCtx) {
         }
       } catch (error) {
         toast(error.message || 'Unable to add the update.', { type: 'danger', title: 'Update failed' });
+      }
+      return;
+    }
+
+    if (action === 'declare-major') {
+      const ticket = current;
+      try {
+        const updated = await openFormModal({
+          title: `Declare major incident — ${ticket.number}`,
+          formName: 'major_incident_command',
+          values: {
+            incidentCommanderId: ticket.assigneeId || store.state.user.id,
+            commsLeadId: '', scribeId: '', majorStatus: 'declared',
+            stakeholderSummary: '', nextUpdateDueAt: '',
+          },
+          submitLabel: 'Declare major incident',
+          busyLabel: 'Declaring major incident…',
+          onSubmit: (values) => dataSource.declareMajorIncident(ticket.id, values),
+        });
+        if (updated) {
+          toast('Major incident declared. Assign command roles and post the first stakeholder update.', { type: 'success', title: 'Major incident declared' });
+          await refresh({ silent: true });
+        }
+      } catch (error) {
+        toast(error.message || 'Unable to declare the major incident.', { type: 'danger', title: 'Declaration failed' });
+      }
+      return;
+    }
+
+    if (action === 'edit-major') {
+      const ticket = current;
+      const panel = currentMajorPanel || await dataSource.getMajorIncident(ticket.id).catch(() => null);
+      if (!panel) return;
+      try {
+        const updated = await openFormModal({
+          title: `Major incident command — ${ticket.number}`,
+          formName: 'major_incident_command',
+          values: {
+            incidentCommanderId: panel.incidentCommanderId || '',
+            commsLeadId: panel.commsLeadId || '',
+            scribeId: panel.scribeId || '',
+            majorStatus: panel.majorStatus || 'declared',
+            stakeholderSummary: panel.stakeholderSummary || '',
+            nextUpdateDueAt: panel.nextUpdateDueAt ? String(panel.nextUpdateDueAt).slice(0, 16) : '',
+          },
+          submitLabel: 'Save command details',
+          onSubmit: (values) => dataSource.updateMajorIncident(ticket.id, values),
+        });
+        if (updated) {
+          toast('Major incident command details updated.', { type: 'success', title: 'Command updated' });
+          await refresh({ silent: true });
+        }
+      } catch (error) {
+        toast(error.message || 'Unable to update the major incident.', { type: 'danger', title: 'Update failed' });
+      }
+      return;
+    }
+
+    if (action === 'undeclare-major') {
+      const ticket = current;
+      if (!(await confirmDialog({ title: 'Remove major incident declaration?', message: 'Command roles and the major incident status will be cleared. Existing updates stay in the audit history.', confirmLabel: 'Undeclare major incident', variant: 'danger' }))) return;
+      try {
+        await dataSource.undeclareMajorIncident(ticket.id);
+        toast('Major incident declaration removed.', { type: 'success' });
+        await refresh({ silent: true });
+      } catch (error) {
+        toast(error.message || 'Unable to update the major incident.', { type: 'danger' });
+      }
+      return;
+    }
+
+    if (action === 'post-major-update') {
+      const ticket = current;
+      try {
+        const updated = await openFormModal({
+          title: `Post major incident update — ${ticket.number}`,
+          formName: 'major_incident_update',
+          values: { title: '', body: '', visibility: 'public', channel: 'portal', nextUpdateDueAt: '' },
+          submitLabel: 'Post update',
+          busyLabel: 'Posting update…',
+          onSubmit: (values) => dataSource.addMajorIncidentUpdate(ticket.id, values),
+        });
+        if (updated) {
+          toast('Major incident update posted.', { type: 'success', title: 'Update posted' });
+          await refresh({ silent: true });
+        }
+      } catch (error) {
+        toast(error.message || 'Unable to post the major incident update.', { type: 'danger', title: 'Update failed' });
+      }
+      return;
+    }
+
+    if (action === 'link-major-child') {
+      const ticket = current;
+      const select = shell.contentEl.querySelector('#major-child-select');
+      const childId = select?.value || '';
+      if (!childId) { toast('Select a child or duplicate incident first.', { type: 'warning' }); return; }
+      try {
+        await dataSource.linkMajorIncidentChild(ticket.id, childId);
+        toast('Child incident linked.', { type: 'success' });
+        await refresh({ silent: true });
+      } catch (error) {
+        toast(error.message || 'Unable to link the incident.', { type: 'danger', title: 'Link failed' });
+      }
+      return;
+    }
+
+    if (action === 'unlink-major-child') {
+      const ticket = current;
+      const childId = button.dataset.childId || '';
+      if (!childId) return;
+      try {
+        await dataSource.unlinkMajorIncidentChild(ticket.id, childId);
+        toast('Child incident unlinked.', { type: 'success' });
+        await refresh({ silent: true });
+      } catch (error) {
+        toast(error.message || 'Unable to unlink the incident.', { type: 'danger', title: 'Unlink failed' });
       }
       return;
     }

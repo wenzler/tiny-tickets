@@ -54,6 +54,15 @@ final class TicketDTO
         public ?string $contractId = null,
         public ?string $projectId = null,
         public ?string $workItemId = null,
+        public ?string $majorIncidentDeclaredAt = null,
+        public ?string $majorIncidentDeclaredById = null,
+        public ?string $incidentCommanderId = null,
+        public ?string $commsLeadId = null,
+        public ?string $scribeId = null,
+        public string $stakeholderSummary = '',
+        public ?string $nextUpdateDueAt = null,
+        public ?string $majorStatus = null,
+        public ?string $duplicateOfTicketId = null,
     ) {
     }
 
@@ -115,6 +124,15 @@ final class TicketDTO
             isset($data['contractId']) && $data['contractId'] !== '' ? (string) $data['contractId'] : null,
             isset($data['projectId']) && $data['projectId'] !== '' ? (string) $data['projectId'] : null,
             isset($data['workItemId']) && $data['workItemId'] !== '' ? (string) $data['workItemId'] : null,
+            isset($data['majorIncidentDeclaredAt']) && $data['majorIncidentDeclaredAt'] !== '' ? (string) $data['majorIncidentDeclaredAt'] : null,
+            isset($data['majorIncidentDeclaredById']) && $data['majorIncidentDeclaredById'] !== '' ? (string) $data['majorIncidentDeclaredById'] : null,
+            isset($data['incidentCommanderId']) && $data['incidentCommanderId'] !== '' ? (string) $data['incidentCommanderId'] : null,
+            isset($data['commsLeadId']) && $data['commsLeadId'] !== '' ? (string) $data['commsLeadId'] : null,
+            isset($data['scribeId']) && $data['scribeId'] !== '' ? (string) $data['scribeId'] : null,
+            (string) ($data['stakeholderSummary'] ?? ''),
+            isset($data['nextUpdateDueAt']) && $data['nextUpdateDueAt'] !== '' ? (string) $data['nextUpdateDueAt'] : null,
+            isset($data['majorStatus']) && $data['majorStatus'] !== '' ? (string) $data['majorStatus'] : null,
+            isset($data['duplicateOfTicketId']) && $data['duplicateOfTicketId'] !== '' ? (string) $data['duplicateOfTicketId'] : null,
         );
     }
 
@@ -157,6 +175,15 @@ final class TicketDTO
             'contractId' => $this->contractId,
             'projectId' => $this->projectId,
             'workItemId' => $this->workItemId,
+            'majorIncidentDeclaredAt' => $this->majorIncidentDeclaredAt,
+            'majorIncidentDeclaredById' => $this->majorIncidentDeclaredById,
+            'incidentCommanderId' => $this->incidentCommanderId,
+            'commsLeadId' => $this->commsLeadId,
+            'scribeId' => $this->scribeId,
+            'stakeholderSummary' => $this->stakeholderSummary,
+            'nextUpdateDueAt' => $this->nextUpdateDueAt,
+            'majorStatus' => $this->majorStatus,
+            'duplicateOfTicketId' => $this->duplicateOfTicketId,
         ];
     }
 

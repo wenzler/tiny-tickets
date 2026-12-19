@@ -22,7 +22,8 @@ Tiny Tickets closes the incident loop with three linked records: customer satisf
 
 - PIR records live in `pirs.json`: `id`, `ticketId?`, `ticketNumber`, `title`, `status` (`draft`, `in_review`, `published`, `closed`), `summary`, `timelineNotes`, `rootCause`, `whatWentWell`, `whatWentPoorly`, `lessonsLearned`, `facilitatorId`, `publishedAt`, `createdById`, timestamps.
 - Any resolved or closed incident can be selected when creating a PIR. A PIR can only be linked to one incident (`409 pir_exists` for duplicates); open incidents are rejected with `422`.
-- Resolving/closing a **major incident** automatically creates a draft PIR (`ensureDraftForTicket`) and links it in staff incident detail. The draft title is `Post-incident review — <incident title>`.
+- Resolving/closing a **major incident** automatically creates a draft PIR (`ensureDraftForTicket`) and links it in staff incident detail; the major incident command panel also surfaces the PIR outcome link and sets `majorStatus` to `resolved`. The draft title is `Post-incident review — <incident title>`.
+- Major incident command roles, structured stakeholder/internal updates, next-update tracking and linked records are documented in [`major-incidents.md`](major-incidents.md).
 - The PIR modal lists resolved and closed incidents (via the normal incident API), with a facilitator picker from tenant users. Publishing sets `publishedAt`.
 - APIs: `GET /api/pirs`, `POST /api/pirs`, `GET /api/pirs/{id}`, `PATCH /api/pirs/{id}`.
 
