@@ -207,6 +207,7 @@ test('projects portfolio renders cards, filters through the hash router and crea
   assert.equal(modal.querySelector('select[name="type"]').value, 'scrum');
   assert.equal(modal.querySelector('select[name="status"]').value, 'active');
   assert.ok(modal.querySelector('input[name="hourlyRate"]'), 'project creation includes hourly rate');
+  assert.match(modal.querySelector('[data-field="hourlyRate"] .input-group-text').textContent, /GBP per hour/, 'hourly rate shows its currency unit');
   modal.querySelector('input[name="name"]').value = 'Orbit Delivery';
   modal.querySelector('input[name="key"]').value = 'ORBIT';
   modal.querySelector('input[name="hourlyRate"]').value = '125';

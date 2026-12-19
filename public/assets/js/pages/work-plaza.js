@@ -364,16 +364,14 @@ export async function renderWorkPlazaPage(navCtx) {
       host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No help articles match your search.</div>';
       return;
     }
-    host.innerHTML = filtered.map((a) => `<article class="tt-card mb-3" data-plaza-help-card="${escapeHtml(a.id)}">
-      <div class="tt-card-body d-flex flex-wrap justify-content-between gap-2 align-items-start">
-        <div class="min-w-0">
-          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><span class="tt-chip">${escapeHtml(humanizeKey(a.category || 'other'))}</span><span class="small text-body-secondary">${escapeHtml(a.reference || '')}</span></div>
-          <h2 class="h6 fw-bold mb-1">${escapeHtml(a.title)}</h2>
-          <p class="small text-body-secondary mb-0">${escapeHtml(a.summary || '')}</p>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-plaza-help-open="${escapeHtml(a.id)}"><i class="bi bi-book me-1" aria-hidden="true"></i>Read</button>
+    host.innerHTML = `<div class="tt-change-list">${filtered.map((a) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(a.id)}" data-plaza-help-open="${escapeHtml(a.id)}">
+      <div class="tt-change-card-top">
+        <div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-chip">${escapeHtml(humanizeKey(a.category || 'other'))}</span><span class="small text-body-secondary">${escapeHtml(a.reference || '')}</span></div>
+        <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
       </div>
-    </article>`).join('');
+      <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
+      <div class="tt-change-card-desc">${escapeHtml(a.summary || '')}</div>
+    </article>`).join('')}</div>`;
   }
 
   function renderApprovals() {
@@ -808,5 +806,12 @@ export async function renderWorkPlazaPage(navCtx) {
   });
   shell.contentEl.addEventListener('input', (event) => {
     if (event.target.id === 'plaza-help-search') renderHelpCards();
+  });
+  shell.contentEl.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const help = event.target.closest('[data-plaza-help-open]');
+    if (!help || event.target !== help) return;
+    event.preventDefault();
+    openHelpModal(help.dataset.plazaHelpOpen);
   });
 }

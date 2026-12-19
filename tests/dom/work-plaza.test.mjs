@@ -258,7 +258,11 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'help' }, params: {}, isCurrent: () => true });
   const helpCard = await waitFor(() => document.querySelector('[data-plaza-help-card="kb_1"]'));
   assert.match(helpCard.textContent, /Reconnect VPN/);
-  helpCard.querySelector('[data-plaza-help-open="kb_1"]').click();
+  assert.equal(helpCard.tagName, 'ARTICLE');
+  assert.ok(helpCard.classList.contains('tt-change-card'));
+  assert.equal(helpCard.getAttribute('role'), 'button');
+  assert.equal(helpCard.querySelector('button'), null, 'help uses full-item click instead of a separate Read button');
+  helpCard.click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.textContent, /Open the VPN client and choose the backup gateway/);
   await waitFor(() => !document.querySelector('.modal.show') || document.querySelector('.modal.show').textContent.includes('Reconnect VPN'));

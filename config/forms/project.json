@@ -97,13 +97,14 @@
     },
     {
       "name": "hourlyRate",
-      "label": "Hourly rate",
+      "label": "Blended hourly rate",
       "type": "number",
       "col": 4,
       "min": 0,
       "step": 0.01,
       "placeholder": "75",
-      "help": "Blended hourly rate used for this project's cost forecast. Leave empty to use the tenant default."
+      "help": "Blended hourly rate used for this project's cost forecast, shown in the configured cost currency per hour. Leave empty to use the tenant default.",
+      "unit": "{currency} per hour"
     },
     {
       "name": "currentPhase",

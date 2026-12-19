@@ -95,6 +95,13 @@ export async function renderKnowledgePage(navCtx) {
     if (nextAudience) q.set('audience', nextAudience);
     window.location.hash = `#/knowledge${q.toString() ? '?' + q.toString() : ''}`;
   });
+  shell.contentEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('[data-action="open-kb"]');
+    if (!card || e.target !== card) return;
+    e.preventDefault();
+    openArticle(card.dataset.id);
+  });
   shell.app.addEventListener('click', async (e) => {
     if (e.target.closest('[data-action="new-kb"]')) {
       try { const created = await openFormModal({ title: 'New knowledge article', formName: 'knowledge', values: { category: 'howto', audience: 'internal', assetIds: [] }, submitLabel: 'Create draft', onSubmit: (v) => dataSource.createKnowledge(v) }); if (created) { toast(`${created.reference} drafted.`, { type: 'success' }); data = await dataSource.listKnowledge(listParams()); render(); } } catch (err) { toast(err.message || 'Unable to create article.', { type: 'danger' }); }

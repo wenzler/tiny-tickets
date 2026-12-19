@@ -376,9 +376,12 @@ export class FormRenderer {
     const extraClass = inputType === 'color' ? ' form-control-color' : '';
     const maxAttr = inputType === 'color' ? '' : max;
 
+    const inputHtml = `<input class="form-control${extraClass}" type="${inputType}" id="${controlId}" name="${escapeHtml(field.name)}" value="${escapeHtml(value)}"${placeholder}${autocomplete}${inputType === 'color' ? '' : min}${maxAttr}${numMin}${numMax}${step}${pattern} aria-describedby="${describedBy}">`;
+    const rawUnit = String(field.unit || field.suffix || '');
+    const unit = rawUnit.replace(/\{currency\}/g, String(this.meta.costForecast?.currency || 'GBP'));
     wrapper.innerHTML = `
       ${labelHtml}
-      <input class="form-control${extraClass}" type="${inputType}" id="${controlId}" name="${escapeHtml(field.name)}" value="${escapeHtml(value)}"${placeholder}${autocomplete}${inputType === 'color' ? '' : min}${maxAttr}${numMin}${numMax}${step}${pattern} aria-describedby="${describedBy}">
+      ${unit ? `<div class="input-group">${inputHtml}<span class="input-group-text">${escapeHtml(unit)}</span></div>` : inputHtml}
       ${helpHtml}
       <div class="invalid-feedback" id="${errorId}" data-error></div>`;
     return wrapper;
