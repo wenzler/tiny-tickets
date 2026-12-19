@@ -1,0 +1,96 @@
+{
+  "id": "sale_sail_activity",
+  "title": "Activity",
+  "submitLabel": "Log activity",
+  "fields": [
+    {
+      "name": "type",
+      "label": "Type",
+      "type": "select",
+      "col": 4,
+      "default": "call",
+      "options": [
+        {
+          "value": "call",
+          "label": "Call"
+        },
+        {
+          "value": "email",
+          "label": "Email"
+        },
+        {
+          "value": "meeting",
+          "label": "Meeting"
+        },
+        {
+          "value": "note",
+          "label": "Note"
+        },
+        {
+          "value": "task",
+          "label": "Task"
+        }
+      ]
+    },
+    {
+      "name": "direction",
+      "label": "Direction",
+      "type": "select",
+      "col": 4,
+      "default": "outbound",
+      "options": [
+        {
+          "value": "outbound",
+          "label": "Outbound"
+        },
+        {
+          "value": "inbound",
+          "label": "Inbound"
+        },
+        {
+          "value": "",
+          "label": "Not applicable"
+        }
+      ]
+    },
+    {
+      "name": "dueAt",
+      "label": "Due date",
+      "type": "date",
+      "col": 4
+    },
+    {
+      "name": "subject",
+      "label": "Subject",
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "maxLength": 200,
+      "requiredMessage": "Enter a subject."
+    },
+    {
+      "name": "leadId",
+      "label": "Lead",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "saleSailLeads",
+      "emptyOption": "No lead"
+    },
+    {
+      "name": "opportunityId",
+      "label": "Opportunity",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "saleSailOpportunities",
+      "emptyOption": "No opportunity"
+    },
+    {
+      "name": "body",
+      "label": "Notes / body",
+      "type": "textarea",
+      "col": 12,
+      "rows": 4,
+      "maxLength": 5000
+    }
+  ]
+}

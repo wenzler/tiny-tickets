@@ -187,6 +187,24 @@ final class TenantTransferService
             $sections['problems'] = array_map(static fn (ProblemDTO $p): array => $p->toArray(), $this->app->problemsRepo->forTenant($tenantId));
             $sections['serviceRequests'] = array_map(static fn (ServiceRequestDTO $s): array => $s->toArray(), $this->app->serviceRequestsRepo->forTenant($tenantId));
             $sections['workPlazaProducts'] = array_map(static fn (WorkPlazaProductDTO $p): array => $p->toArray(), $this->app->workPlazaInventory->allForTenant($tenantId));
+
+            // Sale Sail CRM records (isolated pre-contract prospect data).
+            foreach ([
+                'saleSailCompanies' => 'sale_sail_companies.json',
+                'saleSailContacts' => 'sale_sail_contacts.json',
+                'saleSailLeads' => 'sale_sail_leads.json',
+                'saleSailOpportunities' => 'sale_sail_opportunities.json',
+                'saleSailActivities' => 'sale_sail_activities.json',
+            ] as $sectionName => $fileName) {
+                $doc = $this->app->store->readTenant($tenantId, $fileName, ['version' => 1, 'items' => []]);
+                $rows = [];
+                foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $item) {
+                    if (is_array($item) && ($item['tenantId'] ?? $tenantId) === $tenantId) {
+                        $rows[] = $item;
+                    }
+                }
+                $sections[$sectionName] = $rows;
+            }
             $drawerDrawers = [];
             $drawerNodes = [];
             $drawerRevisions = [];
@@ -937,6 +955,113 @@ final class TenantTransferService
                     $doc['grants'] = $importedGrants;
                     $doc['updatedAt'] = $now;
                 }, AppGrantService::DEFAULT_DOC);
+            }
+        }
+
+        // --- Sale Sail CRM records ---------------------------------------
+        // Every Sale Sail record gets a fresh id; internal links between CRM
+        // records and links to Tiny Tickets customers/users are remapped.
+        // Transactional CRM records are skipped when transactions are excluded.
+        if (!$includeTransactions) {
+            foreach (['saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities'] as $sectionName) {
+                if (array_key_exists($sectionName, $sections)) {
+                    $counts[$sectionName] = 0;
+                }
+            }
+        }
+        $sailSections = $includeTransactions ? [
+            'saleSailCompanies' => ['file' => 'sale_sail_companies.json', 'prefix' => 'ssc'],
+            'saleSailContacts' => ['file' => 'sale_sail_contacts.json', 'prefix' => 'ssp'],
+            'saleSailLeads' => ['file' => 'sale_sail_leads.json', 'prefix' => 'ssl'],
+            'saleSailOpportunities' => ['file' => 'sale_sail_opportunities.json', 'prefix' => 'sso'],
+            'saleSailActivities' => ['file' => 'sale_sail_activities.json', 'prefix' => 'ssa'],
+        ] : [];
+        $sailIdMaps = [];
+        foreach ($sailSections as $sectionName => $meta) {
+            $sailIdMaps[$sectionName] = [];
+            foreach (($sections[$sectionName] ?? []) as $raw) {
+                if (is_array($raw) && is_string($raw['id'] ?? null) && $raw['id'] !== '') {
+                    $sailIdMaps[$sectionName][$raw['id']] = Ids::new($meta['prefix']);
+                }
+            }
+        }
+        $sailMap = static function (mixed $value, array $map): ?string {
+            if (!is_string($value) || $value === '') {
+                return null;
+            }
+            return $map[$value] ?? null;
+        };
+        foreach ($sailSections as $sectionName => $meta) {
+            $rows = [];
+            foreach (($sections[$sectionName] ?? []) as $raw) {
+                if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($sailIdMaps[$sectionName][$raw['id']])) {
+                    continue;
+                }
+                $raw['id'] = $sailIdMaps[$sectionName][$raw['id']];
+                $raw['tenantId'] = $realTarget !== '' ? $realTarget : (string) ($raw['tenantId'] ?? '');
+                if (array_key_exists('ownerId', $raw)) {
+                    $raw['ownerId'] = $this->mapId($raw['ownerId'], $userMap);
+                }
+                switch ($sectionName) {
+                    case 'saleSailCompanies':
+                        if (array_key_exists('convertedOrganisationId', $raw)) {
+                            $raw['convertedOrganisationId'] = $this->mapId($raw['convertedOrganisationId'], $orgMap);
+                        }
+                        break;
+                    case 'saleSailContacts':
+                        if (array_key_exists('companyId', $raw)) {
+                            $raw['companyId'] = $sailMap($raw['companyId'], $sailIdMaps['saleSailCompanies']);
+                        }
+                        if (array_key_exists('convertedContactId', $raw)) {
+                            $raw['convertedContactId'] = $this->mapId($raw['convertedContactId'], $contactMap);
+                        }
+                        break;
+                    case 'saleSailLeads':
+                        if (array_key_exists('companyId', $raw)) {
+                            $raw['companyId'] = $sailMap($raw['companyId'], $sailIdMaps['saleSailCompanies']);
+                        }
+                        if (array_key_exists('contactId', $raw)) {
+                            $raw['contactId'] = $sailMap($raw['contactId'], $sailIdMaps['saleSailContacts']);
+                        }
+                        if (array_key_exists('convertedOrganisationId', $raw)) {
+                            $raw['convertedOrganisationId'] = $this->mapId($raw['convertedOrganisationId'], $orgMap);
+                        }
+                        if (array_key_exists('convertedContactId', $raw)) {
+                            $raw['convertedContactId'] = $this->mapId($raw['convertedContactId'], $contactMap);
+                        }
+                        if (array_key_exists('convertedContractId', $raw)) {
+                            $raw['convertedContractId'] = $this->mapId($raw['convertedContractId'], $contractMap);
+                        }
+                        if (array_key_exists('convertedOpportunityId', $raw)) {
+                            $raw['convertedOpportunityId'] = $sailMap($raw['convertedOpportunityId'], $sailIdMaps['saleSailOpportunities']);
+                        }
+                        break;
+                    case 'saleSailOpportunities':
+                        if (array_key_exists('leadId', $raw)) {
+                            $raw['leadId'] = $sailMap($raw['leadId'], $sailIdMaps['saleSailLeads']);
+                        }
+                        break;
+                    case 'saleSailActivities':
+                        if (array_key_exists('leadId', $raw)) {
+                            $raw['leadId'] = $sailMap($raw['leadId'], $sailIdMaps['saleSailLeads']);
+                        }
+                        if (array_key_exists('opportunityId', $raw)) {
+                            $raw['opportunityId'] = $sailMap($raw['opportunityId'], $sailIdMaps['saleSailOpportunities']);
+                        }
+                        break;
+                }
+                $rows[] = $raw;
+            }
+            $counts[$sectionName] = count($rows);
+            if (!$dry && $realTarget !== '' && $rows !== []) {
+                $this->app->store->mutateTenant($realTarget, $meta['file'], static function (array &$doc) use ($rows): void {
+                    $existing = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                    foreach ($rows as $row) {
+                        $existing[] = $row;
+                    }
+                    $doc['version'] = 1;
+                    $doc['items'] = array_values($existing);
+                }, ['version' => 1, 'items' => []]);
             }
         }
 

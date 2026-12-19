@@ -15,6 +15,11 @@ use TinyTickets\Dto\DeliverySnapshotDTO;
 use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCompanyDTO;
+use TinyTickets\Dto\SaleSailContactDTO;
+use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Core\HttpException;
@@ -285,6 +290,8 @@ final class DemoSeeder
             ['demo-drawer-owner', 'demo-drawer-owner@northwind.example', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
             ['demo-data-admin', 'demo-data-admin@northwind.example', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
             ['demo-data-manager', 'demo-data-manager@northwind.example', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
+            ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], []],
+            ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], []],
         ];
         foreach ($defs as [$login, $email, $name, $title, $roles, $groupIds]) {
             if ($this->demoAccountExists($email)) {
@@ -337,6 +344,7 @@ final class DemoSeeder
         $this->seedVerificationDataGovernance();
         $this->seedVerificationMajorIncident();
         $this->seedVerificationWorkPlaza();
+        $this->seedSaleSail();
         $this->seedVerificationPrivacy();
         $this->seedAppCredentials();
     }
@@ -1855,6 +1863,57 @@ final class DemoSeeder
         }
     }
 
+    /** Seed a small Sale Sail CRM pipeline (isolated prospects plus one qualified opportunity). */
+    private function seedSaleSail(): void
+    {
+        try {
+            $tenantId = $this->tenantId;
+            if ($this->app->saleSailRepo->leadsForTenant($tenantId) !== []) {
+                return;
+            }
+            $this->app->store->mutateTenant($tenantId, 'workspace_plugins.json', static function (array &$doc): void {
+                $enabled = is_array($doc['enabled'] ?? null) ? array_values(array_map('strval', $doc['enabled'])) : [];
+                foreach (['tiny_tickets', 'work_plaza', 'scope_crepe', 'doc_drawer', 'sale_sail'] as $id) {
+                    if (!in_array($id, $enabled, true)) {
+                        $enabled[] = $id;
+                    }
+                }
+                $doc['version'] = 1;
+                $doc['appsVersion'] = 2;
+                $doc['enabled'] = array_values(array_unique($enabled));
+                $doc['updatedAt'] = Dates::now();
+            }, ['version' => 1, 'enabled' => []]);
+            $now = Dates::now();
+            $ownerId = $this->userId('demo');
+            $companyA = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Harbour Logistics Ltd', 'https://harbour-logistics.example', 'Transport & logistics', '+44 20 7946 0110', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Regional freight operator evaluating a managed service desk pilot.', null, null, $now, $now);
+            $contactA = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyA->id, 'Priya Nair', 'priya.nair@harbour-logistics.example', '+44 7700 900110', 'Operations Director', 'Decision maker for service operations.', 'outbound_call', null, null, $now, $now);
+            $this->app->saleSailRepo->saveCompany($companyA);
+            $this->app->saleSailRepo->saveContact($contactA);
+            $checklistNew = ['research_company' => true, 'find_decision_maker' => true, 'confirm_person' => true];
+            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'GBP', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now);
+            $this->app->saleSailRepo->saveLead($leadNew);
+
+            $companyB = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Meadow Retail Group', 'https://meadow-retail.example', 'Retail', '+44 20 7946 0120', 'Manchester', 'United Kingdom', 'active', 'referral', 'Existing customer expansion: interested in a service desk uplift.', null, null, $now, $now);
+            $contactB = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyB->id, 'Tom Alvarez', 'tom.alvarez@meadow-retail.example', '+44 7700 900120', 'Head of IT Service', 'Technical evaluator and budget holder for the uplift.', 'referral', null, null, $now, $now);
+            $this->app->saleSailRepo->saveCompany($companyB);
+            $this->app->saleSailRepo->saveContact($contactB);
+            $allDone = [];
+            foreach ($this->app->saleSailService->checklistTemplate() as $item) {
+                $allDone[$item['id']] = true;
+            }
+            $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $ownerId, 36000.0, 'GBP', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now);
+            $this->app->saleSailRepo->saveLead($leadQualified);
+
+            $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'GBP', 50, $this->date(21), $ownerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
+            $this->app->saleSailRepo->saveOpportunity($opportunity);
+
+            $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
+            $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] Sale Sail demo fixture skipped: ' . $e->getMessage());
+        }
+    }
+
     /** Standing fixture: a Work Plaza service-principal credential bound to an API-only demo service account. */
     private function seedAppCredentials(): void
     {
@@ -1904,6 +1963,8 @@ final class DemoSeeder
                 'demo-drawer-owner@northwind.example' => 'Drawer Admin (Doc Drawer)',
                 'demo-data-admin@northwind.example' => 'Data Administrator (submits changes)',
                 'demo-data-manager@northwind.example' => 'Data Manager (approves changes)',
+                'demo-sales-rep@northwind.example' => 'Sales Representative (Sale Sail)',
+                'demo-sales-manager@northwind.example' => 'Sales Manager (Sale Sail transfers and reports)',
             ],
             'servers' => count($this->servers),
             'services' => count($this->services),

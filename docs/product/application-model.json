@@ -739,6 +739,40 @@
       ],
       "label": "Work Plaza Product Inventory Manager",
       "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries."
+    },
+    {
+      "id": "app:sale_sail:sales_manager",
+      "type": "sale_sail",
+      "scope": "tenant",
+      "purpose": "Owns the Sale Sail pipeline: reviews conversion/forecast reports and transfers qualified leads into Tiny Tickets customers and draft contracts.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "label": "Sales Manager",
+      "description": "Owns the Sale Sail pipeline: reviews lead conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts."
+    },
+    {
+      "id": "app:sale_sail:sales_rep",
+      "type": "sale_sail",
+      "scope": "tenant",
+      "purpose": "Works Sale Sail leads and opportunities, logs activities and completes cold-call checklists.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Sales Representative",
+      "description": "Works Sale Sail leads and opportunities: records calls, emails and meetings, updates checklist steps and advances pipeline stages."
+    },
+    {
+      "id": "app:sale_sail:inbound_agent",
+      "type": "sale_sail_inbound",
+      "scope": "tenant",
+      "purpose": "Application principal that posts captured inbound emails to Sale Sail's inbound endpoint.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Sales Inbound Mail Agent",
+      "description": "Application principal for the inbound mail agent: posts captured emails to Sale Sail where they become lead activities or new isolated leads."
     }
   ],
   "components": [
@@ -3458,6 +3492,38 @@
       "issues": [],
       "docs": [
         "docs/jobs.md"
+      ]
+    },
+    {
+      "id": "sale_sail_crm",
+      "label": "Sale Sail sales CRM workspace (plugin app)",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Tenant-toggleable built-in sales CRM app with isolated prospect companies/contacts, leads, opportunities, activities, a configurable cold-call-to-sale checklist assistant, currency-grouped pipeline reports, optional inbound mail capture through a dedicated sale_sail_inbound token, and an explicit qualified-lead transfer into Tiny Tickets customers, contacts and draft contracts behind a cross-app grant boundary with narrow provider permissions.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "config/plugins.json",
+        "src/Modules/SaleSailModule.php",
+        "src/Services/SaleSailService.php",
+        "src/Services/TinyTicketsCustomerApi.php",
+        "src/Data/Json/JsonSaleSailRepository.php",
+        "public/assets/js/pages/sale-sail.js",
+        "docs/sale-sail.md"
+      ],
+      "issues": [],
+      "docs": [
+        "docs/sale-sail.md"
       ]
     }
   ],
@@ -6417,6 +6483,40 @@
         "Multiple workers atomically lease distinct jobs; crashes reclaim expired leases and failures retry with backoff/dead-letter",
         "Payloads never store plaintext secrets and errors/results are inspectable via CLI without credential exposure",
         "Tenant cascade deletion removes tenant jobs while exports exclude runtime queue state"
+      ]
+    },
+    {
+      "id": "DEC-056",
+      "title": "Add Sale Sail as a built-in sales CRM app with isolated prospects and grant-scoped transfer into Tiny Tickets",
+      "status": "accepted",
+      "date": "2026-12-20",
+      "context": "Teams need pre-contract CRM pipeline and cold-call assistance without polluting Tiny Tickets customer records; transferred prospects must respect tenant grants and actor permissions without broadening sales roles into general customer administration.",
+      "decision": "Add built-in manifest app sale_sail with own module/API prefix/frontend module, five tenant JSON documents with DTO/repository contracts, data-driven forms and checklist/stage-probability config, currency-aware pipeline reports, inbound capture via dedicated sale_sail_inbound token or mail_gateway core token, tenant export/clone/delete, and cross-app grants to Tiny Tickets customers/contracts. Sale Sail roles receive narrow provider permissions (customers.sale_sail.read/transfer) backed by TinyTicketsCustomerApi and CustomerService provider methods, not broad Tiny Tickets customer/contract UI permissions. Transfer validates inputs, pre-checks duplicates and compensates partial Tiny Tickets writes; converted records remain immutable audit links.",
+      "rationale": "Keeps pre-contract prospect data isolated and auditable while reusing the platform plugin, grant and tenant lifecycle machinery and preserving least-privilege separation between CRM work and Tiny Tickets master data.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Store prospects directly in Tiny Tickets customer tables",
+        "Add external CRM dependency",
+        "Grant sales roles broad Tiny Tickets customer/contract management",
+        "Create a separate silo database outside tenant export/delete"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Prospect records stay isolated until explicit transfer and are included in full tenant export/clone but omitted from blueprints",
+        "Transfer runs through a grant + narrow actor-permission boundary and validates/compensates before marking leads converted",
+        "Sales roles cannot open the general Tiny Tickets Customers/Contracts UI solely through Sale Sail permissions",
+        "Inbound capture uses a dedicated sale_sail_inbound API token or existing core mail gateway token"
       ]
     }
   ]

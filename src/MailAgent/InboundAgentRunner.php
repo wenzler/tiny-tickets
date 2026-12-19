@@ -55,7 +55,7 @@ final class InboundAgentRunner
     public function runOnce(): array
     {
         $state = $this->loadState();
-        $stats = ['received' => 0, 'forwarded' => 0, 'ignored' => 0];
+        $stats = ['received' => 0, 'forwarded' => 0, 'ignored' => 0, 'saleSailForwarded' => 0];
         foreach ($this->accounts as $email => $account) {
             $imapConfig = $account['imap'];
             $folder = (string) ($account['inboundFolder'] ?? $imapConfig['folder'] ?? 'INBOX');
@@ -142,6 +142,25 @@ final class InboundAgentRunner
                     } catch (\Throwable $e) {
                         $stats['ignored']++;
                         $this->log('Inbound forward failed: ' . $e->getMessage());
+                    }
+                    // Optional CRM capture: forward the same whitelisted message to
+                    // Sale Sail, where it becomes a lead activity or a new lead.
+                    if (!empty($account['saleSailInbound']) || !empty($this->config['saleSailInbound'])) {
+                        try {
+                            $crm = $this->api->saleSailInbound([
+                                'from' => $final['from'] ?? $fromEmail,
+                                'fromName' => $final['fromName'] ?? '',
+                                'subject' => $final['subject'] ?? '',
+                                'messageId' => $final['messageId'] ?? '',
+                                'body' => $final['body'] ?? '',
+                            ]);
+                            if (($crm['status'] ?? '') === 'accepted') {
+                                $stats['saleSailForwarded']++;
+                                $this->log('Inbound email forwarded to Sale Sail (' . ($crm['createdLead'] ?? false ? 'new lead' : 'lead activity') . ').');
+                            }
+                        } catch (\Throwable $e) {
+                            $this->log('Sale Sail inbound forward failed: ' . $e->getMessage());
+                        }
                     }
                     $this->markSeenAndState($client, $imapConfig, $uid, $state, $stateKey, $meta['uidValidity'], $lastUid);
                 }

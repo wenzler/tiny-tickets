@@ -156,6 +156,7 @@ or `{"action": "drop", "reason": "…"}`, `{"action": "reject", "reason": "…"}
 - A non-empty `domainWhitelist` is required; messages from other sender domains are ignored.
 - It runs account filter plugins and forwards accepted messages to `POST /api/agent/mail/inbound`.
 - Core **never creates tickets** from inbound mail. It only appends a public reply when `In-Reply-To`/`References` matches the `Message-ID` of a previously queued notification for an incident **and** the sender email matches the incident requester email. Everything else is ignored. Attachments are not supported.
+- **Optional Sale Sail CRM forwarding:** set `"saleSailInbound": true` on an account (or at the top level of the agent config) to also post each whitelisted, filter-accepted message to `POST /api/sale-sail/inbound`. Sale Sail uses it as an inbound email activity on an existing lead matched by sender email, or creates an isolated prospect company/contact/lead for an unknown sender; `messageId` de-duplicates retries. Forwarding happens after the core inbound attempt, is logged separately (`saleSailForwarded` run stat) and cannot change the core incident reply result. The token/service account needs `app:sale_sail:inbound.receive` (assign the `app:sale_sail:inbound_agent` role and use a dedicated `sale_sail_inbound` API token) or `core:mail.agent` (for example a `core:message_gateway` service account with a `mail_gateway` token). See [`sale-sail.md`](sale-sail.md).
 
 Example config skeleton:
 
@@ -171,6 +172,7 @@ Example config skeleton:
       "email": "servicedesk@example.org",
       "inboundFolder": "INBOX",
       "imap": { "host": "imap.example.org", "port": 993, "encryption": "ssl", "username": "servicedesk@example.org", "password": "…", "tlsVerify": true },
+      "saleSailInbound": false,
       "filters": []
     }
   ]
@@ -188,5 +190,6 @@ Example config skeleton:
 | POST | `/api/agent/mail/bounce` | Report DSN bounce by `{messageId, recipient?, diagnostic?}`. |
 | POST | `/api/agent/mail/heartbeat` | Record agent name/version/accounts/last error heartbeat. |
 | POST | `/api/agent/mail/inbound` | Skeleton inbound reply submission `{accountEmail, from, inReplyTo, references, body}`. |
+| POST | `/api/sale-sail/inbound` | Optional Sale Sail CRM capture `{from, fromName?, subject?, messageId?, body}` (separate Sale Sail module; use a `sale_sail_inbound` token with `app:sale_sail:inbound.receive` or a `mail_gateway` token with `core:mail.agent`). |
 
 Bearer API tokens bypass CSRF (they are not ambient session cookies) and are bound to the owning user's tenant. Tokens are further restricted by their type; mail gateway endpoints require the user to hold the `message_gateway` role and a token granting `mail.agent`.

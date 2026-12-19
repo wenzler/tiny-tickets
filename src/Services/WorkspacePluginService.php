@@ -15,6 +15,7 @@ final class WorkspacePluginService
     public const FILE = 'workspace_plugins.json';
     public const PROJECTS = 'scope_crepe';
     public const DOC_DRAWER = 'doc_drawer';
+    public const SALE_SAIL = 'sale_sail';
     private const CATALOG = [
         self::PROJECTS => [
             'id' => self::PROJECTS,
@@ -50,6 +51,24 @@ final class WorkspacePluginService
                 'icon' => 'bi-plus-lg',
                 'href' => '/drawer?new=1',
                 'permission' => 'app:doc_drawer:drawer.edit',
+            ],
+        ],
+        self::SALE_SAIL => [
+            'id' => self::SALE_SAIL,
+            'moduleId' => 'sale_sail',
+            'label' => 'Sale Sail',
+            'brand' => 'Sale Sail',
+            'description' => 'Sales CRM workspace: leads, companies, contacts, opportunities, activities, a cold-call-to-sale checklist assistant, inbound email capture and qualified-lead transfer into Tiny Tickets.',
+            'railIcon' => 'bi-briefcase-fill',
+            'railShortLabel' => 'SS',
+            'entryRoute' => '/sale-sail',
+            'sidebarNote' => 'CRM pipeline and cold-call assistant',
+            'primaryAction' => [
+                'id' => 'new-lead',
+                'label' => 'New lead',
+                'icon' => 'bi-plus-lg',
+                'href' => '/sale-sail?new=1',
+                'permission' => 'app:sale_sail:manage',
             ],
         ],
     ];
@@ -102,6 +121,14 @@ final class WorkspacePluginService
         }
         if ($this->drawers !== null && isset($this->catalog[self::DOC_DRAWER]) && $this->drawers->drawersForTenant($tenantId) !== []) {
             $ids[] = self::DOC_DRAWER;
+        }
+        if (isset($this->catalog[self::SALE_SAIL])) {
+            foreach (['sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_activities.json'] as $file) {
+                if ($this->store->tenantFileExists($tenantId, $file)) {
+                    $ids[] = self::SALE_SAIL;
+                    break;
+                }
+            }
         }
         return $ids;
     }

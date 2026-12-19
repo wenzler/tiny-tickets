@@ -20,6 +20,7 @@ import privacy from './privacy.js';
 import projects from './projects.js';
 import docDrawer from './doc-drawer.js';
 import workPlaza from './work-plaza.js';
+import saleSail from './sale-sail.js';
 import platform from './platform.js';
 import routing from './routing.js';
 import supportQueues from './support-queues.js';
@@ -43,6 +44,7 @@ export const MODULES = [
   projects,
   docDrawer,
   workPlaza,
+  saleSail,
   platform,
   routing,
   supportQueues,

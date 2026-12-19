@@ -658,4 +658,35 @@ export class HttpDataSource {
   async previewPrivacyErasure(id) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/erasure/preview`, {})).data; }
   async executePrivacyErasure(id, payload) { return (await this.http.post(`/privacy/requests/${encodeURIComponent(id)}/erasure/execute`, payload)).data; }
   async getPrivacyRequestLinks(id) { return (await this.http.get(`/privacy/requests/${encodeURIComponent(id)}/links`)).data; }
+  // --- Sale Sail CRM app ---------------------------------------------------
+  async getSaleSailOverview() { return (await this.http.get('/sale-sail/overview')).data; }
+  async listSaleSailChecklist() { return (await this.http.get('/sale-sail/checklist')).data; }
+  async listSaleSailLeads(params = {}) { return (await this.http.get('/sale-sail/leads', params)).data; }
+  async getSaleSailLead(id) { return (await this.http.get(`/sale-sail/leads/${encodeURIComponent(id)}`)).data; }
+  async createSaleSailLead(payload) { return (await this.http.post('/sale-sail/leads', payload)).data; }
+  async updateSaleSailLead(id, payload) { return (await this.http.patch(`/sale-sail/leads/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailLead(id) { return (await this.http.delete(`/sale-sail/leads/${encodeURIComponent(id)}`)).data; }
+  async updateSaleSailLeadChecklist(id, itemId, done) { return (await this.http.post(`/sale-sail/leads/${encodeURIComponent(id)}/checklist/${encodeURIComponent(itemId)}`, { done })).data; }
+  async transferSaleSailLead(id, payload = {}) { return (await this.http.post(`/sale-sail/leads/${encodeURIComponent(id)}/transfer`, payload)).data; }
+  async listSaleSailOpportunities(params = {}) { return (await this.http.get('/sale-sail/opportunities', params)).data; }
+  async getSaleSailOpportunity(id) { return (await this.http.get(`/sale-sail/opportunities/${encodeURIComponent(id)}`)).data; }
+  async createSaleSailOpportunity(payload) { return (await this.http.post('/sale-sail/opportunities', payload)).data; }
+  async updateSaleSailOpportunity(id, payload) { return (await this.http.patch(`/sale-sail/opportunities/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailOpportunity(id) { return (await this.http.delete(`/sale-sail/opportunities/${encodeURIComponent(id)}`)).data; }
+  async updateSaleSailOpportunityChecklist(id, itemId, done) { return (await this.http.post(`/sale-sail/opportunities/${encodeURIComponent(id)}/checklist/${encodeURIComponent(itemId)}`, { done })).data; }
+  async listSaleSailCompanies(params = {}) { return (await this.http.get('/sale-sail/companies', params)).data; }
+  async createSaleSailCompany(payload) { return (await this.http.post('/sale-sail/companies', payload)).data; }
+  async updateSaleSailCompany(id, payload) { return (await this.http.patch(`/sale-sail/companies/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailCompany(id) { return (await this.http.delete(`/sale-sail/companies/${encodeURIComponent(id)}`)).data; }
+  async listSaleSailContacts(params = {}) { return (await this.http.get('/sale-sail/contacts', params)).data; }
+  async createSaleSailContact(payload) { return (await this.http.post('/sale-sail/contacts', payload)).data; }
+  async updateSaleSailContact(id, payload) { return (await this.http.patch(`/sale-sail/contacts/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailContact(id) { return (await this.http.delete(`/sale-sail/contacts/${encodeURIComponent(id)}`)).data; }
+  async listSaleSailActivities(params = {}) { return (await this.http.get('/sale-sail/activities', params)).data; }
+  async createSaleSailActivity(payload) { return (await this.http.post('/sale-sail/activities', payload)).data; }
+  async completeSaleSailActivity(id) { return (await this.http.post(`/sale-sail/activities/${encodeURIComponent(id)}/complete`, {})).data; }
+  async deleteSaleSailActivity(id) { return (await this.http.delete(`/sale-sail/activities/${encodeURIComponent(id)}`)).data; }
+  async getSaleSailCustomers() { return (await this.http.get('/sale-sail/customers')).data; }
+  async getSaleSailReports() { return (await this.http.get('/sale-sail/reports')).data; }
+  async postSaleSailInbound(payload) { return (await this.http.post('/sale-sail/inbound', payload)).data; }
 }

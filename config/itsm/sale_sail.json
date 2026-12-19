@@ -1,0 +1,83 @@
+{
+  "saleSail": {
+    "defaultCurrency": "GBP",
+    "sources": [
+      "outbound_call",
+      "inbound_email",
+      "referral",
+      "web",
+      "event",
+      "manual"
+    ],
+    "checklist": [
+      {
+        "id": "research_company",
+        "phase": "Prepare",
+        "label": "Research the company and its likely needs",
+        "hint": "Check the website, size and industry before dialling so the opener sounds relevant."
+      },
+      {
+        "id": "find_decision_maker",
+        "phase": "Prepare",
+        "label": "Identify the decision maker and their role",
+        "hint": "Know who can say yes and who only influences the decision."
+      },
+      {
+        "id": "confirm_person",
+        "phase": "Open",
+        "label": "Confirm you are speaking to the right person and ask permission",
+        "hint": "Ask: \"Is now a good time for a short call?\""
+      },
+      {
+        "id": "state_reason",
+        "phase": "Open",
+        "label": "State why you are calling in one sentence",
+        "hint": "Lead with the outcome you help similar companies achieve, not your product features."
+      },
+      {
+        "id": "ask_pain",
+        "phase": "Discover",
+        "label": "Ask an open question about their current pain",
+        "hint": "Listen for the problem in the prospect's own words and write it in the lead notes."
+      },
+      {
+        "id": "confirm_impact",
+        "phase": "Discover",
+        "label": "Confirm the impact and urgency of that pain",
+        "hint": "Ask what happens if nothing changes and why it matters now."
+      },
+      {
+        "id": "qualify_bant",
+        "phase": "Qualify",
+        "label": "Confirm budget, authority and timeline",
+        "hint": "Do not pitch a proposal until you know who signs, the budget range and the deadline."
+      },
+      {
+        "id": "agree_next_step",
+        "phase": "Qualify",
+        "label": "Agree a specific next step with a date",
+        "hint": "Never end on \"I'll send some information\" — book the follow-up or demo now."
+      },
+      {
+        "id": "send_recap",
+        "phase": "Advance",
+        "label": "Send a recap email and log the call",
+        "hint": "Recap the pain, agreed next step and date; log the activity on the lead."
+      },
+      {
+        "id": "update_pipeline",
+        "phase": "Advance",
+        "label": "Update the lead/opportunity and book follow-up",
+        "hint": "Set the next step, stage and expected close date so the pipeline stays accurate."
+      }
+    ],
+    "stageProbabilities": {
+      "prospecting": 10,
+      "qualification": 25,
+      "proposal": 50,
+      "negotiation": 75,
+      "won": 100,
+      "lost": 0
+    }
+  }
+}

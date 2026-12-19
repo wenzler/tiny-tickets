@@ -94,6 +94,18 @@ final class ApiClient
         return $this->request('POST', '/agent/mail/inbound', $body);
     }
 
+    /**
+     * Forward an inbound email to the Sale Sail CRM app. The token must hold
+     * the message-gateway role and the Sale Sail inbound permission (or
+     * core:mail.agent).
+     *
+     * @return array<string, mixed>
+     */
+    public function saleSailInbound(array $body): array
+    {
+        return $this->request('POST', '/sale-sail/inbound', $body);
+    }
+
     /** @return array<string, mixed> */
     private function request(string $method, string $path, ?array $body = null): array
     {

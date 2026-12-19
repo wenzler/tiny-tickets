@@ -1,0 +1,82 @@
+{
+  "id": "sale_sail_company",
+  "title": "Prospect company",
+  "submitLabel": "Save company",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Company name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 160,
+      "requiredMessage": "Enter a company name."
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "prospect",
+      "options": [
+        {
+          "value": "prospect",
+          "label": "Prospect"
+        },
+        {
+          "value": "active",
+          "label": "Active customer"
+        },
+        {
+          "value": "dormant",
+          "label": "Dormant"
+        }
+      ]
+    },
+    {
+      "name": "website",
+      "label": "Website",
+      "type": "url",
+      "col": 6,
+      "maxLength": 200,
+      "placeholder": "https://example.com"
+    },
+    {
+      "name": "industry",
+      "label": "Industry",
+      "type": "text",
+      "col": 6,
+      "maxLength": 80
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 4,
+      "maxLength": 60
+    },
+    {
+      "name": "city",
+      "label": "City",
+      "type": "text",
+      "col": 4,
+      "maxLength": 80
+    },
+    {
+      "name": "country",
+      "label": "Country",
+      "type": "text",
+      "col": 4,
+      "maxLength": 80
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 2000
+    }
+  ]
+}

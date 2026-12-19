@@ -1,0 +1,604 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
+
+let dom = createDom();
+installGlobals(dom);
+
+const { store } = await import('../../public/assets/js/core/store.js');
+const { dataSource } = await import('../../public/assets/js/data/index.js');
+const { renderSaleSailPage } = await import('../../public/assets/js/pages/sale-sail.js');
+const { renderShell } = await import('../../public/assets/js/ui/shell.js');
+const { renderSaleSailSidebar, hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
+const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.js')).default;
+const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
+
+const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
+const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer'];
+const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
+
+const originalMethods = {};
+function stubDataSource(methods) {
+  for (const [name, impl] of Object.entries(methods)) {
+    if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
+    dataSource[name] = impl;
+  }
+}
+
+function baseMeta() {
+  return {
+    app: { name: 'Tiny Tickets', version: '1.9.0' },
+    workspacePlugins: {
+      available: {
+        tiny_tickets: { id: 'tiny_tickets', label: 'Tiny Tickets', brand: 'Tiny Tickets', enabled: true, railIcon: 'bi-ticket-perforated-fill', railShortLabel: 'TT', entryRoute: '/dashboard' },
+        sale_sail: { id: 'sale_sail', label: 'Sale Sail', brand: 'Sale Sail', enabled: true, railIcon: 'bi-briefcase-fill', railShortLabel: 'SS', entryRoute: '/sale-sail', sidebarNote: 'CRM pipeline and cold-call assistant' },
+      },
+      enabled: ['tiny_tickets', 'sale_sail'], canManage: true,
+    },
+    platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
+    roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
+    saleSailOwners: [{ id: 'usr_rep', label: 'Dana Rep' }],
+    saleSailCompanies: [{ id: 'ssc_1', label: 'Harbour Logistics' }],
+    saleSailContacts: [{ id: 'ssp_1', label: 'Priya Nair' }],
+    saleSailLeads: [{ id: 'ssl_1', label: 'Harbour Logistics · Priya Nair' }],
+    saleSailOpportunities: [{ id: 'sso_1', label: 'Harbour managed service' }],
+    saleSailActivities: [],
+  };
+}
+
+function baseOverview(overrides = {}) {
+  return {
+    counts: { openLeads: 2, openOpportunities: 1, companies: 2, activities: 2 },
+    pipeline: {
+      currencies: [{ currency: 'GBP', openValue: 24000, weightedValue: 12000, wonValue: 0 }],
+      stages: [
+        { stage: 'proposal', count: 1, values: [{ currency: 'GBP', value: 24000 }] },
+        { stage: 'won', count: 0, values: [] },
+      ],
+    },
+    checklist: { items: 10, percent: 50 },
+    recentLeads: [{
+      id: 'ssl_1', companyName: 'Harbour Logistics', contactName: 'Priya Nair', email: 'priya@harbour.example',
+      source: 'outbound_call', status: 'working', checklistDone: 5, checklistTotal: 10,
+    }],
+    recentActivities: [{
+      id: 'ssa_1', leadId: 'ssl_1', type: 'call', direction: 'outbound', subject: 'Discovery call',
+      done: true, createdAt: '2026-12-19T09:00:00Z', source: 'manual', leadLabel: 'Harbour Logistics',
+    }],
+    permissions: { canManage: true, canTransfer: true, canViewReports: true },
+    ...overrides,
+  };
+}
+
+function makeLead(complete = false) {
+  return {
+    id: 'ssl_1', companyName: 'Harbour Logistics', contactName: 'Priya Nair', email: 'priya@harbour.example',
+    phone: '+44 7700 900110', jobTitle: 'Operations Director', source: 'outbound_call',
+    status: complete ? 'qualified' : 'working', rating: 'warm', ownerId: 'usr_rep',
+    estimatedValue: 24000, currency: 'GBP', nextStep: 'Book discovery call', notes: 'Shared inbox pain.',
+    checklistDone: complete ? 2 : 1, checklistTotal: 2, checklistPercent: complete ? 100 : 50, checklistComplete: complete,
+    transferReady: complete,
+    checklistState: {
+      done: complete ? 2 : 1, total: 2, percent: complete ? 100 : 50, complete,
+      missing: complete ? [] : ['agree_next_step'], next: complete ? null : 'agree_next_step',
+      items: [
+        { id: 'research_company', phase: 'Prepare', label: 'Research the company', hint: 'Know their sites and systems.', done: true },
+        { id: 'agree_next_step', phase: 'Advance', label: 'Agree the next step', hint: 'Book the next conversation.', done: complete },
+      ],
+    },
+    assistantPrompt: complete ? 'Checklist complete — ready to convert.' : '1 of 2 steps done. Next: Agree the next step.',
+    activities: [{
+      id: 'ssa_1', leadId: 'ssl_1', type: 'call', direction: 'outbound', subject: 'Discovery call',
+      body: 'Discussed triage pain.', done: false, createdAt: '2026-12-19T09:00:00Z',
+    }],
+    opportunities: [{ id: 'sso_1', name: 'Harbour managed service', stage: 'proposal', amount: 24000, currency: 'GBP', probability: 60, weightedAmount: 14400 }],
+    converted: false, convertedOrganisationId: null, convertedContactId: null, convertedContractId: null, convertedAt: null,
+  };
+}
+
+beforeEach(() => {
+  dom.window.close();
+  dom = createDom();
+  installGlobals(dom);
+  resetDomState(dom, store);
+  store.state.meta = baseMeta();
+  store.state.permissions = ['*'];
+  store.state.tenant = { id: 'ten_1', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC', brandColor: '#4f8cff' };
+  store.state.user = { id: 'usr_demo', name: 'Dana Demo', email: 'demo@example.test', roles: ['app:sale_sail:sales_manager'], roleLabel: 'Sales Manager', assignments: [] };
+});
+
+afterEach(() => {
+  for (const [name, impl] of Object.entries(originalMethods)) {
+    dataSource[name] = impl;
+    delete originalMethods[name];
+  }
+});
+
+test('Sale Sail is a manifest plugin app with its own module, sidebar tree and overview', async () => {
+  const manifest = pluginsJson.apps.find((app) => app.id === 'sale_sail');
+  assert.ok(manifest, 'sale_sail manifest app exists');
+  assert.equal(manifest.kind, 'app');
+  assert.equal(manifest.entryRoute, '/sale-sail');
+  assert.deepEqual(manifest.moduleIds, ['sale_sail']);
+  assert.deepEqual(manifest.frontendModules, ['sale-sail']);
+  assert.deepEqual(manifest.apiPrefixes, ['/api/sale-sail']);
+  assert.deepEqual(manifest.manifest.exposedScopes, ['leads:read', 'leads:write', 'opportunities:read', 'opportunities:write']);
+  assert.deepEqual(manifest.manifest.requestedGrants, [{ app: 'tiny_tickets', scopes: ['customers:read', 'customers:write', 'contracts:read', 'contracts:write'] }]);
+  const tinyTickets = pluginsJson.apps.find((app) => app.id === 'tiny_tickets');
+  assert.ok(tinyTickets.manifest.exposedScopes.includes('customers:read'));
+  assert.ok(tinyTickets.manifest.exposedScopes.includes('contracts:write'));
+  assert.equal(saleSailModule.id, 'sale_sail');
+  assert.equal(saleSailModule.plugin, 'sale_sail');
+  assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail'));
+  assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/leads/:id'));
+  assert.equal(activePluginForPath('/sale-sail/leads/ssl_1', baseMeta()), 'sale_sail');
+
+  const shell = renderShell({ path: '/sale-sail', title: 'Sale Sail', subtitle: '', contentHtml: '' });
+  assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Sale Sail');
+  renderSaleSailSidebar(shell, 'overview');
+  assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-sidebar]'));
+  assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="overview"].active'));
+  assert.ok(hydratePluginSidebar(shell, '/sale-sail/leads/ssl_1', 'sale_sail'));
+  assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="leads"].active'));
+  assert.match(shell.sidebarBodyEl.textContent, /Current lead[\s\S]*ssl_1/);
+
+  const created = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailOverview: async () => baseOverview(),
+    createSaleSailLead: async (payload) => {
+      created.push(payload);
+      return { id: 'ssl_new', companyName: payload.companyName, contactName: payload.contactName };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
+  const overviewEl = await waitFor(() => document.querySelector('[data-sale-sail-overview]'));
+  assert.match(overviewEl.querySelector('[data-sale-sail-stat="open-leads"]').textContent, /2/);
+  assert.match(overviewEl.querySelector('[data-sale-sail-pipeline-table]').textContent, /Proposal[\s\S]*24,000\.00/);
+  assert.match(overviewEl.querySelector('[data-sale-sail-recent-lead="ssl_1"]').textContent, /Harbour Logistics/);
+  assert.match(overviewEl.textContent, /Average checklist completion is 50%/);
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="overview"].active'));
+
+  document.querySelector('[data-sale-sail-new-lead]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New lead/);
+  await waitFor(() => modal.querySelector('select[name="ownerId"]'));
+  const ownerValues = Array.from(modal.querySelectorAll('select[name="ownerId"] option')).map((o) => o.value);
+  assert.ok(ownerValues.includes('usr_rep'));
+  modal.querySelector('input[name="companyName"]').value = 'Harbour Logistics';
+  modal.querySelector('input[name="contactName"]').value = 'Priya Nair';
+  modal.querySelector('input[name="email"]').value = 'priya@harbour.example';
+  modal.querySelector('input[name="estimatedValue"]').value = '18000';
+  modal.querySelector('select[name="ownerId"]').value = 'usr_rep';
+  modal.querySelector('input[name="nextStep"]').value = 'Book discovery call';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].companyName, 'Harbour Logistics');
+  assert.equal(created[0].email, 'priya@harbour.example');
+  assert.equal(created[0].ownerId, 'usr_rep');
+  assert.equal(created[0].estimatedValue, 18000);
+  await waitFor(() => window.location.hash === '#/sale-sail/leads/ssl_new');
+});
+
+test('Sale Sail leads list filters and lead detail toggles checklist, completes activity and transfers to Tiny Tickets', async () => {
+  const listCalls = [];
+  const leads = [
+    makeLead(false),
+    { ...makeLead(true), id: 'ssl_2', companyName: 'Acme Manufacturing', contactName: 'Sam Lee', email: 'sam@acme.example', status: 'qualified' },
+  ];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailLeads: async (params) => {
+      listCalls.push(params);
+      const items = leads.filter((lead) => (!params.status || lead.status === params.status)
+        && (!params.search || `${lead.companyName} ${lead.contactName} ${lead.email}`.toLowerCase().includes(String(params.search).toLowerCase())));
+      return { items, counts: { new: 0, working: 1, qualified: 1, converted: 0, disqualified: 0 } };
+    },
+    updateSaleSailLeadChecklist: async (id, itemId, done) => { listCalls.push({ checklist: { id, itemId, done } }); return {}; },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
+  const card = await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_1"]'));
+  assert.match(card.textContent, /Harbour Logistics · Priya Nair/);
+  assert.match(card.textContent, /Checklist 1\/2/);
+  assert.ok(document.querySelector('[data-sale-sail-new-lead]'));
+  document.querySelector('[data-sale-sail-status-filter="qualified"]').click();
+  await waitFor(() => listCalls.some((call) => call.status === 'qualified'));
+  await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_1"]') === null);
+  assert.ok(document.querySelector('[data-sale-sail-lead="ssl_2"]'));
+  const searchForm = document.querySelector('[data-sale-sail-lead-search]');
+  searchForm.querySelector('input[name="search"]').value = 'acme';
+  searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => listCalls.some((call) => call.status === 'qualified' && call.search === 'acme'));
+
+  let lead = makeLead(false);
+  const checklistCalls = [];
+  const activityCompletions = [];
+  const transfers = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailLead: async () => lead,
+    updateSaleSailLeadChecklist: async (id, itemId, done) => {
+      checklistCalls.push({ id, itemId, done });
+      lead = makeLead(done);
+    },
+    completeSaleSailActivity: async (id) => {
+      activityCompletions.push(id);
+      lead = { ...lead, activities: lead.activities.map((activity) => (activity.id === id ? { ...activity, done: true } : activity)) };
+      return lead.activities[0];
+    },
+    transferSaleSailLead: async (id, payload) => {
+      transfers.push({ id, payload });
+      lead = {
+        ...lead, status: 'converted', converted: true, transferReady: false,
+        convertedOrganisationId: 'org_new', convertedContactId: 'ctc_new', convertedContractId: 'ctr_new', convertedAt: '2026-12-19T11:00:00Z',
+      };
+      return { transferred: true, lead };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="leads"].active'));
+  assert.ok(document.querySelector('[data-sale-sail-transfer-lead]').disabled, 'transfer stays disabled until the checklist is complete');
+  assert.match(document.querySelector('[data-sale-sail-assistant-prompt]').textContent, /1 of 2 steps done/);
+
+  document.querySelector('[data-sale-sail-complete-activity="ssa_1"]').click();
+  await waitFor(() => activityCompletions.length === 1);
+  assert.equal(activityCompletions[0], 'ssa_1');
+  await waitFor(() => !document.querySelector('[data-sale-sail-complete-activity="ssa_1"]'));
+
+  const checkbox = await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]'));
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => checklistCalls.length === 1);
+  assert.deepEqual(checklistCalls[0], { id: 'ssl_1', itemId: 'agree_next_step', done: true });
+  await waitFor(() => !document.querySelector('[data-sale-sail-transfer-lead]').disabled);
+
+  document.querySelector('[data-sale-sail-transfer-lead]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Convert & transfer Harbour Logistics/);
+  assert.match(modal.textContent, /creates a Tiny Tickets customer organisation and contact/i);
+  await waitFor(() => modal.querySelector('input[name="contractName"]'));
+  assert.equal(modal.querySelector('input[name="opportunityName"]').value, 'Harbour Logistics — Priya Nair');
+  modal.querySelector('select[name="stage"]').value = 'proposal';
+  modal.querySelector('input[name="amount"]').value = '24000';
+  modal.querySelector('input[name="probability"]').value = '60';
+  const contractToggle = modal.querySelector('input[name="createContract"]');
+  contractToggle.checked = true;
+  contractToggle.dispatchEvent(new Event('change', { bubbles: true }));
+  modal.querySelector('input[name="contractName"]').value = 'Managed service desk agreement';
+  modal.querySelector('input[name="contractReference"]').value = 'CTR-2026-014';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => transfers.length === 1);
+  assert.equal(transfers[0].id, 'ssl_1');
+  assert.equal(transfers[0].payload.stage, 'proposal');
+  assert.equal(transfers[0].payload.amount, 24000);
+  assert.equal(transfers[0].payload.probability, 60);
+  assert.equal(transfers[0].payload.createContract, true);
+  assert.equal(transfers[0].payload.contractName, 'Managed service desk agreement');
+  assert.equal(transfers[0].payload.contractReference, 'CTR-2026-014');
+  const converted = await waitFor(() => document.querySelector('[data-sale-sail-converted]'));
+  assert.match(converted.textContent, /Transferred into Tiny Tickets/);
+  assert.match(converted.textContent, /org_new/);
+  assert.match(converted.textContent, /ctr_new/);
+});
+
+test('Sale Sail companies, contacts and activities support isolated CRUD and completion actions', async () => {
+  const companies = [{
+    id: 'ssc_1', name: 'Harbour Logistics', status: 'prospect', website: 'https://harbour.example', industry: 'Transport',
+    phone: '+44 20 7946 0110', city: 'Bristol', country: 'United Kingdom', description: 'Regional haulier',
+    source: 'manual', converted: false, contactCount: 1,
+  }];
+  const contacts = [{
+    id: 'ssp_1', companyId: 'ssc_1', companyName: 'Harbour Logistics', name: 'Priya Nair', email: 'priya@harbour.example',
+    phone: '+44 7700 900110', jobTitle: 'Operations Director', notes: 'Decision maker', converted: false,
+  }];
+  const activities = [{
+    id: 'ssa_1', leadId: 'ssl_1', leadLabel: 'Harbour Logistics · Priya Nair', type: 'call', direction: 'outbound',
+    subject: 'Cold call — first contact', body: 'Spoke to operations director.', done: false, createdAt: '2026-12-19T09:00:00Z',
+  }, {
+    id: 'ssa_2', leadId: 'ssl_2', leadLabel: 'Acme', type: 'email', direction: 'inbound',
+    subject: 'Re: Pricing request', body: 'They asked about managed service pricing.', done: true, source: 'inbound_email', createdAt: '2026-12-19T10:00:00Z',
+  }];
+  const createdCompanies = [];
+  const updatedCompanies = [];
+  const deletedContacts = [];
+  const createdContacts = [];
+  const completedActivities = [];
+  const createdActivities = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailCompanies: async () => ({ items: companies, total: companies.length }),
+    listSaleSailContacts: async () => ({ items: contacts, total: contacts.length }),
+    createSaleSailCompany: async (payload) => {
+      createdCompanies.push(payload);
+      const company = { id: 'ssc_new', source: 'manual', converted: false, contactCount: 0, ...payload };
+      companies.push(company);
+      return company;
+    },
+    updateSaleSailCompany: async (id, payload) => {
+      updatedCompanies.push({ id, payload });
+      const index = companies.findIndex((company) => company.id === id);
+      companies[index] = { ...companies[index], ...payload };
+      return companies[index];
+    },
+    deleteSaleSailContact: async (id) => {
+      deletedContacts.push(id);
+      const index = contacts.findIndex((contact) => contact.id === id);
+      if (index >= 0) contacts.splice(index, 1);
+      return { deleted: true, id };
+    },
+    createSaleSailContact: async (payload) => {
+      createdContacts.push(payload);
+      const contact = { id: 'ssp_new', converted: false, companyName: 'Harbour Logistics', ...payload };
+      contacts.push(contact);
+      return contact;
+    },
+    listSaleSailActivities: async () => ({ items: activities, total: activities.length }),
+    completeSaleSailActivity: async (id) => {
+      completedActivities.push(id);
+      const index = activities.findIndex((activity) => activity.id === id);
+      activities[index] = { ...activities[index], done: true, completedAt: '2026-12-19T11:00:00Z' };
+      return activities[index];
+    },
+    createSaleSailActivity: async (payload) => {
+      createdActivities.push(payload);
+      const activity = { id: 'ssa_new', done: false, createdAt: '2026-12-19T12:00:00Z', ...payload };
+      activities.push(activity);
+      return activity;
+    },
+  });
+
+  await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
+  const companyCard = await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_1"]'));
+  assert.match(companyCard.textContent, /Harbour Logistics/);
+  assert.match(companyCard.textContent, /Isolated in Sale Sail/);
+  assert.match(companyCard.textContent, /1 contact/);
+  const contactCard = document.querySelector('[data-sale-sail-contact="ssp_1"]');
+  assert.match(contactCard.textContent, /Priya Nair/);
+  assert.match(contactCard.textContent, /Harbour Logistics/);
+
+  document.querySelector('[data-sale-sail-new-company]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New prospect company/);
+  modal.querySelector('input[name="name"]').value = 'Severn Retail';
+  modal.querySelector('input[name="industry"]').value = 'Retail';
+  modal.querySelector('input[name="city"]').value = 'Cardiff';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdCompanies.length === 1);
+  assert.equal(createdCompanies[0].name, 'Severn Retail');
+  assert.equal(createdCompanies[0].industry, 'Retail');
+  await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_new"]'));
+
+  document.querySelector('[data-sale-sail-edit-company="ssc_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit Harbour Logistics/);
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  assert.equal(modal.querySelector('input[name="name"]').value, 'Harbour Logistics');
+  modal.querySelector('input[name="name"]').value = 'Harbour Logistics Ltd';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updatedCompanies.length === 1);
+  assert.equal(updatedCompanies[0].id, 'ssc_1');
+  assert.equal(updatedCompanies[0].payload.name, 'Harbour Logistics Ltd');
+  await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_1"]').textContent.includes('Harbour Logistics Ltd'));
+
+  document.querySelector('[data-sale-sail-new-contact]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('select[name="companyId"]').value = 'ssc_1';
+  modal.querySelector('input[name="name"]').value = 'Tom Reed';
+  modal.querySelector('input[name="email"]').value = 'tom.reed@harbour.example';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdContacts.length === 1);
+  assert.equal(createdContacts[0].companyId, 'ssc_1');
+  assert.equal(createdContacts[0].name, 'Tom Reed');
+  await waitFor(() => document.querySelector('[data-sale-sail-contact="ssp_new"]'));
+
+  const deleteButton = await waitFor(() => document.querySelector('[data-sale-sail-delete-contact="ssp_1"]'));
+  deleteButton.click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deletedContacts.length === 1);
+  assert.equal(deletedContacts[0], 'ssp_1');
+  await waitFor(() => !document.querySelector('[data-sale-sail-contact="ssp_1"]'));
+
+  await renderSaleSailPage({ path: '/sale-sail/activities', query: {}, params: {} });
+  const activityCard = await waitFor(() => document.querySelector('[data-sale-sail-activity="ssa_1"]'));
+  assert.match(activityCard.textContent, /Cold call — first contact/);
+  assert.match(document.querySelector('[data-sale-sail-activity="ssa_2"]').textContent, /Inbound email/);
+  document.querySelector('[data-sale-sail-complete-activity="ssa_1"]').click();
+  await waitFor(() => completedActivities.length === 1);
+  assert.equal(completedActivities[0], 'ssa_1');
+  await waitFor(() => !document.querySelector('[data-sale-sail-complete-activity="ssa_1"]'));
+
+  document.querySelector('[data-sale-sail-log-activity]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="subject"]'));
+  modal.querySelector('input[name="subject"]').value = 'Follow-up call booked';
+  modal.querySelector('textarea[name="body"]').value = 'Booked a technical discovery session for Friday.';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdActivities.length === 1);
+  assert.equal(createdActivities[0].subject, 'Follow-up call booked');
+  assert.equal(createdActivities[0].type, 'call');
+  assert.equal(createdActivities[0].body, 'Booked a technical discovery session for Friday.');
+});
+
+test('Sale Sail pipeline lists/filters opportunities, creates them and manages checklist, edits and deletes in detail', async () => {
+  const listCalls = [];
+  const created = [];
+  const baseOpp = {
+    id: 'sso_1', leadId: 'ssl_1', name: 'Harbour managed service', companyName: 'Harbour Logistics',
+    contactName: 'Priya Nair', email: 'priya@harbour.example', stage: 'proposal', amount: 24000, currency: 'GBP',
+    probability: 60, weightedAmount: 14400, expectedCloseDate: '2030-06-30', ownerId: 'usr_rep',
+    nextStep: 'Send proposal', notes: 'Pilot first', lostReason: '', closedAt: null,
+    checklistDone: 1, checklistTotal: 2, checklistPercent: 50, checklistComplete: false,
+    checklistState: {
+      done: 1, total: 2, percent: 50, complete: false, next: 'agree_next_step', missing: ['agree_next_step'],
+      items: [
+        { id: 'confirm_impact', phase: 'Qualify', label: 'Confirm business impact', hint: 'Tie pain to outcomes.', done: true },
+        { id: 'agree_next_step', phase: 'Advance', label: 'Agree the next step', hint: 'Secure a dated next action.', done: false },
+      ],
+    },
+    activities: [], converted: false,
+  };
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailOpportunities: async (params) => {
+      listCalls.push(params);
+      const items = [baseOpp].filter((opp) => (!params.stage || opp.stage === params.stage)
+        && (!params.search || `${opp.name} ${opp.companyName}`.toLowerCase().includes(String(params.search).toLowerCase())));
+      return { items, counts: { prospecting: 0, qualification: 0, proposal: 1, negotiation: 0, won: 0, lost: 0 } };
+    },
+    createSaleSailOpportunity: async (payload) => {
+      created.push(payload);
+      return { id: 'sso_new', ...payload };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/pipeline', query: {}, params: {} });
+  const card = await waitFor(() => document.querySelector('[data-sale-sail-opportunity="sso_1"]'));
+  assert.match(card.textContent, /Harbour managed service/);
+  assert.match(card.textContent, /Probability\s*60%/);
+  assert.match(card.textContent, /Checklist 1\/2/);
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="pipeline"].active'));
+  document.querySelector('[data-sale-sail-stage-filter="proposal"]').click();
+  await waitFor(() => listCalls.some((call) => call.stage === 'proposal'));
+  const searchForm = document.querySelector('[data-sale-sail-opportunity-search]');
+  searchForm.querySelector('input[name="search"]').value = 'harbour';
+  searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => listCalls.some((call) => call.stage === 'proposal' && call.search === 'harbour'));
+
+  document.querySelector('[data-sale-sail-new-opportunity]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New opportunity/);
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'Severn Retail managed service';
+  modal.querySelector('input[name="companyName"]').value = 'Severn Retail';
+  modal.querySelector('input[name="amount"]').value = '36000';
+  modal.querySelector('select[name="stage"]').value = 'qualification';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Severn Retail managed service');
+  assert.equal(created[0].companyName, 'Severn Retail');
+  assert.equal(created[0].amount, 36000);
+  assert.equal(created[0].stage, 'qualification');
+  await waitFor(() => window.location.hash === '#/sale-sail/opportunities/sso_new');
+
+  let opp = { ...baseOpp };
+  const checklistCalls = [];
+  const updates = [];
+  const deleted = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailOpportunity: async () => opp,
+    updateSaleSailOpportunityChecklist: async (id, itemId, done) => {
+      checklistCalls.push({ id, itemId, done });
+      opp = {
+        ...opp, checklistDone: 2, checklistPercent: 100, checklistComplete: true,
+        checklistState: { ...opp.checklistState, done: 2, percent: 100, complete: true, next: null, missing: [],
+          items: opp.checklistState.items.map((item) => (item.id === itemId ? { ...item, done } : item)) },
+      };
+      return opp;
+    },
+    updateSaleSailOpportunity: async (id, payload) => {
+      updates.push({ id, payload });
+      opp = { ...opp, ...payload };
+      return opp;
+    },
+    deleteSaleSailOpportunity: async (id) => {
+      deleted.push(id);
+      return { deleted: true, id };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/opportunities/sso_1', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]'));
+  assert.equal(document.querySelector('[data-page-title]').textContent, 'Harbour managed service');
+  assert.match(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent, /Harbour Logistics/);
+  assert.match(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent, /GBP 24,000\.00/);
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="pipeline"].active'));
+
+  const checkbox = document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]');
+  checkbox.checked = true;
+  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => checklistCalls.length === 1);
+  assert.deepEqual(checklistCalls[0], { id: 'sso_1', itemId: 'agree_next_step', done: true });
+  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Checklist complete'));
+
+  document.querySelector('[data-sale-sail-edit-opportunity]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit opportunity/);
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  assert.equal(modal.querySelector('input[name="name"]').value, 'Harbour managed service');
+  modal.querySelector('select[name="stage"]').value = 'negotiation';
+  modal.querySelector('input[name="nextStep"]').value = 'Agree contract terms';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].id, 'sso_1');
+  assert.equal(updates[0].payload.stage, 'negotiation');
+  assert.equal(updates[0].payload.nextStep, 'Agree contract terms');
+  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Negotiation'));
+
+  document.querySelector('[data-sale-sail-delete-opportunity]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deleted.length === 1);
+  assert.equal(deleted[0], 'sso_1');
+  await waitFor(() => window.location.hash === '#/sale-sail/pipeline');
+});
+
+test('Sale Sail renders granted Tiny Tickets customers and reports, with clear permission and grant errors', async () => {
+  let customersPayload = {
+    source: 'tiny_tickets',
+    organisations: [{ id: 'org_1', name: 'Harbour Logistics', code: 'HARB', status: 'active', accountManagerName: 'Alex Morgan', primaryContactName: 'Priya Nair' }],
+    contacts: [{ id: 'ctc_1', name: 'Priya Nair', email: 'priya@harbour.example', organisationName: 'Harbour Logistics' }],
+    contracts: [{ id: 'ctr_1', name: 'Managed service desk agreement', reference: 'CTR-2026-014', organisationName: 'Harbour Logistics', status: 'draft', endDate: null }],
+    counts: { organisations: 1, contacts: 1, contracts: 1 },
+  };
+  const reportsPayload = {
+    leads: { total: 4, converted: 1, conversionRate: 25, bySource: [{ source: 'outbound_call', total: 3, converted: 1 }, { source: 'inbound_email', total: 1, converted: 0 }] },
+    opportunities: { total: 2, open: 1, won: 1, lost: 0, winRate: 50, openValue: 24000, weightedValue: 12000, wonValue: 6000 },
+    pipeline: [
+      { stage: 'prospecting', count: 0, byCurrency: [] },
+      { stage: 'proposal', count: 1, byCurrency: [{ currency: 'GBP', value: 24000, weighted: 12000 }] },
+      { stage: 'won', count: 1, byCurrency: [{ currency: 'GBP', value: 6000, weighted: 6000 }] },
+    ],
+    checklist: { percent: 60, leadsComplete: 1, opportunitiesComplete: 1, total: 2 },
+  };
+  stubDataSource({
+    getSaleSailCustomers: async () => customersPayload,
+    getSaleSailReports: async () => reportsPayload,
+  });
+
+  await renderSaleSailPage({ path: '/sale-sail/customers', query: {}, params: {} });
+  const customersEl = await waitFor(() => document.querySelector('[data-sale-sail-customers]'));
+  assert.ok(customersEl.querySelector('[data-sale-sail-tt-organisation="org_1"]'));
+  assert.match(customersEl.querySelector('[data-sale-sail-tt-organisation="org_1"]').textContent, /Harbour Logistics/);
+  assert.match(customersEl.querySelector('[data-sale-sail-tt-contact="ctc_1"]').textContent, /Priya Nair/);
+  assert.match(customersEl.querySelector('[data-sale-sail-tt-contract="ctr_1"]').textContent, /CTR-2026-014/);
+  assert.match(customersEl.textContent, /Source: Tiny Tickets/);
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="customers"].active'));
+
+  stubDataSource({
+    getSaleSailCustomers: async () => { throw new Error('Missing cross-app grant scope contracts:read.'); },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/customers', query: {}, params: {} });
+  const customerError = await waitFor(() => document.querySelector('[data-sale-sail-customers-error]'));
+  assert.match(customerError.textContent, /Missing cross-app grant scope contracts:read/);
+
+  await renderSaleSailPage({ path: '/sale-sail/reports', query: {}, params: {} });
+  const reportsEl = await waitFor(() => document.querySelector('[data-sale-sail-reports]'));
+  assert.match(reportsEl.textContent, /Lead conversion by source/);
+  assert.match(reportsEl.querySelector('[data-sale-sail-report-sources]').textContent, /Outbound cold call[\s\S]*33%/);
+  assert.match(reportsEl.querySelector('[data-sale-sail-report-pipeline]').textContent, /Proposal[\s\S]*24,000\.00/);
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="reports"].active'));
+
+  stubDataSource({
+    getSaleSailReports: async () => { throw new Error('You do not have permission to view Sale Sail reports.'); },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/reports', query: {}, params: {} });
+  const reportsError = await waitFor(() => document.querySelector('[data-sale-sail-reports-error]'));
+  assert.match(reportsError.textContent, /Sale Sail reports are unavailable[\s\S]*do not have permission/);
+
+  store.state.permissions = ['app:sale_sail:manage'];
+  await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
+  await waitFor(() => document.querySelector('#app').textContent.includes('does not include permission to view Sale Sail'));
+});

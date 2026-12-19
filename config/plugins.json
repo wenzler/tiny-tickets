@@ -38,7 +38,11 @@
           "tasks:read",
           "approvals:read",
           "approvals:write",
-          "cmdb:reference"
+          "cmdb:reference",
+          "customers:read",
+          "customers:write",
+          "contracts:read",
+          "contracts:write"
         ],
         "requestedGrants": [],
         "moduleIds": [
@@ -371,6 +375,69 @@
       ],
       "apiPrefixes": [
         "/api/plaza"
+      ]
+    },
+    {
+      "id": "sale_sail",
+      "kind": "app",
+      "moduleId": "sale_sail",
+      "label": "Sale Sail",
+      "brand": "Sale Sail",
+      "version": "1.0.0",
+      "description": "Sales CRM workspace: leads, companies, contacts, opportunities, activities, a cold-call-to-sale checklist assistant, inbound email capture and qualified-lead transfer into Tiny Tickets.",
+      "railIcon": "bi-briefcase-fill",
+      "railShortLabel": "SS",
+      "entryRoute": "/sale-sail",
+      "sidebarNote": "CRM pipeline and cold-call assistant",
+      "primaryAction": {
+        "id": "new-lead",
+        "label": "New lead",
+        "icon": "bi-plus-lg",
+        "href": "/sale-sail?new=1",
+        "permission": "app:sale_sail:manage"
+      },
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "leads:read",
+          "leads:write",
+          "opportunities:read",
+          "opportunities:write"
+        ],
+        "requestedGrants": [
+          {
+            "app": "tiny_tickets",
+            "scopes": [
+              "customers:read",
+              "customers:write",
+              "contracts:read",
+              "contracts:write"
+            ]
+          }
+        ],
+        "moduleIds": [
+          "sale_sail"
+        ],
+        "frontendModules": [
+          "sale-sail"
+        ],
+        "apiPrefixes": [
+          "/api/sale-sail"
+        ]
+      },
+      "builtIn": true,
+      "alwaysEnabled": false,
+      "moduleIds": [
+        "sale_sail"
+      ],
+      "frontendModules": [
+        "sale-sail"
+      ],
+      "apiPrefixes": [
+        "/api/sale-sail"
       ]
     }
   ]

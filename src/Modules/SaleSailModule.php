@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Modules;
+
+use TinyTickets\App;
+use TinyTickets\Controllers\SaleSailController;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Router;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCompanyDTO;
+use TinyTickets\Dto\SaleSailContactDTO;
+use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailOpportunityDTO;
+
+/** Sale Sail CRM app: leads, isolated companies/contacts, opportunities, activities, reports and inbound mail. */
+final class SaleSailModule implements ModuleInterface
+{
+    public function id(): string
+    {
+        return 'sale_sail';
+    }
+
+    public function registerRoutes(Router $router, App $app): void
+    {
+        $controller = new SaleSailController($app->saleSailService, $app->auth);
+        $router->get('/api/sale-sail/overview', fn (Request $r, array $p = []) => $controller->overview($r));
+        $router->get('/api/sale-sail/checklist', fn (Request $r, array $p = []) => $controller->checklist($r));
+
+        $router->get('/api/sale-sail/leads', fn (Request $r, array $p = []) => $controller->leads($r));
+        $router->post('/api/sale-sail/leads', fn (Request $r, array $p = []) => $controller->createLead($r));
+        $router->get('/api/sale-sail/leads/{id}', fn (Request $r, array $p) => $controller->showLead($r, $p));
+        $router->patch('/api/sale-sail/leads/{id}', fn (Request $r, array $p) => $controller->updateLead($r, $p));
+        $router->delete('/api/sale-sail/leads/{id}', fn (Request $r, array $p) => $controller->deleteLead($r, $p));
+        $router->post('/api/sale-sail/leads/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->leadChecklist($r, $p));
+        $router->post('/api/sale-sail/leads/{id}/transfer', fn (Request $r, array $p) => $controller->transferLead($r, $p));
+
+        $router->get('/api/sale-sail/opportunities', fn (Request $r, array $p = []) => $controller->opportunities($r));
+        $router->post('/api/sale-sail/opportunities', fn (Request $r, array $p = []) => $controller->createOpportunity($r));
+        $router->get('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->showOpportunity($r, $p));
+        $router->patch('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->updateOpportunity($r, $p));
+        $router->delete('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->deleteOpportunity($r, $p));
+        $router->post('/api/sale-sail/opportunities/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->opportunityChecklist($r, $p));
+
+        $router->get('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->companies($r));
+        $router->post('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->createCompany($r));
+        $router->patch('/api/sale-sail/companies/{id}', fn (Request $r, array $p) => $controller->updateCompany($r, $p));
+        $router->delete('/api/sale-sail/companies/{id}', fn (Request $r, array $p) => $controller->deleteCompany($r, $p));
+
+        $router->get('/api/sale-sail/contacts', fn (Request $r, array $p = []) => $controller->contacts($r));
+        $router->post('/api/sale-sail/contacts', fn (Request $r, array $p = []) => $controller->createContact($r));
+        $router->patch('/api/sale-sail/contacts/{id}', fn (Request $r, array $p) => $controller->updateContact($r, $p));
+        $router->delete('/api/sale-sail/contacts/{id}', fn (Request $r, array $p) => $controller->deleteContact($r, $p));
+
+        $router->get('/api/sale-sail/activities', fn (Request $r, array $p = []) => $controller->activities($r));
+        $router->post('/api/sale-sail/activities', fn (Request $r, array $p = []) => $controller->createActivity($r));
+        $router->post('/api/sale-sail/activities/{id}/complete', fn (Request $r, array $p) => $controller->completeActivity($r, $p));
+        $router->delete('/api/sale-sail/activities/{id}', fn (Request $r, array $p) => $controller->deleteActivity($r, $p));
+
+        $router->get('/api/sale-sail/customers', fn (Request $r, array $p = []) => $controller->linkedCustomers($r));
+        $router->get('/api/sale-sail/reports', fn (Request $r, array $p = []) => $controller->reports($r));
+        $router->post('/api/sale-sail/inbound', fn (Request $r, array $p = []) => $controller->inbound($r));
+    }
+
+    public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
+    {
+        $meta['saleSail'] = $app->itsm->get('saleSail', []);
+        if (!$ctx->can('app:sale_sail:view')) {
+            return $meta;
+        }
+        $tenantId = $ctx->tenant->id;
+        $owners = [];
+        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+            if ($user->active) {
+                $owners[] = ['id' => $user->id, 'label' => $user->name];
+            }
+        }
+        $meta['saleSailOwners'] = $owners;
+        $meta['saleSailCompanies'] = array_map(
+            static fn (SaleSailCompanyDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name],
+            $app->saleSailRepo->companiesForTenant($tenantId)
+        );
+        $meta['saleSailContacts'] = array_map(
+            static fn (SaleSailContactDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->email !== '' ? ' · ' . $c->email : '')],
+            $app->saleSailRepo->contactsForTenant($tenantId)
+        );
+        $meta['saleSailLeads'] = array_map(
+            static fn (SaleSailLeadDTO $l): array => ['id' => $l->id, 'name' => $l->contactName, 'label' => $l->companyName . ' · ' . $l->contactName],
+            $app->saleSailRepo->leadsForTenant($tenantId)
+        );
+        $meta['saleSailOpportunities'] = array_map(
+            static fn (SaleSailOpportunityDTO $o): array => ['id' => $o->id, 'name' => $o->name, 'label' => $o->name],
+            $app->saleSailRepo->opportunitiesForTenant($tenantId)
+        );
+        $meta['saleSailActivities'] = array_map(
+            static fn (SaleSailActivityDTO $a): array => ['id' => $a->id, 'label' => $a->subject],
+            $app->saleSailRepo->activitiesForTenant($tenantId)
+        );
+        return $meta;
+    }
+}

@@ -268,6 +268,7 @@ export async function renderUsersPage(navCtx) {
     const typeOptions = [
       ['full', 'Full API (inherits user roles)'],
       ['mail_gateway', 'Mail gateway'],
+      ['sale_sail_inbound', 'Sale Sail inbound mail'],
       ['ci_register', 'CI discovery — register new only'],
       ['ci_register_update', 'CI discovery — register & update any'],
     ];

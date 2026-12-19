@@ -2863,6 +2863,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-drawer-owner@northwind.example' => ['app:doc_drawer:drawer_admin'],
         'demo-data-admin@northwind.example' => ['app:tiny_tickets:data_admin'],
         'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
+        'demo-sales-rep@northwind.example' => ['app:sale_sail:sales_rep'],
+        'demo-sales-manager@northwind.example' => ['app:sale_sail:sales_manager'],
     ];
     foreach ($expectedDemo as $email => $roles) {
         $account = $app->usersRepo->findByEmail($email);
@@ -3219,6 +3221,10 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(1, count($fixtureInbox), 'Work Plaza fixture appears in manager approval inbox');
     $enabledDemoPlugins = $app->workspacePlugins->enabledIds($tenant->id);
     ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
+    ok(in_array('sale_sail', $enabledDemoPlugins, true), 'demo tenant has Sale Sail plugin enabled');
+    same(2, count($app->saleSailRepo->leadsForTenant($tenant->id)), 'demo Sale Sail leads seeded');
+    same(1, count($app->saleSailRepo->opportunitiesForTenant($tenant->id)), 'demo Sale Sail opportunity seeded');
+    same(2, count($app->saleSailRepo->companiesForTenant($tenant->id)), 'demo Sale Sail prospect companies seeded');
     $demoCredentials = $app->appCredentials->credentialsForTenant($tenant->id, 'work_plaza');
     ok(count($demoCredentials) >= 1 && $demoCredentials[0]['active'] === true && $demoCredentials[0]['serviceUserName'] !== null, 'demo Work Plaza service-principal credential fixture seeded');
     ok(!array_key_exists('secretHash', $demoCredentials[0]) && !array_key_exists('clientSecret', $demoCredentials[0]), 'credential listings never expose secret material');
@@ -3366,6 +3372,11 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->vulnerabilitiesRepo->forTenant($tenant->id));
     same([], $app->groupsRepo->forTenant($tenant->id));
     same([], $app->slaLevelsRepo->forTenant($tenant->id));
+    same([], $app->saleSailRepo->leadsForTenant($tenant->id));
+    same([], $app->saleSailRepo->opportunitiesForTenant($tenant->id));
+    same([], $app->saleSailRepo->companiesForTenant($tenant->id));
+    same([], $app->saleSailRepo->contactsForTenant($tenant->id));
+    same([], $app->saleSailRepo->activitiesForTenant($tenant->id));
     ok($app->tenantsRepo->find($adminCtx->tenant->id) !== null, 'other tenant untouched');
     ok($app->usersRepo->findById($adminCtx->user->id) !== null, 'master admin untouched');
 });
@@ -12570,6 +12581,422 @@ test('Work Plaza product inventory transfers with full tenant bundles and cascad
     $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
     ok(!$app->store->tenantFileExists($cloneTenant->id, 'work_plaza_products.json'), 'product inventory removed with tenant deletion');
     $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
+});
+
+
+echo "\nSale Sail CRM app\n";
+
+test('Sale Sail manifest, permissions, checklist assistant, transfer, grants and reports work end to end', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $catalog = $app->pluginCatalog->find('sale_sail');
+    ok($catalog !== null, 'Sale Sail is registered as a built-in plugin app');
+    same('app', $catalog['kind'] ?? null);
+    same('/sale-sail', $catalog['entryRoute'] ?? null);
+    same(['sale_sail'], $catalog['moduleIds'] ?? null);
+    same(['/api/sale-sail'], $catalog['apiPrefixes'] ?? null);
+    same(['leads:read', 'leads:write', 'opportunities:read', 'opportunities:write'], $catalog['manifest']['exposedScopes'] ?? null);
+    same(['customers:read', 'customers:write', 'contracts:read', 'contracts:write'], $app->appGrants->requestedScopes('sale_sail', 'tiny_tickets'));
+    foreach (['app:sale_sail:view', 'app:sale_sail:manage', 'app:sale_sail:transfer', 'app:sale_sail:reports.view', 'app:sale_sail:inbound.receive'] as $perm) {
+        ok($app->itsm->roleIds() !== [] && $tenantAdminCtx->can($perm), 'tenant admin has Sale Sail permission ' . $perm);
+    }
+    ok(in_array('app:sale_sail:sales_rep', $app->itsm->roleIds(), true) && in_array('app:sale_sail:sales_manager', $app->itsm->roleIds(), true), 'Sale Sail roles are configured');
+
+    $enabled = $app->workspacePlugins->setEnabled($tenantAdminCtx, 'sale_sail', true);
+    ok(in_array('sale_sail', $enabled['enabled'] ?? $enabled, true), 'tenant admin can enable Sale Sail');
+    ok($app->platformService->isApiPathEnabled($tenantId, '/api/sale-sail/leads'), 'Sale Sail API is routed through plugin gating');
+
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Sale Sail Rep ' . $tag, 'email' => 'sales.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Sale Sail Manager ' . $tag, 'email' => 'sales.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $managerCtx = $app->auth->contextForUser($manager);
+    ok($repCtx->can('app:sale_sail:view') && $repCtx->can('app:sale_sail:manage'), 'sales rep can view and manage Sale Sail');
+    ok(!$repCtx->can('app:sale_sail:transfer') && !$repCtx->can('app:sale_sail:reports.view'), 'sales rep cannot transfer leads or view reports');
+    ok($managerCtx->can('app:sale_sail:transfer') && $managerCtx->can('app:sale_sail:reports.view'), 'sales manager can transfer leads and view reports');
+    ok(!$repCtx->can('app:tiny_tickets:customers.view') && !$repCtx->can('app:tiny_tickets:contracts.view'), 'sales rep does not gain direct Tiny Tickets customer/contract access');
+    ok(!$managerCtx->can('app:tiny_tickets:customers.manage') && !$managerCtx->can('app:tiny_tickets:contracts.manage'), 'sales manager does not gain broad Tiny Tickets customer/contract management');
+    ok($managerCtx->can('app:tiny_tickets:customers.sale_sail.transfer'), 'sales manager has the narrow transfer permission');
+
+    // Validation and isolated prospect records.
+    $invalid = expectHttp(fn () => $app->saleSailService->createLead($repCtx, ['companyName' => 'X', 'contactName' => '', 'email' => 'not-an-email']), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['companyName'], $invalid->details['fields']['contactName'], $invalid->details['fields']['email']), 'lead validation reports field errors');
+    $invalidVocab = expectHttp(fn () => $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Vocab Test ' . $tag, 'contactName' => 'Vocab Contact', 'email' => 'vocab.' . $tag . '@example.test',
+        'source' => 'carrier_pigeon', 'currency' => 'ZZZ', 'ownerId' => 'usr_missing_' . $tag,
+    ]), 422, 'validation_failed');
+    ok(isset($invalidVocab->details['fields']['source'], $invalidVocab->details['fields']['currency'], $invalidVocab->details['fields']['ownerId']), 'source, currency and owner are validated against configured/tenant options');
+    $invalidWebsite = expectHttp(fn () => $app->saleSailService->createCompany($repCtx, ['name' => 'Bad Website ' . $tag, 'website' => 'javascript:alert(1)']), 422, 'validation_failed');
+    ok(isset($invalidWebsite->details['fields']['website']), 'prospect company websites must be http(s) URLs');
+    $company = $app->saleSailService->createCompany($repCtx, [
+        'name' => 'Harbour Logistics ' . $tag, 'website' => 'https://harbour.example', 'industry' => 'Transport',
+        'phone' => '+44 20 7946 0110', 'city' => 'Bristol', 'country' => 'United Kingdom', 'status' => 'prospect',
+    ]);
+    same('manual', $company['source']);
+    $contact = $app->saleSailService->createContact($repCtx, [
+        'companyId' => $company['id'], 'name' => 'Priya Nair ' . $tag, 'email' => 'priya.' . $tag . '@harbour.example',
+        'phone' => '+44 7700 900110', 'jobTitle' => 'Operations Director',
+    ]);
+    same($company['id'], $contact['companyId']);
+    same($company['name'], $contact['companyName']);
+    $dupeContact = expectHttp(fn () => $app->saleSailService->createContact($repCtx, [
+        'companyId' => $company['id'], 'name' => 'Priya Duplicate', 'email' => 'priya.' . $tag . '@harbour.example',
+    ]), 422, 'validation_failed');
+    ok(isset($dupeContact->details['fields']['email']), 'duplicate Sale Sail contact email is rejected');
+    expectHttp(fn () => $app->saleSailService->deleteCompany($repCtx, $company['id']), 409, 'sale_sail_company_in_use');
+
+    $orgsBefore = count($app->customerService->organisations($tenantId));
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Harbour Logistics ' . $tag, 'contactName' => 'Priya Nair ' . $tag,
+        'email' => 'priya.' . $tag . '@harbour.example', 'phone' => '+44 7700 900110', 'jobTitle' => 'Operations Director',
+        'source' => 'outbound_call', 'status' => 'working', 'rating' => 'warm', 'ownerId' => $rep->id,
+        'estimatedValue' => 24000, 'currency' => 'GBP', 'nextStep' => 'Book discovery call', 'notes' => 'Shared inbox pain.',
+    ]);
+    same('working', $lead['status']);
+    ok($lead['checklistTotal'] >= 8 && $lead['checklistDone'] === 0 && !$lead['transferReady'], 'new lead starts with an incomplete cold-call checklist');
+    same($company['id'], $lead['companyId'], 'lead reuses the matching isolated prospect company');
+    same($contact['id'], $lead['contactId'], 'lead reuses the matching isolated prospect contact');
+    same($orgsBefore, count($app->customerService->organisations($tenantId)), 'Sale Sail lead/company/contact stay isolated from Tiny Tickets customers');
+    ok(!$app->saleSailService->leadShow($repCtx, $lead['id'])['transferReady']);
+
+    // Checklist walkthrough, assistant prompt, activities and opportunity.
+    foreach ($app->saleSailService->checklistTemplate() as $index => $item) {
+        $progress = $app->saleSailService->leadChecklist($repCtx, $lead['id'], $item['id'], ['done' => true]);
+        same($index + 1, $progress['checklistState']['done']);
+    }
+    $ready = $app->saleSailService->leadShow($repCtx, $lead['id']);
+    ok($ready['transferReady'] && $ready['checklistState']['complete'] && $ready['checklistState']['percent'] === 100, 'completing every checklist step readies the lead');
+    ok(str_contains((string) $ready['assistantPrompt'], 'ready to convert'), 'assistant prompt confirms the lead is ready to convert');
+    expectHttp(fn () => $app->saleSailService->leadChecklist($repCtx, $lead['id'], 'not-a-step', ['done' => true]), 422, 'validation_failed');
+    $invalidActivity = expectHttp(fn () => $app->saleSailService->createActivity($repCtx, [
+        'leadId' => $lead['id'], 'type' => 'call', 'subject' => 'Bad date call', 'dueAt' => 'tomorrow', 'ownerId' => 'usr_missing',
+    ]), 422, 'validation_failed');
+    ok(isset($invalidActivity->details['fields']['dueAt'], $invalidActivity->details['fields']['ownerId']), 'activity date and owner are validated');
+    $activity = $app->saleSailService->createActivity($repCtx, [
+        'leadId' => $lead['id'], 'type' => 'call', 'direction' => 'outbound', 'subject' => 'Discovery call ' . $tag,
+        'body' => 'Discussed triage pain and agreed a follow-up demo.',
+    ]);
+    ok(!$activity['done'] && $activity['leadId'] === $lead['id']);
+    $completedActivity = $app->saleSailService->completeActivity($repCtx, $activity['id']);
+    ok($completedActivity['done'] === true);
+    $opportunity = $app->saleSailService->createOpportunity($repCtx, [
+        'name' => 'Harbour managed service ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'proposal',
+        'amount' => 24000, 'currency' => 'GBP', 'probability' => '', 'expectedCloseDate' => '2030-06-30',
+        'ownerId' => $rep->id, 'nextStep' => 'Send proposal',
+    ]);
+    same(50, $opportunity['probability'], 'blank probability uses Sale Sail stage defaults');
+    same(12000.0, $opportunity['weightedAmount']);
+    $updatedOpp = $app->saleSailService->updateOpportunity($repCtx, $opportunity['id'], ['probability' => 60]);
+    same(14400.0, $updatedOpp['weightedAmount']);
+    $oppChecklist = $app->saleSailService->opportunityChecklist($repCtx, $opportunity['id'], 'agree_next_step', ['done' => true]);
+    ok(($oppChecklist['checklistState']['done'] ?? 0) >= 1, 'opportunity shares the checklist assistant');
+    expectHttp(fn () => $app->saleSailService->deleteLead($repCtx, $lead['id']), 409, 'sale_sail_lead_in_use');
+    expectHttp(fn () => $app->saleSailService->deleteContact($repCtx, $contact['id']), 409, 'sale_sail_contact_in_use');
+
+    // Transfer requires a complete checklist and transfer permission.
+    expectHttp(fn () => $app->saleSailService->transferLead($repCtx, $lead['id']), 403, 'sale_sail_transfer_forbidden');
+    $freshLead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Incomplete Prospect ' . $tag, 'contactName' => 'No Steps ' . $tag,
+        'email' => 'incomplete.' . $tag . '@example.test', 'source' => 'outbound_call',
+    ]);
+    $incomplete = expectHttp(fn () => $app->saleSailService->transferLead($managerCtx, $freshLead['id']), 409, 'checklist_incomplete');
+    ok(!empty($incomplete->details['missing']), 'incomplete transfer lists missing checklist steps');
+    $invalidTransfer = expectHttp(fn () => $app->saleSailService->transferLead($managerCtx, $lead['id'], [
+        'opportunityName' => 'x', 'stage' => 'bogus', 'amount' => -5, 'probability' => 150,
+        'expectedCloseDate' => '2030-02-31', 'nextStep' => str_repeat('n', 301),
+        'createContract' => true, 'contractName' => 'x', 'contractReference' => 'x',
+    ]), 422, 'validation_failed');
+    ok(isset(
+        $invalidTransfer->details['fields']['opportunityName'],
+        $invalidTransfer->details['fields']['stage'],
+        $invalidTransfer->details['fields']['amount'],
+        $invalidTransfer->details['fields']['probability'],
+        $invalidTransfer->details['fields']['expectedCloseDate'],
+        $invalidTransfer->details['fields']['nextStep'],
+        $invalidTransfer->details['fields']['contractName'],
+        $invalidTransfer->details['fields']['contractReference']
+    ), 'transfer validates opportunity and contract inputs before creating records');
+    same($orgsBefore, count($app->customerService->organisations($tenantId)), 'invalid transfer does not create Tiny Tickets records');
+    $transferred = $app->saleSailService->transferLead($managerCtx, $lead['id'], [
+        'opportunityName' => 'Harbour transferred opportunity ' . $tag, 'stage' => 'proposal', 'amount' => 24000,
+        'probability' => 60, 'expectedCloseDate' => '2030-06-30', 'nextStep' => 'Confirm pilot start',
+        'createContract' => true, 'contractName' => 'Managed service desk agreement ' . $tag, 'contractReference' => 'CTR-' . strtoupper($tag),
+    ]);
+    ok($transferred['transferred'] === true);
+    same('converted', $transferred['lead']['status']);
+    same($transferred['lead']['convertedOrganisationId'], $transferred['organisation']['id'] ?? null);
+    same($transferred['lead']['convertedContactId'], $transferred['contact']['id'] ?? null);
+    same($transferred['lead']['convertedContractId'], $transferred['contract']['id'] ?? null);
+    same('draft', $transferred['contract']['status'] ?? null);
+    same('CTR-' . strtoupper($tag), $transferred['contract']['reference'] ?? null);
+    same($orgsBefore + 1, count($app->customerService->organisations($tenantId)), 'transfer creates the Tiny Tickets customer organisation');
+    $ttContract = firstById(array_map(static fn ($c) => $c->toArray(), $app->customerService->contracts($tenantId)), $transferred['contract']['id']);
+    ok($ttContract !== null && $ttContract['organisationId'] === $transferred['organisation']['id'], 'draft contract is linked to the new Tiny Tickets organisation');
+    expectHttp(fn () => $app->saleSailService->updateLead($repCtx, $lead['id'], ['notes' => 'Should not change']), 409, 'lead_already_converted');
+    expectHttp(fn () => $app->saleSailService->deleteLead($repCtx, $lead['id']), 409, 'lead_already_converted');
+    expectHttp(fn () => $app->saleSailService->deleteContact($repCtx, $contact['id']), 409, 'sale_sail_contact_converted');
+    expectHttp(fn () => $app->saleSailService->updateContact($repCtx, $contact['id'], ['notes' => 'Should not drift']), 409, 'sale_sail_contact_converted');
+    expectHttp(fn () => $app->saleSailService->updateCompany($repCtx, $company['id'], ['name' => 'Drifted']), 409, 'sale_sail_company_converted');
+    expectHttp(fn () => $app->saleSailService->deleteOpportunity($repCtx, $transferred['opportunity']['id']), 409, 'lead_already_converted');
+
+    // Cross-app grant + TT permission boundary on linked customer views.
+    $linked = $app->saleSailService->linkedCustomers($managerCtx);
+    same('tiny_tickets', $linked['source']);
+    ok(in_array($transferred['organisation']['id'], array_column($linked['organisations'], 'id'), true), 'linked customers show transferred TT organisations');
+    ok(in_array($transferred['contract']['id'], array_column($linked['contracts'], 'id'), true), 'linked customers show TT contracts');
+    ok(in_array($transferred['contact']['id'], array_column($linked['contacts'], 'id'), true), 'linked customers show TT contacts');
+    ok(isset($app->saleSailService->linkedCustomers($repCtx)['organisations']), 'sales rep can view linked TT customers through the grant and role permissions');
+    expectHttp(fn () => $app->tinyTicketsCustomerApi->organisations($requesterCtx, 'sale_sail'), 403, 'sale_sail_customer_forbidden');
+    $requestedScopes = $app->appGrants->requestedScopes('sale_sail', 'tiny_tickets');
+    $app->platformService->setAppGrants($tenantAdminCtx, 'sale_sail', ['grants' => [['app' => 'tiny_tickets', 'scopes' => ['customers:read', 'customers:write', 'contracts:write']]]]);
+    $revoked = expectHttp(fn () => $app->saleSailService->linkedCustomers($managerCtx), 403, 'app_grant_missing');
+    same(['contracts:read'], $revoked->details['missingScopes'] ?? []);
+    $app->platformService->setAppGrants($tenantAdminCtx, 'sale_sail', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requestedScopes]]]);
+
+    // Reports and overview shapes.
+    expectHttp(fn () => $app->saleSailService->reports($repCtx), 403, 'sale_sail_reports_forbidden');
+    $reports = $app->saleSailService->reports($managerCtx);
+    ok($reports['leads']['total'] >= 2 && $reports['leads']['converted'] >= 1, 'reports count leads and conversions');
+    ok(in_array('outbound_call', array_column($reports['leads']['bySource'], 'source'), true), 'reports group leads by source');
+    ok(count($reports['pipeline']) === 6 && $reports['opportunities']['total'] >= 2, 'reports include pipeline stages and opportunities');
+    ok(isset($reports['pipeline'][0]['byCurrency']) && array_key_exists('byCurrency', $reports['pipeline'][0]), 'pipeline reports group values by currency');
+    $overview = $app->saleSailService->overview($repCtx);
+    ok(isset($overview['counts']['leads'], $overview['pipeline']['currencies'], $overview['checklist']['percent']), 'overview returns counts, currency-grouped pipeline and checklist summary');
+    ok(in_array('GBP', array_column($overview['pipeline']['currencies'], 'currency'), true), 'overview pipeline totals expose currency buckets');
+    same(false, $overview['permissions']['canTransfer']);
+    expectHttp(fn () => $app->saleSailService->overview($requesterCtx), 403, 'sale_sail_view_forbidden');
+
+    // HTTP API is plugin-gated.
+    $token = $app->userService->createApiToken($adminCtx, $manager->id, ['name' => 'Sale Sail HTTP ' . $tag, 'type' => 'full'])['token'];
+    $call = function (string $method, string $path) use ($app, $token): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    [$status, $payload] = $call('GET', '/api/sale-sail/overview');
+    same(200, $status);
+    ok(isset($payload['data']['counts']['leads']), 'Sale Sail HTTP overview returns service data');
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'sale_sail', false);
+    [$status, $payload] = $call('GET', '/api/sale-sail/leads');
+    same(403, $status);
+    same('plugin_disabled', $payload['error']['code'] ?? null);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'sale_sail', true);
+});
+
+test('Sale Sail inbound mail endpoint captures new leads, appends lead activities, deduplicates and checks permissions', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'sale_sail', true);
+    $inboundUser = $app->userService->create($adminCtx, [
+        'name' => 'Sale Sail Inbound ' . $tag, 'email' => 'sales.inbound.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:inbound_agent'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $inboundCtx = $app->auth->contextForUser($inboundUser);
+    ok($inboundCtx->can('app:sale_sail:inbound.receive') && !$inboundCtx->can('app:sale_sail:view'), 'inbound agent role can only receive inbound mail');
+    $before = count($app->saleSailRepo->leadsForTenant($tenantId));
+    $messageId = '<sale-sail-' . $tag . '@acme.example>';
+    $inbound = $app->saleSailService->inbound($inboundCtx, [
+        'from' => 'Jane Buyer <jane.buyer.' . $tag . '@acme.example>',
+        'fromName' => 'Jane Buyer',
+        'subject' => 'Pricing for managed service desk',
+        'messageId' => $messageId,
+        'body' => 'We are evaluating a new managed service desk and would like pricing.',
+    ]);
+    same('accepted', $inbound['status']);
+    same(true, $inbound['createdLead']);
+    ok($inbound['leadId'] !== null);
+    same($before + 1, count($app->saleSailRepo->leadsForTenant($tenantId)), 'unknown inbound sender creates an isolated Sale Sail lead');
+    expectHttp(fn () => $app->saleSailService->leadShow($inboundCtx, $inbound['leadId']), 403, 'sale_sail_view_forbidden');
+    $lead = $app->saleSailService->leadShow($tenantAdminCtx, $inbound['leadId']);
+    same('inbound_email', $lead['source']);
+    same('jane.buyer.' . $tag . '@acme.example', $lead['email']);
+    ok(str_contains($lead['companyName'], 'Jane Buyer') || str_contains($lead['companyName'], 'acme.example'), 'new inbound lead derives company from fromName or email domain');
+    ok(count($lead['activities']) === 1 && $lead['activities'][0]['source'] === 'inbound_email' && $lead['activities'][0]['direction'] === 'inbound', 'inbound message becomes an inbound email activity');
+    same(true, $lead['activities'][0]['done']);
+    $duplicate = $app->saleSailService->inbound($inboundCtx, [
+        'from' => 'jane.buyer.' . $tag . '@acme.example', 'subject' => 'Pricing for managed service desk',
+        'messageId' => $messageId, 'body' => 'We are evaluating a new managed service desk and would like pricing.',
+    ]);
+    same('duplicate', $duplicate['status']);
+    same('duplicate_message_id', $duplicate['reason']);
+    same($inbound['activityId'], $duplicate['activityId']);
+    same(1, count($app->saleSailRepo->activitiesForTenant($tenantId) ? array_filter($app->saleSailRepo->activitiesForTenant($tenantId), static fn ($a) => $a->externalId === $messageId) : []), 'duplicate Message-ID does not create another activity');
+    $followUp = $app->saleSailService->inbound($inboundCtx, [
+        'from' => 'jane.buyer.' . $tag . '@acme.example', 'subject' => 'Follow-up with site count',
+        'messageId' => '<sale-sail-followup-' . $tag . '@acme.example>', 'body' => 'We have three sites and 400 users.',
+    ]);
+    same('accepted', $followUp['status']);
+    same(false, $followUp['createdLead']);
+    same($inbound['leadId'], $followUp['leadId']);
+    $leadAfter = $app->saleSailService->leadShow($tenantAdminCtx, $inbound['leadId']);
+    same('working', $leadAfter['status']);
+    same(2, count($leadAfter['activities']), 'follow-up email appends to the existing lead');
+    $invalid = expectHttp(fn () => $app->saleSailService->inbound($inboundCtx, ['from' => 'not-an-email', 'body' => '']), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['from'], $invalid->details['fields']['body']));
+    $salesRep = $app->userService->create($adminCtx, [
+        'name' => 'No Inbound ' . $tag, 'email' => 'no.inbound.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    expectHttp(fn () => $app->saleSailService->inbound($app->auth->contextForUser($salesRep), ['from' => 'x@y.example', 'body' => 'hi']), 403, 'sale_sail_inbound_forbidden');
+
+    // The inbound_agent role cannot use a generic mail_gateway token; a dedicated Sale Sail inbound token works over HTTP.
+    $badToken = expectHttp(fn () => $app->userService->createApiToken($adminCtx, $inboundUser->id, [
+        'name' => 'Wrong type', 'type' => 'mail_gateway',
+    ]), 422, 'validation_failed');
+    ok(isset($badToken->details['fields']['type']), 'inbound_agent cannot create a general mail_gateway token');
+    $inboundToken = $app->userService->createApiToken($adminCtx, $inboundUser->id, [
+        'name' => 'Sale Sail inbound ' . $tag, 'type' => 'sale_sail_inbound',
+    ])['token'];
+    $inboundHttpMessageId = '<sale-sail-inbound-http-' . $tag . '@acme.example>';
+    $_SESSION = [];
+    $inboundRequest = new \TinyTickets\Core\Request('POST', '/api/sale-sail/inbound', [], [
+        'authorization' => 'Bearer ' . $inboundToken, 'content-type' => 'application/json',
+    ], json_encode([
+        'from' => 'inbound.agent.' . $tag . '@acme.example', 'fromName' => 'Inbound Agent Sender',
+        'subject' => 'Inbound via role token', 'messageId' => $inboundHttpMessageId, 'body' => 'Captured with sale_sail_inbound token.',
+    ]), [], '127.0.0.1');
+    $inboundResponse = @$app->handle($inboundRequest);
+    $app->auth->setRequest(null);
+    same(200, $inboundResponse->status);
+    ok(($inboundResponse->data['data']['status'] ?? null) === 'accepted' && ($inboundResponse->data['data']['createdLead'] ?? false) === true, 'sale_sail_inbound token posts inbound mail over HTTP');
+
+    // Existing message-gateway tokens (core:mail.agent) can also post through the HTTP endpoint.
+    $gateway = $app->userService->create($adminCtx, [
+        'name' => 'Sale Sail Gateway ' . $tag, 'email' => 'sales.gateway.' . $tag . '@northwind.example',
+        'roles' => ['core:message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Sale Sail inbound ' . $tag, 'type' => 'mail_gateway'])['token'];
+    $httpMessageId = '<sale-sail-http-' . $tag . '@example.test>';
+    $_SESSION = [];
+    $request = new \TinyTickets\Core\Request('POST', '/api/sale-sail/inbound', [], [
+        'authorization' => 'Bearer ' . $gatewayToken, 'content-type' => 'application/json',
+    ], json_encode([
+        'from' => 'gateway.sender.' . $tag . '@example.test', 'fromName' => 'Gateway Sender',
+        'subject' => 'Inbound through gateway', 'messageId' => $httpMessageId, 'body' => 'Captured through HTTP.',
+    ]), [], '127.0.0.1');
+    $response = @$app->handle($request);
+    $app->auth->setRequest(null);
+    same(200, $response->status);
+    ok(($response->data['data']['status'] ?? null) === 'accepted' && ($response->data['data']['createdLead'] ?? false) === true, 'gateway token posts inbound mail over HTTP');
+});
+
+test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant deletion', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $src = $app->tenantService->create($adminCtx, [
+        'name' => 'Sale Sail Source ' . $tag, 'slug' => 'sale-sail-src-' . strtolower($tag),
+        'supportEmail' => 'desk@salesail.example', 'timezone' => 'UTC',
+    ]);
+    $srcCtx = $app->auth->contextForUser($adminCtx->user, $src->id);
+    $owner = $app->userService->create($srcCtx, [
+        'name' => 'Clone Owner ' . $tag, 'email' => 'clone.owner.' . strtolower($tag) . '@salesail.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $company = $app->saleSailService->createCompany($srcCtx, ['name' => 'Clone Prospect ' . $tag, 'industry' => 'Retail']);
+    $contact = $app->saleSailService->createContact($srcCtx, ['companyId' => $company['id'], 'name' => 'Clone Contact ' . $tag, 'email' => 'clone.contact.' . strtolower($tag) . '@salesail.example']);
+    $lead = $app->saleSailService->createLead($srcCtx, [
+        'companyName' => $company['name'], 'contactName' => $contact['name'], 'email' => $contact['email'],
+        'source' => 'outbound_call', 'status' => 'qualified', 'rating' => 'hot', 'ownerId' => $owner->id,
+        'estimatedValue' => 18000, 'currency' => 'GBP',
+    ]);
+    $leadModel = $app->saleSailRepo->findLead($src->id, $lead['id']);
+    ok($leadModel !== null);
+    foreach ($app->saleSailService->checklistTemplate() as $item) {
+        $app->saleSailService->leadChecklist($srcCtx, $lead['id'], $item['id'], ['done' => true]);
+    }
+    $opportunity = $app->saleSailService->createOpportunity($srcCtx, [
+        'name' => 'Clone Opportunity ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'qualification',
+        'amount' => 18000, 'currency' => 'GBP', 'ownerId' => $owner->id,
+    ]);
+    $activity = $app->saleSailService->createActivity($srcCtx, [
+        'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'], 'type' => 'call',
+        'direction' => 'outbound', 'subject' => 'Clone discovery call',
+    ]);
+    $app->saleSailRepo->saveLead(new \TinyTickets\Dto\SaleSailLeadDTO(
+        id: $lead['id'], tenantId: $src->id, companyId: $company['id'], contactId: $contact['id'],
+        companyName: $lead['companyName'], contactName: $lead['contactName'], email: $lead['email'], phone: $lead['phone'],
+        jobTitle: $lead['jobTitle'], source: $lead['source'], status: $lead['status'], rating: $lead['rating'], ownerId: $owner->id,
+        estimatedValue: $lead['estimatedValue'], currency: $lead['currency'], notes: $lead['notes'], nextStep: $lead['nextStep'],
+        checklist: $leadModel->checklist, convertedOrganisationId: null, convertedContactId: null, convertedContractId: null,
+        convertedOpportunityId: $opportunity['id'], convertedAt: null, lastContactAt: null, createdAt: $leadModel->createdAt, updatedAt: $leadModel->updatedAt,
+    ));
+
+    $blueprint = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'blueprint']);
+    ok(!array_key_exists('saleSailLeads', $blueprint['sections']), 'blueprint export omits transactional Sale Sail prospect records');
+    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
+    same(1, count($bundle['sections']['saleSailLeads'] ?? []));
+    same(1, count($bundle['sections']['saleSailCompanies'] ?? []));
+    same(1, count($bundle['sections']['saleSailActivities'] ?? []));
+
+    $portable = $bundle;
+    foreach ($portable['sections']['users'] as &$userRow) {
+        if (is_array($userRow) && isset($userRow['email'])) {
+            $userRow['email'] = 'portable+' . strtolower($tag) . '+' . $userRow['email'];
+        }
+    }
+    unset($userRow);
+    $portable['integrity']['sectionsSha256'] = hash('sha256', json_encode($portable['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $portableSkip = $portable;
+    foreach ($portableSkip['sections']['users'] as &$skipUserRow) {
+        if (is_array($skipUserRow) && isset($skipUserRow['email'])) {
+            $skipUserRow['email'] = 'skip+' . strtolower($tag) . '+' . $skipUserRow['email'];
+        }
+    }
+    unset($skipUserRow);
+    $portableSkip['integrity']['sectionsSha256'] = hash('sha256', json_encode($portableSkip['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $skipClone = $app->tenantTransferService->cloneTenant($adminCtx, $portableSkip, [
+        'name' => 'Sale Sail Skip ' . $tag, 'slug' => 'sale-sail-skip-' . strtolower($tag), 'includeTransactions' => false,
+    ]);
+    $skipTenant = $app->tenantsRepo->find((string) $skipClone['tenant']['id']);
+    ok($skipTenant !== null);
+    same([], $app->saleSailRepo->leadsForTenant($skipTenant->id), 'includeTransactions=false skips Sale Sail CRM records');
+    same(0, $skipClone['counts']['saleSailLeads'] ?? null, 'skipped Sale Sail counts are zero');
+    $app->tenantService->delete($adminCtx, $skipTenant->id, ['confirmSlug' => $skipTenant->slug]);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $portable, ['name' => 'Sale Sail Clone ' . $tag, 'slug' => 'sale-sail-clone-' . strtolower($tag)]);
+    $cloneTenant = $app->tenantsRepo->find((string) $clone['tenant']['id']);
+    ok($cloneTenant !== null);
+    $cloneCompanies = $app->saleSailRepo->companiesForTenant($cloneTenant->id);
+    $cloneContacts = $app->saleSailRepo->contactsForTenant($cloneTenant->id);
+    $cloneLeads = $app->saleSailRepo->leadsForTenant($cloneTenant->id);
+    $cloneOpps = $app->saleSailRepo->opportunitiesForTenant($cloneTenant->id);
+    $cloneActivities = $app->saleSailRepo->activitiesForTenant($cloneTenant->id);
+    same(1, count($cloneCompanies));
+    same(1, count($cloneContacts));
+    same(1, count($cloneLeads));
+    same(1, count($cloneOpps));
+    same(1, count($cloneActivities));
+    ok($cloneCompanies[0]->id !== $company['id'] && $cloneLeads[0]->id !== $lead['id'] && $cloneOpps[0]->id !== $opportunity['id'] && $cloneActivities[0]->id !== $activity['id'], 'cloned Sale Sail records receive fresh ids');
+    same($cloneCompanies[0]->id, $cloneContacts[0]->companyId, 'cloned contacts reference cloned companies');
+    same($cloneCompanies[0]->id, $cloneLeads[0]->companyId, 'cloned leads reference cloned companies');
+    same($cloneContacts[0]->id, $cloneLeads[0]->contactId, 'cloned leads reference cloned contacts');
+    same($cloneLeads[0]->id, $cloneOpps[0]->leadId, 'cloned opportunities reference cloned leads');
+    same($cloneLeads[0]->id, $cloneActivities[0]->leadId, 'cloned activities reference cloned leads');
+    same($cloneOpps[0]->id, $cloneActivities[0]->opportunityId, 'cloned activities reference cloned opportunities');
+    same($cloneOpps[0]->id, $cloneLeads[0]->convertedOpportunityId, 'cloned converted-lead opportunity link is remapped');
+    ok($cloneLeads[0]->ownerId !== $owner->id && in_array($cloneLeads[0]->ownerId, array_map(static fn ($u) => $u->id, $app->usersRepo->forTenant($cloneTenant->id)), true), 'cloned Sale Sail owner references a cloned tenant user');
+    same($src->id, $company['tenantId']);
+    same(1, count($app->saleSailRepo->leadsForTenant($src->id)), 'source Sale Sail records remain untouched');
+
+    $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
+    foreach (['sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_activities.json'] as $file) {
+        ok(!$app->store->tenantFileExists($cloneTenant->id, $file), 'cloned CRM file removed with tenant: ' . $file);
+    }
+    same([], $app->saleSailRepo->leadsForTenant($cloneTenant->id));
+    $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
+    same([], $app->saleSailRepo->companiesForTenant($src->id));
+    same([], $app->saleSailRepo->leadsForTenant($src->id));
+    same([], $app->saleSailRepo->opportunitiesForTenant($src->id));
+    same([], $app->saleSailRepo->activitiesForTenant($src->id));
 });
 
 echo "\n----------------------------------------\n";

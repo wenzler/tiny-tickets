@@ -40,12 +40,14 @@ use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
 use TinyTickets\Services\ReportingReadModelService;
 use TinyTickets\Modules\NotificationSettingsModule;
+use TinyTickets\Modules\SaleSailModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\ServiceCatalogModule;
 use TinyTickets\Modules\SlaModule;
 use TinyTickets\Data\Json\JsonAssetRepository;
+use TinyTickets\Data\Json\JsonSaleSailRepository;
 use TinyTickets\Data\Json\JsonAttachmentRepository;
 use TinyTickets\Data\Json\JsonCategoryRepository;
 use TinyTickets\Data\Json\JsonDataListRepository;
@@ -176,6 +178,9 @@ use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\WorkPlazaInventoryService;
 use TinyTickets\Services\FulfilmentHookRegistry;
 use TinyTickets\Services\TinyTicketsPortalApi;
+use TinyTickets\Services\TinyTicketsCustomerApi;
+use TinyTickets\Services\LocalSaleSailCustomerApiClient;
+use TinyTickets\Services\SaleSailService;
 use TinyTickets\Services\LocalWorkPlazaApiClient;
 use TinyTickets\Services\AppGrantService;
 use TinyTickets\Services\AppCredentialService;
@@ -337,6 +342,9 @@ final class App
     public readonly AppCredentialService $appCredentials;
     public readonly AppTokenService $appTokens;
     public readonly TinyTicketsPortalApi $tinyTicketsPortalApi;
+    public readonly JsonSaleSailRepository $saleSailRepo;
+    public readonly TinyTicketsCustomerApi $tinyTicketsCustomerApi;
+    public readonly SaleSailService $saleSailService;
     public readonly PluginCatalog $pluginCatalog;
     public readonly PlatformService $platformService;
 
@@ -402,6 +410,7 @@ final class App
         $this->pirRepo = new JsonPirRepository($this->store);
         $this->improvementActionsRepo = new JsonImprovementActionRepository($this->store);
         $this->customerOrganisationsRepo = new JsonCustomerOrganisationRepository($this->store);
+        $this->saleSailRepo = new JsonSaleSailRepository($this->store);
         $this->customerContactsRepo = new JsonCustomerContactRepository($this->store);
         $this->customerSitesRepo = new JsonCustomerSiteRepository($this->store);
         $this->contractsRepo = new JsonContractRepository($this->store);
@@ -669,6 +678,7 @@ final class App
         $this->modules->register(new DrawerModule());
         $this->modules->register(new WorkPlazaModule());
         $this->modules->register(new TinyTicketsPortalModule());
+        $this->modules->register(new SaleSailModule());
 
         $this->metaService = new MetaService(
             $this->itsm,
@@ -711,6 +721,15 @@ final class App
             $this->appGrants
         );
         $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi), $this->workPlazaInventory);
+        // Sale Sail is an API consumer too: customer access goes through the
+        // Sale Sail provider client and Tiny Tickets' grant/permission boundary.
+        $this->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($this->customerService, $this->appGrants);
+        $this->saleSailService = new SaleSailService(
+            $this->saleSailRepo,
+            $this->itsm,
+            new LocalSaleSailCustomerApiClient($this->tinyTicketsCustomerApi),
+            $this->usersRepo
+        );
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

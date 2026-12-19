@@ -180,6 +180,22 @@ final class CustomerService
     public function createOrganisation(AuthContextDTO $ctx, array $input): CustomerOrganisationDTO
     {
         $this->requireCustomersManage($ctx);
+        return $this->persistNewOrganisation($ctx, $input, 'manual');
+    }
+
+    /**
+     * Provider-safe creation used by the Sale Sail transfer boundary. The caller
+     * must hold either the narrow provider permission or normal customer
+     * management rights; no general Tiny Tickets Customers UI access is granted.
+     */
+    public function createProviderOrganisation(AuthContextDTO $ctx, array $input): CustomerOrganisationDTO
+    {
+        $this->requireProviderTransfer($ctx);
+        return $this->persistNewOrganisation($ctx, $input, 'sale_sail');
+    }
+
+    private function persistNewOrganisation(AuthContextDTO $ctx, array $input, string $source): CustomerOrganisationDTO
+    {
         $errors = [];
         $clean = $this->validateOrganisation($ctx, $input, null, $errors);
         if ($errors !== []) {
@@ -196,7 +212,7 @@ final class CustomerService
             description: $clean['description'],
             directoryId: null,
             directoryScope: null,
-            source: 'manual',
+            source: $source,
             createdAt: $now,
             updatedAt: $now,
         );
@@ -238,6 +254,17 @@ final class CustomerService
     public function createContact(AuthContextDTO $ctx, array $input): CustomerContactDTO
     {
         $this->requireCustomersManage($ctx);
+        return $this->persistNewContact($ctx, $input, 'manual');
+    }
+
+    public function createProviderContact(AuthContextDTO $ctx, array $input): CustomerContactDTO
+    {
+        $this->requireProviderTransfer($ctx);
+        return $this->persistNewContact($ctx, $input, 'sale_sail');
+    }
+
+    private function persistNewContact(AuthContextDTO $ctx, array $input, string $source): CustomerContactDTO
+    {
         $errors = [];
         $clean = $this->validateContact($ctx, $input, null, $errors);
         if ($errors !== []) {
@@ -257,7 +284,7 @@ final class CustomerService
             preferredContactMethod: $clean['preferredContactMethod'],
             vip: $clean['vip'],
             active: $clean['active'],
-            source: 'manual',
+            source: $source,
             externalId: null,
             notes: $clean['notes'],
             createdAt: $now,
@@ -362,6 +389,17 @@ final class CustomerService
     public function createContract(AuthContextDTO $ctx, array $input): ContractDTO
     {
         $this->requireContractsManage($ctx);
+        return $this->persistNewContract($ctx, $input);
+    }
+
+    public function createProviderContract(AuthContextDTO $ctx, array $input): ContractDTO
+    {
+        $this->requireProviderTransfer($ctx);
+        return $this->persistNewContract($ctx, $input);
+    }
+
+    private function persistNewContract(AuthContextDTO $ctx, array $input): ContractDTO
+    {
         $errors = [];
         $clean = $this->validateContract($ctx, $input, null, $errors);
         if ($errors !== []) {
@@ -389,6 +427,25 @@ final class CustomerService
         );
         $this->contracts->save($contract);
         return $contract;
+    }
+
+    /** Remove records just created by an incomplete provider transfer (compensation). */
+    public function deleteProviderContact(AuthContextDTO $ctx, string $id): void
+    {
+        $this->requireProviderTransfer($ctx);
+        $this->contacts->delete($ctx->tenant->id, $id);
+    }
+
+    public function deleteProviderContract(AuthContextDTO $ctx, string $id): void
+    {
+        $this->requireProviderTransfer($ctx);
+        $this->contracts->delete($ctx->tenant->id, $id);
+    }
+
+    public function deleteProviderOrganisation(AuthContextDTO $ctx, string $id): void
+    {
+        $this->requireProviderTransfer($ctx);
+        $this->organisations->delete($ctx->tenant->id, $id);
     }
 
     public function updateContract(AuthContextDTO $ctx, string $id, array $input): ContractDTO
@@ -1016,6 +1073,18 @@ final class CustomerService
     {
         if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:customers.manage'])) {
             throw HttpException::forbidden('You do not have permission to manage customer records.');
+        }
+    }
+
+    private function requireProviderTransfer(AuthContextDTO $ctx): void
+    {
+        if (!$ctx->canAny([
+            'app:tiny_tickets:data.manage',
+            'app:tiny_tickets:data.approve',
+            'app:tiny_tickets:customers.manage',
+            'app:tiny_tickets:customers.sale_sail.transfer',
+        ])) {
+            throw HttpException::forbidden('You do not have permission to transfer customer records.', 'sale_sail_customer_forbidden');
         }
     }
 

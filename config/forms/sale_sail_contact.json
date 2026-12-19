@@ -1,0 +1,54 @@
+{
+  "id": "sale_sail_contact",
+  "title": "Prospect contact",
+  "submitLabel": "Save contact",
+  "fields": [
+    {
+      "name": "companyId",
+      "label": "Company",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "saleSailCompanies",
+      "emptyOption": "No company (independent contact)"
+    },
+    {
+      "name": "name",
+      "label": "Full name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a name."
+    },
+    {
+      "name": "email",
+      "label": "Email",
+      "type": "email",
+      "col": 6,
+      "maxLength": 190
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 3,
+      "maxLength": 60
+    },
+    {
+      "name": "jobTitle",
+      "label": "Job title",
+      "type": "text",
+      "col": 3,
+      "maxLength": 100
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 2000
+    }
+  ]
+}

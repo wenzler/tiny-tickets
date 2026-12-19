@@ -1,0 +1,144 @@
+{
+  "id": "sale_sail_opportunity",
+  "title": "Opportunity",
+  "submitLabel": "Save opportunity",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Opportunity name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 160,
+      "requiredMessage": "Enter an opportunity name."
+    },
+    {
+      "name": "leadId",
+      "label": "Linked lead",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "saleSailLeads",
+      "emptyOption": "Not linked to a lead"
+    },
+    {
+      "name": "companyName",
+      "label": "Company name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 160,
+      "requiredMessage": "Enter a company name."
+    },
+    {
+      "name": "contactName",
+      "label": "Contact name",
+      "type": "text",
+      "col": 3,
+      "maxLength": 120
+    },
+    {
+      "name": "email",
+      "label": "Email",
+      "type": "email",
+      "col": 3,
+      "maxLength": 190
+    },
+    {
+      "name": "stage",
+      "label": "Stage",
+      "type": "select",
+      "col": 4,
+      "default": "prospecting",
+      "options": [
+        {
+          "value": "prospecting",
+          "label": "Prospecting"
+        },
+        {
+          "value": "qualification",
+          "label": "Qualification"
+        },
+        {
+          "value": "proposal",
+          "label": "Proposal"
+        },
+        {
+          "value": "negotiation",
+          "label": "Negotiation"
+        },
+        {
+          "value": "won",
+          "label": "Won"
+        },
+        {
+          "value": "lost",
+          "label": "Lost"
+        }
+      ]
+    },
+    {
+      "name": "amount",
+      "label": "Amount",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "step": "0.01"
+    },
+    {
+      "name": "currency",
+      "label": "Currency",
+      "type": "text",
+      "col": 4,
+      "default": "GBP",
+      "maxLength": 3
+    },
+    {
+      "name": "probability",
+      "label": "Probability %",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "max": 100,
+      "help": "Leave blank to use the stage default."
+    },
+    {
+      "name": "expectedCloseDate",
+      "label": "Expected close date",
+      "type": "date",
+      "col": 4
+    },
+    {
+      "name": "ownerId",
+      "label": "Owner",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "saleSailOwners",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "nextStep",
+      "label": "Next step",
+      "type": "text",
+      "col": 12,
+      "maxLength": 300
+    },
+    {
+      "name": "lostReason",
+      "label": "Lost reason",
+      "type": "text",
+      "col": 6,
+      "maxLength": 500,
+      "help": "Only used when the stage is Lost."
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 5000
+    }
+  ]
+}

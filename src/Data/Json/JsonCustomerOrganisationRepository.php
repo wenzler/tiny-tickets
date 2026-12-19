@@ -52,4 +52,15 @@ final class JsonCustomerOrganisationRepository implements CustomerOrganisationRe
             $doc['items'][] = $organisation->toArray();
         }, self::DEFAULT_DOC);
     }
+
+    public function delete(string $tenantId, string $id): void
+    {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($id): void {
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'] = array_values(array_filter(
+                $items,
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
+        }, self::DEFAULT_DOC);
+    }
 }

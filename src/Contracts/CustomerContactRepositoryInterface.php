@@ -16,4 +16,6 @@ interface CustomerContactRepositoryInterface
     public function findByEmail(string $tenantId, string $email): ?CustomerContactDTO;
 
     public function save(CustomerContactDTO $contact): void;
+
+    public function delete(string $tenantId, string $id): void;
 }

@@ -9,6 +9,11 @@
       "app:doc_drawer:drawer.publish",
       "app:doc_drawer:drawer.review",
       "app:doc_drawer:drawer.view",
+      "app:sale_sail:inbound.receive",
+      "app:sale_sail:manage",
+      "app:sale_sail:reports.view",
+      "app:sale_sail:transfer",
+      "app:sale_sail:view",
       "app:scope_crepe:projects.ceremonies",
       "app:scope_crepe:projects.manage",
       "app:scope_crepe:projects.view",
@@ -23,6 +28,8 @@
       "app:tiny_tickets:contracts.manage",
       "app:tiny_tickets:contracts.view",
       "app:tiny_tickets:customers.manage",
+      "app:tiny_tickets:customers.sale_sail.read",
+      "app:tiny_tickets:customers.sale_sail.transfer",
       "app:tiny_tickets:customers.view",
       "app:tiny_tickets:data.manage",
       "app:tiny_tickets:improvement.manage",
@@ -380,6 +387,22 @@
       "app:tiny_tickets:reports.view",
       "app:tiny_tickets:tasks.view",
       "app:tiny_tickets:approvals.view"
+    ],
+    "app:sale_sail:sales_rep": [
+      "app:sale_sail:manage",
+      "app:sale_sail:view",
+      "app:tiny_tickets:customers.sale_sail.read"
+    ],
+    "app:sale_sail:sales_manager": [
+      "app:sale_sail:manage",
+      "app:sale_sail:reports.view",
+      "app:sale_sail:transfer",
+      "app:sale_sail:view",
+      "app:tiny_tickets:customers.sale_sail.read",
+      "app:tiny_tickets:customers.sale_sail.transfer"
+    ],
+    "app:sale_sail:inbound_agent": [
+      "app:sale_sail:inbound.receive"
     ]
   }
 }

@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Controllers;
+
+use TinyTickets\Core\HttpException;
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Services\AuthService;
+use TinyTickets\Services\SaleSailService;
+
+/** Sale Sail CRM app API facade (thin HTTP layer over SaleSailService). */
+final class SaleSailController
+{
+    public function __construct(
+        private readonly SaleSailService $saleSail,
+        private readonly AuthService $auth,
+    ) {
+    }
+
+    public function overview(Request $request): Response
+    {
+        return Response::json(['data' => $this->saleSail->overview($this->auth->requireContext())]);
+    }
+
+    public function checklist(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if (!$ctx->can('app:sale_sail:view')) {
+            throw HttpException::forbidden('You do not have permission to view Sale Sail records.', 'sale_sail_view_forbidden');
+        }
+        return Response::json(['data' => ['items' => $this->saleSail->checklistTemplate()]]);
+    }
+
+    public function leads(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->leads($ctx, $this->query($request, ['status', 'search', 'q']))]);
+    }
+
+    public function createLead(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createLead($ctx, $request->json())], 201);
+    }
+
+    public function showLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->leadShow($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->updateLead($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteLead($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function leadChecklist(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->leadChecklist($ctx, (string) ($params['id'] ?? ''), (string) ($params['itemId'] ?? ''), $request->json())]);
+    }
+
+    public function transferLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->transferLead($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function opportunities(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->opportunities($ctx, $this->query($request, ['stage', 'search', 'q']))]);
+    }
+
+    public function createOpportunity(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createOpportunity($ctx, $request->json())], 201);
+    }
+
+    public function showOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->opportunityShow($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->updateOpportunity($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteOpportunity($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function opportunityChecklist(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->opportunityChecklist($ctx, (string) ($params['id'] ?? ''), (string) ($params['itemId'] ?? ''), $request->json())]);
+    }
+
+    public function companies(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->companies($ctx, $this->query($request, ['search', 'q']))]);
+    }
+
+    public function createCompany(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createCompany($ctx, $request->json())], 201);
+    }
+
+    public function updateCompany(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->updateCompany($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteCompany(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteCompany($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function contacts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->contacts($ctx, $this->query($request, ['search', 'q']))]);
+    }
+
+    public function createContact(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createContact($ctx, $request->json())], 201);
+    }
+
+    public function updateContact(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->updateContact($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteContact(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteContact($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function activities(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->activities($ctx, $this->query($request, ['leadId', 'opportunityId', 'type']))]);
+    }
+
+    public function createActivity(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createActivity($ctx, $request->json())], 201);
+    }
+
+    public function completeActivity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->completeActivity($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function deleteActivity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteActivity($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function linkedCustomers(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->linkedCustomers($ctx)]);
+    }
+
+    public function reports(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->reports($ctx)]);
+    }
+
+    public function inbound(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->inbound($ctx, $request->json())]);
+    }
+
+    /**
+     * @param string[] $keys
+     * @return array<string, string>
+     */
+    private function query(Request $request, array $keys): array
+    {
+        $out = [];
+        foreach ($keys as $key) {
+            $value = $request->queryString($key, '');
+            if ($value !== null) {
+                $out[$key] = $value;
+            }
+        }
+        return $out;
+    }
+}

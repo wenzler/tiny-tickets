@@ -1,0 +1,93 @@
+{
+  "id": "sale_sail_transfer",
+  "title": "Transfer lead to Tiny Tickets",
+  "submitLabel": "Convert and transfer",
+  "fields": [
+    {
+      "name": "opportunityName",
+      "label": "Opportunity name",
+      "type": "text",
+      "col": 8,
+      "maxLength": 160,
+      "placeholder": "Leave blank to use company and contact"
+    },
+    {
+      "name": "stage",
+      "label": "Opportunity stage",
+      "type": "select",
+      "col": 4,
+      "default": "qualification",
+      "options": [
+        {
+          "value": "prospecting",
+          "label": "Prospecting"
+        },
+        {
+          "value": "qualification",
+          "label": "Qualification"
+        },
+        {
+          "value": "proposal",
+          "label": "Proposal"
+        },
+        {
+          "value": "negotiation",
+          "label": "Negotiation"
+        }
+      ]
+    },
+    {
+      "name": "amount",
+      "label": "Opportunity amount",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "step": "0.01"
+    },
+    {
+      "name": "probability",
+      "label": "Probability %",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "expectedCloseDate",
+      "label": "Expected close date",
+      "type": "date",
+      "col": 4
+    },
+    {
+      "name": "nextStep",
+      "label": "Next step",
+      "type": "text",
+      "col": 12,
+      "maxLength": 300
+    },
+    {
+      "name": "createContract",
+      "label": "Create a draft Tiny Tickets contract as well",
+      "type": "checkbox",
+      "switch": true,
+      "col": 12,
+      "default": false
+    },
+    {
+      "name": "contractName",
+      "label": "Draft contract name",
+      "type": "text",
+      "col": 6,
+      "maxLength": 120,
+      "placeholder": "e.g. Managed service desk"
+    },
+    {
+      "name": "contractReference",
+      "label": "Contract reference",
+      "type": "text",
+      "col": 6,
+      "maxLength": 60,
+      "placeholder": "e.g. CTR-2026-014"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ final class AppGrantService
     public const AUDIT_FILE = 'app_grant_audit.json';
     public const PROVIDER_TINY_TICKETS = 'tiny_tickets';
     public const APP_WORK_PLAZA = 'work_plaza';
+    public const APP_SALE_SAIL = 'sale_sail';
     public const DEFAULT_DOC = ['version' => 1, 'grants' => []];
     public const AUDIT_DOC = ['version' => 1, 'entries' => []];
     private const AUDIT_MAX = 250;
@@ -48,6 +49,10 @@ final class AppGrantService
         'assets:read' => 'Read CMDB assets/configuration items through the owning app API.',
         'cmdb:reference' => 'Look up minimal configuration item reference labels for portal form fields and validate CI selections.',
         'categories:read' => 'Read active tenant categories exposed by the owning app.',
+        'customers:read' => 'Read customer organisations and contacts through the safe Sale Sail projection when the acting user has the narrow Sale Sail provider read permission.',
+        'customers:write' => 'Create customer organisations and contacts when transferring a qualified lead, subject to the acting user\'s narrow Sale Sail transfer permission.',
+        'contracts:read' => 'Read customer contracts and entitlements through the safe Sale Sail projection when the acting user has the narrow Sale Sail provider read permission.',
+        'contracts:write' => 'Create draft customer contracts when transferring a qualified lead, subject to the acting user\'s narrow Sale Sail transfer permission.',
     ];
 
     public function __construct(

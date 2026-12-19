@@ -1,0 +1,170 @@
+{
+  "id": "sale_sail_lead",
+  "title": "Sales lead",
+  "submitLabel": "Save lead",
+  "fields": [
+    {
+      "name": "companyName",
+      "label": "Company name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 160,
+      "requiredMessage": "Enter a company name."
+    },
+    {
+      "name": "contactName",
+      "label": "Contact name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a contact name."
+    },
+    {
+      "name": "email",
+      "label": "Email",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "requiredMessage": "Enter an email address."
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 3,
+      "maxLength": 60
+    },
+    {
+      "name": "jobTitle",
+      "label": "Job title",
+      "type": "text",
+      "col": 3,
+      "maxLength": 100
+    },
+    {
+      "name": "source",
+      "label": "Lead source",
+      "type": "select",
+      "col": 4,
+      "default": "outbound_call",
+      "options": [
+        {
+          "value": "outbound_call",
+          "label": "Outbound cold call"
+        },
+        {
+          "value": "inbound_email",
+          "label": "Inbound email"
+        },
+        {
+          "value": "referral",
+          "label": "Referral"
+        },
+        {
+          "value": "web",
+          "label": "Website / inbound"
+        },
+        {
+          "value": "event",
+          "label": "Event"
+        },
+        {
+          "value": "manual",
+          "label": "Other / manual"
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "new",
+      "options": [
+        {
+          "value": "new",
+          "label": "New"
+        },
+        {
+          "value": "working",
+          "label": "Working"
+        },
+        {
+          "value": "qualified",
+          "label": "Qualified"
+        },
+        {
+          "value": "disqualified",
+          "label": "Disqualified"
+        }
+      ]
+    },
+    {
+      "name": "rating",
+      "label": "Rating",
+      "type": "select",
+      "col": 4,
+      "default": "warm",
+      "options": [
+        {
+          "value": "hot",
+          "label": "Hot"
+        },
+        {
+          "value": "warm",
+          "label": "Warm"
+        },
+        {
+          "value": "cold",
+          "label": "Cold"
+        }
+      ]
+    },
+    {
+      "name": "ownerId",
+      "label": "Owner",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "saleSailOwners",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "estimatedValue",
+      "label": "Estimated value",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "step": "0.01"
+    },
+    {
+      "name": "currency",
+      "label": "Currency",
+      "type": "text",
+      "col": 4,
+      "default": "GBP",
+      "maxLength": 3,
+      "placeholder": "GBP"
+    },
+    {
+      "name": "nextStep",
+      "label": "Next step",
+      "type": "text",
+      "col": 12,
+      "maxLength": 300,
+      "placeholder": "e.g. Book discovery call for Tuesday"
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 5000
+    }
+  ]
+}

@@ -355,6 +355,36 @@ export function renderWorkPlazaSidebar(shell, active = 'offerings') {
   shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active });
 }
 
+/** Sale Sail CRM app navigation tree. */
+export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '' } = {}) {
+  const groups = [
+    { label: 'Pipeline', icon: 'bi-briefcase', links: [
+      { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },
+      { key: 'leads', href: '#/sale-sail/leads', label: 'Leads & assistant', icon: 'bi-person-lines-fill' },
+      { key: 'pipeline', href: '#/sale-sail/pipeline', label: 'Opportunities', icon: 'bi-graph-up-arrow' },
+      { key: 'companies', href: '#/sale-sail/companies', label: 'Companies & contacts', icon: 'bi-buildings' },
+      { key: 'activities', href: '#/sale-sail/activities', label: 'Activities', icon: 'bi-activity' },
+    ] },
+    { label: 'Tiny Tickets & insight', icon: 'bi-ticket-perforated', links: [
+      { key: 'customers', href: '#/sale-sail/customers', label: 'Tiny Tickets customers', icon: 'bi-people-fill' },
+      { key: 'reports', href: '#/sale-sail/reports', label: 'Reports', icon: 'bi-clipboard-data' },
+    ] },
+  ];
+  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-sale-sail-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('');
+  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="Sale Sail navigation" data-sale-sail-sidebar>
+    ${groups.map((group) => `<div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi ${group.icon}" aria-hidden="true"></i>${escapeHtml(group.label)}</div>
+      <div class="tt-tree-links">${linksHtml(group.links)}</div>
+    </div>`).join('')}
+    ${leadId ? `<div class="tt-tree-group"><div class="tt-tree-label"><i class="bi bi-list-check" aria-hidden="true"></i>Current lead</div><div class="small text-body-secondary tt-mono">${escapeHtml(leadId)}</div></div>` : ''}
+  </nav>`;
+}
+
+export function renderSaleSailSidebar(shell, active = 'overview', leadId = '') {
+  if (!shell?.sidebarBodyEl) return;
+  shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId });
+}
+
 export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!shell?.sidebarBodyEl) return false;
   const meta = store.state.meta || {};
@@ -379,6 +409,19 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   }
   if (id === 'work_plaza') {
     renderWorkPlazaSidebar(shell, 'offerings');
+    return true;
+  }
+  if (id === 'sale_sail') {
+    const leadMatch = /^\/sale-sail\/leads\/([^/]+)/.exec(path);
+    let active = 'overview';
+    if (leadMatch) active = 'leads';
+    else if (path.startsWith('/sale-sail/leads')) active = 'leads';
+    else if (path.startsWith('/sale-sail/pipeline') || path.startsWith('/sale-sail/opportunities')) active = 'pipeline';
+    else if (path.startsWith('/sale-sail/companies')) active = 'companies';
+    else if (path.startsWith('/sale-sail/activities')) active = 'activities';
+    else if (path.startsWith('/sale-sail/customers')) active = 'customers';
+    else if (path.startsWith('/sale-sail/reports')) active = 'reports';
+    renderSaleSailSidebar(shell, active, leadMatch ? decodeURIComponent(leadMatch[1]) : '');
     return true;
   }
   return false;

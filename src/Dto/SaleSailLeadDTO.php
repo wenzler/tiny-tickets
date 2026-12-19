@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+/** Sales lead: an unqualified prospect owned by the Sale Sail app. */
+final class SaleSailLeadDTO
+{
+    public const STATUSES = ['new', 'working', 'qualified', 'converted', 'disqualified'];
+    public const RATINGS = ['hot', 'warm', 'cold'];
+
+    /**
+     * @param array<string, bool> $checklist
+     */
+    public function __construct(
+        public string $id,
+        public string $tenantId,
+        public ?string $companyId,
+        public ?string $contactId,
+        public string $companyName,
+        public string $contactName,
+        public string $email,
+        public string $phone,
+        public string $jobTitle,
+        public string $source,
+        public string $status,
+        public string $rating,
+        public ?string $ownerId,
+        public float $estimatedValue,
+        public string $currency,
+        public string $notes,
+        public string $nextStep,
+        public array $checklist,
+        public ?string $convertedOrganisationId = null,
+        public ?string $convertedContactId = null,
+        public ?string $convertedContractId = null,
+        public ?string $convertedOpportunityId = null,
+        public ?string $convertedAt = null,
+        public ?string $lastContactAt = null,
+        public string $createdAt = '',
+        public string $updatedAt = '',
+    ) {
+    }
+
+    public static function fromArray(array $data): self
+    {
+        $n = static fn (string $k): ?string => isset($data[$k]) && $data[$k] !== '' ? (string) $data[$k] : null;
+        $checklist = [];
+        if (is_array($data['checklist'] ?? null)) {
+            foreach ($data['checklist'] as $key => $value) {
+                if (is_string($key) && $key !== '') {
+                    $checklist[$key] = (bool) $value;
+                }
+            }
+        }
+        $status = (string) ($data['status'] ?? 'new');
+        $rating = (string) ($data['rating'] ?? 'warm');
+        return new self(
+            (string) ($data['id'] ?? ''),
+            (string) ($data['tenantId'] ?? ''),
+            $n('companyId'),
+            $n('contactId'),
+            (string) ($data['companyName'] ?? ''),
+            (string) ($data['contactName'] ?? ''),
+            strtolower(trim((string) ($data['email'] ?? ''))),
+            (string) ($data['phone'] ?? ''),
+            (string) ($data['jobTitle'] ?? ''),
+            (string) ($data['source'] ?? 'manual'),
+            in_array($status, self::STATUSES, true) ? $status : 'new',
+            in_array($rating, self::RATINGS, true) ? $rating : 'warm',
+            $n('ownerId'),
+            isset($data['estimatedValue']) && is_numeric($data['estimatedValue']) ? (float) $data['estimatedValue'] : 0.0,
+            strtoupper(trim((string) ($data['currency'] ?? 'GBP'))) ?: 'GBP',
+            (string) ($data['notes'] ?? ''),
+            (string) ($data['nextStep'] ?? ''),
+            $checklist,
+            $n('convertedOrganisationId'),
+            $n('convertedContactId'),
+            $n('convertedContractId'),
+            $n('convertedOpportunityId'),
+            $n('convertedAt'),
+            $n('lastContactAt'),
+            (string) ($data['createdAt'] ?? ''),
+            (string) ($data['updatedAt'] ?? ''),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'tenantId' => $this->tenantId,
+            'companyId' => $this->companyId,
+            'contactId' => $this->contactId,
+            'companyName' => $this->companyName,
+            'contactName' => $this->contactName,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'jobTitle' => $this->jobTitle,
+            'source' => $this->source,
+            'status' => $this->status,
+            'rating' => $this->rating,
+            'ownerId' => $this->ownerId,
+            'estimatedValue' => $this->estimatedValue,
+            'currency' => $this->currency,
+            'notes' => $this->notes,
+            'nextStep' => $this->nextStep,
+            'checklist' => $this->checklist,
+            'convertedOrganisationId' => $this->convertedOrganisationId,
+            'convertedContactId' => $this->convertedContactId,
+            'convertedContractId' => $this->convertedContractId,
+            'convertedOpportunityId' => $this->convertedOpportunityId,
+            'convertedAt' => $this->convertedAt,
+            'lastContactAt' => $this->lastContactAt,
+            'createdAt' => $this->createdAt,
+            'updatedAt' => $this->updatedAt,
+        ];
+    }
+}
