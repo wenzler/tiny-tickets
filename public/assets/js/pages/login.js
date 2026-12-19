@@ -1,40 +1,40 @@
 /**
- * Sign-in page. Unauthenticated users see a compact product overview and the
- * login form; successful login loads the session context and continues to the
- * page they originally requested.
+ * Neutral sign-in page showing the organisation ITSM heading, enabled module
+ * summaries from the public login context and the login form; successful login
+ * loads the session context and continues to the page originally requested.
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
-import { setButtonLoading } from '../core/dom.js';
+import { escapeHtml, setButtonLoading } from '../core/dom.js';
 import { mainAppHash } from '../core/main-app.js';
 
-const HERO_POINTS = [
-  { icon: 'bi-diagram-3', title: 'ITSM incident handling', text: 'Priority matrix, SLA clocks, workflow and a complete audit timeline.' },
-  { icon: 'bi-signpost-split', title: 'Routing that works for you', text: 'First-match rules with round robin, least-load or group queues.' },
-  { icon: 'bi-envelope-check', title: 'Private by default', text: 'Minimal update emails with unsubscribe links. Internal notes never leave the desk.' },
-  { icon: 'bi-buildings', title: 'Multi-tenant & role-aware', text: 'Separate workspaces, support groups and roles with strict server-side checks.' },
-];
-
 export function renderLoginPage() {
+  const loginContext = store.state.loginContext || {};
+  const companyName = String(loginContext.companyName || '').trim();
+  const modules = Array.isArray(loginContext.modules) ? loginContext.modules : [];
+  const headingText = companyName ? `${companyName} - ITSM` : 'ITSM';
+  const safeCompany = escapeHtml(companyName || 'this workspace');
   const app = renderPublicLayout({
+    showBrand: false,
+    footerNote: headingText,
     contentHtml: `
       <div class="tt-auth-wrap">
-        <section class="tt-auth-hero" aria-label="About Tiny Tickets">
-          <span class="tt-eyebrow"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Private ITSM incident desk</span>
-          <h1>Calm incident handling,<br><span>from report to resolution.</span></h1>
-          <p>Tiny Tickets keeps the essentials of IT service management in one focused place: clear priorities, transparent SLAs, sensible routing and respectful email updates.</p>
-          <div class="tt-hero-points">
-            ${HERO_POINTS.map((point) => `
-              <div class="tt-hero-point">
-                <i class="bi ${point.icon}" aria-hidden="true"></i>
-                <div><strong>${point.title}</strong><small>${point.text}</small></div>
+        <section class="tt-auth-hero" aria-label="${escapeHtml(headingText)}">
+          <span class="tt-eyebrow"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Welcome</span>
+          <h1 data-login-heading>${companyName ? `${escapeHtml(companyName)} - <span>ITSM</span>` : '<span>ITSM</span>'}</h1>
+          <p>Welcome to ${safeCompany}. Sign in to use the modules enabled for this workspace.</p>
+          ${modules.length ? `<div class="tt-hero-points" data-login-modules aria-label="Enabled modules">
+            ${modules.map((module) => `
+              <div class="tt-hero-point" data-login-module="${escapeHtml(module.id || '')}">
+                <i class="bi ${escapeHtml(module.icon || 'bi-grid')}" aria-hidden="true"></i>
+                <div><strong>${escapeHtml(module.label || module.id || '')}</strong><small>${escapeHtml(module.description || '')}</small></div>
               </div>`).join('')}
-          </div>
+          </div>` : ''}
         </section>
         <section class="tt-auth-card" aria-labelledby="login-title">
-          <h2 id="login-title">Welcome back</h2>
-          <p class="tt-auth-lead">Sign in with the work email and password provided by your service desk administrator.</p>
+          <h2 id="login-title">Welcome</h2>
+          <p class="tt-auth-lead">Sign in with your work email and password to continue.</p>
           <div class="alert alert-danger d-none" id="login-error" role="alert"></div>
           <form id="login-form" novalidate>
             <div class="mb-3">
@@ -56,13 +56,13 @@ export function renderLoginPage() {
             </button>
           </form>
           <div class="tt-auth-switch">
-            Trouble signing in? Contact your service desk administrator.
+            Trouble signing in? Contact your administrator.
             <br><a href="#/privacy">Privacy &amp; data</a>
           </div>
         </section>
       </div>`,
-    showBrandLink: false,
   });
+  document.title = headingText;
 
   const form = app.querySelector('#login-form');
   const errorEl = app.querySelector('#login-error');

@@ -10,10 +10,13 @@ use TinyTickets\Core\Response;
 use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
+use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\MetaService;
+use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\SetupService;
 use TinyTickets\Services\TenantService;
+use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Input;
 use TinyTickets\Transformers\TenantTransformer;
@@ -30,6 +33,8 @@ final class AuthController
         private readonly TenantTransformer $tenantTransformer,
         private readonly Session $session,
         private readonly ?StorageCapabilitiesDTO $storage = null,
+        private readonly ?WorkspacePluginService $workspacePlugins = null,
+        private readonly ?PluginCatalog $pluginCatalog = null,
     ) {
     }
 
@@ -51,8 +56,46 @@ final class AuthController
                 'initialized' => $this->setup->isInitialized(),
                 'authenticated' => $ctx !== null,
                 'csrfToken' => $this->session->get('csrf_token'),
+                'loginContext' => $this->setup->isInitialized() ? $this->loginContext() : null,
             ],
         ]);
+    }
+
+    /** @return array{companyName:string,modules:array<int,array{id:string,label:string,description:string,icon:string}>} */
+    private function loginContext(): array
+    {
+        $tenants = $this->tenantService->all();
+        usort($tenants, static fn (TenantDTO $a, TenantDTO $b): int => [($a->createdAt !== '' ? $a->createdAt : '9999'), $a->id] <=> [($b->createdAt !== '' ? $b->createdAt : '9999'), $b->id]);
+        $tenant = $tenants[0] ?? null;
+        $companyName = trim($tenant?->name ?? '');
+        if ($companyName === '') {
+            $companyName = trim($this->setup->appName());
+        }
+        if ($companyName === '') {
+            $companyName = 'ITSM';
+        }
+        $modules = [];
+        $catalog = $this->pluginCatalog?->all() ?? [];
+        $enabled = $tenant !== null ? ($this->workspacePlugins?->enabledIds($tenant->id) ?? []) : [];
+        $neutral = [
+            'tiny_tickets' => ['label' => 'IT service management', 'description' => 'Incidents, changes, problems, service requests and knowledge.', 'icon' => 'bi-diagram-3'],
+            'scope_crepe' => ['label' => 'Project delivery', 'description' => 'Projects, backlogs, sprints, boards and ceremonies.', 'icon' => 'bi-kanban'],
+            'doc_drawer' => ['label' => 'Documentation', 'description' => 'Drawers, Markdown pages, versioned files and approvals.', 'icon' => 'bi-journal-richtext'],
+        ];
+        foreach ($catalog as $app) {
+            $id = (string) ($app['id'] ?? '');
+            if ($id === '' || !in_array($id, $enabled, true)) {
+                continue;
+            }
+            $copy = $neutral[$id] ?? null;
+            $modules[] = [
+                'id' => $id,
+                'label' => $copy['label'] ?? (string) ($app['label'] ?? $id),
+                'description' => $copy['description'] ?? (string) ($app['description'] ?? ''),
+                'icon' => $copy['icon'] ?? (string) ($app['railIcon'] ?? 'bi-grid'),
+            ];
+        }
+        return ['companyName' => $companyName, 'modules' => $modules];
     }
 
     public function login(Request $request): Response

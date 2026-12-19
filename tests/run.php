@@ -197,6 +197,30 @@ test('setup cannot run twice', function () use ($app): void {
     ]), 409, 'already_initialized');
 });
 
+test('login page context is neutral and lists enabled modules before sign-in', function () use ($app): void {
+    $_SESSION = [];
+    $request = new \TinyTickets\Core\Request('GET', '/api/auth/session', [], [], '', [], '10.0.0.1');
+    $response = @$app->handle($request);
+    same(200, $response->status);
+    $payload = json_decode(json_encode($response->data), true);
+    $ctx = $payload['data']['loginContext'] ?? null;
+    ok(is_array($ctx), 'session exposes loginContext before sign-in');
+    same('Northwind Traders', $ctx['companyName']);
+    $moduleIds = array_column($ctx['modules'] ?? [], 'id');
+    ok(in_array('tiny_tickets', $moduleIds, true), 'enabled ITSM module listed on login context');
+    $itsm = null;
+    foreach (($ctx['modules'] ?? []) as $module) {
+        if (($module['id'] ?? '') === 'tiny_tickets') { $itsm = $module; break; }
+    }
+    ok($itsm !== null);
+    same('IT service management', $itsm['label']);
+    ok($itsm['description'] !== '', 'module description present');
+    ok($itsm['icon'] !== '', 'module icon present');
+    ok(!str_contains(json_encode($ctx), 'Tiny Tickets'), 'login context avoids product branding');
+    $app->auth->setRequest(null);
+    $_SESSION = [];
+});
+
 echo "\nUsers, roles and support groups\n";
 
 test('master can create additional support groups with unique codes', function () use ($app, &$adminCtx, &$networkGroup): void {

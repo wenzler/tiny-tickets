@@ -360,15 +360,18 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 }
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */
-export function renderPublicLayout({ contentHtml = '', showBrandLink = false, topRightHtml = '' } = {}) {
+export function renderPublicLayout({ contentHtml = '', showBrandLink = false, topRightHtml = '', showBrand = true, footerNote = '' } = {}) {
   const app = freshAppRoot();
+  const brandHtml = showBrand
+    ? (showBrandLink
+      ? '<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></a>'
+      : '<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></div>')
+    : '<div aria-hidden="true"></div>';
   app.innerHTML = `
     <div class="tt-public">
       <div class="tt-public-bg" aria-hidden="true"><span></span><span></span><span></span></div>
       <header class="tt-public-top">
-        ${showBrandLink
-          ? '<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></a>'
-          : '<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></div>'}
+        ${brandHtml}
         <div class="d-flex align-items-center gap-2">
           ${topRightHtml}
           <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="Toggle colour mode"></button>
@@ -378,7 +381,7 @@ export function renderPublicLayout({ contentHtml = '', showBrandLink = false, to
         ${contentHtml}
       </main>
       <footer class="tt-public-foot">
-        <span>Tiny Tickets · small, private, data-driven ITSM</span>
+        <span>${escapeHtml(footerNote || 'Tiny Tickets · small, private, data-driven ITSM')}</span>
         <span>English (UK)</span>
       </footer>
     </div>`;

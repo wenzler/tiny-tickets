@@ -23,6 +23,7 @@ Declared scopes/requested grants are **manifest metadata** for now; enforcement 
 - Administration access is restricted to `core:master_administrator` and `core:tenant_administrator` via `PlatformService::canAccessSetup`, exposed as `meta.platform.canAccessSetup`. Non-admin users never see the Administration gear; `/api/platform/overview` is rejected for them while any app is enabled. Master admin switches tenants inside Administration; tenant admins are fixed to their tenant.
 - Disabled plugins still hide their rail entry, routes and metadata; Administration remains available to admins.
 - Plugin sidebars (Scope Crepe, Doc Drawer) use a root switcher dropdown in the tree to move between projects/drawers; the sidebar brand link returns to the plugin home. Redundant footer links (`All projects`/`All drawers`, `Setup & plugins`) and duplicate project-card `Overview` buttons are omitted.
+- The unauthenticated login page is neutral: it renders `<organisation> - ITSM` from the public session `loginContext` (earliest tenant), lists short summaries of the modules enabled for that tenant, keeps the existing split layout and omits `tt-brand` chrome/marketing copy; product/tenant branding appears only after sign-in.
 
 ### Administration (`/admin/overview`)
 

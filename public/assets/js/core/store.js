@@ -16,6 +16,7 @@ const state = {
   permissions: [],
   meta: null,
   serverOffsetMs: 0,
+  loginContext: null,
 };
 
 function emit() {
@@ -64,10 +65,11 @@ export const store = {
     emit();
   },
 
-  setSessionInfo({ initialized, authenticated, csrfToken }) {
+  setSessionInfo({ initialized, authenticated, csrfToken, loginContext }) {
     if (typeof initialized === 'boolean') state.initialized = initialized;
     if (typeof authenticated === 'boolean') state.authenticated = authenticated;
     if (csrfToken) state.csrfToken = csrfToken;
+    if (loginContext !== undefined) state.loginContext = loginContext;
   },
 
   clearAuth() {
