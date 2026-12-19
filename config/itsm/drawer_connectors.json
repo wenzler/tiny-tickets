@@ -1,0 +1,54 @@
+{
+  "drawer_connectors": {
+    "security": {
+      "requireHttps": true,
+      "allowInsecureHttp": false,
+      "allowPrivateNetworks": false,
+      "allowedRequestHeaders": [
+        "Accept",
+        "X-API-Version",
+        "X-Atlassian-Token"
+      ],
+      "allowedApiKeyHeaders": [
+        "X-API-Key",
+        "X-Auth-Token"
+      ],
+      "timeoutSeconds": 5,
+      "maxResponseBytes": 262144,
+      "maxRows": 200,
+      "maxColumns": 40,
+      "rateLimitPerMinute": 30,
+      "htmlAllowedTags": [
+        "p",
+        "br",
+        "strong",
+        "em",
+        "b",
+        "i",
+        "u",
+        "ul",
+        "ol",
+        "li",
+        "table",
+        "thead",
+        "tbody",
+        "tr",
+        "th",
+        "td",
+        "a",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "blockquote",
+        "code",
+        "pre",
+        "span",
+        "div",
+        "hr"
+      ]
+    }
+  }
+}

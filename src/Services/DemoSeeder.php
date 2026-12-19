@@ -1548,6 +1548,20 @@ final class DemoSeeder
                     }
                 }
             }
+            // 13) Inactive sample external connector definition (credentials are added by administrators in the Connectors modal).
+            if ($this->app->drawerConnectors->exportConnectorsForTenant($this->tenantId) === []) {
+                $this->app->drawerConnectors->createConnector($ctx, [
+                    'name' => 'Example Jira (inactive sample)',
+                    'type' => 'jira',
+                    'description' => 'Sample admin-managed Jira connector definition. Configure a base URL and credentials, then activate it for snapshot/live embeds.',
+                    'baseUrl' => 'https://jira.example.com',
+                    'authMode' => 'none',
+                    'headers' => [],
+                    'operations' => [],
+                    'rateLimitPerMinute' => 30,
+                    'active' => false,
+                ]);
+            }
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
         }

@@ -130,6 +130,7 @@ use TinyTickets\Modules\DrawerModule;
 use TinyTickets\Modules\WorkPlazaModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
+use TinyTickets\Services\DrawerConnectorService;
 use TinyTickets\Services\DrawerService;
 use TinyTickets\Support\DrawerStorage;
 use TinyTickets\Data\Json\JsonProjectRepository;
@@ -304,6 +305,7 @@ final class App
     public readonly JsonDrawerRepository $drawersRepo;
     public readonly DrawerStorage $drawerStorage;
     public readonly DrawerAccessService $drawerAccess;
+    public readonly DrawerConnectorService $drawerConnectors;
     public readonly DrawerService $drawerService;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
@@ -748,7 +750,16 @@ final class App
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
         $this->drawerAccess = new DrawerAccessService($this->drawersRepo);
-        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store);
+        $this->drawerConnectors = new DrawerConnectorService(
+            $this->store,
+            $this->itsm,
+            $this->usersRepo,
+            $this->drawersRepo,
+            $this->drawerAccess,
+            isset($config['drawer_connector_transport']) && $config['drawer_connector_transport'] instanceof \TinyTickets\Contracts\HttpTransportInterface ? $config['drawer_connector_transport'] : null,
+            is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null
+        );
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors);
         $this->dataChangeService = new DataChangeService($this->store);
 
         // --- Routes: each management sub-system registers its own handlers ---

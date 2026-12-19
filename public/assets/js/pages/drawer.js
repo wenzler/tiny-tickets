@@ -63,7 +63,7 @@ export async function renderDrawerHomePage(navCtx) {
   shell.setHeader({
     title: 'Doc Drawer',
     subtitle: 'Documentation drawers, Markdown pages, versioned files and immutable revisions.',
-    actionsHtml: `${canEditAny && drawers.length ? '<button type="button" class="btn btn-primary" data-action="new-document"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New document</button>' : ''}${canManage ? ' <button type="button" class="btn btn-outline-secondary" data-action="manage-templates"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>Templates</button> <button type="button" class="btn btn-outline-secondary" data-action="new-drawer"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>New drawer</button>' : ''}`,
+    actionsHtml: `${canEditAny && drawers.length ? '<button type="button" class="btn btn-primary" data-action="new-document"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New document</button>' : ''}${canManage ? ' <button type="button" class="btn btn-outline-secondary" data-action="manage-connectors"><i class="bi bi-plug me-1" aria-hidden="true"></i>Connectors</button> <button type="button" class="btn btn-outline-secondary" data-action="manage-templates"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>Templates</button> <button type="button" class="btn btn-outline-secondary" data-action="new-drawer"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>New drawer</button>' : ''}`,
   });
   shell.contentEl.innerHTML = `${drawers.length
     ? `<div class="tt-drawer-list">${drawers.map(drawerCard).join('')}</div>`
@@ -101,8 +101,237 @@ export async function renderDrawerHomePage(navCtx) {
       await openNewDoc();
     } else if (action.dataset.action === 'manage-templates') {
       openTemplateManager();
+    } else if (action.dataset.action === 'manage-connectors') {
+      openConnectorManager();
     }
   });
+}
+
+function openConnectorManager() {
+  const modal = openModal({
+    title: 'Doc Drawer external connectors',
+    size: 'modal-xl',
+    scrollable: true,
+    bodyHtml: '<div data-connector-manager><div class="small text-body-secondary">Loading connectors...</div></div>',
+    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+  });
+  const host = modal.el.querySelector('[data-connector-manager]');
+  let payload = { connectors: [], permissions: { canManage: false }, security: {}, audit: [] };
+  let editingId = null;
+  let testResult = null;
+  let busy = false;
+
+  const typeBadge = (type) => {
+    const map = { jira: ['Jira', 'primary', 'bi-kanban'], http_json: ['HTTP JSON', 'info', 'bi-braces'], html: ['HTML', 'secondary', 'bi-code-slash'] };
+    const [label, color, icon] = map[type] || [String(type || 'connector'), 'secondary', 'bi-plug'];
+    return badge(label, color, icon);
+  };
+
+  const formHtml = (connector = null) => {
+    const operations = connector?.operations?.length ? JSON.stringify(connector.operations, null, 2) : (connector?.type === 'jira' ? '' : '[\n  {\n    "id": "items",\n    "label": "List items",\n    "method": "GET",\n    "path": "/api/items",\n    "query": {"q": "{{q}}", "limit": "{{limit}}"},\n    "dataPath": "items",\n    "columns": [{"key": "id", "label": "ID"}, {"key": "name", "label": "Name"}],\n    "requiredParams": []\n  }\n]');
+    const headers = connector?.headers && Object.keys(connector.headers).length ? JSON.stringify(connector.headers, null, 2) : '';
+    return `<form class="row g-3 connector-form-section" data-connector-form>
+      <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2"><h3 class="h6 fw-bold mb-0">${connector ? `Edit ${escapeHtml(connector.name || 'connector')}` : 'New external connector'}</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New connector</button></div>
+      <div class="col-md-5"><label class="form-label fw-semibold small" for="connector-name">Name</label><input class="form-control" id="connector-name" name="name" maxlength="100" required value="${escapeHtml(connector?.name || '')}"></div>
+      <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-type">Type</label><select class="form-select" id="connector-type" name="type">${[['jira', 'Jira'], ['http_json', 'Generic HTTP/JSON'], ['html', 'Generic HTML (sanitized)']].map(([value, label]) => `<option value="${value}"${(connector?.type || 'http_json') === value ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-base-url">Base URL</label><input class="form-control" id="connector-base-url" name="baseUrl" type="url" maxlength="2048" placeholder="https://jira.example.com" required value="${escapeHtml(connector?.baseUrl || '')}"><div class="form-text">HTTPS required by default; private/loopback/metadata networks are blocked.</div></div>
+      <div class="col-12"><label class="form-label fw-semibold small" for="connector-description">Description</label><input class="form-control" id="connector-description" name="description" maxlength="500" value="${escapeHtml(connector?.description || '')}"></div>
+      <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-auth-mode">Authentication</label><select class="form-select" id="connector-auth-mode" name="authMode">${[['none', 'None'], ['bearer', 'Bearer token'], ['basic', 'Basic username + password/token'], ['api_key', 'API key header']].map(([value, label]) => `<option value="${value}"${(connector?.authMode || 'none') === value ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+      <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-api-key-header">API key header</label><input class="form-control" id="connector-api-key-header" name="apiKeyHeader" maxlength="60" placeholder="X-API-Key" value="${escapeHtml(connector?.apiKeyHeader || '')}"></div>
+      <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-rate-limit">Rate limit (calls/minute)</label><input class="form-control" id="connector-rate-limit" name="rateLimitPerMinute" type="number" min="1" max="600" value="${escapeHtml(String(connector?.rateLimitPerMinute || payload.security?.rateLimitPerMinute || 30))}"></div>
+      <div class="col-12"><div class="alert alert-secondary small mb-0">${connector?.hasCredentials ? 'Credentials are stored encrypted and write-only; leave credential fields blank to keep the existing values.' : 'Credentials are encrypted at rest (AES-256-GCM with the app secret) and never returned by the API.'}</div></div>
+      <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-token">Bearer token</label><input class="form-control" id="connector-cred-token" name="credential_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep"></div>
+      <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-username">Basic username</label><input class="form-control" id="connector-cred-username" name="credential_username" autocomplete="off" placeholder="Leave blank to keep"></div>
+      <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-password">Basic password / API token</label><input class="form-control" id="connector-cred-password" name="credential_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep"></div>
+      <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-api-key">API key</label><input class="form-control" id="connector-cred-api-key" name="credential_apiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep"></div>
+      <div class="col-md-6"><label class="form-label fw-semibold small" for="connector-headers">Additional headers (JSON object, allowlisted names only)</label><textarea class="form-control font-monospace" id="connector-headers" name="headers" rows="3" placeholder='{"X-API-Version":"2"}'>${escapeHtml(headers)}</textarea></div>
+      <div class="col-md-6"><label class="form-label fw-semibold small" for="connector-active">Status</label><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="connector-active" name="active"${(connector?.active ?? true) ? ' checked' : ''}><label class="form-check-label" for="connector-active">Active (available to live/snapshot embeds and tests)</label></div><div class="form-text">Allowed request headers: ${escapeHtml((payload.security?.allowedRequestHeaders || ['Accept']).join(', '))}. Allowed API key headers: ${escapeHtml((payload.security?.allowedApiKeyHeaders || []).join(', '))}.</div></div>
+      <div class="col-12"><label class="form-label fw-semibold small" for="connector-operations">Operations (JSON array; read-only GET/POST relative paths against Base URL; Jira blank uses built-in JQL/project/issue operations)</label><textarea class="form-control font-monospace" id="connector-operations" name="operations" rows="7">${escapeHtml(operations)}</textarea><div class="form-text">Each operation: id, label, method (GET/POST), path (relative /...), query template map, bodyTemplate (POST), dataPath, columns [{key,label}], requiredParams. Paths/URLs in document content are never accepted.</div></div>
+      <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-test-operation">Test operation (optional)</label><input class="form-control" id="connector-test-operation" name="testOperation" maxlength="60" placeholder="First operation"></div>
+      <div class="col-md-8"><label class="form-label fw-semibold small" for="connector-test-params">Test params (JSON object)</label><input class="form-control font-monospace" id="connector-test-params" name="testParams" placeholder='{"jql":"project = OPS"}'></div>
+      <div class="col-12"><div class="alert alert-info small d-none mb-0" data-connector-test-result></div></div>
+      <div class="col-12 d-flex flex-wrap justify-content-end gap-2"><button type="button" class="btn btn-outline-secondary" data-connector-test ${connector ? '' : 'disabled'}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Test connection</button><button type="button" class="btn btn-primary" data-connector-save><i class="bi bi-save me-1" aria-hidden="true"></i>${connector ? 'Save connector' : 'Create connector'}</button></div>
+    </form>`;
+  };
+
+  const renderManager = () => {
+    const connectors = payload.connectors || [];
+    const audit = payload.audit || [];
+    const editing = editingId ? connectors.find((c) => c.id === editingId) : null;
+    const rows = connectors.map((c) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-start border-bottom py-2" data-connector-id="${escapeHtml(c.id)}">
+      <div class="min-w-0"><div class="d-flex flex-wrap align-items-center gap-2"><strong>${escapeHtml(c.name)}</strong>${typeBadge(c.type)}${c.authMode && c.authMode !== 'none' ? badge(`Auth: ${c.authMode}`, c.hasCredentials ? 'info' : 'warning', 'bi-key') : badge('No auth', 'secondary', 'bi-unlock')}${c.active ? badge('Active', 'success', 'bi-check2') : badge('Inactive', 'secondary', 'bi-pause-circle')}${c.lastTest ? (c.lastTest.ok ? badge('Last test OK', 'success', 'bi-check2-circle') : badge('Last test failed', 'danger', 'bi-x-circle')) : ''}</div>
+      <div class="small text-body-secondary">${escapeHtml(c.baseUrl || '')}${c.description ? ` - ${escapeHtml(c.description)}` : ''}</div>
+      <div class="small text-body-secondary">Operations: ${escapeHtml((c.operations || []).map((op) => op.id).join(', ') || 'none')} - rate limit ${escapeHtml(String(c.rateLimitPerMinute || 30))}/min${c.lastTest?.message ? ` - ${escapeHtml(c.lastTest.message)}` : ''}</div></div>
+      <div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-test-row="${escapeHtml(c.id)}" title="Test with first operation" aria-label="Test ${escapeHtml(c.name)}"><i class="bi bi-lightning-charge" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-edit="${escapeHtml(c.id)}" title="Edit connector" aria-label="Edit ${escapeHtml(c.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger" data-connector-delete="${escapeHtml(c.id)}" title="Delete connector" aria-label="Delete ${escapeHtml(c.name)}"><i class="bi bi-trash" aria-hidden="true"></i></button></div>
+    </div>`).join('');
+    const auditRows = audit.slice(0, 15).map((a) => `<tr><td class="small">${escapeHtml(String(a.at || '').slice(0, 16).replace('T', ' '))}</td><td class="small">${escapeHtml(a.action || '')}</td><td class="small">${escapeHtml(a.connectorName || a.connectorId || '')}</td><td class="small">${escapeHtml(a.summary || '')}</td><td class="small">${escapeHtml(a.byName || '')}</td><td class="small">${a.ok === false ? badge('Failed', 'danger', 'bi-x-circle') : badge('OK', 'success', 'bi-check2')}</td></tr>`).join('');
+    host.innerHTML = `<div class="alert alert-secondary small">External connectors are admin-managed, tenant-scoped definitions. Credentials are encrypted at rest and never returned; document content can only reference a configured connector/operation and params, never an arbitrary URL. Proxy calls enforce HTTPS/SSRF guards, header allowlists, timeouts, response size caps and per-connector rate limits.</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small text-body-secondary">${escapeHtml(String(connectors.length))} configured connector(s)</div><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New connector</button></div>
+      <div class="mb-3" data-connector-list>${rows || '<div class="small text-body-secondary">No connectors configured yet.</div>'}</div>
+      ${formHtml(editing)}
+      <div class="mt-3"><h3 class="h6 fw-bold">Recent connector audit</h3><div class="table-responsive"><table class="table table-sm table-striped mb-0" data-connector-audit-table><thead><tr><th>When</th><th>Action</th><th>Connector</th><th>Summary</th><th>Actor</th><th>Result</th></tr></thead><tbody>${auditRows || '<tr><td colspan="6" class="small text-body-secondary">No connector audit entries yet.</td></tr>'}</tbody></table></div></div>`;
+    if (testResult) {
+      const resultEl = host.querySelector('[data-connector-test-result]');
+      if (resultEl) {
+        resultEl.classList.remove('d-none');
+        resultEl.textContent = testResult;
+      }
+    }
+  };
+
+  const load = async () => {
+    try {
+      const [list, audit] = await Promise.all([
+        dataSource.listDrawerConnectors(),
+        dataSource.listDrawerConnectorAudit({ limit: 25 }),
+      ]);
+      payload = { ...list, audit: Array.isArray(audit?.items) ? audit.items : [] };
+      renderManager();
+    } catch (error) {
+      host.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(Object.values(error?.fields || {})[0] || error?.message || 'Unable to load connectors.')}</div>`;
+    }
+  };
+
+  const readForm = (form) => {
+    const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? '';
+    const checked = (name) => Boolean(form.querySelector(`[name="${name}"]`)?.checked);
+    let headers = {};
+    const rawHeaders = value('headers').trim();
+    if (rawHeaders !== '') {
+      try { headers = JSON.parse(rawHeaders); } catch (error) { throw new Error('Additional headers must be valid JSON object text.'); }
+      if (!headers || typeof headers !== 'object' || Array.isArray(headers)) throw new Error('Additional headers must be a JSON object.');
+    }
+    let operations = [];
+    const rawOperations = value('operations').trim();
+    if (rawOperations !== '') {
+      try { operations = JSON.parse(rawOperations); } catch (error) { throw new Error('Operations must be valid JSON array text.'); }
+      if (!Array.isArray(operations)) throw new Error('Operations must be a JSON array.');
+    }
+    const credentials = {};
+    [['token', 'credential_token'], ['username', 'credential_username'], ['password', 'credential_password'], ['apiKey', 'credential_apiKey']].forEach(([key, field]) => {
+      const raw = value(field);
+      if (raw !== '') credentials[key] = raw;
+    });
+    const body = {
+      name: value('name').trim(),
+      type: value('type'),
+      description: value('description').trim(),
+      baseUrl: value('baseUrl').trim(),
+      authMode: value('authMode'),
+      apiKeyHeader: value('apiKeyHeader').trim(),
+      headers,
+      operations,
+      rateLimitPerMinute: Number(value('rateLimitPerMinute') || 30),
+      active: checked('active'),
+    };
+    if (Object.keys(credentials).length) body.credentials = credentials;
+    return body;
+  };
+
+  const runTest = async (connectorId, form = null) => {
+    if (!connectorId || busy) return;
+    let testPayload = {};
+    if (form) {
+      const op = form.querySelector('[name="testOperation"]')?.value.trim() || '';
+      const rawParams = form.querySelector('[name="testParams"]')?.value.trim() || '';
+      if (op) testPayload.operation = op;
+      if (rawParams) {
+        try {
+          const parsed = JSON.parse(rawParams);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Test params must be a JSON object.');
+          testPayload.params = parsed;
+        } catch (error) {
+          testResult = error.message || 'Test params must be a JSON object.';
+          renderManager();
+          return;
+        }
+      }
+    }
+    busy = true;
+    try {
+      const result = await dataSource.testDrawerConnector(connectorId, testPayload);
+      const p = result?.payload || {};
+      if (p.kind === 'html') {
+        testResult = `Test succeeded: sanitized HTML response (${String(p.html || '').length} characters).`;
+      } else {
+        testResult = `Test succeeded: ${Array.isArray(p.rows) ? p.rows.length : 0} row(s) across ${Array.isArray(p.columns) ? p.columns.length : 0} column(s)${p.truncated ? ' (truncated)' : ''}.`;
+      }
+      toast(testResult, { type: 'success', title: 'Connector test' });
+      await load();
+    } catch (error) {
+      testResult = Object.values(error?.fields || {})[0] || error?.message || 'Connector test failed.';
+      toast(testResult, { type: 'danger', title: 'Connector test' });
+      await load();
+    } finally {
+      busy = false;
+    }
+  };
+
+  modal.el.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-connector-new]')) {
+      editingId = null;
+      testResult = null;
+      renderManager();
+      return;
+    }
+    const edit = event.target.closest('[data-connector-edit]');
+    if (edit) {
+      editingId = edit.dataset.connectorEdit;
+      testResult = null;
+      renderManager();
+      return;
+    }
+    const del = event.target.closest('[data-connector-delete]');
+    if (del) {
+      const connector = (payload.connectors || []).find((c) => c.id === del.dataset.connectorDelete);
+      if (!connector) return;
+      const ok = await confirmDialog({ title: `Delete ${connector.name}?`, message: 'Pages with live connector blocks will show an error; snapshot blocks keep their frozen revision data. Audit history remains.', confirmLabel: 'Delete connector', variant: 'danger', iconName: 'bi-trash' });
+      if (!ok) return;
+      try {
+        await dataSource.deleteDrawerConnector(connector.id);
+        toast(`${connector.name} deleted.`, { type: 'success' });
+        if (editingId === connector.id) editingId = null;
+        await load();
+      } catch (error) { toast(Object.values(error?.fields || {})[0] || error?.message || 'Unable to delete connector.', { type: 'danger' }); }
+      return;
+    }
+    const testRow = event.target.closest('[data-connector-test-row]');
+    if (testRow) {
+      editingId = testRow.dataset.connectorTestRow;
+      renderManager();
+      await runTest(editingId, null);
+      return;
+    }
+    const testBtn = event.target.closest('[data-connector-test]');
+    if (testBtn) {
+      const form = host.querySelector('[data-connector-form]');
+      if (editingId && form) await runTest(editingId, form);
+      else toast('Save the connector before testing it.', { type: 'warning' });
+      return;
+    }
+    const save = event.target.closest('[data-connector-save]');
+    if (save) {
+      const form = host.querySelector('[data-connector-form]');
+      if (!form) return;
+      let body;
+      try { body = readForm(form); } catch (error) { toast(error.message, { type: 'danger', title: 'Connector' }); return; }
+      save.disabled = true;
+      try {
+        if (editingId) await dataSource.updateDrawerConnector(editingId, body);
+        else await dataSource.createDrawerConnector(body);
+        toast('Connector saved.', { type: 'success', title: 'Connectors' });
+        editingId = null;
+        testResult = null;
+        await load();
+      } catch (error) {
+        save.disabled = false;
+        toast(Object.values(error?.fields || {})[0] || error?.message || 'Unable to save connector.', { type: 'danger', title: 'Connector' });
+      }
+    }
+  });
+
+  modal.show();
+  load();
 }
 
 function openTemplateManager() {

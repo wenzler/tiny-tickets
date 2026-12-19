@@ -46,7 +46,7 @@ export async function renderDrawerEditorPage(navCtx) {
     path: `/drawer/pages/${encodeURIComponent(id)}/edit`,
     title: `Edit · ${node.title}`,
     subtitle: `${data.drawer.key} · ${data.drawer.name}`,
-    actionsHtml: `<button type="button" class="btn btn-outline-secondary" data-action="insert-drawio"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Insert draw.io</button> <a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}">Cancel</a> <button type="button" class="btn btn-primary" data-action="save-page"><i class="bi bi-save me-1" aria-hidden="true"></i>Save revision</button>`,
+    actionsHtml: `<button type="button" class="btn btn-outline-secondary" data-action="insert-drawio"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Insert draw.io</button> <button type="button" class="btn btn-outline-secondary" data-action="insert-connector"><i class="bi bi-plug me-1" aria-hidden="true"></i>Insert connector</button> <a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}">Cancel</a> <button type="button" class="btn btn-primary" data-action="save-page"><i class="bi bi-save me-1" aria-hidden="true"></i>Save revision</button>`,
     contentHtml: '',
   });
   await loadDrawerNavigation(shell, { activeDrawerId: drawerId, activeNodeId: id, view: 'page' });
@@ -120,6 +120,18 @@ export async function renderDrawerEditorPage(navCtx) {
     }
   };
 
+  const insertEditorMarkdown = (block) => {
+    const current = (!usingFallback && builder) ? (builder.getMarkdown() || '') : (fallback.value || '');
+    const separator = current.trim() === '' ? '' : (current.endsWith('\n') ? '\n' : '\n\n');
+    const next = current + separator + block + '\n';
+    if (!usingFallback && builder && typeof builder.setMarkdown === 'function') {
+      builder.setMarkdown(next);
+    } else {
+      fallback.value = next;
+      if (usingFallback) fallback.hidden = false;
+    }
+  };
+
   const openInsertDrawio = async () => {
     let result;
     try {
@@ -157,16 +169,82 @@ export async function renderDrawerEditorPage(navCtx) {
           config.height = Math.round(height);
         }
         const block = ':::drawio' + JSON.stringify(config);
-        const current = (!usingFallback && builder) ? (builder.getMarkdown() || '') : (fallback.value || '');
-        const separator = current.trim() === '' ? '' : (current.endsWith('\n') ? '\n' : '\n\n');
-        const next = current + separator + block + '\n';
-        if (!usingFallback && builder && typeof builder.setMarkdown === 'function') {
-          builder.setMarkdown(next);
-        } else {
-          fallback.value = next;
-          if (usingFallback) fallback.hidden = false;
-        }
+        insertEditorMarkdown(block);
         toast('Draw.io diagram block inserted.', { type: 'success', title: 'Insert diagram' });
+        return true;
+      },
+    });
+  };
+
+  const openInsertConnector = async () => {
+    let result;
+    try {
+      result = await dataSource.listDrawerConnectorOptions();
+    } catch (error) {
+      toast(error?.message || 'Unable to list connector options.', { type: 'danger', title: 'Connectors' });
+      return;
+    }
+    const connectors = Array.isArray(result?.connectors) ? result.connectors : [];
+    if (!connectors.length) {
+      toast('Ask a drawer administrator to configure an active external connector first.', { type: 'warning', title: 'No connectors configured' });
+      return;
+    }
+    openDrawerModal({
+      title: 'Insert connector embed',
+      submitLabel: 'Insert connector',
+      bodyHtml: `<p class="small text-body-secondary">Embed data from an admin-managed connector through the server-side proxy. Snapshot mode freezes the response with the revision hash and workflow approval; live mode fetches at view time and is labelled Live data.</p>
+        <label class="form-label fw-semibold" for="drawer-insert-connector-id">Connector</label>
+        <select class="form-select mb-2" id="drawer-insert-connector-id">${connectors.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.type)})</option>`).join('')}</select>
+        <label class="form-label fw-semibold" for="drawer-insert-connector-operation">Operation</label>
+        <select class="form-select mb-2" id="drawer-insert-connector-operation"></select>
+        <div class="form-text mb-2" data-connector-operation-hint></div>
+        <label class="form-label fw-semibold" for="drawer-insert-connector-mode">Mode</label>
+        <select class="form-select mb-2" id="drawer-insert-connector-mode"><option value="snapshot">Snapshot - freeze response in this revision (signed/approved)</option><option value="live">Live - fetch at view time (Live data badge)</option></select>
+        <label class="form-label fw-semibold" for="drawer-insert-connector-title">Title (optional)</label>
+        <input class="form-control mb-2" id="drawer-insert-connector-title" maxlength="200" placeholder="Connector block title">
+        <label class="form-label fw-semibold" for="drawer-insert-connector-params">Parameters (JSON object, optional)</label>
+        <textarea class="form-control font-monospace" id="drawer-insert-connector-params" rows="3" placeholder='{"jql":"project = OPS"}'></textarea>
+        <div class="form-text">Parameters only fill placeholders in the configured operation template; the connector base URL is managed by administrators, never by document content.</div>`,
+      onReady: (form) => {
+        const connectorSelect = form.querySelector('#drawer-insert-connector-id');
+        const operationSelect = form.querySelector('#drawer-insert-connector-operation');
+        const hint = form.querySelector('[data-connector-operation-hint]');
+        const refreshOperations = () => {
+          const connector = connectors.find((c) => c.id === connectorSelect.value) || connectors[0];
+          const ops = Array.isArray(connector?.operations) ? connector.operations : [];
+          operationSelect.innerHTML = ops.map((op) => `<option value="${escapeHtml(op.id)}">${escapeHtml(op.label || op.id)}</option>`).join('');
+          const op = ops[0] || null;
+          hint.textContent = op ? `Required params: ${(op.requiredParams || []).join(', ') || 'none'} | Allowed: ${(op.allowedParams || []).join(', ') || 'none'}` : 'This connector has no operations.';
+        };
+        connectorSelect.addEventListener('change', refreshOperations);
+        operationSelect.addEventListener('change', () => {
+          const connector = connectors.find((c) => c.id === connectorSelect.value) || connectors[0];
+          const op = (connector?.operations || []).find((o) => o.id === operationSelect.value);
+          hint.textContent = op ? `Required params: ${(op.requiredParams || []).join(', ') || 'none'} | Allowed: ${(op.allowedParams || []).join(', ') || 'none'}` : '';
+        });
+        refreshOperations();
+      },
+      onSubmit: async (form) => {
+        const connector = form.querySelector('#drawer-insert-connector-id').value.trim();
+        const operation = form.querySelector('#drawer-insert-connector-operation').value.trim();
+        const mode = form.querySelector('#drawer-insert-connector-mode').value === 'live' ? 'live' : 'snapshot';
+        const title = form.querySelector('#drawer-insert-connector-title').value.trim();
+        const rawParams = form.querySelector('#drawer-insert-connector-params').value.trim();
+        let params = {};
+        if (rawParams !== '') {
+          try {
+            params = JSON.parse(rawParams);
+          } catch (error) {
+            throw new Error('Parameters must be a valid JSON object.');
+          }
+          if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Parameters must be a JSON object.');
+        }
+        if (!/^[A-Za-z0-9_]+$/.test(connector) || !/^[A-Za-z0-9_-]{1,60}$/.test(operation)) throw new Error('Choose a valid connector and operation.');
+        const config = { connector, operation, mode };
+        if (title) config.title = title;
+        if (Object.keys(params).length) config.params = params;
+        insertEditorMarkdown(':::connector' + JSON.stringify(config));
+        toast('Connector block inserted.', { type: 'success', title: 'Insert connector' });
         return true;
       },
     });
@@ -174,6 +252,7 @@ export async function renderDrawerEditorPage(navCtx) {
 
   shell.actionsEl.addEventListener('click', (event) => {
     if (event.target.closest('[data-action="insert-drawio"]')) { openInsertDrawio(); return; }
+    if (event.target.closest('[data-action="insert-connector"]')) { openInsertConnector(); return; }
     if (event.target.closest('[data-action="save-page"]')) save();
   });
 }

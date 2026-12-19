@@ -3334,7 +3334,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred. External connector registry supports admin-managed Jira, generic HTTP/JSON and sanitized HTML connectors with AES-GCM encrypted write-only credentials, HTTPS/SSRF/header/path/param guards, bounded proxy transports, per-connector rate limits, audited tests/calls, Bootstrap Table/sandboxed iframe embeds, snapshot-frozen revision/manifest hashes, live badges/proxy ACLs, transfer/clone credential stripping + id remapping and cascade deletion; the embed framework is ready for built-in connectors.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3352,7 +3352,12 @@
         "src/Support/DrawerManifestVerifier.php",
         "bin/verify-drawer-manifest",
         "src/Dto/DrawerRevisionDTO.php",
-        "src/Support/DrawioRenderer.php"
+        "src/Support/DrawioRenderer.php",
+        "src/Services/DrawerConnectorService.php",
+        "src/Controllers/DrawerConnectorController.php",
+        "src/Support/DrawerConnectorSecurity.php",
+        "src/Support/DrawerConnectorHttpTransport.php",
+        "docs/drawer-connectors.md"
       ]
     },
     {
@@ -6276,6 +6281,39 @@
         "Pages and print/PDF render diagrams offline as sanitized SVG with explicit errors for missing, corrupt or malformed diagrams",
         "Editor authors can insert visible drawer diagrams with caption/height controls while fenced code examples remain literal text",
         "Transfer/clone rewrites embed fileIds alongside drawer-file:// references and cascade deletion removes diagram blobs"
+      ]
+    },
+    {
+      "id": "DEC-053",
+      "title": "Add admin-managed external Doc Drawer connectors with encrypted credentials, SSRF proxy guards and snapshot/live embeds",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer had no safe way to embed external Jira, HTTP JSON or HTML data in pages; connector credentials must never reach the browser/logs, document content must not be able to drive arbitrary URLs or SSRF, and snapshot approvals must bind frozen external data while live views remain clearly labelled.",
+      "decision": "Add drawer_connectors.json definitions (Jira/http_json/html, HTTPS base URL, auth none/bearer/basic/api_key, allowlisted static headers, rate limit, read-only relative-path operations with query/body templates/params/dataPath/columns) with AES-256-GCM encrypted write-only credentials via Crypto/app secret. Add DrawerConnectorSecurity URL allow/SSRF guard, strict HTML sanitizer, bounded no-redirect TLS transport, per-connector fixed-window usage file and bounded audit file. Add admin Connectors manager/modal and APIs, proxy test and page-ACL-checked live invoke endpoints, connector block parser/snapshot storage in DrawerRevisionDTO/connectorSnapshots and manifest/revision hashing, Bootstrap Table/sandboxed iframe UI hydration with Live/Snapshot badges and errors, editor insert-connector modal, transfer/clone credential stripping and connector-id remapping, cascade deletion, inactive demo fixture, docs/drawer-connectors.md and PHP mock-server/DOM tests. Jira OAuth remains a later auth enhancement.",
+      "rationale": "Teams can surface read-only external operational data in private documentation with least-privilege credentials and explicit snapshot/live semantics without relying on client-side calls, arbitrary document URLs or unsafe HTML injection.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Allow arbitrary URLs in Markdown embeds (SSRF/XSS risk)",
+        "Store connector credentials in plaintext or return them to the browser",
+        "Fetch external URLs directly from the browser (credential/CORS leaks)",
+        "Render upstream HTML without sanitization or sandboxing",
+        "Exclude live/snapshot data from revision/manifest approvals"
+      ],
+      "components": [
+        "doc_drawer"
+      ],
+      "consequences": [
+        "Credentials are encrypted at rest and write-only across API/audit/export/logs",
+        "Connector proxy calls are constrained by HTTPS/SSRF/header/path/param/size/time/rate policies and tenant/page ACLs",
+        "Snapshot responses are frozen into immutable revision and signed manifest hashes while live responses are clearly labelled and excluded from snapshots",
+        "Connector definitions transfer/clone with fresh ids and stripped credentials; connector files and audit/usage purge with the tenant"
       ]
     }
   ]

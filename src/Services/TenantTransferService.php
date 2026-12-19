@@ -55,6 +55,7 @@ use TinyTickets\Dto\MajorIncidentUpdateDTO;
 use TinyTickets\Dto\ApprovalDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
+use TinyTickets\Support\DrawerManifestVerifier;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 
@@ -235,6 +236,10 @@ final class TenantTransferService
             $sections['drawerBlobs'] = $drawerBlobs;
             $sections['drawerManifests'] = $drawerManifests;
             $sections['drawerComments'] = $this->app->drawerService->exportCommentsForTenant($tenantId);
+            $sections['drawerConnectors'] = $this->app->drawerConnectors->exportConnectorsForTenant($tenantId);
+            if ($sections['drawerConnectors'] !== []) {
+                $warnings[] = 'Doc Drawer connector definitions are exported without credentials; configure connector credentials after import/clone.';
+            }
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['privacyRequests'] = $this->app->privacyRequests->exportForTenant($tenantId);
             $sections['privacyRestrictions'] = $this->app->privacy->exportRestrictionsForTenant($tenantId);
@@ -547,6 +552,12 @@ final class TenantTransferService
             $key = strtoupper(trim((string) ($raw['key'] ?? '')));
             $existing = $key !== '' ? ($existingDrawersByKey[$key] ?? null) : null;
             $drawerMap[$oldId] = $existing?->id ?? Ids::new('drw');
+        }
+        $connectorMap = [];
+        foreach (($sections['drawerConnectors'] ?? []) as $raw) {
+            if (is_array($raw) && is_string($raw['id'] ?? null)) {
+                $connectorMap[$raw['id']] = Ids::new('dcon');
+            }
         }
 
         // --- Users --------------------------------------------------------
@@ -2118,6 +2129,16 @@ final class TenantTransferService
                 $this->app->drawersRepo->saveFile(DrawerFileDTO::fromArray($raw));
             }
         }
+        $counts['drawerConnectors'] = 0;
+        if (is_array($sections['drawerConnectors'] ?? null) && $sections['drawerConnectors'] !== []) {
+            $counts['drawerConnectors'] = $this->app->drawerConnectors->importConnectors(
+                array_values(array_filter($sections['drawerConnectors'], 'is_array')),
+                $realTarget,
+                $userMap,
+                $connectorMap,
+                $dry
+            );
+        }
         $counts['drawerRevisions'] = 0;
         foreach (($sections['drawerRevisions'] ?? []) as $raw) {
             if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($revisionMap[$raw['id']])) {
@@ -2140,6 +2161,7 @@ final class TenantTransferService
                 return 'drawer-file://' . ($drawerFileMap[$m[1]] ?? $m[1]);
             }, $markdown) ?? $markdown;
             $raw['markdown'] = DrawioRenderer::rewriteEmbedFileIds((string) $raw['markdown'], $drawerFileMap);
+            $raw['markdown'] = DrawerConnectorService::rewriteConnectorIds((string) $raw['markdown'], $connectorMap);
             $attachments = [];
             foreach ((is_array($raw['attachments'] ?? null) ? $raw['attachments'] : []) as $attachment) {
                 if (!is_array($attachment)) {
@@ -2153,8 +2175,17 @@ final class TenantTransferService
             }
             usort($attachments, static fn (array $a, array $b): int => strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? '')));
             $raw['attachments'] = $attachments;
+            $snapshots = [];
+            foreach ((is_array($raw['connectorSnapshots'] ?? null) ? $raw['connectorSnapshots'] : []) as $snapshot) {
+                if (!is_array($snapshot)) {
+                    continue;
+                }
+                $snapshot['connectorId'] = $this->mapId($snapshot['connectorId'] ?? null, $connectorMap) ?? ($snapshot['connectorId'] ?? null);
+                $snapshots[] = $snapshot;
+            }
+            $raw['connectorSnapshots'] = $snapshots;
             $title = (string) ($raw['title'] ?? '');
-            $raw['hash'] = hash('sha256', $title . "\n" . $raw['markdown'] . "\n" . json_encode($attachments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $raw['hash'] = DrawerManifestVerifier::revisionHash($title, (string) $raw['markdown'], $attachments, $snapshots);
             $workflow = [];
             foreach ((is_array($raw['workflow'] ?? null) ? $raw['workflow'] : []) as $event) {
                 if (!is_array($event)) {

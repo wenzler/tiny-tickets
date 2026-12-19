@@ -3143,6 +3143,10 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $verDiagramPageDetail = $app->drawerService->showNode($demoCtx, $verDiagramPage->id);
     ok(str_contains((string) ($verDiagramPageDetail['revision']['markdown'] ?? ''), ':::drawio{"fileId":"' . $verDiagramFile->id . '"'), 'verification page embeds uploaded draw.io diagram');
     ok(count(array_filter($verDiagramPageDetail['revision']['attachments'] ?? [], static fn (array $att): bool => ($att['id'] ?? '') === $verDiagramFile->id && ($att['sha256'] ?? '') === $verDiagramFile->sha256)) === 1, 'verification revision manifest pins draw.io file hash');
+    $demoConnectors = $app->drawerConnectors->exportConnectorsForTenant($tenant->id);
+    ok(count($demoConnectors) >= 1 && in_array('Example Jira (inactive sample)', array_column($demoConnectors, 'name'), true), 'verification fixtures include an inactive sample external connector');
+    ok(!str_contains((string) json_encode($demoConnectors), 'credentialCiphertext'), 'exported connector definitions omit credential ciphertext');
+    same(false, $demoConnectors[0]['active'] ?? true);
 
     // Standing verification fixture: major-incident command roles and structured updates.
     $verMajorTicket = null;
@@ -7897,6 +7901,275 @@ test('Doc Drawer draw.io diagrams validate uploads, embed offline SVG, sanitize 
     expectHttp(fn () => $app->drawerService->listDrawerDiagrams($app->auth->contextForUser($adminCtx->user, $tenantB->id), $drawer['id']), 404, 'drawer_not_found');
 });
 
+test('Doc Drawer external connectors encrypt credentials, enforce SSRF/header/rate limits, proxy Jira/JSON/HTML and freeze snapshot embeds', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    global $config;
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $tenantAdmin->tenantId;
+    $probe = stream_socket_server('tcp://127.0.0.1:0', $probeErrno, $probeErrstr);
+    ok(is_resource($probe), 'free TCP port available for mock connector server');
+    $sockName = (string) stream_socket_get_name($probe, false);
+    $port = (int) substr(strrchr($sockName, ':'), 1);
+    fclose($probe);
+    $stateFile = tempnam(sys_get_temp_dir(), 'tt-connector-state-');
+    ok($stateFile !== false);
+    file_put_contents($stateFile, 'state-one');
+    $env = getenv();
+    if (!is_array($env)) { $env = []; }
+    $env['TT_FAKE_CONNECTOR_STATE'] = $stateFile;
+    $serverProc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, __DIR__ . '/fake_connector_server.php'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $serverPipes, null, $env);
+    ok(is_resource($serverProc), 'mock connector HTTP server started');
+    $ready = false;
+    for ($i = 0; $i < 80; $i++) {
+        $fp = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);
+        if (is_resource($fp)) { fclose($fp); $ready = true; break; }
+        usleep(50000);
+    }
+    if (!$ready) {
+        proc_terminate($serverProc);
+        throw new RuntimeException('Mock connector HTTP server did not become ready.');
+    }
+    try {
+        $mockApp = new App(array_merge($config, ['drawer_connector_security' => [
+            'allowInsecureHttp' => true,
+            'allowPrivateNetworks' => true,
+            'timeoutSeconds' => 3,
+            'maxResponseBytes' => 4096,
+            'rateLimitPerMinute' => 20,
+        ]]));
+        $connectors = $mockApp->drawerConnectors;
+        $baseUrl = 'http://127.0.0.1:' . $port;
+
+        // Default installation policy rejects HTTP and private/loopback targets at configuration time.
+        $ssrf = expectHttp(fn () => $app->drawerConnectors->createConnector($tessaCtx, [
+            'name' => 'Blocked Jira ' . $tag, 'type' => 'jira', 'baseUrl' => $baseUrl . '/jira', 'authMode' => 'none', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($ssrf->details['fields']['baseUrl']));
+        $ssrfPrivate = expectHttp(fn () => $app->drawerConnectors->createConnector($tessaCtx, [
+            'name' => 'Blocked private ' . $tag, 'type' => 'jira', 'baseUrl' => 'https://127.0.0.1', 'authMode' => 'none', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($ssrfPrivate->details['fields']['baseUrl']));
+        $ssrfHttp = expectHttp(fn () => $app->drawerConnectors->createConnector($tessaCtx, [
+            'name' => 'Blocked HTTP ' . $tag, 'type' => 'jira', 'baseUrl' => 'http://jira.example.com', 'authMode' => 'none', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($ssrfHttp->details['fields']['baseUrl']));
+
+        // Non-managers cannot manage connectors; credential and header/path validations are strict.
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'Rita Reader ' . $tag, 'email' => 'rita.connector.' . strtolower($tag) . '@northwind.example', 'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+        ]);
+        $requesterCtx = $app->auth->contextForUser($app->usersRepo->findById($requester->id));
+        expectHttp(fn () => $connectors->listConnectors($requesterCtx), 403, 'forbidden');
+        expectHttp(fn () => $connectors->createConnector($requesterCtx, ['name' => 'Nope', 'type' => 'jira', 'baseUrl' => $baseUrl . '/jira']), 403, 'forbidden');
+        $badCreds = expectHttp(fn () => $connectors->createConnector($tessaCtx, [
+            'name' => 'Missing credentials ' . $tag, 'type' => 'http_json', 'baseUrl' => $baseUrl, 'authMode' => 'bearer',
+            'operations' => [['id' => 'root', 'label' => 'Root', 'method' => 'GET', 'path' => '/', 'query' => [], 'bodyTemplate' => '', 'dataPath' => '', 'columns' => [], 'requiredParams' => []]],
+        ]), 422, 'validation_failed');
+        ok(isset($badCreds->details['fields']['credentials']));
+        $badHeader = expectHttp(fn () => $connectors->createConnector($tessaCtx, [
+            'name' => 'Bad header ' . $tag, 'type' => 'jira', 'baseUrl' => $baseUrl . '/jira', 'authMode' => 'none',
+            'headers' => ['Authorization' => 'Bearer override'],
+        ]), 422, 'validation_failed');
+        ok(isset($badHeader->details['fields']['headers']));
+        $badPath = expectHttp(fn () => $connectors->createConnector($tessaCtx, [
+            'name' => 'Bad path ' . $tag, 'type' => 'http_json', 'baseUrl' => $baseUrl, 'authMode' => 'none',
+            'operations' => [['id' => 'escape', 'label' => 'Escape', 'method' => 'GET', 'path' => 'https://evil.example/x', 'query' => [], 'bodyTemplate' => '', 'dataPath' => '', 'columns' => [], 'requiredParams' => []]],
+        ]), 422, 'validation_failed');
+        ok(isset($badPath->details['fields']['operations']));
+
+        // Jira connector with basic credentials: encrypted at rest and write-only in API responses.
+        $jira = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock Jira ' . $tag, 'type' => 'jira', 'description' => 'Mock Jira connector',
+            'baseUrl' => $baseUrl . '/jira', 'authMode' => 'basic',
+            'credentials' => ['username' => 'svc', 'password' => 'secret'],
+            'headers' => ['X-API-Version' => '2'], 'active' => true, 'rateLimitPerMinute' => 20,
+        ]);
+        $jiraId = (string) $jira['id'];
+        same(true, $jira['hasCredentials']);
+        $jiraJson = (string) json_encode($jira);
+        ok(!str_contains($jiraJson, 'credentialCiphertext') && !str_contains($jiraJson, '"secret"') && !str_contains($jiraJson, 'svc'), 'connector API payload excludes credentials');
+        $rawConnectorDoc = $app->store->readTenant($tenantId, 'drawer_connectors.json', ['version' => 1, 'items' => []]);
+        $rawJira = null;
+        foreach ($rawConnectorDoc['items'] as $row) { if (($row['id'] ?? null) === $jiraId) { $rawJira = $row; break; } }
+        ok(is_array($rawJira) && str_starts_with((string) ($rawJira['credentialCiphertext'] ?? ''), 'v1:'), 'connector credentials encrypted at rest');
+        ok(!str_contains((string) $rawJira['credentialCiphertext'], 'secret') && !str_contains((string) $rawJira['credentialCiphertext'], 'svc'));
+        $decrypted = \TinyTickets\Support\Crypto::decrypt((string) $rawJira['credentialCiphertext'], $app->usersRepo->appSecret());
+        same(['username' => 'svc', 'password' => 'secret'], json_decode($decrypted, true));
+        $listed = $connectors->listConnectors($tessaCtx);
+        ok(in_array($jiraId, array_column($listed['connectors'], 'id'), true));
+        ok(!str_contains((string) json_encode($listed), 'secret'));
+        $jiraTest = $connectors->testConnector($tessaCtx, $jiraId, ['operation' => 'search', 'params' => ['jql' => 'project = OPS', 'maxResults' => '5']]);
+        same('table', $jiraTest['payload']['kind']);
+        same(2, count($jiraTest['payload']['rows']));
+        same(7, count($jiraTest['payload']['columns']));
+        same('OPS-1', $jiraTest['payload']['rows'][0]['key']);
+        same('Issue for project = OPS', $jiraTest['payload']['rows'][0]['fields.summary']);
+        same('Open', $jiraTest['payload']['rows'][0]['fields.status.name']);
+        same(true, $jiraTest['lastTest']['ok']);
+        // Updating without credentials preserves encrypted credentials.
+        $jiraUpdated = $connectors->updateConnector($tessaCtx, $jiraId, [
+            'name' => 'Mock Jira ' . $tag, 'type' => 'jira', 'description' => 'Updated description',
+            'baseUrl' => $baseUrl . '/jira', 'authMode' => 'basic', 'headers' => ['X-API-Version' => '2'], 'active' => true, 'rateLimitPerMinute' => 20,
+        ]);
+        same('Updated description', $jiraUpdated['description']);
+        same(true, $jiraUpdated['hasCredentials']);
+        same(2, count($connectors->testConnector($tessaCtx, $jiraId, ['operation' => 'project', 'params' => ['project' => 'OPS']])['payload']['rows']));
+
+        // Generic HTTP/JSON connector: GET query, POST body template, bearer auth and column projection.
+        $jsonConnector = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock JSON ' . $tag, 'type' => 'http_json', 'description' => 'Mock JSON feed',
+            'baseUrl' => $baseUrl, 'authMode' => 'bearer', 'credentials' => ['token' => 'tok123'],
+            'headers' => ['Accept' => 'application/json'], 'active' => true, 'rateLimitPerMinute' => 20,
+            'operations' => [
+                ['id' => 'items', 'label' => 'List items', 'method' => 'GET', 'path' => '/json/items', 'query' => ['q' => '{{q}}'], 'bodyTemplate' => '', 'dataPath' => 'items', 'columns' => [['key' => 'id', 'label' => 'ID'], ['key' => 'name', 'label' => 'Name'], ['key' => 'nested.value', 'label' => 'Nested']], 'requiredParams' => ['q']],
+                ['id' => 'search', 'label' => 'Search items', 'method' => 'POST', 'path' => '/json/search', 'query' => [], 'bodyTemplate' => '{"query":"{{query}}"}', 'dataPath' => 'results', 'columns' => [['key' => 'id', 'label' => 'ID'], ['key' => 'title', 'label' => 'Title']], 'requiredParams' => ['query']],
+            ],
+        ]);
+        $jsonId = (string) $jsonConnector['id'];
+        $itemsResult = $connectors->testConnector($tessaCtx, $jsonId, ['operation' => 'items', 'params' => ['q' => 'hello']]);
+        same(2, count($itemsResult['payload']['rows']));
+        same(['id' => '1', 'name' => 'Item for hello', 'nested.value' => 'v1'], $itemsResult['payload']['rows'][0]);
+        ok(!str_contains((string) json_encode($itemsResult['payload']), 'NO_LEAK_FIELD'), 'unconfigured response fields are not projected');
+        $searchResult = $connectors->testConnector($tessaCtx, $jsonId, ['operation' => 'search', 'params' => ['query' => 'needle']]);
+        same('Search needle state-one', $searchResult['payload']['rows'][0]['title']);
+        $missingParams = expectHttp(fn () => $connectors->testConnector($tessaCtx, $jsonId, ['operation' => 'items', 'params' => []]), 422, 'validation_failed');
+        ok(isset($missingParams->details['fields']['params']));
+        $unknownParam = expectHttp(fn () => $connectors->testConnector($tessaCtx, $jsonId, ['operation' => 'items', 'params' => ['q' => 'x', 'url' => 'https://evil.example']]), 422, 'validation_failed');
+        ok(isset($unknownParam->details['fields']['params']));
+
+        // HTML connector responses are strictly sanitized; upstream errors never leak bodies or credentials.
+        $htmlConnector = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock HTML ' . $tag, 'type' => 'html', 'description' => 'Mock HTML page',
+            'baseUrl' => $baseUrl, 'authMode' => 'none', 'headers' => [], 'active' => true, 'rateLimitPerMinute' => 20,
+            'operations' => [['id' => 'page', 'label' => 'External page', 'method' => 'GET', 'path' => '/html/page', 'query' => [], 'bodyTemplate' => '', 'dataPath' => '', 'columns' => [], 'requiredParams' => []]],
+        ]);
+        $htmlResult = $connectors->testConnector($tessaCtx, (string) $htmlConnector['id'], ['operation' => 'page']);
+        same('html', $htmlResult['payload']['kind']);
+        $safeHtml = (string) $htmlResult['payload']['html'];
+        ok(str_contains($safeHtml, '<h1>External HTML</h1>'));
+        ok(str_contains($safeHtml, '<a href="https://example.com/docs" rel="noopener noreferrer" target="_blank">Docs</a>'));
+        ok(str_contains($safeHtml, 'State state-one'));
+        ok(!str_contains($safeHtml, '<script') && !str_contains($safeHtml, 'javascript:') && !str_contains($safeHtml, 'onclick') && !str_contains($safeHtml, '<iframe'), 'raw HTML is sanitized strictly');
+        $failConnector = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock Fail ' . $tag, 'type' => 'http_json', 'description' => 'Failing feed',
+            'baseUrl' => $baseUrl, 'authMode' => 'bearer', 'credentials' => ['token' => 'super-secret-token'], 'headers' => [], 'active' => true, 'rateLimitPerMinute' => 20,
+            'operations' => [['id' => 'fail', 'label' => 'Fail', 'method' => 'GET', 'path' => '/fail', 'query' => [], 'bodyTemplate' => '', 'dataPath' => '', 'columns' => [], 'requiredParams' => []]],
+        ]);
+        $failError = expectHttp(fn () => $connectors->testConnector($tessaCtx, (string) $failConnector['id'], ['operation' => 'fail']), 502, 'drawer_connector_upstream_error');
+        ok(str_contains($failError->getMessage(), 'HTTP 500') && !str_contains($failError->getMessage(), 'RAW_UPSTREAM_SECRET_BODY') && !str_contains($failError->getMessage(), 'super-secret-token'));
+        $failAudit = $connectors->listAudit($tessaCtx, ['connectorId' => $failConnector['id']]);
+        same(false, $failAudit['items'][0]['ok']);
+        ok(!str_contains((string) json_encode($failAudit), 'RAW_UPSTREAM_SECRET_BODY') && !str_contains((string) json_encode($failAudit), 'super-secret-token'));
+        $bigConnector = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock Big ' . $tag, 'type' => 'http_json', 'baseUrl' => $baseUrl, 'authMode' => 'none', 'active' => true, 'rateLimitPerMinute' => 20,
+            'operations' => [['id' => 'big', 'label' => 'Big', 'method' => 'GET', 'path' => '/big', 'query' => [], 'bodyTemplate' => '', 'dataPath' => '', 'columns' => [], 'requiredParams' => []]],
+        ]);
+        expectHttp(fn () => $connectors->testConnector($tessaCtx, (string) $bigConnector['id'], ['operation' => 'big']), 502, 'drawer_connector_response_too_large');
+
+        // Per-connector rate limit returns 429 with a clear error code.
+        $limited = $connectors->createConnector($tessaCtx, [
+            'name' => 'Mock Limited ' . $tag, 'type' => 'http_json', 'baseUrl' => $baseUrl, 'authMode' => 'bearer',
+            'credentials' => ['token' => 'tok123'], 'active' => true, 'rateLimitPerMinute' => 2,
+            'operations' => [['id' => 'items', 'label' => 'List items', 'method' => 'GET', 'path' => '/json/items', 'query' => ['q' => '{{q}}'], 'bodyTemplate' => '', 'dataPath' => 'items', 'columns' => [['key' => 'id', 'label' => 'ID']], 'requiredParams' => ['q']]],
+        ]);
+        $connectors->testConnector($tessaCtx, (string) $limited['id'], ['operation' => 'items', 'params' => ['q' => 'one']]);
+        $connectors->testConnector($tessaCtx, (string) $limited['id'], ['operation' => 'items', 'params' => ['q' => 'two']]);
+        expectHttp(fn () => $connectors->testConnector($tessaCtx, (string) $limited['id'], ['operation' => 'items', 'params' => ['q' => 'three']]), 429, 'drawer_connector_rate_limited');
+
+        // Snapshot vs live embed blocks: snapshot fetched once at save, frozen with revision/manifest; live fetched at view time.
+        $drawer = $mockApp->drawerService->createDrawer($tessaCtx, ['key' => 'C' . $tag, 'name' => 'Connector Docs ' . $tag, 'visibility' => 'restricted']);
+        $reader = $app->userService->create($adminCtx, [
+            'name' => 'Rhea Connector ' . $tag, 'email' => 'rhea.connector.' . strtolower($tag) . '@northwind.example', 'password' => 'Str0ngPassword!123',
+            'assignments' => [
+                ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                ['role' => 'app:doc_drawer:drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+            ],
+        ]);
+        $readerCtx = $app->auth->contextForUser($app->usersRepo->findById($reader->id));
+        $outsider = $app->userService->create($adminCtx, [
+            'name' => 'Oscar Outsider ' . $tag, 'email' => 'oscar.connector.' . strtolower($tag) . '@northwind.example', 'password' => 'Str0ngPassword!123',
+            'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+        ]);
+        $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+        $auditBefore = count($connectors->listAudit($tessaCtx, ['connectorId' => $jsonId, 'limit' => 200])['items']);
+        $markdown = "# Connector snapshot page\n\n:::connector{\"connector\":\"$jsonId\",\"operation\":\"items\",\"params\":{\"q\":\"hello\"},\"mode\":\"snapshot\",\"title\":\"Frozen items\"}\n\n:::connector{\"connector\":\"$jsonId\",\"operation\":\"items\",\"params\":{\"q\":\"hello\"},\"mode\":\"live\",\"title\":\"Live items\"}\n";
+        $page = $mockApp->drawerService->createNode($tessaCtx, $drawer['id'], ['type' => 'page', 'title' => 'Connector embed page ' . $tag, 'markdown' => $markdown, 'message' => 'Connector fixture']);
+        $pageId = $page['node']['id'];
+        $revisionId = $page['revision']['id'];
+        same(1, count($page['revision']['connectorSnapshots']), 'only snapshot block fetched during save');
+        $snapshot = $page['revision']['connectorSnapshots'][0];
+        same('line:3', $snapshot['key']);
+        same($jsonId, $snapshot['connectorId']);
+        same('snapshot', $snapshot['mode']);
+        same('Frozen items', $snapshot['title']);
+        same('State state-one', $snapshot['payload']['rows'][1]['name']);
+        $auditAfterSave = count($connectors->listAudit($tessaCtx, ['connectorId' => $jsonId, 'limit' => 200])['items']);
+        same($auditBefore + 1, $auditAfterSave, 'live block not fetched at save time');
+        $storedRev = $app->drawersRepo->findRevision($tenantId, $revisionId);
+        same(\TinyTickets\Support\DrawerManifestVerifier::revisionHash($storedRev->title, $storedRev->markdown, $storedRev->attachments, $storedRev->connectorSnapshots), $storedRev->hash, 'revision hash binds connector snapshot payload');
+        expectHttp(fn () => $mockApp->drawerService->savePage($tessaCtx, $pageId, ['title' => 'Bad connector', 'markdown' => ':::connector{bad}', 'message' => 'bad']), 422, 'validation_failed');
+        $snapshotFail = expectHttp(fn () => $mockApp->drawerService->savePage($tessaCtx, $pageId, [
+            'title' => 'Snapshot fail', 'markdown' => ":::connector{\"connector\":\"$jsonId\",\"operation\":\"items\",\"mode\":\"snapshot\"}", 'message' => 'missing params',
+        ]), 422, 'validation_failed');
+        ok(isset($snapshotFail->details['fields']['markdown']) && str_contains((string) $snapshotFail->details['fields']['markdown'], 'Connector snapshot failed'));
+        $mockApp->drawerService->workflow($tessaCtx, $pageId, ['action' => 'submit']);
+        $mockApp->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Connector snapshot approved']);
+        $mockApp->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+        $manifest = $mockApp->drawerService->createManifest($tessaCtx, $pageId, ['revisionId' => $revisionId]);
+        same(1, count($manifest['connectorSnapshots']));
+        same('State state-one', $manifest['connectorSnapshots'][0]['payload']['rows'][1]['name']);
+        same(true, $manifest['verification']['valid']);
+        file_put_contents($stateFile, 'state-two');
+        $live = $connectors->invokeForNode($readerCtx, $pageId, $jsonId, ['operation' => 'items', 'params' => ['q' => 'hello'], 'mode' => 'live']);
+        same('live', $live['mode']);
+        same('State state-two', $live['payload']['rows'][1]['name']);
+        $reloadedRevision = $app->drawersRepo->findRevision($tenantId, $revisionId);
+        same('State state-one', $reloadedRevision->connectorSnapshots[0]['payload']['rows'][1]['name'], 'snapshot stays frozen after upstream change');
+        expectHttp(fn () => $connectors->invokeForNode($outsiderCtx, $pageId, $jsonId, ['operation' => 'items', 'params' => ['q' => 'hello'], 'mode' => 'live']), 403, 'forbidden');
+        expectHttp(fn () => $connectors->invokeForNode($app->auth->contextForUser($adminCtx->user, $tenantB->id), $pageId, $jsonId, ['operation' => 'items', 'params' => ['q' => 'hello'], 'mode' => 'live']), 404, 'drawer_node_not_found');
+        $invokeAudit = $connectors->listAudit($tessaCtx, ['connectorId' => $jsonId]);
+        $auditModes = array_values(array_unique(array_filter(array_map(static fn (array $a): string => (string) ($a['mode'] ?? ''), $invokeAudit['items']), static fn (string $m): bool => $m !== '')));
+        ok(in_array('snapshot', $auditModes, true) && in_array('live', $auditModes, true), 'audit records snapshot and live connector calls');
+        ok(!str_contains((string) json_encode($invokeAudit), 'tok123') && !str_contains((string) json_encode($invokeAudit), 'NO_LEAK_FIELD'));
+
+        // HTTP routes list connectors and invoke a live connector for a page; export strips credentials.
+        $apiToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Connector API ' . $tag, 'type' => 'full'])['token'];
+        $_SESSION = [];
+        $listResp = @$mockApp->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/connectors', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+        $mockApp->auth->setRequest(null);
+        same(200, $listResp->status);
+        ok(in_array($jsonId, array_column($listResp->data['data']['connectors'] ?? [], 'id'), true));
+        ok(!str_contains((string) json_encode($listResp->data), 'tok123'));
+        $_SESSION = [];
+        $invokeResp = @$mockApp->handle(new \TinyTickets\Core\Request('POST', '/api/drawer/nodes/' . $pageId . '/connectors/' . $jsonId . '/invoke', [], ['authorization' => 'Bearer ' . $apiToken, 'content-type' => 'application/json'], json_encode(['operation' => 'items', 'params' => ['q' => 'hello'], 'mode' => 'live']), [], '127.0.0.1'));
+        $mockApp->auth->setRequest(null);
+        same(200, $invokeResp->status);
+        same('live', $invokeResp->data['data']['mode'] ?? null);
+        $exportBundle = $mockApp->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full', 'includeAttachments' => false]);
+        $exportedConnectors = $exportBundle['sections']['drawerConnectors'] ?? [];
+        ok(count($exportedConnectors) >= 4);
+        foreach ($exportedConnectors as $exportedConnector) {
+            ok(!array_key_exists('credentialCiphertext', $exportedConnector) && !empty($exportedConnector['credentialsStripped']), 'export strips connector credentials');
+        }
+        $exportedConnectorJson = (string) json_encode($exportedConnectors);
+        ok(!str_contains($exportedConnectorJson, 'secret') && !str_contains($exportedConnectorJson, 'tok123') && !str_contains($exportedConnectorJson, 'super-secret-token'));
+        ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'connector definitions are exported without credentials'), $exportBundle['warnings'] ?? []), true));
+        $rewritten = \TinyTickets\Services\DrawerConnectorService::rewriteConnectorIds(":::connector{\"connector\":\"$jsonId\",\"operation\":\"items\",\"mode\":\"live\"}", [$jsonId => 'dcon_cloned']);
+        ok(str_contains($rewritten, '"connector":"dcon_cloned"') && str_contains($rewritten, '"mode":"live"'));
+    } finally {
+        if (is_resource($serverProc)) {
+            proc_terminate($serverProc);
+            foreach ($serverPipes as $pipe) {
+                if (is_resource($pipe)) { fclose($pipe); }
+            }
+            proc_close($serverProc);
+        }
+        @unlink($stateFile);
+    }
+});
+
 test('Doc Drawer signed snapshot manifests bind PDF hashes, approval audit and cryptographic signatures with offline verification', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
@@ -8266,9 +8539,14 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ], ['parentId' => $folderId, 'title' => 'Transfer diagram (.drawio)']);
     $transferDrawioFileId = (string) $transferDiagram['file']['id'];
     @unlink($transferDrawioPath);
+    $transferConnector = $app->drawerConnectors->createConnector($ctxSrc, [
+        'name' => 'Transfer Jira ' . $tag, 'type' => 'jira', 'description' => 'Transfer fixture connector',
+        'baseUrl' => 'https://jira.example.invalid', 'authMode' => 'none', 'active' => true, 'rateLimitPerMinute' => 10,
+    ]);
+    $transferConnectorId = (string) $transferConnector['id'];
     $app->drawerService->savePage($authorCtx, $pageId, [
         'title' => 'Transfer runbook ' . $tag,
-        'markdown' => "# Transfer runbook\n\n## Summary\n\nPublished body with image.\n\n![Diagram](" . $image['markdownUrl'] . ")\n\n:::drawio{\"fileId\":\"" . $transferDrawioFileId . "\",\"caption\":\"Transfer diagram\"}",
+        'markdown' => "# Transfer runbook\n\n## Summary\n\nPublished body with image.\n\n![Diagram](" . $image['markdownUrl'] . ")\n\n:::drawio{\"fileId\":\"" . $transferDrawioFileId . "\",\"caption\":\"Transfer diagram\"}\n\n:::connector{\"connector\":\"" . $transferConnectorId . "\",\"operation\":\"search\",\"params\":{\"jql\":\"project = X\"},\"mode\":\"live\"}",
         'message' => 'Published transfer revision',
     ]);
     $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for transfer test']);
@@ -8329,6 +8607,8 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     $exportedComments = array_values(array_filter($bundle['sections']['drawerComments'] ?? [], static fn (array $c): bool => ($c['nodeId'] ?? null) === $pageId));
     same(4, count($exportedComments), 'page/reply/inline/resolved comments exported');
     same(1, count($bundle['sections']['drawerManifests'] ?? []), 'snapshot manifest exported');
+    same(1, count($bundle['sections']['drawerConnectors'] ?? []), 'connector definition exported without credentials');
+    ok(!str_contains((string) json_encode($bundle['sections']['drawerConnectors'] ?? []), 'credentialCiphertext'));
     ok(isset($bundle['sections']['drawerBlobs'][hash('sha256', $transferPdfBytes)]), 'manifest PDF blob exported');
 
     // Inject ACL entries for users/groups absent from the bundle to verify safe degradation on clone.
@@ -8374,6 +8654,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ok(($clone['counts']['drawerNodes'] ?? 0) >= 5 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 4 && ($clone['counts']['drawerBlobs'] ?? 0) >= 4);
     ok(($clone['counts']['drawerComments'] ?? 0) >= 4, 'drawer comments cloned');
     same(1, (int) ($clone['counts']['drawerManifests'] ?? 0), 'snapshot manifest cloned');
+    same(1, (int) ($clone['counts']['drawerConnectors'] ?? 0), 'connector definition cloned without credentials');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a user'), $clone['warnings'] ?? []), true), 'missing cloned user ACL degrades with a warning');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a support group'), $clone['warnings'] ?? []), true), 'missing cloned group ACL degrades with a warning');
 
@@ -8467,6 +8748,12 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ok(!str_contains($publishedRevision->markdown, 'drawer-file://' . $imageFileId), 'old drawer-file reference remapped');
     ok(str_contains($publishedRevision->markdown, ':::drawio{"fileId":"' . $newDrawioFile->id . '","caption":"Transfer diagram"}'), 'draw.io embed fileId remapped in cloned Markdown');
     ok(!str_contains($publishedRevision->markdown, $transferDrawioFileId), 'old draw.io embed fileId removed');
+    $clonedConnectors = $app->drawerConnectors->exportConnectorsForTenant($newTenantId);
+    same(1, count($clonedConnectors));
+    $clonedConnectorId = (string) ($clonedConnectors[0]['id'] ?? '');
+    ok($clonedConnectorId !== '' && $clonedConnectorId !== $transferConnectorId, 'cloned connector gets a fresh id');
+    ok(str_contains($publishedRevision->markdown, ':::connector{"connector":"' . $clonedConnectorId . '","operation":"search","params":{"jql":"project = X"},"mode":"live"}'), 'connector embed id remapped in cloned Markdown');
+    ok(!str_contains($publishedRevision->markdown, $transferConnectorId), 'old connector embed id removed');
     same($transferDrawioXml, $app->drawerService->fileContent($clonedAuthorCtx, $newDrawioFile->id)['bytes'], 'cloned draw.io diagram blob content preserved');
     same($pngBytes, $app->drawerService->fileContent($clonedAuthorCtx, $newImageFile->id)['bytes'], 'cloned inline image blob content preserved');
     same(3, count($publishedRevision->workflow), 'workflow events preserved');
@@ -8517,10 +8804,11 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
 
     // Deleting the cloned tenant removes drawer metadata, revisions and blobs.
     $deleted = $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $clone['tenant']['slug']]);
-    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json'], $deleted['removed']['drawer_comments.json'], $deleted['removed']['drawer_manifests.json']));
+    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json'], $deleted['removed']['drawer_comments.json'], $deleted['removed']['drawer_manifests.json'], $deleted['removed']['drawer_connectors.json']));
     same([], $app->drawersRepo->drawersForTenant($newTenantId));
     same([], $app->drawerService->exportCommentsForTenant($newTenantId));
     same([], $app->drawerService->exportManifestsForTenant($newTenantId));
+    same([], $app->drawerConnectors->exportConnectorsForTenant($newTenantId));
     same(null, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned drawer blob removed with tenant');
     same(null, $app->drawerStorage->read($newTenantId, hash('sha256', $transferPdfBytes)), 'cloned manifest PDF blob removed with tenant');
     same(null, $app->drawerStorage->read($newTenantId, hash('sha256', $transferDrawioXml)), 'cloned draw.io diagram blob removed with tenant');

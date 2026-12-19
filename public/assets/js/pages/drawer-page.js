@@ -4,7 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
-import { renderMarkdownHtml, hydrateDrawioEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
+import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -157,7 +157,7 @@ export async function renderDrawerPagePage(navCtx) {
   if (!navCtx.isCurrent()) return;
 
   const revision = data.revision || null;
-  const rendered = revision ? renderMarkdownHtml(revision.markdown || '') : { html: '', headings: [] };
+  const rendered = revision ? renderMarkdownHtml(revision.markdown || '', { connectorSnapshots: revision.connectorSnapshots || [] }) : { html: '', headings: [] };
   const headings = rendered.headings || [];
   const tocHtml = headings.length ? `<section class="tt-card tt-drawer-toc mb-3" aria-labelledby="drawer-toc-title">
       <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-toc-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Section index</h2></div>
@@ -232,6 +232,7 @@ export async function renderDrawerPagePage(navCtx) {
   </div>`;
 
   await hydrateDrawioEmbeds(shell.contentEl);
+  await hydrateConnectorEmbeds(shell.contentEl, { nodeId: id, connectorSnapshots: revision?.connectorSnapshots || [] });
 
   const scrollToSection = (anchorId) => {
     if (!anchorId) return false;

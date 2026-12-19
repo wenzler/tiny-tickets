@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Controllers\DrawerConnectorController;
 use TinyTickets\Controllers\DrawerController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
@@ -21,6 +22,16 @@ final class DrawerModule implements ModuleInterface
     public function registerRoutes(Router $router, App $app): void
     {
         $controller = new DrawerController($app->drawerService, $app->auth, $app->workspacePlugins);
+        $connectorController = new DrawerConnectorController($app->drawerConnectors, $app->auth, $app->workspacePlugins);
+        $router->get('/api/drawer/connectors', fn (Request $r, array $p = []) => $connectorController->list($r));
+        $router->get('/api/drawer/connectors/options', fn (Request $r, array $p = []) => $connectorController->options($r));
+        $router->get('/api/drawer/connectors/audit', fn (Request $r, array $p = []) => $connectorController->audit($r));
+        $router->post('/api/drawer/connectors', fn (Request $r, array $p = []) => $connectorController->create($r));
+        $router->get('/api/drawer/connectors/{id}', fn (Request $r, array $p = []) => $connectorController->show($r, $p));
+        $router->patch('/api/drawer/connectors/{id}', fn (Request $r, array $p = []) => $connectorController->update($r, $p));
+        $router->delete('/api/drawer/connectors/{id}', fn (Request $r, array $p = []) => $connectorController->delete($r, $p));
+        $router->post('/api/drawer/connectors/{id}/test', fn (Request $r, array $p = []) => $connectorController->test($r, $p));
+        $router->post('/api/drawer/nodes/{id}/connectors/{connectorId}/invoke', fn (Request $r, array $p = []) => $connectorController->invokeForNode($r, $p));
         $router->get('/api/drawer/templates', fn (Request $r, array $p = []) => $controller->listTemplates($r));
         $router->post('/api/drawer/templates', fn (Request $r, array $p = []) => $controller->createTemplate($r));
         $router->patch('/api/drawer/templates/{id}', fn (Request $r, array $p) => $controller->updateTemplate($r, $p));

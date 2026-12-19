@@ -47,10 +47,14 @@ final class DrawerManifestVerifier
         return hash('sha256', (string) json_encode(self::content($manifest), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 
-    /** @param array<int, array<string, mixed>> $attachments */
-    public static function revisionHash(string $title, string $markdown, array $attachments): string
+    /** @param array<int, array<string, mixed>> $attachments @param array<int, array<string, mixed>> $connectorSnapshots */
+    public static function revisionHash(string $title, string $markdown, array $attachments, array $connectorSnapshots = []): string
     {
-        return hash('sha256', $title . "\n" . $markdown . "\n" . json_encode($attachments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $payload = $title . "\n" . $markdown . "\n" . json_encode($attachments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($connectorSnapshots !== []) {
+            $payload .= "\n" . json_encode(array_values($connectorSnapshots), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        return hash('sha256', $payload);
     }
 
     /** @param array<int, array<string, mixed>> $attachments @return array<int, array<string, mixed>> */
@@ -118,7 +122,8 @@ final class DrawerManifestVerifier
                 $recomputed = self::revisionHash(
                     (string) ($revision['title'] ?? ''),
                     (string) ($revision['markdown'] ?? ''),
-                    is_array($revision['attachments'] ?? null) ? $revision['attachments'] : []
+                    is_array($revision['attachments'] ?? null) ? $revision['attachments'] : [],
+                    is_array($revision['connectorSnapshots'] ?? null) ? $revision['connectorSnapshots'] : []
                 );
                 if ($revHash === '' || !hash_equals($recomputed, $revHash)) {
                     $revisionValid = false;

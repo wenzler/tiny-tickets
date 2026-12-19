@@ -34,6 +34,7 @@ final class DrawerService
         private readonly DrawerAccessService $access,
         private readonly ?GroupRepositoryInterface $groups = null,
         private readonly ?StorageInterface $store = null,
+        private readonly ?DrawerConnectorService $connectors = null,
     ) {
     }
 
@@ -827,7 +828,7 @@ final class DrawerService
             'revisionCreatedAt' => $revision->createdAt,
             'attachments' => array_values($revision->attachments),
             'workflow' => array_values($revision->workflow),
-            'connectorSnapshots' => [],
+            'connectorSnapshots' => array_values($revision->connectorSnapshots),
             'pdf' => $pdf['meta'],
             'signatures' => [],
             'createdById' => $ctx->user->id,
@@ -1340,6 +1341,7 @@ final class DrawerService
             'createdAt' => $revision->createdAt,
             'status' => $revision->status,
             'workflow' => array_values($revision->workflow),
+            'connectorSnapshots' => array_values($revision->connectorSnapshots),
         ];
     }
 
@@ -2104,6 +2106,7 @@ final class DrawerService
         if ($type === 'page') {
             $pageMarkdown = $template !== null ? $this->renderTemplateMarkdown($template, $title) : (string) ($input['markdown'] ?? '');
             $this->assertDrawioEmbedsValid($pageMarkdown);
+            $this->assertConnectorEmbedsValid($pageMarkdown);
         }
         $node = new DrawerNodeDTO(
             Ids::new('drn'), $ctx->tenant->id, $drawer->id, $parentId, $type, $title, $position,
@@ -2255,6 +2258,7 @@ final class DrawerService
             throw HttpException::validation(['markdown' => 'Page content is too large.']);
         }
         $this->assertDrawioEmbedsValid($markdown);
+        $this->assertConnectorEmbedsValid($markdown);
         $message = trim((string) ($input['message'] ?? ''));
         if (mb_strlen($message) > 300) {
             throw HttpException::validation(['message' => 'Revision message must be 300 characters or fewer.']);
@@ -2881,6 +2885,7 @@ final class DrawerService
             'authorName' => $revision->authorName, 'createdAt' => $revision->createdAt,
             'status' => $revision->status, 'attachments' => $revision->attachments,
             'workflow' => array_values($revision->workflow),
+            'connectorSnapshots' => array_values($revision->connectorSnapshots),
             'approval' => $approval,
         ];
         if ($includeMarkdown) {
@@ -2904,6 +2909,14 @@ final class DrawerService
     private function assertDrawioEmbedsValid(string $markdown): void
     {
         $parsed = DrawioRenderer::parseEmbeds($markdown);
+        if ($parsed['errors'] !== []) {
+            throw HttpException::validation(['markdown' => $parsed['errors'][0]]);
+        }
+    }
+
+    private function assertConnectorEmbedsValid(string $markdown): void
+    {
+        $parsed = DrawerConnectorService::parseConnectorEmbeds($markdown);
         if ($parsed['errors'] !== []) {
             throw HttpException::validation(['markdown' => $parsed['errors'][0]]);
         }
@@ -2934,10 +2947,11 @@ final class DrawerService
             }
         }
         usort($attachments, static fn (array $a, array $b): int => strcmp($a['id'], $b['id']));
-        $hash = hash('sha256', $title . "\n" . $markdown . "\n" . json_encode($attachments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $connectorSnapshots = $this->connectors !== null ? $this->connectors->snapshotEmbeds($ctx, $markdown, $node->id) : [];
+        $hash = DrawerManifestVerifier::revisionHash($title, $markdown, $attachments, $connectorSnapshots);
         $revision = new DrawerRevisionDTO(
             Ids::new('drev'), $ctx->tenant->id, $drawer->id, $node->id, $next, $parentRevisionId,
-            $hash, $title, $markdown, mb_substr($message, 0, 300), $attachments, $ctx->user->id, $ctx->user->name, Dates::now(), 'draft'
+            $hash, $title, $markdown, mb_substr($message, 0, 300), $attachments, $ctx->user->id, $ctx->user->name, Dates::now(), 'draft', [], $connectorSnapshots
         );
         $this->repo->saveRevision($revision);
         return $revision;

@@ -4,10 +4,11 @@
  */
 import { dataSource, apiBaseUrl } from '../data/index.js';
 import { store } from '../core/store.js';
-import { escapeHtml, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
 import { renderDrawerSidebar } from './plugin-sidebar.js';
 import { renderDrawerMarkdown } from '../../vendor/doc-drawer/doc-drawer-renderer.js';
+import { initDataTable } from './table.js';
 
 export function fileContentUrl(id, download = false) {
   return `${apiBaseUrl()}/drawer/files/${encodeURIComponent(id)}/content${download ? '?download=1' : ''}`;
@@ -44,6 +45,119 @@ function drawioFigureHtml(fileId, caption = '', height = '') {
   </figure>`;
 }
 
+function connectorErrorHtml(message) {
+  return `<div class="alert alert-warning small my-2" role="alert" data-connector-embed-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+}
+
+function connectorMetaBadge(mode) {
+  return mode === 'live'
+    ? badge('Live data', 'warning', 'bi-broadcast')
+    : badge('Snapshot', 'info', 'bi-snow');
+}
+
+function connectorFigureHtml(config, lineNo) {
+  const mode = config.mode === 'live' ? 'live' : 'snapshot';
+  const normalized = {
+    connector: String(config.connector || ''),
+    operation: String(config.operation || ''),
+    mode,
+    title: config.title != null ? String(config.title).trim() : '',
+    params: config.params && typeof config.params === 'object' && !Array.isArray(config.params) ? config.params : {},
+    key: `line:${lineNo}`,
+  };
+  const title = normalized.title || normalized.operation;
+  return `<figure class="tt-connector-embed" data-connector-embed data-connector-id="${escapeHtml(normalized.connector)}" data-connector-operation="${escapeHtml(normalized.operation)}" data-connector-mode="${escapeHtml(mode)}" data-connector-key="${escapeHtml(normalized.key)}" data-connector-config="${escapeHtml(JSON.stringify(normalized))}">
+    <div class="tt-connector-toolbar"><div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip"><i class="bi bi-plug" aria-hidden="true"></i>Connector</span>${connectorMetaBadge(mode)}<span class="small fw-semibold" data-connector-title>${escapeHtml(title)}</span></div><span class="small text-body-secondary" data-connector-meta>${mode === 'live' ? 'Fetched live through the server proxy' : 'Frozen with this revision snapshot'}</span></div>
+    <div class="tt-connector-canvas" data-connector-canvas><div class="small text-body-secondary">Loading connector data...</div></div>
+  </figure>`;
+}
+
+let connectorTableCounter = 0;
+
+function connectorResultHtml(payload) {
+  const kind = String(payload?.kind || 'table');
+  if (kind === 'html') {
+    return `<iframe class="tt-connector-html-frame" data-connector-html-frame sandbox="" referrerpolicy="no-referrer" title="Connector HTML content"></iframe>`;
+  }
+  const columns = Array.isArray(payload?.columns) ? payload.columns : [];
+  const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  if (!columns.length) return '<div class="small text-body-secondary">The connector returned no table columns.</div>';
+  const tableId = `tt-connector-table-${++connectorTableCounter}`;
+  const escRows = rows.map((row) => {
+    const out = {};
+    columns.forEach((column, index) => {
+      out[`c${index}`] = escapeHtml(String(row?.[column.key] ?? ''));
+    });
+    return out;
+  });
+  const colDefs = columns.map((column, index) => ({
+    field: `c${index}`,
+    title: escapeHtml(String(column.label || column.key || '')),
+    sortable: true,
+  }));
+  return `<div class="tt-connector-table-wrap" data-connector-table-wrap><table id="${tableId}" data-connector-table></table></div>`;
+}
+
+function connectorFallbackTableHtml(payload) {
+  const columns = Array.isArray(payload?.columns) ? payload.columns : [];
+  const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  return `<div class="table-responsive"><table class="table table-sm table-striped mb-0" data-connector-table><thead><tr>${columns.map((c) => `<th>${escapeHtml(String(c.label || c.key || ''))}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(String(row?.[c.key] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function hydrateConnectorIntoFigure(figure, canvas, payload, entry) {
+  if (!canvas) return;
+  const kind = String(payload?.kind || 'table');
+  if (kind === 'html') {
+    canvas.innerHTML = connectorResultHtml(payload);
+    const frame = canvas.querySelector('[data-connector-html-frame]');
+    if (frame) {
+      frame.setAttribute('title', String(entry?.title || figure.dataset.connectorOperation || 'Connector HTML content'));
+      frame.srcdoc = String(payload.html || '');
+    }
+  } else {
+    const html = connectorResultHtml(payload);
+    canvas.innerHTML = html;
+    const tableEl = canvas.querySelector('[data-connector-table]');
+    if (tableEl && tableEl.id) {
+      const columns = Array.isArray(payload?.columns) ? payload.columns : [];
+      const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+      const data = rows.map((row) => {
+        const out = {};
+        columns.forEach((column, index) => {
+          out[`c${index}`] = escapeHtml(String(row?.[column.key] ?? ''));
+        });
+        return out;
+      });
+      try {
+        initDataTable(`#${tableEl.id}`, {
+          columns: columns.map((column, index) => ({ field: `c${index}`, title: escapeHtml(String(column.label || column.key || '')), sortable: true })),
+          data,
+          pagination: data.length > 10,
+          search: data.length > 5,
+          entityLabel: 'rows',
+        });
+      } catch (error) {
+        canvas.innerHTML = connectorFallbackTableHtml(payload);
+      }
+    } else {
+      canvas.innerHTML = connectorFallbackTableHtml(payload);
+    }
+    const meta = figure.querySelector('[data-connector-meta]');
+    if (meta) {
+      const count = rowsCount(payload);
+      const truncatedNote = payload?.truncated ? ' (truncated)' : '';
+      const fetched = entry?.fetchedAt ? ` - ${String(entry.fetchedAt).slice(0, 16).replace('T', ' ')} UTC` : '';
+      meta.textContent = `${entry?.mode === 'live' ? 'Live data' : 'Snapshot'}${fetched} - ${count} row(s)${truncatedNote}`;
+    }
+  }
+  figure.dataset.connectorLoaded = '1';
+}
+
+function rowsCount(payload) {
+  if (Array.isArray(payload?.rows)) return payload.rows.length;
+  return 0;
+}
+
 export function renderMarkdownHtml(markdown) {
   const source = String(markdown || '');
   const lines = source.split(/\r?\n/);
@@ -62,13 +176,46 @@ export function renderMarkdownHtml(markdown) {
     }
   };
   let fenceChar = null;
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
     const fenceMatch = line.trim().match(/^(`{3,}|~{3,})/);
     if (fenceMatch) {
       const char = fenceMatch[1][0];
       if (fenceChar === null) fenceChar = char;
       else if (fenceChar === char) fenceChar = null;
       buffer.push(line);
+      continue;
+    }
+    if (fenceChar === null && /^[ \t]*:::connector(?:\b|\{)/.test(line)) {
+      flush();
+      const match = line.match(/^[ \t]*:::connector[ \t]*(\{[^\r\n]*\})[ \t]*$/);
+      if (!match) {
+        html += connectorErrorHtml('Invalid connector embed block. Use :::connector{"connector":"...","operation":"..."}.');
+        continue;
+      }
+      let config = null;
+      try {
+        config = JSON.parse(match[1]);
+      } catch (error) {
+        config = null;
+      }
+      if (!config || typeof config !== 'object' || Array.isArray(config)) {
+        html += connectorErrorHtml('Invalid connector embed configuration JSON.');
+        continue;
+      }
+      if (!/^[A-Za-z0-9_]+$/.test(String(config.connector || ''))) {
+        html += connectorErrorHtml('Connector embed requires a valid connector id.');
+        continue;
+      }
+      if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(config.operation || ''))) {
+        html += connectorErrorHtml('Connector embed requires a valid operation id.');
+        continue;
+      }
+      if (config.mode != null && !['snapshot', 'live'].includes(String(config.mode))) {
+        html += connectorErrorHtml('Connector embed mode must be snapshot or live.');
+        continue;
+      }
+      html += connectorFigureHtml(config, lineIndex + 1);
       continue;
     }
     if (fenceChar === null && /^[ \t]*:::drawio(?:\b|\{)/.test(line)) {
@@ -148,6 +295,49 @@ export async function hydrateDrawioEmbeds(container) {
       figure.dataset.drawioError = '1';
       const errorEl = canvas.querySelector('[data-drawio-embed-error]');
       if (errorEl) errorEl.setAttribute('data-drawio-error', fileId);
+    }
+  }));
+}
+
+export async function hydrateConnectorEmbeds(container, { nodeId = '', connectorSnapshots = [] } = {}) {
+  if (!container) return;
+  const figures = Array.from(container.querySelectorAll('[data-connector-embed]'));
+  const snapshots = Array.isArray(connectorSnapshots) ? connectorSnapshots : [];
+  await Promise.all(figures.map(async (figure) => {
+    const canvas = figure.querySelector('[data-connector-canvas]');
+    if (!canvas) return;
+    let config;
+    try {
+      config = JSON.parse(figure.dataset.connectorConfig || '{}');
+    } catch (error) {
+      config = null;
+    }
+    if (!config || !config.connector || !config.operation) {
+      canvas.innerHTML = connectorErrorHtml('Invalid connector embed configuration.');
+      figure.dataset.connectorError = '1';
+      return;
+    }
+    try {
+      let entry = null;
+      if (config.mode === 'live') {
+        entry = await dataSource.invokeDrawerConnector(nodeId, config.connector, {
+          operation: config.operation,
+          params: config.params || {},
+          mode: 'live',
+        });
+      } else {
+        entry = snapshots.find((row) => row && row.key === config.key) || null;
+        if (!entry) throw new Error('Snapshot data is unavailable for this connector block.');
+      }
+      const payload = entry?.payload || entry;
+      if (!payload || typeof payload !== 'object') throw new Error('The connector returned an invalid response payload.');
+      hydrateConnectorIntoFigure(figure, canvas, payload, entry);
+    } catch (error) {
+      const message = error?.message || 'Unable to load connector data.';
+      canvas.innerHTML = connectorErrorHtml(message);
+      figure.dataset.connectorError = '1';
+      const errorEl = canvas.querySelector('[data-connector-embed-error]');
+      if (errorEl) errorEl.setAttribute('data-connector-error', String(config.connector || ''));
     }
   }));
 }

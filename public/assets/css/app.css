@@ -3062,6 +3062,12 @@ a.tt-asset-linked:hover {
 .tt-drawio-canvas { padding: .75rem; overflow: auto; background: #fff; }
 .tt-drawio-canvas svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .tt-drawio-embed figcaption { padding: .1rem .75rem .65rem; }
+.tt-connector-embed { margin: 1.2rem 0; border: 1px solid var(--tt-border); border-radius: .55rem; background: var(--tt-surface); overflow: hidden; }
+.tt-connector-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .45rem .65rem; border-bottom: 1px solid var(--tt-border); background: var(--tt-surface-2); }
+.tt-connector-canvas { padding: .65rem; overflow: auto; }
+.tt-connector-table-wrap { min-width: 0; }
+.tt-connector-html-frame { display: block; width: 100%; min-height: 260px; border: 1px solid var(--tt-border); border-radius: .45rem; background: #fff; }
+.tt-connector-form-section { border-top: 1px solid var(--tt-border); padding-top: .75rem; margin-top: .75rem; }
 .tt-drawio-file-preview { border: 1px solid var(--tt-border); border-radius: .5rem; padding: .75rem; overflow: auto; background: #fff; }
 .tt-drawio-file-preview svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .tt-drawer-editor-host { min-height: 520px; border: 1px solid var(--tt-border); border-radius: .6rem; background: var(--tt-surface); overflow: hidden; }
@@ -3092,6 +3098,9 @@ a.tt-asset-linked:hover {
   .tt-drawio-canvas { padding: 6pt !important; overflow: visible !important; background: #fff !important; }
   .tt-drawio-canvas svg { max-width: 100% !important; height: auto !important; max-height: none !important; }
   .tt-drawio-embed figcaption { color: #111 !important; padding: 0 6pt 6pt !important; }
+  .tt-connector-embed { break-inside: avoid; page-break-inside: avoid; border: 1px solid #bbb !important; background: #fff !important; }
+  .tt-connector-toolbar { display: none !important; }
+  .tt-connector-canvas { overflow: visible !important; padding: 6pt !important; }
 }
 .tt-tree-draft-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0ad4e; flex: 0 0 auto; margin-left: auto; box-shadow: 0 0 0 2px color-mix(in srgb, #f0ad4e 20%, transparent); }
 .tt-access-row { display: grid; grid-template-columns: 140px minmax(180px, 1fr) minmax(150px, 190px) auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }

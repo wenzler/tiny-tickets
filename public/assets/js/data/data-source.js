@@ -621,6 +621,15 @@ export class HttpDataSource {
   async downloadDrawerFile(id) { return this.http.download(`/drawer/files/${encodeURIComponent(id)}/content?download=1`); }
   async getDrawerDiagram(fileId) { return (await this.http.get(`/drawer/files/${encodeURIComponent(fileId)}/diagram`)).data; }
   async listDrawerDiagrams(drawerId) { return (await this.http.get(`/drawer/drawers/${encodeURIComponent(drawerId)}/diagrams`)).data; }
+  async listDrawerConnectors(params = {}) { return (await this.http.get('/drawer/connectors', params)).data; }
+  async listDrawerConnectorOptions() { return (await this.http.get('/drawer/connectors/options')).data; }
+  async getDrawerConnector(id) { return (await this.http.get(`/drawer/connectors/${encodeURIComponent(id)}`)).data; }
+  async createDrawerConnector(payload) { return (await this.http.post('/drawer/connectors', payload)).data; }
+  async updateDrawerConnector(id, payload) { return (await this.http.patch(`/drawer/connectors/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteDrawerConnector(id) { return (await this.http.delete(`/drawer/connectors/${encodeURIComponent(id)}`)).data; }
+  async testDrawerConnector(id, payload = {}) { return (await this.http.post(`/drawer/connectors/${encodeURIComponent(id)}/test`, payload)).data; }
+  async listDrawerConnectorAudit(params = {}) { return (await this.http.get('/drawer/connectors/audit', params)).data; }
+  async invokeDrawerConnector(nodeId, connectorId, payload = {}) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(nodeId)}/connectors/${encodeURIComponent(connectorId)}/invoke`, payload)).data; }
   async listDrawerManifests(nodeId) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`)).data; }
   async createDrawerManifest(nodeId, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`, payload)).data; }
   async getDrawerManifest(id) { return (await this.http.get(`/drawer/manifests/${encodeURIComponent(id)}`)).data; }

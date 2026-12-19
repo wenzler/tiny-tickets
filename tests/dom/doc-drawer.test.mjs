@@ -149,7 +149,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams', 'listDrawerConnectors', 'listDrawerConnectorOptions', 'getDrawerConnector', 'createDrawerConnector', 'updateDrawerConnector', 'deleteDrawerConnector', 'testDrawerConnector', 'listDrawerConnectorAudit', 'invokeDrawerConnector']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -1009,6 +1009,180 @@ test('Doc Drawer editor inserts a draw.io embed block from an uploaded diagram w
   document.querySelector('[data-action="save-page"]').click();
   await waitFor(() => saved.length === 1);
   assert.match(saved[0].payload.markdown, /:::drawio\{"fileId":"drf_diagram","caption":"Architecture","height":360\}/);
+});
+
+test('Doc Drawer connector embeds render snapshot data and live proxied tables, HTML iframes and errors', async () => {
+  const base = pageDetail();
+  const markdown = "# Connector page\n\n:::connector{\"connector\":\"dcon_json\",\"operation\":\"items\",\"params\":{\"q\":\"hello\"},\"mode\":\"snapshot\",\"title\":\"Frozen items\"}\n\n:::connector{\"connector\":\"dcon_json\",\"operation\":\"items\",\"params\":{\"q\":\"hello\"},\"mode\":\"live\",\"title\":\"Live items\"}\n\n:::connector{\"connector\":\"dcon_html\",\"operation\":\"page\",\"mode\":\"live\",\"title\":\"HTML feed\"}\n\n:::connector{\"connector\":\"dcon_bad\",\"operation\":\"items\",\"mode\":\"live\"}\n\n```\n:::connector{\"connector\":\"dcon_code\",\"operation\":\"items\",\"mode\":\"live\"}\n```\n";
+  const snapshotEntry = {
+    key: 'line:3', connectorId: 'dcon_json', connectorName: 'Mock JSON', type: 'http_json', operation: 'items', title: 'Frozen items', mode: 'snapshot', fetchedAt: '2026-02-10T12:00:00Z', truncated: false,
+    payload: { kind: 'table', columns: [{ key: 'id', label: 'ID' }, { key: 'name', label: 'Name' }], rows: [{ id: '1', name: 'Snapshot row' }], total: 1, truncated: false },
+  };
+  const publishedRevision = { ...base.revision, status: 'published', markdown, connectorSnapshots: [snapshotEntry] };
+  const page = {
+    ...base,
+    node: { ...base.node, currentRevisionId: 'drev_2', publishedRevisionId: 'drev_2' },
+    revision: publishedRevision,
+    publishedRevision,
+    permissions: { ...base.permissions, canCreateManifest: false, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    workflow: { status: 'published' },
+    revisions: [{ ...base.revisions[0], id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published', isCurrent: true }],
+    manifests: [],
+  };
+  const invokeCalls = [];
+  stubDataSource({
+    getDrawerNode: async () => page,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async () => ({ comments: [], permissions: { canComment: false, canResolve: false }, revisionId: 'drev_2' }),
+    listDrawerManifests: async (nodeId) => ({ nodeId, drawerId: 'drw_1', revisionId: 'drev_2', total: 0, manifests: [], permissions: { canCreate: false, canSign: false, canManage: false, canSeeDrafts: false } }),
+    invokeDrawerConnector: async (nodeId, connectorId, payload) => {
+      invokeCalls.push({ nodeId, connectorId, payload });
+      if (connectorId === 'dcon_json') {
+        return { key: null, connectorId, connectorName: 'Mock JSON', type: 'http_json', operation: 'items', title: 'Items', mode: 'live', fetchedAt: '2026-02-10T12:05:00Z', truncated: false, payload: { kind: 'table', columns: [{ key: 'id', label: 'ID' }, { key: 'name', label: 'Name' }], rows: [{ id: '2', name: 'Live row' }], total: 1, truncated: false } };
+      }
+      if (connectorId === 'dcon_html') {
+        return { key: null, connectorId, connectorName: 'Mock HTML', type: 'html', operation: 'page', title: 'External page', mode: 'live', fetchedAt: '2026-02-10T12:06:00Z', payload: { kind: 'html', html: '<h1>Remote</h1><a href="https://example.com/docs" rel="noopener noreferrer" target="_blank">Docs</a>', truncated: false } };
+      }
+      const error = new Error('The external connector returned HTTP 500.');
+      error.status = 502;
+      throw error;
+    },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const snapshotFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-key="line:3"]'));
+  await waitFor(() => snapshotFigure.dataset.connectorLoaded === '1');
+  assert.match(snapshotFigure.textContent, /Snapshot/);
+  assert.match(snapshotFigure.textContent, /Frozen items/);
+  assert.match(snapshotFigure.textContent, /Snapshot row/);
+  const liveFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-key="line:5"]'));
+  await waitFor(() => liveFigure.dataset.connectorLoaded === '1');
+  assert.match(liveFigure.textContent, /Live data/);
+  assert.match(liveFigure.textContent, /Live items/);
+  assert.match(liveFigure.textContent, /Live row/);
+  assert.ok(liveFigure.querySelector('table'), 'JSON data rendered through a table');
+  assert.equal(invokeCalls.filter((c) => c.payload.mode === 'snapshot').length, 0, 'snapshot does not call the live proxy');
+  const liveCall = invokeCalls.find((c) => c.connectorId === 'dcon_json');
+  assert.deepEqual(liveCall, { nodeId: 'drn_page', connectorId: 'dcon_json', payload: { operation: 'items', params: { q: 'hello' }, mode: 'live' } });
+  const htmlFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-id="dcon_html"]'));
+  const frame = await waitFor(() => htmlFigure.querySelector('iframe[data-connector-html-frame]'));
+  await waitFor(() => frame.getAttribute('srcdoc') || frame.srcdoc);
+  assert.equal(frame.getAttribute('sandbox'), '');
+  assert.match(frame.getAttribute('srcdoc') || frame.srcdoc || '', /<h1>Remote<\/h1>/);
+  const badFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-id="dcon_bad"]'));
+  const badError = await waitFor(() => badFigure.querySelector('[data-connector-error="dcon_bad"]'));
+  assert.match(badError.textContent, /The external connector returned HTTP 500/);
+  assert.equal(badFigure.dataset.connectorError, '1');
+  assert.equal(document.querySelector('[data-connector-embed][data-connector-id="dcon_code"]'), null, 'fenced connector example remains code');
+});
+
+test('Doc Drawer connector manager creates, tests and audits admin-managed connectors with write-only credentials', async () => {
+  const created = [];
+  const tested = [];
+  const connector = {
+    id: 'dcon_1', name: 'Mock Jira', type: 'jira', description: 'Jira issues', baseUrl: 'https://jira.example.test', authMode: 'basic', apiKeyHeader: '', headers: {}, operations: [{ id: 'search', label: 'Search JQL', method: 'GET', path: '/rest/api/2/search', event: [] }], rateLimitPerMinute: 30, active: true, hasCredentials: true, lastTest: { at: '2026-02-10T12:00:00Z', ok: true, operation: 'search', rowCount: 2 },
+    createdByName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z', updatedAt: '2026-02-10T10:00:00Z',
+  };
+  stubDataSource({
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true } }),
+    listDrawerConnectors: async () => ({ connectors: [connector], total: 1, permissions: { canManage: true }, security: { allowedRequestHeaders: ['Accept', 'X-API-Version'], allowedApiKeyHeaders: ['X-API-Key'], rateLimitPerMinute: 30 } }),
+    listDrawerConnectorAudit: async () => ({ items: [{ id: 'dca_1', action: 'connector_created', connectorId: 'dcon_1', connectorName: 'Mock Jira', summary: 'Connector "Mock Jira" created (jira).', byName: 'Dana Demo', ok: true, at: '2026-02-10T10:00:00Z' }], total: 1 }),
+    createDrawerConnector: async (payload) => { created.push(payload); return { ...connector, id: 'dcon_2', name: payload.name }; },
+    testDrawerConnector: async (id, payload) => {
+      tested.push({ id, payload });
+      return { key: null, connectorId: id, connectorName: 'Mock Jira', type: 'jira', operation: 'search', title: 'Search JQL', mode: 'test', fetchedAt: '2026-02-10T12:00:00Z', payload: { kind: 'table', columns: [{ key: 'key', label: 'Key' }], rows: [{ key: 'OPS-1' }], total: 1, truncated: false } };
+    },
+    listDrawerConnectorOptions: async () => ({ connectors: [] }),
+  });
+  await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-card'));
+  assert.ok(document.querySelector('[data-action="manage-connectors"]'));
+  document.querySelector('[data-action="manage-connectors"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const row = await waitFor(() => modal.querySelector('[data-connector-id="dcon_1"]'));
+  assert.match(row.textContent, /Mock Jira/);
+  assert.match(row.textContent, /Jira/);
+  assert.match(row.textContent, /Auth: basic/);
+  assert.match(row.textContent, /Last test OK/);
+  assert.match(modal.querySelector('[data-connector-audit-table]').textContent, /Connector "Mock Jira" created/);
+
+  // Test existing connector through the proxy test action.
+  row.querySelector('[data-connector-test-row="dcon_1"]').click();
+  await waitFor(() => tested.length === 1);
+  assert.equal(tested[0].id, 'dcon_1');
+  await waitFor(() => modal.querySelector('[data-connector-test-result]').textContent.includes('1 row(s)'));
+
+  // Create a new connector with write-only bearer credentials; no existing secret is prefilled.
+  modal.querySelector('[data-connector-new]').click();
+  const form = await waitFor(() => modal.querySelector('[data-connector-form]'));
+  assert.equal(form.querySelector('#connector-cred-token').value, '');
+  form.querySelector('#connector-name').value = 'New API feed';
+  form.querySelector('#connector-type').value = 'http_json';
+  form.querySelector('#connector-base-url').value = 'https://api.example.test';
+  form.querySelector('#connector-description').value = 'JSON feed';
+  form.querySelector('#connector-auth-mode').value = 'bearer';
+  form.querySelector('#connector-cred-token').value = 'tok-new';
+  form.querySelector('#connector-headers').value = '{"X-API-Version":"2"}';
+  form.querySelector('#connector-operations').value = '[{"id":"items","label":"Items","method":"GET","path":"/items","query":{},"dataPath":"items","columns":[{"key":"id","label":"ID"}],"requiredParams":[]}]';
+  modal.querySelector('[data-connector-save]').click();
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'New API feed');
+  assert.equal(created[0].type, 'http_json');
+  assert.equal(created[0].authMode, 'bearer');
+  assert.deepEqual(created[0].credentials, { token: 'tok-new' });
+  assert.deepEqual(created[0].headers, { 'X-API-Version': '2' });
+  assert.equal(created[0].operations[0].id, 'items');
+});
+
+test('Doc Drawer editor inserts connector snapshot/live blocks from configured connector options', async () => {
+  const saved = [];
+  const optionsCalls = [];
+  stubDataSource({
+    getDrawerNode: async () => pageDetail(),
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerConnectorOptions: async () => {
+      optionsCalls.push(true);
+      return { connectors: [{ id: 'dcon_json', name: 'Mock JSON', type: 'http_json', description: 'JSON feed', operations: [{ id: 'items', label: 'List items', requiredParams: ['q'], allowedParams: ['q'] }] }], total: 1 };
+    },
+    listDrawerDiagrams: async () => ({ diagrams: [], total: 0 }),
+    saveDrawerPage: async (id, payload) => { saved.push({ id, payload }); return pageDetail(); },
+  });
+  await renderDrawerEditorPage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#drawer-edit-title'));
+  let mode = 'wysiwyg';
+  try {
+    await waitFor(() => {
+      const fb = body.querySelector('[data-drawer-editor-fallback]');
+      const host = body.querySelector('[data-drawer-editor-host]');
+      if (!fb.hidden) { mode = 'fallback'; return true; }
+      if (host.querySelector('.milkdown') || host.querySelector('[contenteditable]')) return true;
+      return false;
+    }, { timeout: 7000 });
+  } catch (error) {
+    mode = 'fallback';
+  }
+  if (mode === 'fallback') {
+    const fb = body.querySelector('[data-drawer-editor-fallback]');
+    fb.hidden = false;
+    fb.value = '# Connector draft\n\nIntro text.';
+  }
+  document.querySelector('[data-action="insert-connector"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Insert connector embed/);
+  assert.match(modal.textContent, /Mock JSON \(http_json\)/);
+  modal.querySelector('#drawer-insert-connector-id').value = 'dcon_json';
+  modal.querySelector('#drawer-insert-connector-id').dispatchEvent(new Event('change'));
+  await waitFor(() => modal.querySelector('#drawer-insert-connector-operation').value === 'items');
+  modal.querySelector('#drawer-insert-connector-mode').value = 'snapshot';
+  modal.querySelector('#drawer-insert-connector-title').value = 'Frozen items';
+  modal.querySelector('#drawer-insert-connector-params').value = '{"q":"hello"}';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+  assert.equal(optionsCalls.length, 1);
+  document.querySelector('[data-action="save-page"]').click();
+  await waitFor(() => saved.length === 1);
+  assert.match(saved[0].payload.markdown, /:::connector\{"connector":"dcon_json","operation":"items","mode":"snapshot","title":"Frozen items","params":\{"q":"hello"\}\}/);
 });
 
 test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigation', async () => {
