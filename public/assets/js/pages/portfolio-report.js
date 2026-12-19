@@ -97,7 +97,7 @@ function projectReportHtml(row) {
   const blockedItems = row.dependencies?.blockedItems ?? 0;
   const pointProgress = (s.pointsTotal || 0) > 0 ? Math.round(((s.pointsDone || 0) / s.pointsTotal) * 100) : 0;
   const active = s.activeSprint;
-  const currency = f.currency || 'GBP';
+  const currency = f.currency || 'EUR';
   return `<article class="tt-card mb-3 ${statusToneClass(row)}" data-report-project="${escapeHtml(p.id || '')}" data-report-currency="${escapeHtml(currency)}">
     <div class="tt-card-body">
       <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start mb-3">

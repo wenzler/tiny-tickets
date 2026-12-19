@@ -390,7 +390,7 @@ export class FormRenderer {
     const rawUnit = String(field.unit || field.suffix || '');
     if (!rawUnit) return '';
     const selected = typeof this.values.currency === 'string' ? this.values.currency.trim().toUpperCase() : '';
-    const fallback = String(this.meta.projectDefaultCurrency || this.meta.costForecast?.currency || 'GBP');
+    const fallback = String(this.meta.projectDefaultCurrency || this.meta.costForecast?.currency || 'EUR');
     return rawUnit.replace(/\{currency\}/g, selected || fallback);
   }
 

@@ -15,7 +15,7 @@ export function formatDate(value) {
   return `${Number(m[3])} ${months[idx] || m[2]} ${m[1]}`;
 }
 
-export function formatMoney(amount, currency = 'GBP') {
+export function formatMoney(amount, currency = 'EUR') {
   const value = Number(amount) || 0;
   try {
     return new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);

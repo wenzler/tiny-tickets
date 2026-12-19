@@ -6686,12 +6686,17 @@ test('portfolio roadmap filters accessible projects, tracks cross-project depend
         if ($projectRow['project']['currency'] === 'USD') { $usdForecast += (float) $projectRow['forecast']['forecastCost']; }
         if ($projectRow['project']['currency'] === 'EUR') { $eurForecast += (float) $projectRow['forecast']['forecastCost']; }
     }
+    $holdRow = null;
+    foreach ($allReport['projects'] as $projectRow) { if ($projectRow['project']['id'] === $p3->id) { $holdRow = $projectRow; break; } }
+    ok($holdRow !== null);
+    same('EUR', $holdRow['project']['currency'], 'project without explicit currency falls back to the EUR installation default');
+    same(null, $holdRow['project']['configuredCurrency']);
     same(round($usdForecast, 2), (float) $currencies['USD']['forecastCost'], 'USD bucket sums only USD projects');
-    same(round($eurForecast, 2), (float) $currencies['EUR']['forecastCost'], 'EUR bucket sums only EUR projects');
-    same(1200.0, (float) $currencies['EUR']['forecastCost'], 'EUR bucket includes the Beta project forecast');
+    same(round($eurForecast, 2), (float) $currencies['EUR']['forecastCost'], 'EUR bucket sums only EUR projects including default-currency projects');
     $betaRow = null;
     foreach ($allReport['projects'] as $projectRow) { if ($projectRow['project']['id'] === $p2->id) { $betaRow = $projectRow; break; } }
     ok($betaRow !== null);
+    same(1200.0, (float) $betaRow['forecast']['forecastCost'], 'Beta project forecast remains in the EUR bucket');
     ok($betaRow['prince2']['enabled']);
     same(1, $betaRow['prince2']['decisions']);
     same(1, $betaRow['prince2']['pendingDecisions']);
@@ -6788,11 +6793,11 @@ test('projects support per-project currencies across forecasts, charts, insights
     ]);
     same(null, $default->currency);
     $defaultShow = $app->projectService->show($tessaCtx, $default->id);
-    same('GBP', $defaultShow['effectiveCurrency']);
-    same('GBP', $defaultShow['forecast']['currency']);
+    same('EUR', $defaultShow['effectiveCurrency']);
+    same('EUR', $defaultShow['forecast']['currency']);
     $cleared = $app->projectService->update($tessaCtx, $cny->id, ['currency' => '']);
     same(null, $cleared->currency);
-    same('GBP', $app->projectService->show($tessaCtx, $cny->id)['forecast']['currency']);
+    same('EUR', $app->projectService->show($tessaCtx, $cny->id)['forecast']['currency']);
 
     // PRINCE2 cost tolerance and escalation messages use the project currency.
     $jpy = $app->projectService->create($tessaCtx, [

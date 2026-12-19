@@ -254,7 +254,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${detailRow('Completed effort', `${escapeHtml(formatHours(forecast.completedHours))} - ${escapeHtml(formatMoney(forecast.completedCost, forecast.currency))}`)}
               ${detailRow('Remaining effort', `${escapeHtml(formatHours(forecast.remainingHours))} - ${escapeHtml(formatMoney(forecast.remainingCost, forecast.currency))}`)}
               ${detailRow('Blended rate', `${escapeHtml(formatMoney(forecast.hourlyRate, forecast.currency))} / hour - ${escapeHtml(String(forecast.pointsToHours ?? 4))} h per story point`)}
-              ${detailRow('Cost currency', escapeHtml(project.effectiveCurrency || project.currency || forecast.currency || 'GBP'))}
+              ${detailRow('Cost currency', escapeHtml(project.effectiveCurrency || project.currency || forecast.currency || 'EUR'))}
               ${detailRow('Total forecast', `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(String(forecast.unestimatedItems))} unestimated item(s)</span>` : ''}`)}
             </dl>
             ${forecast.note ? `<p class="small text-body-secondary mb-0 mt-2">${escapeHtml(forecast.note)}</p>` : ''}
