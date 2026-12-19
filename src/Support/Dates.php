@@ -27,6 +27,13 @@ final class Dates
             ->format(self::FORMAT);
     }
 
+    public static function addSeconds(string $at, int $seconds): string
+    {
+        return self::parse($at)
+            ->modify(sprintf('%+d seconds', $seconds))
+            ->format(self::FORMAT);
+    }
+
     public static function addMilliseconds(string $at, int $milliseconds): string
     {
         return self::parse($at)

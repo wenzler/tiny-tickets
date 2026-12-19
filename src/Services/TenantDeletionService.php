@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\JobRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Support\AttachmentStorage;
 
@@ -82,6 +83,7 @@ final class TenantDeletionService
     public function __construct(
         private readonly StorageInterface $store,
         private readonly AttachmentStorage $attachments,
+        private readonly ?JobRepositoryInterface $jobs = null,
     ) {
     }
 
@@ -114,6 +116,12 @@ final class TenantDeletionService
             if ($count > 0) {
                 $removed[$file] = $count;
             }
+        }
+
+        // Purge tenant-scoped durable job records (global runtime file/table).
+        $removedJobs = $this->jobs?->purgeTenant($tenantId) ?? 0;
+        if ($removedJobs > 0) {
+            $removed['jobs'] = $removedJobs;
         }
 
         // Remove the whole tenant tree including archives, counters and preferences.

@@ -1,0 +1,273 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Durable background job/outbox CLI worker.
+ *
+ * Usage:
+ *   php bin/job-worker --once [--limit=10] [--lease=60] [--type=sla_check,archive_records]
+ *   php bin/job-worker [--limit=10] [--worker=name]       # loop until SIGTERM/SIGINT
+ *   php bin/job-worker --inspect [--status=] [--type=] [--tenant=] [--limit=50]
+ *   php bin/job-worker --dry-run [--type=] [--limit=50]
+ *   php bin/job-worker --enqueue=sla_check [--tenant=slug] [--payload={}] [--idempotency-key=key]
+ *
+ * Run the loop mode from cron/systemd with --once, or as a long-lived CLI worker.
+ * Jobs are stored in jobs.json (JSON backend) or the SQLite jobs table; claiming
+ * uses atomic leases so multiple processes never execute the same lease concurrently.
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\JobDTO;
+use TinyTickets\Support\Dates;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '-h') {
+        $options['help'] = '1';
+    } elseif (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $options[$parts[0]] = $parts[1] ?? '1';
+    }
+}
+if (isset($options['help'])) {
+    echo "Usage:\n";
+    echo "  php bin/job-worker --once [--limit=10] [--lease=60] [--type=type1,type2] [--worker=name] [--json]\n";
+    echo "  php bin/job-worker [--limit=10] [--lease=60] [--type=...] [--json]\n";
+    echo "  php bin/job-worker --inspect [--status=queued|leased|succeeded|dead_letter] [--type=] [--tenant=slug|id] [--limit=50] [--json]\n";
+    echo "  php bin/job-worker --dry-run [--type=] [--limit=50] [--json]\n";
+    echo "  php bin/job-worker --enqueue=<type> [--tenant=slug|id] [--payload='{\"dryRun\":true}'] [--idempotency-key=key] [--max-attempts=5] [--available-at=ISO] [--json]\n";
+    echo "Core handlers: sla_check, archive_records\n";
+    exit(0);
+}
+
+$json = isset($options['json']);
+$config = require $root . '/config/config.php';
+$app = new App($config);
+
+$resolveTenantId = static function (string $ref) use ($app): ?string {
+    $ref = trim($ref);
+    if ($ref === '') {
+        return null;
+    }
+    $tenant = $app->tenantsRepo->find($ref) ?? $app->tenantsRepo->findBySlug($ref);
+    if ($tenant === null) {
+        throw new RuntimeException('Tenant not found: ' . $ref);
+    }
+    return $tenant->id;
+};
+
+$jobOutput = static function (JobDTO $job): array {
+    $row = $job->toArray();
+    $row['payload'] = \TinyTickets\Services\JobService::sanitizePayload($job->payload);
+    $row['result'] = \TinyTickets\Services\JobService::sanitizePayload($job->result);
+    return $row;
+};
+
+try {
+    if (isset($options['inspect'])) {
+        $filters = ['limit' => max(1, min(500, (int) ($options['limit'] ?? 50)))];
+        if (($options['type'] ?? '') !== '') {
+            $filters['type'] = trim((string) $options['type']);
+        }
+        if (($options['status'] ?? '') !== '') {
+            $status = trim((string) $options['status']);
+            if (!in_array($status, [JobDTO::STATUS_QUEUED, JobDTO::STATUS_LEASED, JobDTO::STATUS_SUCCEEDED, JobDTO::STATUS_DEAD_LETTER], true)) {
+                throw new RuntimeException('Unknown job status: ' . $status);
+            }
+            $filters['status'] = $status;
+        }
+        if (($options['tenant'] ?? '') !== '') {
+            $filters['tenantId'] = $resolveTenantId((string) $options['tenant']) ?? '';
+        }
+        $result = $app->jobService->listJobs($filters);
+        $rows = array_map(static fn (JobDTO $job): array => $jobOutput($job), $result['items']);
+        if ($json) {
+            echo json_encode(['ok' => true, 'total' => $result['total'], 'count' => count($rows), 'jobs' => $rows], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        } else {
+            echo sprintf("Jobs (%d shown, %d total):\n", count($rows), $result['total']);
+            foreach ($rows as $row) {
+                echo sprintf(
+                    "  %s  %-14s  %-12s  attempts=%d/%d  available=%s%s%s\n",
+                    $row['id'],
+                    $row['type'],
+                    $row['status'],
+                    $row['attempts'],
+                    $row['maxAttempts'],
+                    $row['availableAt'],
+                    $row['tenantId'] !== null ? '  tenant=' . $row['tenantId'] : '  global',
+                    $row['lastError'] !== null ? '  error=' . $row['lastError'] : ''
+                );
+            }
+        }
+        exit(0);
+    }
+
+    if (isset($options['enqueue'])) {
+        if ($app->store->isReadOnly()) {
+            throw new RuntimeException('The data store is read-only; jobs cannot be enqueued.');
+        }
+        $type = trim((string) $options['enqueue']);
+        $payload = [];
+        if (array_key_exists('payload', $options)) {
+            $decoded = json_decode((string) $options['payload'], true);
+            if (!is_array($decoded)) {
+                throw new RuntimeException('--payload must be a JSON object.');
+            }
+            $payload = $decoded;
+        }
+        $input = [
+            'type' => $type,
+            'payload' => $payload,
+            'idempotencyKey' => isset($options['idempotency-key']) ? (string) $options['idempotency-key'] : null,
+        ];
+        if (($options['tenant'] ?? '') !== '') {
+            $input['tenantId'] = $resolveTenantId((string) $options['tenant']);
+        }
+        if (isset($options['max-attempts'])) {
+            $input['maxAttempts'] = (int) $options['max-attempts'];
+        }
+        if (($options['available-at'] ?? '') !== '') {
+            $input['availableAt'] = (string) $options['available-at'];
+        }
+        if (isset($options['dry-run'])) {
+            $preview = [
+                'ok' => true,
+                'dryRun' => true,
+                'type' => $type,
+                'tenantId' => $input['tenantId'] ?? null,
+                'idempotencyKey' => $input['idempotencyKey'] ?: null,
+                'payload' => \TinyTickets\Services\JobService::sanitizePayload($payload),
+            ];
+            echo json_encode($preview, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            exit(0);
+        }
+        $result = $app->jobService->enqueue($input);
+        $output = ['ok' => true, 'created' => $result['created'], 'job' => $jobOutput($result['job'])];
+        if ($json) {
+            echo json_encode($output, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        } else {
+            echo sprintf("%s job %s (%s)\n", $result['created'] ? 'Enqueued' : 'Existing idempotent', $result['job']->id, $result['job']->type);
+        }
+        exit(0);
+    }
+
+    $typeFilter = [];
+    if (($options['type'] ?? '') !== '') {
+        $typeFilter = array_values(array_filter(array_map('trim', explode(',', (string) $options['type'])), static fn (string $type): bool => $type !== ''));
+    }
+    $limit = max(1, min(100, (int) ($options['limit'] ?? 10)));
+    $lease = max(1, min(86400, (int) ($options['lease'] ?? 60)));
+
+    if (isset($options['dry-run'])) {
+        $all = $app->jobService->listJobs(['limit' => 500]);
+        $now = Dates::now();
+        $due = [];
+        foreach ($all['items'] as $job) {
+            if ($typeFilter !== [] && !in_array($job->type, $typeFilter, true)) {
+                continue;
+            }
+            $isDueQueued = $job->status === JobDTO::STATUS_QUEUED && $job->availableAt <= $now;
+            $expiredLease = $job->status === JobDTO::STATUS_LEASED && $job->leasedUntil !== null && $job->leasedUntil <= $now;
+            if ($isDueQueued || $expiredLease) {
+                $due[] = $jobOutput($job);
+            }
+            if (count($due) >= $limit) {
+                break;
+            }
+        }
+        if ($json) {
+            echo json_encode(['ok' => true, 'dryRun' => true, 'wouldClaim' => count($due), 'jobs' => $due], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        } else {
+            echo sprintf("Job worker dry run: %d job(s) would be claimed.\n", count($due));
+            foreach ($due as $row) {
+                echo sprintf("  %s  %-16s  %s  attempts=%d/%d\n", $row['id'], $row['type'], $row['status'], $row['attempts'], $row['maxAttempts']);
+            }
+        }
+        exit(0);
+    }
+
+    if ($app->store->isReadOnly()) {
+        throw new RuntimeException('The data store is read-only; job worker cannot claim or run jobs.');
+    }
+    $host = preg_replace('/[^A-Za-z0-9_.-]+/', '-', (string) gethostname()) ?: 'host';
+    $defaultWorker = 'worker:' . $host . ':' . getmypid();
+    $workerId = trim((string) ($options['worker'] ?? $defaultWorker));
+    if ($workerId === '') {
+        $workerId = $defaultWorker;
+    }
+
+    $stop = false;
+    if (function_exists('pcntl_async_signals') && function_exists('pcntl_signal')) {
+        pcntl_async_signals(true);
+        $signalHandler = static function () use (&$stop): void {
+            $stop = true;
+        };
+        pcntl_signal(SIGTERM, $signalHandler);
+        pcntl_signal(SIGINT, $signalHandler);
+    }
+
+    $once = isset($options['once']);
+    $batchLimit = $once ? max(1, min(200, (int) ($options['limit'] ?? 20))) : $limit;
+    $total = ['claimed' => 0, 'succeeded' => 0, 'retried' => 0, 'deadLettered' => 0];
+    do {
+        $summary = $app->jobService->dispatchOnce($workerId, $batchLimit, $lease, $typeFilter);
+        foreach (['claimed', 'succeeded', 'retried', 'deadLettered'] as $key) {
+            $total[$key] += (int) $summary[$key];
+        }
+        if ($json) {
+            echo json_encode($summary, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        } else {
+            echo sprintf(
+                "Worker %s: claimed=%d succeeded=%d retried=%d deadLettered=%d\n",
+                $workerId,
+                $summary['claimed'],
+                $summary['succeeded'],
+                $summary['retried'],
+                $summary['deadLettered']
+            );
+            foreach ($summary['jobs'] as $jobRow) {
+                echo sprintf(
+                    "  %s %s %s attempts=%d%s\n",
+                    $jobRow['id'],
+                    $jobRow['type'],
+                    $jobRow['status'],
+                    $jobRow['attempts'],
+                    $jobRow['error'] !== null ? ' error=' . $jobRow['error'] : ''
+                );
+            }
+        }
+        if ($once || $stop) {
+            break;
+        }
+        if ($summary['claimed'] === 0) {
+            usleep(1000000);
+        }
+    } while (!$stop);
+
+    if ($once && $json) {
+        // Final machine-readable summary is the last emitted line per batch; no extra output needed.
+    } elseif (!$json) {
+        echo sprintf("Worker stopped: claimed=%d succeeded=%d retried=%d deadLettered=%d\n", $total['claimed'], $total['succeeded'], $total['retried'], $total['deadLettered']);
+    }
+    exit(0);
+} catch (HttpException $e) {
+    if ($json) {
+        echo json_encode(['ok' => false, 'error' => ['code' => $e->errorCode, 'message' => $e->getMessage(), 'details' => $e->details]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+    } else {
+        fwrite(STDERR, $e->getMessage() . "\n");
+    }
+    exit(1);
+} catch (Throwable $e) {
+    if ($json) {
+        echo json_encode(['ok' => false, 'error' => ['code' => 'job_worker_failed', 'message' => $e->getMessage()]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+    } else {
+        fwrite(STDERR, 'Job worker failed: ' . $e->getMessage() . "\n");
+    }
+    exit(1);
+}

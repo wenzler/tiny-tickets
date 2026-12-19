@@ -3424,6 +3424,39 @@
       "docs": [
         "docs/privacy-requests.md"
       ]
+    },
+    {
+      "id": "durable_background_jobs",
+      "label": "Durable background jobs and leased CLI worker",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Storage-backed durable job/outbox abstraction (jobs.json JSON backend or indexed SQLite jobs table migration 5) with redacted payloads, tenant/global scope, per-scope idempotency keys, atomic lease claims and visibility timeout/reclaim, retry/backoff/dead-lettering, results/errors inspection, leased CLI worker (inspect/enqueue/dry-run/once/concurrent/graceful shutdown), handler registry with real SLA alert and archival consumers, tenant purge and export exclusion.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Dto/JobDTO.php",
+        "src/Contracts/JobRepositoryInterface.php",
+        "src/Data/Json/JsonJobRepository.php",
+        "src/Data/Sql/SqlJobRepository.php",
+        "src/Services/JobService.php",
+        "src/Services/JobHandlerRegistry.php",
+        "bin/job-worker",
+        "docs/jobs.md"
+      ],
+      "issues": [],
+      "docs": [
+        "docs/jobs.md"
+      ]
     }
   ],
   "views": [
@@ -6348,6 +6381,40 @@
         "Snapshot blocks freeze project table data into revision/manifest hashes while live blocks show Live data and fetch current state",
         "Built-in connectors require no credentials, are visible in the editor insert dialog and remain usable alongside external connectors",
         "Project filters and bounded ordering provide useful doc views without unbounded scans or cross-project leakage"
+      ]
+    },
+    {
+      "id": "DEC-055",
+      "title": "Add durable leased background jobs with backed-off retries, dead-lettering and a pluggable CLI worker",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Core writes were synchronous except external mail agent; SLA alerts, archival, retention/scheduled exports and future integrations need reliable retries/leases outside HTTP paths without adding daemons or heavy dependencies.",
+      "decision": "Add JobDTO/JobRepositoryInterface with JsonJobRepository (jobs.json locked single-node) and SqlJobRepository (SQLite indexed jobs table, schema migration 5, BEGIN IMMEDIATE atomic claims), JobService (validation, recursive secret payload redaction, 64 KiB cap, per-scope idempotency, exponential backoff capped at 1h, dead-lettering, sanitised errors/results, dispatch batches), JobHandlerInterface/JobHandlerRegistry plus real sla_check and archive_records handlers, and bin/job-worker supporting --once, loop mode with graceful signals, --inspect, --dry-run, --enqueue, --limit, --lease, --worker, --type and --json. Tenant deletion purges tenant jobs while global jobs survive; tenant export bundles exclude runtime jobs; docs/jobs.md covers cron/systemd and JSON-vs-SQLite limits; PostgreSQL binding deferred to #18.",
+      "rationale": "Reliable bounded background execution and inspectable retries can be added without coupling HTTP requests to long work or adding an external queue dependency, while keeping JSON small installs usable and SQLite production-safe across concurrent workers.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Execute long-running work synchronously in HTTP requests",
+        "Add Redis/RabbitMQ dependency to core",
+        "Reuse mail outbox tables for unrelated job types",
+        "Run external feed fetchers inside daemon code in HTTP paths"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "HTTP mutations only enqueue bounded jobs and succeed when no worker is running",
+        "Multiple workers atomically lease distinct jobs; crashes reclaim expired leases and failures retry with backoff/dead-letter",
+        "Payloads never store plaintext secrets and errors/results are inspectable via CLI without credential exposure",
+        "Tenant cascade deletion removes tenant jobs while exports exclude runtime queue state"
       ]
     }
   ]

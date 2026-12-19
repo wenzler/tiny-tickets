@@ -294,6 +294,7 @@ final class SqlDocumentStore implements StorageInterface
                 'DELETE FROM tenant_documents WHERE tenant_id = ?',
                 'DELETE FROM sequence_counters WHERE tenant_id = ?',
                 'DELETE FROM archive_records WHERE tenant_id = ?',
+                'DELETE FROM jobs WHERE tenant_id = ?',
             ] as $sql) {
                 $stmt = $this->stmt($sql);
                 $stmt->execute([$tenantId]);

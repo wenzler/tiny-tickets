@@ -5,6 +5,7 @@ declare(strict_types=1);
 use TinyTickets\Dto\AttachmentDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\ImprovementActionDTO;
+use TinyTickets\Dto\JobDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Dto\TicketDTO;
@@ -118,6 +119,45 @@ function registerStorageContractTests(string $label, callable $factory): void
             same([], $attachments->forEntity('ten_a', 'ticket', 'tkt_a1'));
             same(1, count($attachments->forEntity('ten_b', 'ticket', 'tkt_b1')));
 
+            if (isset($ctx['jobs'])) {
+                $jobs = $ctx['jobs'];
+                $makeJob = static fn (string $id, ?string $tenant, string $type, array $payload, ?string $idem, string $availableAt = '2020-01-01T00:00:00.000Z'): JobDTO => new JobDTO(
+                    $id, $tenant, $type, $payload, JobDTO::STATUS_QUEUED, 0, 3, $availableAt,
+                    null, null, null, $idem, [], '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+                );
+                $jobA = $makeJob('job_a1', 'ten_a', 'contract_test', ['safe' => true], 'idem-a');
+                $createdA = $jobs->create($jobA);
+                same(true, $createdA['created']);
+                $dupA = $jobs->create($makeJob('job_a2', 'ten_a', 'contract_test', ['dup' => true], 'idem-a'));
+                same(false, $dupA['created'], 'idempotency key prevents duplicate in same tenant');
+                same('job_a1', $dupA['job']->id);
+                $createdB = $jobs->create($makeJob('job_b1', 'ten_b', 'contract_test', ['safe' => false], 'idem-a'));
+                same(true, $createdB['created'], 'idempotency key is scoped per tenant');
+                $createdGlobal = $jobs->create($makeJob('job_g1', null, 'contract_test', ['global' => true], 'idem-g'));
+                same(true, $createdGlobal['created']);
+                $claimed1 = $jobs->claim('contract-w1', 2, 300);
+                same(2, count($claimed1), 'bounded claim returns at most limit');
+                $claimedIds1 = array_map(static fn (JobDTO $j): string => $j->id, $claimed1);
+                ok(in_array('job_a1', $claimedIds1, true) && in_array('job_b1', $claimedIds1, true));
+                same(1, $claimed1[0]->attempts);
+                $claimed2 = $jobs->claim('contract-w2', 10, 300);
+                same(['job_g1'], array_map(static fn (JobDTO $j): string => $j->id, $claimed2), 'leased jobs are not re-leased');
+                $expired = $jobs->find('job_a1');
+                ok($expired !== null);
+                $expired->leasedUntil = '2020-01-01T00:00:00.000Z';
+                $jobs->save($expired);
+                $reclaimed = $jobs->claim('contract-w3', 10, 300);
+                same(['job_a1'], array_map(static fn (JobDTO $j): string => $j->id, $reclaimed));
+                same(2, $reclaimed[0]->attempts);
+                same('contract-w3', $reclaimed[0]->leasedBy);
+                same(1, $jobs->list(['tenantId' => 'ten_a'])['total']);
+                same(1, $jobs->list(['tenantId' => 'ten_a', 'status' => JobDTO::STATUS_LEASED])['total']);
+                same(1, $jobs->purgeTenant('ten_b'));
+                same(null, $jobs->find('job_b1'));
+                ok($jobs->find('job_a1') !== null);
+                same(true, $jobs->delete('job_g1'));
+                same(null, $jobs->find('job_g1'));
+            }
             if (isset($ctx['fresh']) && is_callable($ctx['fresh'])) {
                 $fresh = ($ctx['fresh'])();
                 same('Alpha VPN outage', $fresh['tickets']->find('ten_a', 'tkt_a1')?->title, 'data persists across fresh repository instances');

@@ -3354,6 +3354,338 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($app->usersRepo->findById($adminCtx->user->id) !== null, 'master admin untouched');
 });
 
+test('durable job service redacts payloads, enforces idempotency, retries/dead-letters with backoff, runs core handlers and purges with tenants', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantsRepo->find($tenantAdmin->tenantId);
+    ok($tenant !== null);
+
+    // Enqueue validation and secret redaction.
+    expectHttp(fn () => $app->jobService->enqueue(['type' => 'bad type!']), 422, 'validation_failed');
+    expectHttp(fn () => $app->jobService->enqueue(['type' => 'job.ok', 'tenantId' => 'missing-tenant']), 422, 'validation_failed');
+    expectHttp(fn () => $app->jobService->enqueue(['type' => 'job.ok', 'payload' => 'not-json']), 422, 'validation_failed');
+    expectHttp(fn () => $app->jobService->enqueue(['type' => 'job.ok', 'payload' => ['blob' => str_repeat('x', 70000)]]), 422, 'validation_failed');
+    $created = $app->jobService->enqueue([
+        'type' => 'job.secret',
+        'tenantId' => $tenant->slug,
+        'idempotencyKey' => 'secret-key-' . $tag,
+        'payload' => [
+            'safe' => 'visible-' . $tag,
+            'password' => 'p@ss-' . $tag,
+            'nested' => ['token' => 'tok-' . $tag, 'apiKey' => 'key-' . $tag, 'credentials' => ['user' => 'u'], 'authorization' => 'Bearer abc', 'keep' => 7],
+        ],
+    ]);
+    same(true, $created['created']);
+    $job = $created['job'];
+    same($tenant->id, $job->tenantId);
+    same(\TinyTickets\Dto\JobDTO::STATUS_QUEUED, $job->status);
+    same(0, $job->attempts);
+    same(5, $job->maxAttempts);
+    same('visible-' . $tag, $job->payload['safe']);
+    same('[redacted]', $job->payload['password']);
+    same('[redacted]', $job->payload['nested']['token']);
+    same('[redacted]', $job->payload['nested']['apiKey']);
+    same('[redacted]', $job->payload['nested']['authorization']);
+    same('[redacted]', $job->payload['nested']['credentials']);
+    same(7, $job->payload['nested']['keep']);
+    $storedPayload = json_encode($app->jobRepository->find($job->id)->payload);
+    ok(!str_contains((string) $storedPayload, 'p@ss-') && !str_contains((string) $storedPayload, 'tok-') && !str_contains((string) $storedPayload, 'key-') && !str_contains((string) $storedPayload, 'Bearer abc'));
+    $duplicate = $app->jobService->enqueue(['type' => 'job.secret', 'tenantId' => $tenant->id, 'idempotencyKey' => 'secret-key-' . $tag, 'payload' => ['safe' => 'ignored']]);
+    same(false, $duplicate['created']);
+    same($job->id, $duplicate['job']->id);
+    $otherTenant = $app->jobService->enqueue(['type' => 'job.secret', 'tenantId' => $tenantB->id, 'idempotencyKey' => 'secret-key-' . $tag, 'payload' => ['safe' => 'other']]);
+    same(true, $otherTenant['created'], 'idempotency key is scoped per tenant');
+    ok($otherTenant['job']->id !== $job->id);
+    $listed = $app->jobService->listJobs(['tenantId' => $tenant->id, 'type' => 'job.secret', 'status' => 'queued']);
+    ok(in_array($job->id, array_column(array_map(static fn ($j) => $j->toArray(), $listed['items']), 'id'), true));
+
+    // Custom handlers exercise success, retry/backoff, dead-letter and unknown handler behavior.
+    $registry = new \TinyTickets\Services\JobHandlerRegistry();
+    $registry->register(new class implements \TinyTickets\Contracts\JobHandlerInterface {
+        public function type(): string { return 'test.flaky'; }
+        public function handle(\TinyTickets\Dto\JobDTO $job): array {
+            if (($job->payload['mode'] ?? '') === 'fail') { throw new RuntimeException('boom password=supersecret'); }
+            return ['echo' => $job->payload['safe'] ?? 'ok'];
+        }
+    });
+    $registry->register(new class implements \TinyTickets\Contracts\JobHandlerInterface {
+        public function type(): string { return 'test.ok'; }
+        public function handle(\TinyTickets\Dto\JobDTO $job): array { return ['echo' => $job->payload['safe'] ?? 'ok']; }
+    });
+    $testJobs = new \TinyTickets\Services\JobService($app->jobRepository, $registry, $app->tenantsRepo, 10, 60, 3);
+    $okJob = $testJobs->enqueueJob('test.ok', ['safe' => 'done'], null, 'ok-' . $tag);
+    $okSummary = $testJobs->dispatchOnce('worker-ok', 10, 60, ['test.ok']);
+    same(1, $okSummary['succeeded']);
+    $okDone = $app->jobRepository->find($okJob->id);
+    same('succeeded', $okDone->status);
+    same(1, $okDone->attempts);
+    same(['echo' => 'done'], $okDone->result);
+    ok($okDone->finishedAt !== null && $okDone->leasedBy === null && $okDone->lastError === null);
+
+    $failJob = $testJobs->enqueueJob('test.flaky', ['mode' => 'fail'], null, 'fail-' . $tag, ['maxAttempts' => 2]);
+    $retrySummary = $testJobs->dispatchOnce('worker-fail-1', 10, 60, ['test.flaky']);
+    same(1, $retrySummary['retried']);
+    $failed = $app->jobRepository->find($failJob->id);
+    same('queued', $failed->status);
+    same(1, $failed->attempts);
+    ok(str_contains((string) $failed->lastError, 'boom password=[redacted]') && !str_contains((string) $failed->lastError, 'supersecret'));
+    ok($failed->availableAt > \TinyTickets\Support\Dates::now(), 'failure backoff schedules future availability');
+    ok($failed->leasedBy === null && $failed->leasedUntil === null);
+    same(0, $testJobs->dispatchOnce('worker-too-early', 10, 60, ['test.flaky'])['claimed'], 'backoff job is not claimable before availableAt');
+    $failed->availableAt = '2020-01-01T00:00:00.000Z';
+    $app->jobRepository->save($failed);
+    $deadSummary = $testJobs->dispatchOnce('worker-fail-2', 10, 60, ['test.flaky']);
+    same(1, $deadSummary['deadLettered']);
+    $dead = $app->jobRepository->find($failJob->id);
+    same('dead_letter', $dead->status);
+    same(2, $dead->attempts);
+    ok($dead->finishedAt !== null && $dead->leasedBy === null);
+    same(0, $testJobs->dispatchOnce('worker-after-dead', 10, 60, ['test.flaky'])['claimed']);
+
+    $unknown = $testJobs->enqueueJob('test.unknown', [], null, 'unknown-' . $tag, ['maxAttempts' => 1]);
+    $unknownSummary = $testJobs->dispatchOnce('worker-unknown', 10, 60, ['test.unknown']);
+    same(1, $unknownSummary['deadLettered']);
+    $unknownDone = $app->jobRepository->find($unknown->id);
+    same('dead_letter', $unknownDone->status);
+    ok(str_contains((string) $unknownDone->lastError, 'No handler registered'));
+
+    // Lease contention/expired lease recovery via repository claim.
+    $leaseType = 'test.lease.' . strtolower($tag);
+    $lease1 = $testJobs->enqueueJob($leaseType, ['n' => 1], null, 'lease1-' . $tag);
+    $lease2 = $testJobs->enqueueJob($leaseType, ['n' => 2], null, 'lease2-' . $tag);
+    $c1 = $app->jobRepository->claim('lease-w1', 1, 300, [$leaseType]);
+    same(1, count($c1));
+    same(1, $c1[0]->attempts);
+    $c2 = $app->jobRepository->claim('lease-w2', 10, 300, [$leaseType]);
+    same(1, count($c2));
+    ok($c1[0]->id !== $c2[0]->id, 'leased job not handed to second worker');
+    $expired = $app->jobRepository->find($c1[0]->id);
+    $expired->leasedUntil = '2020-01-01T00:00:00.000Z';
+    $app->jobRepository->save($expired);
+    $c3 = $app->jobRepository->claim('lease-w3', 10, 300, [$leaseType]);
+    same([$c1[0]->id], array_map(static fn ($j) => $j->id, $c3));
+    same(2, $c3[0]->attempts);
+    same('lease-w3', $c3[0]->leasedBy);
+
+    // Real core consumers: SLA check and archive dry runs succeed through the durable worker.
+    $slaJob = $app->jobService->enqueueJob('sla_check', ['dryRun' => true], $tenant->id, 'sla-' . $tag);
+    $archiveJob = $app->jobService->enqueueJob('archive_records', ['dryRun' => true, 'olderThanDays' => 30], null, 'archive-' . $tag);
+    $slaSummary = $app->jobService->dispatchOnce('core-sla', 10, 60, ['sla_check']);
+    ok($slaSummary['succeeded'] >= 1);
+    $slaDone = $app->jobRepository->find($slaJob->id);
+    same('succeeded', $slaDone->status);
+    same(true, $slaDone->result['dryRun'] ?? null);
+    ok(count($slaDone->result['tenants'] ?? []) >= 1 && ($slaDone->result['tenants'][0]['checked'] ?? 0) >= 0);
+    $archiveSummary = $app->jobService->dispatchOnce('core-archive', 10, 60, ['archive_records']);
+    ok($archiveSummary['succeeded'] >= 1);
+    $archiveDone = $app->jobRepository->find($archiveJob->id);
+    same('succeeded', $archiveDone->status);
+    same(true, $archiveDone->result['dryRun'] ?? null);
+    same(30, $archiveDone->result['olderThanDays'] ?? null);
+    ok(isset($archiveDone->result['moved']) && is_array($archiveDone->result['moved']));
+
+    // Tenant deletion purges only that tenant's jobs; runtime jobs are not exported.
+    $tempTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Job Delete ' . $tag, 'slug' => 'job-del-' . strtolower($tag),
+        'supportEmail' => 'jobs-delete@example.test', 'timezone' => 'UTC',
+    ]);
+    $orphan = $app->jobService->enqueueJob('test.orphan', ['marker' => 'JOB_EXPORT_MARKER_' . $tag], $tempTenant->id, 'orphan-' . $tag);
+    $globalJob = $app->jobService->enqueueJob('test.global', ['marker' => 'JOB_GLOBAL_MARKER_' . $tag], null, 'global-' . $tag);
+    $exportBundle = $app->tenantTransferService->export($adminCtx, $tempTenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $bundleJson = (string) json_encode($exportBundle);
+    ok(!isset($exportBundle['sections']['jobs']) && !str_contains($bundleJson, $orphan->id) && !str_contains($bundleJson, 'JOB_EXPORT_MARKER_' . $tag), 'runtime jobs are not exported in tenant bundles');
+    $deleted = $app->tenantService->delete($adminCtx, $tempTenant->id, ['confirmSlug' => $tempTenant->slug]);
+    ok(($deleted['removed']['jobs'] ?? 0) >= 1, 'tenant deletion purges tenant jobs');
+    same(null, $app->jobRepository->find($orphan->id));
+    ok($app->jobRepository->find($globalJob->id) !== null, 'global jobs survive tenant deletion');
+    $app->jobRepository->delete($globalJob->id);
+});
+
+test('job worker CLI inspects, enqueues idempotently, dry-runs, processes batches and runs concurrent workers exclusively', function () use ($app, &$tenantAdmin): void {
+    global $tmp, $config;
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantsRepo->find($tenantAdmin->tenantId);
+    ok($tenant !== null);
+    $runCli = static function (array $args, array $extraEnv = []) use ($tmp, $config): array {
+        $env = getenv();
+        if (!is_array($env)) { $env = []; }
+        $env['TINY_TICKETS_DATA_DIR'] = $tmp;
+        $env['TINY_TICKETS_STORAGE'] = (string) ($config['storage_driver'] ?? 'json');
+        unset($env['TINY_TICKETS_READ_ONLY']);
+        $env = array_merge($env, $extraEnv);
+        $proc = proc_open(array_merge([PHP_BINARY, __DIR__ . '/../bin/job-worker'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        if (!is_resource($proc)) { throw new RuntimeException('Unable to start job worker CLI.'); }
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+        return [$exit, (string) $out, (string) $err];
+    };
+
+    [$exit, $out, $err] = $runCli(['--inspect', '--json']);
+    same(0, $exit, 'inspect CLI succeeds: ' . $err);
+    $inspect = json_decode(trim($out), true);
+    ok(is_array($inspect) && ($inspect['ok'] ?? false) === true && isset($inspect['jobs']));
+    [$exit, $out, $err] = $runCli(['--inspect', '--json'], ['TINY_TICKETS_READ_ONLY' => '1']);
+    same(0, $exit, 'inspect works in read-only mode: ' . $err);
+
+    [$exit, $out, $err] = $runCli(['--enqueue=sla_check', '--tenant=' . $tenant->slug, '--payload={"dryRun":true}', '--idempotency-key=cli-' . $tag, '--json']);
+    same(0, $exit, 'enqueue CLI succeeds: ' . $err);
+    $enqueued = json_decode(trim($out), true);
+    ok(is_array($enqueued) && ($enqueued['ok'] ?? false) === true && ($enqueued['created'] ?? false) === true);
+    $cliJobId = (string) ($enqueued['job']['id'] ?? '');
+    ok($cliJobId !== '');
+    $job = $app->jobRepository->find($cliJobId);
+    ok($job !== null && $job->status === 'queued' && $job->attempts === 0);
+    [$exit, $out, $err] = $runCli(['--enqueue=sla_check', '--tenant=' . $tenant->id, '--payload={"dryRun":true}', '--idempotency-key=cli-' . $tag, '--json']);
+    same(0, $exit);
+    $again = json_decode(trim($out), true);
+    same(false, $again['created'] ?? null, 'CLI enqueue respects idempotency key');
+    same($cliJobId, $again['job']['id'] ?? null);
+
+    [$exit, $out, $err] = $runCli(['--dry-run', '--type=sla_check', '--limit=50', '--json']);
+    same(0, $exit, 'dry-run CLI succeeds: ' . $err);
+    $dry = json_decode(trim($out), true);
+    ok(($dry['dryRun'] ?? false) === true && ($dry['wouldClaim'] ?? 0) >= 1);
+    ok(in_array($cliJobId, array_column($dry['jobs'] ?? [], 'id'), true));
+    same('queued', $app->jobRepository->find($cliJobId)->status, 'dry-run does not mutate jobs');
+    [$exit, $out, $err] = $runCli(['--enqueue=sla_check', '--payload={"dryRun":true}', '--idempotency-key=cli-dry-' . $tag, '--dry-run', '--json']);
+    same(0, $exit);
+    $dryEnqueue = json_decode(trim($out), true);
+    ok(($dryEnqueue['dryRun'] ?? false) === true && !isset($dryEnqueue['job']));
+    ok($app->jobRepository->find((string) ($dryEnqueue['job']['id'] ?? 'none')) === null);
+
+    [$exit, $out, $err] = $runCli(['--once', '--type=sla_check', '--limit=10', '--json']);
+    same(0, $exit, 'worker --once succeeds: ' . $err);
+    $batch = json_decode(trim($out), true);
+    ok(is_array($batch) && ($batch['claimed'] ?? 0) >= 1 && ($batch['succeeded'] ?? 0) >= 1);
+    $processed = $app->jobRepository->find($cliJobId);
+    same('succeeded', $processed->status);
+    same(1, $processed->attempts);
+    same(true, $processed->result['dryRun'] ?? null);
+    ok(($processed->result['tenants'][0]['tenantId'] ?? null) === $tenant->id);
+
+    // Concurrent workers claim disjoint leases; every job succeeds with one attempt.
+    $concIds = [];
+    for ($i = 1; $i <= 8; $i++) {
+        $conc = $app->jobService->enqueueJob('sla_check', ['dryRun' => true], $tenant->id, 'conc-' . $tag . '-' . $i);
+        $concIds[] = $conc->id;
+    }
+    $spawn = static function (string $worker) use ($tmp, $config): array {
+        $env = getenv();
+        if (!is_array($env)) { $env = []; }
+        $env['TINY_TICKETS_DATA_DIR'] = $tmp;
+        $env['TINY_TICKETS_STORAGE'] = (string) ($config['storage_driver'] ?? 'json');
+        unset($env['TINY_TICKETS_READ_ONLY']);
+        $proc = proc_open([PHP_BINARY, __DIR__ . '/../bin/job-worker', '--once', '--type=sla_check', '--limit=10', '--worker=' . $worker, '--json'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+        if (!is_resource($proc)) { throw new RuntimeException('Unable to start concurrent worker.'); }
+        fclose($pipes[0]);
+        return [$proc, $pipes];
+    };
+    [$procA, $pipesA] = $spawn('conc-a');
+    [$procB, $pipesB] = $spawn('conc-b');
+    $outA = stream_get_contents($pipesA[1]);
+    $errA = stream_get_contents($pipesA[2]);
+    $outB = stream_get_contents($pipesB[1]);
+    $errB = stream_get_contents($pipesB[2]);
+    fclose($pipesA[1]); fclose($pipesA[2]); fclose($pipesB[1]); fclose($pipesB[2]);
+    $exitA = proc_close($procA);
+    $exitB = proc_close($procB);
+    same(0, $exitA, 'concurrent worker A succeeds: ' . $errA);
+    same(0, $exitB, 'concurrent worker B succeeds: ' . $errB);
+    $sumA = json_decode(trim($outA), true);
+    $sumB = json_decode(trim($outB), true);
+    ok(is_array($sumA) && is_array($sumB));
+    same(count($concIds), (int) (($sumA['claimed'] ?? 0) + ($sumB['claimed'] ?? 0)), 'each queued job claimed exactly once across concurrent workers');
+    foreach ($concIds as $id) {
+        $done = $app->jobRepository->find($id);
+        same('succeeded', $done->status);
+        same(1, $done->attempts, 'concurrent workers do not double-execute a lease');
+    }
+
+    [$exit, $out, $err] = $runCli(['--once', '--type=sla_check', '--json'], ['TINY_TICKETS_READ_ONLY' => '1']);
+    same(1, $exit, 'read-only worker refuses to process jobs');
+    $ro = json_decode(trim($out), true);
+    ok(is_array($ro) && ($ro['ok'] ?? true) === false && str_contains((string) ($ro['error']['message'] ?? ''), 'read-only'));
+});
+
+test('SQLite durable job repository uses the jobs table with atomic cross-connection claims and tenant purge', function (): void {
+    if (!extension_loaded('pdo_sqlite')) {
+        ok(true, 'pdo_sqlite extension not loaded; SQLite job repository test skipped in JSON runtime');
+        return;
+    }
+    $dir = sys_get_temp_dir() . '/tt-jobs-sqlite-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($dir, 0770, true);
+    try {
+        $db = $dir . '/storage.sqlite';
+        $store = new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $db);
+        $repo = new \TinyTickets\Data\Sql\SqlJobRepository($store);
+        $pdo = $store->connection()->pdo;
+        $versions = array_map('intval', $pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
+        ok(in_array(5, $versions, true), 'SQLite schema migration 5 applied');
+        $columns = array_column($pdo->query('PRAGMA table_info(jobs)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+        foreach (['id', 'tenant_id', 'type', 'payload', 'status', 'attempts', 'max_attempts', 'available_at', 'leased_by', 'leased_until', 'last_error', 'idempotency_key', 'result', 'created_at', 'updated_at', 'finished_at'] as $col) {
+            ok(in_array($col, $columns, true), 'jobs table missing column: ' . $col);
+        }
+        $make = static fn (string $id, ?string $tenant, string $type, ?string $idem = null): \TinyTickets\Dto\JobDTO => new \TinyTickets\Dto\JobDTO(
+            $id, $tenant, $type, ['ok' => true, 'nested' => ['x' => 1]], \TinyTickets\Dto\JobDTO::STATUS_QUEUED, 0, 3,
+            '2020-01-01T00:00:00.000Z', null, null, null, $idem, [], '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'
+        );
+        same(true, $repo->create($make('job_sql_a1', 'ten_sql_a', 'sqlite_test', 'idem-sql-a'))['created']);
+        $dup = $repo->create($make('job_sql_a2', 'ten_sql_a', 'sqlite_test', 'idem-sql-a'));
+        same(false, $dup['created']);
+        same('job_sql_a1', $dup['job']->id);
+        same(true, $repo->create($make('job_sql_b1', 'ten_sql_b', 'sqlite_test', 'idem-sql-a'))['created']);
+        same(true, $repo->create($make('job_sql_g1', null, 'sqlite_test', 'idem-sql-a'))['created']);
+        for ($i = 1; $i <= 6; $i++) {
+            $repo->create($make('job_sql_c' . $i, 'ten_sql_claim', 'sqlite_claim'));
+        }
+        // Two independent SQLite connections claim in a loop: no job may be claimed twice.
+        $store2 = new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $db);
+        $repo2 = new \TinyTickets\Data\Sql\SqlJobRepository($store2);
+        $claimedIds = [];
+        for ($i = 0; $i < 6; $i++) {
+            $claimA = $repo->claim('sql-wa', 1, 300, ['sqlite_claim']);
+            $claimB = $repo2->claim('sql-wb', 1, 300, ['sqlite_claim']);
+            foreach (array_merge($claimA, $claimB) as $job) {
+                same(1, $job->attempts);
+                ok(!in_array($job->id, $claimedIds, true), 'job leased twice across SQLite connections: ' . $job->id);
+                $claimedIds[] = $job->id;
+            }
+            if ($claimA === [] && $claimB === []) {
+                break;
+            }
+        }
+        sort($claimedIds);
+        same(['job_sql_c1', 'job_sql_c2', 'job_sql_c3', 'job_sql_c4', 'job_sql_c5', 'job_sql_c6'], $claimedIds);
+        same([], $repo->claim('sql-wc', 10, 300, ['sqlite_claim']), 'leased SQLite jobs are not re-leased');
+        $leased = $repo->find('job_sql_c1');
+        $leased->leasedUntil = '2020-01-01T00:00:00.000Z';
+        $repo->save($leased);
+        $reclaimed = $repo2->claim('sql-wc', 10, 300, ['sqlite_claim']);
+        same(['job_sql_c1'], array_map(static fn ($j) => $j->id, $reclaimed));
+        same(2, $reclaimed[0]->attempts);
+        same('sql-wc', $reclaimed[0]->leasedBy);
+        $rawPayload = (string) $pdo->query("SELECT payload FROM jobs WHERE id = 'job_sql_a1'")->fetchColumn();
+        same(['ok' => true, 'nested' => ['x' => 1]], json_decode($rawPayload, true));
+        same(1, $repo->purgeTenant('ten_sql_b'));
+        same(null, $repo->find('job_sql_b1'));
+        ok($repo->find('job_sql_a1') !== null && $repo->find('job_sql_g1') !== null);
+        $store->deleteTenantDirectory('ten_sql_claim');
+        $remaining = (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE tenant_id = 'ten_sql_claim'")->fetchColumn();
+        same(0, $remaining, 'tenant directory deletion removes tenant jobs rows');
+        ok($repo->delete('job_sql_g1'));
+        same(null, $repo->find('job_sql_g1'));
+    } finally {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($dir);
+    }
+});
+
 test('archiving moves old terminal records into yearly files while detail access and read-only protection remain', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $created = $app->ticketService->create($adminCtx, [
@@ -5316,6 +5648,7 @@ registerStorageContractTests('json', function () use ($app) {
             'views' => new \TinyTickets\Data\Json\JsonViewRepository($store),
             'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($store),
             'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($store),
+            'jobs' => new \TinyTickets\Data\Json\JsonJobRepository($store),
         ];
         $repos['fresh'] = static function () use ($dir, $app): array {
             $freshStore = new \TinyTickets\Data\Json\JsonFileStore($dir);
@@ -5328,6 +5661,7 @@ registerStorageContractTests('json', function () use ($app) {
                 'views' => new \TinyTickets\Data\Json\JsonViewRepository($freshStore),
                 'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($freshStore),
                 'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($freshStore),
+                'jobs' => new \TinyTickets\Data\Json\JsonJobRepository($freshStore),
             ];
         };
         return $repos;

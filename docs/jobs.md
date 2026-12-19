@@ -1,0 +1,65 @@
+# Durable background jobs and CLI worker
+
+Tiny Tickets provides a storage-backed durable job/outbox abstraction for work that should not block HTTP requests: SLA alert sweeps, archival, future retention/scheduled exports and external-agent style tasks. HTTP mutations only validate/enqueue rows; no worker daemon is required for request paths to succeed.
+
+## Storage and data model
+
+Jobs use `JobDTO` fields: `id` (`job_...`), optional `tenantId` (null for global jobs), `type`, `payload` (JSON object), `status` (`queued` / `leased` / `succeeded` / `dead_letter`), `attempts`, `maxAttempts` (default 5), `availableAt`, `leasedBy`, `leasedUntil`, `lastError`, `idempotencyKey`, `result`, `createdAt`, `updatedAt`, `finishedAt`.
+
+- **JSON backend (small/demo/single-node):** global root file `jobs.json`, mutated under the existing JSON file lock. Enqueue/idempotency and lease claims are atomic across processes on the same data directory; payloads/results are size-capped at 64 KiB after secret redaction. Sufficient for single-node development/demo; not a multi-host queue.
+- **SQLite/PDO backend:** dedicated indexed `jobs` table (schema migration 5) with `id` primary key, nullable `tenant_id`, `type`, `status`, `attempts`, `max_attempts`, `available_at`, `leased_by`, `leased_until`, `idempotency_key`, `last_error`, JSON `payload`/`result`, timestamps, and indexes for claim `(status, available_at, leased_until)`, `(tenant_id, status)`, `(type, status)` plus a partial unique index on `(COALESCE(tenant_id,''), idempotency_key)`. Claiming runs inside `BEGIN IMMEDIATE` transactions and atomically updates leased rows so concurrent worker processes/connections cannot claim the same job. PostgreSQL binding is intentionally left for #18; the repository contract and SQLite implementation are backend-neutral.
+- **Idempotency:** an optional `idempotencyKey` is unique per tenant scope (or global scope for null tenant). Repeated enqueue returns the existing job with `created: false`.
+- **Secret redaction:** payload keys matching password/secret/token/api_key/authorization/cookie/credential/private_key (case-insensitive, recursive) are replaced with `[redacted]` before storage. Payloads over 64 KiB are rejected. Handler error messages are sanitised (credential-like `key=value` patterns redacted, single-line, max 500 chars) and the CLI never prints credentials.
+
+## Worker leases, retries and dead-letter
+
+`JobRepositoryInterface::claim(workerId, limit, leaseSeconds, types)` atomically claims due `queued` jobs (`availableAt <= now`) and expired `leased` jobs (`leasedUntil <= now`), increments `attempts`, records `leasedBy`/`leasedUntil` (`now + leaseSeconds`) and returns the leased jobs. Expired leases that already reached `maxAttempts` are moved to `dead_letter` with `Lease expired after maximum attempts.`
+
+Handler failures set `lastError`, clear the lease and either:
+
+- requeue as `queued` with `availableAt = now + backoff`, where backoff starts at 30s and doubles per failed attempt, capped at 3600s (customizable on `JobService`), or
+- move to `dead_letter` with `finishedAt` when `attempts >= maxAttempts`.
+
+Successful handlers store a bounded JSON `result`, clear errors/leases and record `finishedAt`. Handlers must be idempotent because execution is at-least-once (crashed workers become reclaimable after lease expiry).
+
+## Handler registry and core consumers
+
+`JobHandlerInterface` exposes `type()` and `handle(JobDTO $job): array`; `JobHandlerRegistry` registers unique types and reports available types. `JobService` owns enqueue/list/inspect/dispatch logic, payload redaction, idempotency and backoff.
+
+Built-in handlers:
+
+- `sla_check` (`SlaCheckJobHandler`): wraps `SlaAlertService::checkTenant()` (tenant-scoped job; payload `dryRun`) or `checkAll()` (global job). Idempotent SLA near-breach/breach alerts and outbox escalation pointers remain owned by the existing SLA service.
+- `archive_records` (`ArchiveRecordsJobHandler`): wraps `ArchiveService::run()` with payload `{olderThanDays?:90, dryRun?:false}`.
+
+Additional core or external-agent job types can be registered in `App`/the CLI worker without changing the queue or request paths. Enqueueing an unknown type is allowed (to prepare external-worker jobs), and a worker without a handler marks attempts failed/dead-lettered with `No handler registered for job type`.
+
+## CLI: `bin/job-worker`
+
+Examples:
+
+```sh
+# Enqueue a real SLA dry-run job for a tenant (idempotent key)
+php bin/job-worker --enqueue=sla_check --tenant=northwind --payload='{"dryRun":true}' --idempotency-key=sla-hourly
+
+# Inspect jobs/status (works read-only; payloads/results are redacted)
+php bin/job-worker --inspect --status=queued --type=sla_check --tenant=northwind --json
+
+# Preview due jobs without claiming/executing
+php bin/job-worker --dry-run --type=sla_check --json
+
+# Process one bounded batch and exit (recommended cron mode)
+* * * * * cd /srv/tiny-tickets && php bin/job-worker --once --limit=20 --lease=60 --json >> /var/log/tiny-tickets-jobs.log 2>&1
+
+# Long-lived worker loop: stops gracefully on SIGTERM/SIGINT between batches
+php bin/job-worker --limit=20 --lease=60 --type=sla_check,archive_records --worker=cron-a
+```
+
+Flags: `--once`, `--limit` (1-100 default 10), `--lease` seconds (min 1, default 60), `--worker` id (`[A-Za-z0-9_.:@-]{1,100}`), `--type=a,b` filter, `--json` machine-readable batch/summary output, `--inspect` with `--status`/`--type`/`--tenant`/`--limit`, `--dry-run`, `--enqueue=<type>` with `--tenant` (slug or id), `--payload` JSON object, `--idempotency-key`, `--max-attempts`, `--available-at`, `--help`. Read-only deployments allow `--inspect` but reject enqueue/worker mutations cleanly. Multiple cron/worker processes are safe; `--once` exits after one bounded batch.
+
+Long-lived worker mode uses `pcntl_signal` when available for graceful SIGTERM/SIGINT shutdown; without `pcntl`, use `--once` from cron/systemd timer.
+
+## Lifecycle and limits
+
+- Tenant transfer bundles do **not** export runtime queue records/jobs (like outbox bodies); jobs are operator runtime state. Tenant cascade deletion purges tenant-scoped jobs (`jobs.json` rows on JSON, `DELETE FROM jobs` for SQLite via repository and tenant directory deletion) while preserving global jobs. Expired/old success/dead-letter rows can be removed via `JobService`/repository delete or direct maintenance tooling.
+- Core HTTP actions remain bounded and successful when no worker runs; work stays queued for later cron/manual execution.
+- **Tests:** `tests/storage_contract.php` covers JSON job create/idempotency/claim/reclaim/list/purge/delete; PHP tests cover secret redaction and validation, idempotency scoping, success/retry/backoff/dead-letter/unknown handler, expired lease recapture, real `sla_check`/`archive_records` handlers, tenant deletion/export exclusion, CLI inspect/enqueue/idempotency/dry-run/once/concurrent worker exclusivity/read-only behavior and SQLite migration/indexed table/cross-connection atomic claims.
