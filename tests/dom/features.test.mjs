@@ -19,6 +19,7 @@ const { renderViewsPage } = await import('../../public/assets/js/pages/views.js'
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
 const { renderServicesPage, renderServiceProfilePage } = await import('../../public/assets/js/pages/services.js');
 const { renderOperationsPage } = await import('../../public/assets/js/pages/operations.js');
+const { renderTicketsPage } = await import('../../public/assets/js/pages/tickets.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -340,7 +341,10 @@ test('continual improvement page shows CSAT/PIR/actions and edits actions and cr
   assert.match(document.body.textContent, /Requester consented to follow-up contact/);
   assert.match(document.body.textContent, /PIR — core link failure/);
   assert.match(document.body.textContent, /Add config validation gate/);
-  assert.ok(document.querySelector('tr.table-danger'), 'overdue action row is highlighted');
+  assert.ok(document.querySelector('#improvement-actions-table').closest('.bootstrap-table'), 'improvement register uses bootstrap-table');
+  const actionRow = document.querySelector('tr[data-improvement-action-id="imp_1"]');
+  assert.ok(actionRow.classList.contains('table-danger'), 'overdue action row is highlighted');
+  assert.ok(actionRow.classList.contains('tt-row-clickable'), 'improvement row is clickable');
 
   // Edit an improvement action.
   document.querySelector('[data-action="edit-action"][data-action-id="imp_1"]').click();
@@ -927,6 +931,41 @@ test('services list and service profile workspace render commitments, risks, dep
 });
 
 
+test('incidents table uses whole-row click without a redundant open action button', async () => {
+  store.state.meta = {
+    ...baseMeta(),
+    statuses: [{ id: 'new', label: 'New' }, { id: 'in_progress', label: 'In progress' }],
+    priorities: [{ id: 'high', label: 'High' }, { id: 'medium', label: 'Medium' }],
+  };
+  store.state.permissions = ['app:tiny_tickets:tickets.viewAll'];
+  const calls = [];
+  stubDataSource({
+    listTickets: async (params) => {
+      calls.push(params);
+      return {
+        total: 1,
+        rows: [{
+          id: 'tkt_1', number: 'INC-000001', title: 'VPN drops for remote user', status: 'new', priority: 'high',
+          requesterName: 'Rita Requester', categoryLabel: 'Network', subcategoryLabel: null,
+          groupName: 'Service Desk', assigneeName: 'Tessa Admin', majorIncident: false, archived: false,
+          createdAt: '2028-03-02T09:00:00.000Z', updatedAt: '2028-03-02T10:00:00.000Z', sla: null, assets: [],
+        }],
+      };
+    },
+  });
+  await renderTicketsPage({ query: {}, params: {}, isCurrent: () => true });
+  const table = await waitFor(() => document.querySelector('#tickets-table'));
+  const row = await waitFor(() => document.querySelector('#tickets-table tr[data-index="0"]'));
+  assert.ok(table.closest('.bootstrap-table'), 'incidents table is a bootstrap-table');
+  assert.ok(row.classList.contains('tt-row-clickable'));
+  assert.equal(row.dataset.rowHref, '#/tickets/tkt_1');
+  assert.equal(document.querySelector('[aria-label="Open incident INC-000001"]'), null, 'redundant open action button removed');
+  assert.equal(row.querySelector('.tt-icon-btn'), null, 'no one-trick action button in incidents rows');
+  row.querySelectorAll('td')[1].click();
+  await waitFor(() => window.location.hash === '#/tickets/tkt_1');
+  assert.ok(calls.length >= 1);
+});
+
 test('operations dashboard renders cross-service metrics, risks, workload, priority incidents and active changes', async () => {
   store.state.meta = baseMeta();
   stubDataSource({
@@ -978,4 +1017,17 @@ test('operations dashboard renders cross-service metrics, risks, workload, prior
   assert.ok(root.querySelector('a[href="#/services/ast_svc"]'));
   assert.ok(root.querySelector('a[href="#/tickets/tkt_9"]'));
   assert.ok(root.querySelector('a[href="#/changes/chg_1"]'));
+  assert.ok(root.querySelector('#ops-priority-incidents-table').closest('.bootstrap-table'), 'priority incidents use bootstrap-table');
+  assert.ok(root.querySelector('#ops-service-health-table').closest('.bootstrap-table'), 'service health uses bootstrap-table');
+  const serviceRow = root.querySelector('[data-ops-service="ast_svc"]');
+  assert.ok(serviceRow.classList.contains('tt-row-clickable'));
+  assert.equal(serviceRow.dataset.rowHref, '#/services/ast_svc');
+  serviceRow.querySelectorAll('td')[1].click();
+  await waitFor(() => window.location.hash === '#/services/ast_svc');
+  const incidentRow = root.querySelector('[data-priority-incident="tkt_9"]');
+  assert.ok(incidentRow.classList.contains('tt-row-clickable'));
+  assert.ok(incidentRow.classList.contains('table-danger'));
+  assert.equal(incidentRow.dataset.rowHref, '#/tickets/tkt_9');
+  incidentRow.querySelectorAll('td')[1].click();
+  await waitFor(() => window.location.hash === '#/tickets/tkt_9');
 });

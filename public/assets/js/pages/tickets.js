@@ -197,14 +197,6 @@ export async function renderTicketsPage(navCtx) {
         return `<span title="${escapeHtml(vm.updatedFull)}">${escapeHtml(vm.updatedLabel)}</span>`;
       },
     },
-    {
-      field: 'id',
-      title: '',
-      sortable: false,
-      align: 'right',
-      width: 64,
-      formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="#/tickets/${encodeURIComponent(row.id)}" aria-label="Open incident ${escapeHtml(row.number)}" title="Open incident"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-    },
   );
 
   initServerTable('#tickets-table', {
@@ -215,7 +207,8 @@ export async function renderTicketsPage(navCtx) {
     sortOrder: query.order === 'asc' ? 'asc' : 'desc',
     pageSize: [10, 25, 50].includes(Number(query.limit)) ? Number(query.limit) : 10,
     searchText: initialSearch,
-    searchPlaceholder: 'Search incidents…',
+    searchPlaceholder: 'Search incidents...',
+    rowHref: (row) => `#/tickets/${encodeURIComponent(row.id)}`,
     queryParams: activeFilters,
     fetchPage: (params) => dataSource.listTickets(params),
     onError: (error) => {

@@ -10,6 +10,7 @@ import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
+import { initDataTable } from '../ui/table.js';
 
 function scoreBadge(score) {
   if (!score) return badge('No score', 'secondary', 'bi-dash');
@@ -143,22 +144,66 @@ export async function renderImprovementPage(navCtx) {
             <p class="tt-card-subtitle">Owned actions from PIRs, problems, customer feedback, failed changes and audits. Overdue open actions are highlighted.</p>
           </div>
         </div>
-        <div class="tt-card-body pt-1">
-          ${actionRows.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Improvement actions">
-            <thead><tr><th>Action</th><th>Source</th><th>Owner</th><th>Priority</th><th>Status</th><th>Due</th><th></th></tr></thead>
-            <tbody>${actionRows.map((a) => `
-              <tr data-improvement-action-id="${escapeHtml(a.id)}" class="${a.overdue ? 'table-danger' : ''}">
-                <td><div class="fw-semibold">${escapeHtml(a.title)}</div>${a.description ? `<div class="small text-body-secondary">${escapeHtml(a.description.slice(0, 160))}${a.description.length > 160 ? '…' : ''}</div>` : ''}${a.benefit ? `<div class="small text-success mt-1"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>${escapeHtml(a.benefit)}</div>` : ''}</td>
-                <td><span class="small">${escapeHtml(sourceLabel(a.sourceType))}</span>${a.sourceLabel ? `<div class="small text-body-secondary">${escapeHtml(a.sourceLabel)}</div>` : ''}</td>
-                <td>${a.ownerName ? `<span class="small">${escapeHtml(a.ownerName)}</span>` : '<span class="small text-body-secondary">Unassigned</span>'}</td>
-                <td>${priorityBadge(a.priority)}</td>
-                <td>${actionStatusBadge(a.status)}</td>
-                <td class="small">${a.dueDate ? escapeHtml(a.dueDate) : '<span class="text-body-secondary">No due date</span>'}${a.overdue ? '<div class="text-danger small">Overdue</div>' : ''}</td>
-                <td class="text-end">${canManage ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="Edit action" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="Delete action" title="Delete"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : ''}</td>
-              </tr>`).join('')}</tbody>
-          </table></div>` : '<div class="tt-empty text-center py-4 small">No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.</div>'}
+        <div class="tt-card-body tt-card-body-flush">
+          ${actionRows.length ? '<table id="improvement-actions-table" aria-label="Improvement actions"></table>' : '<div class="tt-empty text-center py-4 small">No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.</div>'}
         </div>
       </section>`;
+    if (actionRows.length) {
+      initDataTable('#improvement-actions-table', {
+        data: actionRows,
+        entityLabel: 'improvement actions',
+        searchPlaceholder: 'Search improvement actions...',
+        pagination: actionRows.length > 10,
+        sortName: null,
+        rowAttributes: (row) => ({ 'data-improvement-action-id': row.id, ...(row.overdue ? { class: 'table-danger' } : {}) }),
+        onRowClick: canManage ? (row) => openActionEditor(row) : null,
+        columns: [
+          {
+            field: 'title',
+            title: 'Action',
+            sortable: true,
+            formatter: (value, a) => `<div class="fw-semibold">${escapeHtml(a.title)}</div>${a.description ? `<div class="small text-body-secondary">${escapeHtml(a.description.slice(0, 160))}${a.description.length > 160 ? '...' : ''}</div>` : ''}${a.benefit ? `<div class="small text-success mt-1"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>${escapeHtml(a.benefit)}</div>` : ''}`,
+          },
+          {
+            field: 'sourceType',
+            title: 'Source',
+            sortable: true,
+            formatter: (value, a) => `<span class="small">${escapeHtml(sourceLabel(a.sourceType))}</span>${a.sourceLabel ? `<div class="small text-body-secondary">${escapeHtml(a.sourceLabel)}</div>` : ''}`,
+          },
+          {
+            field: 'ownerName',
+            title: 'Owner',
+            sortable: true,
+            formatter: (value, a) => (a.ownerName ? `<span class="small">${escapeHtml(a.ownerName)}</span>` : '<span class="small text-body-secondary">Unassigned</span>'),
+          },
+          {
+            field: 'priority',
+            title: 'Priority',
+            sortable: true,
+            formatter: (value, a) => priorityBadge(a.priority),
+          },
+          {
+            field: 'status',
+            title: 'Status',
+            sortable: true,
+            formatter: (value, a) => actionStatusBadge(a.status),
+          },
+          {
+            field: 'dueDate',
+            title: 'Due',
+            sortable: true,
+            formatter: (value, a) => `<span class="small">${a.dueDate ? escapeHtml(a.dueDate) : '<span class="text-body-secondary">No due date</span>'}${a.overdue ? '<div class="text-danger small">Overdue</div>' : ''}</span>`,
+          },
+          {
+            field: 'id',
+            title: '',
+            sortable: false,
+            align: 'right',
+            formatter: (value, a) => (canManage ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="Edit action" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="Delete action" title="Delete"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : ''),
+          },
+        ],
+      });
+    }
   }
 
   async function load() {

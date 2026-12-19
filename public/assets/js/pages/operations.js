@@ -8,6 +8,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
+import { initDataTable } from '../ui/table.js';
 
 const SEVERITY_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info' };
 const CRITICALITY_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'secondary' };
@@ -106,16 +107,12 @@ export async function renderOperationsPage(navCtx) {
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-ops-incidents>
             <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>Priority incidents (${incidents.length})</h2><p class="tt-card-subtitle">Major, SLA-breached, unassigned and high-priority open incidents linked to visible services.</p></div></div>
-            <div class="tt-card-body">
-              ${incidents.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>Incident</th><th>Priority</th><th>Queue / owner</th><th>Flags</th></tr></thead><tbody>${incidents.map((t) => `<tr data-priority-incident="${escapeHtml(t.id)}" class="${t.majorIncident || t.breached ? 'table-danger' : ''}"><td><a class="fw-semibold" href="${hrefFor('incidents', t.id)}"><span class="tt-mono">${escapeHtml(t.reference || '')}</span> · ${escapeHtml(t.title || '')}</a></td><td class="small"><div>${badge(label(t.priority || 'medium'), t.priority === 'critical' ? 'danger' : t.priority === 'high' ? 'warning' : 'secondary', 'bi-flag')}</div><div class="mt-1">${statusBadge(t.status)}</div></td><td class="small">${escapeHtml(t.groupName || 'Unrouted')}<div class="text-body-secondary">${t.assigneeName ? escapeHtml(t.assigneeName) : 'Unassigned'}</div></td><td class="small">${t.majorIncident ? badge('Major', 'danger', 'bi-exclamation-octagon-fill') : ''} ${t.breached ? badge('SLA breached', 'danger', 'bi-stopwatch') : ''}${!t.majorIncident && !t.breached && t.assigneeId === null ? badge('Unassigned', 'warning', 'bi-person-dash') : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No open incidents in your visible service scope.</span>'}
-            </div>
+            ${incidents.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-priority-incidents-table" aria-label="Priority incidents"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No open incidents in your visible service scope.</span></div>'}
           </section>
 
           <section class="tt-card mb-4" data-ops-services>
             <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Service health (${services.length})</h2></div>
-            <div class="tt-card-body">
-              ${services.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>Service</th><th>Open</th><th>SLO</th><th>CSAT</th><th>Risks / vulns</th></tr></thead><tbody>${services.map((s) => `<tr data-ops-service="${escapeHtml(s.id)}"><td><a class="fw-semibold" href="${serviceHref(s.id)}">${escapeHtml(s.name)}</a><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(s.ciNumber || '')}</span> · ${escapeHtml(label(s.criticality))} · ${escapeHtml(s.supportGroupName || 'No group')}</div></td><td class="small">${escapeHtml(String(s.openIncidents ?? 0))} incidents${s.majorOpenIncidents ? ` <span class="text-danger">(${escapeHtml(String(s.majorOpenIncidents))} major)</span>` : ''}<div class="text-body-secondary">${escapeHtml(String(s.activeChanges ?? 0))} changes · ${escapeHtml(String(s.openProblems ?? 0))} problems</div></td><td class="small">${pct(s.resolutionCompliance)}</td><td class="small">${s.satisfactionResponses ? `${escapeHtml(String(s.satisfactionPercent))}% <span class="text-body-secondary">(${escapeHtml(String(s.satisfactionResponses))})</span>` : text(null, 'No CSAT')}</td><td class="small">${s.riskCounts?.high ? badge(`${s.riskCounts.high} high`, 'danger', 'bi-exclamation-triangle') : ''} ${s.riskCounts?.medium ? badge(`${s.riskCounts.medium} med`, 'warning') : ''} <div class="text-body-secondary">${escapeHtml(String(s.vulnerabilityCount ?? 0))} vulnerabilities</div></td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No visible services.</span>'}
-            </div>
+            ${services.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-service-health-table" aria-label="Service health"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No visible services.</span></div>'}
           </section>
 
           <section class="tt-card mb-4" data-ops-changes>
@@ -127,4 +124,85 @@ export async function renderOperationsPage(navCtx) {
         </div>
       </div>
     </div>`;
+
+  if (incidents.length) {
+    initDataTable('#ops-priority-incidents-table', {
+      data: incidents,
+      entityLabel: 'priority incidents',
+      search: false,
+      pagination: incidents.length > 10,
+      sortName: null,
+      rowAttributes: (row) => ({ 'data-priority-incident': row.id, ...(row.majorIncident || row.breached ? { class: 'table-danger' } : {}) }),
+      rowHref: (row) => hrefFor('incidents', row.id),
+      columns: [
+        {
+          field: 'reference',
+          title: 'Incident',
+          sortable: true,
+          formatter: (value, t) => `<a class="fw-semibold" href="${hrefFor('incidents', t.id)}"><span class="tt-mono">${escapeHtml(t.reference || '')}</span> - ${escapeHtml(t.title || '')}</a>`,
+        },
+        {
+          field: 'priority',
+          title: 'Priority',
+          sortable: true,
+          formatter: (value, t) => `<div>${badge(label(t.priority || 'medium'), t.priority === 'critical' ? 'danger' : t.priority === 'high' ? 'warning' : 'secondary', 'bi-flag')}</div><div class="mt-1">${statusBadge(t.status)}</div>`,
+        },
+        {
+          field: 'groupName',
+          title: 'Queue / owner',
+          sortable: false,
+          formatter: (value, t) => `${escapeHtml(t.groupName || 'Unrouted')}<div class="text-body-secondary">${t.assigneeName ? escapeHtml(t.assigneeName) : 'Unassigned'}</div>`,
+        },
+        {
+          field: 'majorIncident',
+          title: 'Flags',
+          sortable: false,
+          formatter: (value, t) => `${t.majorIncident ? badge('Major', 'danger', 'bi-exclamation-octagon-fill') : ''} ${t.breached ? badge('SLA breached', 'danger', 'bi-stopwatch') : ''}${!t.majorIncident && !t.breached && t.assigneeId === null ? badge('Unassigned', 'warning', 'bi-person-dash') : ''}`,
+        },
+      ],
+    });
+  }
+  if (services.length) {
+    initDataTable('#ops-service-health-table', {
+      data: services,
+      entityLabel: 'services',
+      search: false,
+      pagination: services.length > 10,
+      sortName: null,
+      rowAttributes: (row) => ({ 'data-ops-service': row.id }),
+      rowHref: (row) => serviceHref(row.id),
+      columns: [
+        {
+          field: 'name',
+          title: 'Service',
+          sortable: true,
+          formatter: (value, s) => `<a class="fw-semibold" href="${serviceHref(s.id)}">${escapeHtml(s.name)}</a><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(s.ciNumber || '')}</span> - ${escapeHtml(label(s.criticality))} - ${escapeHtml(s.supportGroupName || 'No group')}</div>`,
+        },
+        {
+          field: 'openIncidents',
+          title: 'Open',
+          sortable: true,
+          formatter: (value, s) => `${escapeHtml(String(s.openIncidents ?? 0))} incidents${s.majorOpenIncidents ? ` <span class="text-danger">(${escapeHtml(String(s.majorOpenIncidents))} major)</span>` : ''}<div class="text-body-secondary">${escapeHtml(String(s.activeChanges ?? 0))} changes - ${escapeHtml(String(s.openProblems ?? 0))} problems</div>`,
+        },
+        {
+          field: 'resolutionCompliance',
+          title: 'SLO',
+          sortable: true,
+          formatter: (value, s) => pct(s.resolutionCompliance),
+        },
+        {
+          field: 'satisfactionResponses',
+          title: 'CSAT',
+          sortable: true,
+          formatter: (value, s) => (s.satisfactionResponses ? `${escapeHtml(String(s.satisfactionPercent))}% <span class="text-body-secondary">(${escapeHtml(String(s.satisfactionResponses))})</span>` : text(null, 'No CSAT')),
+        },
+        {
+          field: 'vulnerabilityCount',
+          title: 'Risks / vulns',
+          sortable: true,
+          formatter: (value, s) => `${s.riskCounts?.high ? badge(`${s.riskCounts.high} high`, 'danger', 'bi-exclamation-triangle') : ''} ${s.riskCounts?.medium ? badge(`${s.riskCounts.medium} med`, 'warning') : ''} <div class="text-body-secondary">${escapeHtml(String(s.vulnerabilityCount ?? 0))} vulnerabilities</div>`,
+        },
+      ],
+    });
+  }
 }
