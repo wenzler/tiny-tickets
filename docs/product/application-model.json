@@ -5383,6 +5383,36 @@
         "service_operations_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-031",
+      "title": "Future service catalogue offering experience is Work Plaza, implemented as a platform plugin/app",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "The service catalogue backend now provides tenant-configurable items, request forms, eligibility and request snapshots. A future user-facing catalogue/offering experience will present all offerings in one place and integrate them with corporate backends.",
+      "decision": "Name the future service catalogue / offerings experience Work Plaza and implement it as a platform plugin/app in the config/plugins.json manifest (kind app, toggleable per tenant like Tiny Tickets, Scope Crepe and Doc Drawer), with its own frontend module, backend module/API ownership, navigation rail entry and metadata gating. Work Plaza presents a plaza of all offerings that hook into the organisation's backends. Keep the current ServiceCatalog backend entities and /api/service-catalog APIs under their technical names until the Work Plaza app is built; Work Plaza is its product name and app packaging.",
+      "rationale": "Captures both the product name and the intended platform packaging early: Work Plaza should be independently toggleable and own its offering experience rather than being a Tiny Tickets page, while the existing catalogue backend stays stable as the foundation.",
+      "alternatives": [
+        "Implement Work Plaza as a Tiny Tickets page inside the staff workspace",
+        "Rename backend services and APIs to Work Plaza immediately",
+        "Keep the generic Service catalogue name for the future offering experience"
+      ],
+      "consequences": [
+        "Work Plaza will be a manifest-declared plugin/app with tenant enablement, its own frontend/backend ownership and rail/shell integration",
+        "Corporate-backend offering hooks belong to the Work Plaza app and granted integrations",
+        "Current ServiceCatalog backend/API naming remains stable until the Work Plaza app is built",
+        "Future catalogue/portal docs and decisions use Work Plaza as the product name"
+      ],
+      "components": [
+        "service_requests",
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

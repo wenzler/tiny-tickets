@@ -1,5 +1,7 @@
 # Service catalogue backend
 
+> **Product naming and packaging:** the future user-facing service catalogue / offerings experience is named **Work Plaza** and is to be implemented as a **plugin/app** in the platform manifest (`config/plugins.json`) — a toggleable per-tenant app alongside Tiny Tickets, Scope Crepe and Doc Drawer, with its own frontend/module ownership and API boundaries, presenting a plaza of offerings that hook into the organisation's backends. The existing service-catalogue domain model, repositories and `/api/service-catalog` APIs remain the technical backend foundation for now; Work Plaza is the product name and app packaging for the catalogue experience.
+
 ## Entities and storage
 
 - `ServiceCatalogItemDTO` (`src/Dto/ServiceCatalogItemDTO.php`) is persisted per tenant in `service_catalog_items.json` through `JsonServiceCatalogRepository` (`ServiceCatalogRepositoryInterface`). SQLite stores it in the dedicated `service_catalog_items` table / `tenant_documents`.
