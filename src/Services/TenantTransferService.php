@@ -33,6 +33,10 @@ use TinyTickets\Dto\StandupDTO;
 use TinyTickets\Dto\StandupSessionDTO;
 use TinyTickets\Dto\CeremonySessionDTO;
 use TinyTickets\Dto\WorkItemDTO;
+use TinyTickets\Dto\DrawerDTO;
+use TinyTickets\Dto\DrawerNodeDTO;
+use TinyTickets\Dto\DrawerRevisionDTO;
+use TinyTickets\Dto\DrawerFileDTO;
 use TinyTickets\Dto\DeliveryHistoryEventDTO;
 use TinyTickets\Dto\DeliverySnapshotDTO;
 use TinyTickets\Dto\CommentDTO;
@@ -180,6 +184,36 @@ final class TenantTransferService
             $sections['problems'] = array_map(static fn (ProblemDTO $p): array => $p->toArray(), $this->app->problemsRepo->forTenant($tenantId));
             $sections['serviceRequests'] = array_map(static fn (ServiceRequestDTO $s): array => $s->toArray(), $this->app->serviceRequestsRepo->forTenant($tenantId));
             $sections['workPlazaProducts'] = array_map(static fn (WorkPlazaProductDTO $p): array => $p->toArray(), $this->app->workPlazaInventory->allForTenant($tenantId));
+            $drawerDrawers = [];
+            $drawerNodes = [];
+            $drawerRevisions = [];
+            $drawerFiles = [];
+            $drawerBlobs = [];
+            foreach ($this->app->drawersRepo->drawersForTenant($tenantId) as $drawer) {
+                $drawerDrawers[] = $drawer->toArray();
+                foreach ($this->app->drawersRepo->nodesForDrawer($tenantId, $drawer->id) as $node) {
+                    $drawerNodes[] = $node->toArray();
+                    foreach ($this->app->drawersRepo->revisionsForNode($tenantId, $node->id) as $revision) {
+                        $drawerRevisions[] = $revision->toArray();
+                    }
+                }
+                foreach ($this->app->drawersRepo->filesForDrawer($tenantId, $drawer->id) as $file) {
+                    $drawerFiles[] = $file->toArray();
+                    if (!isset($drawerBlobs[$file->sha256])) {
+                        $bytes = $this->app->drawerStorage->read($tenantId, $file->sha256);
+                        if ($bytes !== null && strlen($bytes) === $file->sizeBytes && hash_equals($file->sha256, hash('sha256', $bytes))) {
+                            $drawerBlobs[$file->sha256] = base64_encode($bytes);
+                        } else {
+                            $warnings[] = sprintf('Drawer file %s (%s) is missing or failed its integrity check and was skipped.', $file->filename, $file->id);
+                        }
+                    }
+                }
+            }
+            $sections['drawerDrawers'] = $drawerDrawers;
+            $sections['drawerNodes'] = $drawerNodes;
+            $sections['drawerRevisions'] = $drawerRevisions;
+            $sections['drawerFiles'] = $drawerFiles;
+            $sections['drawerBlobs'] = $drawerBlobs;
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
@@ -474,6 +508,24 @@ final class TenantTransferService
             $projectRows[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw];
         }
 
+        // --- Pre-plan drawer ids (users can carry drawer-scoped roles) -----
+        $existingDrawersByKey = [];
+        if (!$isDryPlaceholder) {
+            foreach ($this->app->drawersRepo->drawersForTenant($realTarget) as $drawer) {
+                $existingDrawersByKey[strtoupper($drawer->key)] = $drawer;
+            }
+        }
+        $drawerMap = [];
+        foreach (($sections['drawerDrawers'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = (string) $raw['id'];
+            $key = strtoupper(trim((string) ($raw['key'] ?? '')));
+            $existing = $key !== '' ? ($existingDrawersByKey[$key] ?? null) : null;
+            $drawerMap[$oldId] = $existing?->id ?? Ids::new('drw');
+        }
+
         // --- Users --------------------------------------------------------
         $userMap = [];
         $plannedUsers = [];
@@ -620,7 +672,10 @@ final class TenantTransferService
                         continue;
                     }
                 } elseif ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER) {
-                    continue;
+                    $scopeId = $assignment->scopeId !== null ? ($drawerMap[$assignment->scopeId] ?? null) : null;
+                    if ($scopeId === null) {
+                        continue;
+                    }
                 }
                 $assignments[$assignment->role . '|' . $assignment->scopeType . '|' . ($scopeId ?? '')] = new RoleAssignmentDTO($assignment->role, $assignment->scopeType, $scopeId);
             }
@@ -1872,6 +1927,186 @@ final class TenantTransferService
                 $userMap,
                 $dry
             );
+        }
+
+        // --- Doc Drawer data: drawers, ACLs, revisions, files and blobs ----
+        $counts['drawerBlobs'] = 0;
+        $validDrawerBlobs = [];
+        foreach (($sections['drawerBlobs'] ?? []) as $sha => $encoded) {
+            if (!is_string($sha) || preg_match('/^[a-f0-9]{64}$/', $sha) !== 1 || !is_string($encoded)) {
+                continue;
+            }
+            $bytes = base64_decode($encoded, true);
+            if ($bytes === false || !hash_equals($sha, hash('sha256', $bytes))) {
+                $warnings[] = 'Skipped a Doc Drawer blob that failed its integrity check.';
+                continue;
+            }
+            $validDrawerBlobs[$sha] = true;
+            $counts['drawerBlobs']++;
+            if (!$dry) {
+                $this->app->drawerStorage->write($realTarget, $sha, $bytes);
+            }
+        }
+        $counts['drawerDrawers'] = 0;
+        foreach (($sections['drawerDrawers'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedDrawer = $drawerMap[$raw['id']] ?? null;
+            if ($mappedDrawer === null) {
+                continue;
+            }
+            $raw['id'] = $mappedDrawer;
+            $raw['tenantId'] = $realTarget;
+            $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $userMap) ?? $ctx->user->id;
+            $access = [];
+            foreach ((is_array($raw['access'] ?? null) ? $raw['access'] : []) as $entry) {
+                if (!is_array($entry)) {
+                    continue;
+                }
+                $type = (string) ($entry['principalType'] ?? '');
+                $principalId = (string) ($entry['principalId'] ?? '');
+                $role = (string) ($entry['role'] ?? '');
+                if ($type === 'user') {
+                    $principalId = $this->mapId($principalId, $userMap) ?? '';
+                    if ($principalId === '') {
+                        $warnings[] = sprintf('Skipped drawer ACL entry for a user that was not imported into the target tenant (drawer %s).', (string) ($raw['key'] ?? ''));
+                        continue;
+                    }
+                } elseif ($type === 'group') {
+                    $principalId = $this->mapId($principalId, $groupMap) ?? '';
+                    if ($principalId === '') {
+                        $warnings[] = sprintf('Skipped drawer ACL entry for a support group that was not imported into the target tenant (drawer %s).', (string) ($raw['key'] ?? ''));
+                        continue;
+                    }
+                } elseif ($type !== 'directory_group') {
+                    continue;
+                }
+                if ($principalId === '' || $role === '') {
+                    continue;
+                }
+                $access[] = ['principalType' => $type, 'principalId' => $principalId, 'role' => $role];
+            }
+            $raw['access'] = $access;
+            $counts['drawerDrawers']++;
+            if (!$dry) {
+                $this->app->drawersRepo->saveDrawer(DrawerDTO::fromArray($raw));
+            }
+        }
+
+        $nodeMap = [];
+        foreach (($sections['drawerNodes'] ?? []) as $raw) {
+            if (is_array($raw) && is_string($raw['id'] ?? null)) {
+                $nodeMap[$raw['id']] = Ids::new('drn');
+            }
+        }
+        $revisionMap = [];
+        foreach (($sections['drawerRevisions'] ?? []) as $raw) {
+            if (is_array($raw) && is_string($raw['id'] ?? null)) {
+                $revisionMap[$raw['id']] = Ids::new('drev');
+            }
+        }
+        $drawerFileMap = [];
+        foreach (($sections['drawerFiles'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $sha = is_string($raw['sha256'] ?? null) ? $raw['sha256'] : '';
+            if ($sha !== '' && isset($validDrawerBlobs[$sha])) {
+                $drawerFileMap[$raw['id']] = Ids::new('drf');
+            }
+        }
+        $counts['drawerFiles'] = 0;
+        foreach (($sections['drawerFiles'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($drawerFileMap[$raw['id']])) {
+                continue;
+            }
+            $mappedDrawer = $this->mapId($raw['drawerId'] ?? null, $drawerMap);
+            if ($mappedDrawer === null) {
+                continue;
+            }
+            $raw['id'] = $drawerFileMap[$raw['id']];
+            $raw['tenantId'] = $realTarget;
+            $raw['drawerId'] = $mappedDrawer;
+            $raw['nodeId'] = $this->mapId($raw['nodeId'] ?? null, $nodeMap);
+            $raw['uploadedById'] = $this->mapId($raw['uploadedById'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['uploadedByName'] = (string) ($raw['uploadedByName'] ?? $ctx->user->name);
+            $counts['drawerFiles']++;
+            if (!$dry) {
+                $this->app->drawersRepo->saveFile(DrawerFileDTO::fromArray($raw));
+            }
+        }
+        $counts['drawerRevisions'] = 0;
+        foreach (($sections['drawerRevisions'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($revisionMap[$raw['id']])) {
+                continue;
+            }
+            $mappedDrawer = $this->mapId($raw['drawerId'] ?? null, $drawerMap);
+            $mappedNode = $this->mapId($raw['nodeId'] ?? null, $nodeMap);
+            if ($mappedDrawer === null || $mappedNode === null) {
+                continue;
+            }
+            $raw['id'] = $revisionMap[$raw['id']];
+            $raw['tenantId'] = $realTarget;
+            $raw['drawerId'] = $mappedDrawer;
+            $raw['nodeId'] = $mappedNode;
+            $raw['parentRevisionId'] = $this->mapId($raw['parentRevisionId'] ?? null, $revisionMap);
+            $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['authorName'] = (string) ($raw['authorName'] ?? $ctx->user->name);
+            $markdown = (string) ($raw['markdown'] ?? '');
+            $raw['markdown'] = preg_replace_callback('/drawer-file:\/\/([a-zA-Z0-9_]+)/', static function (array $m) use ($drawerFileMap): string {
+                return 'drawer-file://' . ($drawerFileMap[$m[1]] ?? $m[1]);
+            }, $markdown) ?? $markdown;
+            $attachments = [];
+            foreach ((is_array($raw['attachments'] ?? null) ? $raw['attachments'] : []) as $attachment) {
+                if (!is_array($attachment)) {
+                    continue;
+                }
+                $oldAttachmentId = (string) ($attachment['id'] ?? '');
+                if (isset($drawerFileMap[$oldAttachmentId])) {
+                    $attachment['id'] = $drawerFileMap[$oldAttachmentId];
+                    $attachments[] = $attachment;
+                }
+            }
+            usort($attachments, static fn (array $a, array $b): int => strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? '')));
+            $raw['attachments'] = $attachments;
+            $title = (string) ($raw['title'] ?? '');
+            $raw['hash'] = hash('sha256', $title . "\n" . $raw['markdown'] . "\n" . json_encode($attachments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $workflow = [];
+            foreach ((is_array($raw['workflow'] ?? null) ? $raw['workflow'] : []) as $event) {
+                if (!is_array($event)) {
+                    continue;
+                }
+                $event['byId'] = $this->mapId($event['byId'] ?? null, $userMap) ?? $ctx->user->id;
+                $workflow[] = $event;
+            }
+            $raw['workflow'] = $workflow;
+            $counts['drawerRevisions']++;
+            if (!$dry) {
+                $this->app->drawersRepo->saveRevision(DrawerRevisionDTO::fromArray($raw));
+            }
+        }
+        $counts['drawerNodes'] = 0;
+        foreach (($sections['drawerNodes'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null) || !isset($nodeMap[$raw['id']])) {
+                continue;
+            }
+            $mappedDrawer = $this->mapId($raw['drawerId'] ?? null, $drawerMap);
+            if ($mappedDrawer === null) {
+                continue;
+            }
+            $raw['id'] = $nodeMap[$raw['id']];
+            $raw['tenantId'] = $realTarget;
+            $raw['drawerId'] = $mappedDrawer;
+            $raw['parentId'] = $this->mapId($raw['parentId'] ?? null, $nodeMap);
+            $raw['currentRevisionId'] = $this->mapId($raw['currentRevisionId'] ?? null, $revisionMap);
+            $raw['publishedRevisionId'] = $this->mapId($raw['publishedRevisionId'] ?? null, $revisionMap);
+            $raw['currentFileId'] = $this->mapId($raw['currentFileId'] ?? null, $drawerFileMap);
+            $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $userMap) ?? $ctx->user->id;
+            $counts['drawerNodes']++;
+            if (!$dry) {
+                $this->app->drawersRepo->saveNode(DrawerNodeDTO::fromArray($raw));
+            }
         }
 
         // --- Attachments --------------------------------------------------

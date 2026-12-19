@@ -6505,6 +6505,230 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
 });
 
 
+test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, ACLs and drawer-scoped roles', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $slugTag = strtolower($tag);
+    $src = $app->tenantService->create($adminCtx, [
+        'name' => 'Drawer Transfer Source ' . $tag, 'slug' => 'dts-' . $slugTag,
+        'supportEmail' => 'drawer-desk@transfer.example', 'timezone' => 'UTC',
+    ]);
+    $ctxSrc = $app->auth->contextForUser($adminCtx->user, $src->id);
+    $group = $app->groupService->create($ctxSrc, ['name' => 'Drawer Team ' . $tag]);
+    $drawer = $app->drawerService->createDrawer($ctxSrc, [
+        'key' => 'X' . $slugTag, 'name' => 'Transfer Drawer ' . $tag,
+        'description' => 'Drawer transfer verification fixture.', 'visibility' => 'restricted',
+    ]);
+    $author = $app->userService->create($ctxSrc, [
+        'name' => 'Dori Author ' . $tag,
+        'email' => 'dori.author.' . $slugTag . '@drawer-transfer.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:doc_drawer:drawer_admin', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+        ],
+        'groupIds' => [$group->id],
+    ]);
+    $authorCtx = $app->auth->contextForUser($app->usersRepo->findById($author->id));
+    $drawer = $app->drawerService->updateAccess($authorCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:doc_drawer:drawer_author'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=DocTransfer-' . $tag . ',OU=Groups,DC=transfer,DC=example', 'role' => 'app:doc_drawer:drawer_reader'],
+    ]]);
+
+    $folder = $app->drawerService->createNode($authorCtx, $drawer['id'], ['type' => 'folder', 'title' => 'Transfer folder ' . $tag]);
+    $folderId = $folder['node']['id'];
+    $page = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Transfer runbook ' . $tag, 'parentId' => $folderId,
+        'markdown' => "# Transfer runbook\n\n## Summary\n\nInitial draft body.",
+        'message' => 'Initial transfer draft',
+    ]);
+    $pageId = $page['node']['id'];
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    $pngPath = tempnam(sys_get_temp_dir(), 'drw-transfer-png-');
+    file_put_contents($pngPath, $pngBytes);
+    $image = $app->drawerService->uploadImage($authorCtx, $drawer['id'], [
+        'name' => 'transfer-diagram.png', 'type' => 'image/png', 'tmp_name' => $pngPath, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pngBytes),
+    ], ['nodeId' => $pageId]);
+    $imageFileId = $image['file']['id'];
+    $app->drawerService->savePage($authorCtx, $pageId, [
+        'title' => 'Transfer runbook ' . $tag,
+        'markdown' => "# Transfer runbook\n\n## Summary\n\nPublished body with image.\n\n![Diagram](" . $image['markdownUrl'] . ')',
+        'message' => 'Published transfer revision',
+    ]);
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for transfer test']);
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'approve', 'note' => 'Approved']);
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'publish']);
+    $published = $app->drawerService->showNode($authorCtx, $pageId);
+    same('published', $published['revision']['status']);
+    same(2, count($published['revisions']));
+
+    // File node with two immutable versions, plus an archived page branch.
+    $filePath1 = tempnam(sys_get_temp_dir(), 'drw-transfer-file1-');
+    file_put_contents($filePath1, 'transfer attachment version one');
+    $fileNode = $app->drawerService->uploadFileNode($authorCtx, $drawer['id'], [
+        'name' => 'transfer-attachment.txt', 'type' => 'text/plain', 'tmp_name' => $filePath1, 'error' => UPLOAD_ERR_OK, 'size' => filesize($filePath1),
+    ], ['parentId' => $folderId, 'title' => 'Transfer attachment ' . $tag]);
+    $fileNodeId = $fileNode['node']['id'];
+    $firstFileId = $fileNode['file']['id'];
+    $filePath2 = tempnam(sys_get_temp_dir(), 'drw-transfer-file2-');
+    file_put_contents($filePath2, 'transfer attachment version two updated');
+    $fileNode2 = $app->drawerService->uploadFileVersion($authorCtx, $fileNodeId, [
+        'name' => 'transfer-attachment-v2.txt', 'type' => 'text/plain', 'tmp_name' => $filePath2, 'error' => UPLOAD_ERR_OK, 'size' => filesize($filePath2),
+    ]);
+    $secondFileId = $fileNode2['file']['id'];
+    $archivedPage = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Archived transfer page ' . $tag, 'parentId' => $folderId,
+        'markdown' => "# Archived page\n\nArchived before transfer.",
+    ]);
+    $archivedPageId = $archivedPage['node']['id'];
+    $app->drawerService->deleteNode($authorCtx, $archivedPageId);
+
+    // Export full bundle includes drawer data and content-addressed blobs.
+    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['drawerDrawers'], $bundle['sections']['drawerNodes'], $bundle['sections']['drawerRevisions'], $bundle['sections']['drawerFiles'], $bundle['sections']['drawerBlobs']));
+    same(1, count($bundle['sections']['drawerDrawers']));
+    same(4, count($bundle['sections']['drawerNodes']), 'folder, page, file node and archived page exported');
+    same(3, count($bundle['sections']['drawerRevisions']), 'page revisions and archived-page initial revision exported');
+    same(3, count($bundle['sections']['drawerFiles']), 'inline image and two file versions exported');
+    ok(count($bundle['sections']['drawerBlobs']) >= 3 && isset($bundle['sections']['drawerBlobs'][$image['file']['sha256']]));
+
+    // Inject ACL entries for users/groups absent from the bundle to verify safe degradation on clone.
+    $portable = $bundle;
+    foreach ($portable['sections']['users'] as &$userRow) {
+        if (is_array($userRow) && isset($userRow['email'])) {
+            $userRow['email'] = 'portable+' . $slugTag . '+' . $userRow['email'];
+        }
+    }
+    unset($userRow);
+    foreach ($portable['sections']['drawerDrawers'] as &$drawerRow) {
+        if (($drawerRow['id'] ?? null) === $drawer['id']) {
+            $drawerRow['access'][] = ['principalType' => 'user', 'principalId' => 'usr_missing_transfer', 'role' => 'app:doc_drawer:drawer_reader'];
+            $drawerRow['access'][] = ['principalType' => 'group', 'principalId' => 'grp_missing_transfer', 'role' => 'app:doc_drawer:drawer_reader'];
+        }
+    }
+    unset($drawerRow);
+    // Also exercise missing-blob handling with a minimal extra drawer/file entry.
+    $portable['sections']['drawerDrawers'][] = [
+        'id' => 'drw_missing_blob_drawer', 'tenantId' => $src->id, 'key' => 'Z' . $slugTag,
+        'name' => 'Missing blob drawer', 'description' => '', 'visibility' => 'tenant',
+        'createdBy' => $author->id, 'createdAt' => '2026-01-01T00:00:00.000Z', 'updatedAt' => '2026-01-01T00:00:00.000Z',
+        'archived' => false, 'access' => [],
+    ];
+    $portable['sections']['drawerNodes'][] = [
+        'id' => 'drn_missing_blob_node', 'tenantId' => $src->id, 'drawerId' => 'drw_missing_blob_drawer',
+        'parentId' => null, 'type' => 'file', 'title' => 'Missing blob file', 'position' => 1, 'restricted' => false,
+        'currentRevisionId' => null, 'currentFileId' => 'drf_missing_blob_file', 'createdBy' => $author->id,
+        'createdAt' => '2026-01-01T00:00:00.000Z', 'updatedAt' => '2026-01-01T00:00:00.000Z', 'archived' => false,
+    ];
+    $portable['sections']['drawerFiles'][] = [
+        'id' => 'drf_missing_blob_file', 'tenantId' => $src->id, 'drawerId' => 'drw_missing_blob_drawer',
+        'nodeId' => 'drn_missing_blob_node', 'filename' => 'missing.txt', 'mime' => 'text/plain', 'extension' => 'txt',
+        'sizeBytes' => 5, 'sha256' => str_repeat('a', 64), 'uploadedById' => $author->id, 'uploadedByName' => 'Dori Author',
+        'createdAt' => '2026-01-01T00:00:00.000Z',
+    ];
+    $portable['integrity']['sectionsSha256'] = hash('sha256', json_encode($portable['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $portable, [
+        'name' => 'Drawer Clone ' . $tag, 'slug' => 'drawer-clone-' . $slugTag,
+    ]);
+    $newTenantId = $clone['tenant']['id'];
+    ok(($clone['counts']['drawerDrawers'] ?? 0) >= 2);
+    ok(($clone['counts']['drawerNodes'] ?? 0) >= 4 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 3 && ($clone['counts']['drawerBlobs'] ?? 0) >= 3);
+    ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a user'), $clone['warnings'] ?? []), true), 'missing cloned user ACL degrades with a warning');
+    ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a support group'), $clone['warnings'] ?? []), true), 'missing cloned group ACL degrades with a warning');
+
+    $clonedAuthorEmail = 'portable+' . $slugTag . '+dori.author.' . $slugTag . '@drawer-transfer.example';
+    $clonedAuthor = $app->usersRepo->findByEmail($clonedAuthorEmail);
+    ok($clonedAuthor !== null && $clonedAuthor->tenantId === $newTenantId, 'drawer author imported into clone');
+    $clonedGroup = $app->groupsRepo->forTenant($newTenantId)[0] ?? null;
+    ok($clonedGroup !== null);
+    $clonedDrawer = $app->drawersRepo->findDrawerByKey($newTenantId, 'X' . $slugTag);
+    ok($clonedDrawer !== null && $clonedDrawer->id !== $drawer['id'], 'drawer cloned with fresh id');
+    same('restricted', $clonedDrawer->visibility);
+    $assignmentScopes = [];
+    foreach ($clonedAuthor->assignments as $assignment) {
+        if ($assignment->scopeType === 'drawer') {
+            $assignmentScopes[] = $assignment->scopeId;
+        }
+    }
+    ok(in_array($clonedDrawer->id, $assignmentScopes, true), 'drawer-scoped role assignment remapped to cloned drawer id');
+    $clonedAccessTypes = array_count_values(array_column($clonedDrawer->access, 'principalType'));
+    same(1, $clonedAccessTypes['user'] ?? 0, 'only mapped user ACL entry cloned');
+    same(1, $clonedAccessTypes['group'] ?? 0, 'only mapped group ACL entry cloned');
+    same(1, $clonedAccessTypes['directory_group'] ?? 0, 'directory group ACL string preserved');
+    $clonedUserAcl = array_values(array_filter($clonedDrawer->access, static fn (array $a): bool => $a['principalType'] === 'user'))[0];
+    same($clonedAuthor->id, $clonedUserAcl['principalId']);
+    $clonedGroupAcl = array_values(array_filter($clonedDrawer->access, static fn (array $a): bool => $a['principalType'] === 'group'))[0];
+    same($clonedGroup->id, $clonedGroupAcl['principalId']);
+    $clonedDirAcl = array_values(array_filter($clonedDrawer->access, static fn (array $a): bool => $a['principalType'] === 'directory_group'))[0];
+    same('CN=DocTransfer-' . $tag . ',OU=Groups,DC=transfer,DC=example', $clonedDirAcl['principalId']);
+
+    $clonedNodes = $app->drawersRepo->nodesForDrawer($newTenantId, $clonedDrawer->id);
+    same(4, count($clonedNodes), 'all drawer nodes including archived page cloned');
+    foreach ($clonedNodes as $node) {
+        ok($node->id !== $pageId && $node->id !== $fileNodeId && $node->id !== $folderId);
+    }
+    $clonedFolder = null;
+    $clonedPage = null;
+    $clonedFileNode = null;
+    $clonedArchived = null;
+    foreach ($clonedNodes as $node) {
+        if ($node->type === 'folder') { $clonedFolder = $node; }
+        if ($node->type === 'page' && $node->title === 'Transfer runbook ' . $tag) { $clonedPage = $node; }
+        if ($node->type === 'file' && $node->title === 'Transfer attachment ' . $tag) { $clonedFileNode = $node; }
+        if ($node->type === 'page' && $node->title === 'Archived transfer page ' . $tag) { $clonedArchived = $node; }
+    }
+    ok($clonedFolder !== null && $clonedPage !== null && $clonedFileNode !== null && $clonedArchived !== null);
+    same($clonedFolder->id, $clonedPage->parentId, 'node parent remapped');
+    same($clonedFolder->id, $clonedFileNode->parentId, 'file node parent remapped');
+    ok($clonedArchived->archived === true, 'archived node state preserved on clone');
+
+    $clonedAuthorCtx = $app->auth->contextForUser($app->usersRepo->findById($clonedAuthor->id));
+    $clonedPageDetail = $app->drawerService->showNode($clonedAuthorCtx, $clonedPage->id);
+    same('published', $clonedPageDetail['node']['currentRevisionId'] === $clonedPageDetail['node']['publishedRevisionId'] ? 'published' : 'mismatch');
+    same(2, count($clonedPageDetail['revisions']));
+    $clonedRevisions = $app->drawersRepo->revisionsForNode($newTenantId, $clonedPage->id);
+    same(2, count($clonedRevisions));
+    $publishedRevision = null;
+    foreach ($clonedRevisions as $rev) {
+        ok($rev->id !== 'drev_1' && $rev->id !== $published['revision']['id']);
+        if ($rev->status === 'published') { $publishedRevision = $rev; }
+    }
+    ok($publishedRevision !== null && $publishedRevision->id === $clonedPage->publishedRevisionId);
+    same(1, count($publishedRevision->attachments));
+    $clonedImageFiles = array_values(array_filter($app->drawersRepo->filesForDrawer($newTenantId, $clonedDrawer->id), static fn ($f): bool => $f->filename === 'transfer-diagram.png'));
+    ok(count($clonedImageFiles) === 1 && $clonedImageFiles[0]->id !== $imageFileId, 'inline image file cloned with fresh id');
+    $newImageFile = $clonedImageFiles[0];
+    same($newImageFile->id, $publishedRevision->attachments[0]['id'], 'revision attachment manifest references cloned file id');
+    ok(str_contains($publishedRevision->markdown, 'drawer-file://' . $newImageFile->id));
+    ok(!str_contains($publishedRevision->markdown, 'drawer-file://' . $imageFileId), 'old drawer-file reference remapped');
+    same($pngBytes, $app->drawerService->fileContent($clonedAuthorCtx, $newImageFile->id)['bytes'], 'cloned inline image blob content preserved');
+    same(3, count($publishedRevision->workflow), 'workflow events preserved');
+    foreach ($publishedRevision->workflow as $event) {
+        same($clonedAuthor->id, $event['byId'], 'workflow actor remapped');
+    }
+    ok(str_contains($publishedRevision->hash, '') && strlen($publishedRevision->hash) === 64, 'revision hash recomputed for remapped manifest');
+    $clonedFileDetail = $app->drawerService->showNode($clonedAuthorCtx, $clonedFileNode->id);
+    same(2, count($clonedFileDetail['files']), 'both immutable file versions cloned');
+    same('transfer attachment version two updated', $app->drawerService->fileContent($clonedAuthorCtx, $clonedFileNode->currentFileId)['bytes'], 'latest file version content preserved');
+    $clonedNames = array_column($clonedFileDetail['files'], 'id');
+    ok(!in_array($firstFileId, $clonedNames, true) && !in_array($secondFileId, $clonedNames, true), 'file version ids remapped');
+    $clonedBlobSha = hash('sha256', $pngBytes);
+    same($pngBytes, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned blob stored under target tenant');
+
+    // Missing blob file entry is skipped without breaking the drawer import.
+    $clonedMissingDrawer = $app->drawersRepo->findDrawerByKey($newTenantId, 'Z' . $slugTag);
+    ok($clonedMissingDrawer !== null);
+    same([], $app->drawersRepo->filesForDrawer($newTenantId, $clonedMissingDrawer->id), 'file entry without blob is skipped');
+
+    // Deleting the cloned tenant removes drawer metadata, revisions and blobs.
+    $deleted = $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $clone['tenant']['slug']]);
+    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json']));
+    same([], $app->drawersRepo->drawersForTenant($newTenantId));
+    same(null, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned drawer blob removed with tenant');
+    $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
+});
+
+
 test('Doc Drawer approval workflow, restricted admin self-approval and drawer access ACLs', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);

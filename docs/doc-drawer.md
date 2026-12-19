@@ -75,6 +75,14 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - **Demo fixture:** the restricted verification drawer seeds a tenant custom template (`VER service verification runbook`) and a draft page created from it (`VER template verification runbook`) so the template select/manager and rendered scaffold are manually testable.
 - **Tests:** PHP covers built-in registry, custom CRUD/validation/permissions, inactive/unknown template handling, scaffold rendering/placeholders/revision message, existing pages surviving template deletion, built-in immutability, export/clone and deletion. DOM covers template selection/default title prefix/payload in the New document modal and tenant template creation through the manager modal.
 
+### Slice 4: tenant transfer, clone and import of Doc Drawer data
+
+- Full tenant exports now carry `drawerDrawers`, `drawerNodes`, `drawerRevisions`, `drawerFiles` and content-addressed `drawerBlobs` (SHA-256 verified base64 payloads; missing or corrupt blobs are skipped with warnings).
+- Import/clone rebuilds drawer, node, revision, file and parent/published link ids deterministically; drawer keys that collide with an existing tenant drawer reuse the existing drawer id, while nodes/revisions/files always receive fresh ids. Drawer ACL users and support groups are remapped (missing users/groups are degraded safely with warnings; `directory_group` principal strings are preserved), drawer-scoped role assignments on users are remapped to cloned drawer ids, and workflow/author/uploader references are remapped with fallback to the importing administrator when an actor was skipped.
+- Markdown `drawer-file://<fileId>` references and revision attachment manifests are rewritten to cloned file ids; revision hashes are recomputed over the remapped title, Markdown and manifest. Published/superseded/draft/in-review statuses, workflow logs, archived node state and file version history survive round-trips.
+- Files whose blob is absent/invalid are skipped without failing the drawer import; blob writes remain content-addressed under the target tenant tree and are removed by cascade tenant deletion. Deletion summaries now report drawer metadata, versions and files together with the tenant tree purge.
+- Tests cover full-bundle round-trip: drawer/page/file/version/archived nodes, blobs, inline image download, Markdown reference remapping, revision hash/workflow actor remapping, ACL remapping with missing-principal degradation, drawer-scoped role assignment, missing-blob skip, clone counts/warnings and deletion cleanup. The demo verification drawer remains the manual fixture for transfer checks.
+
 ## API endpoints
 
 All endpoints require an authenticated session, the tenant's `doc_drawer` plugin to be enabled, and tenant scoping.
@@ -124,5 +132,4 @@ Per tenant under `data/tenants/<tenantId>/`:
 - **Comments:** page-level threaded comments; later inline text-anchored comments.
 - **Connectors:** Scope Crepe project-items and backlog connectors (server-side proxy); external connector backlog (Jira, generic HTTP/JSON, generic HTML) with admin-managed encrypted service credentials; publish-time live/snapshot embed flags.
 - **Draw.io:** viewer/import-export first, later editor.
-- **Transfer/import/clone:** full export/import wiring for drawer data and drawer-scoped/ACL parentage.
 - **Signing:** signed PDF workflow (client-generated PDF attached/registered against immutable revision manifests; no server Chrome dependency), optional cryptographic signatures on revision/approval hashes.

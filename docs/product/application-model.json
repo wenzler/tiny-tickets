@@ -3325,7 +3325,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3338,7 +3338,8 @@
       ],
       "sourcePaths": [
         "src/Services/DrawerService.php",
-        "public/assets/js/pages/drawer*.js"
+        "public/assets/js/pages/drawer*.js",
+        "src/Services/TenantTransferService.php"
       ]
     },
     {
@@ -5924,6 +5925,38 @@
         "Templates only pre-populate editable Markdown revisions and do not change page/revision formats",
         "Custom templates export/clone with the tenant and are purged on deletion",
         "Demo verification drawer exercises a custom template and page created from it"
+      ]
+    },
+    {
+      "id": "DEC-044",
+      "title": "Make Doc Drawer drawers, revisions, files, blobs, ACLs and scoped roles portable through tenant transfer",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer data lived only in tenant-local JSON files and blobs; tenant export/clone skipped drawers, revisions, files, ACLs and drawer-scoped role assignments, preventing full portability or safe clone cleanup.",
+      "decision": "Add full-bundle export sections drawerDrawers/drawerNodes/drawerRevisions/drawerFiles/drawerBlobs with SHA-256 blob verification and warnings for missing/corrupt data. Pre-plan drawer ids so drawer-scoped role assignments remap during user import; on import map drawer/node/revision/file ids, parent and published links, ACL user/group principals (preserving directory_group strings), workflow/author/uploader actors and drawer-file:// references, recompute revision hashes, preserve statuses/workflow/archived state/file versions, skip missing blobs safely and reuse existing drawer ids for key collisions. Cascade deletion continues to purge drawer metadata, revisions, files and blobs and reports counts.",
+      "rationale": "Completes Doc Drawer lifecycle portability while keeping tenant isolation, ACL safety and immutable revision manifest integrity across clones and imports.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "alternatives": [
+        "Leave drawers tenant-local and document them as non-portable",
+        "Export raw blob files without integrity verification or warning handling",
+        "Re-key users but leave ACL principals and drawer-scoped role assignments unremapped"
+      ],
+      "components": [
+        "doc_drawer",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Full tenant bundles can clone and import complete Doc Drawer trees including revisions, file versions and inline images",
+        "Drawer Markdown file references, revision manifests and hashes remain valid after remapping",
+        "ACL and drawer-scoped role assignments map to cloned users/groups and degrade safely when principals are missing",
+        "Missing or corrupt blobs are skipped with warnings without aborting the rest of the import",
+        "Tenant deletion removes drawer metadata, files and blobs and reports counts"
       ]
     }
   ]
