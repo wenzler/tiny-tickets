@@ -374,6 +374,7 @@
     "Documentation updated where needed"
   ],
   "costForecast": {
+    "unit": "currency",
     "currency": "GBP",
     "hourlyRate": 75,
     "pointsToHours": 4,

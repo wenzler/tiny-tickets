@@ -33,6 +33,8 @@ use TinyTickets\Dto\StandupDTO;
 use TinyTickets\Dto\StandupSessionDTO;
 use TinyTickets\Dto\CeremonySessionDTO;
 use TinyTickets\Dto\WorkItemDTO;
+use TinyTickets\Dto\DeliveryHistoryEventDTO;
+use TinyTickets\Dto\DeliverySnapshotDTO;
 use TinyTickets\Dto\CommentDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\RoutingRuleDTO;
@@ -144,6 +146,10 @@ final class TenantTransferService
             'projects' => array_map(static fn ($p): array => $p->toArray(), $this->app->projectsRepo->forTenant($tenantId)),
             'sprints' => array_map(static fn ($s): array => $s->toArray(), $this->app->sprintsRepo->forTenant($tenantId)),
             'workItems' => array_map(static fn ($w): array => $w->toArray(), $this->app->workItemsRepo->forTenant($tenantId)),
+            'projectHistory' => [
+                'events' => array_map(static fn (DeliveryHistoryEventDTO $e): array => $e->toArray(), $this->app->projectHistoryRepo->eventsForTenant($tenantId)),
+                'snapshots' => array_map(static fn (DeliverySnapshotDTO $s): array => $s->toArray(), $this->app->projectHistoryRepo->snapshotsForTenant($tenantId)),
+            ],
             'tasks' => array_map(static fn (TaskDTO $t): array => $t->toArray(), $this->app->tasksRepo->forTenant($tenantId)),
             'approvals' => array_map(static fn (ApprovalDTO $a): array => $a->toArray(), $this->app->approvalsRepo->forTenant($tenantId)),
         ];
@@ -740,6 +746,51 @@ final class TenantTransferService
             $counts['workItems']++;
             if (!$dry) {
                 $this->app->workItemsRepo->save(WorkItemDTO::fromArray($raw));
+            }
+        }
+        $counts['projectHistoryEvents'] = 0;
+        $counts['projectHistorySnapshots'] = 0;
+        if (is_array($sections['projectHistory'] ?? null)) {
+            foreach (($sections['projectHistory']['events'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                if ($mappedProject === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('phe');
+                $raw['tenantId'] = $realTarget;
+                $raw['projectId'] = $mappedProject;
+                $raw['sprintId'] = $this->mapId($raw['sprintId'] ?? null, $sprintMap);
+                $raw['fromSprintId'] = $this->mapId($raw['fromSprintId'] ?? null, $sprintMap);
+                $raw['toSprintId'] = $this->mapId($raw['toSprintId'] ?? null, $sprintMap);
+                $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
+                $raw['actorId'] = $this->mapId($raw['actorId'] ?? null, $userMap);
+                $counts['projectHistoryEvents']++;
+                if (!$dry) {
+                    $this->app->projectHistoryRepo->saveEvent(DeliveryHistoryEventDTO::fromArray($raw));
+                }
+            }
+            foreach (($sections['projectHistory']['snapshots'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                if ($mappedProject === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('phs');
+                $raw['tenantId'] = $realTarget;
+                $raw['projectId'] = $mappedProject;
+                $raw['sprintId'] = $this->mapId($raw['sprintId'] ?? null, $sprintMap);
+                if (!isset($raw['scope']) || $raw['scope'] === '') {
+                    $raw['scope'] = $raw['sprintId'] !== null ? 'sprint' : 'project';
+                }
+                $counts['projectHistorySnapshots']++;
+                if (!$dry) {
+                    $this->app->projectHistoryRepo->saveSnapshot(DeliverySnapshotDTO::fromArray($raw));
+                }
             }
         }
         if (is_array($sections['workspacePlugins'] ?? null)) {

@@ -3298,7 +3298,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3315,7 +3315,8 @@
         "src/Services/ProjectAccessService.php",
         "src/Services/StandupService.php",
         "src/Services/CeremonyService.php",
-        "config/itsm/projects.json"
+        "config/itsm/projects.json",
+        "src/Services/ProjectInsightsService.php"
       ]
     },
     {
@@ -5824,6 +5825,39 @@
         "Catalogue offerings can model token/currency one-time or recurring pricing, seat quantities, product keys and removal mappings",
         "Fulfilled subscription requests create Work Plaza-owned product inventory lines; removal requests and manager corrections reconcile ghost entries",
         "Offering owners and product inventory managers use namespaced Work Plaza roles with explicit boundaries"
+      ]
+    },
+    {
+      "id": "DEC-041",
+      "title": "Persist bounded Scope Crepe delivery history for burndown, velocity, time and cost projections",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe only showed current progress bars and a static order-of-magnitude forecast. Work items had no structured status-transition history or daily snapshots, so sprint burndown/burn-up, velocity trends, completion ranges and cost projections over time could not be derived reliably or tested.",
+      "decision": "Add tenant file project_history.json with DeliveryHistoryEventDTO transition/sprint events and DeliverySnapshotDTO daily project/sprint rollups (points, hours, item counts, capacity, blocked items). Record events and upsert snapshots from WorkItemService and SprintService mutations. Add bounded scoped APIs GET /api/projects/{id}/forecast-series and GET /api/sprints/{id}/burndown with explicit day/week range limits, persisted-snapshot series with carry-forward and documented derived fallback for legacy data, velocity/rolling average/trend/variance/remaining-sprint forecast, confidence-range completion projections with target comparison, and unit-aware cost projection series respecting project hourlyRate. Render dependency-free SVG charts with accessible table fallbacks and insufficient-history states on project overview and sprint review. Include projectHistory in tenant export/import/clone with project/sprint/work-item/user remapping, purge it on tenant deletion, and seed historical completed/active sprint fixtures in the verification project.",
+      "rationale": "Keeps history bounded per tenant/project, makes charts reproducible and date-range safe, preserves compatibility with existing forecast and request workflows, and gives a forward cost/unit model without coupling Scope Crepe to currency-only assumptions.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "alternatives": [
+        "Compute all charts from unbounded tenant scans of work items on every request",
+        "Add a third-party chart/CDN dependency",
+        "Store only a single current forecast snapshot with no historical series"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Project and sprint mutations append compact history events and upsert bounded daily snapshots",
+        "Project overview and sprint review render burn-up, burndown, velocity and cost charts with table fallbacks and range controls",
+        "Velocity, completion-range confidence and unit-aware cost projections avoid fabricated dates when history is insufficient",
+        "History survives tenant export/import/clone with reference remapping and is purged with tenant deletion",
+        "Demo verification project includes historical completed/active sprint snapshots with scope-change and blocked-item markers"
       ]
     }
   ]

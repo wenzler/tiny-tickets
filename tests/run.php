@@ -2949,6 +2949,22 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same(['retrospective', 'sprint_planning'], $recordCeremonies, 'verification records cover planning and retrospective');
     $verOverview = $app->projectService->show($demoCtx, $verProject->id);
     ok($verOverview['ceremonyRecordCount'] >= 2, 'verification project overview surfaces ceremony records');
+    $verInsights = $app->projectInsights->forecastSeries($demoCtx, $verProject->id, []);
+    same('snapshots', $verInsights['historyMode'], 'verification project has persisted delivery history');
+    ok(!$verInsights['insufficientHistory'], 'verification project has sufficient history for projections');
+    same(2, (int) $verInsights['velocity']['completedSprintCount'], 'verification project has two completed sprints for velocity');
+    ok($verInsights['velocity']['averageCompletedPoints'] > 0 && $verInsights['projection']['expectedCompletionDate'] !== null);
+    ok(count($verInsights['cost']['series']) > 0 && count($verInsights['projection']['target']) > 0);
+    $verActiveSprint = null;
+    foreach ($app->sprintsRepo->forProject($tenant->id, $verProject->id) as $verSprint) {
+        if ($verSprint->status === 'active') { $verActiveSprint = $verSprint; break; }
+    }
+    ok($verActiveSprint !== null, 'verification project has an active sprint for burndown');
+    $verBurndown = $app->projectInsights->sprintBurndown($demoCtx, $verActiveSprint->id, []);
+    same('snapshots', $verBurndown['historyMode'], 'verification active sprint has persisted burndown snapshots');
+    ok(!$verBurndown['insufficientHistory'] && count($verBurndown['series']) >= 10);
+    ok(count($verBurndown['scopeChanges']) >= 1, 'verification active sprint burndown includes a scope-change marker');
+    ok($verBurndown['summary']['blockedItemCount'] >= 1, 'verification active sprint counts blocked items');
     ok(count($verOverview['linkedIncidents']) >= 1 && count($verOverview['linkedProblems']) >= 1, 'verification project has one-way incident/problem pointers');
 
     // Standing verification drawer: covers workflow states, ACL principals, files and inline images.
@@ -3185,6 +3201,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->changesRepo->forTenant($tenant->id));
     same([], $app->serviceRequestsRepo->forTenant($tenant->id));
     same([], $app->knowledgeRepo->forTenant($tenant->id));
+    same([], $app->projectHistoryRepo->eventsForTenant($tenant->id));
+    same([], $app->projectHistoryRepo->snapshotsForTenant($tenant->id));
     same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
     same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
     same([], $app->customerContactsRepo->forTenant($tenant->id));
@@ -5427,6 +5445,21 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     ok(in_array($projectAssignments[0]->scopeId, $clonedIds, true), 'project-scoped role remapped to cloned project id');
     $clonedWorkItems = $app->workItemsRepo->forTenant($newTenantId);
     same(count($bundle['sections']['workItems']), count($clonedWorkItems), 'all work items cloned');
+    $clonedHistoryEvents = $app->projectHistoryRepo->eventsForTenant($newTenantId);
+    $clonedHistorySnapshots = $app->projectHistoryRepo->snapshotsForTenant($newTenantId);
+    same(count($bundle['sections']['projectHistory']['events'] ?? []), count($clonedHistoryEvents), 'project delivery history events cloned');
+    same(count($bundle['sections']['projectHistory']['snapshots'] ?? []), count($clonedHistorySnapshots), 'project delivery history snapshots cloned');
+    $clonedSprintIds = array_column($app->sprintsRepo->forTenant($newTenantId), 'id');
+    $clonedWorkItemIds = array_column($clonedWorkItems, 'id');
+    foreach ($clonedHistoryEvents as $event) {
+        ok(in_array($event->projectId, $clonedIds, true), 'cloned history event project remapped');
+        ok($event->sprintId === null || in_array($event->sprintId, $clonedSprintIds, true), 'cloned history event sprint remapped');
+        ok($event->workItemId === null || in_array($event->workItemId, $clonedWorkItemIds, true), 'cloned history event work item remapped');
+    }
+    foreach ($clonedHistorySnapshots as $snapshot) {
+        ok(in_array($snapshot->projectId, $clonedIds, true), 'cloned history snapshot project remapped');
+        ok($snapshot->sprintId === null || in_array($snapshot->sprintId, $clonedSprintIds, true), 'cloned history snapshot sprint remapped');
+    }
     $clonedTickets = $app->ticketsRepo->forTenant($newTenantId);
     $withPointer = array_values(array_filter($clonedTickets, static fn ($t): bool => $t->projectId !== null));
     ok($withPointer !== [], 'incident project pointer cloned');
@@ -5438,6 +5471,258 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     // Project-aware panels still load on the cloned tenant.
     $cloneAdmin = $app->usersRepo->findByEmail('tessa@northwind.example');
     ok($cloneAdmin !== null);
+});
+
+
+test('project delivery history drives bounded burndown, velocity and cost projections', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $day = static fn (int $offset): string => gmdate('Y-m-d', time() + $offset * 86400);
+    $today = $day(0);
+
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'HI' . $tag, 'name' => 'Insights Project ' . $tag,
+        'description' => 'Delivery history and projection verification project.',
+        'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+        'startDate' => $day(-40), 'targetDate' => $day(25), 'sprintLengthDays' => 10,
+        'hourlyRate' => 150,
+    ]);
+
+    // A brand-new project with no completed sprints exposes the insufficient-history state.
+    $empty = $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['from' => $day(-7), 'to' => $today]);
+    same('derived', $empty['historyMode']);
+    ok($empty['insufficientHistory'], 'new project has insufficient history');
+    same(null, $empty['projection']['expectedCompletionDate']);
+    same(null, $empty['projection']['target']['expectedCompletionDate'] ?? null);
+    ok(!array_filter($empty['cost']['series'], static fn (array $row): bool => ($row['kind'] ?? '') === 'forecast'), 'no fabricated forecast rows without velocity');
+
+    // Two completed sprints establish velocity, cost and forecast history.
+    $sprint1 = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'Insights Sprint 1', 'goal' => 'Deliver first increment',
+        'startDate' => $day(-30), 'endDate' => $day(-21), 'capacityPoints' => 8,
+    ]);
+    $app->sprintService->start($tessaCtx, $sprint1->id);
+    $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Sprint one delivered story', 'type' => 'story', 'status' => 'done',
+        'priority' => 'high', 'sprintId' => $sprint1->id, 'storyPoints' => 5, 'estimateHours' => 4,
+    ]);
+    $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Sprint one delivered task', 'type' => 'task', 'status' => 'done',
+        'priority' => 'medium', 'sprintId' => $sprint1->id, 'estimateHours' => 2,
+    ]);
+    $app->sprintService->complete($tessaCtx, $sprint1->id, ['reviewNotes' => 'Sprint 1 accepted.', 'retrospective' => 'Keep stories small.']);
+
+    $sprint2 = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'Insights Sprint 2', 'goal' => 'Deliver second increment',
+        'startDate' => $day(-20), 'endDate' => $day(-11), 'capacityPoints' => 6,
+    ]);
+    $app->sprintService->start($tessaCtx, $sprint2->id);
+    $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Sprint two delivered story', 'type' => 'story', 'status' => 'done',
+        'priority' => 'medium', 'sprintId' => $sprint2->id, 'storyPoints' => 3, 'estimateHours' => 2,
+    ]);
+    $app->sprintService->complete($tessaCtx, $sprint2->id, ['reviewNotes' => 'Sprint 2 accepted.', 'retrospective' => 'Keep scope stable.']);
+
+    $sprint3 = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'Insights Sprint 3', 'goal' => 'Active sprint forecast',
+        'startDate' => $day(-10), 'endDate' => $day(4), 'capacityPoints' => 8,
+    ]);
+    $app->sprintService->start($tessaCtx, $sprint3->id);
+    $activeStory = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Active blocked story', 'type' => 'story', 'status' => 'in_progress',
+        'priority' => 'high', 'sprintId' => $sprint3->id, 'storyPoints' => 5, 'estimateHours' => 8,
+        'labels' => ['blocked'],
+    ]);
+    $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Unestimated backlog task', 'type' => 'task', 'status' => 'backlog',
+        'priority' => 'low', 'sprintId' => $sprint3->id,
+    ]);
+    $ignored = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Archived inflated work item', 'type' => 'task', 'status' => 'backlog',
+        'priority' => 'low', 'sprintId' => $sprint3->id, 'storyPoints' => 100, 'estimateHours' => 100,
+    ]);
+    $archived = clone $ignored;
+    $archived->archived = true;
+    $app->workItemsRepo->save($archived);
+
+    // Seed persisted historical snapshots, including a mid-sprint scope change tomorrow.
+    $yesterday = $day(-1);
+    $app->projectHistoryRepo->saveSnapshot(\TinyTickets\Dto\DeliverySnapshotDTO::fromArray([
+        'id' => 'phs_test_project_' . strtolower($tag), 'tenantId' => $tenantAdmin->tenantId, 'projectId' => $project->id,
+        'scope' => 'project', 'date' => $yesterday,
+        'remainingPoints' => 5, 'completedPoints' => 8, 'totalPoints' => 13,
+        'remainingHours' => 8, 'completedHours' => 8, 'totalHours' => 16,
+        'itemCount' => 5, 'completedItemCount' => 3, 'blockedItemCount' => 0,
+        'recordedAt' => $yesterday . 'T12:00:00.000Z', 'source' => 'demo',
+    ]));
+    foreach ([-10, -5, -2, -1] as $offset) {
+        $date = $day($offset);
+        $app->projectHistoryRepo->saveSnapshot(\TinyTickets\Dto\DeliverySnapshotDTO::fromArray([
+            'id' => 'phs_test_sprint_' . abs($offset) . '_' . strtolower($tag), 'tenantId' => $tenantAdmin->tenantId,
+            'projectId' => $project->id, 'sprintId' => $sprint3->id, 'scope' => 'sprint', 'date' => $date,
+            'remainingPoints' => 5, 'completedPoints' => 0, 'totalPoints' => 5,
+            'remainingHours' => 8, 'completedHours' => 0, 'totalHours' => 8,
+            'itemCount' => 1, 'completedItemCount' => 0, 'capacityPoints' => 8, 'blockedItemCount' => 1,
+            'recordedAt' => $date . 'T12:00:00.000Z', 'source' => 'demo',
+        ]));
+    }
+
+    // Status transition and mid-sprint scope change are captured in history and snapshots.
+    $app->workItemService->move($tessaCtx, $activeStory->id, ['status' => 'review']);
+    $app->workItemService->update($tessaCtx, $activeStory->id, ['storyPoints' => 8]);
+
+    $from = $day(-35);
+    $forecast = $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['from' => $from, 'to' => $today, 'interval' => 'day']);
+    same('snapshots', $forecast['historyMode'], 'persisted snapshots back the project series');
+    ok(!$forecast['insufficientHistory']);
+    same('snapshots', $forecast['historyMode']);
+    same(36, count($forecast['series']));
+    same($today, $forecast['series'][count($forecast['series']) - 1]['date']);
+    $latest = $forecast['series'][count($forecast['series']) - 1];
+    same(16.0, (float) $latest['totalPoints']);
+    same(8.0, (float) $latest['completedPoints']);
+    same(8.0, (float) $latest['remainingPoints']);
+    same(3.0, (float) $latest['scopeAddedPoints'], 'scope increase is marked on the latest project snapshot');
+    same(1, (int) $latest['blockedItemCount']);
+
+    // Velocity, trend, variance, remaining-sprint forecast and completion range.
+    same(2, (int) $forecast['velocity']['completedSprintCount']);
+    same(4.0, (float) $forecast['velocity']['averageCompletedPoints']);
+    same('down', $forecast['velocity']['trend']);
+    same(-2.0, (float) $forecast['velocity']['trendDelta']);
+    same(0.0, (float) $forecast['velocity']['committedVsCompletedVariance']);
+    same(2, (int) $forecast['velocity']['remainingSprints']['expectedSprints']);
+    same(2, (int) $forecast['velocity']['remainingSprints']['optimisticSprints']);
+    same(3, (int) $forecast['velocity']['remainingSprints']['pessimisticSprints']);
+    same(2, (int) $forecast['projection']['expectedSprints']);
+    ok($forecast['projection']['rangeStartDate'] <= $forecast['projection']['expectedCompletionDate']);
+    ok($forecast['projection']['expectedCompletionDate'] <= $forecast['projection']['rangeEndDate']);
+    same('on_track', $forecast['projection']['target']['status']);
+    ok(in_array($forecast['projection']['confidence'], ['low', 'medium', 'high'], true));
+    ok($forecast['projection']['target']['bufferDays'] >= 0);
+
+    // Cost projection respects the project hourly rate and keeps the unit abstract.
+    same('currency', $forecast['cost']['unit']);
+    same(150.0, (float) $forecast['cost']['hourlyRate']);
+    same(8.0, (float) $forecast['cost']['completedHours']);
+    same(8.0, (float) $forecast['cost']['remainingHours']);
+    same(1200.0, (float) $forecast['cost']['completedCost']);
+    same(1200.0, (float) $forecast['cost']['remainingForecast']);
+    same(2400.0, (float) $forecast['cost']['projectedAtCompletion']);
+    ok((int) $forecast['cost']['unestimatedItems'] >= 1, 'unestimated items are reported without crashing projections');
+    $costKinds = array_values(array_unique(array_column($forecast['cost']['series'], 'kind')));
+    sort($costKinds);
+    same(['actual', 'forecast'], $costKinds, 'cost series separates actuals from forecast rows');
+    ok($forecast['cost']['targetComparison'] !== null && $forecast['cost']['targetComparison']['projectedCostAtTarget'] >= 1200.0);
+
+    $eventTypes = array_column($forecast['scopeChanges'], 'type');
+    ok(in_array('status_changed', $eventTypes, true), 'status transition recorded in history events');
+    ok(in_array('work_item_updated', $eventTypes, true), 'scope edit recorded in history events');
+    $persistedSnapshots = $app->projectHistoryRepo->snapshotsForProject($tenantAdmin->tenantId, $project->id);
+    ok(count($persistedSnapshots) >= 5, 'project and sprint snapshots persisted');
+    $persistedEvents = $app->projectHistoryRepo->eventsForProject($tenantAdmin->tenantId, $project->id);
+    ok(in_array('sprint_started', array_column($persistedEvents, 'type'), true));
+    ok(in_array('sprint_completed', array_column($persistedEvents, 'type'), true));
+
+    // Weekly buckets, explicit range bounds and validation errors.
+    $weekly = $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['from' => $from, 'to' => $today, 'interval' => 'week']);
+    same('week', $weekly['range']['interval']);
+    ok(count($weekly['series']) < count($forecast['series']), 'weekly interval buckets the series');
+    expectHttp(fn () => $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['from' => '2025-01-01', 'to' => '2026-12-31']), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['from' => $day(0), 'to' => $day(-1)]), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectInsights->forecastSeries($tessaCtx, $project->id, ['interval' => 'hour']), 422, 'validation_failed');
+
+    // Sprint burndown has ideal and capacity lines plus scope-change markers.
+    $burndown = $app->projectInsights->sprintBurndown($tessaCtx, $sprint3->id, []);
+    same($sprint3->id, $burndown['sprint']['id']);
+    same('snapshots', $burndown['historyMode']);
+    ok(!$burndown['insufficientHistory']);
+    same(15, count($burndown['series']));
+    $firstPoint = $burndown['series'][0];
+    ok(array_key_exists('idealRemainingPoints', $firstPoint) && array_key_exists('capacityRemainingPoints', $firstPoint));
+    same(5.0, (float) $firstPoint['idealRemainingPoints']);
+    same(8.0, (float) $firstPoint['capacityRemainingPoints']);
+    $lastBurndown = $burndown['series'][count($burndown['series']) - 1];
+    same(8.0, (float) $lastBurndown['remainingPoints']);
+    same(1, (int) $lastBurndown['blockedItemCount']);
+    same(8, (int) $burndown['summary']['capacityPoints']);
+    ok(count($burndown['scopeChanges']) >= 1, 'scope change marker present on burndown');
+    same(3.0, (float) $burndown['scopeChanges'][0]['pointsDelta']);
+    expectHttp(fn () => $app->projectInsights->sprintBurndown($tessaCtx, $sprint3->id, ['from' => '2025-01-01', 'to' => '2026-12-31']), 422, 'validation_failed');
+
+    // Existing project with no persisted snapshots uses the derived fallback.
+    $fallbackProject = $app->projectService->create($tessaCtx, [
+        'key' => 'FB' . $tag, 'name' => 'Fallback Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $app->workItemsRepo->save(\TinyTickets\Dto\WorkItemDTO::fromArray([
+        'id' => 'wi_fallback_' . strtolower($tag), 'tenantId' => $tenantAdmin->tenantId, 'projectId' => $fallbackProject->id,
+        'number' => 1, 'reference' => $fallbackProject->key . '-1', 'type' => 'story', 'title' => 'Fallback legacy item',
+        'description' => '', 'status' => 'done', 'priority' => 'medium', 'reporterId' => $tenantAdmin->id,
+        'storyPoints' => 4, 'estimateHours' => 8,
+        'createdAt' => $day(-5) . 'T09:00:00.000Z', 'completedAt' => $day(-3) . 'T10:00:00.000Z',
+        'updatedAt' => $day(-3) . 'T10:00:00.000Z',
+    ]));
+    $fallbackSeries = $app->projectInsights->forecastSeries($tessaCtx, $fallbackProject->id, ['from' => $day(-6), 'to' => $today]);
+    same('derived', $fallbackSeries['historyMode']);
+    ok($fallbackSeries['derivedDays'] > 0, 'fallback days are flagged');
+    same('derived', $fallbackSeries['series'][0]['source']);
+    $byDate = [];
+    foreach ($fallbackSeries['series'] as $point) {
+        $byDate[$point['date']] = $point;
+    }
+    same(4.0, (float) $byDate[$day(-5)]['totalPoints'], 'fallback begins scope on the item creation date');
+    same(0.0, (float) $byDate[$day(-5)]['completedPoints']);
+    same(4.0, (float) $byDate[$day(-3)]['completedPoints'], 'fallback marks completion on the completion date');
+
+    // Project-scoped access and tenant isolation apply to both chart APIs.
+    $otherProject = $app->projectService->create($tessaCtx, [
+        'key' => 'OT' . $tag, 'name' => 'Other Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    $memberUser = $app->userService->create($adminCtx, [
+        'name' => 'Insights Member ' . $tag, 'email' => 'insights.member.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $project->id]],
+    ]);
+    $outsiderUser = $app->userService->create($adminCtx, [
+        'name' => 'Insights Outsider ' . $tag, 'email' => 'insights.outsider.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $otherProject->id]],
+    ]);
+    $memberCtx = $app->auth->contextForUser($memberUser);
+    $outsiderCtx = $app->auth->contextForUser($outsiderUser);
+    ok(count($app->projectInsights->forecastSeries($memberCtx, $project->id, [])['series']) > 0);
+    ok(isset($app->projectInsights->sprintBurndown($memberCtx, $sprint3->id, [])['series']));
+    expectHttp(fn () => $app->projectInsights->forecastSeries($outsiderCtx, $project->id, []), 403, 'forbidden');
+    expectHttp(fn () => $app->projectInsights->sprintBurndown($outsiderCtx, $sprint3->id, []), 403, 'forbidden');
+    $ctxOtherTenant = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->projectInsights->forecastSeries($ctxOtherTenant, $project->id, []), 404, 'project_not_found');
+    expectHttp(fn () => $app->projectInsights->sprintBurndown($ctxOtherTenant, $sprint3->id, []), 404, 'sprint_not_found');
+
+    // Full export carries the persisted history section for transfer/clone.
+    $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['projectHistory']['events']) && count($bundle['sections']['projectHistory']['events']) >= count($persistedEvents));
+    ok(isset($bundle['sections']['projectHistory']['snapshots']) && count($bundle['sections']['projectHistory']['snapshots']) >= count($persistedSnapshots));
+
+    // HTTP routes dispatch the bounded chart APIs with explicit query parameters.
+    $apiToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Insights API ' . $tag, 'type' => 'full'])['token'];
+    $callCharts = function (string $path, array $query) use ($app, $apiToken): array {
+        $_SESSION = [];
+        $request = new \TinyTickets\Core\Request('GET', $path, $query, ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    [$seriesStatus, $seriesPayload] = $callCharts('/api/projects/' . $project->id . '/forecast-series', ['from' => $from, 'to' => $today, 'interval' => 'week']);
+    same(200, $seriesStatus);
+    same('week', $seriesPayload['data']['range']['interval'] ?? null);
+    ok(isset($seriesPayload['data']['series'], $seriesPayload['data']['velocity'], $seriesPayload['data']['projection'], $seriesPayload['data']['cost']));
+    [$burndownStatus, $burndownPayload] = $callCharts('/api/sprints/' . $sprint3->id . '/burndown', ['from' => $day(-10), 'to' => $day(4)]);
+    same(200, $burndownStatus);
+    ok(isset($burndownPayload['data']['series'], $burndownPayload['data']['scopeChanges'], $burndownPayload['data']['sprint']));
+    [$rangeStatus, $rangePayload] = $callCharts('/api/projects/' . $project->id . '/forecast-series', ['from' => '2025-01-01', 'to' => '2026-12-31']);
+    same(422, $rangeStatus);
+    same('validation_failed', $rangePayload['error']['code'] ?? null);
 });
 
 

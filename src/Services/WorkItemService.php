@@ -31,6 +31,7 @@ final class WorkItemService
         private readonly ProjectCatalog $catalog,
         private readonly ItsmConfig $config,
         private readonly ProjectAccessService $access,
+        private readonly ?ProjectInsightsService $insights = null,
     ) {
     }
 
@@ -333,6 +334,7 @@ final class WorkItemService
         );
         $this->event($item, 'work_item_created', $ctx, 'Work item created.', $now);
         $this->items->save($item);
+        $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_created', null);
         return $item;
     }
 
@@ -344,6 +346,7 @@ final class WorkItemService
         if ($item->archived || $project->archived) {
             throw HttpException::conflict('Archived work items are read-only.', 'work_item_archived');
         }
+        $previous = WorkItemDTO::fromArray($item->toArray());
         $raw = array_merge($item->toArray(), $input);
         $errors = [];
         $clean = $this->validate($ctx, $raw, $project, $item, $errors);
@@ -377,6 +380,7 @@ final class WorkItemService
         $item->updatedAt = $now;
         $this->event($item, 'work_item_updated', $ctx, $statusChanged ? sprintf('Status changed to %s.', $this->catalog->workItemStatus($item->status)['label'] ?? $item->status) : 'Work item updated.', $now);
         $this->items->save($item);
+        $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_updated', $previous);
         return $item;
     }
 
@@ -393,6 +397,7 @@ final class WorkItemService
         if ($this->catalog->workItemStatus($status) === null || !in_array($status, $allowed, true)) {
             throw HttpException::validation(['status' => 'Select a valid status for this project type.']);
         }
+        $previousItem = WorkItemDTO::fromArray($item->toArray());
         $previous = $item->status;
         $now = Dates::now();
         $item->status = $status;
@@ -410,6 +415,7 @@ final class WorkItemService
             $this->event($item, 'work_item_moved', $ctx, sprintf('Moved from %s to %s.', $this->catalog->workItemStatus($previous)['label'] ?? $previous, $label), $now);
         }
         $this->items->save($item);
+        $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_moved', $previousItem);
         return $item;
     }
 
@@ -458,6 +464,12 @@ final class WorkItemService
                 $deletedIds[$row->id] = true;
             }
         }
+        $deletedItems = [];
+        foreach ($all as $row) {
+            if (isset($deletedIds[$row->id])) {
+                $deletedItems[] = $row;
+            }
+        }
         foreach (array_keys($deletedIds) as $deletedId) {
             $this->items->delete($tenantId, (string) $deletedId);
         }
@@ -480,6 +492,7 @@ final class WorkItemService
                 $this->items->save($row);
             }
         }
+        $this->insights?->recordWorkItemsDeleted($ctx, $item->projectId, $deletedItems);
         return count($deletedIds);
     }
 

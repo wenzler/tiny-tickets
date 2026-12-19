@@ -8,6 +8,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\CeremonyService;
+use TinyTickets\Services\ProjectInsightsService;
 use TinyTickets\Services\ProjectService;
 use TinyTickets\Services\SprintService;
 use TinyTickets\Services\StandupService;
@@ -28,6 +29,7 @@ final class ProjectController
         private readonly AuthService $auth,
         private readonly ?WorkspacePluginService $plugins = null,
         private readonly ?CeremonyService $ceremonies = null,
+        private readonly ?ProjectInsightsService $insights = null,
     ) {
     }
 
@@ -84,6 +86,14 @@ final class ProjectController
         $ctx = $this->auth->requireContext();
         if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
         return Response::json(['data' => $this->projects->forecast($ctx, (string) $p['id'])]);
+    }
+
+    public function forecastSeries(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->insights === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Project insights service unavailable.'); }
+        return Response::json(['data' => $this->insights->forecastSeries($ctx, (string) $p['id'], $r->query)]);
     }
 
     public function roadmap(Request $r): Response
@@ -217,6 +227,14 @@ final class ProjectController
         $ctx = $this->auth->requireContext();
         if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
         return Response::json(['data' => $this->sprints->review($ctx, (string) $p['id'])]);
+    }
+
+    public function sprintBurndown(Request $r, array $p): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        if ($this->insights === null) { throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Project insights service unavailable.'); }
+        return Response::json(['data' => $this->insights->sprintBurndown($ctx, (string) $p['id'], $r->query)]);
     }
 
     public function deleteSprint(Request $r, array $p): Response

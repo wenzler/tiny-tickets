@@ -468,6 +468,7 @@ export class HttpDataSource {
   async archiveProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/archive`, {})).data; }
   async restoreProject(id) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/restore`, {})).data; }
   async getProjectForecast(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast`)).data; }
+  async getProjectForecastSeries(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/forecast-series`, params)).data; }
   async getProjectBoard(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/board`)).data; }
   async getProjectBacklog(id) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/backlog`)).data; }
   async listWorkItems(params = {}) { return (await this.http.get('/work-items', params)).data; }
@@ -484,6 +485,7 @@ export class HttpDataSource {
   async startSprint(id) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/start`, {})).data; }
   async completeSprint(id, payload) { return (await this.http.post(`/sprints/${encodeURIComponent(id)}/complete`, payload)).data; }
   async getSprintReview(id) { return (await this.http.get(`/sprints/${encodeURIComponent(id)}/review`)).data; }
+  async getSprintBurndown(id, params = {}) { return (await this.http.get(`/sprints/${encodeURIComponent(id)}/burndown`, params)).data; }
   async deleteSprint(id) { return (await this.http.delete(`/sprints/${encodeURIComponent(id)}`)).data; }
   async getStandupBoard(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/standup`, params)).data; }
   async saveStandup(id, payload) { return (await this.http.post(`/projects/${encodeURIComponent(id)}/standup`, payload)).data; }

@@ -3230,3 +3230,52 @@ a.tt-asset-linked:hover {
     content: none;
   }
 }
+
+/* Scope Crepe delivery insights: dependency-free SVG charts and tables */
+.tt-insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.tt-insight-card { border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); background: var(--tt-surface-2); padding: .75rem .85rem; }
+.tt-insight-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--tt-muted); margin-bottom: .2rem; }
+.tt-insight-value { font-weight: 700; font-size: 1.02rem; line-height: 1.25; }
+.tt-insight-hint { font-size: .78rem; color: var(--tt-muted); margin-top: .2rem; }
+.tt-chart-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-bottom: .85rem; }
+.tt-chart-toolbar .tt-filter { min-width: 130px; }
+.tt-chart { margin: 0; }
+.tt-chart + .tt-chart { margin-top: 1rem; }
+.tt-chart-heading { font-size: .9rem; font-weight: 700; margin: 0 0 .35rem; }
+.tt-chart-legend { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-size: .78rem; color: var(--tt-muted); margin-bottom: .35rem; }
+.tt-chart-legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+.tt-chart-swatch { width: .85rem; height: .16rem; border-radius: 999px; display: inline-block; background: var(--bs-primary); }
+.tt-chart-swatch.is-dashed { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px); }
+.tt-chart-swatch-primary { background: var(--bs-primary); }
+.tt-chart-swatch-success { background: var(--bs-success); }
+.tt-chart-swatch-warning { background: var(--bs-warning); }
+.tt-chart-swatch-danger { background: var(--bs-danger); }
+.tt-chart-swatch-info { background: var(--bs-info); }
+.tt-chart-swatch-muted { background: var(--tt-muted); }
+.tt-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.tt-chart-grid { stroke: var(--tt-border); stroke-width: 1; }
+.tt-chart-axis { fill: var(--tt-muted); font-size: 11px; }
+.tt-chart-line { stroke-linecap: round; stroke-linejoin: round; }
+.tt-chart-line-primary { stroke: var(--bs-primary); }
+.tt-chart-line-success { stroke: var(--bs-success); }
+.tt-chart-line-warning { stroke: var(--bs-warning); }
+.tt-chart-line-danger { stroke: var(--bs-danger); }
+.tt-chart-line-info { stroke: var(--bs-info); }
+.tt-chart-line-muted { stroke: var(--tt-muted); }
+.tt-chart-dot-primary { fill: var(--bs-primary); }
+.tt-chart-dot-success { fill: var(--bs-success); }
+.tt-chart-dot-warning { fill: var(--bs-warning); }
+.tt-chart-dot-danger { fill: var(--bs-danger); }
+.tt-chart-dot-info { fill: var(--bs-info); }
+.tt-chart-dot-muted { fill: var(--tt-muted); }
+.tt-chart-marker line { stroke: var(--bs-warning); stroke-width: 1.5; }
+.tt-chart-marker circle { fill: var(--bs-warning); }
+.tt-chart-bar-primary { fill: var(--bs-primary); }
+.tt-chart-bar-success { fill: var(--bs-success); }
+.tt-chart-bar-warning { fill: var(--bs-warning); }
+.tt-chart-bar-info { fill: var(--bs-info); }
+.tt-chart-empty { padding: .75rem; border: 1px dashed var(--tt-border); border-radius: var(--tt-radius-sm); }
+.tt-chart-table { margin-top: .6rem; font-size: .8rem; }
+.tt-chart-table summary { cursor: pointer; color: var(--bs-primary); font-weight: 600; margin-bottom: .4rem; }
+.tt-chart-table table { font-size: .78rem; margin-bottom: 0; }
+.tt-chart-range-note { font-size: .78rem; color: var(--tt-muted); margin-top: .35rem; }

@@ -32,7 +32,8 @@ final class ProjectModule implements ModuleInterface
             $app->standupService,
             $app->auth,
             $app->workspacePlugins,
-            $app->ceremonyService
+            $app->ceremonyService,
+            $app->projectInsights
         );
 
         // Projects
@@ -44,6 +45,7 @@ final class ProjectModule implements ModuleInterface
         $router->post('/api/projects/{id}/archive', fn (Request $r, array $p) => $controller->archive($r, $p));
         $router->post('/api/projects/{id}/restore', fn (Request $r, array $p) => $controller->restore($r, $p));
         $router->get('/api/projects/{id}/forecast', fn (Request $r, array $p) => $controller->forecast($r, $p));
+        $router->get('/api/projects/{id}/forecast-series', fn (Request $r, array $p) => $controller->forecastSeries($r, $p));
         $router->get('/api/projects/{id}/board', fn (Request $r, array $p) => $controller->board($r, $p));
         $router->get('/api/projects/{id}/backlog', fn (Request $r, array $p) => $controller->backlog($r, $p));
 
@@ -64,6 +66,7 @@ final class ProjectModule implements ModuleInterface
         $router->post('/api/sprints/{id}/start', fn (Request $r, array $p) => $controller->startSprint($r, $p));
         $router->post('/api/sprints/{id}/complete', fn (Request $r, array $p) => $controller->completeSprint($r, $p));
         $router->get('/api/sprints/{id}/review', fn (Request $r, array $p) => $controller->reviewSprint($r, $p));
+        $router->get('/api/sprints/{id}/burndown', fn (Request $r, array $p) => $controller->sprintBurndown($r, $p));
         $router->delete('/api/sprints/{id}', fn (Request $r, array $p) => $controller->deleteSprint($r, $p));
 
         // Daily standup: private prep notes plus live session order/turn control

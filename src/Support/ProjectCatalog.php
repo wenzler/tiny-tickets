@@ -190,6 +190,7 @@ final class ProjectCatalog
         $cfg = $this->config->get('costForecast', []);
         $cfg = is_array($cfg) ? $cfg : [];
         return [
+            'unit' => (string) ($cfg['unit'] ?? 'currency'),
             'currency' => (string) ($cfg['currency'] ?? 'GBP'),
             'hourlyRate' => (float) ($cfg['hourlyRate'] ?? 75),
             'pointsToHours' => (float) ($cfg['pointsToHours'] ?? 4),

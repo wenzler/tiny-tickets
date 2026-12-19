@@ -12,6 +12,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
+import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 
 function statCard(label, value, hint, tone, iconName) {
   return `<div class="tt-stat-card tt-stat-${tone}">
@@ -43,6 +44,134 @@ function projectFormValues(project) {
   };
 }
 
+function insightNumber(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+function isoDay(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+}
+
+function insightCard(label, value, hint = '') {
+  return `<div class="tt-insight-card"><div class="tt-insight-label">${escapeHtml(label)}</div><div class="tt-insight-value">${escapeHtml(value)}</div><div class="tt-insight-hint">${escapeHtml(hint)}</div></div>`;
+}
+
+function projectInsightsBodyHtml(data) {
+  const range = data.range || {};
+  const projection = data.projection || {};
+  const velocity = data.velocity || {};
+  const cost = data.cost || {};
+  const series = data.series || [];
+  const costSeries = cost.series || [];
+  const labels = series.map((p) => p.date);
+  const markers = [];
+  series.forEach((p, index) => {
+    const delta = Number(p.scopeChangePoints) || 0;
+    if (Math.abs(delta) > 0) markers.push({ index, label: `${delta > 0 ? '+' : ''}${insightNumber(delta)} pts` });
+  });
+  const insufficient = Boolean(data.insufficientHistory || projection.insufficientHistory);
+  const target = projection.target || null;
+  const targetStatus = target ? ({ on_track: 'On track', at_risk: 'At risk', unknown: 'No projection yet' }[target.status] || target.status) : 'Not set';
+  const completionValue = insufficient || !projection.rangeStartDate
+    ? 'Insufficient history'
+    : `${formatDate(projection.rangeStartDate)} - ${formatDate(projection.rangeEndDate)}`;
+  const completionHint = insufficient
+    ? 'Complete a sprint with estimated work to build a projection.'
+    : `Expected ${formatDate(projection.expectedCompletionDate)} - confidence ${projection.confidence || 'low'}`;
+  const velocityValue = velocity.averageCompletedPoints === null || velocity.averageCompletedPoints === undefined
+    ? 'Insufficient history'
+    : `${insightNumber(velocity.averageCompletedPoints)} pts / sprint`;
+  const velocityHint = `${velocity.rollingAveragePoints === null || velocity.rollingAveragePoints === undefined ? 'No rolling average' : `Rolling ${insightNumber(velocity.rollingAveragePoints)} pts`} - ${velocity.trendDescription || ''}`;
+  const targetHint = target ? (target.message || `Target ${formatDate(target.targetDate)}`) : 'Set a project target date to compare the forecast.';
+  const costHint = `Actual ${formatMoney(cost.completedCost, cost.currency)} - remaining ${formatMoney(cost.remainingForecast, cost.currency)} - ${cost.unit || 'currency'} model`;
+
+  const toolbar = `<form class="tt-chart-toolbar" data-insights-form>
+    <div class="tt-filter"><label for="insights-from">From</label><input class="form-control form-control-sm" id="insights-from" type="date" data-insights-from value="${escapeHtml(range.from || '')}"></div>
+    <div class="tt-filter"><label for="insights-to">To</label><input class="form-control form-control-sm" id="insights-to" type="date" data-insights-to value="${escapeHtml(range.to || '')}"></div>
+    <div class="tt-filter"><label for="insights-interval">Interval</label><select class="form-select form-select-sm" id="insights-interval" data-insights-interval>
+      <option value="day"${range.interval === 'week' ? '' : ' selected'}>Day</option>
+      <option value="week"${range.interval === 'week' ? ' selected' : ''}>Week</option>
+    </select></div>
+    <div><button type="submit" class="btn btn-sm btn-outline-primary" data-insights-apply><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Apply range</button></div>
+  </form>`;
+
+  const insufficientAlert = insufficient
+    ? `<div class="alert alert-warning" role="note" data-insights-insufficient><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${escapeHtml(projection.message || 'Not enough completed-sprint history to project a completion range.')}</div>`
+    : '';
+
+  const burnupHtml = lineChartHtml({
+    chartId: 'project-burnup',
+    title: 'Project burn-up',
+    description: `Completed scope against total scope from ${range.from || ''} to ${range.to || ''}.`,
+    labels,
+    markers,
+    series: [
+      { key: 'total', label: 'Total scope (pts)', color: 'primary', values: series.map((p) => p.totalPoints) },
+      { key: 'completed', label: 'Completed (pts)', color: 'success', values: series.map((p) => p.completedPoints) },
+    ],
+    columns: ['Date', 'Completed pts', 'Total pts', 'Remaining pts', 'Completed h', 'Remaining h', 'Scope change', 'Source'],
+    rows: series.map((p) => [p.date, insightNumber(p.completedPoints), insightNumber(p.totalPoints), insightNumber(p.remainingPoints), insightNumber(p.completedHours), insightNumber(p.remainingHours), insightNumber(p.scopeChangePoints), p.source]),
+    ySuffix: ' pts',
+    emptyMessage: 'No project history is available for this date range yet.',
+  });
+
+  const sprintRows = velocity.sprints || [];
+  const velocityHtml = barChartHtml({
+    chartId: 'project-velocity',
+    title: 'Velocity by completed sprint',
+    description: 'Completed story points per completed sprint.',
+    labels: sprintRows.map((row) => (String(row.name || '').length > 14 ? `${String(row.name).slice(0, 14)}...` : String(row.name || ''))),
+    values: sprintRows.map((row) => row.completedPoints),
+    seriesLabel: 'Completed points',
+    color: 'success',
+    columns: ['Sprint', 'Completed pts', 'Committed pts', 'Capacity', 'Variance', 'Completed h', 'Source'],
+    rows: sprintRows.map((row) => [row.name, insightNumber(row.completedPoints), insightNumber(row.committedPoints), insightNumber(row.capacityPoints), insightNumber(row.variancePoints), insightNumber(row.completedHours), row.source]),
+    ySuffix: ' pts',
+    emptyMessage: 'No completed sprints yet. Complete a sprint to start measuring velocity.',
+  });
+
+  const costChartHtml = lineChartHtml({
+    chartId: 'project-cost-projection',
+    title: 'Cost projection over time',
+    description: 'Actual cost to date and forecast cost range toward projected completion.',
+    labels: costSeries.map((row) => row.date),
+    series: [
+      { key: 'actual', label: 'Actual cost', color: 'success', values: costSeries.map((row) => (row.kind === 'actual' ? row.actualCost : null)) },
+      { key: 'forecast', label: 'Forecast cost', color: 'primary', dashed: true, values: costSeries.map((row) => (row.kind === 'forecast' ? row.forecastCost : null)) },
+      { key: 'low', label: 'Forecast low', color: 'muted', dashed: true, width: 1.5, values: costSeries.map((row) => (row.kind === 'forecast' ? row.forecastCostLow : null)) },
+      { key: 'high', label: 'Forecast high', color: 'warning', dashed: true, width: 1.5, values: costSeries.map((row) => (row.kind === 'forecast' ? row.forecastCostHigh : null)) },
+    ],
+    columns: ['Date', 'Kind', 'Actual cost', 'Forecast cost', 'Forecast low', 'Forecast high', 'Actual hours'],
+    rows: costSeries.map((row) => [
+      row.date,
+      row.kind,
+      row.actualCost === null || row.actualCost === undefined ? '' : formatMoney(row.actualCost, cost.currency),
+      row.forecastCost === null || row.forecastCost === undefined ? '' : formatMoney(row.forecastCost, cost.currency),
+      row.forecastCostLow === null || row.forecastCostLow === undefined ? '' : formatMoney(row.forecastCostLow, cost.currency),
+      row.forecastCostHigh === null || row.forecastCostHigh === undefined ? '' : formatMoney(row.forecastCostHigh, cost.currency),
+      insightNumber(row.actualHours),
+    ]),
+    emptyMessage: 'No cost projection series is available yet.',
+  });
+
+  const sourceLabel = data.historyMode === 'snapshots' ? 'Persisted daily snapshots' : 'Derived fallback from work item dates';
+  return `${toolbar}
+    ${insufficientAlert}
+    <div class="tt-insight-grid">
+      ${insightCard('Projected completion range', completionValue, completionHint)}
+      ${insightCard('Velocity', velocityValue, velocityHint)}
+      ${insightCard('Target comparison', targetStatus, targetHint)}
+      ${insightCard('Projected cost at completion', formatMoney(cost.projectedAtCompletion, cost.currency), costHint)}
+    </div>
+    <div class="tt-insight-chart" data-insight-chart="burnup"><h3 class="tt-chart-heading">Project burn-up</h3>${burnupHtml}</div>
+    <div class="tt-insight-chart mt-4" data-insight-chart="velocity"><h3 class="tt-chart-heading">Velocity trend</h3>${velocityHtml}</div>
+    <div class="tt-insight-chart mt-4" data-insight-chart="cost"><h3 class="tt-chart-heading">Cost projection</h3>${costChartHtml}</div>
+    <p class="tt-chart-range-note" data-insights-source>${escapeHtml(sourceLabel)}${data.derivedDays ? ` - ${escapeHtml(String(data.derivedDays))} derived day(s)` : ''}. ${escapeHtml(data.fallbackNote || '')}</p>`;
+}
+
 export async function renderProjectOverviewPage(navCtx) {
   const id = navCtx.params.id;
   let project;
@@ -69,7 +198,7 @@ export async function renderProjectOverviewPage(navCtx) {
   const shell = renderShell({
     path: '/projects',
     title: project.name,
-    subtitle: `${project.key} · ${project.typeLabel} · ${project.statusLabel}`,
+    subtitle: `${project.key} - ${project.typeLabel} - ${project.statusLabel}`,
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -96,10 +225,10 @@ export async function renderProjectOverviewPage(navCtx) {
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only. Restore it to create or move work.</div>' : ''}
     <div class="tt-pm-stat-grid mb-4">
-      ${statCard('Work items', stats.total ?? 0, `${stats.done ?? 0} done · ${stats.inProgress ?? 0} in progress`, 'primary', 'bi-list-check')}
+      ${statCard('Work items', stats.total ?? 0, `${stats.done ?? 0} done - ${stats.inProgress ?? 0} in progress`, 'primary', 'bi-list-check')}
       ${statCard('Delivery progress', `${stats.progress ?? 0}%`, stats.pointsTotal ? `${stats.pointsDone ?? 0}/${stats.pointsTotal} story points` : 'Based on completed items', 'success', 'bi-graph-up-arrow')}
-      ${statCard('Forecast cost', formatMoney(forecast.forecastCost, forecast.currency), `${formatHours(forecast.totalHours)} total · ${formatHours(forecast.remainingHours)} remaining`, 'warning', 'bi-cash-coin')}
-      ${statCard('Active sprint', active ? active.name : 'None', active ? `${active.itemCount ?? 0} items · ${active.doneCount ?? 0} done` : (project.type === 'scrum' ? 'Start a sprint in planning' : 'Sprint cadence not used'), 'primary', 'bi-lightning-charge')}
+      ${statCard('Forecast cost', formatMoney(forecast.forecastCost, forecast.currency), `${formatHours(forecast.totalHours)} total - ${formatHours(forecast.remainingHours)} remaining`, 'warning', 'bi-cash-coin')}
+      ${statCard('Active sprint', active ? active.name : 'None', active ? `${active.itemCount ?? 0} items - ${active.doneCount ?? 0} done` : (project.type === 'scrum' ? 'Start a sprint in planning' : 'Sprint cadence not used'), 'primary', 'bi-lightning-charge')}
     </div>
     <div class="row g-4">
       <div class="col-xl-8">
@@ -109,7 +238,7 @@ export async function renderProjectOverviewPage(navCtx) {
             <div class="mb-3"><div class="small text-body-secondary mb-1">Ceremonies</div><div class="d-flex flex-wrap gap-2">${ceremonies || '<span class="text-body-secondary">None configured</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Planning techniques</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Definition of done</div><ul class="small mb-0">${done.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>—</li>'}</ul></div>
-            ${active ? `<div class="alert alert-primary mb-0" role="note"><strong>${escapeHtml(active.name)}</strong>${active.goal ? ` — ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(formatDate(active.startDate))} to ${escapeHtml(formatDate(active.endDate))} · Capacity ${escapeHtml(String(active.capacityPoints ?? '—'))} pts · Committed ${escapeHtml(String(active.committedPoints ?? 0))} pts</div></div>` : ''}
+            ${active ? `<div class="alert alert-primary mb-0" role="note"><strong>${escapeHtml(active.name)}</strong>${active.goal ? ` - ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(formatDate(active.startDate))} to ${escapeHtml(formatDate(active.endDate))} - Capacity ${escapeHtml(String(active.capacityPoints ?? '-'))} pts - Committed ${escapeHtml(String(active.committedPoints ?? 0))} pts</div></div>` : ''}
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-forecast">
@@ -117,13 +246,17 @@ export async function renderProjectOverviewPage(navCtx) {
           <div class="tt-card-body">
             <dl class="tt-info-list">
               ${detailRow('Total effort', `${escapeHtml(formatHours(forecast.totalHours))} (${escapeHtml(String(forecast.totalHours ?? 0))} h)`)}
-              ${detailRow('Completed effort', `${escapeHtml(formatHours(forecast.completedHours))} · ${escapeHtml(formatMoney(forecast.completedCost, forecast.currency))}`)}
-              ${detailRow('Remaining effort', `${escapeHtml(formatHours(forecast.remainingHours))} · ${escapeHtml(formatMoney(forecast.remainingCost, forecast.currency))}`)}
-              ${detailRow('Blended rate', `${escapeHtml(formatMoney(forecast.hourlyRate, forecast.currency))} / hour · ${escapeHtml(String(forecast.pointsToHours ?? 4))} h per story point`)}
+              ${detailRow('Completed effort', `${escapeHtml(formatHours(forecast.completedHours))} - ${escapeHtml(formatMoney(forecast.completedCost, forecast.currency))}`)}
+              ${detailRow('Remaining effort', `${escapeHtml(formatHours(forecast.remainingHours))} - ${escapeHtml(formatMoney(forecast.remainingCost, forecast.currency))}`)}
+              ${detailRow('Blended rate', `${escapeHtml(formatMoney(forecast.hourlyRate, forecast.currency))} / hour - ${escapeHtml(String(forecast.pointsToHours ?? 4))} h per story point`)}
               ${detailRow('Total forecast', `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(String(forecast.unestimatedItems))} unestimated item(s)</span>` : ''}`)}
             </dl>
             ${forecast.note ? `<p class="small text-body-secondary mb-0 mt-2">${escapeHtml(forecast.note)}</p>` : ''}
           </div>
+        </section>
+        <section class="tt-card mb-4" aria-labelledby="overview-insights">
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-insights"><i class="bi bi-graph-up" aria-hidden="true"></i>Delivery insights &amp; projections</h2><p class="tt-card-subtitle">Historical burn-up, velocity trend and forward time/cost ranges from persisted delivery snapshots.</p></div><span class="tt-chip" data-insights-mode>Loading...</span></div>
+          <div class="tt-card-body" data-insights-body><div class="small text-body-secondary">Loading delivery charts...</div></div>
         </section>
         <section class="tt-card" aria-labelledby="overview-delivery">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-delivery"><i class="bi bi-compass" aria-hidden="true"></i>Delivery views</h2><p class="tt-card-subtitle">Jump into the board, backlog, ceremonies or roadmap.</p></div></div>
@@ -143,7 +276,7 @@ export async function renderProjectOverviewPage(navCtx) {
         <section class="tt-card mt-4" aria-labelledby="overview-records">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-records"><i class="bi bi-archive" aria-hidden="true"></i>Recent ceremony records</h2><p class="tt-card-subtitle">Completed planning, standup, review and retrospective artifacts.</p></div><div><a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-archive me-1" aria-hidden="true"></i>All records${project.ceremonyRecordCount ? ` (${escapeHtml(String(project.ceremonyRecordCount))})` : ''}</a></div></div>
           <div class="tt-card-body">
-            ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(rec.ceremonyLabel || rec.ceremonyId)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} · ${escapeHtml(String(rec.actionCount || 0))} action(s) · ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
+            ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(rec.ceremonyLabel || rec.ceremonyId)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} - ${escapeHtml(String(rec.actionCount || 0))} action(s) - ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
           </div>
         </section>
       </div>
@@ -172,6 +305,40 @@ export async function renderProjectOverviewPage(navCtx) {
   function projectStatusBadgeInline(p) {
     return badge(p.typeLabel || p.type, p.typeColor || 'primary', p.typeIcon || 'bi-kanban');
   }
+
+  const insightsState = { from: isoDay(-30), to: isoDay(0), interval: 'day' };
+  async function loadProjectInsights() {
+    const host = shell.contentEl.querySelector('[data-insights-body]');
+    const modeChip = shell.contentEl.querySelector('[data-insights-mode]');
+    if (!host) return;
+    host.innerHTML = '<div class="small text-body-secondary" data-insights-loading>Loading delivery charts...</div>';
+    try {
+      const data = await dataSource.getProjectForecastSeries(project.id, { ...insightsState });
+      if (!navCtx.isCurrent()) return;
+      if (data.range) {
+        insightsState.from = data.range.from || insightsState.from;
+        insightsState.to = data.range.to || insightsState.to;
+        insightsState.interval = data.range.interval || insightsState.interval;
+      }
+      if (modeChip) modeChip.textContent = data.historyMode === 'snapshots' ? 'Snapshot history' : 'Derived fallback';
+      host.innerHTML = projectInsightsBodyHtml(data);
+      const form = host.querySelector('[data-insights-form]');
+      if (form) {
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          insightsState.from = form.querySelector('[data-insights-from]')?.value || insightsState.from;
+          insightsState.to = form.querySelector('[data-insights-to]')?.value || insightsState.to;
+          insightsState.interval = form.querySelector('[data-insights-interval]')?.value || 'day';
+          loadProjectInsights();
+        });
+      }
+    } catch (error) {
+      if (!navCtx.isCurrent()) return;
+      if (modeChip) modeChip.textContent = 'Unavailable';
+      host.innerHTML = `<div class="alert alert-secondary mb-0" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Delivery charts could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}</div>`;
+    }
+  }
+  loadProjectInsights();
 
   shell.app.addEventListener('click', async (event) => {
     const btn = event.target.closest('[data-action]');

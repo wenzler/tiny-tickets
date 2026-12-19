@@ -11,6 +11,7 @@ use TinyTickets\Dto\ContractDTO;
 use TinyTickets\Dto\CustomerContactDTO;
 use TinyTickets\Dto\CustomerOrganisationDTO;
 use TinyTickets\Dto\CustomerSiteDTO;
+use TinyTickets\Dto\DeliverySnapshotDTO;
 use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
@@ -477,10 +478,47 @@ final class DemoSeeder
                 'status' => 'active',
                 'leadId' => $mayaId,
                 'memberIds' => array_values(array_filter([$demoId, $mayaId, $oliverId, $sofiaId])),
-                'startDate' => $this->date(-28),
+                'startDate' => $this->date(-56),
                 'targetDate' => $this->date(60),
                 'sprintLengthDays' => 14,
                 'hourlyRate' => 110,
+            ]);
+
+            // Older completed sprint so velocity charts have at least two data points.
+            $historySprint = $this->app->sprintService->create($ctx, $project->id, [
+                'name' => 'VER Sprint 0 - Earlier completed baseline',
+                'goal' => 'Deliver the first baseline verification increment.',
+                'startDate' => $this->date(-56),
+                'endDate' => $this->date(-43),
+                'capacityPoints' => 8,
+            ]);
+            $this->app->sprintService->start($ctx, $historySprint->id);
+            $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Earlier baseline story delivered in Sprint 0',
+                'type' => 'story',
+                'status' => 'done',
+                'priority' => 'medium',
+                'sprintId' => $historySprint->id,
+                'assigneeId' => $mayaId,
+                'storyPoints' => 3,
+                'estimateHours' => 8,
+                'description' => 'Completed story fixture for velocity trend and historical burndown charts.',
+                'labels' => ['verification', 'history'],
+            ]);
+            $this->app->workItemService->create($ctx, $project->id, [
+                'title' => 'Earlier baseline task delivered in Sprint 0',
+                'type' => 'task',
+                'status' => 'done',
+                'priority' => 'low',
+                'sprintId' => $historySprint->id,
+                'assigneeId' => $oliverId,
+                'estimateHours' => 4,
+                'description' => 'Completed task fixture for historical cost and hour snapshots.',
+                'labels' => ['verification', 'history'],
+            ]);
+            $this->app->sprintService->complete($ctx, $historySprint->id, [
+                'reviewNotes' => 'Earlier baseline increment accepted.',
+                'retrospective' => 'Keep historical verification fixtures seeded for chart comparison.',
             ]);
 
             $epicActive = $this->app->workItemService->create($ctx, $project->id, [
@@ -601,7 +639,7 @@ final class DemoSeeder
                 'storyPoints' => 3,
                 'description' => 'Review status fixture for board and workflow checks.',
                 'acceptanceCriteria' => 'Review column shows this story and moving it updates the timeline.',
-                'labels' => ['verification', 'review'],
+                'labels' => ['verification', 'review', 'blocked'],
             ]);
             $activeDoneTask = $this->app->workItemService->create($ctx, $project->id, [
                 'title' => 'Verify done task in the active sprint',
@@ -611,6 +649,7 @@ final class DemoSeeder
                 'epicId' => $epicActive->id,
                 'sprintId' => $activeSprint->id,
                 'assigneeId' => $demoId,
+                'storyPoints' => 2,
                 'estimateHours' => 3,
                 'remainingHours' => 0,
                 'description' => 'Done task in the active sprint for burn-down and review checks.',
@@ -791,8 +830,116 @@ final class DemoSeeder
                     break;
                 }
             }
+            $this->seedVerificationDeliveryHistory($project, $historySprint, $completedSprint, $activeSprint);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification project fixtures cannot be created.
+        }
+    }
+
+    /**
+     * Persisted daily Scope Crepe delivery history for the verification project:
+     * historical project rollups plus completed/active sprint burndown points.
+     */
+    private function seedVerificationDeliveryHistory($project, $historySprint, $completedSprint, $activeSprint): void
+    {
+        $repo = $this->app->projectHistoryRepo;
+        $pointsToHours = (float) ((new \TinyTickets\Support\ProjectCatalog($this->app->itsm))->costForecast()['pointsToHours'] ?? 4);
+        $totalPoints = 0.0;
+        $totalHours = 0.0;
+        $itemCount = 0;
+        foreach ($this->app->workItemsRepo->forProject($this->tenantId, $project->id) as $item) {
+            if ($item->archived) {
+                continue;
+            }
+            $itemCount++;
+            $points = (float) ($item->storyPoints ?? 0);
+            $hours = $item->estimateHours !== null ? (float) $item->estimateHours : $points * $pointsToHours;
+            $totalPoints += $points;
+            $totalHours += $hours;
+        }
+        $today = $this->date(0);
+        $samples = [
+            [-56, 0.18, 0.0],
+            [-49, 0.25, 0.0],
+            [-43, 0.3, 0.18],
+            [-35, 0.4, 0.24],
+            [-28, 0.5, 0.3],
+            [-21, 0.62, 0.38],
+            [-15, 0.72, 0.5],
+            [-10, 0.82, 0.58],
+            [-7, 0.88, 0.62],
+            [-1, 0.97, 0.72],
+        ];
+        foreach ($samples as [$offset, $scopeFactor, $progressFactor]) {
+            $date = $this->date($offset);
+            if ($date >= $today) {
+                continue;
+            }
+            $scopePoints = round($totalPoints * $scopeFactor, 2);
+            $completedPoints = round($scopePoints * $progressFactor, 2);
+            $scopeHours = round($totalHours * $scopeFactor, 2);
+            $completedHours = round($scopeHours * $progressFactor, 2);
+            $count = max(1, (int) round($itemCount * $scopeFactor));
+            $doneCount = min($count, (int) round($count * $progressFactor));
+            $repo->saveSnapshot(new DeliverySnapshotDTO(
+                Ids::new('phs'),
+                $this->tenantId,
+                $project->id,
+                null,
+                'project',
+                $date,
+                max(0.0, round($scopePoints - $completedPoints, 2)),
+                $completedPoints,
+                $scopePoints,
+                max(0.0, round($scopeHours - $completedHours, 2)),
+                $completedHours,
+                $scopeHours,
+                $count,
+                $doneCount,
+                null,
+                $offset >= -7 ? 1 : 0,
+                $date . 'T12:00:00.000Z',
+                'demo',
+            ));
+        }
+        $sprintSamples = [
+            [$historySprint->id, -56, 3, 0, 12, 0, 2, 0, 8, 0],
+            [$historySprint->id, -50, 3, 0, 12, 0, 2, 0, 8, 0],
+            [$historySprint->id, -47, 3, 3, 12, 12, 2, 2, 8, 0],
+            [$historySprint->id, -43, 3, 3, 12, 12, 2, 2, 8, 0],
+            [$completedSprint->id, -28, 5, 0, 24, 0, 2, 0, 16, 0],
+            [$completedSprint->id, -22, 5, 0, 24, 0, 2, 0, 16, 0],
+            [$completedSprint->id, -18, 5, 0, 24, 0, 2, 0, 16, 0],
+            [$completedSprint->id, -15, 5, 5, 24, 24, 2, 2, 16, 0],
+            [$activeSprint->id, -7, 10, 0, 31, 0, 3, 0, 18, 1],
+            [$activeSprint->id, -4, 8, 0, 31, 0, 3, 0, 18, 1],
+            [$activeSprint->id, -1, 10, 2, 31, 3, 3, 1, 18, 1],
+        ];
+        foreach ($sprintSamples as [$sprintId, $offset, $committed, $completed, $hours, $completedHours, $count, $doneCount, $capacity, $blocked]) {
+            $date = $this->date($offset);
+            if ($date >= $today) {
+                continue;
+            }
+            $repo->saveSnapshot(new DeliverySnapshotDTO(
+                Ids::new('phs'),
+                $this->tenantId,
+                $project->id,
+                $sprintId,
+                'sprint',
+                $date,
+                max(0.0, round($committed - $completed, 2)),
+                (float) $completed,
+                (float) $committed,
+                max(0.0, round($hours - $completedHours, 2)),
+                (float) $completedHours,
+                (float) $hours,
+                $count,
+                $doneCount,
+                $capacity,
+                $blocked,
+                $date . 'T12:00:00.000Z',
+                'demo',
+            ));
         }
     }
 

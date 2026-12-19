@@ -9,8 +9,9 @@ import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
-  projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, emptyBlock,
+  projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, formatMoney, emptyBlock,
 } from '../ui/project-widgets.js';
+import { lineChartHtml } from '../ui/delivery-charts.js';
 
 function metricCard(label, value, hint, tone, iconName) {
   return `<div class="tt-stat-card tt-stat-${tone}">
@@ -18,6 +19,84 @@ function metricCard(label, value, hint, tone, iconName) {
     <div class="tt-stat-value">${escapeHtml(String(value))}</div>
     <div class="tt-stat-hint">${escapeHtml(hint)}</div>
   </div>`;
+}
+
+function burndownNumber(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+function burndownCard(label, value, hint = '') {
+  return `<div class="tt-insight-card"><div class="tt-insight-label">${escapeHtml(label)}</div><div class="tt-insight-value">${escapeHtml(value)}</div><div class="tt-insight-hint">${escapeHtml(hint)}</div></div>`;
+}
+
+function sprintBurndownBodyHtml(data) {
+  const range = data.range || {};
+  const summary = data.summary || {};
+  const cost = data.cost || {};
+  const series = data.series || [];
+  const labels = series.map((p) => p.date);
+  const dateIndex = new Map(labels.map((date, index) => [date, index]));
+  const markers = (data.scopeChanges || []).map((change) => ({
+    index: dateIndex.get(change.date),
+    label: `${Number(change.pointsDelta) > 0 ? '+' : ''}${burndownNumber(change.pointsDelta)} pts`,
+  })).filter((marker) => Number.isInteger(marker.index));
+  const insufficient = Boolean(data.insufficientHistory);
+  const toolbar = `<form class="tt-chart-toolbar" data-burndown-form>
+    <div class="tt-filter"><label for="burndown-from">From</label><input class="form-control form-control-sm" id="burndown-from" type="date" data-burndown-from value="${escapeHtml(range.from || '')}"></div>
+    <div class="tt-filter"><label for="burndown-to">To</label><input class="form-control form-control-sm" id="burndown-to" type="date" data-burndown-to value="${escapeHtml(range.to || '')}"></div>
+    <div class="tt-filter"><label for="burndown-interval">Interval</label><select class="form-select form-select-sm" id="burndown-interval" data-burndown-interval>
+      <option value="day"${range.interval === 'week' ? '' : ' selected'}>Day</option>
+      <option value="week"${range.interval === 'week' ? ' selected' : ''}>Week</option>
+    </select></div>
+    <div><button type="submit" class="btn btn-sm btn-outline-primary" data-burndown-apply><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Apply range</button></div>
+  </form>`;
+  const cards = `<div class="tt-insight-grid">
+    ${burndownCard('Remaining scope', `${burndownNumber(summary.remainingPoints ?? 0)} pts`, `Completed ${burndownNumber(summary.completedPoints ?? 0)} / ${burndownNumber(summary.totalPoints ?? 0)} pts - capacity ${burndownNumber(summary.capacityPoints) || 'not set'}`)}
+    ${burndownCard('Remaining effort', formatHours(summary.remainingHours ?? 0), `Completed ${formatHours(summary.completedHours ?? 0)} of ${formatHours(summary.totalHours ?? 0)}`)}
+    ${burndownCard('Blocked items', String(summary.blockedItemCount ?? 0), `Scope added ${burndownNumber(summary.scopeAddedPoints ?? 0)} pts - removed ${burndownNumber(summary.scopeRemovedPoints ?? 0)} pts`)}
+    ${burndownCard('Sprint cost', formatMoney(cost.projectedAtCompletion, cost.currency), `Actual ${formatMoney(cost.completedCost, cost.currency)} - remaining ${formatMoney(cost.remainingForecast, cost.currency)}`)}
+  </div>`;
+  const chartBlock = insufficient
+    ? `<div data-burndown-insufficient>${emptyBlock('bi-graph-down-arrow', 'No sprint burndown history yet', data.message || 'Plan work into the sprint or start it to record progress.')}</div>`
+    : lineChartHtml({
+      chartId: 'sprint-burndown-chart',
+      title: 'Sprint burndown',
+      description: `Actual remaining points against ideal and capacity lines from ${range.from || ''} to ${range.to || ''}.`,
+      labels,
+      markers,
+      series: [
+        { key: 'remaining', label: 'Actual remaining (pts)', color: 'primary', values: series.map((p) => p.remainingPoints) },
+        { key: 'ideal', label: 'Ideal remaining (pts)', color: 'muted', dashed: true, values: series.map((p) => p.idealRemainingPoints) },
+        { key: 'capacity', label: 'Capacity line (pts)', color: 'info', dashed: true, width: 1.5, values: series.map((p) => p.capacityRemainingPoints) },
+      ],
+      columns: ['Date', 'Remaining pts', 'Ideal remaining', 'Capacity remaining', 'Completed pts', 'Total pts', 'Remaining h', 'Blocked', 'Scope change', 'Source'],
+      rows: series.map((p) => [
+        p.date === undefined ? '' : p.date,
+        burndownNumber(p.remainingPoints),
+        burndownNumber(p.idealRemainingPoints),
+        burndownNumber(p.capacityRemainingPoints),
+        burndownNumber(p.completedPoints),
+        burndownNumber(p.totalPoints),
+        burndownNumber(p.remainingHours),
+        burndownNumber(p.blockedItemCount),
+        burndownNumber(p.scopeChangePoints),
+        p.source,
+      ]),
+      ySuffix: ' pts',
+      emptyMessage: 'No sprint burndown data is available for this date range.',
+    });
+  const scopeList = markers.length
+    ? `<div class="d-flex flex-wrap gap-2 mt-3" data-burndown-scope-changes>${(data.scopeChanges || []).map((change) => `<span class="tt-chip"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>${escapeHtml(change.date)}: ${escapeHtml(`${Number(change.pointsDelta) > 0 ? '+' : ''}${burndownNumber(change.pointsDelta)} pts`)}</span>`).join('')}</div>`
+    : '';
+  const sourceLabel = data.historyMode === 'snapshots' ? 'Persisted daily snapshots' : 'Derived fallback from work item dates';
+  return `${toolbar}
+    ${cards}
+    ${chartBlock}
+    ${scopeList}
+    <p class="tt-chart-range-note" data-burndown-source>${escapeHtml(sourceLabel)}. ${escapeHtml(data.fallbackNote || '')}</p>`;
 }
 
 export async function renderSprintReviewPage(navCtx) {
@@ -41,7 +120,7 @@ export async function renderSprintReviewPage(navCtx) {
   const carryoverSprints = review.availableCarryoverSprints || [];
   const shell = renderShell({
     path: '/projects',
-    title: `${review.name} · review`,
+    title: `${review.name} - review`,
     subtitle: 'Inspect the increment, gather feedback and close out the sprint.',
     actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies/records?sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-archive me-1" aria-hidden="true"></i>Ceremony records${(review.ceremonyRecords || []).length ? ` (${escapeHtml(String((review.ceremonyRecords || []).length))})` : ''}</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=retrospective&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Retrospective panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/ceremonies?ceremonyId=sprint_review&sprintId=${encodeURIComponent(review.id)}"><i class="bi bi-easel me-1" aria-hidden="true"></i>Review panel</a> <a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(review.project.id)}/planning"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to planning</a>`,
     contentHtml: '',
@@ -104,6 +183,10 @@ export async function renderSprintReviewPage(navCtx) {
       ${metricCard('Completion', `${metrics.completionPercent ?? 0}%`, `Capacity ${metrics.capacityPoints ?? '—'} pts`, (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'warning', 'bi-graph-up-arrow')}
       ${metricCard('Checklist', `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, 'Review checklist items checked', 'primary', 'bi-clipboard-check')}
     </div>
+    <section class="tt-card mb-4" aria-labelledby="sprint-burndown-title" data-sprint-burndown>
+      <div class="tt-card-head"><div><h2 class="tt-card-title" id="sprint-burndown-title"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown</h2><p class="tt-card-subtitle">Actual remaining points against ideal and capacity lines with scope-change markers.</p></div><span class="tt-chip" data-burndown-mode>Loading...</span></div>
+      <div class="tt-card-body" data-burndown-body><div class="small text-body-secondary">Loading burndown...</div></div>
+    </section>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="review-items-title">
@@ -144,6 +227,40 @@ export async function renderSprintReviewPage(navCtx) {
         </section>
       </div>
     </div>`;
+
+  const burndownState = {};
+  async function loadSprintBurndown() {
+    const host = shell.contentEl.querySelector('[data-burndown-body]');
+    const modeChip = shell.contentEl.querySelector('[data-burndown-mode]');
+    if (!host) return;
+    host.innerHTML = '<div class="small text-body-secondary" data-burndown-loading>Loading burndown...</div>';
+    try {
+      const data = await dataSource.getSprintBurndown(review.id, { ...burndownState });
+      if (!navCtx.isCurrent() || !host.isConnected) return;
+      if (data.range) {
+        burndownState.from = data.range.from || burndownState.from || '';
+        burndownState.to = data.range.to || burndownState.to || '';
+        burndownState.interval = data.range.interval || burndownState.interval || 'day';
+      }
+      if (modeChip) modeChip.textContent = data.historyMode === 'snapshots' ? 'Snapshot history' : 'Derived fallback';
+      host.innerHTML = sprintBurndownBodyHtml(data);
+      const form = host.querySelector('[data-burndown-form]');
+      if (form) {
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          burndownState.from = form.querySelector('[data-burndown-from]')?.value || burndownState.from || '';
+          burndownState.to = form.querySelector('[data-burndown-to]')?.value || burndownState.to || '';
+          burndownState.interval = form.querySelector('[data-burndown-interval]')?.value || 'day';
+          loadSprintBurndown();
+        });
+      }
+    } catch (error) {
+      if (!navCtx.isCurrent() || !host.isConnected) return;
+      if (modeChip) modeChip.textContent = 'Unavailable';
+      host.innerHTML = `<div class="alert alert-secondary mb-0" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Sprint burndown could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}</div>`;
+    }
+  }
+  loadSprintBurndown();
 
   shell.app.addEventListener('click', async (event) => {
     if (!event.target.closest('[data-action="complete-sprint"]')) return;

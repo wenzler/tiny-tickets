@@ -33,6 +33,7 @@ final class SprintService
         private readonly ProjectCatalog $catalog,
         private readonly ProjectAccessService $access,
         private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
+        private readonly ?ProjectInsightsService $insights = null,
     ) {
     }
 
@@ -190,6 +191,7 @@ final class SprintService
         $sprint->startedAt = $now;
         $sprint->updatedAt = $now;
         $this->sprints->save($sprint);
+        $this->insights?->recordSprintStarted($ctx, $sprint);
         return $sprint;
     }
 
@@ -238,6 +240,39 @@ final class SprintService
         }
 
         $now = Dates::now();
+        $pointsToHours = (float) $this->catalog->costForecast()['pointsToHours'];
+        $completionMetrics = [
+            'itemCount' => 0,
+            'completedItemCount' => 0,
+            'committedPoints' => 0.0,
+            'completedPoints' => 0.0,
+            'committedHours' => 0.0,
+            'completedHours' => 0.0,
+            'blockedItemCount' => 0,
+            'capacityPoints' => $sprint->capacityPoints,
+        ];
+        foreach ($this->items->forProject($ctx->tenant->id, $project->id) as $row) {
+            if ($row->sprintId !== $sprint->id || $row->archived) {
+                continue;
+            }
+            $completionMetrics['itemCount']++;
+            $points = (float) ($row->storyPoints ?? 0);
+            $hours = $row->estimateHours !== null ? (float) $row->estimateHours : $points * $pointsToHours;
+            $completionMetrics['committedPoints'] += $points;
+            $completionMetrics['committedHours'] += $hours;
+            if ($this->catalog->isDoneStatus($row->status)) {
+                $completionMetrics['completedItemCount']++;
+                $completionMetrics['completedPoints'] += $points;
+                $completionMetrics['completedHours'] += $hours;
+            }
+            foreach ($row->labels as $label) {
+                $text = strtolower(trim((string) $label));
+                if ($text === 'blocked' || $text === 'impediment' || str_starts_with($text, 'blocked:') || str_starts_with($text, 'blocked-')) {
+                    $completionMetrics['blockedItemCount']++;
+                    break;
+                }
+            }
+        }
         $carried = 0;
         $returnedToBacklog = 0;
         foreach ($this->items->forProject($ctx->tenant->id, $project->id) as $item) {
@@ -268,6 +303,7 @@ final class SprintService
         $sprint->completedAt = $now;
         $sprint->updatedAt = $now;
         $this->sprints->save($sprint);
+        $this->insights?->recordSprintCompleted($ctx, $sprint, $completionMetrics);
         return $sprint;
     }
 

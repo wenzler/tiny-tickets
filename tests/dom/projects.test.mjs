@@ -638,6 +638,188 @@ test('sprint review shows metrics, checklist and prompts, completes with editabl
   assert.equal(document.querySelector('[data-action="complete-sprint"]'), null);
 });
 
+test('project overview renders delivery insight charts, accessible tables, range controls and insufficient-history state', async () => {
+  const project = {
+    ...projectHeader(), description: 'Replatform the customer portal.', leadId: 'usr_demo', leadName: 'Dana Demo',
+    startDate: '2026-01-05', targetDate: '2026-06-30', sprintLengthDays: 10,
+    stats: { total: 3, done: 1, inProgress: 1, todo: 1, progress: 33, pointsTotal: 10, pointsDone: 2, activeSprint: null },
+    forecast: { totalHours: 20, completedHours: 4, remainingHours: 16, forecastCost: 2000, completedCost: 400, remainingCost: 1600, hourlyRate: 100, currency: 'GBP', pointsToHours: 4, unestimatedItems: 0, note: 'Planning estimate only.' },
+    ceremonies: ['standup', 'sprint_planning', 'sprint_review', 'retrospective'],
+    methodology: { planningTechniques: [], definitionOfDone: ['Acceptance criteria met'] },
+    members: [{ id: 'usr_demo', name: 'Dana Demo' }], linkedIncidents: [], linkedProblems: [], recentCeremonyRecords: [], ceremonyRecordCount: 0,
+    allowedStatuses: ['backlog', 'ready', 'in_progress', 'review', 'done'], phases: [], capabilities: { roadmap: true },
+    permissions: { canManage: true, canWork: true, canCeremonies: true },
+  };
+  const series = [
+    { date: '2026-02-01', source: 'snapshot', remainingPoints: 10, completedPoints: 0, totalPoints: 10, remainingHours: 20, completedHours: 0, totalHours: 20, itemCount: 2, completedItemCount: 0, capacityPoints: null, blockedItemCount: 0, scopeAddedPoints: 0, scopeRemovedPoints: 0, scopeChangePoints: 0 },
+    { date: '2026-02-02', source: 'snapshot', remainingPoints: 8, completedPoints: 2, totalPoints: 10, remainingHours: 16, completedHours: 4, totalHours: 20, itemCount: 2, completedItemCount: 1, capacityPoints: null, blockedItemCount: 0, scopeAddedPoints: 0, scopeRemovedPoints: 0, scopeChangePoints: 0 },
+    { date: '2026-02-03', source: 'snapshot', remainingPoints: 8, completedPoints: 2, totalPoints: 12, remainingHours: 16, completedHours: 4, totalHours: 24, itemCount: 3, completedItemCount: 1, capacityPoints: null, blockedItemCount: 1, scopeAddedPoints: 2, scopeRemovedPoints: 0, scopeChangePoints: 2 },
+  ];
+  const fullPayload = {
+    project: projectHeader(),
+    generatedAt: '2026-02-03T12:00:00.000Z',
+    range: { from: '2026-02-01', to: '2026-02-03', interval: 'day', days: 3, maxDays: 180 },
+    series,
+    scopeChanges: [{ id: 'phe_1', date: '2026-02-03', type: 'work_item_updated', workItemId: 'wi_1', sprintId: 'spr_1', fromStatus: 'in_progress', toStatus: 'in_progress', storyPoints: 2, pointsDelta: 2, occurredAt: '2026-02-03T10:00:00.000Z' }],
+    velocity: {
+      sprints: [
+        { sprintId: 'spr_0', name: 'Sprint 0', startDate: '2026-01-05', endDate: '2026-01-14', completedAt: '2026-01-14T16:00:00.000Z', capacityPoints: 6, committedPoints: 3, completedPoints: 3, committedHours: 12, completedHours: 12, variancePoints: 0, completionPercent: 100, itemCount: 1, doneCount: 1, source: 'event' },
+        { sprintId: 'spr_1', name: 'Sprint 1', startDate: '2026-01-15', endDate: '2026-01-24', completedAt: '2026-01-24T16:00:00.000Z', capacityPoints: 8, committedPoints: 5, completedPoints: 5, committedHours: 20, completedHours: 20, variancePoints: 0, completionPercent: 100, itemCount: 2, doneCount: 2, source: 'event' },
+      ],
+      completedSprintCount: 2, averageCompletedPoints: 4, rollingAveragePoints: 4, rollingWindowSprints: 2,
+      trend: 'up', trendDelta: 2, trendDescription: 'Completed velocity is trending up.',
+      committedVsCompletedVariance: 0, committedVsCompletedVariancePercent: 0, remainingSprints: { expectedSprints: 2 },
+    },
+    projection: {
+      remainingPoints: 8, remainingHours: 16, sprintLengthDays: 10, expectedSprints: 2, optimisticSprints: 2, pessimisticSprints: 3,
+      expectedCompletionDate: '2026-02-14', rangeStartDate: '2026-02-10', rangeEndDate: '2026-02-20', confidence: 'medium',
+      basis: 'completed_sprint_velocity', insufficientHistory: false, message: 'Projected completion between 2026-02-10 and 2026-02-20 (expected 2026-02-14).',
+      target: { targetDate: '2026-02-28', status: 'on_track', expectedCompletionDate: '2026-02-14', rangeStartDate: '2026-02-10', rangeEndDate: '2026-02-20', bufferDays: 14, rangeMeetsTarget: true, message: 'Expected completion 2026-02-14 has 14 day(s) of buffer before the target 2026-02-28.' },
+    },
+    cost: {
+      unit: 'currency', currency: 'GBP', hourlyRate: 100, pointsToHours: 4, completedCost: 400, remainingForecast: 1600, projectedAtCompletion: 2000,
+      totalHours: 20, completedHours: 4, remainingHours: 16, unestimatedItems: 0,
+      targetComparison: { targetDate: '2026-02-28', projectedCostAtTarget: 2000, status: 'on_track' },
+      series: [
+        { date: '2026-02-01', kind: 'actual', actualCost: 0, actualHours: 0, actualCompletedPoints: 0, forecastCost: null, forecastCostLow: null, forecastCostHigh: null, forecastHours: null },
+        { date: '2026-02-03', kind: 'actual', actualCost: 400, actualHours: 4, actualCompletedPoints: 2, forecastCost: null, forecastCostLow: null, forecastCostHigh: null, forecastHours: null },
+        { date: '2026-02-14', kind: 'forecast', actualCost: null, actualHours: null, actualCompletedPoints: null, forecastCost: 2000, forecastCostLow: 1800, forecastCostHigh: 2200, forecastHours: 20 },
+      ],
+    },
+    historyMode: 'snapshots', derivedDays: 0, sufficientHistory: true, insufficientHistory: false,
+    fallbackNote: 'Projects without snapshots use a derived fallback.', note: 'Projected completion between 2026-02-10 and 2026-02-20.',
+  };
+  const insufficientPayload = {
+    ...fullPayload,
+    series: [],
+    scopeChanges: [],
+    velocity: { sprints: [], completedSprintCount: 0, averageCompletedPoints: null, rollingAveragePoints: null, trend: 'insufficient_history', trendDescription: 'At least two completed sprints are needed.', remainingSprints: null },
+    projection: { remainingPoints: 0, remainingHours: 0, expectedSprints: null, optimisticSprints: null, pessimisticSprints: null, expectedCompletionDate: null, rangeStartDate: null, rangeEndDate: null, confidence: 'insufficient', insufficientHistory: true, message: 'Not enough completed-sprint history to project a completion range.', target: null },
+    cost: { ...fullPayload.cost, series: [], completedCost: 0, remainingForecast: 0, projectedAtCompletion: 0, targetComparison: null },
+    historyMode: 'derived', derivedDays: 3, sufficientHistory: false, insufficientHistory: true,
+  };
+  const calls = [];
+  let payload = fullPayload;
+  stubDataSource({
+    getProject: async (id) => { assert.equal(id, 'prj_1'); return project; },
+    getProjectForecastSeries: async (id, params) => { calls.push({ id, params }); return payload; },
+  });
+  await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-insight-chart="burnup"] .tt-chart-svg'));
+  assert.equal(typeof dataSource.getProjectForecastSeries, 'function');
+  assert.equal(typeof dataSource.getSprintBurndown, 'function');
+  const insights = body.querySelector('[data-insights-body]');
+  assert.match(insights.textContent, /Projected completion range/);
+  assert.match(insights.textContent, /10 Feb 2026 - 20 Feb 2026/);
+  assert.match(insights.textContent, /On track/);
+  assert.match(insights.textContent, /Projected cost at completion/);
+  assert.equal(body.querySelectorAll('[data-insight-chart="burnup"] .tt-chart-svg').length, 1);
+  assert.equal(body.querySelectorAll('[data-insight-chart="velocity"] .tt-chart-svg').length, 1);
+  assert.equal(body.querySelectorAll('[data-insight-chart="cost"] .tt-chart-svg').length, 1);
+  assert.ok(body.querySelector('[data-insight-chart="burnup"] .tt-chart-marker'), 'scope change marker rendered in SVG');
+  assert.equal(body.querySelectorAll('[data-insight-chart="burnup"] details.tt-chart-table tbody tr').length, 3, 'burn-up table fallback has all rows');
+  assert.equal(body.querySelectorAll('[data-insight-chart="velocity"] details.tt-chart-table tbody tr').length, 2, 'velocity table fallback has both sprints');
+  assert.equal(body.querySelectorAll('[data-insight-chart="cost"] details.tt-chart-table tbody tr').length, 3, 'cost table fallback has actual and forecast rows');
+  assert.match(body.querySelector('[data-insight-chart="burnup"] table').textContent, /2026-02-03/);
+  assert.equal(body.querySelector('[data-insights-source]').textContent.includes('Persisted daily snapshots'), true);
+  assert.equal(calls[0].id, 'prj_1');
+  assert.deepEqual(calls[0].params, { from: calls[0].params.from, to: calls[0].params.to, interval: 'day' });
+
+  // Applying a range re-queries the bounded forecast-series API.
+  body.querySelector('[data-insights-from]').value = '2026-02-01';
+  body.querySelector('[data-insights-to]').value = '2026-02-03';
+  body.querySelector('[data-insights-interval]').value = 'week';
+  body.querySelector('[data-insights-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.length === 2);
+  assert.equal(calls[1].params.from, '2026-02-01');
+  assert.equal(calls[1].params.to, '2026-02-03');
+  assert.equal(calls[1].params.interval, 'week');
+
+  // Insufficient history shows a clear state and empty chart blocks rather than fabricated projections.
+  payload = insufficientPayload;
+  body.querySelector('[data-insights-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => body.querySelector('[data-insights-insufficient]'));
+  assert.match(body.querySelector('[data-insights-body]').textContent, /Not enough completed-sprint history to project a completion range/);
+  assert.match(body.querySelector('[data-insights-body]').textContent, /Insufficient history/);
+  assert.ok(body.querySelector('[data-insight-chart="burnup"] .tt-chart-empty'));
+  assert.ok(body.querySelector('[data-insight-chart="velocity"] .tt-chart-empty'));
+  assert.ok(body.querySelector('[data-insight-chart="cost"] .tt-chart-empty'));
+});
+
+test('sprint review renders burndown chart, scope-change markers, table fallback, range updates and empty state', async () => {
+  const review = {
+    id: 'spr_1', name: 'Sprint 1', goal: 'Ship portal status.', status: 'active', statusLabel: 'Active', statusColor: 'primary',
+    startDate: '2026-02-01', endDate: '2026-02-05', capacityPoints: 12, reviewNotes: '', retrospective: '', startedAt: '2026-02-01T09:00:00Z', completedAt: null,
+    metrics: { itemCount: 2, doneCount: 1, committedPoints: 10, completedPoints: 2, completionPercent: 20, capacityPoints: 12 },
+    items: [workRow(), workRow({ id: 'wi_done', reference: 'ATL-4', title: 'Portal theme configured', type: 'task', typeLabel: 'Task', status: 'done', statusLabel: 'Done', isDone: true })],
+    checklist: [{ id: 'increment_demo', label: 'Increment demonstrated', description: 'Show working software.', checked: false, notes: '' }],
+    checkedCount: 0, checklistTotal: 1, retrospectivePrompts: ['What went well?'], availableCarryoverSprints: [],
+    project: projectHeader(), permissions: { canManage: true },
+  };
+  const burndownPayload = {
+    project: projectHeader(),
+    sprint: { id: 'spr_1', name: 'Sprint 1', status: 'active', startDate: '2026-02-01', endDate: '2026-02-05', capacityPoints: 12, committedPoints: 10, completedPoints: 2, itemCount: 2, doneCount: 1 },
+    range: { from: '2026-02-01', to: '2026-02-03', interval: 'day', days: 3, maxDays: 366 },
+    series: [
+      { date: '2026-02-01', source: 'snapshot', remainingPoints: 10, completedPoints: 0, totalPoints: 10, remainingHours: 20, completedHours: 0, totalHours: 20, itemCount: 2, completedItemCount: 0, capacityPoints: 12, blockedItemCount: 0, idealRemainingPoints: 10, capacityRemainingPoints: 12, scopeAddedPoints: 0, scopeRemovedPoints: 0, scopeChangePoints: 0 },
+      { date: '2026-02-02', source: 'snapshot', remainingPoints: 8, completedPoints: 2, totalPoints: 10, remainingHours: 16, completedHours: 4, totalHours: 20, itemCount: 2, completedItemCount: 1, capacityPoints: 12, blockedItemCount: 0, idealRemainingPoints: 5, capacityRemainingPoints: 6, scopeAddedPoints: 0, scopeRemovedPoints: 0, scopeChangePoints: 0 },
+      { date: '2026-02-03', source: 'snapshot', remainingPoints: 8, completedPoints: 2, totalPoints: 12, remainingHours: 16, completedHours: 4, totalHours: 24, itemCount: 3, completedItemCount: 1, capacityPoints: 12, blockedItemCount: 1, idealRemainingPoints: 0, capacityRemainingPoints: 0, scopeAddedPoints: 2, scopeRemovedPoints: 0, scopeChangePoints: 2 },
+    ],
+    summary: { remainingPoints: 8, completedPoints: 2, totalPoints: 12, remainingHours: 16, completedHours: 4, totalHours: 24, itemCount: 3, completedItemCount: 1, blockedItemCount: 1, capacityPoints: 12, scopeAddedPoints: 2, scopeRemovedPoints: 0 },
+    scopeChanges: [{ date: '2026-02-03', pointsDelta: 2, addedPoints: 2, removedPoints: 0 }],
+    events: [{ id: 'phe_2', date: '2026-02-03', type: 'work_item_updated', workItemId: 'wi_3', storyPoints: 2, pointsDelta: 2 }],
+    cost: { currency: 'GBP', hourlyRate: 100, completedCost: 400, remainingForecast: 1600, projectedAtCompletion: 2000, unit: 'currency' },
+    historyMode: 'snapshots', sufficientHistory: true, insufficientHistory: false, message: '',
+    fallbackNote: 'Sprints without snapshots use a derived fallback.',
+  };
+  const emptyPayload = {
+    ...burndownPayload,
+    series: [],
+    summary: { remainingPoints: 0, completedPoints: 0, totalPoints: 0, remainingHours: 0, completedHours: 0, totalHours: 0, itemCount: 0, completedItemCount: 0, blockedItemCount: 0, capacityPoints: 12, scopeAddedPoints: 0, scopeRemovedPoints: 0 },
+    scopeChanges: [], events: [],
+    historyMode: 'derived', sufficientHistory: false, insufficientHistory: true,
+    message: 'No sprint history yet. Plan work into the sprint or start it to record progress.',
+  };
+  const calls = [];
+  let payload = burndownPayload;
+  stubDataSource({
+    getSprintReview: async (id) => { assert.equal(id, 'spr_1'); return review; },
+    getSprintBurndown: async (id, params) => { calls.push({ id, params }); return payload; },
+  });
+  await renderSprintReviewPage({ params: { id: 'spr_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-sprint-burndown] .tt-chart-svg'));
+  const burndown = body.querySelector('[data-sprint-burndown]');
+  assert.ok(burndown.querySelector('[data-series="remaining"] polyline'));
+  assert.ok(burndown.querySelector('[data-series="ideal"] polyline'));
+  assert.ok(burndown.querySelector('[data-series="capacity"] polyline'));
+  assert.ok(burndown.querySelector('.tt-chart-marker'), 'scope-change marker rendered');
+  assert.equal(burndown.querySelectorAll('details.tt-chart-table tbody tr').length, 3, 'burndown table fallback rows');
+  assert.match(burndown.querySelector('details.tt-chart-table table').textContent, /Ideal remaining/);
+  assert.match(burndown.textContent, /Sprint cost/);
+  assert.match(burndown.textContent, /\+2 pts/);
+  assert.match(burndown.querySelector('[data-burndown-scope-changes]').textContent, /2026-02-03/);
+  assert.equal(calls[0].id, 'spr_1');
+
+  // Range change sends explicit bounded parameters.
+  burndown.querySelector('[data-burndown-from]').value = '2026-02-01';
+  burndown.querySelector('[data-burndown-to]').value = '2026-02-05';
+  burndown.querySelector('[data-burndown-interval]').value = 'week';
+  burndown.querySelector('[data-burndown-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => calls.length === 2);
+  assert.deepEqual(calls[1].params, { from: '2026-02-01', to: '2026-02-05', interval: 'week' });
+
+  // Insufficient history renders an empty state instead of a fabricated line.
+  payload = emptyPayload;
+  body.querySelector('[data-burndown-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => body.querySelector('[data-burndown-insufficient]'));
+  assert.match(body.querySelector('[data-sprint-burndown]').textContent, /No sprint burndown history yet/);
+  assert.match(body.querySelector('[data-sprint-burndown]').textContent, /No sprint history yet/);
+  assert.equal(body.querySelector('[data-sprint-burndown] .tt-chart-svg'), null);
+});
+
+
 test('roadmap renders epic timeline bars, undated epics, project filtering and epic creation', async () => {
   const epics = [
     {
