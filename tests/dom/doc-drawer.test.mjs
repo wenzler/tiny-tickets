@@ -1,6 +1,7 @@
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { webcrypto } from 'node:crypto';
 import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
@@ -147,7 +148,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -695,6 +696,185 @@ test('Doc Drawer upload modal lists allowed file types, OpenDocument support and
   assert.equal(accept, '.png,.pdf,.odt,.docx');
 });
 
+
+test('Doc Drawer signed snapshot manifests render PDF, audit and cryptographic signatures and support verify, create and signing actions', async () => {
+  const originalCrypto = globalThis.crypto;
+  globalThis.crypto = webcrypto;
+  localStorage.clear();
+  const hash = 'a'.repeat(64);
+  const pdfSha = 'b'.repeat(64);
+  const manifestRow = {
+    id: 'dman_1', revisionId: 'drev_1', revisionNodeId: 'drn_page', revisionNumber: 1,
+    title: 'VPN maintenance summary', message: 'Initial version', hash, status: 'active', active: true,
+    createdAt: '2026-02-10T12:00:00Z', createdByName: 'Dana Demo',
+    pdf: { filename: 'vpn-snapshot.pdf', sizeBytes: 1234, sha256: pdfSha },
+    signatures: [],
+    verification: {
+      valid: true, contentValid: true, revisionValid: true, pdfValid: true, signatureValid: true,
+      status: 'active', active: true, auditSignatureCount: 1, cryptoSignatureCount: 1, validCryptoSignatureCount: 1, issues: [],
+      signatures: [
+        { id: 'dsig_a', type: 'audit', action: 'approved', byName: 'Paul Publisher', role: 'Publisher', at: '2026-02-10T11:30:00Z', selfApproved: false, signedHash: hash, valid: true, revoked: false },
+        { id: 'dsig_c', type: 'crypto', algorithm: 'ES256', keyLabel: 'Browser key', keyFingerprint: 'c'.repeat(64), byName: 'Paul Publisher', role: 'Publisher', at: '2026-02-10T11:40:00Z', signedHash: hash, valid: true, revoked: false },
+      ],
+    },
+  };
+  const base = pageDetail();
+  const publishedRevision = { ...base.revision, id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published' };
+  const page = {
+    ...base,
+    node: { ...base.node, currentRevisionId: 'drev_2', publishedRevisionId: 'drev_2' },
+    revision: publishedRevision,
+    publishedRevision,
+    permissions: { ...base.permissions, canCreateManifest: true, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    workflow: { status: 'published' },
+    revisions: [
+      { ...base.revisions[0], id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published', isCurrent: true },
+    ],
+    manifests: [],
+  };
+  const calls = { verify: [], create: [], sign: [], revoke: [], revokeSig: [] };
+  stubDataSource({
+    getDrawerNode: async () => page,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async () => ({ comments: [], permissions: { canComment: false, canResolve: false }, revisionId: 'drev_2' }),
+    listDrawerManifests: async (nodeId) => {
+      assert.equal(nodeId, 'drn_page');
+      return { nodeId, drawerId: 'drw_1', revisionId: 'drev_2', total: 1, manifests: [manifestRow], permissions: { canCreate: true, canSign: true, canManage: true, canSeeDrafts: true } };
+    },
+    verifyDrawerManifest: async (id) => { calls.verify.push(id); return { id, hash, status: 'active', verification: { valid: true } }; },
+    createDrawerManifest: async (nodeId, payload) => { calls.create.push({ nodeId, payload }); return manifestRow; },
+    addDrawerManifestSignature: async (id, payload) => { calls.sign.push({ id, payload }); return manifestRow; },
+    revokeDrawerManifest: async (id, payload) => { calls.revoke.push({ id, payload }); return { ...manifestRow, status: 'revoked', active: false }; },
+    revokeDrawerManifestSignature: async (id, sigId, payload) => { calls.revokeSig.push({ id, sigId, payload }); return manifestRow; },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-drawer-manifest="dman_1"]'));
+  const manifestsCard = card.closest('[data-drawer-manifests-card]');
+  assert.match(manifestsCard.textContent, /Signed snapshots/);
+  assert.match(card.textContent, /PDF snapshot/);
+  assert.match(card.textContent, /Manifest verified/);
+  assert.match(card.textContent, /vpn-snapshot\.pdf/);
+  assert.match(card.querySelector('[data-manifest-audit-signatures]').textContent, /Approval audit signature/);
+  assert.match(card.querySelector('[data-manifest-audit-signatures]').textContent, /Identity audit record only; not a cryptographic signature/);
+  assert.match(card.querySelector('[data-manifest-audit-signatures]').textContent, /Paul Publisher \(Publisher\)/);
+  assert.match(card.querySelector('[data-manifest-crypto-signatures]').textContent, /Cryptographic signature ES256/);
+  assert.match(card.querySelector('[data-manifest-crypto-signatures]').textContent, /Verified/);
+  assert.match(card.querySelector('[data-manifest-crypto-signatures]').textContent, /Browser key/);
+  assert.equal(card.querySelector('[data-drawer-manifest-pdf="dman_1"]').getAttribute('href'), '/api/drawer/manifests/dman_1/pdf?download=1');
+  assert.equal(card.querySelector('[data-drawer-manifest-bundle="dman_1"]').getAttribute('href'), '/api/drawer/manifests/dman_1/bundle');
+
+  // Verify action reloads the manifest with the server result.
+  card.querySelector('[data-drawer-manifest-verify="dman_1"]').click();
+  await waitFor(() => calls.verify.length === 1);
+  assert.equal(calls.verify[0], 'dman_1');
+
+  // Create manifest modal posts the selected revision without a PDF.
+  document.querySelector('[data-drawer-manifest-new]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /Create snapshot manifest/);
+  assert.equal(modal.querySelector('#drawer-manifest-revision').value, 'drev_2');
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => calls.create.length === 1);
+  assert.deepEqual(calls.create[0], { nodeId: 'drn_page', payload: { revisionId: 'drev_2' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Browser Web Crypto ECDSA P-256 signing posts a detached raw signature and public JWK.
+  document.querySelector('[data-drawer-manifest="dman_1"] [data-drawer-manifest-sign="dman_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.textContent, /browser-generated ECDSA P-256/);
+  modal.querySelector('#drawer-manifest-key-label').value = 'Verification browser key';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => calls.sign.length === 1);
+  assert.equal(calls.sign[0].id, 'dman_1');
+  assert.equal(calls.sign[0].payload.algorithm, 'ES256');
+  assert.equal(calls.sign[0].payload.keyLabel, 'Verification browser key');
+  assert.equal(Buffer.from(calls.sign[0].payload.signatureBase64, 'base64').length, 64);
+  assert.equal(calls.sign[0].payload.publicKeyJwk.kty, 'EC');
+  assert.equal(calls.sign[0].payload.publicKeyJwk.crv, 'P-256');
+  assert.ok(calls.sign[0].payload.publicKeyJwk.x && calls.sign[0].payload.publicKeyJwk.y);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Revoke signature and manifest modals require and submit reasons.
+  document.querySelector('[data-drawer-manifest="dman_1"] [data-drawer-manifest-revoke-signature="dsig_c"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('#drawer-manifest-sig-revoke-reason').value = 'Key rotated';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => calls.revokeSig.length === 1);
+  assert.deepEqual(calls.revokeSig[0], { id: 'dman_1', sigId: 'dsig_c', payload: { reason: 'Key rotated' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+  document.querySelector('[data-drawer-manifest="dman_1"] [data-drawer-manifest-revoke="dman_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('#drawer-manifest-revoke-reason').value = 'Superseded snapshot';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => calls.revoke.length === 1);
+  assert.deepEqual(calls.revoke[0], { id: 'dman_1', payload: { reason: 'Superseded snapshot' } });
+  globalThis.crypto = originalCrypto;
+});
+
+test('Doc Drawer snapshot manifest without PDF distinguishes audit-only signatures and attaches a PDF snapshot', async () => {
+  const originalFileReader = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsDataURL() {
+      this.result = 'data:application/pdf;base64,JVBERi0xLjQgdGVzdA==';
+      if (typeof this.onload === 'function') this.onload();
+    }
+  };
+  try {
+    const hash = 'e'.repeat(64);
+    const auditOnly = {
+      id: 'dman_2', revisionId: 'drev_2', revisionNumber: 2, title: 'VPN maintenance summary', hash,
+      status: 'active', active: true, createdAt: '2026-02-10T13:00:00Z', createdByName: 'Dana Demo', pdf: null, signatures: [],
+      verification: {
+        valid: true, contentValid: true, revisionValid: true, pdfValid: true, signatureValid: true,
+        status: 'active', active: true, auditSignatureCount: 2, cryptoSignatureCount: 0, validCryptoSignatureCount: 0, issues: [],
+        signatures: [
+          { id: 'dsig_only', type: 'audit', action: 'approved', byName: 'Paul Publisher', role: 'Publisher', at: '2026-02-10T12:30:00Z', selfApproved: false, signedHash: hash, valid: true, revoked: false },
+        ],
+      },
+    };
+    const base = pageDetail();
+    const approvedRevision = { ...base.revision, id: 'drev_3', revisionNumber: 3, hash: 'f'.repeat(64), status: 'approved' };
+    const page = {
+      ...base,
+      node: { ...base.node, currentRevisionId: 'drev_3', publishedRevisionId: 'drev_2' },
+      revision: approvedRevision,
+      publishedRevision: { ...base.revision, id: 'drev_2', status: 'published' },
+      permissions: { ...base.permissions, canCreateManifest: true, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: true },
+      workflow: { status: 'approved', canPublish: true },
+      revisions: [{ ...base.revisions[0], id: 'drev_3', revisionNumber: 3, hash: 'f'.repeat(64), status: 'approved', isCurrent: true }],
+      manifests: [],
+    };
+    const attachCalls = [];
+    stubDataSource({
+      getDrawerNode: async () => page,
+      listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+      listDrawerComments: async () => ({ comments: [], permissions: { canComment: false, canResolve: false }, revisionId: 'drev_3' }),
+      listDrawerManifests: async (nodeId) => ({ nodeId, drawerId: 'drw_1', revisionId: 'drev_3', total: 1, manifests: [auditOnly], permissions: { canCreate: true, canSign: true, canManage: true, canSeeDrafts: true } }),
+      attachDrawerManifestPdf: async (id, payload) => { attachCalls.push({ id, payload }); return { ...auditOnly, pdf: { filename: 'printed.pdf', sizeBytes: 13, sha256: '1'.repeat(64) } }; },
+    });
+    await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+    const card = await waitFor(() => document.querySelector('[data-drawer-manifest="dman_2"]'));
+    assert.match(card.textContent, /No PDF attached/);
+    assert.match(card.querySelector('[data-manifest-audit-signatures]').textContent, /Approval audit signature/);
+    assert.match(card.querySelector('[data-manifest-crypto-signatures]').textContent, /No cryptographic signatures yet/);
+    assert.equal(card.querySelector('[data-drawer-manifest-pdf="dman_2"]'), null);
+    const attachBtn = card.querySelector('[data-drawer-manifest-attach-pdf="dman_2"]');
+    assert.ok(attachBtn);
+    attachBtn.click();
+    const modal = await waitFor(() => document.querySelector('.modal.show'));
+    const input = modal.querySelector('#drawer-manifest-attach-pdf');
+    const file = new File(['%PDF-1.4 test'], 'printed.pdf', { type: 'application/pdf' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    modal.querySelector('[data-drawer-modal-submit]').click();
+    await waitFor(() => attachCalls.length === 1);
+    assert.deepEqual(attachCalls[0], {
+      id: 'dman_2',
+      payload: { pdfBase64: 'JVBERi0xLjQgdGVzdA==', pdfFilename: 'printed.pdf' },
+    });
+  } finally {
+    globalThis.FileReader = originalFileReader;
+  }
+});
 
 test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigation', async () => {
   stubDataSource({

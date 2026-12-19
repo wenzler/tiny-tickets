@@ -1,0 +1,52 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Support\DrawerManifestVerifier;
+
+$args = [];
+$positional = [];
+foreach (array_slice($argv, 1) as $arg) {
+    if (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $args[$parts[0]] = $parts[1] ?? '1';
+    } else {
+        $positional[] = $arg;
+    }
+}
+if (isset($args['help']) || isset($args['h'])) {
+    echo "Usage: php bin/verify-drawer-manifest <bundle.json> [--pdf=<snapshot.pdf>]\n";
+    echo "Independently verifies a Doc Drawer signed manifest/audit bundle offline.\n";
+    exit(0);
+}
+$bundlePath = (string) ($args['bundle'] ?? ($positional[0] ?? ''));
+if ($bundlePath === '' || !is_file($bundlePath) || !is_readable($bundlePath)) {
+    fwrite(STDERR, "Specify a readable manifest bundle JSON file: php bin/verify-drawer-manifest <bundle.json> [--pdf=<snapshot.pdf>]\n");
+    exit(1);
+}
+$raw = file_get_contents($bundlePath);
+$bundle = is_string($raw) ? json_decode($raw, true) : null;
+if (!is_array($bundle)) {
+    fwrite(STDERR, "The manifest bundle is not valid JSON.\n");
+    exit(1);
+}
+$pdfBytes = null;
+$pdfPath = trim((string) ($args['pdf'] ?? ''));
+if ($pdfPath !== '') {
+    if (!is_file($pdfPath) || !is_readable($pdfPath)) {
+        fwrite(STDERR, "PDF snapshot file is not readable: {$pdfPath}\n");
+        exit(1);
+    }
+    $pdfBytes = file_get_contents($pdfPath);
+    if (!is_string($pdfBytes)) {
+        fwrite(STDERR, "Unable to read PDF snapshot file: {$pdfPath}\n");
+        exit(1);
+    }
+}
+$result = DrawerManifestVerifier::verifyBundle($bundle, $pdfBytes);
+echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+exit(!empty($result['valid']) ? 0 : 2);

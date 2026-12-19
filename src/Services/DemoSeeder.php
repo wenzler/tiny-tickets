@@ -1489,6 +1489,44 @@ final class DemoSeeder
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'app:doc_drawer:drawer_publisher'],
                 ],
             ]);
+
+            // 12) Published revision snapshot manifest with an attached PDF and a cryptographic ES256 signature.
+            $snapshotPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Signed snapshot manifest verification', 'parentId' => $filesFolder['node']['id'],
+                'markdown' => "# Signed snapshot manifest verification\n\nThis published revision carries a PDF snapshot manifest with an approval audit trail and an ES256 browser-style signature.\n",
+                'message' => 'Signed snapshot verification fixture',
+            ]);
+            $publish($snapshotPage['node']['id']);
+            $snapshotDetail = $this->app->drawerService->showNode($ctx, $snapshotPage['node']['id']);
+            $snapshotRevisionId = (string) ($snapshotDetail['publishedRevision']['id'] ?? $snapshotDetail['revision']['id'] ?? '');
+            if ($snapshotRevisionId !== '') {
+                $pdfFixture = "%PDF-1.4\n% Tiny Tickets Doc Drawer verification snapshot\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+                $snapshotManifest = $this->app->drawerService->createManifest($ctx, $snapshotPage['node']['id'], [
+                    'revisionId' => $snapshotRevisionId,
+                    'pdfBytes' => $pdfFixture,
+                    'pdfFilename' => 'verification-signed-snapshot.pdf',
+                ]);
+                $signingKey = @openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+                if ($signingKey !== false) {
+                    $privatePem = '';
+                    @openssl_pkey_export($signingKey, $privatePem);
+                    $details = @openssl_pkey_get_details($signingKey);
+                    $ec = is_array($details) && is_array($details['ec'] ?? null) ? $details['ec'] : null;
+                    $signature = '';
+                    if ($ec !== null && isset($ec['x'], $ec['y']) && @openssl_sign((string) $snapshotManifest['hash'], $signature, $privatePem, OPENSSL_ALGO_SHA256)) {
+                        $b64url = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+                        $this->app->drawerService->addManifestSignature($ctx, (string) $snapshotManifest['id'], [
+                            'algorithm' => 'ES256',
+                            'signatureBase64' => base64_encode($signature),
+                            'publicKeyJwk' => [
+                                'kty' => 'EC', 'crv' => 'P-256',
+                                'x' => $b64url((string) $ec['x']), 'y' => $b64url((string) $ec['y']),
+                            ],
+                            'keyLabel' => 'Demo verification signing key',
+                        ]);
+                    }
+                }
+            }
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification drawer fixtures cannot be created.
         }

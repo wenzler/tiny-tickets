@@ -619,6 +619,16 @@ export class HttpDataSource {
     return (await this.http.upload(`/drawer/nodes/${encodeURIComponent(nodeId)}/files`, fd)).data;
   }
   async downloadDrawerFile(id) { return this.http.download(`/drawer/files/${encodeURIComponent(id)}/content?download=1`); }
+  async listDrawerManifests(nodeId) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`)).data; }
+  async createDrawerManifest(nodeId, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(nodeId)}/manifests`, payload)).data; }
+  async getDrawerManifest(id) { return (await this.http.get(`/drawer/manifests/${encodeURIComponent(id)}`)).data; }
+  async attachDrawerManifestPdf(id, payload) { return (await this.http.post(`/drawer/manifests/${encodeURIComponent(id)}/pdf`, payload)).data; }
+  async addDrawerManifestSignature(id, payload) { return (await this.http.post(`/drawer/manifests/${encodeURIComponent(id)}/signatures`, payload)).data; }
+  async revokeDrawerManifestSignature(id, sigId, payload) { return (await this.http.post(`/drawer/manifests/${encodeURIComponent(id)}/signatures/${encodeURIComponent(sigId)}/revoke`, payload)).data; }
+  async revokeDrawerManifest(id, payload) { return (await this.http.post(`/drawer/manifests/${encodeURIComponent(id)}/revoke`, payload)).data; }
+  async verifyDrawerManifest(id) { return (await this.http.get(`/drawer/manifests/${encodeURIComponent(id)}/verify`)).data; }
+  async downloadDrawerManifestPdf(id) { return this.http.download(`/drawer/manifests/${encodeURIComponent(id)}/pdf?download=1`); }
+  async downloadDrawerManifestBundle(id) { return this.http.download(`/drawer/manifests/${encodeURIComponent(id)}/bundle`); }
 
   // --- Privacy (public and staff request centre) ---------------------------
   async unsubscribe(token) {

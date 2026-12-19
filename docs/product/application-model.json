@@ -3334,7 +3334,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3348,7 +3348,10 @@
       "sourcePaths": [
         "src/Services/DrawerService.php",
         "public/assets/js/pages/drawer*.js",
-        "src/Services/TenantTransferService.php"
+        "src/Services/TenantTransferService.php",
+        "src/Support/DrawerManifestVerifier.php",
+        "bin/verify-drawer-manifest",
+        "src/Dto/DrawerRevisionDTO.php"
       ]
     },
     {
@@ -6208,6 +6211,38 @@
         "Subject exports are generated server-side from tenant data, exclude third-party/internal content by default and expire behind signed links",
         "Erasure anonymises matching records while respecting legal holds and retaining non-personal service/audit records",
         "Restriction flags suppress outbound service notifications and privacy files transfer/clone/purge with the tenant"
+      ]
+    },
+    {
+      "id": "DEC-051",
+      "title": "Bind client-generated PDF snapshots in immutable Doc Drawer manifests with distinct audit and optional ES256 signatures",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer published immutable revisions and approval workflow records but had no way to bind a browser-printed PDF snapshot to an immutable manifest, distinguish identity audit approvals from cryptographic signatures, verify tampering offline or export a signed audit bundle without adding a server-side headless browser.",
+      "decision": "Add drawer_manifests.json and DrawerManifestVerifier canonical hashing. Approved/published revisions create immutable manifests pinning revision hash, attachment metadata, normalized workflow events, connector snapshot placeholder and optional PDF metadata; PDF bytes are content-addressed in drawer_blobs with magic/size validation and mandatory attachment before cryptographic signing. Automatically record approval/published audit signatures with signer identity/role/time/self-approval and signed hash, explicitly labelled as identity audit records. Add optional detached ES256 signatures over the lowercase hex manifest hash verified via OpenSSL from browser Web Crypto JWK or PEM public keys, with signature and manifest revocation reasons. Expose verify, PDF/bundle download routes, #/drawer page UI with create/attach/sign/verify/revoke modals, offline bin/verify-drawer-manifest CLI, tenant export/clone manifest and PDF blob remapping with recomputed hashes and safe crypto-signature omission, cascade deletion and a seeded PDF+crypto demo fixture. No server-side Chrome/PDF renderer is introduced.",
+      "rationale": "Users can print pages through the existing browser flow and register verifiable PDF snapshots while auditors can independently verify manifest, revision, PDF and signature integrity; audit approvals remain honest about their non-cryptographic nature unless a real signing key is used.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Add a server-side headless Chrome PDF renderer dependency",
+        "Treat approval workflow entries as if they were cryptographic signatures",
+        "Store mutable PDF attachments without a manifest hash",
+        "Require only browser print without exportable verification evidence"
+      ],
+      "components": [
+        "doc_drawer"
+      ],
+      "consequences": [
+        "Approved/published revisions can bind immutable manifests and optional PDF snapshot hashes that tampering is detected against",
+        "Audit signatures (identity/role/time/hash) are visually and structurally distinct from optional ES256 cryptographic signatures",
+        "JSON+PDF audit bundles can be independently verified by the offline CLI without bootstrapping the application",
+        "Manifest PDF blobs and metadata transfer/clone with reference/hash remapping and are purged with tenant deletion"
       ]
     }
   ]

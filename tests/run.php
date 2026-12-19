@@ -3117,6 +3117,18 @@ test('demo tenant can be added to an existing installation, switched to and perm
     sort($approvalModes);
     ok(in_array('ordered', $approvalModes, true) && in_array('all', $approvalModes, true) && in_array('any', $approvalModes, true), 'verification approvals cover ordered/all/any modes');
     ok(count($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id)) >= 4, 'verification drawer has versioned files, OpenDocument and image blobs');
+    $verManifestRows = $app->drawerService->exportManifestsForTenant($tenant->id);
+    $verSignedManifest = null;
+    foreach ($verManifestRows as $verManifestRow) {
+        if (($verManifestRow['title'] ?? '') === 'Signed snapshot manifest verification') {
+            $verSignedManifest = $app->drawerService->showManifest($demoCtx, (string) $verManifestRow['id']);
+            break;
+        }
+    }
+    ok($verSignedManifest !== null, 'verification drawer seeds a signed snapshot manifest fixture');
+    ok(is_array($verSignedManifest['pdf'] ?? null) && ($verSignedManifest['pdf']['filename'] ?? '') === 'verification-signed-snapshot.pdf', 'verification manifest has PDF snapshot');
+    same(true, $verSignedManifest['verification']['valid'], 'verification manifest hash, revision source and PDF verify');
+    ok(($verSignedManifest['verification']['auditSignatureCount'] ?? 0) >= 1 && ($verSignedManifest['verification']['validCryptoSignatureCount'] ?? 0) >= 1, 'verification manifest covers audit and cryptographic signatures');
 
     // Standing verification fixture: major-incident command roles and structured updates.
     $verMajorTicket = null;
@@ -7747,6 +7759,308 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
 });
 
 
+test('Doc Drawer signed snapshot manifests bind PDF hashes, approval audit and cryptographic signatures with offline verification', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $tenantAdmin->tenantId;
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'M' . $tag, 'name' => 'Snapshot Manifest Docs ' . $tag, 'visibility' => 'restricted',
+    ]);
+    $mkUser = function (string $key, string $role) use ($app, $adminCtx, $tag, $drawer): array {
+        $user = $app->userService->create($adminCtx, [
+            'name' => ucfirst($key) . ' Manifest ' . $tag,
+            'email' => strtolower($key) . '.manifest.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => [
+                ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                ['role' => $role, 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+            ],
+        ]);
+        return [$user, $app->auth->contextForUser($app->usersRepo->findById($user->id))];
+    };
+    [$author, $authorCtx] = $mkUser('anna', 'app:doc_drawer:drawer_author');
+    [$publisher, $publisherCtx] = $mkUser('paul', 'app:doc_drawer:drawer_publisher');
+    [$reader, $readerCtx] = $mkUser('rita', 'app:doc_drawer:drawer_reader');
+    $outsider = $app->userService->create($adminCtx, [
+        'name' => 'Oscar Outsider ' . $tag,
+        'email' => 'oscar.outsider.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+
+    $page = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Snapshot PDF runbook ' . $tag,
+        'markdown' => "# Snapshot PDF runbook\n\n## Procedure\n\nPrint this page to PDF and bind the snapshot hash.\n",
+        'message' => 'Initial snapshot draft',
+    ]);
+    $pageId = $page['node']['id'];
+    $revisionId = $page['revision']['id'];
+    // Draft revisions cannot receive manifests and authors cannot publish snapshot manifests.
+    expectHttp(fn () => $app->drawerService->createManifest($publisherCtx, $pageId, ['revisionId' => $revisionId]), 409, 'drawer_manifest_not_eligible');
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit', 'note' => 'Ready for review']);
+    $app->drawerService->workflow($publisherCtx, $pageId, ['action' => 'approve', 'note' => 'Approved for snapshot']);
+    $app->drawerService->workflow($publisherCtx, $pageId, ['action' => 'publish']);
+    expectHttp(fn () => $app->drawerService->createManifest($authorCtx, $pageId, ['revisionId' => $revisionId]), 403, 'forbidden');
+    $invalidPdf = expectHttp(fn () => $app->drawerService->createManifest($publisherCtx, $pageId, [
+        'revisionId' => $revisionId, 'pdfBase64' => base64_encode('not a pdf document'), 'pdfFilename' => 'fake.pdf',
+    ]), 422, 'validation_failed');
+    ok(isset($invalidPdf->details['fields']['pdfBase64']));
+
+    $manifest1 = $app->drawerService->createManifest($publisherCtx, $pageId, ['revisionId' => $revisionId]);
+    $manifest1Id = (string) $manifest1['id'];
+    same(\TinyTickets\Support\DrawerManifestVerifier::SCHEMA, $manifest1['schema']);
+    same(64, strlen((string) $manifest1['hash']));
+    same($manifest1['revisionHash'], $app->drawersRepo->findRevision($tenantId, $revisionId)->hash);
+    same($revisionId, $manifest1['revisionId']);
+    same($pageId, $manifest1['nodeId']);
+    same($drawer['id'], $manifest1['drawerId']);
+    same(null, $manifest1['pdf']);
+    same(true, $manifest1['verification']['valid']);
+    same(true, $manifest1['verification']['contentValid']);
+    same(true, $manifest1['verification']['revisionValid']);
+    same(true, $manifest1['verification']['pdfValid']);
+    same(2, $manifest1['verification']['auditSignatureCount']);
+    $auditActions = array_column(array_filter($manifest1['signatures'], static fn (array $s): bool => ($s['type'] ?? '') === 'audit'), 'action');
+    same(['approved', 'published'], array_values($auditActions));
+    foreach (array_filter($manifest1['signatures'], static fn (array $s): bool => ($s['type'] ?? '') === 'audit') as $auditSig) {
+        same($publisher->name, $auditSig['byName']);
+        same($manifest1['hash'], $auditSig['signedHash']);
+        same(false, $auditSig['selfApproved']);
+        ok(str_contains((string) $auditSig['role'], 'Publisher'), 'audit signature records signer role');
+        same('audit', $auditSig['type']);
+    }
+    expectHttp(fn () => $app->drawerService->createManifest($publisherCtx, $pageId, ['revisionId' => $revisionId]), 409, 'drawer_manifest_exists');
+    expectHttp(fn () => $app->drawerService->listManifests($outsiderCtx, $pageId), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->showManifest($outsiderCtx, $manifest1Id), 403, 'forbidden');
+
+    // Attach a PDF snapshot later (before cryptographic signing), recomputing the manifest hash and audit signatures.
+    expectHttp(fn () => $app->drawerService->attachManifestPdf($publisherCtx, $manifest1Id, ['pdfBytes' => 'not-pdf']), 422, 'validation_failed');
+    $pdfBytes = "%PDF-1.4\n% Tiny Tickets signed snapshot fixture\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+    $attached = $app->drawerService->attachManifestPdf($publisherCtx, $manifest1Id, [
+        'pdfBytes' => $pdfBytes, 'pdfFilename' => 'runbook-snapshot.pdf',
+    ]);
+    $hashWithPdf = (string) $attached['hash'];
+    ok($hashWithPdf !== $manifest1['hash'], 'attaching PDF changes the manifest hash');
+    same(hash('sha256', $pdfBytes), $attached['pdf']['sha256']);
+    same(strlen($pdfBytes), $attached['pdf']['sizeBytes']);
+    same('runbook-snapshot.pdf', $attached['pdf']['filename']);
+    same($hashWithPdf, \TinyTickets\Support\DrawerManifestVerifier::hash($attached));
+    same(true, $attached['verification']['valid']);
+    same(true, $attached['verification']['pdfValid']);
+    foreach (array_filter($attached['signatures'], static fn (array $s): bool => ($s['type'] ?? '') === 'audit') as $auditSig) {
+        same($hashWithPdf, $auditSig['signedHash'], 'approval audit signatures refreshed for PDF manifest hash');
+    }
+    expectHttp(fn () => $app->drawerService->attachManifestPdf($publisherCtx, $manifest1Id, [
+        'pdfBase64' => base64_encode($pdfBytes), 'pdfFilename' => 'again.pdf',
+    ]), 409, 'drawer_manifest_pdf_exists');
+    $readerList = $app->drawerService->listManifests($readerCtx, $pageId);
+    same(1, $readerList['total']);
+    same($manifest1Id, $readerList['manifests'][0]['id']);
+    same(false, $readerList['permissions']['canSeeDrafts']);
+    same($pdfBytes, $app->drawerService->manifestPdf($readerCtx, $manifest1Id)['bytes']);
+    expectHttp(fn () => $app->drawerService->showManifest($app->auth->contextForUser($adminCtx->user, $tenantB->id), $manifest1Id), 404, 'drawer_manifest_not_found');
+
+    // Generate a browser-style ECDSA P-256 key; sign the lowercase hex manifest hash as raw 64-byte WebCrypto signature.
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    ok($key !== false, 'test EC key generated');
+    $privatePem = '';
+    openssl_pkey_export($key, $privatePem);
+    $details = openssl_pkey_get_details($key);
+    $ec = $details['ec'];
+    $b64url = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    $jwk = [
+        'kty' => 'EC', 'crv' => 'P-256',
+        'x' => $b64url(str_pad((string) $ec['x'], 32, "\0", STR_PAD_LEFT)),
+        'y' => $b64url(str_pad((string) $ec['y'], 32, "\0", STR_PAD_LEFT)),
+    ];
+    $derToRaw = static function (string $der): string {
+        $pos = 0;
+        $readLen = static function () use (&$pos, $der): int {
+            $length = ord($der[$pos++]);
+            if (($length & 0x80) !== 0) {
+                $bytes = $length & 0x7f;
+                $length = 0;
+                for ($i = 0; $i < $bytes; $i++) { $length = ($length << 8) | ord($der[$pos++]); }
+            }
+            return $length;
+        };
+        $tag = ord($der[$pos++]);
+        if ($tag !== 0x30) { throw new RuntimeException('Expected DER sequence'); }
+        $readLen();
+        $ints = [];
+        for ($i = 0; $i < 2; $i++) {
+            $intTag = ord($der[$pos++]);
+            if ($intTag !== 0x02) { throw new RuntimeException('Expected DER integer'); }
+            $len = $readLen();
+            $value = ltrim(substr($der, $pos, $len), "\0");
+            $pos += $len;
+            $ints[] = str_pad($value, 32, "\0", STR_PAD_LEFT);
+        }
+        return $ints[0] . $ints[1];
+    };
+    $signedHash = $hashWithPdf;
+    $rawSignature = '';
+    ok(openssl_sign($signedHash, $derSig, $privatePem, OPENSSL_ALGO_SHA256) === true);
+    $rawSignature = base64_encode($derToRaw($derSig));
+    expectHttp(fn () => $app->drawerService->addManifestSignature($authorCtx, $manifest1Id, [
+        'algorithm' => 'ES256', 'signatureBase64' => $rawSignature, 'publicKeyJwk' => $jwk,
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->addManifestSignature($publisherCtx, $manifest1Id, [
+        'algorithm' => 'ES256', 'signatureBase64' => base64_encode(str_repeat("\x01", 64)), 'publicKeyJwk' => $jwk,
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->addManifestSignature($publisherCtx, $manifest1Id, [
+        'algorithm' => 'RS256', 'signatureBase64' => $rawSignature, 'publicKeyJwk' => $jwk,
+    ]), 422, 'validation_failed');
+    $signed = $app->drawerService->addManifestSignature($publisherCtx, $manifest1Id, [
+        'algorithm' => 'ES256', 'signatureBase64' => $rawSignature, 'publicKeyJwk' => $jwk, 'keyLabel' => 'Snapshot browser key',
+    ]);
+    $cryptoRows = array_values(array_filter($signed['signatures'], static fn (array $s): bool => ($s['type'] ?? '') === 'crypto'));
+    same(1, count($cryptoRows));
+    $cryptoId = (string) $cryptoRows[0]['id'];
+    same('ES256', $cryptoRows[0]['algorithm']);
+    same('Snapshot browser key', $cryptoRows[0]['keyLabel']);
+    same($hashWithPdf, $cryptoRows[0]['signedHash']);
+    same($publisher->name, $cryptoRows[0]['byName']);
+    ok(strlen((string) $cryptoRows[0]['keyFingerprint']) === 64);
+    same(1, $signed['verification']['cryptoSignatureCount']);
+    same(1, $signed['verification']['validCryptoSignatureCount']);
+    same(true, $signed['verification']['valid']);
+    $verifyResult = $app->drawerService->verifyManifest($publisherCtx, $manifest1Id);
+    same(true, $verifyResult['verification']['valid']);
+    same(true, $verifyResult['verification']['signatures'][array_search($cryptoId, array_column($verifyResult['verification']['signatures'], 'id'), true)]['valid']);
+
+    // Tampered manifest content, revision source, PDF bytes and invalid bundle detection.
+    $originalRow = null;
+    foreach ($app->drawerService->exportManifestsForTenant($tenantId) as $row) {
+        if (($row['id'] ?? null) === $manifest1Id) { $originalRow = $row; break; }
+    }
+    ok(is_array($originalRow));
+    $app->store->mutateTenant($tenantId, 'drawer_manifests.json', static function (array &$doc) use ($manifest1Id): void {
+        foreach ($doc['items'] as &$row) {
+            if (($row['id'] ?? null) === $manifest1Id) { $row['title'] = 'Tampered snapshot title'; break; }
+        }
+    }, ['version' => 1, 'items' => []]);
+    $tamperedContent = $app->drawerService->verifyManifest($publisherCtx, $manifest1Id);
+    same(false, $tamperedContent['verification']['valid']);
+    same(false, $tamperedContent['verification']['contentValid']);
+    $app->store->mutateTenant($tenantId, 'drawer_manifests.json', static function (array &$doc) use ($originalRow): void {
+        foreach ($doc['items'] as $i => $row) {
+            if (($row['id'] ?? null) === ($originalRow['id'] ?? null)) { $doc['items'][$i] = $originalRow; break; }
+        }
+    }, ['version' => 1, 'items' => []]);
+    $originalRevision = $app->drawersRepo->findRevision($tenantId, $revisionId);
+    $tamperedRevision = clone $originalRevision;
+    $tamperedRevision->markdown .= "\nTampered after publication.";
+    $app->drawersRepo->saveRevision($tamperedRevision);
+    $tamperedRevCheck = $app->drawerService->verifyManifest($publisherCtx, $manifest1Id);
+    same(false, $tamperedRevCheck['verification']['revisionValid']);
+    $app->drawersRepo->saveRevision($originalRevision);
+    $pdfSha = hash('sha256', $pdfBytes);
+    $app->drawerStorage->write($tenantId, $pdfSha, $pdfBytes . 'tampered');
+    $tamperedPdf = $app->drawerService->verifyManifest($publisherCtx, $manifest1Id);
+    same(false, $tamperedPdf['verification']['pdfValid']);
+    expectHttp(fn () => $app->drawerService->manifestPdf($publisherCtx, $manifest1Id), 409, 'drawer_manifest_pdf_integrity');
+    $app->drawerStorage->write($tenantId, $pdfSha, $pdfBytes);
+    same(true, $app->drawerService->verifyManifest($publisherCtx, $manifest1Id)['verification']['valid']);
+
+    // Exportable JSON+PDF audit bundle, HTTP routes and independent offline verification CLI.
+    $bundle = $app->drawerService->manifestBundle($publisherCtx, $manifest1Id);
+    same('tiny-tickets-drawer-manifest-bundle-v1', $bundle['schema']);
+    same($manifest1Id, $bundle['manifest']['id']);
+    same($revisionId, $bundle['revision']['id']);
+    same($hashWithPdf, $bundle['manifest']['hash']);
+    same('runbook-snapshot.pdf', $bundle['pdf']['filename']);
+    ok(in_array(true, array_map(static fn (string $line): bool => str_contains($line, 'bin/verify-drawer-manifest'), $bundle['verificationInstructions']), true), 'bundle includes verification instructions');
+    same(true, \TinyTickets\Support\DrawerManifestVerifier::verifyBundle($bundle, $pdfBytes)['valid']);
+    same(false, \TinyTickets\Support\DrawerManifestVerifier::verifyBundle($bundle, $pdfBytes . 'x')['valid']);
+    $bundle['manifest']['title'] = 'Tampered bundle';
+    same(false, \TinyTickets\Support\DrawerManifestVerifier::verifyBundle($bundle, $pdfBytes)['valid']);
+
+    $apiToken = $app->userService->createApiToken($adminCtx, $publisher->id, ['name' => 'Manifest API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $bundleResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/manifests/' . $manifest1Id . '/bundle', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $bundleResp->status);
+    same('application/json; charset=utf-8', $bundleResp->headers['Content-Type'] ?? null);
+    ok(str_contains((string) ($bundleResp->headers['Content-Disposition'] ?? ''), 'drawer-manifest-'));
+    same('tiny-tickets-drawer-manifest-bundle-v1', json_decode((string) $bundleResp->data, true)['schema'] ?? null);
+    $_SESSION = [];
+    $pdfResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/manifests/' . $manifest1Id . '/pdf', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $pdfResp->status);
+    same('application/pdf', $pdfResp->headers['Content-Type'] ?? null);
+    same($pdfBytes, $pdfResp->data);
+    $_SESSION = [];
+    $verifyResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/drawer/manifests/' . $manifest1Id . '/verify', [], ['authorization' => 'Bearer ' . $apiToken], '', [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $verifyResp->status);
+    same(true, $verifyResp->data['data']['verification']['valid'] ?? null);
+
+    $bundlePath = tempnam(sys_get_temp_dir(), 'tt-drawer-manifest-bundle-');
+    $pdfPath = tempnam(sys_get_temp_dir(), 'tt-drawer-manifest-pdf-');
+    ok($bundlePath !== false && $pdfPath !== false);
+    file_put_contents($bundlePath, json_encode($app->drawerService->manifestBundle($publisherCtx, $manifest1Id), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    file_put_contents($pdfPath, $pdfBytes);
+    $proc = proc_open([PHP_BINARY, __DIR__ . '/../bin/verify-drawer-manifest', $bundlePath, '--pdf=' . $pdfPath], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    ok(is_resource($proc), 'manifest verification CLI started');
+    $cliOut = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $cliExit = proc_close($proc);
+    same(0, $cliExit, 'offline manifest CLI verifies valid bundle and PDF');
+    same(true, json_decode((string) $cliOut, true)['valid'] ?? null);
+    file_put_contents($pdfPath, $pdfBytes . 'wrong');
+    $procBad = proc_open([PHP_BINARY, __DIR__ . '/../src/../bin/verify-drawer-manifest', $bundlePath, '--pdf=' . $pdfPath], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipesBad);
+    ok(is_resource($procBad));
+    $cliBadOut = stream_get_contents($pipesBad[1]);
+    fclose($pipesBad[1]);
+    fclose($pipesBad[2]);
+    $cliBadExit = proc_close($procBad);
+    same(2, $cliBadExit, 'offline manifest CLI rejects mismatched PDF');
+    same(false, json_decode((string) $cliBadOut, true)['valid'] ?? null);
+    @unlink($bundlePath);
+    @unlink($pdfPath);
+
+    // Signed manifest cannot receive a PDF later; signature and manifest revocation keep audit records with reasons.
+    $page2 = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Signed then attach guard ' . $tag,
+        'markdown' => "# Signed then attach guard\n\nPDF must be attached before signing.\n",
+        'message' => 'Signed guard fixture',
+    ]);
+    $page2Id = $page2['node']['id'];
+    $page2RevId = $page2['revision']['id'];
+    $app->drawerService->workflow($authorCtx, $page2Id, ['action' => 'submit']);
+    $app->drawerService->workflow($publisherCtx, $page2Id, ['action' => 'approve', 'note' => 'Guard approval']);
+    $app->drawerService->workflow($publisherCtx, $page2Id, ['action' => 'publish']);
+    $manifest2 = $app->drawerService->createManifest($publisherCtx, $page2Id, ['revisionId' => $page2RevId]);
+    $signature2 = '';
+    $hash2 = (string) $manifest2['hash'];
+    ok(openssl_sign($hash2, $der2, $privatePem, OPENSSL_ALGO_SHA256) === true);
+    $signature2 = base64_encode($derToRaw($der2));
+    $signed2 = $app->drawerService->addManifestSignature($publisherCtx, $manifest2['id'], [
+        'algorithm' => 'ES256', 'signatureBase64' => $signature2, 'publicKeyJwk' => $jwk, 'keyLabel' => 'Second key',
+    ]);
+    expectHttp(fn () => $app->drawerService->attachManifestPdf($publisherCtx, $manifest2['id'], ['pdfBytes' => $pdfBytes]), 409, 'drawer_manifest_signed');
+    $sig2Id = (string) array_values(array_filter($signed2['signatures'], static fn (array $s): bool => ($s['type'] ?? '') === 'crypto'))[0]['id'];
+    expectHttp(fn () => $app->drawerService->revokeManifestSignature($publisherCtx, $manifest2['id'], $sig2Id, ['reason' => '']), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->revokeManifestSignature($readerCtx, $manifest2['id'], $sig2Id, ['reason' => 'Reader cannot revoke']), 403, 'forbidden');
+    $revokedSig = $app->drawerService->revokeManifestSignature($publisherCtx, $manifest2['id'], $sig2Id, ['reason' => 'Superseded signing key']);
+    $revokedSigRow = array_values(array_filter($revokedSig['verification']['signatures'], static fn (array $s): bool => ($s['id'] ?? '') === $sig2Id))[0];
+    same(true, $revokedSigRow['revoked']);
+    same(false, $revokedSigRow['valid']);
+    same('Superseded signing key', $revokedSigRow['revokeReason']);
+    same(0, $revokedSig['verification']['validCryptoSignatureCount']);
+    expectHttp(fn () => $app->drawerService->revokeManifest($readerCtx, $manifest1Id, ['reason' => 'Reader cannot revoke']), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->revokeManifest($publisherCtx, $manifest1Id, ['reason' => '']), 422, 'validation_failed');
+    $revokedManifest = $app->drawerService->revokeManifest($publisherCtx, $manifest1Id, ['reason' => 'Superseded by remediation']);
+    same('revoked', $revokedManifest['status']);
+    same(false, $revokedManifest['active']);
+    same(false, $revokedManifest['verification']['valid']);
+    same('Superseded by remediation', $revokedManifest['revokeReason']);
+});
+
 test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, ACLs and drawer-scoped roles', function () use ($app, &$adminCtx): void {
     $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
     $slugTag = strtolower($tag);
@@ -7829,6 +8143,13 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ])['comment'];
     $transferResolved = $app->drawerService->createComment($authorCtx, $pageId, ['body' => 'Resolved transfer thread.'])['comment'];
     $app->drawerService->setCommentResolved($authorCtx, $transferResolved['id'], true);
+    $transferPdfBytes = "%PDF-1.4\n% Drawer transfer signed snapshot\n%%EOF\n";
+    $transferManifest = $app->drawerService->createManifest($authorCtx, $pageId, [
+        'revisionId' => (string) $published['publishedRevision']['id'],
+        'pdfBytes' => $transferPdfBytes,
+        'pdfFilename' => 'transfer-snapshot.pdf',
+    ]);
+    same(true, $transferManifest['verification']['valid']);
 
     // File node with two immutable versions, plus an archived page branch.
     $filePath1 = tempnam(sys_get_temp_dir(), 'drw-transfer-file1-');
@@ -7861,6 +8182,8 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ok(count($bundle['sections']['drawerBlobs']) >= 3 && isset($bundle['sections']['drawerBlobs'][$image['file']['sha256']]));
     $exportedComments = array_values(array_filter($bundle['sections']['drawerComments'] ?? [], static fn (array $c): bool => ($c['nodeId'] ?? null) === $pageId));
     same(4, count($exportedComments), 'page/reply/inline/resolved comments exported');
+    same(1, count($bundle['sections']['drawerManifests'] ?? []), 'snapshot manifest exported');
+    ok(isset($bundle['sections']['drawerBlobs'][hash('sha256', $transferPdfBytes)]), 'manifest PDF blob exported');
 
     // Inject ACL entries for users/groups absent from the bundle to verify safe degradation on clone.
     $portable = $bundle;
@@ -7904,6 +8227,7 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     ok(($clone['counts']['drawerDrawers'] ?? 0) >= 2);
     ok(($clone['counts']['drawerNodes'] ?? 0) >= 4 && ($clone['counts']['drawerRevisions'] ?? 0) >= 2 && ($clone['counts']['drawerFiles'] ?? 0) >= 3 && ($clone['counts']['drawerBlobs'] ?? 0) >= 3);
     ok(($clone['counts']['drawerComments'] ?? 0) >= 4, 'drawer comments cloned');
+    same(1, (int) ($clone['counts']['drawerManifests'] ?? 0), 'snapshot manifest cloned');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a user'), $clone['warnings'] ?? []), true), 'missing cloned user ACL degrades with a warning');
     ok(in_array(true, array_map(static fn (string $w): bool => str_contains($w, 'Skipped drawer ACL entry for a support group'), $clone['warnings'] ?? []), true), 'missing cloned group ACL degrades with a warning');
 
@@ -8019,6 +8343,17 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
     same($clonedPage->publishedRevisionId, $byBody['Transfer inline comment.']['anchor']['revisionId'], 'inline anchor revision remapped');
     same(true, $byBody['Resolved transfer thread.']['isResolved']);
     same($clonedAuthor->id, $byBody['Resolved transfer thread.']['resolvedBy'], 'resolver actor remapped');
+    $clonedManifestRows = $app->drawerService->exportManifestsForTenant($newTenantId);
+    same(1, count($clonedManifestRows), 'cloned manifest row present');
+    $clonedManifest = $app->drawerService->showManifest($clonedAuthorCtx, (string) $clonedManifestRows[0]['id']);
+    ok($clonedManifest['id'] !== $transferManifest['id']);
+    same($clonedPage->id, $clonedManifest['nodeId'], 'cloned manifest node remapped');
+    same($clonedDrawer->id, $clonedManifest['drawerId'], 'cloned manifest drawer remapped');
+    same($clonedPage->publishedRevisionId, $clonedManifest['revisionId'], 'cloned manifest revision remapped');
+    same($clonedAuthor->id, $clonedManifest['createdById'], 'cloned manifest creator remapped');
+    same('transfer-snapshot.pdf', $clonedManifest['pdf']['filename']);
+    same(true, $clonedManifest['verification']['valid'], 'cloned manifest hash, revision and PDF verify');
+    same($transferPdfBytes, $app->drawerService->manifestPdf($clonedAuthorCtx, (string) $clonedManifest['id'])['bytes'], 'manifest PDF snapshot cloned');
 
     // Missing blob file entry is skipped without breaking the drawer import.
     $clonedMissingDrawer = $app->drawersRepo->findDrawerByKey($newTenantId, 'Z' . $slugTag);
@@ -8027,10 +8362,12 @@ test('Doc Drawer tenant transfer clones drawer trees, revisions, files, blobs, A
 
     // Deleting the cloned tenant removes drawer metadata, revisions and blobs.
     $deleted = $app->tenantService->delete($adminCtx, $newTenantId, ['confirmSlug' => $clone['tenant']['slug']]);
-    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json'], $deleted['removed']['drawer_comments.json']));
+    ok(isset($deleted['removed']['drawer_drawers.json'], $deleted['removed']['drawer_nodes.json'], $deleted['removed']['drawer_revisions.json'], $deleted['removed']['drawer_files.json'], $deleted['removed']['drawer_comments.json'], $deleted['removed']['drawer_manifests.json']));
     same([], $app->drawersRepo->drawersForTenant($newTenantId));
     same([], $app->drawerService->exportCommentsForTenant($newTenantId));
+    same([], $app->drawerService->exportManifestsForTenant($newTenantId));
     same(null, $app->drawerStorage->read($newTenantId, $clonedBlobSha), 'cloned drawer blob removed with tenant');
+    same(null, $app->drawerStorage->read($newTenantId, hash('sha256', $transferPdfBytes)), 'cloned manifest PDF blob removed with tenant');
     $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
 });
 

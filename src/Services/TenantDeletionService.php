@@ -68,6 +68,7 @@ final class TenantDeletionService
         'drawer_files.json',
         'drawer_templates.json',
         'drawer_comments.json',
+        'drawer_manifests.json',
         'tasks.json',
         'approvals.json',
         'major_incident_updates.json',

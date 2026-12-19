@@ -13,6 +13,7 @@ use TinyTickets\Dto\DrawerFileDTO;
 use TinyTickets\Dto\DrawerNodeDTO;
 use TinyTickets\Dto\DrawerRevisionDTO;
 use TinyTickets\Support\Dates;
+use TinyTickets\Support\DrawerManifestVerifier;
 use TinyTickets\Support\DrawerStorage;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
@@ -39,6 +40,8 @@ final class DrawerService
     private const TEMPLATE_DOC = ['version' => 1, 'items' => []];
     private const COMMENT_FILE = 'drawer_comments.json';
     private const COMMENT_DOC = ['version' => 1, 'items' => []];
+    private const MANIFEST_FILE = 'drawer_manifests.json';
+    private const MANIFEST_DOC = ['version' => 1, 'items' => []];
 
     /** @return array<string, mixed> */
     public function limits(): array
@@ -723,6 +726,720 @@ final class DrawerService
             }
         }
         return $count;
+    }
+
+
+    /** @return array<string, mixed> */
+    public function listManifests(AuthContextDTO $ctx, string $nodeId): array
+    {
+        $node = $this->findNodeOrFail($ctx, $nodeId);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type !== 'page') {
+            throw HttpException::validation(['node' => 'Snapshot manifests are available on Markdown pages.']);
+        }
+        $canSeeDrafts = $this->nodeDraftAccess($nodePerms);
+        if (!$canSeeDrafts && $node->publishedRevisionId === null) {
+            throw HttpException::notFound('Document has not been published yet.', 'drawer_page_unpublished');
+        }
+        $manifests = [];
+        foreach ($this->manifestsForNode($ctx->tenant->id, $node->id) as $manifest) {
+            if (!$this->manifestVisibleTo($ctx, $manifest, $canSeeDrafts)) {
+                continue;
+            }
+            $manifests[] = $this->manifestPayload($ctx, $manifest);
+        }
+        usort($manifests, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')));
+        $canManageManifest = !$drawer->archived && ($nodePerms['publish'] || $nodePerms['manage']);
+        return [
+            'nodeId' => $node->id,
+            'drawerId' => $drawer->id,
+            'revisionId' => $canSeeDrafts ? $node->currentRevisionId : $node->publishedRevisionId,
+            'manifests' => $manifests,
+            'total' => count($manifests),
+            'permissions' => [
+                'canCreate' => $canManageManifest,
+                'canSign' => $canManageManifest,
+                'canManage' => $canManageManifest,
+                'canSeeDrafts' => $canSeeDrafts,
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function createManifest(AuthContextDTO $ctx, string $nodeId, array $input): array
+    {
+        $node = $this->findNodeOrFail($ctx, $nodeId);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node, $nodes);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if ($node->type !== 'page') {
+            throw HttpException::validation(['node' => 'Snapshot manifests are available on Markdown pages.']);
+        }
+        if (!($nodePerms['publish'] || $nodePerms['manage'])) {
+            throw HttpException::forbidden('Only drawer publishers or admins can create snapshot manifests.');
+        }
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        $revisionId = trim((string) ($input['revisionId'] ?? ''));
+        if ($revisionId === '') {
+            $revisionId = (string) ($node->currentRevisionId ?? $node->publishedRevisionId ?? '');
+        }
+        $revision = $revisionId !== '' ? $this->repo->findRevision($ctx->tenant->id, $revisionId) : null;
+        if ($revision === null || $revision->nodeId !== $node->id) {
+            throw HttpException::notFound('Revision not found.', 'revision_not_found');
+        }
+        if (!in_array($revision->status, ['approved', 'published'], true)) {
+            throw HttpException::conflict('Only approved or published revisions can be registered as a snapshot manifest.', 'drawer_manifest_not_eligible');
+        }
+        foreach ($this->manifestsForNode($ctx->tenant->id, $node->id) as $existing) {
+            if (($existing['revisionId'] ?? null) === $revision->id) {
+                throw HttpException::conflict('A snapshot manifest already exists for this revision.', 'drawer_manifest_exists');
+            }
+        }
+        $pdf = $this->parseManifestPdf($input, $ctx->tenant->id, $node->title);
+        $now = Dates::now();
+        $manifest = [
+            'id' => Ids::new('dman'),
+            'schema' => DrawerManifestVerifier::SCHEMA,
+            'tenantId' => $ctx->tenant->id,
+            'drawerId' => $drawer->id,
+            'nodeId' => $node->id,
+            'nodeTitle' => $node->title,
+            'revisionId' => $revision->id,
+            'revisionStatus' => $revision->status,
+            'revisionNumber' => $revision->revisionNumber,
+            'revisionHash' => $revision->hash,
+            'title' => $revision->title,
+            'message' => $revision->message,
+            'authorId' => $revision->authorId,
+            'authorName' => $revision->authorName,
+            'revisionCreatedAt' => $revision->createdAt,
+            'attachments' => array_values($revision->attachments),
+            'workflow' => array_values($revision->workflow),
+            'connectorSnapshots' => [],
+            'pdf' => $pdf['meta'],
+            'signatures' => [],
+            'createdById' => $ctx->user->id,
+            'createdByName' => $ctx->user->name,
+            'createdAt' => $now,
+            'revokedAt' => null,
+            'revokedById' => null,
+            'revokedByName' => null,
+            'revokeReason' => null,
+        ];
+        $manifest['hash'] = DrawerManifestVerifier::hash($manifest);
+        $manifest['signatures'] = $this->manifestAuditSignatures($ctx->tenant->id, $manifest, $revision, $drawer);
+        if ($pdf['bytes'] !== null && $pdf['meta'] !== null) {
+            $this->storage->write($ctx->tenant->id, (string) $pdf['meta']['sha256'], $pdf['bytes']);
+        }
+        $this->saveManifestRow($manifest);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function attachManifestPdf(AuthContextDTO $ctx, string $manifestId, array $input): array
+    {
+        [$manifest, $node, $drawer, $perms] = $this->manifestWriteContext($ctx, $manifestId);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        if (!empty($manifest['revokedAt'])) {
+            throw HttpException::conflict('A revoked manifest cannot be changed.', 'drawer_manifest_revoked');
+        }
+        if (is_array($manifest['pdf'] ?? null)) {
+            throw HttpException::conflict('A PDF snapshot is already registered on this manifest.', 'drawer_manifest_pdf_exists');
+        }
+        foreach ((is_array($manifest['signatures'] ?? null) ? $manifest['signatures'] : []) as $signature) {
+            if (($signature['type'] ?? '') === 'crypto') {
+                throw HttpException::conflict('PDF snapshots must be attached before cryptographic signatures are added.', 'drawer_manifest_signed');
+            }
+        }
+        $pdf = $this->parseManifestPdf($input, $ctx->tenant->id, (string) ($manifest['title'] ?? $node->title));
+        if ($pdf['meta'] === null || $pdf['bytes'] === null) {
+            throw HttpException::validation(['pdfBase64' => 'Choose a PDF snapshot to attach.']);
+        }
+        $revision = $this->repo->findRevision($ctx->tenant->id, (string) $manifest['revisionId']);
+        if ($revision === null) {
+            throw HttpException::notFound('Revision not found.', 'revision_not_found');
+        }
+        $manifest['pdf'] = $pdf['meta'];
+        $manifest['hash'] = DrawerManifestVerifier::hash($manifest);
+        $manifest['signatures'] = $this->manifestAuditSignatures($ctx->tenant->id, $manifest, $revision, $drawer);
+        $this->storage->write($ctx->tenant->id, (string) $pdf['meta']['sha256'], $pdf['bytes']);
+        $this->saveManifestRow($manifest);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function showManifest(AuthContextDTO $ctx, string $manifestId): array
+    {
+        [$manifest] = $this->manifestReadContext($ctx, $manifestId);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function addManifestSignature(AuthContextDTO $ctx, string $manifestId, array $input): array
+    {
+        [$manifest, $node, $drawer] = $this->manifestWriteContext($ctx, $manifestId);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        if (!empty($manifest['revokedAt'])) {
+            throw HttpException::conflict('A revoked manifest cannot be signed.', 'drawer_manifest_revoked');
+        }
+        $verification = $this->manifestVerification($ctx->tenant->id, $manifest);
+        if (($verification['status'] ?? '') !== 'active') {
+            throw HttpException::conflict('Only active manifests can be signed.', 'drawer_manifest_inactive');
+        }
+        $errors = [];
+        $algorithm = strtoupper(trim((string) ($input['algorithm'] ?? 'ES256')));
+        if ($algorithm !== 'ES256') {
+            $errors['algorithm'] = 'Only detached ES256 (ECDSA P-256) signatures are supported.';
+        }
+        $signatureBase64 = trim((string) ($input['signatureBase64'] ?? ''));
+        if ($signatureBase64 === '') {
+            $errors['signatureBase64'] = 'Provide a base64 detached signature over the manifest hash.';
+        } else {
+            $decoded = base64_decode($signatureBase64, true);
+            if ($decoded === false || $decoded === '' || (strlen($decoded) !== 64 && str_starts_with($decoded, "\x30") === false)) {
+                $errors['signatureBase64'] = 'The detached signature must be base64 ECDSA P-256 (raw 64-byte or DER).';
+            }
+        }
+        $publicKey = is_array($input['publicKeyJwk'] ?? null) ? $input['publicKeyJwk'] : null;
+        $pem = DrawerManifestVerifier::publicKeyPemFromInput($input);
+        if ($pem === null) {
+            $errors['publicKeyJwk'] = 'Provide a valid EC P-256 public key JWK or PEM certificate/public key.';
+        }
+        $keyLabel = trim((string) ($input['keyLabel'] ?? 'Browser signing key'));
+        if (mb_strlen($keyLabel) > 100) {
+            $errors['keyLabel'] = 'Key label must be 100 characters or fewer.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $probe = ['algorithm' => $algorithm, 'publicKeyPem' => $pem];
+        if ($publicKey !== null) {
+            $probe['publicKeyJwk'] = $publicKey;
+        }
+        if (!DrawerManifestVerifier::verifyCryptoSignature((string) $manifest['hash'], $signatureBase64, $probe)) {
+            throw HttpException::validation(['signatureBase64' => 'The signature does not verify against the manifest hash.']);
+        }
+        $fingerprint = DrawerManifestVerifier::keyFingerprintFromInput(['publicKeyPem' => $pem]);
+        $user = $this->users->findById($ctx->user->id) ?? $ctx->user;
+        $roles = $this->drawerRoleLabelsForUser($user, $drawer);
+        $signature = [
+            'id' => Ids::new('dsig'),
+            'type' => 'crypto',
+            'algorithm' => $algorithm,
+            'keyLabel' => $keyLabel !== '' ? $keyLabel : 'Signing key',
+            'keyFingerprint' => $fingerprint,
+            'publicKeyPem' => $pem,
+            'publicKeyJwk' => $publicKey,
+            'signatureBase64' => $signatureBase64,
+            'signedHash' => (string) $manifest['hash'],
+            'byId' => $ctx->user->id,
+            'byName' => $ctx->user->name,
+            'role' => $roles !== [] ? implode(', ', $roles) : 'Drawer publisher',
+            'at' => Dates::now(),
+            'revokedAt' => null,
+            'revokedById' => null,
+            'revokedByName' => null,
+            'revokeReason' => null,
+        ];
+        $manifest['signatures'][] = $signature;
+        $this->saveManifestRow($manifest);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function revokeManifestSignature(AuthContextDTO $ctx, string $manifestId, string $signatureId, array $input): array
+    {
+        [$manifest, $node, $drawer, $perms] = $this->manifestWriteContext($ctx, $manifestId);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        $index = null;
+        foreach ((is_array($manifest['signatures'] ?? null) ? $manifest['signatures'] : []) as $i => $signature) {
+            if (($signature['id'] ?? null) === $signatureId) {
+                $index = $i;
+                break;
+            }
+        }
+        if ($index === null) {
+            throw HttpException::notFound('Manifest signature not found.', 'drawer_manifest_signature_not_found');
+        }
+        $signature = $manifest['signatures'][$index];
+        $isSigner = ($signature['byId'] ?? null) === $ctx->user->id;
+        if (!$isSigner && !($perms['publish'] || $perms['manage'])) {
+            throw HttpException::forbidden('Only the signer or a drawer publisher/admin can revoke a signature.');
+        }
+        if (!empty($signature['revokedAt'])) {
+            return $this->manifestPayload($ctx, $manifest);
+        }
+        $reason = trim((string) ($input['reason'] ?? ''));
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+            throw HttpException::validation(['reason' => 'Enter a revocation reason between 3 and 500 characters.']);
+        }
+        $manifest['signatures'][$index]['revokedAt'] = Dates::now();
+        $manifest['signatures'][$index]['revokedById'] = $ctx->user->id;
+        $manifest['signatures'][$index]['revokedByName'] = $ctx->user->name;
+        $manifest['signatures'][$index]['revokeReason'] = $reason;
+        $this->saveManifestRow($manifest);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function revokeManifest(AuthContextDTO $ctx, string $manifestId, array $input): array
+    {
+        [$manifest, $node, $drawer, $perms] = $this->manifestWriteContext($ctx, $manifestId);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        if (!empty($manifest['revokedAt'])) {
+            return $this->manifestPayload($ctx, $manifest);
+        }
+        $reason = trim((string) ($input['reason'] ?? ''));
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+            throw HttpException::validation(['reason' => 'Enter a revocation reason between 3 and 500 characters.']);
+        }
+        $manifest['revokedAt'] = Dates::now();
+        $manifest['revokedById'] = $ctx->user->id;
+        $manifest['revokedByName'] = $ctx->user->name;
+        $manifest['revokeReason'] = $reason;
+        $this->saveManifestRow($manifest);
+        return $this->manifestPayload($ctx, $manifest);
+    }
+
+    /** @return array<string, mixed> */
+    public function verifyManifest(AuthContextDTO $ctx, string $manifestId): array
+    {
+        [$manifest] = $this->manifestReadContext($ctx, $manifestId);
+        $payload = $this->manifestPayload($ctx, $manifest);
+        return [
+            'id' => $manifest['id'],
+            'hash' => $manifest['hash'],
+            'status' => $payload['status'],
+            'verification' => $payload['verification'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function manifestBundle(AuthContextDTO $ctx, string $manifestId): array
+    {
+        [$manifest] = $this->manifestReadContext($ctx, $manifestId);
+        $revision = $this->repo->findRevision($ctx->tenant->id, (string) $manifest['revisionId']);
+        $payload = $this->manifestPayload($ctx, $manifest);
+        $bundle = [
+            'schema' => 'tiny-tickets-drawer-manifest-bundle-v1',
+            'exportedAt' => Dates::now(),
+            'manifest' => $manifest,
+            'revision' => $revision !== null ? $this->manifestRevisionData($revision) : null,
+            'pdf' => is_array($manifest['pdf'] ?? null) ? array_merge($manifest['pdf'], [
+                'downloadPath' => '/api/drawer/manifests/' . rawurlencode((string) $manifest['id']) . '/pdf',
+            ]) : null,
+            'verificationInstructions' => [
+                'Recompute the manifest content hash over schema, revisionHash, revisionNumber, title, message, authorName, revisionCreatedAt, sorted attachment metadata, normalised workflow events, connectorSnapshots and PDF metadata.',
+                'Compare the recomputed SHA-256 hash with manifest.hash and verify revision.hash against the referenced revision title, Markdown and attachment list.',
+                'Verify every audit signature signedHash equals manifest.hash; audit signatures are identity audit records, not cryptographic signatures.',
+                'Verify every non-revoked crypto ES256 signature over the lowercase hex manifest hash with the included public key (WebCrypto ECDSA P-256 / SHA-256).',
+                'Download the registered PDF snapshot separately (or include it when verifying) and compare its SHA-256 and byte length with manifest.pdf.',
+                'Run: php bin/verify-drawer-manifest <bundle.json> [--pdf=<snapshot.pdf>]',
+            ],
+            'verification' => $payload['verification'],
+        ];
+        return $bundle;
+    }
+
+    /** @return array{filename:string,mime:string,bytes:string,sha256:string,sizeBytes:int} */
+    public function manifestPdf(AuthContextDTO $ctx, string $manifestId): array
+    {
+        [$manifest] = $this->manifestReadContext($ctx, $manifestId);
+        if (!is_array($manifest['pdf'] ?? null)) {
+            throw HttpException::notFound('No PDF snapshot is registered on this manifest.', 'drawer_manifest_pdf_missing');
+        }
+        $sha = (string) ($manifest['pdf']['sha256'] ?? '');
+        $bytes = $sha !== '' ? $this->storage->read($ctx->tenant->id, $sha) : null;
+        if ($bytes === null) {
+            throw HttpException::notFound('The registered PDF snapshot is missing from storage.', 'drawer_manifest_pdf_missing');
+        }
+        if (!hash_equals($sha, hash('sha256', $bytes))) {
+            throw HttpException::conflict('The registered PDF snapshot failed its integrity check.', 'drawer_manifest_pdf_integrity');
+        }
+        return [
+            'filename' => (string) ($manifest['pdf']['filename'] ?? 'snapshot.pdf'),
+            'mime' => 'application/pdf',
+            'bytes' => $bytes,
+            'sha256' => $sha,
+            'sizeBytes' => strlen($bytes),
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function exportManifestsForTenant(string $tenantId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::MANIFEST_FILE, self::MANIFEST_DOC);
+        $out = [];
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @param array<string, string> $drawerMap
+     * @param array<string, string> $nodeMap
+     * @param array<string, string> $revisionMap
+     * @param array<string, string> $userMap
+     * @param array<int, string> $warnings
+     */
+    public function importManifests(array $rows, string $tenantId, array $drawerMap, array $nodeMap, array $revisionMap, array $userMap, bool $dry = false, array &$warnings = []): int
+    {
+        if ($this->store === null) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($rows as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedNode = $this->mapId($raw['nodeId'] ?? null, $nodeMap);
+            $mappedDrawer = $this->mapId($raw['drawerId'] ?? null, $drawerMap);
+            $mappedRevision = $this->mapId($raw['revisionId'] ?? null, $revisionMap);
+            if ($mappedNode === null || $mappedDrawer === null || $mappedRevision === null) {
+                continue;
+            }
+            $revision = $this->repo->findRevision($tenantId, $mappedRevision);
+            if ($revision === null) {
+                continue;
+            }
+            if (is_array($raw['pdf'] ?? null)) {
+                $sha = (string) ($raw['pdf']['sha256'] ?? '');
+                $bytes = $sha !== '' ? $this->storage->read($tenantId, $sha) : null;
+                if ($bytes === null || !hash_equals($sha, hash('sha256', $bytes))) {
+                    $warnings[] = sprintf('Skipped manifest %s because its PDF snapshot blob was missing or failed integrity validation.', (string) $raw['id']);
+                    continue;
+                }
+            }
+            $oldHash = (string) ($raw['hash'] ?? '');
+            $raw['tenantId'] = $tenantId;
+            $raw['drawerId'] = $mappedDrawer;
+            $raw['nodeId'] = $mappedNode;
+            $raw['revisionId'] = $mappedRevision;
+            $raw['revisionHash'] = $revision->hash;
+            $raw['revisionStatus'] = $revision->status;
+            $raw['revisionNumber'] = $revision->revisionNumber;
+            $raw['title'] = $revision->title;
+            $raw['message'] = $revision->message;
+            $raw['authorId'] = $this->mapId($revision->authorId, $userMap) ?? ($raw['authorId'] ?? null);
+            $raw['authorName'] = $revision->authorName;
+            $raw['revisionCreatedAt'] = $revision->createdAt;
+            $raw['attachments'] = array_values($revision->attachments);
+            $workflow = [];
+            foreach ($revision->workflow as $event) {
+                $event['byId'] = $this->mapId($event['byId'] ?? null, $userMap) ?? ($event['byId'] ?? null);
+                $workflow[] = $event;
+            }
+            $raw['workflow'] = $workflow;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? ($raw['createdById'] ?? null);
+            $raw['revokedById'] = $this->mapId($raw['revokedById'] ?? null, $userMap);
+            $newHash = DrawerManifestVerifier::hash($raw);
+            $raw['hash'] = $newHash;
+            $signatures = [];
+            foreach ((is_array($raw['signatures'] ?? null) ? $raw['signatures'] : []) as $signature) {
+                if (!is_array($signature)) {
+                    continue;
+                }
+                $type = (string) ($signature['type'] ?? '');
+                if ($type === 'audit') {
+                    $signature['id'] = Ids::new('dsig');
+                    $signature['byId'] = $this->mapId($signature['byId'] ?? null, $userMap) ?? ($signature['byId'] ?? null);
+                    $signature['signedHash'] = $newHash;
+                    $signature['revokedById'] = $this->mapId($signature['revokedById'] ?? null, $userMap);
+                    $signatures[] = $signature;
+                } elseif ($type === 'crypto') {
+                    $signature['id'] = Ids::new('dsig');
+                    $signature['byId'] = $this->mapId($signature['byId'] ?? null, $userMap) ?? ($signature['byId'] ?? null);
+                    $signature['signedHash'] = $newHash;
+                    $signature['revokedById'] = $this->mapId($signature['revokedById'] ?? null, $userMap);
+                    if ($oldHash === $newHash && DrawerManifestVerifier::verifyCryptoSignature($newHash, (string) ($signature['signatureBase64'] ?? ''), $signature)) {
+                        $signatures[] = $signature;
+                    } else {
+                        $warnings[] = sprintf('Omitted a cryptographic signature on cloned manifest %s because the manifest content hash changed during import.', (string) $raw['id']);
+                    }
+                }
+            }
+            $raw['signatures'] = $signatures;
+            $raw['id'] = Ids::new('dman');
+            $count++;
+            if (!$dry) {
+                $this->saveManifestRow($raw);
+            }
+        }
+        return $count;
+    }
+
+    private function manifestPdfInputBytes(array $input): ?string
+    {
+        if (is_string($input['pdfBytes'] ?? null)) {
+            return $input['pdfBytes'];
+        }
+        if (is_string($input['pdfBase64'] ?? null)) {
+            $encoded = trim($input['pdfBase64']);
+            if ($encoded === '') {
+                return null;
+            }
+            $decoded = base64_decode($encoded, true);
+            if ($decoded === false) {
+                throw HttpException::validation(['pdfBase64' => 'The PDF snapshot must be valid base64 data.']);
+            }
+            return $decoded;
+        }
+        return null;
+    }
+
+    /** @return array{meta:array<string,mixed>|null,bytes:string|null} */
+    private function parseManifestPdf(array $input, string $tenantId, string $fallbackTitle): array
+    {
+        $bytes = $this->manifestPdfInputBytes($input);
+        if ($bytes === null) {
+            return ['meta' => null, 'bytes' => null];
+        }
+        if ($bytes === '') {
+            throw HttpException::validation(['pdfBase64' => 'The PDF snapshot is empty.']);
+        }
+        $limits = $this->limits();
+        if (strlen($bytes) > (int) $limits['effectiveMaxBytes']) {
+            throw HttpException::validation(['pdfBase64' => sprintf('The PDF snapshot exceeds the %d byte upload limit.', (int) $limits['effectiveMaxBytes'])]);
+        }
+        if (!str_starts_with($bytes, '%PDF-')) {
+            throw HttpException::validation(['pdfBase64' => 'The uploaded snapshot is not a PDF document.']);
+        }
+        $filename = trim((string) ($input['pdfFilename'] ?? $input['filename'] ?? ''));
+        $filename = $filename !== '' ? basename(str_replace('\\', '/', $filename)) : '';
+        $filename = preg_replace('/[^\x20-\x7E]/', '_', $filename) ?? 'snapshot.pdf';
+        $filename = str_replace(['"', '/', '\\'], '_', trim($filename));
+        if ($filename === '' || $filename === '.') {
+            $filename = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $fallbackTitle), '-') . '.pdf';
+        }
+        if (!str_ends_with(strtolower($filename), '.pdf')) {
+            $filename .= '.pdf';
+        }
+        if (strlen($filename) > 200) {
+            $filename = substr($filename, 0, 196) . '.pdf';
+        }
+        return [
+            'meta' => [
+                'filename' => $filename,
+                'mime' => 'application/pdf',
+                'sizeBytes' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+            ],
+            'bytes' => $bytes,
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function manifestAuditSignatures(string $tenantId, array $manifest, DrawerRevisionDTO $revision, DrawerDTO $drawer): array
+    {
+        $rows = [];
+        foreach ($revision->workflow as $event) {
+            $action = (string) ($event['action'] ?? '');
+            if (!in_array($action, ['approved', 'published'], true)) {
+                continue;
+            }
+            $userId = (string) ($event['byId'] ?? '');
+            $user = $userId !== '' ? $this->users->findById($userId) : null;
+            $roles = $user !== null ? $this->drawerRoleLabelsForUser($user, $drawer) : [];
+            if ($roles === [] && $user !== null) {
+                foreach ($user->roles as $role) {
+                    if (str_contains($role, 'doc_drawer')) {
+                        $roles[] = ucfirst(str_replace('drawer_', '', substr($role, strrpos($role, ':') + 1)));
+                    }
+                }
+            }
+            $rows[] = [
+                'id' => Ids::new('dsig'),
+                'type' => 'audit',
+                'action' => $action,
+                'byId' => $userId !== '' ? $userId : null,
+                'byName' => (string) ($event['byName'] ?? ''),
+                'role' => $roles !== [] ? implode(', ', array_values(array_unique($roles))) : 'Drawer participant',
+                'at' => (string) ($event['at'] ?? ''),
+                'note' => (string) ($event['note'] ?? ''),
+                'selfApproved' => (bool) ($event['selfApproved'] ?? false),
+                'signedHash' => (string) $manifest['hash'],
+                'revokedAt' => null,
+                'revokedById' => null,
+                'revokedByName' => null,
+                'revokeReason' => null,
+            ];
+        }
+        return $rows;
+    }
+
+    /** @return array<string, mixed> */
+    private function manifestPayload(AuthContextDTO $ctx, array $manifest): array
+    {
+        $verification = $this->manifestVerification($ctx->tenant->id, $manifest);
+        $payload = $manifest;
+        $payload['status'] = $verification['status'];
+        $payload['active'] = $verification['active'];
+        $payload['verification'] = $verification;
+        return $payload;
+    }
+
+    /** @return array<string, mixed> */
+    private function manifestVerification(string $tenantId, array $manifest): array
+    {
+        $revision = $this->repo->findRevision($tenantId, (string) ($manifest['revisionId'] ?? ''));
+        $pdfBytes = null;
+        if (is_array($manifest['pdf'] ?? null)) {
+            $sha = (string) ($manifest['pdf']['sha256'] ?? '');
+            if ($sha !== '') {
+                $pdfBytes = $this->storage->read($tenantId, $sha);
+            }
+        }
+        $revisionData = $revision !== null ? $this->manifestRevisionData($revision) : null;
+        return DrawerManifestVerifier::verifyRecord($manifest, $revisionData, $pdfBytes, true);
+    }
+
+    /** @return array<string, mixed> */
+    private function manifestRevisionData(DrawerRevisionDTO $revision): array
+    {
+        return [
+            'id' => $revision->id,
+            'tenantId' => $revision->tenantId,
+            'drawerId' => $revision->drawerId,
+            'nodeId' => $revision->nodeId,
+            'revisionNumber' => $revision->revisionNumber,
+            'parentRevisionId' => $revision->parentRevisionId,
+            'hash' => $revision->hash,
+            'title' => $revision->title,
+            'markdown' => $revision->markdown,
+            'message' => $revision->message,
+            'attachments' => array_values($revision->attachments),
+            'authorId' => $revision->authorId,
+            'authorName' => $revision->authorName,
+            'createdAt' => $revision->createdAt,
+            'status' => $revision->status,
+            'workflow' => array_values($revision->workflow),
+        ];
+    }
+
+    private function manifestVisibleTo(AuthContextDTO $ctx, array $manifest, bool $canSeeDrafts): bool
+    {
+        $revision = $this->repo->findRevision($ctx->tenant->id, (string) ($manifest['revisionId'] ?? ''));
+        if ($revision === null) {
+            return false;
+        }
+        return $canSeeDrafts || in_array($revision->status, ['published', 'superseded'], true);
+    }
+
+    /** @return array{0:array<string,mixed>,1:DrawerDTO} */
+    private function manifestReadContext(AuthContextDTO $ctx, string $manifestId): array
+    {
+        $manifest = $this->findManifestRow($ctx->tenant->id, $manifestId);
+        if ($manifest === null) {
+            throw HttpException::notFound('Snapshot manifest not found.', 'drawer_manifest_not_found');
+        }
+        $node = $this->findNodeOrFail($ctx, (string) $manifest['nodeId']);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $this->access->requireView($ctx, $drawer);
+        $perms = $this->requireNodeVisible($ctx, $drawer, $node);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if (!$this->manifestVisibleTo($ctx, $manifest, $this->nodeDraftAccess($perms))) {
+            throw HttpException::notFound('Snapshot manifest not found.', 'drawer_manifest_not_found');
+        }
+        return [$manifest, $drawer, $node, $perms];
+    }
+
+    /** @return array{0:array<string,mixed>,1:DrawerNodeDTO,2:DrawerDTO,3:array<string,bool>} */
+    private function manifestWriteContext(AuthContextDTO $ctx, string $manifestId): array
+    {
+        $manifest = $this->findManifestRow($ctx->tenant->id, $manifestId);
+        if ($manifest === null) {
+            throw HttpException::notFound('Snapshot manifest not found.', 'drawer_manifest_not_found');
+        }
+        $node = $this->findNodeOrFail($ctx, (string) $manifest['nodeId']);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $perms = $this->requireNodeVisible($ctx, $drawer, $node, $nodes);
+        if ($node->archived) {
+            throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
+        }
+        if (!($perms['publish'] || $perms['manage'])) {
+            throw HttpException::forbidden('Only drawer publishers or admins can manage snapshot manifests.');
+        }
+        return [$manifest, $node, $drawer, $perms];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function manifestsForNode(string $tenantId, string $nodeId): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->exportManifestsForTenant($tenantId) as $row) {
+            if (($row['nodeId'] ?? null) === $nodeId) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findManifestRow(string $tenantId, string $id): ?array
+    {
+        if ($this->store === null) {
+            return null;
+        }
+        $doc = $this->store->readTenant($tenantId, self::MANIFEST_FILE, self::MANIFEST_DOC);
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId && ($row['id'] ?? null) === $id) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    private function saveManifestRow(array $manifest): void
+    {
+        if ($this->store === null) {
+            throw HttpException::conflict('Snapshot manifest storage is unavailable.', 'drawer_manifest_storage_unavailable');
+        }
+        $id = (string) ($manifest['id'] ?? '');
+        $tenantId = (string) ($manifest['tenantId'] ?? '');
+        $this->store->mutateTenant($tenantId, self::MANIFEST_FILE, static function (array &$doc) use ($id, $tenantId, $manifest): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($items as $index => $existing) {
+                if (is_array($existing) && ($existing['tenantId'] ?? null) === $tenantId && ($existing['id'] ?? null) === $id) {
+                    $items[$index] = $manifest;
+                    $doc['items'] = array_values($items);
+                    return;
+                }
+            }
+            $items[] = $manifest;
+            $doc['items'] = array_values($items);
+        }, self::MANIFEST_DOC);
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -2019,6 +2736,17 @@ final class DrawerService
                 'isPublished' => $r->id === ($published?->id),
                 'isDraft' => $r->id === ($current?->id) && $r->status !== 'published',
             ], $visibleRevisions);
+            $detail['permissions']['canCreateManifest'] = ($nodePerms['publish'] || $nodePerms['manage'])
+                && !$drawer->archived
+                && array_filter($revisions, static fn (DrawerRevisionDTO $r): bool => in_array($r->status, ['approved', 'published'], true)) !== [];
+            $visibleManifests = [];
+            foreach ($this->manifestsForNode($ctx->tenant->id, $node->id) as $manifestRow) {
+                if ($this->manifestVisibleTo($ctx, $manifestRow, $canSeeDrafts)) {
+                    $visibleManifests[] = $this->manifestPayload($ctx, $manifestRow);
+                }
+            }
+            usort($visibleManifests, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')));
+            $detail['manifests'] = $visibleManifests;
             if ($canSeeDrafts && $current !== null) {
                 $detail['permissions']['canSubmit'] = $canEdit && in_array($current->status, ['draft', 'changes_requested'], true);
                 $detail['permissions']['canWithdraw'] = $canEdit && $current->status === 'in_review' && ($current->authorId === $ctx->user->id || $canManage);

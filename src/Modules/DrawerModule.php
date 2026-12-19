@@ -48,6 +48,16 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/comments/{id}/reopen', fn (Request $r, array $p) => $controller->reopenComment($r, $p));
         $router->delete('/api/drawer/comments/{id}', fn (Request $r, array $p) => $controller->deleteComment($r, $p));
         $router->post('/api/drawer/nodes/{id}/files', fn (Request $r, array $p) => $controller->uploadFileVersion($r, $p));
+        $router->get('/api/drawer/nodes/{id}/manifests', fn (Request $r, array $p) => $controller->listManifests($r, $p));
+        $router->post('/api/drawer/nodes/{id}/manifests', fn (Request $r, array $p) => $controller->createManifest($r, $p));
+        $router->get('/api/drawer/manifests/{id}', fn (Request $r, array $p) => $controller->showManifest($r, $p));
+        $router->post('/api/drawer/manifests/{id}/pdf', fn (Request $r, array $p) => $controller->attachManifestPdf($r, $p));
+        $router->get('/api/drawer/manifests/{id}/pdf', fn (Request $r, array $p) => $controller->manifestPdf($r, $p));
+        $router->get('/api/drawer/manifests/{id}/bundle', fn (Request $r, array $p) => $controller->manifestBundle($r, $p));
+        $router->post('/api/drawer/manifests/{id}/signatures', fn (Request $r, array $p) => $controller->addManifestSignature($r, $p));
+        $router->post('/api/drawer/manifests/{id}/signatures/{sigId}/revoke', fn (Request $r, array $p) => $controller->revokeManifestSignature($r, $p));
+        $router->post('/api/drawer/manifests/{id}/revoke', fn (Request $r, array $p) => $controller->revokeManifest($r, $p));
+        $router->get('/api/drawer/manifests/{id}/verify', fn (Request $r, array $p) => $controller->verifyManifest($r, $p));
         $router->get('/api/drawer/files/{id}/content', fn (Request $r, array $p) => $controller->fileContent($r, $p));
     }
 

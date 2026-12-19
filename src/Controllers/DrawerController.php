@@ -63,6 +63,79 @@ final class DrawerController
         return Response::json(['data' => $this->drawers->deleteComment($this->ctx(), (string) $p['id'])]);
     }
 
+
+    public function listManifests(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->listManifests($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function createManifest(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->createManifest($this->ctx(), (string) $p['id'], $r->json())], 201);
+    }
+
+    public function showManifest(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->showManifest($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function attachManifestPdf(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->attachManifestPdf($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
+    public function addManifestSignature(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->addManifestSignature($this->ctx(), (string) $p['id'], $r->json())], 201);
+    }
+
+    public function revokeManifestSignature(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->revokeManifestSignature($this->ctx(), (string) $p['id'], (string) $p['sigId'], $r->json())]);
+    }
+
+    public function revokeManifest(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->revokeManifest($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
+    public function verifyManifest(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->verifyManifest($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function manifestPdf(Request $r, array $p): Response
+    {
+        $payload = $this->drawers->manifestPdf($this->ctx(), (string) $p['id']);
+        $filename = $payload['filename'];
+        $ascii = preg_replace('/[^\x20-\x7E]/', '_', $filename) ?? 'snapshot.pdf';
+        $ascii = str_replace(['\\', '"'], ['_', "'"], $ascii);
+        $download = ($r->queryString('download', '') ?? '') !== '';
+        $disposition = sprintf("%s; filename=\"%s\"; filename*=UTF-8''%s", $download ? 'attachment' : 'inline', $ascii, rawurlencode($filename));
+        return new Response(200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) $payload['sizeBytes'],
+            'Content-Disposition' => $disposition,
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'Cache-Control' => 'private, no-store',
+        ], $payload['bytes']);
+    }
+
+    public function manifestBundle(Request $r, array $p): Response
+    {
+        $bundle = $this->drawers->manifestBundle($this->ctx(), (string) $p['id']);
+        $bytes = (string) json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $filename = 'drawer-manifest-' . preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $p['id']) . '.json';
+        return new Response(200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], $bytes);
+    }
+
     private function ctx()
     {
         $ctx = $this->auth->requireContext();

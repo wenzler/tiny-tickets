@@ -189,6 +189,7 @@ final class TenantTransferService
             $drawerNodes = [];
             $drawerRevisions = [];
             $drawerFiles = [];
+            $drawerManifests = [];
             $drawerBlobs = [];
             foreach ($this->app->drawersRepo->drawersForTenant($tenantId) as $drawer) {
                 $drawerDrawers[] = $drawer->toArray();
@@ -212,9 +213,26 @@ final class TenantTransferService
             }
             $sections['drawerDrawers'] = $drawerDrawers;
             $sections['drawerNodes'] = $drawerNodes;
+            $drawerManifests = $this->app->drawerService->exportManifestsForTenant($tenantId);
+            foreach ($drawerManifests as $manifest) {
+                if (!is_array($manifest) || !is_array($manifest['pdf'] ?? null)) {
+                    continue;
+                }
+                $sha = (string) ($manifest['pdf']['sha256'] ?? '');
+                if ($sha === '' || isset($drawerBlobs[$sha])) {
+                    continue;
+                }
+                $bytes = $this->app->drawerStorage->read($tenantId, $sha);
+                if ($bytes !== null && hash_equals($sha, hash('sha256', $bytes))) {
+                    $drawerBlobs[$sha] = base64_encode($bytes);
+                } else {
+                    $warnings[] = sprintf('Drawer manifest PDF %s for manifest %s is missing or failed its integrity check and was skipped.', (string) ($manifest['pdf']['filename'] ?? $sha), (string) ($manifest['id'] ?? ''));
+                }
+            }
             $sections['drawerRevisions'] = $drawerRevisions;
             $sections['drawerFiles'] = $drawerFiles;
             $sections['drawerBlobs'] = $drawerBlobs;
+            $sections['drawerManifests'] = $drawerManifests;
             $sections['drawerComments'] = $this->app->drawerService->exportCommentsForTenant($tenantId);
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['privacyRequests'] = $this->app->privacyRequests->exportForTenant($tenantId);
@@ -2211,6 +2229,19 @@ final class TenantTransferService
                 $revisionMap,
                 $userMap,
                 $dry
+            );
+        }
+        $counts['drawerManifests'] = 0;
+        if (is_array($sections['drawerManifests'] ?? null) && $sections['drawerManifests'] !== []) {
+            $counts['drawerManifests'] = $this->app->drawerService->importManifests(
+                array_values(array_filter($sections['drawerManifests'], 'is_array')),
+                $realTarget,
+                $drawerMap,
+                $nodeMap,
+                $revisionMap,
+                $userMap,
+                $dry,
+                $warnings
             );
         }
 

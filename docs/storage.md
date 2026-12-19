@@ -116,7 +116,7 @@ Use `--replace` only for an explicit deliberate rebuild of an existing target da
 
 **Backup/restore and rollback:** back up the SQLite file with `sqlite3 <db> ".backup '<backup-file>'"` or copy the database while the app is stopped (WAL/SHM sidecars must be moved with it if using a raw copy). To roll back, stop the app, restore the pre-migration JSON data directory from backup and switch `TINY_TICKETS_STORAGE=json`; the JSON tree is left intact by migration (the migration tool only reads it and creates `storage.sqlite`).
 
-**Limitations:** SQLite is the single-node relational upgrade path; PostgreSQL/partitioning (#18), scoped full-text search (#19), durable background jobs (#20) and reporting read-model aggregates (#21) remain on the backlog. Blob files remain outside the database (as in the JSON backend), and migrations are offline (no runtime dual-reader/shim).
+**Limitations:** SQLite is the single-node relational upgrade path; PostgreSQL/partitioning (#18), scoped full-text search (#19), durable background jobs (#20) and scheduled report delivery remain on the backlog. Bounded reporting read models, KPI aggregates, CSV exports and offline snapshots are implemented (see [`reporting.md`](reporting.md)). Blob files remain outside the database (as in the JSON backend), and migrations are offline (no runtime dual-reader/shim).
 
 ## Troubleshooting empty lists
 
