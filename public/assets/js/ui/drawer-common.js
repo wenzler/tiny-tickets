@@ -59,7 +59,7 @@ function connectorFigureHtml(config, lineNo) {
   const mode = config.mode === 'live' ? 'live' : 'snapshot';
   const normalized = {
     connector: String(config.connector || ''),
-    operation: String(config.operation || ''),
+    operation: String(config.operation || (String(config.connector || '').startsWith('scope_crepe.') ? 'items' : '')),
     mode,
     title: config.title != null ? String(config.title).trim() : '',
     params: config.params && typeof config.params === 'object' && !Array.isArray(config.params) ? config.params : {},
@@ -203,19 +203,33 @@ export function renderMarkdownHtml(markdown) {
         html += connectorErrorHtml('Invalid connector embed configuration JSON.');
         continue;
       }
-      if (!/^[A-Za-z0-9_]+$/.test(String(config.connector || ''))) {
+      const connectorId = String(config.connector || '');
+      if (!/^[A-Za-z0-9_.-]{1,100}$/.test(connectorId)) {
         html += connectorErrorHtml('Connector embed requires a valid connector id.');
         continue;
       }
-      if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(config.operation || ''))) {
+      const builtInShape = connectorId.startsWith('scope_crepe.');
+      const operation = String(config.operation || (builtInShape ? 'items' : '')).trim();
+      if (!/^[A-Za-z0-9_-]{1,60}$/.test(operation)) {
         html += connectorErrorHtml('Connector embed requires a valid operation id.');
+        continue;
+      }
+      if (builtInShape && !['items', 'default'].includes(operation)) {
+        html += connectorErrorHtml('Built-in Scope Crepe connectors use the items operation.');
         continue;
       }
       if (config.mode != null && !['snapshot', 'live'].includes(String(config.mode))) {
         html += connectorErrorHtml('Connector embed mode must be snapshot or live.');
         continue;
       }
-      html += connectorFigureHtml(config, lineIndex + 1);
+      const params = config.params && typeof config.params === 'object' && !Array.isArray(config.params) ? { ...config.params } : {};
+      if (builtInShape) {
+        Object.entries(config).forEach(([key, value]) => {
+          if (['connector', 'operation', 'mode', 'title', 'params'].includes(key)) return;
+          if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') params[key] = String(value);
+        });
+      }
+      html += connectorFigureHtml({ ...config, operation, params }, lineIndex + 1);
       continue;
     }
     if (fenceChar === null && /^[ \t]*:::drawio(?:\b|\{)/.test(line)) {

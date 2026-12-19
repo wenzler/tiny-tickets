@@ -1548,7 +1548,23 @@ final class DemoSeeder
                     }
                 }
             }
-            // 13) Inactive sample external connector definition (credentials are added by administrators in the Connectors modal).
+            // 13) Built-in Scope Crepe project-items connector embed snapshot page.
+            $verProjectId = null;
+            foreach ($this->app->projectsRepo->forTenant($this->tenantId) as $project) {
+                if ($project->key === 'VER') {
+                    $verProjectId = $project->id;
+                    break;
+                }
+            }
+            if ($verProjectId !== null) {
+                $scopeConnectorPage = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                    'type' => 'page', 'title' => 'Scope Crepe connector embed verification', 'parentId' => $filesFolder['node']['id'],
+                    'markdown' => "# Scope Crepe connector embed verification\n\nThis published revision freezes a built-in Scope Crepe project-items connector table:\n\n:::connector{\"connector\":\"scope_crepe.project_items\",\"projectId\":\"" . $verProjectId . "\",\"mode\":\"snapshot\",\"title\":\"VER project items\"}\n",
+                    'message' => 'Scope Crepe built-in connector embed verification fixture',
+                ]);
+                $publish($scopeConnectorPage['node']['id']);
+            }
+            // 14) Inactive sample external connector definition (credentials are added by administrators in the Connectors modal).
             if ($this->app->drawerConnectors->exportConnectorsForTenant($this->tenantId) === []) {
                 $this->app->drawerConnectors->createConnector($ctx, [
                     'name' => 'Example Jira (inactive sample)',

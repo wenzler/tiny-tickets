@@ -1142,7 +1142,10 @@ test('Doc Drawer editor inserts connector snapshot/live blocks from configured c
     listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
     listDrawerConnectorOptions: async () => {
       optionsCalls.push(true);
-      return { connectors: [{ id: 'dcon_json', name: 'Mock JSON', type: 'http_json', description: 'JSON feed', operations: [{ id: 'items', label: 'List items', requiredParams: ['q'], allowedParams: ['q'] }] }], total: 1 };
+      return { connectors: [
+        { id: 'dcon_json', name: 'Mock JSON', type: 'http_json', description: 'JSON feed', operations: [{ id: 'items', label: 'List items', requiredParams: ['q'], allowedParams: ['q'] }] },
+        { id: 'scope_crepe.project_items', name: 'Scope Crepe project items', type: 'scope_crepe', description: 'Project items', builtin: true, operations: [{ id: 'items', label: 'Project items table', requiredParams: ['projectId'], allowedParams: ['projectId', 'type', 'status'] }] },
+      ], total: 2 };
     },
     listDrawerDiagrams: async () => ({ diagrams: [], total: 0 }),
     saveDrawerPage: async (id, payload) => { saved.push({ id, payload }); return pageDetail(); },
@@ -1179,10 +1182,71 @@ test('Doc Drawer editor inserts connector snapshot/live blocks from configured c
   modal.querySelector('#drawer-insert-connector-params').value = '{"q":"hello"}';
   modal.querySelector('[data-drawer-modal-submit]').click();
   await waitFor(() => !document.querySelector('.modal.show'));
-  assert.equal(optionsCalls.length, 1);
+  // Insert a built-in Scope Crepe connector block using top-level project filter fields.
+  document.querySelector('[data-action="insert-connector"]').click();
+  const builtinModal = await waitFor(() => document.querySelector('.modal.show'));
+  builtinModal.querySelector('#drawer-insert-connector-id').value = 'scope_crepe.project_items';
+  builtinModal.querySelector('#drawer-insert-connector-id').dispatchEvent(new Event('change'));
+  await waitFor(() => builtinModal.querySelector('#drawer-insert-connector-operation').value === 'items');
+  builtinModal.querySelector('#drawer-insert-connector-mode').value = 'snapshot';
+  builtinModal.querySelector('#drawer-insert-connector-title').value = 'Scoped items';
+  builtinModal.querySelector('#drawer-insert-connector-params').value = '{"projectId":"prj_1","type":"story"}';
+  builtinModal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+  assert.equal(optionsCalls.length, 2);
   document.querySelector('[data-action="save-page"]').click();
   await waitFor(() => saved.length === 1);
   assert.match(saved[0].payload.markdown, /:::connector\{"connector":"dcon_json","operation":"items","mode":"snapshot","title":"Frozen items","params":\{"q":"hello"\}\}/);
+  assert.match(saved[0].payload.markdown, /:::connector\{"connector":"scope_crepe.project_items","mode":"snapshot","title":"Scoped items","projectId":"prj_1","type":"story"\}/);
+});
+
+test('Doc Drawer built-in Scope Crepe connector embeds render scoped project item snapshot and live backlog tables', async () => {
+  const base = pageDetail();
+  const markdown = "# Scope connector page\n\n:::connector{\"connector\":\"scope_crepe.project_items\",\"projectId\":\"prj_1\",\"mode\":\"snapshot\",\"title\":\"Scoped items\"}\n\n:::connector{\"connector\":\"scope_crepe.backlog\",\"projectId\":\"prj_1\",\"order\":\"reference\",\"direction\":\"desc\",\"mode\":\"live\",\"title\":\"Live backlog\"}\n";
+  const snapshotEntry = {
+    key: 'line:3', connectorId: 'scope_crepe.project_items', connectorName: 'Scope Crepe project items', type: 'scope_crepe', operation: 'items', title: 'Scoped items', mode: 'snapshot', fetchedAt: '2026-02-10T12:00:00Z', truncated: false,
+    payload: { kind: 'table', columns: [{ key: 'reference', label: 'Reference' }, { key: 'title', label: 'Title' }, { key: 'statusLabel', label: 'Status' }], rows: [{ reference: 'SC-0001', title: 'Scoped snapshot story', statusLabel: 'Ready' }], total: 1, truncated: false },
+  };
+  const publishedRevision = { ...base.revision, status: 'published', markdown, connectorSnapshots: [snapshotEntry] };
+  const page = {
+    ...base,
+    node: { ...base.node, currentRevisionId: 'drev_2', publishedRevisionId: 'drev_2' },
+    revision: publishedRevision,
+    publishedRevision,
+    permissions: { ...base.permissions, canCreateManifest: false, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    workflow: { status: 'published' },
+    revisions: [{ ...base.revisions[0], id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published', isCurrent: true }],
+    manifests: [],
+  };
+  const calls = [];
+  stubDataSource({
+    getDrawerNode: async () => page,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async () => ({ comments: [], permissions: { canComment: false, canResolve: false }, revisionId: 'drev_2' }),
+    listDrawerManifests: async (nodeId) => ({ nodeId, drawerId: 'drw_1', revisionId: 'drev_2', total: 0, manifests: [], permissions: { canCreate: false, canSign: false, canManage: false, canSeeDrafts: false } }),
+    invokeDrawerConnector: async (nodeId, connectorId, payload) => {
+      calls.push({ nodeId, connectorId, payload });
+      assert.equal(connectorId, 'scope_crepe.backlog');
+      return { key: null, connectorId, connectorName: 'Scope Crepe project backlog', type: 'scope_crepe', operation: 'items', title: 'Live backlog', mode: 'live', fetchedAt: '2026-02-10T12:05:00Z', truncated: false, payload: { kind: 'table', columns: [{ key: 'reference', label: 'Reference' }, { key: 'title', label: 'Title' }], rows: [{ reference: 'SC-0002', title: 'Live backlog story' }], total: 1, truncated: false } };
+    },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const snapshotFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-key="line:3"]'));
+  await waitFor(() => snapshotFigure.dataset.connectorLoaded === '1');
+  assert.match(snapshotFigure.textContent, /Snapshot/);
+  assert.match(snapshotFigure.textContent, /Scoped items/);
+  assert.match(snapshotFigure.textContent, /Scoped snapshot story/);
+  const liveFigure = await waitFor(() => document.querySelector('[data-connector-embed][data-connector-key="line:5"]'));
+  await waitFor(() => liveFigure.dataset.connectorLoaded === '1');
+  assert.match(liveFigure.textContent, /Live data/);
+  assert.match(liveFigure.textContent, /Live backlog/);
+  assert.match(liveFigure.textContent, /Live backlog story/);
+  assert.equal(calls.length, 1, 'snapshot built-in block does not invoke live proxy');
+  assert.deepEqual(calls[0], {
+    nodeId: 'drn_page',
+    connectorId: 'scope_crepe.backlog',
+    payload: { operation: 'items', params: { projectId: 'prj_1', order: 'reference', direction: 'desc' }, mode: 'live' },
+  });
 });
 
 test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigation', async () => {

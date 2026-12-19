@@ -239,10 +239,17 @@ export async function renderDrawerEditorPage(navCtx) {
           }
           if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Parameters must be a JSON object.');
         }
-        if (!/^[A-Za-z0-9_]+$/.test(connector) || !/^[A-Za-z0-9_-]{1,60}$/.test(operation)) throw new Error('Choose a valid connector and operation.');
-        const config = { connector, operation, mode };
-        if (title) config.title = title;
-        if (Object.keys(params).length) config.params = params;
+        if (!/^[A-Za-z0-9_.-]{1,100}$/.test(connector) || !/^[A-Za-z0-9_-]{1,60}$/.test(operation)) throw new Error('Choose a valid connector and operation.');
+        let config;
+        if (connector.startsWith('scope_crepe.')) {
+          config = { connector, mode };
+          if (title) config.title = title;
+          Object.assign(config, params);
+        } else {
+          config = { connector, operation, mode };
+          if (title) config.title = title;
+          if (Object.keys(params).length) config.params = params;
+        }
         insertEditorMarkdown(':::connector' + JSON.stringify(config));
         toast('Connector block inserted.', { type: 'success', title: 'Insert connector' });
         return true;

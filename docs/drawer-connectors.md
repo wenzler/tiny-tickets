@@ -60,6 +60,23 @@ Markdown pages embed connectors with:
 
 Per-connector rate limiting uses a fixed one-minute window stored in `drawer_connector_usage.json` and returns `429 drawer_connector_rate_limited`. Audit entries live in `drawer_connector_audit.json` (bounded to the last 1000 entries) with action (`connector_created`/`updated`/`deleted`/`tested`/`invoked`), connector id/name/type, operation, mode/node, actor, upstream HTTP status, row count, duration, error code and safe summary; secrets, raw params and raw upstream bodies are never logged.
 
+## Built-in Scope Crepe connectors
+
+The connector registry also exposes internal, credential-free Scope Crepe connectors through the same `:::connector` snapshot/live embed framework and `POST /api/drawer/nodes/{id}/connectors/{connectorId}/invoke` proxy:
+
+- `scope_crepe.project_items` - accessible project work items with optional filters `projectId` (required), `sprintId`, `type`, `status`, `assigneeId` and `search`.
+- `scope_crepe.backlog` - accessible project backlog table with the same filters plus bounded ordering `order` (`rank` default, `reference`, `priority`, `status`, `updated`, `title`) and `direction` (`asc`/`desc`; `updated` defaults to `desc`).
+
+Embed syntax supports top-level filter fields (as well as a nested `params` object) and defaults the operation to `items`:
+
+`:::connector{"connector":"scope_crepe.project_items","projectId":"prj_...","type":"story","status":"ready","mode":"snapshot","title":"Project items"}`
+
+- Execution uses the internal `WorkItemService` and `ProjectService`, so tenant isolation and `ProjectAccessService` visibility/project-role/ACL rules always apply to the caller. Unauthorized projects return `403 forbidden`; missing projects return `404 project_not_found`; drawers without page view are rejected before execution. No external network or credentials are involved.
+- Columns are bounded and escaped: project items show Reference, Type, Title, Status, Priority, Assignee, Sprint, Points and Updated; backlog shows Reference, Type, Title, Status, Priority, Assignee, Sprint, Epic and Points. Rows respect `maxRows`/`maxColumns`, values are stringified/truncated and rendered through Bootstrap Tables.
+- Snapshot mode freezes the table into revision `connectorSnapshots` and signed revision/manifest hashes exactly like external snapshot blocks; live mode fetches at view time, shows the **Live data** badge and is excluded from snapshot data. Adding/changing project work items does not alter an approved snapshot.
+- `GET /api/drawer/connectors/options` includes built-in definitions (`builtin: true`, operations/allowed-required param metadata, no base URL/credentials) alongside active external connectors; the editor **Insert connector** modal lists them and generates top-level filter config for built-in connectors. The admin **Connectors** manager manages only external connector definitions; built-ins are code-managed and always available.
+- Built-in calls are audited (`connectorType: scope_crepe`) and share the connector usage/rate-limit framework. Demo fixtures seed a published **Scope Crepe connector embed verification** page with a frozen `scope_crepe.project_items` snapshot of the `VER` project.
+
 ## Tenant lifecycle and transfer
 
 - `drawer_connectors.json` definitions are exported in full/blueprint bundles **without** `credentialCiphertext`/credentials and imported/cloned with fresh connector ids; a bundle warning reminds administrators to reconfigure credentials.
@@ -70,4 +87,4 @@ Per-connector rate limiting uses a fixed one-minute window stored in `drawer_con
 
 - **Doc Drawer home -> Connectors** opens the admin manager: connector list (type/auth/active/last test badges, operations, rate limit, base URL, description), create/edit form with write-only auth fields, JSON headers/operations editors, active flag, throttle, test operation/params and test result, plus recent audit table. Test/delete/edit actions are available per row.
 - Demo verification fixtures seed an inactive **Example Jira (inactive sample)** connector with no credentials so administrators can inspect the manager and configure/test a real or mock endpoint.
-- PHP tests start a local mock HTTP server and cover SSRF/HTTP/private-network validation, permissions, allowed headers/paths/params, AES-GCM credential encryption/write-only API/export stripping, Jira basic auth + JQL/project operations, generic GET query and POST body templates with bearer auth/column projection, strict HTML sanitization, sanitized upstream failures and oversized responses, rate limiting, snapshot-vs-live embed behavior/hash/manifest freezing, audit, HTTP routes, transfer/clone remapping and deletion. DOM tests cover snapshot/live table hydration, sandboxed HTML iframe, error states, fenced examples, admin connector manager create/test/audit flows and editor insert connector modal.
+- PHP tests start a local mock HTTP server and cover SSRF/HTTP/private-network validation, permissions, allowed headers/paths/params, AES-GCM credential encryption/write-only API/export stripping, Jira basic auth + JQL/project operations, generic GET query and POST body templates with bearer auth/column projection, strict HTML sanitization, sanitized upstream failures and oversized responses, rate limiting, snapshot-vs-live embed behavior/hash/manifest freezing, audit, HTTP routes, transfer/clone remapping and deletion. DOM tests cover snapshot/live table hydration, sandboxed HTML iframe, error states, fenced examples, admin connector manager create/test/audit flows and editor insert connector modal. Built-in connectors are covered by PHP scope/filter/order/authorization/snapshot/live/audit/route tests and DOM snapshot/live built-in embed + editor insertion tests.

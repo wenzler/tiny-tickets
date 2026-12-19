@@ -130,6 +130,7 @@ use TinyTickets\Modules\DrawerModule;
 use TinyTickets\Modules\WorkPlazaModule;
 use TinyTickets\Data\Json\JsonDrawerRepository;
 use TinyTickets\Services\DrawerAccessService;
+use TinyTickets\Services\DrawerBuiltinConnectorService;
 use TinyTickets\Services\DrawerConnectorService;
 use TinyTickets\Services\DrawerService;
 use TinyTickets\Support\DrawerStorage;
@@ -757,7 +758,8 @@ final class App
             $this->drawersRepo,
             $this->drawerAccess,
             isset($config['drawer_connector_transport']) && $config['drawer_connector_transport'] instanceof \TinyTickets\Contracts\HttpTransportInterface ? $config['drawer_connector_transport'] : null,
-            is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null
+            is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null,
+            new DrawerBuiltinConnectorService($this->workItemService, $this->projectService)
         );
         $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors);
         $this->dataChangeService = new DataChangeService($this->store);

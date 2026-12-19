@@ -46,6 +46,7 @@ final class DrawerConnectorService
         private readonly DrawerAccessService $access,
         ?HttpTransportInterface $transport = null,
         ?array $securityOverride = null,
+        private readonly ?DrawerBuiltinConnectorService $builtin = null,
     ) {
         $this->security = DrawerConnectorSecurity::load($config->all(), $securityOverride);
         $this->transport = $transport ?? new DrawerConnectorHttpTransport(
@@ -122,7 +123,9 @@ final class DrawerConnectorService
                 'operations' => $operations,
             ];
         }
-        usort($rows, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        if ($this->builtin !== null) {
+            $rows = array_merge($this->builtin->options(), $rows);
+        }
         return ['connectors' => $rows, 'total' => count($rows)];
     }
 
@@ -298,12 +301,21 @@ final class DrawerConnectorService
         if ($node->type === 'page' && !$canSeeDrafts && $node->publishedRevisionId === null) {
             throw HttpException::notFound('Document has not been published yet.', 'drawer_page_unpublished');
         }
+        $operationId = trim((string) ($input['operation'] ?? ''));
+        $params = is_array($input['params'] ?? null) ? $input['params'] : [];
+        if ($this->builtin !== null && $this->builtin->isBuiltIn($connectorId)) {
+            $entry = $this->executeBuiltinSnapshot($ctx, $connectorId, $operationId !== '' ? $operationId : 'items', $params, 'live', $node->id);
+            $entry['mode'] = 'live';
+            $entry['key'] = null;
+            return $entry;
+        }
+        if (str_starts_with($connectorId, 'scope_crepe.')) {
+            throw HttpException::notFound('Connector not found.', 'drawer_connector_not_found');
+        }
         $connector = $this->findConnectorOrFail($ctx->tenant->id, $connectorId);
         if (empty($connector['active'])) {
             throw HttpException::conflict('This connector is inactive.', 'drawer_connector_inactive');
         }
-        $operationId = trim((string) ($input['operation'] ?? ''));
-        $params = is_array($input['params'] ?? null) ? $input['params'] : [];
         $entry = $this->executeConnectorSnapshot($ctx, $connector, $operationId, $params, 'live', $node->id);
         $entry['mode'] = 'live';
         $entry['key'] = null;
@@ -327,14 +339,24 @@ final class DrawerConnectorService
             if ($block['mode'] !== 'snapshot') {
                 continue;
             }
-            $connector = $this->findConnectorOrFail($ctx->tenant->id, $block['connector']);
-            if (empty($connector['active'])) {
-                throw HttpException::validation(['markdown' => sprintf('Connector "%s" is inactive and cannot snapshot %s.', (string) $connector['name'], $block['title'] ?: $block['operation'])]);
-            }
-            try {
-                $entry = $this->executeConnectorSnapshot($ctx, $connector, $block['operation'], $block['params'], 'snapshot', $nodeId);
-            } catch (HttpException $e) {
-                throw HttpException::validation(['markdown' => sprintf('Connector snapshot failed for "%s": %s', $block['title'] ?: (string) $connector['name'], $e->getMessage())]);
+            if ($this->builtin !== null && $this->builtin->isBuiltIn($block['connector'])) {
+                try {
+                    $entry = $this->executeBuiltinSnapshot($ctx, $block['connector'], $block['operation'], $block['params'], 'snapshot', $nodeId);
+                } catch (HttpException $e) {
+                    throw HttpException::validation(['markdown' => sprintf('Connector snapshot failed for "%s": %s', $block['title'] ?: $block['connector'], $e->getMessage())]);
+                }
+            } elseif (str_starts_with($block['connector'], 'scope_crepe.')) {
+                throw HttpException::validation(['markdown' => sprintf('Connector snapshot failed for "%s": unknown built-in connector.', $block['title'] ?: $block['connector'])]);
+            } else {
+                $connector = $this->findConnectorOrFail($ctx->tenant->id, $block['connector']);
+                if (empty($connector['active'])) {
+                    throw HttpException::validation(['markdown' => sprintf('Connector "%s" is inactive and cannot snapshot %s.', (string) $connector['name'], $block['title'] ?: $block['operation'])]);
+                }
+                try {
+                    $entry = $this->executeConnectorSnapshot($ctx, $connector, $block['operation'], $block['params'], 'snapshot', $nodeId);
+                } catch (HttpException $e) {
+                    throw HttpException::validation(['markdown' => sprintf('Connector snapshot failed for "%s": %s', $block['title'] ?: (string) $connector['name'], $e->getMessage())]);
+                }
             }
             $entry['key'] = 'line:' . $block['line'];
             $entry['title'] = $block['title'] !== '' ? $block['title'] : (string) ($entry['title'] ?? $connector['name']);
@@ -387,13 +409,21 @@ final class DrawerConnectorService
                 continue;
             }
             $connectorId = trim((string) ($config['connector'] ?? ''));
-            if ($connectorId === '' || preg_match('/^[A-Za-z0-9_]+$/', $connectorId) !== 1) {
+            if ($connectorId === '' || preg_match('/^[A-Za-z0-9_.-]{1,100}$/', $connectorId) !== 1) {
                 $errors[] = sprintf('Line %d: connector embed requires a valid connector id.', $lineNo);
                 continue;
             }
+            $isBuiltInShape = str_starts_with($connectorId, 'scope_crepe.');
             $operation = trim((string) ($config['operation'] ?? ''));
+            if ($operation === '' && $isBuiltInShape) {
+                $operation = 'items';
+            }
             if ($operation === '' || preg_match('/^[A-Za-z0-9_-]{1,60}$/', $operation) !== 1) {
                 $errors[] = sprintf('Line %d: connector embed requires a valid operation id.', $lineNo);
+                continue;
+            }
+            if ($isBuiltInShape && !in_array($operation, ['items', 'default'], true)) {
+                $errors[] = sprintf('Line %d: built-in Scope Crepe connectors use operation items.', $lineNo);
                 continue;
             }
             $mode = strtolower(trim((string) ($config['mode'] ?? 'snapshot')));
@@ -407,6 +437,19 @@ final class DrawerConnectorService
                 continue;
             }
             $params = [];
+            $reservedConfigKeys = ['connector', 'operation', 'mode', 'title', 'params'];
+            foreach ($config as $key => $value) {
+                if (!is_string($key) || in_array($key, $reservedConfigKeys, true)) {
+                    continue;
+                }
+                if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,40}$/', $key) || !is_scalar($value)) {
+                    $errors[] = sprintf('Line %d: connector embed contains an invalid top-level filter/param.', $lineNo);
+                    continue 2;
+                }
+                if ($isBuiltInShape) {
+                    $params[$key] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+                }
+            }
             if (array_key_exists('params', $config) && $config['params'] !== null) {
                 if (!is_array($config['params']) || array_is_list($config['params'])) {
                     $errors[] = sprintf('Line %d: connector embed params must be a JSON object.', $lineNo);
@@ -417,7 +460,7 @@ final class DrawerConnectorService
                         $errors[] = sprintf('Line %d: connector embed params contain an invalid key.', $lineNo);
                         continue 2;
                     }
-                    if (!is_scalar($value) || is_bool($value) === false && !is_string($value) && !is_int($value) && !is_float($value)) {
+                    if (!is_scalar($value)) {
                         $errors[] = sprintf('Line %d: connector embed params must be scalar values.', $lineNo);
                         continue 2;
                     }
@@ -520,6 +563,75 @@ final class DrawerConnectorService
             }
         }
         return $count;
+    }
+
+    /** @return array<string, mixed> */
+    private function executeBuiltinSnapshot(AuthContextDTO $ctx, string $connectorId, string $operationId, array $params, string $mode, ?string $nodeId): array
+    {
+        if ($this->builtin === null) {
+            throw HttpException::notFound('Connector not found.', 'drawer_connector_not_found');
+        }
+        if (!in_array($operationId, ['items', 'default'], true)) {
+            throw HttpException::validation(['operation' => 'Built-in Scope Crepe connectors support the items operation.']);
+        }
+        $this->consumeRateLimit((string) $ctx->tenant->id, $connectorId, (int) $this->security['rateLimitPerMinute']);
+        $started = microtime(true);
+        $name = $connectorId === DrawerBuiltinConnectorService::BACKLOG ? 'Scope Crepe project backlog' : 'Scope Crepe project items';
+        try {
+            $payload = $this->builtin->execute(
+                $ctx,
+                $connectorId,
+                $params,
+                (int) $this->security['maxRows'],
+                (int) $this->security['maxColumns']
+            );
+            $duration = (int) round((microtime(true) - $started) * 1000);
+            $entry = [
+                'key' => null,
+                'connectorId' => $connectorId,
+                'connectorName' => $name,
+                'type' => 'scope_crepe',
+                'operation' => 'items',
+                'title' => (string) ($payload['title'] ?? $name),
+                'mode' => $mode,
+                'fetchedAt' => Dates::now(),
+                'payload' => $payload,
+                'truncated' => (bool) ($payload['truncated'] ?? false),
+            ];
+            $this->appendAudit((string) $ctx->tenant->id, [
+                'action' => $mode === 'test' ? 'connector_tested' : 'connector_invoked',
+                'connectorId' => $connectorId,
+                'connectorName' => $name,
+                'connectorType' => 'scope_crepe',
+                'operation' => 'items',
+                'mode' => $mode,
+                'nodeId' => $nodeId,
+                'ok' => true,
+                'rowCount' => $this->payloadRowCount($payload),
+                'durationMs' => $duration,
+                'summary' => sprintf('Built-in connector "%s" succeeded.', $name),
+                'byId' => $ctx->user->id,
+                'byName' => $ctx->user->name,
+            ]);
+            return $entry;
+        } catch (HttpException $e) {
+            $this->appendAudit((string) $ctx->tenant->id, [
+                'action' => $mode === 'test' ? 'connector_tested' : 'connector_invoked',
+                'connectorId' => $connectorId,
+                'connectorName' => $name,
+                'connectorType' => 'scope_crepe',
+                'operation' => 'items',
+                'mode' => $mode,
+                'nodeId' => $nodeId,
+                'ok' => false,
+                'errorCode' => $e->errorCode,
+                'durationMs' => (int) round((microtime(true) - $started) * 1000),
+                'summary' => sprintf('Built-in connector "%s" failed (%s).', $name, $e->errorCode),
+                'byId' => $ctx->user->id,
+                'byName' => $ctx->user->name,
+            ]);
+            throw $e;
+        }
     }
 
     /** @return array<string, mixed> */

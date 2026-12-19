@@ -3147,6 +3147,15 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(count($demoConnectors) >= 1 && in_array('Example Jira (inactive sample)', array_column($demoConnectors, 'name'), true), 'verification fixtures include an inactive sample external connector');
     ok(!str_contains((string) json_encode($demoConnectors), 'credentialCiphertext'), 'exported connector definitions omit credential ciphertext');
     same(false, $demoConnectors[0]['active'] ?? true);
+    $verScopeConnectorPage = null;
+    foreach ($verNodes as $verNode) {
+        if ($verNode->title === 'Scope Crepe connector embed verification') { $verScopeConnectorPage = $verNode; break; }
+    }
+    ok($verScopeConnectorPage !== null, 'verification drawer seeds built-in Scope Crepe connector embed page');
+    $verScopeConnectorDetail = $app->drawerService->showNode($demoCtx, $verScopeConnectorPage->id);
+    ok(count($verScopeConnectorDetail['revision']['connectorSnapshots'] ?? []) === 1, 'built-in connector snapshot fixture frozen in revision');
+    same('scope_crepe.project_items', $verScopeConnectorDetail['revision']['connectorSnapshots'][0]['connectorId'] ?? null);
+    ok(count($verScopeConnectorDetail['revision']['connectorSnapshots'][0]['payload']['rows'] ?? []) >= 1, 'built-in connector snapshot fixture contains accessible project items');
 
     // Standing verification fixture: major-incident command roles and structured updates.
     $verMajorTicket = null;
@@ -7899,6 +7908,172 @@ test('Doc Drawer draw.io diagrams validate uploads, embed offline SVG, sanitize 
     same(200, $listResp->status);
     same(2, $listResp->data['data']['total'] ?? null);
     expectHttp(fn () => $app->drawerService->listDrawerDiagrams($app->auth->contextForUser($adminCtx->user, $tenantB->id), $drawer['id']), 404, 'drawer_not_found');
+});
+
+test('Doc Drawer built-in Scope Crepe connectors embed permission-scoped project items and backlog with snapshot and live modes', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $day = static fn (int $offset): string => gmdate('Y-m-d', time() + $offset * 86400);
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'SC' . $tag, 'name' => 'Scope Connector Project ' . $tag, 'description' => 'Doc Drawer built-in connector fixture.',
+        'type' => 'scrum', 'status' => 'active', 'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+        'startDate' => $day(-10), 'targetDate' => $day(20), 'sprintLengthDays' => 10,
+    ]);
+    $otherProject = $app->projectService->create($tessaCtx, [
+        'key' => 'OT' . $tag, 'name' => 'Other Scope Project ' . $tag, 'description' => 'Inaccessible project.',
+        'type' => 'kanban', 'status' => 'active', 'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+        'startDate' => $day(-10), 'targetDate' => $day(20),
+    ]);
+    $drawer = $app->drawerService->createDrawer($tessaCtx, ['key' => 'S' . $tag, 'name' => 'Scope Connector Docs ' . $tag, 'visibility' => 'restricted']);
+    $mkUser = function (string $key, ?string $projectRole) use ($app, $adminCtx, $tag, $drawer, $project): array {
+        $assignments = [
+            ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:doc_drawer:drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+        ];
+        if ($projectRole !== null) {
+            $assignments[] = ['role' => $projectRole, 'scopeType' => 'project', 'scopeId' => $project->id];
+        }
+        $user = $app->userService->create($adminCtx, [
+            'name' => ucfirst($key) . ' Scope ' . $tag,
+            'email' => strtolower($key) . '.scope.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => $assignments,
+        ]);
+        return [$user, $app->auth->contextForUser($app->usersRepo->findById($user->id))];
+    };
+    [$reader, $readerCtx] = $mkUser('rhea', 'app:scope_crepe:project_member');
+    [$outsider, $outsiderCtx] = $mkUser('oskar', null);
+    $sprint = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'Connector Sprint ' . $tag, 'goal' => 'Connector filters', 'startDate' => $day(-5), 'endDate' => $day(5), 'capacityPoints' => 10,
+    ]);
+    $epic = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Scope connector epic', 'type' => 'epic', 'status' => 'in_progress', 'priority' => 'high', 'storyPoints' => 8,
+    ]);
+    $story = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Alpha login story', 'type' => 'story', 'status' => 'ready', 'priority' => 'high',
+        'epicId' => $epic->id, 'sprintId' => $sprint->id, 'assigneeId' => $reader->id, 'storyPoints' => 3,
+    ]);
+    $bug = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Beta bug', 'type' => 'bug', 'status' => 'done', 'priority' => 'low',
+    ]);
+    $task = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Gamma task', 'type' => 'task', 'status' => 'ready', 'priority' => 'medium',
+        'sprintId' => $sprint->id, 'storyPoints' => 5,
+    ]);
+
+    // Connector registry exposes built-in metadata alongside external connector options, with no credentials/base URL.
+    $options = $app->drawerConnectors->connectorOptions($tessaCtx);
+    $builtinIds = array_column(array_values(array_filter($options['connectors'], static fn (array $c): bool => !empty($c['builtin']))), 'id');
+    ok(in_array('scope_crepe.project_items', $builtinIds, true) && in_array('scope_crepe.backlog', $builtinIds, true), 'built-in Scope Crepe connectors registered in connector options');
+    $builtinOption = array_values(array_filter($options['connectors'], static fn (array $c): bool => ($c['id'] ?? '') === 'scope_crepe.project_items'))[0] ?? [];
+    ok(($builtinOption['operations'][0]['requiredParams'] ?? []) === ['projectId']);
+    ok(!str_contains((string) json_encode($options), 'baseUrl') && !str_contains((string) json_encode($options), 'credential'));
+
+    // Snapshot block validates/fetches at save and freezes rows; live block is not fetched at save.
+    $markdown = "# Scope Crepe connector page\n\n:::connector{\"connector\":\"scope_crepe.project_items\",\"projectId\":\"" . $project->id . "\",\"mode\":\"snapshot\",\"title\":\"Scoped project items\"}\n\n:::connector{\"connector\":\"scope_crepe.backlog\",\"projectId\":\"" . $project->id . "\",\"mode\":\"live\",\"order\":\"reference\",\"direction\":\"desc\",\"title\":\"Live backlog\"}\n";
+    $page = $app->drawerService->createNode($tessaCtx, $drawer['id'], ['type' => 'page', 'title' => 'Scope connector embed page ' . $tag, 'markdown' => $markdown, 'message' => 'Built-in connector fixture']);
+    $pageId = $page['node']['id'];
+    $revisionId = $page['revision']['id'];
+    same(1, count($page['revision']['connectorSnapshots']), 'only snapshot built-in block fetched during save');
+    $snapshot = $page['revision']['connectorSnapshots'][0];
+    same('line:3', $snapshot['key']);
+    same('scope_crepe.project_items', $snapshot['connectorId']);
+    same('scope_crepe', $snapshot['type']);
+    same('snapshot', $snapshot['mode']);
+    same('table', $snapshot['payload']['kind']);
+    same(9, count($snapshot['payload']['columns']));
+    same(4, count($snapshot['payload']['rows']));
+    same(4, $snapshot['payload']['total']);
+    same('Scoped project items', $snapshot['title']);
+    ok(!str_contains((string) json_encode($snapshot), 'password') && !str_contains((string) json_encode($snapshot), 'credential'));
+    $storedRev = $app->drawersRepo->findRevision($tenantAdmin->tenantId, $revisionId);
+    same(\TinyTickets\Support\DrawerManifestVerifier::revisionHash($storedRev->title, $storedRev->markdown, $storedRev->attachments, $storedRev->connectorSnapshots), $storedRev->hash, 'revision hash includes built-in snapshot payload');
+    $badOperation = expectHttp(fn () => $app->drawerService->savePage($tessaCtx, $pageId, [
+        'title' => 'Bad built-in op', 'markdown' => ":::connector{\"connector\":\"scope_crepe.project_items\",\"operation\":\"delete\",\"projectId\":\"" . $project->id . "\",\"mode\":\"snapshot\"}", 'message' => 'bad',
+    ]), 422, 'validation_failed');
+    ok(isset($badOperation->details['fields']['markdown']));
+    $badParam = expectHttp(fn () => $app->drawerService->savePage($tessaCtx, $pageId, [
+        'title' => 'Bad built-in param', 'markdown' => ":::connector{\"connector\":\"scope_crepe.project_items\",\"projectId\":\"" . $project->id . "\",\"bogus\":\"x\",\"mode\":\"snapshot\"}", 'message' => 'bad',
+    ]), 422, 'validation_failed');
+    ok(isset($badParam->details['fields']['markdown']));
+
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'submit']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve', 'note' => 'Built-in connector snapshot approved']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+    $manifest = $app->drawerService->createManifest($tessaCtx, $pageId, ['revisionId' => $revisionId]);
+    same(1, count($manifest['connectorSnapshots']));
+    same(4, count($manifest['connectorSnapshots'][0]['payload']['rows']));
+    same(true, $manifest['verification']['valid']);
+
+    // Built-in project-items filters (project, sprint, type, status, assignee, search) and live backlog ordering.
+    $filtered = $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.project_items', [
+        'operation' => 'items',
+        'params' => ['projectId' => $project->id, 'sprintId' => $sprint->id, 'type' => 'story', 'status' => 'ready', 'assigneeId' => $reader->id, 'search' => 'Alpha'],
+        'mode' => 'live',
+    ]);
+    same('live', $filtered['mode']);
+    same(1, count($filtered['payload']['rows']));
+    same($story->reference, $filtered['payload']['rows'][0]['reference']);
+    same('Alpha login story', $filtered['payload']['rows'][0]['title']);
+    same($reader->name, $filtered['payload']['rows'][0]['assigneeName']);
+    $filteredEmpty = $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.project_items', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id, 'type' => 'bug', 'status' => 'ready'], 'mode' => 'live',
+    ]);
+    same(0, count($filteredEmpty['payload']['rows']));
+    $liveBacklog = $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.backlog', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id, 'order' => 'reference', 'direction' => 'desc'], 'mode' => 'live',
+    ]);
+    same(4, count($liveBacklog['payload']['rows']));
+    $refs = array_column($liveBacklog['payload']['rows'], 'reference');
+    $sortedDesc = $refs;
+    usort($sortedDesc, static fn (string $a, string $b): int => strnatcasecmp($b, $a));
+    same($sortedDesc, $refs);
+    $badOrder = expectHttp(fn () => $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.backlog', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id, 'order' => 'invalid'], 'mode' => 'live',
+    ]), 422, 'validation_failed');
+    ok(isset($badOrder->details['fields']['params']));
+
+    // Upstream data changes do not alter the frozen snapshot; new rows appear only in live mode.
+    $delta = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Delta new story', 'type' => 'story', 'status' => 'ready', 'priority' => 'medium', 'storyPoints' => 2,
+    ]);
+    $afterDelta = $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.backlog', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id], 'mode' => 'live',
+    ]);
+    same(5, count($afterDelta['payload']['rows']));
+    $reloadedRev = $app->drawersRepo->findRevision($tenantAdmin->tenantId, $revisionId);
+    same(4, count($reloadedRev->connectorSnapshots[0]['payload']['rows']), 'snapshot stays frozen after new work items');
+    same(true, $app->drawerService->verifyManifest($tessaCtx, (string) $manifest['id'])['verification']['valid'], 'manifest stays valid with frozen built-in snapshot');
+
+    // Caller project permissions are enforced; unauthorized projects and drawer outsiders are rejected.
+    expectHttp(fn () => $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.project_items', [
+        'operation' => 'items', 'params' => ['projectId' => $otherProject->id], 'mode' => 'live',
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerConnectors->invokeForNode($outsiderCtx, $pageId, 'scope_crepe.project_items', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id], 'mode' => 'live',
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.unknown', [
+        'operation' => 'items', 'params' => ['projectId' => $project->id], 'mode' => 'live',
+    ]), 404, 'drawer_connector_not_found');
+    expectHttp(fn () => $app->drawerConnectors->invokeForNode($readerCtx, $pageId, 'scope_crepe.project_items', [
+        'operation' => 'items', 'params' => ['projectId' => 'prj_missing'], 'mode' => 'live',
+    ]), 404, 'project_not_found');
+    if (isset($delta)) {
+        ok($delta->id !== '', 'delta work item seeded');
+    }
+    $audit = $app->drawerConnectors->listAudit($tessaCtx, ['connectorId' => 'scope_crepe.project_items']);
+    ok(count($audit['items']) >= 2, 'built-in connector calls audited');
+    ok(in_array('scope_crepe', array_column($audit['items'], 'connectorType'), true));
+    ok(in_array('snapshot', array_column($audit['items'], 'mode'), true) && in_array('live', array_column($audit['items'], 'mode'), true));
+    $apiToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Builtin connector API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $httpResp = @$app->handle(new \TinyTickets\Core\Request('POST', '/api/drawer/nodes/' . $pageId . '/connectors/scope_crepe.project_items/invoke', [], ['authorization' => 'Bearer ' . $apiToken, 'content-type' => 'application/json'], json_encode(['operation' => 'items', 'params' => ['projectId' => $project->id, 'type' => 'story'], 'mode' => 'live']), [], '127.0.0.1'));
+    $app->auth->setRequest(null);
+    same(200, $httpResp->status);
+    same('live', $httpResp->data['data']['mode'] ?? null);
+    same('scope_crepe.project_items', $httpResp->data['data']['connectorId'] ?? null);
+    ok(count($httpResp->data['data']['payload']['rows'] ?? []) >= 2, 'built-in connector HTTP proxy route returns scoped project items');
 });
 
 test('Doc Drawer external connectors encrypt credentials, enforce SSRF/header/rate limits, proxy Jira/JSON/HTML and freeze snapshot embeds', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {

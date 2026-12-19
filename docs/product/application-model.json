@@ -3334,7 +3334,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred. External connector registry supports admin-managed Jira, generic HTTP/JSON and sanitized HTML connectors with AES-GCM encrypted write-only credentials, HTTPS/SSRF/header/path/param guards, bounded proxy transports, per-connector rate limits, audited tests/calls, Bootstrap Table/sandboxed iframe embeds, snapshot-frozen revision/manifest hashes, live badges/proxy ACLs, transfer/clone credential stripping + id remapping and cascade deletion; the embed framework is ready for built-in connectors.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture. Full-bundle tenant transfer/clone/import covers drawer trees, revisions, file versions, content-addressed blobs, ACLs, workflow actors and drawer-scoped assignments with reference remapping and safe degradation. Page and inline review comments stored separately in drawer_comments.json with threaded replies, resolve/reopen permissions, quote/offset/revision anchors and orphan detection, side-panel UI and transfer/clone/deletion wiring. Folder/page node ACL inheritance adds restrict-only role allowlists bounded by drawer-level ceilings, explicit break-inheritance, node-level enforcement across view/edit/review/publish/comments/uploads/moves, effective access previews with restricted-drawer admin coverage warnings, audit events, and transfer/clone remapping. Administration can refresh directory groups for existing LDAP/AD users with per-user sync timestamps, validation/transport error capture and last-known-group retention. Signed PDF snapshot manifests pin approved/published revision source hashes, attachment hashes, workflow events and optional browser-printed PDF hashes; approval audit signatures are distinguished from optional detached ES256 Web Crypto signatures, with tamper verification, revocation reasons, JSON+PDF audit bundles, offline verify-drawer-manifest CLI, transfer/clone remapping and verification fixtures. Offline draw.io diagram embeds accept validated/versioned .drawio uploads, render uncompressed or compressed draw.io XML to sanitized inline SVG without external viewers or PHP DOM extensions, surface clear missing/corrupt/malformed errors, pin diagram file hashes in revision/manifest attachments, print as SVG and support editor insertion plus transfer/clone fileId remapping; in-browser editing is documented as deferred. External connector registry supports admin-managed Jira, generic HTTP/JSON and sanitized HTML connectors with AES-GCM encrypted write-only credentials, HTTPS/SSRF/header/path/param guards, bounded proxy transports, per-connector rate limits, audited tests/calls, Bootstrap Table/sandboxed iframe embeds, snapshot-frozen revision/manifest hashes, live badges/proxy ACLs, transfer/clone credential stripping + id remapping and cascade deletion; the embed framework is ready for built-in connectors. Built-in Scope Crepe connectors (scope_crepe.project_items and scope_crepe.backlog) use the snapshot/live embed framework and internal WorkItemService/ProjectAccessService permission checks, with top-level project filter config, filtered/ordered bounded Bootstrap Table output, frozen revision/manifest snapshots, live badges, audit and demo fixture.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3357,7 +3357,8 @@
         "src/Controllers/DrawerConnectorController.php",
         "src/Support/DrawerConnectorSecurity.php",
         "src/Support/DrawerConnectorHttpTransport.php",
-        "docs/drawer-connectors.md"
+        "docs/drawer-connectors.md",
+        "src/Services/DrawerBuiltinConnectorService.php"
       ]
     },
     {
@@ -6314,6 +6315,39 @@
         "Connector proxy calls are constrained by HTTPS/SSRF/header/path/param/size/time/rate policies and tenant/page ACLs",
         "Snapshot responses are frozen into immutable revision and signed manifest hashes while live responses are clearly labelled and excluded from snapshots",
         "Connector definitions transfer/clone with fresh ids and stripped credentials; connector files and audit/usage purge with the tenant"
+      ]
+    },
+    {
+      "id": "DEC-054",
+      "title": "Add built-in Scope Crepe project-items and backlog connector embeds with caller-scoped snapshot/live tables",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer external connector embeds existed but authors still needed a safe, credential-free way to embed Scope Crepe project work and backlog tables using existing project permissions and the snapshot/live approval framework.",
+      "decision": "Add DrawerBuiltinConnectorService with scope_crepe.project_items (projectId/sprintId/type/status/assigneeId/search filters) and scope_crepe.backlog (same filters plus order rank/reference/priority/status/updated/title and direction asc/desc). Expose built-in definitions in connector options and editor Insert connector modal, accept top-level filter fields with default items operation in :::connector blocks, and route snapshot/live execution through existing DrawerConnectorService revision snapshot/manifest hashing and page-ACL-checked invoke proxy while executing via internal WorkItemService/ProjectService with ProjectAccessService enforcement. Normalize bounded escaped columns/rows for Bootstrap Table rendering, audit built-in calls with connectorType scope_crepe, preserve built-ins through external connector transfer mapping, seed a published VER project-items snapshot demo fixture, and document/test PHP filters/order/authorization/snapshot/live/HTTP route and DOM snapshot/live/editor flows.",
+      "rationale": "Project documentation can include current or approved frozen Scope Crepe delivery tables without duplicating project data, exposing credentials or bypassing project access controls.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Expose raw project database rows bypassing ProjectAccessService",
+        "Require external connectors/credentials to display internal project data",
+        "Render live project data inside approved snapshots without labels",
+        "Duplicate work-item tables into Doc Drawer files at authoring time"
+      ],
+      "components": [
+        "doc_drawer",
+        "project_delivery"
+      ],
+      "consequences": [
+        "Readers with project permission see scoped project item/backlog tables via Doc Drawer; unauthorized projects and drawer outsiders are rejected",
+        "Snapshot blocks freeze project table data into revision/manifest hashes while live blocks show Live data and fetch current state",
+        "Built-in connectors require no credentials, are visible in the editor insert dialog and remain usable alongside external connectors",
+        "Project filters and bounded ordering provide useful doc views without unbounded scans or cross-project leakage"
       ]
     }
   ]
