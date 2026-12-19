@@ -3325,7 +3325,7 @@
       "label": "Doc Drawer documentation workspace plugin",
       "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported.",
+      "summary": "Drawer spaces with WYSIWYG Markdown pages, immutable revisions and line diffs, mandatory publish approval (normal 4-eyes, restricted admin/higher, audited admin self-approval), drawer access ACLs and AD group mappings, versioned files/images, section indexes and print/PDF CSS. Upload modal lists allowed types/effective limits; OpenDocument ODT/ODS/ODP uploads supported. Includes configurable Markdown-first page templates (built-in service overview/runbook, maintenance summary/change record and project status report scaffolds) plus tenant custom template CRUD, New document template selection/placeholder rendering into immutable initial revisions, drawerTemplates transfer/clone/purge and verification fixture.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -5892,6 +5892,38 @@
         "Exception and tolerance-exceeded decisions require board-role separation of duties and leave immutable snapshots/audit history",
         "PRINCE2 process panels reuse ceremony records while standard projects keep their existing ceremony list",
         "Governance data survives transfer/clone with reference remapping, is purged on tenant deletion and is exercised by the demo verification project"
+      ]
+    },
+    {
+      "id": "DEC-043",
+      "title": "Add configurable Markdown-first Doc Drawer page templates with tenant custom templates",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Doc Drawer pages always started blank; recurring service documentation, maintenance summaries and project status reports required manually recreating similar section structures without a configurable starter scaffold.",
+      "decision": "Add built-in template definitions in config/itsm/drawer.json (id, label, description, titlePrefix, icon, optional headings, Markdown scaffold with {{title}}/{{date}} placeholders) for service overview/runbook, maintenance summary/change record and project status report. Add tenant custom templates stored in drawer_templates.json via DrawerService CRUD APIs with manager permission checks, built-in immutability, heading/markdown/size validation and active flags. Expose active templates in DrawerModule meta, offer a Template select in both New document modals with title-prefix prefill, resolve templateId in DrawerService::createNode to render the scaffold into the immutable initial revision and default message, and keep blank-page creation unchanged. Add a manager Templates modal on Doc Drawer home, include custom templates in tenant export/import/clone with fresh ids/creator remapping and deletion, and seed a verification template with a drafted page.",
+      "rationale": "Keeps page/revision formats unchanged and Markdown-first while giving recurring documentation scenarios useful configurable starters, tenant extensibility and clean multi-tenant lifecycle handling.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "alternatives": [
+        "Hard-code template buttons in the browser only",
+        "Store templates as special hidden pages",
+        "Require fixed metadata fields or mandatory headings for templated pages"
+      ],
+      "components": [
+        "doc_drawer",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "New document flows can start from built-in or tenant custom Markdown scaffolds or remain blank",
+        "Customers can manage custom templates in the tenant with validation and built-in immutability",
+        "Templates only pre-populate editable Markdown revisions and do not change page/revision formats",
+        "Custom templates export/clone with the tenant and are purged on deletion",
+        "Demo verification drawer exercises a custom template and page created from it"
       ]
     }
   ]

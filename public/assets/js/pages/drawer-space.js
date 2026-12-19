@@ -25,15 +25,31 @@ function treeHtml(nodes) {
 }
 
 function openNewPageInDrawer(drawerId, nodes) {
+  const templates = Array.isArray(store.state.meta?.drawerTemplates) ? store.state.meta.drawerTemplates : [];
   return openDrawerModal({
     title: 'New document',
     submitLabel: 'Create draft',
     bodyHtml: `
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-template">Template</label><select class="form-select" id="drawer-page-template" name="templateId"><option value="">Blank page</option>${templates.map((t) => `<option value="${escapeHtml(t.id)}" data-title-prefix="${escapeHtml(t.titlePrefix || '')}">${escapeHtml(t.label || t.id)}${t.builtIn === false ? ' (custom)' : ''}</option>`).join('')}</select></div>
       <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-title">Document title</label><input class="form-control" id="drawer-page-title" name="title" maxlength="200" required></div>
       <div class="mb-2"><label class="form-label fw-semibold" for="drawer-page-parent">Parent</label><select class="form-select" id="drawer-page-parent" name="parentId">${parentOptionsHtml(nodes)}</select></div>`,
+    onReady: (form) => {
+      const select = form.querySelector('[name="templateId"]');
+      const title = form.querySelector('[name="title"]');
+      let previousPrefix = '';
+      if (select && title) {
+        select.addEventListener('change', () => {
+          const nextPrefix = select.selectedOptions?.[0]?.dataset?.titlePrefix || '';
+          if (title.value.trim() === '' || title.value === previousPrefix) title.value = nextPrefix;
+          previousPrefix = nextPrefix;
+        });
+      }
+    },
     onSubmit: async (form) => {
+      const templateId = form.querySelector('[name="templateId"]')?.value || '';
       const detail = await dataSource.createDrawerNode(drawerId, {
         type: 'page', title: form.querySelector('[name="title"]').value.trim(), parentId: form.querySelector('[name="parentId"]').value,
+        ...(templateId ? { templateId } : {}),
       });
       const nodeId = detail.node?.id;
       toast('Document draft created.', { type: 'success' });

@@ -21,6 +21,10 @@ final class DrawerModule implements ModuleInterface
     public function registerRoutes(Router $router, App $app): void
     {
         $controller = new DrawerController($app->drawerService, $app->auth, $app->workspacePlugins);
+        $router->get('/api/drawer/templates', fn (Request $r, array $p = []) => $controller->listTemplates($r));
+        $router->post('/api/drawer/templates', fn (Request $r, array $p = []) => $controller->createTemplate($r));
+        $router->patch('/api/drawer/templates/{id}', fn (Request $r, array $p) => $controller->updateTemplate($r, $p));
+        $router->delete('/api/drawer/templates/{id}', fn (Request $r, array $p) => $controller->deleteTemplate($r, $p));
         $router->get('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->listDrawers($r));
         $router->post('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->createDrawer($r));
         $router->get('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->showDrawer($r, $p));
@@ -71,6 +75,7 @@ final class DrawerModule implements ModuleInterface
             'canManage' => $app->drawerAccess->canManageDrawers($ctx),
             'canEdit' => $canEditAny,
         ];
+        $meta['drawerTemplates'] = $app->drawerService->allTemplates($ctx->tenant->id, false);
         $meta['drawerLimits'] = $app->drawerService->limits();
         $meta['drawerRoles'] = array_map(static function (string $role): array {
             return ['id' => $role, 'label' => ucfirst(str_replace('drawer_', '', $role))];

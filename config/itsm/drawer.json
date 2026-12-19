@@ -213,6 +213,53 @@
         "contentType": "application/xml; charset=utf-8",
         "textOnly": true
       }
+    ],
+    "templates": [
+      {
+        "id": "service_overview_runbook",
+        "label": "Service overview & runbook",
+        "description": "Service documentation, ownership, dependencies, runbook and maintenance notes.",
+        "titlePrefix": "Service overview - ",
+        "icon": "bi-diagram-3",
+        "headings": [
+          "Service summary",
+          "Ownership and support",
+          "Architecture and dependencies",
+          "Runbook",
+          "Maintenance and change notes"
+        ],
+        "markdown": "# {{title}}\n\n_Last reviewed: {{date}}_\n\n## Service summary\n\nDescribe what the service provides, who uses it and its criticality.\n\n## Ownership and support\n\n- **Service owner:**\n- **Support group:**\n- **Service hours:**\n- **Escalation path:**\n\n## Architecture and dependencies\n\nList upstream/downstream services, key configuration items and integrations.\n\n## Runbook\n\n### Routine operations\n\n1. Check service health and alerts.\n2. Confirm backups, integrations and capacity.\n3. Record any operational checks.\n\n### Common incidents\n\n| Symptom | First checks | Recovery |\n| --- | --- | --- |\n|  |  |  |\n\n## Maintenance and change notes\n\nLink approved changes, maintenance windows and rollback references.\n\n## Related links\n\n- Dashboards:\n- Knowledge articles:\n"
+      },
+      {
+        "id": "maintenance_summary_change_record",
+        "label": "Maintenance summary / change record",
+        "description": "Structured maintenance summary with scope, risk, implementation, verification and rollback.",
+        "titlePrefix": "Maintenance summary - ",
+        "icon": "bi-tools",
+        "headings": [
+          "Change overview",
+          "Scope and impact",
+          "Implementation",
+          "Verification",
+          "Rollback and follow-up"
+        ],
+        "markdown": "# {{title}}\n\n**Date:** {{date}}  \n**Change reference:**  \n**Coordinator:**\n\n## Change overview\n\nWhy is this maintenance being performed and what outcome is expected?\n\n## Scope and impact\n\n- **Affected services/CIs:**\n- **Customers or users impacted:**\n- **Risk and impact:**\n- **Maintenance window:**\n\n## Implementation\n\nList the ordered implementation steps with enough detail for another engineer to execute or audit.\n\n1. \n2. \n3. \n\n## Verification\n\n- Health checks and smoke tests:\n- Monitoring window:\n- Evidence to attach:\n\n## Rollback and follow-up\n\n1. Trigger conditions for rollback.\n2. Rollback steps.\n3. Follow-up actions and owners.\n"
+      },
+      {
+        "id": "project_status_report",
+        "label": "Project status report",
+        "description": "Project progress, decisions, risks, dependencies and next steps.",
+        "titlePrefix": "Project status report - ",
+        "icon": "bi-clipboard-data",
+        "headings": [
+          "Executive summary",
+          "Progress",
+          "Decisions",
+          "Risks and issues",
+          "Next steps"
+        ],
+        "markdown": "# {{title}}\n\n**Reporting date:** {{date}}  \n**Project manager:**  \n**Status:** On track / At risk / Off track\n\n## Executive summary\n\nSummarise overall delivery health, scope, timeline and cost in a few sentences.\n\n## Progress\n\n### Completed this period\n\n- \n\n### In progress\n\n- \n\n### Planned next period\n\n- \n\n## Decisions\n\n| Decision | Owner | Date | Rationale |\n| --- | --- | --- | --- |\n|  |  |  |  |\n\n## Risks and issues\n\n| Risk/issue | Severity | Owner | Mitigation |\n| --- | --- | --- | --- |\n|  |  |  |  |\n\n## Next steps\n\n- \n"
+      }
     ]
   }
 }

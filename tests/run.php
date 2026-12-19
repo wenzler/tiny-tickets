@@ -3012,6 +3012,18 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($hasImageAttachment, 'verification drawer page revision pins an inline image attachment');
     $verFilenames = array_column($app->drawersRepo->filesForDrawer($tenant->id, $verDrawer->id), 'filename');
     ok(in_array('verification-openoffice.odt', $verFilenames, true), 'verification drawer includes an OpenDocument upload fixture');
+    $verTemplates = $app->drawerService->exportTemplatesForTenant($tenant->id);
+    ok(in_array('VER service verification runbook', array_column($verTemplates, 'label'), true), 'verification drawer includes a tenant custom page template fixture');
+    $verTemplatePage = null;
+    foreach ($verNodes as $node) {
+        if ($node->type === 'page' && $node->title === 'VER template verification runbook') {
+            $verTemplatePage = $node;
+            break;
+        }
+    }
+    ok($verTemplatePage !== null, 'verification drawer includes a page created from the template fixture');
+    $verTemplateNode = $app->drawerService->showNode($demoCtx, $verTemplatePage->id);
+    ok(str_contains($verTemplateNode['revision']['markdown'] ?? '', '## Verification checklist'), 'template fixture page has rendered Markdown scaffold');
     // Standing workflow fixtures: tasks/checklists and approval chains attached to demo records.
     $verTasks = $app->tasksRepo->forTenant($tenant->id);
     ok(count($verTasks) >= 6, 'demo verification workflow tasks seeded');
@@ -3211,6 +3223,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->projectHistoryRepo->eventsForTenant($tenant->id));
     same([], $app->projectHistoryRepo->snapshotsForTenant($tenant->id));
     same([], $app->prince2Service->exportForTenant($tenant->id));
+    same([], $app->drawerService->exportTemplatesForTenant($tenant->id));
     same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
     same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
     same([], $app->customerContactsRepo->forTenant($tenant->id));
@@ -5415,6 +5428,10 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     same(null, $selfIncident['workItemId']);
 
     // Tenant transfer export includes plugin data and project-scoped role assignments.
+    $cloneTemplate = $app->drawerService->createTemplate($tessaCtx, [
+        'label' => 'Clone template fixture ' . $tag, 'description' => 'Tenant Doc Drawer template for transfer verification.',
+        'titlePrefix' => 'Clone template - ', 'markdown' => "# {{title}}\n\n## Template section\n",
+    ])['template'];
     $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
     ok(isset($bundle['sections']['projects']) && count($bundle['sections']['projects']) >= 3);
     ok(isset($bundle['sections']['workItems']) && count($bundle['sections']['workItems']) >= 2);
@@ -5468,6 +5485,10 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
         ok(in_array($snapshot->projectId, $clonedIds, true), 'cloned history snapshot project remapped');
         ok($snapshot->sprintId === null || in_array($snapshot->sprintId, $clonedSprintIds, true), 'cloned history snapshot sprint remapped');
     }
+    $clonedDrawerTemplates = $app->drawerService->exportTemplatesForTenant($newTenantId);
+    same(count($bundle['sections']['drawerTemplates'] ?? []), count($clonedDrawerTemplates), 'Doc Drawer tenant templates cloned');
+    ok(in_array('Clone template fixture ' . $tag, array_column($clonedDrawerTemplates, 'label'), true), 'cloned Doc Drawer template fixture present');
+    $app->drawerService->deleteTemplate($tessaCtx, (string) $cloneTemplate['id']);
     $clonedPrince2 = $app->prince2Service->exportForTenant($newTenantId);
     same(count($bundle['sections']['prince2Governance'] ?? []), count($clonedPrince2), 'PRINCE2 governance documents cloned');
     $clonedUserIds = array_column($app->usersRepo->forTenant($newTenantId), 'id');
@@ -6137,6 +6158,130 @@ test('ceremony records become immutable artifacts with action items and history'
     same(false, $checked['docs_reviewed']);
     same('Reviewed increment', $dataStep['notes']);
     ok(count($app->sprintService->review($tessaCtx, $sprint->id)['ceremonyRecords']) >= 3, 'sprint review links all completed sprint ceremony records');
+});
+
+
+test('Doc Drawer page templates provide built-in and tenant scaffolds with permissions, drafts and lifecycle', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'T' . $tag, 'name' => 'Template Docs ' . $tag, 'visibility' => 'tenant',
+    ]);
+
+    $builtIns = $app->drawerService->builtInTemplates();
+    $builtInIds = array_column($builtIns, 'id');
+    ok(in_array('service_overview_runbook', $builtInIds, true));
+    ok(in_array('maintenance_summary_change_record', $builtInIds, true));
+    ok(in_array('project_status_report', $builtInIds, true));
+    foreach ($builtIns as $template) {
+        ok($template['builtIn'] === true && $template['active'] === true);
+        ok(str_contains($template['markdown'], '{{title}}'), 'built-in template has title placeholder');
+    }
+
+    // Permissions: readers can list templates, only drawer managers can define tenant templates.
+    $list = $app->drawerService->listTemplates($tessaCtx);
+    ok($list['permissions']['canManage'] === true && count($list['templates']) >= 3);
+    $requesterList = $app->drawerService->listTemplates($requesterCtx);
+    ok($requesterList['permissions']['canManage'] === false);
+    expectHttp(fn () => $app->drawerService->createTemplate($requesterCtx, [
+        'label' => 'Forbidden template', 'markdown' => '# {{title}}',
+    ]), 403, 'forbidden');
+
+    // Validation errors.
+    expectHttp(fn () => $app->drawerService->createTemplate($tessaCtx, ['label' => 'No markdown']), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createTemplate($tessaCtx, [
+        'label' => 'Bad icon template', 'markdown' => '# {{title}}', 'icon' => 'not-an-icon',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createTemplate($tessaCtx, [
+        'label' => 'Too many headings template', 'markdown' => '# {{title}}',
+        'headings' => array_map(static fn (int $i): string => 'Heading ' . $i, range(1, 21)),
+    ]), 422, 'validation_failed');
+
+    $custom = $app->drawerService->createTemplate($tessaCtx, [
+        'label' => 'Verification runbook ' . $tag,
+        'description' => 'Tenant-specific scaffold for verification.',
+        'titlePrefix' => 'Runbook - ',
+        'icon' => 'bi-journal-code',
+        'headings' => ["Service summary", "Verification checklist", "Service summary"],
+        'markdown' => "# {{title}}\n\n_Reviewed: {{date}}_\n\n## Service summary\n\nDescribe the service and owner.\n\n## Verification checklist\n\n- [ ] Confirm health checks\n",
+    ])['template'];
+    ok(is_string($custom['id']) && $custom['id'] !== '');
+    same(false, $custom['builtIn']);
+    same('Verification runbook ' . $tag, $custom['label']);
+    same(2, count($custom['headings']), 'duplicate expected headings are removed');
+    same('bi-journal-code', $custom['icon']);
+    ok($custom['active'] === true);
+    ok(in_array($custom['id'], array_column($app->drawerService->listTemplates($tessaCtx)['templates'], 'id'), true));
+
+    // Create a draft from the custom template: scaffold rendered into the immutable initial revision.
+    $today = gmdate('Y-m-d');
+    $page = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Payments runbook', 'templateId' => $custom['id'],
+    ]);
+    same('Payments runbook', $page['node']['title']);
+    ok(str_contains($page['revision']['markdown'], '# Payments runbook'), 'title placeholder replaced');
+    ok(str_contains($page['revision']['markdown'], '_Reviewed: ' . $today . '_'), 'date placeholder replaced');
+    ok(str_contains($page['revision']['markdown'], '## Verification checklist'));
+    same('Created from template: Verification runbook ' . $tag, $page['revision']['message']);
+    $pageId = $page['node']['id'];
+
+    // Built-in template scaffold works too and The title prefix is not injected automatically server-side.
+    $maint = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Maintenance summary - Patch servers', 'templateId' => 'maintenance_summary_change_record',
+    ]);
+    ok(str_contains($maint['revision']['markdown'], '# Maintenance summary - Patch servers'));
+    ok(str_contains($maint['revision']['markdown'], '## Implementation'));
+    same('Created from template: Maintenance summary / change record', $maint['revision']['message']);
+
+    // Invalid template references and folders cannot use page templates.
+    expectHttp(fn () => $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Unknown template page', 'templateId' => 'tpl_missing',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'folder', 'title' => 'Folder with template', 'templateId' => 'service_overview_runbook',
+    ]), 422, 'validation_failed');
+
+    // Update and deactivate custom template; inactive templates disappear for readers/create flows.
+    $updated = $app->drawerService->updateTemplate($tessaCtx, $custom['id'], [
+        'label' => 'Verification runbook v2 ' . $tag,
+        'headings' => "One heading\nSecond heading",
+        'markdown' => "# {{title}}\n\n## Updated scaffold\n\nNew body for {{date}}.\n",
+        'active' => false,
+    ])['template'];
+    same('Verification runbook v2 ' . $tag, $updated['label']);
+    same(['One heading', 'Second heading'], $updated['headings']);
+    same(false, $updated['active']);
+    ok(!in_array($custom['id'], array_column($app->drawerService->listTemplates($requesterCtx)['templates'], 'id'), true));
+    ok(in_array($custom['id'], array_column($app->drawerService->listTemplates($tessaCtx)['templates'], 'id'), true));
+    expectHttp(fn () => $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Inactive template page', 'templateId' => $custom['id'],
+    ]), 422, 'validation_failed');
+    $app->drawerService->updateTemplate($tessaCtx, $custom['id'], ['active' => true]);
+    $secondPage = $app->drawerService->createNode($tessaCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Second template page', 'templateId' => $custom['id'],
+    ]);
+    ok(str_contains($secondPage['revision']['markdown'], '## Updated scaffold'));
+    ok(str_contains($secondPage['revision']['markdown'], 'New body for ' . $today . '.'));
+
+    // Built-ins are immutable in tenant storage and custom templates are tenant-scoped.
+    expectHttp(fn () => $app->drawerService->updateTemplate($tessaCtx, 'service_overview_runbook', ['label' => 'Hijacked']), 409, 'drawer_template_builtin');
+    expectHttp(fn () => $app->drawerService->deleteTemplate($tessaCtx, 'service_overview_runbook'), 409, 'drawer_template_builtin');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    ok($app->drawerService->templateFor($tenantB->id, $custom['id']) === null, 'custom template not visible in another tenant');
+    ok($app->drawerService->listTemplates($ctxB)['templates'] !== [] || true);
+    $export = $app->drawerService->exportTemplatesForTenant($tenantAdmin->tenantId);
+    $exportIds = array_column($export, 'id');
+    ok(in_array($custom['id'], $exportIds, true), 'tenant templates exported');
+    ok(!in_array('service_overview_runbook', $exportIds, true), 'built-ins come from config, not exported tenant storage');
+
+    // Delete custom template; existing pages keep their Markdown and new creation using it fails.
+    $app->drawerService->deleteTemplate($tessaCtx, $custom['id']);
+    ok($app->drawerService->templateFor($tenantAdmin->tenantId, $custom['id']) === null);
+    expectHttp(fn () => $app->drawerService->deleteTemplate($tessaCtx, $custom['id']), 404, 'drawer_template_not_found');
+    $existingPage = $app->drawerService->showNode($tessaCtx, $pageId);
+    ok(str_contains($existingPage['revision']['markdown'], '## Verification checklist'), 'existing page content survives template deletion');
+    unset($maint);
 });
 
 

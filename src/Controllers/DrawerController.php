@@ -18,6 +18,26 @@ final class DrawerController
     ) {
     }
 
+    public function listTemplates(Request $r): Response
+    {
+        return Response::json(['data' => $this->drawers->listTemplates($this->ctx())]);
+    }
+
+    public function createTemplate(Request $r): Response
+    {
+        return Response::json(['data' => $this->drawers->createTemplate($this->ctx(), $r->json())], 201);
+    }
+
+    public function updateTemplate(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->updateTemplate($this->ctx(), (string) $p['id'], $r->json())]);
+    }
+
+    public function deleteTemplate(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->deleteTemplate($this->ctx(), (string) $p['id'])]);
+    }
+
     private function ctx()
     {
         $ctx = $this->auth->requireContext();

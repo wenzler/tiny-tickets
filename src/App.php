@@ -730,7 +730,7 @@ final class App
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
         $this->drawerAccess = new DrawerAccessService($this->drawersRepo);
-        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo);
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store);
         $this->dataChangeService = new DataChangeService($this->store);
 
         // --- Routes: each management sub-system registers its own handlers ---

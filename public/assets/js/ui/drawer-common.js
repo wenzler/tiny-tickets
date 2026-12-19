@@ -52,7 +52,7 @@ export async function loadDrawerNavigation(shell, context = {}) {
   }
 }
 
-export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmit, size = 'modal-lg' }) {
+export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmit, size = 'modal-lg', onReady = null }) {
   return new Promise((resolve) => {
     let settled = false;
     const controller = openModal({
@@ -87,12 +87,35 @@ export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmi
         errorEl.classList.remove('d-none');
       }
     });
+    if (typeof onReady === 'function') onReady(form, controller);
     controller.show();
     controller.el.addEventListener('shown.bs.modal', () => {
       const first = form.querySelector('input:not([type=hidden]), select, textarea');
       if (first) first.focus();
     }, { once: true });
   });
+}
+
+function templateOptionsHtml(selected = '') {
+  const templates = Array.isArray(store.state.meta?.drawerTemplates) ? store.state.meta.drawerTemplates : [];
+  return `<option value="">Blank page</option>${templates.map((t) => `<option value="${escapeHtml(t.id)}" data-title-prefix="${escapeHtml(t.titlePrefix || '')}"${t.id === selected ? ' selected' : ''}>${escapeHtml(t.label || t.id)}${t.builtIn === false ? ' (custom)' : ''}</option>`).join('')}`;
+}
+
+function bindTemplateTitlePrefix(form) {
+  const select = form.querySelector('[name="templateId"]');
+  const title = form.querySelector('[name="title"]');
+  if (!select || !title) return;
+  let previousPrefix = select.selectedOptions?.[0]?.dataset?.titlePrefix || '';
+  const apply = () => {
+    const option = select.selectedOptions?.[0];
+    const nextPrefix = option?.dataset?.titlePrefix || '';
+    if (title.value.trim() === '' || title.value === previousPrefix) {
+      title.value = nextPrefix;
+    }
+    previousPrefix = nextPrefix;
+  };
+  select.addEventListener('change', apply);
+  apply();
 }
 
 export function parentOptionsHtml(nodes = [], selectedId = '') {
@@ -132,12 +155,17 @@ export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' 
     bodyHtml: `
       <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-space">Drawer</label>
         <select class="form-select" id="drawer-new-space" name="drawerId">${choices.map((d) => `<option value="${escapeHtml(d.id)}"${d.id === defaultDrawerId ? ' selected' : ''}>${escapeHtml(d.key)} · ${escapeHtml(d.name)}</option>`).join('')}</select></div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-template">Template</label>
+        <select class="form-select" id="drawer-new-template" name="templateId">${templateOptionsHtml()}</select>
+        <div class="form-text">Choose a starter scaffold or keep a blank page. Templates only pre-populate Markdown and remain fully editable.</div></div>
       <div class="mb-2"><label class="form-label fw-semibold" for="drawer-new-title">Document title</label>
         <input class="form-control" id="drawer-new-title" name="title" maxlength="200" required placeholder="e.g. VPN maintenance summary"></div>`,
+    onReady: (form) => bindTemplateTitlePrefix(form),
     onSubmit: async (form) => {
       const drawerId = form.querySelector('[name="drawerId"]').value;
       const title = form.querySelector('[name="title"]').value.trim();
-      const detail = await dataSource.createDrawerNode(drawerId, { type: 'page', title });
+      const templateId = form.querySelector('[name="templateId"]')?.value || '';
+      const detail = await dataSource.createDrawerNode(drawerId, { type: 'page', title, ...(templateId ? { templateId } : {}) });
       const nodeId = detail.node?.id;
       toast('Document draft created.', { type: 'success' });
       window.location.hash = nodeId ? `#/drawer/pages/${encodeURIComponent(nodeId)}/edit` : `#/drawer/drawers/${encodeURIComponent(drawerId)}`;

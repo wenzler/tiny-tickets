@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\DrawerRepositoryInterface;
+use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -30,8 +31,12 @@ final class DrawerService
         private readonly ItsmConfig $config,
         private readonly DrawerAccessService $access,
         private readonly ?GroupRepositoryInterface $groups = null,
+        private readonly ?StorageInterface $store = null,
     ) {
     }
+
+    private const TEMPLATE_FILE = 'drawer_templates.json';
+    private const TEMPLATE_DOC = ['version' => 1, 'items' => []];
 
     /** @return array<string, mixed> */
     public function limits(): array
@@ -72,6 +77,313 @@ final class DrawerService
             ],
             'allowed' => $allowed,
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function builtInTemplates(): array
+    {
+        $cfg = $this->config->get('drawer', []);
+        $rows = is_array($cfg['templates'] ?? null) ? $cfg['templates'] : [];
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !isset($row['id'], $row['label'], $row['markdown'])) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) $row['id'],
+                'tenantId' => '',
+                'label' => (string) $row['label'],
+                'description' => (string) ($row['description'] ?? ''),
+                'titlePrefix' => (string) ($row['titlePrefix'] ?? ''),
+                'icon' => (string) ($row['icon'] ?? 'bi-file-earmark-text'),
+                'markdown' => (string) $row['markdown'],
+                'headings' => array_values(array_map('strval', is_array($row['headings'] ?? null) ? $row['headings'] : [])),
+                'active' => true,
+                'builtIn' => true,
+                'createdAt' => '',
+                'updatedAt' => '',
+            ];
+        }
+        return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function customTemplates(string $tenantId, bool $includeInactive = true): array
+    {
+        if ($this->store === null) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::TEMPLATE_FILE, self::TEMPLATE_DOC);
+        $out = [];
+        foreach (($doc['items'] ?? []) as $row) {
+            if (!is_array($row) || ($row['tenantId'] ?? null) !== $tenantId) {
+                continue;
+            }
+            if (!$includeInactive && !($row['active'] ?? true)) {
+                continue;
+            }
+            $out[] = $this->normaliseTemplate($row, $tenantId);
+        }
+        usort($out, static fn (array $a, array $b): int => strnatcasecmp((string) $a['label'], (string) $b['label']));
+        return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function allTemplates(string $tenantId, bool $includeInactive = false): array
+    {
+        return array_merge($this->builtInTemplates(), $this->customTemplates($tenantId, $includeInactive));
+    }
+
+    /** @return array<string, mixed> */
+    public function templateFor(string $tenantId, string $id): ?array
+    {
+        foreach ($this->allTemplates($tenantId, false) as $template) {
+            if ($template['id'] === $id) {
+                return $template;
+            }
+        }
+        return null;
+    }
+
+    /** @return array{templates:array<int,array<string,mixed>>,permissions:array{canManage:bool}} */
+    public function listTemplates(AuthContextDTO $ctx): array
+    {
+        $canManage = $this->access->canManageDrawers($ctx);
+        return [
+            'templates' => $this->allTemplates($ctx->tenant->id, $canManage),
+            'permissions' => ['canManage' => $canManage],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function createTemplate(AuthContextDTO $ctx, array $input): array
+    {
+        $this->access->requireManageAny($ctx);
+        $errors = [];
+        $clean = $this->validateTemplateInput($ctx->tenant->id, $input, null, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $row = $clean + [
+            'id' => Ids::new('dtpl'),
+            'tenantId' => $ctx->tenant->id,
+            'createdBy' => $ctx->user->id,
+            'createdAt' => $now,
+            'updatedAt' => $now,
+        ];
+        $this->saveCustomTemplate($row);
+        return ['template' => $this->normaliseTemplate($row, $ctx->tenant->id)];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateTemplate(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->access->requireManageAny($ctx);
+        $existing = $this->findCustomTemplate($ctx->tenant->id, $id);
+        if ($existing === null) {
+            if ($this->isBuiltInTemplateId($id)) {
+                throw HttpException::conflict('Built-in Doc Drawer templates are configured in config/itsm/drawer.json and cannot be edited in the tenant.', 'drawer_template_builtin');
+            }
+            throw HttpException::notFound('Page template not found.', 'drawer_template_not_found');
+        }
+        $errors = [];
+        $clean = $this->validateTemplateInput($ctx->tenant->id, array_merge($existing, $input), $existing, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $row = array_merge($existing, $clean, ['updatedAt' => Dates::now()]);
+        $this->saveCustomTemplate($row);
+        return ['template' => $this->normaliseTemplate($row, $ctx->tenant->id)];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteTemplate(AuthContextDTO $ctx, string $id): array
+    {
+        $this->access->requireManageAny($ctx);
+        if ($this->isBuiltInTemplateId($id)) {
+            throw HttpException::conflict('Built-in Doc Drawer templates cannot be deleted in the tenant.', 'drawer_template_builtin');
+        }
+        if ($this->findCustomTemplate($ctx->tenant->id, $id) === null) {
+            throw HttpException::notFound('Page template not found.', 'drawer_template_not_found');
+        }
+        if ($this->store !== null) {
+            $this->store->mutateTenant($ctx->tenant->id, self::TEMPLATE_FILE, static function (array &$doc) use ($ctx, $id): void {
+                $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                $doc['items'] = array_values(array_filter($items, static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $ctx->tenant->id && ($row['id'] ?? null) === $id)));
+            }, self::TEMPLATE_DOC);
+        }
+        return ['deleted' => true, 'id' => $id];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function exportTemplatesForTenant(string $tenantId): array
+    {
+        return $this->customTemplates($tenantId, true);
+    }
+
+    /** @param array<int, array<string, mixed>> $rows @param array<string, string> $userMap */
+    public function importTemplates(array $rows, string $tenantId, array $userMap = [], bool $dry = false): int
+    {
+        if ($this->store === null) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($rows as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $now = Dates::now();
+            $row = [
+                'id' => Ids::new('dtpl'),
+                'tenantId' => $tenantId,
+                'label' => trim((string) ($raw['label'] ?? '')),
+                'description' => trim((string) ($raw['description'] ?? '')),
+                'titlePrefix' => trim((string) ($raw['titlePrefix'] ?? '')),
+                'icon' => trim((string) ($raw['icon'] ?? 'bi-file-earmark-text')),
+                'markdown' => (string) ($raw['markdown'] ?? ''),
+                'headings' => array_values(array_map('strval', is_array($raw['headings'] ?? null) ? $raw['headings'] : [])),
+                'active' => (bool) ($raw['active'] ?? true),
+                'createdBy' => is_string($raw['createdBy'] ?? null) && isset($userMap[$raw['createdBy']]) ? $userMap[$raw['createdBy']] : null,
+                'createdAt' => $now,
+                'updatedAt' => $now,
+            ];
+            if ($row['label'] === '' || trim($row['markdown']) === '') {
+                continue;
+            }
+            $count++;
+            if (!$dry) {
+                $this->saveCustomTemplate($row);
+            }
+        }
+        return $count;
+    }
+
+    /** @return array<string, mixed> */
+    private function normaliseTemplate(array $row, string $tenantId): array
+    {
+        return [
+            'id' => (string) ($row['id'] ?? ''),
+            'tenantId' => $tenantId,
+            'label' => (string) ($row['label'] ?? ''),
+            'description' => (string) ($row['description'] ?? ''),
+            'titlePrefix' => (string) ($row['titlePrefix'] ?? ''),
+            'icon' => (string) ($row['icon'] ?? 'bi-file-earmark-text'),
+            'markdown' => (string) ($row['markdown'] ?? ''),
+            'headings' => array_values(array_map('strval', is_array($row['headings'] ?? null) ? $row['headings'] : [])),
+            'active' => (bool) ($row['active'] ?? true),
+            'builtIn' => false,
+            'createdAt' => (string) ($row['createdAt'] ?? ''),
+            'updatedAt' => (string) ($row['updatedAt'] ?? ''),
+        ];
+    }
+
+    private function validateTemplateInput(string $tenantId, array $input, ?array $existing, array &$errors): array
+    {
+        $label = trim((string) ($input['label'] ?? ''));
+        if (mb_strlen($label) < 2 || mb_strlen($label) > 100) {
+            $errors['label'] = 'Template label must be between 2 and 100 characters.';
+        }
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($description) > 500) {
+            $errors['description'] = 'Template description must be 500 characters or fewer.';
+        }
+        $titlePrefix = trim((string) ($input['titlePrefix'] ?? ''));
+        if (mb_strlen($titlePrefix) > 100) {
+            $errors['titlePrefix'] = 'Default title prefix must be 100 characters or fewer.';
+        }
+        $icon = trim((string) ($input['icon'] ?? ($existing['icon'] ?? 'bi-file-earmark-text')));
+        if ($icon === '') {
+            $icon = 'bi-file-earmark-text';
+        }
+        if (preg_match('/^bi-[a-z0-9-]+$/', $icon) !== 1) {
+            $errors['icon'] = 'Icon must be a Bootstrap Icons class such as bi-file-earmark-text.';
+        }
+        $markdown = (string) ($input['markdown'] ?? '');
+        if (trim($markdown) === '') {
+            $errors['markdown'] = 'Enter the Markdown scaffold for this template.';
+        }
+        $limits = $this->limits();
+        if (strlen($markdown) > $limits['maxPageBytes']) {
+            $errors['markdown'] = 'Template Markdown is too large.';
+        }
+        $headings = [];
+        $rawHeadings = $input['headings'] ?? [];
+        if (is_string($rawHeadings)) {
+            $rawHeadings = preg_split('/\r?\n/', $rawHeadings) ?: [];
+        }
+        if (is_array($rawHeadings)) {
+            foreach ($rawHeadings as $heading) {
+                $text = trim((string) $heading);
+                if ($text === '') {
+                    continue;
+                }
+                if (mb_strlen($text) > 120) {
+                    $errors['headings'] = 'Each configured heading must be 120 characters or fewer.';
+                    break;
+                }
+                $headings[] = $text;
+                if (count($headings) > 20) {
+                    $errors['headings'] = 'A template can declare at most 20 headings.';
+                    break;
+                }
+            }
+        }
+        $active = array_key_exists('active', $input) ? Input::bool($input['active'], $existing['active'] ?? true) : (bool) ($existing['active'] ?? true);
+        return [
+            'label' => $label,
+            'description' => $description,
+            'titlePrefix' => $titlePrefix,
+            'icon' => $icon,
+            'markdown' => $markdown,
+            'headings' => array_values(array_unique($headings)),
+            'active' => $active,
+        ];
+    }
+
+    private function isBuiltInTemplateId(string $id): bool
+    {
+        foreach ($this->builtInTemplates() as $template) {
+            if ($template['id'] === $id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function findCustomTemplate(string $tenantId, string $id): ?array
+    {
+        foreach ($this->customTemplates($tenantId, true) as $template) {
+            if ($template['id'] === $id) {
+                return $template;
+            }
+        }
+        return null;
+    }
+
+    private function saveCustomTemplate(array $row): void
+    {
+        if ($this->store === null) {
+            return;
+        }
+        $this->store->mutateTenant((string) $row['tenantId'], self::TEMPLATE_FILE, static function (array &$doc) use ($row): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($doc['items'] as $index => $existing) {
+                if (is_array($existing) && ($existing['tenantId'] ?? null) === ($row['tenantId'] ?? null) && ($existing['id'] ?? null) === ($row['id'] ?? null)) {
+                    $doc['items'][$index] = $row;
+                    return;
+                }
+            }
+            $doc['items'][] = $row;
+        }, self::TEMPLATE_DOC);
+    }
+
+    public function renderTemplateMarkdown(array $template, string $title, ?string $date = null): string
+    {
+        $date ??= gmdate('Y-m-d');
+        return str_replace(['{{title}}', '{{date}}'], [$title, $date], (string) ($template['markdown'] ?? ''));
     }
 
     /** @return array<string, mixed> */
@@ -292,6 +604,18 @@ final class DrawerService
                 $errors['parentId'] = 'Files cannot contain child nodes.';
             }
         }
+        $template = null;
+        $templateId = trim((string) ($input['templateId'] ?? ''));
+        if ($templateId !== '') {
+            if ($type !== 'page') {
+                $errors['templateId'] = 'Page templates can only be used when creating a page.';
+            } else {
+                $template = $this->templateFor($ctx->tenant->id, $templateId);
+                if ($template === null) {
+                    $errors['templateId'] = 'Select a valid page template.';
+                }
+            }
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -308,8 +632,14 @@ final class DrawerService
         );
         $this->repo->saveNode($node);
         if ($type === 'page') {
-            $markdown = (string) ($input['markdown'] ?? '');
-            $revision = $this->createRevision($ctx, $drawer, $node, $title, $markdown, (string) ($input['message'] ?? 'Initial version'));
+            $markdown = $template !== null ? $this->renderTemplateMarkdown($template, $title) : (string) ($input['markdown'] ?? '');
+            $message = trim((string) ($input['message'] ?? ''));
+            if ($message === '' && $template !== null) {
+                $message = 'Created from template: ' . $template['label'];
+            } elseif ($message === '') {
+                $message = 'Initial version';
+            }
+            $revision = $this->createRevision($ctx, $drawer, $node, $title, $markdown, $message);
             $node->currentRevisionId = $revision->id;
             $node->updatedAt = Dates::now();
             $this->repo->saveNode($node);

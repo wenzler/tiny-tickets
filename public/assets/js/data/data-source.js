@@ -559,6 +559,10 @@ export class HttpDataSource {
   async downloadAttachment(id) { return this.http.download(`/attachments/${encodeURIComponent(id)}/download`); }
 
   // --- Doc Drawer documentation plugin ------------------------------------
+  async listDrawerTemplates() { return (await this.http.get('/drawer/templates')).data; }
+  async createDrawerTemplate(payload) { return (await this.http.post('/drawer/templates', payload)).data; }
+  async updateDrawerTemplate(id, payload) { return (await this.http.patch(`/drawer/templates/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteDrawerTemplate(id) { return (await this.http.delete(`/drawer/templates/${encodeURIComponent(id)}`)).data; }
   async listDrawers() { return (await this.http.get('/drawer/drawers')).data; }
   async getDrawer(id) { return (await this.http.get(`/drawer/drawers/${encodeURIComponent(id)}`)).data; }
   async createDrawer(payload) { return (await this.http.post('/drawer/drawers', payload)).data; }

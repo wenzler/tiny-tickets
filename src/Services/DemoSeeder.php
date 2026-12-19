@@ -1234,6 +1234,19 @@ final class DemoSeeder
                 'role' => 'app:doc_drawer:drawer_reviewer',
             ];
             $this->app->drawerService->updateAccess($ctx, $drawer['id'], ['access' => $access]);
+            $verTemplate = $this->app->drawerService->createTemplate($ctx, [
+                'label' => 'VER service verification runbook',
+                'description' => 'Tenant-specific Doc Drawer template fixture for the verification drawer.',
+                'titlePrefix' => 'VER service runbook - ',
+                'icon' => 'bi-journal-code',
+                'headings' => ['Service summary', 'Verification checklist'],
+                'markdown' => "# {{title}}\n\n_Reviewed: {{date}}_\n\n## Service summary\n\nDescribe the service and ownership.\n\n## Verification checklist\n\n- [ ] Confirm health checks\n- [ ] Confirm rollback owner\n",
+            ])['template'];
+            $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page',
+                'title' => 'VER template verification runbook',
+                'templateId' => $verTemplate['id'],
+            ]);
 
             $workflowFolder = $this->app->drawerService->createNode($ctx, $drawer['id'], [
                 'type' => 'folder', 'title' => 'Workflow states',

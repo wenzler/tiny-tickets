@@ -151,6 +151,7 @@ final class TenantTransferService
                 'snapshots' => array_map(static fn (DeliverySnapshotDTO $s): array => $s->toArray(), $this->app->projectHistoryRepo->snapshotsForTenant($tenantId)),
             ],
             'prince2Governance' => $this->app->prince2Service->exportForTenant($tenantId),
+            'drawerTemplates' => $this->app->drawerService->exportTemplatesForTenant($tenantId),
             'tasks' => array_map(static fn (TaskDTO $t): array => $t->toArray(), $this->app->tasksRepo->forTenant($tenantId)),
             'approvals' => array_map(static fn (ApprovalDTO $a): array => $a->toArray(), $this->app->approvalsRepo->forTenant($tenantId)),
         ];
@@ -1860,6 +1861,16 @@ final class TenantTransferService
                 $ticketMap,
                 $changeMap,
                 $releaseMap
+            );
+        }
+
+        $counts['drawerTemplates'] = 0;
+        if (is_array($sections['drawerTemplates'] ?? null)) {
+            $counts['drawerTemplates'] = $this->app->drawerService->importTemplates(
+                array_values(array_filter($sections['drawerTemplates'], 'is_array')),
+                $realTarget,
+                $userMap,
+                $dry
             );
         }
 

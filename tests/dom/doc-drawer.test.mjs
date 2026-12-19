@@ -140,7 +140,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -173,6 +173,59 @@ test('Doc Drawer home shows app rail, New document action, drawer cards and side
   await waitFor(() => createdNodes.length === 1);
   assert.deepEqual(createdNodes[0], { drawerId: 'drw_1', payload: { type: 'page', title: 'New runbook' } });
   await waitFor(() => window.location.hash === '#/drawer/pages/drn_new/edit');
+});
+
+test('Doc Drawer page templates select a scaffold in New document and open the tenant template manager', async () => {
+  const createdNodes = [];
+  const createdTemplates = [];
+  const builtin = { id: 'service_overview_runbook', label: 'Service overview & runbook', description: 'Service docs', titlePrefix: 'Service overview - ', icon: 'bi-diagram-3', headings: ['Service summary'], markdown: '# {{title}}\n\n## Service summary\n', active: true, builtIn: true };
+  const custom = { id: 'dtpl_1', label: 'Team runbook', description: 'Tenant custom template', titlePrefix: 'Team runbook - ', icon: 'bi-journal-code', headings: ['Checklist'], markdown: '# {{title}}\n\n## Checklist\n', active: true, builtIn: false };
+  store.state.meta.drawerTemplates = [builtin, custom];
+  stubDataSource({
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
+    createDrawerNode: async (drawerId, payload) => { createdNodes.push({ drawerId, payload }); return { node: { id: 'drn_tpl' }, drawer: { id: drawerId } }; },
+    listDrawerTemplates: async () => ({ templates: [builtin, custom], permissions: { canManage: true } }),
+    createDrawerTemplate: async (payload) => { createdTemplates.push(payload); return { template: { id: 'dtpl_2', ...payload, builtIn: false, active: true } }; },
+  });
+  await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const templateSelect = modal.querySelector('select[name="templateId"]');
+  assert.ok(templateSelect, 'New document modal offers a template select');
+  assert.ok(Array.from(templateSelect.options).some((o) => o.value === 'service_overview_runbook' && /Service overview/.test(o.textContent)));
+  assert.ok(Array.from(templateSelect.options).some((o) => o.value === 'dtpl_1' && /custom/.test(o.textContent)));
+  templateSelect.value = 'service_overview_runbook';
+  templateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Service overview - ');
+  modal.querySelector('input[name="title"]').value = 'Service overview - Payments';
+  modal.querySelector('[data-drawer-modal-submit]').click();
+  await waitFor(() => createdNodes.length === 1);
+  assert.deepEqual(createdNodes[0], {
+    drawerId: 'drw_1',
+    payload: { type: 'page', title: 'Service overview - Payments', templateId: 'service_overview_runbook' },
+  });
+  await waitFor(() => window.location.hash === '#/drawer/pages/drn_tpl/edit');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
+  const manage = await waitFor(() => document.querySelector('[data-page-actions] [data-action="manage-templates"]'));
+  manage.click();
+  const managerModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => managerModal.querySelector('[data-template-id="service_overview_runbook"]'));
+  assert.match(managerModal.querySelector('[data-template-id="service_overview_runbook"]').textContent, /Built-in/);
+  assert.match(managerModal.querySelector('[data-template-id="dtpl_1"]').textContent, /Team runbook/);
+  assert.ok(managerModal.querySelector('[data-template-edit="dtpl_1"]'));
+  managerModal.querySelector('[data-template-new]').click();
+  managerModal.querySelector('[data-template-form] [name="label"]').value = 'New tenant template';
+  managerModal.querySelector('[data-template-form] [name="description"]').value = 'Created from the manager modal.';
+  managerModal.querySelector('[data-template-form] [name="titlePrefix"]').value = 'New template - ';
+  managerModal.querySelector('[data-template-form] [name="headings"]').value = 'Summary\nChecklist';
+  managerModal.querySelector('[data-template-form] [name="markdown"]').value = '# {{title}}\n\n## Summary\n';
+  managerModal.querySelector('[data-template-save]').click();
+  await waitFor(() => createdTemplates.length === 1);
+  assert.equal(createdTemplates[0].label, 'New tenant template');
+  assert.equal(createdTemplates[0].titlePrefix, 'New template -');
+  assert.deepEqual(createdTemplates[0].headings, ['Summary', 'Checklist']);
+  assert.equal(createdTemplates[0].markdown, '# {{title}}\n\n## Summary\n');
 });
 
 test('Doc Drawer space page renders tree, recent pages and creates a folder through the modal', async () => {

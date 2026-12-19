@@ -65,6 +65,16 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - Drawer access checks live in `DrawerAccessService`: tenant-wide roles or drawer-scoped assignments; tenant-public drawers remain readable by all tenant users.
 - **Not yet implemented (later slices):** comments, connectors (Scope Crepe project/backlog first; Jira/generic HTTP/HTML later on backlog), draw.io viewer/import-export, full transfer export/import of drawer data, signed PDF manifests/attached PDFs.
 
+### Slice 3: page templates
+
+- **Registry:** `config/itsm/drawer.json` (`drawer.templates`) defines built-in Markdown-first starter templates: **Service overview & runbook**, **Maintenance summary / change record**, and **Project status report**. Each template has `id`, `label`, `description`, `titlePrefix`, `icon`, optional expected `headings`, and a Markdown scaffold supporting `{{title}}` and `{{date}}` placeholders.
+- **Tenant custom templates:** kept per tenant in `drawer_templates.json` (`DrawerService` built-ins + tenant custom entries). Drawer managers can create, update, activate/deactivate and delete custom templates through `GET/POST /api/drawer/templates` and `PATCH/DELETE /api/drawer/templates/{id}`; built-ins are read-only in tenant storage (`409 drawer_template_builtin`). `DrawerModule::contributeMeta` exposes active templates as `drawerTemplates` when the Doc Drawer plugin is enabled.
+- **Creation flow:** the **New document** modal on the Doc Drawer home and drawer space includes a **Template** select (Blank page plus available templates). Selecting a template fills the default title prefix when the title is empty; submitting sends `templateId` with `createDrawerNode`. The backend resolves the active template, renders `{{title}}`/`{{date}}` into the initial immutable revision Markdown, records `Created from template: <label>` as the initial revision message, and leaves title/format completely editable. Invalid/inactive template ids return `422 validation_failed`; folder creation rejects `templateId`. Existing blank-page creation remains unchanged.
+- **Template manager UI:** drawer managers get a **Templates** action on Doc Drawer home opening a modal with built-in/custom template list, custom template create/edit/delete, activation state, headings and Markdown scaffold form. Optional heading declarations are metadata only (no mandatory fields or hard validation on page content).
+- **Transfer and lifecycle:** custom tenant templates are exported as `drawerTemplates` in blueprints/full bundles, cloned/imported with fresh ids and creator reference remapping, and purged on tenant deletion (`drawer_templates.json`). Built-ins remain configuration and are not exported as tenant data.
+- **Demo fixture:** the restricted verification drawer seeds a tenant custom template (`VER service verification runbook`) and a draft page created from it (`VER template verification runbook`) so the template select/manager and rendered scaffold are manually testable.
+- **Tests:** PHP covers built-in registry, custom CRUD/validation/permissions, inactive/unknown template handling, scaffold rendering/placeholders/revision message, existing pages surviving template deletion, built-in immutability, export/clone and deletion. DOM covers template selection/default title prefix/payload in the New document modal and tenant template creation through the manager modal.
+
 ## API endpoints
 
 All endpoints require an authenticated session, the tenant's `doc_drawer` plugin to be enabled, and tenant scoping.
@@ -103,10 +113,10 @@ Per tenant under `data/tenants/<tenantId>/`:
 
 ## Configuration, forms and demo
 
-- `config/itsm/drawer.json` — allowed upload types, max bytes, max page bytes.
+- `config/itsm/drawer.json` - allowed upload types, max bytes, max page bytes and built-in page `templates` (service overview/runbook, maintenance summary/change record, project status report).
 - `config/forms/drawer.json` — create/edit drawer modal.
-- `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions` and `drawerLimits` only when the plugin is enabled.
-- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload and an inline image page attachment. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
+- `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions`, `drawerLimits` and active `drawerTemplates` (built-in plus tenant custom) only when the plugin is enabled.
+- Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload, an inline image page attachment, and a tenant custom page template with a draft page created from its scaffold. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
 - Vendored assets are documented in `public/assets/vendor/doc-drawer/README.md`.
 
 ## Backlog / later slices
@@ -116,4 +126,3 @@ Per tenant under `data/tenants/<tenantId>/`:
 - **Draw.io:** viewer/import-export first, later editor.
 - **Transfer/import/clone:** full export/import wiring for drawer data and drawer-scoped/ACL parentage.
 - **Signing:** signed PDF workflow (client-generated PDF attached/registered against immutable revision manifests; no server Chrome dependency), optional cryptographic signatures on revision/approval hashes.
-- **Templates:** page templates when needed.
