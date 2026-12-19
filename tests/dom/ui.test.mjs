@@ -251,9 +251,11 @@ test('service request cards open the detail dialog (regression)', async () => {
   assert.ok(document.querySelector('#service-requests-table').classList.contains('tt-table-stack'));
   assert.equal(card.tagName, 'A');
   assert.equal(card.getAttribute('href'), '#/service-requests?open=srv_1');
-  assert.ok(document.querySelector('a[href="#/service-requests?open=srv_1"][aria-label="Open service request SR-000001"]'));
+  assert.equal(document.querySelector('[aria-label="Open service request SR-000001"]'), null);
   assert.equal(document.querySelector('.tt-change-card[role="button"]'), null);
-  card.click();
+  const row = document.querySelector('[data-sr-row="srv_1"]');
+  assert.ok(row.classList.contains('tt-row-clickable'));
+  row.querySelector('td.tt-col-schedule').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /SR-000001/);
   assert.ok(modal.querySelector('[data-attachments-panel]'));

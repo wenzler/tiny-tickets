@@ -559,6 +559,8 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
 
   await renderCustomersPage({ query: {}, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-customer-org-id="org_1"]'));
+  assert.ok(document.querySelector('#customers-organisations-table').closest('.bootstrap-table'));
+  assert.ok(document.querySelector('#customers-organisations-table').classList.contains('tt-table-stack'));
   assert.match(document.body.textContent, /Contoso Ltd/);
   assert.match(document.body.textContent, /LDAP scope/i);
   assert.match(document.body.textContent, /Tessa Admin/);
@@ -579,6 +581,7 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   // Switch to contacts tab, display LDAP/VIP indicators, edit contact.
   document.querySelector('[data-customer-tab="contacts"]').click();
   await waitFor(() => document.querySelector('[data-customer-contact-id="ctc_1"]'));
+  assert.ok(document.querySelector('#customers-contacts-table').closest('.bootstrap-table'));
   assert.match(document.body.textContent, /Cora Customer/);
   assert.match(document.body.textContent, /VIP/);
   assert.match(document.body.textContent, /LDAP/);
@@ -598,9 +601,11 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   // Sites and contracts tabs render their data/SLA overrides.
   document.querySelector('[data-customer-tab="sites"]').click();
   await waitFor(() => document.querySelector('[data-customer-site-id="site_1"]'));
+  assert.ok(document.querySelector('#customers-sites-table').closest('.bootstrap-table'));
   assert.match(document.body.textContent, /London HQ/);
   document.querySelector('[data-customer-tab="contracts"]').click();
   await waitFor(() => document.querySelector('[data-customer-contract-id="ctr_1"]'));
+  assert.ok(document.querySelector('#customers-contracts-table').closest('.bootstrap-table'));
   assert.match(document.body.textContent, /Premium Support/);
   assert.match(document.body.textContent, /Response: 15 min · Resolution: 120 min/);
   assert.match(document.body.textContent, /Covers all CIs/);
@@ -889,11 +894,18 @@ test('services list and service profile workspace render commitments, risks, dep
     getServiceProfile: async (id) => { assert.equal(id, 'ast_svc'); return profile; },
   });
   await renderServicesPage({ query: {}, params: {}, isCurrent: () => true });
-  const list = await waitFor(() => document.querySelector('[data-service-profile-list]'));
+  const serviceRow = await waitFor(() => document.querySelector('[data-service-row="ast_svc"]'));
+  const list = document.querySelector('[data-service-profile-list]');
+  assert.ok(list.querySelector('#services-table').closest('.bootstrap-table'));
+  assert.ok(serviceRow.classList.contains('tt-row-clickable'));
+  assert.equal(serviceRow.dataset.rowHref, '#/services/ast_svc');
+  serviceRow.querySelector('td.tt-col-health').click();
+  assert.equal(window.location.hash, '#/services/ast_svc');
   assert.match(list.textContent, /Payments & Payroll/);
   assert.match(list.textContent, /92%/);
   assert.match(list.textContent, /3 vulnerability findings/);
   assert.ok(list.querySelector('a[href="#/services/ast_svc"]'));
+  assert.equal(list.querySelector('[aria-label="Open Payments & Payroll profile"]'), null);
 
   await renderServiceProfilePage({ query: {}, params: { id: 'ast_svc' }, isCurrent: () => true });
   const root = await waitFor(() => document.querySelector('[data-service-profile]'));

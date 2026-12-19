@@ -137,6 +137,7 @@ export async function renderReportsPage(navCtx) {
       searchPlaceholder: 'Search services...',
       pagination: services.length > 10,
       rowAttributes: (row) => ({ 'data-service-row': row.id }),
+      rowHref: (row) => assetHref(row.id),
       columns: [
         {
           field: 'name',
@@ -180,15 +181,6 @@ export async function renderReportsPage(navCtx) {
             ${row.vulnerabilities ? `<div class="small d-flex flex-wrap align-items-center gap-1"><span class="text-body-secondary me-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Vulnerabilities (service + dependencies):</span>${vulnSummary(row.vulnerabilities.summary)}</div>` : ''}
           </div>`,
         },
-        {
-          field: 'id',
-          title: '',
-          sortable: false,
-          align: 'right',
-          class: 'tt-col-action',
-          width: 64,
-          formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="${assetHref(row.id)}" aria-label="Open service ${escapeHtml(row.ciNumber)}" title="Open service"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-        },
       ],
     });
   }
@@ -200,6 +192,7 @@ export async function renderReportsPage(navCtx) {
       entityLabel: 'vulnerabilities',
       searchPlaceholder: 'Search vulnerability findings...',
       pagination: findings.length > 10,
+      rowHref: (row) => `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(row.cveId)}`,
       columns: [
         {
           field: 'cveId',
@@ -236,15 +229,6 @@ export async function renderReportsPage(navCtx) {
           class: 'tt-col-product',
           formatter: (value, row) => `<div class="tt-mono">${escapeHtml(row.matchedProduct)}</div>${row.matchedVersion ? `<div class="text-body-secondary">matched ${escapeHtml(row.matchedVersion)}${row.versionUnknown ? ' (version unknown)' : ''}</div>` : row.versionUnknown ? '<div class="text-warning">version unknown</div>' : ''}`,
         },
-        {
-          field: 'id',
-          title: '',
-          sortable: false,
-          align: 'right',
-          class: 'tt-col-action',
-          width: 64,
-          formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(row.cveId)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(row.cveId)} on NVD" title="Open on NVD"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>`,
-        },
       ],
     });
   }
@@ -256,6 +240,7 @@ export async function renderReportsPage(navCtx) {
       entityLabel: 'CMDB health items',
       searchPlaceholder: 'Search CMDB health...',
       pagination: healthRows.length > 10,
+      rowHref: (row) => assetHref(row.assetId),
       columns: [
         { field: 'categoryLabel', title: 'Category', sortable: true, class: 'tt-col-category' },
         {
@@ -268,10 +253,6 @@ export async function renderReportsPage(navCtx) {
           field: 'statusText', title: 'Status', sortable: true, class: 'tt-col-status',
           formatter: (value, row) => badge(row.statusText, row.statusTone),
         },
-        {
-          field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-          formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="${assetHref(row.assetId)}" aria-label="Open CI ${escapeHtml(row.ciNumber)}" title="Open CI"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-        },
       ],
     });
   }
@@ -283,6 +264,7 @@ export async function renderReportsPage(navCtx) {
       entityLabel: 'backlog items',
       searchPlaceholder: 'Search backlog...',
       pagination: backlogRows.length > 10,
+      rowHref: (row) => row.href,
       columns: [
         { field: 'categoryLabel', title: 'Type', sortable: true, class: 'tt-col-category', width: 180 },
         {
@@ -290,10 +272,6 @@ export async function renderReportsPage(navCtx) {
           formatter: (value, row) => `<a class="tt-ticket-number" href="${row.href}">${escapeHtml(row.reference)}</a>
             <div class="mt-1"><a class="tt-ticket-link" href="${row.href}">${escapeHtml(row.title)}</a></div>
             <span class="tt-cell-sub">${escapeHtml(row.status)}${row.service ? ` &middot; ${escapeHtml(row.service)}` : ''}</span>`,
-        },
-        {
-          field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-          formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="${row.href}" aria-label="Open ${escapeHtml(row.reference)}" title="Open"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
         },
       ],
     });

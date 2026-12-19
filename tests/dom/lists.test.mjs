@@ -76,8 +76,14 @@ test('Changes list uses server-side bootstrap-table with tab buckets, stacked de
   assert.match(card.textContent, /CI-000001/);
   assert.ok(document.querySelector('#changes-table').closest('.bootstrap-table'));
   assert.ok(document.querySelector('#changes-table').classList.contains('tt-table-stack'));
-  assert.ok(document.querySelector('[data-change-row="chg_1"]'));
-  assert.ok(document.querySelector('a[href="#/changes/chg_1"][aria-label="Open change CHG-000001"]'));
+  const changeRowEl = document.querySelector('[data-change-row="chg_1"]');
+  assert.ok(changeRowEl);
+  assert.ok(changeRowEl.classList.contains('tt-row-clickable'));
+  assert.equal(changeRowEl.dataset.rowHref, '#/changes/chg_1');
+  assert.ok(document.querySelector('a[href="#/changes/chg_1"]'));
+  assert.equal(document.querySelector('#changes-table [aria-label="Open change CHG-000001"]'), null);
+  changeRowEl.querySelector('td.tt-col-schedule').click();
+  assert.equal(window.location.hash, '#/changes/chg_1');
   assert.ok(document.querySelector('.tt-change-tabs [data-change-tab="current"].active'));
   assert.ok(calls.some((params) => params.table === '1' && params.bucket === 'current'));
   assert.ok(document.querySelector('.bootstrap-table .fixed-table-toolbar input'));
@@ -117,8 +123,14 @@ test('Problems list uses server-side bootstrap-table buckets with stacked workar
   assert.match(card.textContent, /Restart the batch worker/);
   assert.match(card.textContent, /CI-000001/);
   assert.ok(document.querySelector('#problems-table').closest('.bootstrap-table'));
-  assert.ok(document.querySelector('[data-problem-row="prb_1"]'));
-  assert.ok(document.querySelector('a[href="#/problems/prb_1"][aria-label="Open problem PRB-000001"]'));
+  const problemRow = document.querySelector('[data-problem-row="prb_1"]');
+  assert.ok(problemRow);
+  assert.ok(problemRow.classList.contains('tt-row-clickable'));
+  assert.equal(problemRow.dataset.rowHref, '#/problems/prb_1');
+  assert.ok(document.querySelector('a[href="#/problems/prb_1"]'));
+  assert.equal(document.querySelector('#problems-table [aria-label="Open problem PRB-000001"]'), null);
+  problemRow.querySelector('td.tt-col-status').click();
+  assert.equal(window.location.hash, '#/problems/prb_1');
   assert.ok(calls.some((params) => params.table === '1' && params.bucket === 'open'));
 
   document.querySelector('[data-problem-tab="knownErrors"]').click();
@@ -163,7 +175,11 @@ test('Service reports render owned services, vulnerabilities, CMDB health and ba
   const serviceCard = await waitFor(() => document.querySelector('[data-service-card="ast_svc"]'));
   assert.match(serviceCard.textContent, /CI-000100 \u00b7 Payroll Service/);
   assert.match(serviceCard.textContent, /Open incidents 1/);
-  const serviceRowText = document.querySelector('[data-service-row="ast_svc"]').textContent;
+  const serviceRow = document.querySelector('[data-service-row="ast_svc"]');
+  const serviceRowText = serviceRow.textContent;
+  assert.ok(serviceRow.classList.contains('tt-row-clickable'));
+  assert.equal(serviceRow.dataset.rowHref, '#/configuration?view=ast_svc');
+  assert.equal(document.querySelector('#report-services-table [aria-label="Open service CI-000100"]'), null);
   assert.match(serviceRowText, /95% vs 80%/);
   assert.match(serviceRowText, /Vulnerabilities \(service \+ dependencies\)/);
   const servicesTable = document.querySelector('#report-services-table');
@@ -182,6 +198,9 @@ test('Service reports render owned services, vulnerabilities, CMDB health and ba
   assert.ok(healthTable && healthTable.closest('.bootstrap-table'));
   assert.match(document.querySelector('[data-cmdb-health-report]').textContent, /Refresh \/ revalidation due/);
   assert.match(document.querySelector('[data-cmdb-health-report]').textContent, /CI-000100/);
+  const healthRow = document.querySelector('#report-health-table tbody tr[data-index="0"]');
+  assert.ok(healthRow.classList.contains('tt-row-clickable'));
+  assert.equal(healthRow.dataset.rowHref, '#/configuration?view=ast_svc');
 
   const backlogTable = document.querySelector('#report-backlog-table');
   assert.ok(backlogTable && backlogTable.closest('.bootstrap-table'));
@@ -189,4 +208,7 @@ test('Service reports render owned services, vulnerabilities, CMDB health and ba
   assert.match(backlogText, /INC-000001/);
   assert.match(backlogText, /Payroll outage/);
   assert.ok(document.querySelector('[data-report-backlog] a[href="#/tickets/tkt_1"]'));
+  const backlogRow = document.querySelector('#report-backlog-table tbody tr[data-index="0"]');
+  assert.ok(backlogRow.classList.contains('tt-row-clickable'));
+  assert.equal(backlogRow.dataset.rowHref, '#/tickets/tkt_1');
 });

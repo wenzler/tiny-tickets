@@ -103,15 +103,6 @@ function changeColumns(scope) {
         return `<span class="tt-cell-sub" title="${escapeHtml(row.updatedAt || '')}">${escapeHtml(label)}</span>`;
       },
     },
-    {
-      field: 'id',
-      title: '',
-      sortable: false,
-      align: 'right',
-      class: 'tt-col-action',
-      width: 64,
-      formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="#/changes/${encodeURIComponent(row.id)}" aria-label="Open change ${escapeHtml(row.reference)}" title="Open change"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-    },
   ];
 }
 
@@ -219,6 +210,7 @@ export async function renderChangesPage(navCtx) {
     searchPlaceholder: 'Search changes...',
     pageSize: 10,
     rowAttributes: (row) => ({ 'data-change-row': row.id }),
+    rowHref: (row) => `#/changes/${encodeURIComponent(row.id)}`,
     queryParams: () => ({ ...openedFilter, bucket: activeTab }),
     fetchPage: (params) => dataSource.listChanges({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePage(page, activeTab)),
     onError: (error) => {

@@ -97,21 +97,17 @@ export async function renderReleasesPage(navCtx) {
       width: 110,
       formatter: (value, row) => `<span class="tt-cell-sub" title="${escapeHtml(row.updatedAt || '')}">${escapeHtml(relativeTime(row.updatedAt, store.nowMs(), store.timezone()))}</span>`,
     },
-    {
+    ...(canManage ? [{
       field: 'id',
       title: '',
       sortable: false,
       align: 'right',
       class: 'tt-col-action',
-      width: 132,
-      formatter: (value, row) => {
-        const href = `#/releases/${encodeURIComponent(row.id)}`;
-        const edit = canManage && ['planned', 'ready'].includes(row.status)
-          ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-release-edit="${escapeHtml(row.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>`
-          : '';
-        return `${edit}<a class="btn btn-sm btn-outline-primary tt-icon-btn" href="${href}" aria-label="Open release ${escapeHtml(row.reference)}" title="Open release"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`;
-      },
-    },
+      width: 106,
+      formatter: (value, row) => (['planned', 'ready'].includes(row.status)
+        ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-release-edit="${escapeHtml(row.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>`
+        : ''),
+    }] : []),
   ];
 
   shell.contentEl.innerHTML = `
@@ -136,6 +132,7 @@ export async function renderReleasesPage(navCtx) {
     columns,
     searchPlaceholder: 'Search releases...',
     rowAttributes: (row) => ({ 'data-release-card': row.id }),
+    rowHref: (row) => `#/releases/${encodeURIComponent(row.id)}`,
     queryParams: () => ({ tab: activeTab }),
     fetchPage: (params) => dataSource.listReleases({ ...params, table: '1', tab: activeTab }).then(normalizePage),
     onError: (error) => {

@@ -35,6 +35,52 @@ function destroyExisting(selector) {
   return $table;
 }
 
+function mergedRowAttributes(rowAttributes, rowHref, onRowClick) {
+  const clickable = typeof rowHref === 'function' || typeof onRowClick === 'function';
+  if (!clickable && typeof rowAttributes !== 'function') return null;
+  return (row, index) => {
+    const base = typeof rowAttributes === 'function' ? (rowAttributes(row, index) || {}) : {};
+    if (!clickable) return base;
+    const classes = [base.class, 'tt-row-clickable'].filter(Boolean).join(' ');
+    const href = typeof rowHref === 'function' ? String(rowHref(row) || '') : '';
+    return {
+      ...base,
+      class: classes,
+      ...(href ? { 'data-row-href': href } : {}),
+    };
+  };
+}
+
+function bindRowClicks($table, { rowHref, onRowClick }) {
+  $table.off('click.ttRow', 'tbody tr[data-index]');
+  if (typeof rowHref !== 'function' && typeof onRowClick !== 'function') return;
+  $table.on('click.ttRow', 'tbody tr[data-index]', function (event) {
+    if (event.defaultPrevented) return;
+    const target = event.target && typeof event.target.closest === 'function' ? event.target : null;
+    if (target && target.closest('a, button, input, select, textarea, label, [data-row-click="ignore"]')) return;
+    const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    if (selection && selection.isCollapsed === false && String(selection) !== '') return;
+    const index = Number(this.getAttribute('data-index'));
+    const rows = $table.bootstrapTable('getData');
+    const row = Array.isArray(rows) ? rows[index] : null;
+    if (!row) return;
+    if (typeof onRowClick === 'function') {
+      onRowClick(row, event);
+      return;
+    }
+    const href = String(rowHref(row) || '');
+    if (!href) return;
+    event.preventDefault();
+    if (/^https?:\/\//i.test(href)) {
+      window.open(href, '_blank', 'noopener');
+    } else if (href.startsWith('#')) {
+      window.location.hash = href;
+    } else {
+      window.location.href = href;
+    }
+  });
+}
+
 /**
  * @param {string} selector
  * @param {Object} config
@@ -59,11 +105,14 @@ export function initServerTable(selector, {
   onLoadSuccess = null,
   onError = null,
   rowAttributes = null,
+  rowHref = null,
+  onRowClick = null,
 } = {}) {
   const $table = destroyExisting(selector);
+  const rowAttrs = mergedRowAttributes(rowAttributes, rowHref, onRowClick);
   $table.bootstrapTable({
     ...baseOptions(selector),
-    ...(typeof rowAttributes === 'function' ? { rowAttributes } : {}),
+    ...(rowAttrs ? { rowAttributes: rowAttrs } : {}),
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     onLoadSuccess: (data) => {
       toggleEmptyPagination($table, data);
@@ -99,6 +148,7 @@ export function initServerTable(selector, {
         });
     },
   });
+  bindRowClicks($table, { rowHref, onRowClick });
   return $table;
 }
 
@@ -121,11 +171,14 @@ export function initDataTable(selector, {
   onLoadSuccess = null,
   onError = null,
   rowAttributes = null,
+  rowHref = null,
+  onRowClick = null,
 } = {}) {
   const $table = destroyExisting(selector);
+  const rowAttrs = mergedRowAttributes(rowAttributes, rowHref, onRowClick);
   const options = {
     ...baseOptions(selector),
-    ...(typeof rowAttributes === 'function' ? { rowAttributes } : {}),
+    ...(rowAttrs ? { rowAttributes: rowAttrs } : {}),
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
     columns,
     onLoadSuccess: (loaded) => {
@@ -150,6 +203,7 @@ export function initDataTable(selector, {
     formatNoMatches: () => `<div class="tt-empty py-5 text-center text-body-secondary"><i class="bi bi-inbox fs-2 d-block mb-2" aria-hidden="true"></i>No ${String(entityLabel).replace(/[<>&"]/g, '')} yet.</div>`,
   };
   $table.bootstrapTable(options);
+  bindRowClicks($table, { rowHref, onRowClick });
   if (typeof onError === 'function') {
     $table.on('load-error.bs.table', (event, status, error) => onError(error || status));
   }

@@ -95,15 +95,6 @@ export async function renderServiceRequestsPage(navCtx) {
           ${row.assigneeName ? `<span><i class="bi bi-person-check" aria-hidden="true"></i>Assignee: ${escapeHtml(row.assigneeName)}</span>` : ''}
         </div>`,
     },
-    {
-      field: 'id',
-      title: '',
-      sortable: false,
-      align: 'right',
-      class: 'tt-col-action',
-      width: 64,
-      formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="${requestHref(row.id)}" data-action="open-sr" data-id="${escapeHtml(row.id)}" aria-label="Open service request ${escapeHtml(row.reference)}" title="Open service request"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-    },
   ];
 
   initServerTable('#service-requests-table', {
@@ -112,6 +103,7 @@ export async function renderServiceRequestsPage(navCtx) {
     columns,
     searchPlaceholder: 'Search service requests...',
     rowAttributes: (row) => ({ 'data-sr-row': row.id }),
+    onRowClick: (row) => openDetail(row.id),
     queryParams: requestParams,
     fetchPage: (params) => dataSource.listServiceRequests({ ...params, table: '1', ...requestParams() }).then((page) => {
       const rows = Array.isArray(page?.rows) ? page.rows : Array.isArray(page?.items) ? page.items : [];

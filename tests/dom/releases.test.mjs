@@ -163,8 +163,10 @@ test('release module descriptor and list page create a planned release via the r
   assert.ok(document.querySelector('#releases-table').closest('.bootstrap-table'));
   assert.ok(document.querySelector('#releases-table').classList.contains('tt-table-stack'));
   assert.ok(card.matches('tr[data-release-card="rel_1"]'));
+  assert.ok(card.classList.contains('tt-row-clickable'));
+  assert.equal(card.dataset.rowHref, '#/releases/rel_1');
   assert.ok(document.querySelector('[data-release-edit="rel_1"]'));
-  assert.ok(document.querySelector('a[href="#/releases/rel_1"][aria-label="Open release REL-000001"]'));
+  assert.equal(document.querySelector('#releases-table [aria-label="Open release REL-000001"]'), null);
   assert.match(document.querySelector('.tt-sidebar').textContent, /Releases/);
 
   document.querySelector('[data-action="new-release"]').click();

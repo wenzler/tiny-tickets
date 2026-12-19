@@ -9,6 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { initDataTable } from '../ui/table.js';
 
 const TABS = [
   { id: 'organisations', label: 'Organisations', icon: 'bi-buildings' },
@@ -66,7 +67,7 @@ export async function renderCustomersPage(navCtx) {
     title: 'Customers',
     subtitle: 'Client organisations, contacts, sites and contracts. Directory users become contacts on demand when they log in or an agent logs a request for them.',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>Tenant users</a>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers…</div></div>',
+    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers...</div></div>',
   });
 
   let activeTab = 'organisations';
@@ -83,7 +84,7 @@ export async function renderCustomersPage(navCtx) {
   }
 
   function orgName(id) {
-    return data.organisations.find((o) => o.id === id)?.name || '—';
+    return data.organisations.find((o) => o.id === id)?.name || '-';
   }
 
   function renderToolbar() {
@@ -96,68 +97,196 @@ export async function renderCustomersPage(navCtx) {
     return `<div class="d-flex justify-content-end mb-3">${actions[activeTab] || ''}</div>`;
   }
 
-  function organisationsHtml() {
-    const rows = data.organisations;
-    if (!rows.length) return '<div class="tt-empty text-center py-5"><i class="bi bi-buildings fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No customer organisations yet</div><div class="small text-body-secondary">Add an organisation, or it is created automatically when a directory user signs in / is selected by an agent.</div></div>';
-    return `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Customer organisations"><thead><tr><th>Organisation</th><th>Account manager</th><th>Contacts</th><th>Sites</th><th>Contracts</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((o) => `
-      <tr data-customer-org-id="${escapeHtml(o.id)}">
-        <td><div class="fw-semibold">${escapeHtml(o.name)} ${o.source === 'ldap' ? badge('LDAP scope', 'info', 'bi-diagram-2') : ''}</div><div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '—')}</span>${o.directoryScope ? ` · scope ${escapeHtml(o.directoryScope)}` : ''}</div>${o.description ? `<div class="small text-body-secondary mt-1">${escapeHtml(o.description)}</div>` : ''}</td>
-        <td>${o.accountManagerName ? escapeHtml(o.accountManagerName) : '<span class="text-body-secondary">Unassigned</span>'}</td>
-        <td>${escapeHtml(String(o.contactCount ?? 0))}</td>
-        <td>${escapeHtml(String(o.siteCount ?? 0))}</td>
-        <td>${escapeHtml(String(o.contractCount ?? 0))}</td>
-        <td>${statusBadge(o.status)}</td>
-        <td class="text-end">${canManageCustomers ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="Edit ${escapeHtml(o.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}</td>
-      </tr>`).join('')}</tbody></table></div>`;
+  function organisationColumns() {
+    const columns = [
+      {
+        field: 'name', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        formatter: (value, o) => `<div data-customer-org-card="${escapeHtml(o.id)}">
+          <div class="fw-semibold">${escapeHtml(o.name)} ${o.source === 'ldap' ? badge('LDAP scope', 'info', 'bi-diagram-2') : ''}</div>
+          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '-')}</span>${o.directoryScope ? ` &middot; scope ${escapeHtml(o.directoryScope)}` : ''}</div>
+          ${o.description ? `<div class="small text-body-secondary mt-1">${escapeHtml(o.description)}</div>` : ''}
+        </div>`,
+      },
+      {
+        field: 'accountManagerName', title: 'Account manager', sortable: true, class: 'tt-col-manager',
+        formatter: (value, o) => o.accountManagerName ? escapeHtml(o.accountManagerName) : '<span class="text-body-secondary">Unassigned</span>',
+      },
+      {
+        field: 'contactCount', title: 'Relationships', sortable: false, class: 'tt-col-counts',
+        formatter: (value, o) => `<div class="tt-change-meta flex-column align-items-start gap-1">
+          <span><i class="bi bi-person-rolodex" aria-hidden="true"></i>Contacts: ${escapeHtml(String(o.contactCount ?? 0))}</span>
+          <span><i class="bi bi-geo-alt" aria-hidden="true"></i>Sites: ${escapeHtml(String(o.siteCount ?? 0))}</span>
+          <span><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Contracts: ${escapeHtml(String(o.contractCount ?? 0))}</span>
+        </div>`,
+      },
+      {
+        field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, o) => statusBadge(o.status),
+      },
+    ];
+    if (canManageCustomers) {
+      columns.push({
+        field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
+        formatter: (value, o) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="Edit ${escapeHtml(o.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+      });
+    }
+    return columns;
   }
 
-  function contactsHtml() {
-    const rows = data.contacts;
-    if (!rows.length) return '<div class="tt-empty text-center py-5"><i class="bi bi-person-rolodex fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No customer contacts yet</div><div class="small text-body-secondary">Directory users are added only when they log in or an agent selects/logs a request for them.</div></div>';
-    return `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Customer contacts"><thead><tr><th>Contact</th><th>Organisation</th><th>Role / contact</th><th>Tenant user</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((c) => `
-      <tr data-customer-contact-id="${escapeHtml(c.id)}">
-        <td><div class="fw-semibold">${escapeHtml(c.name)} ${c.vip ? badge('VIP', 'warning', 'bi-star-fill') : ''} ${c.source === 'ldap' ? badge('LDAP', 'info', 'bi-diagram-2') : ''}</div><div class="tt-cell-sub">${escapeHtml(c.email)}</div></td>
-        <td>${escapeHtml(c.organisationName || orgName(c.organisationId))}</td>
-        <td><div class="small">${escapeHtml(c.jobTitle || '—')}</div><div class="small text-body-secondary">${escapeHtml([c.phone, c.location].filter(Boolean).join(' · ') || '')}</div></td>
-        <td>${c.userName ? escapeHtml(c.userName) : '<span class="text-body-secondary small">Not linked</span>'}</td>
-        <td>${c.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle')}</td>
-        <td class="text-end">${canManageCustomers ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}</td>
-      </tr>`).join('')}</tbody></table></div>`;
+  function contactColumns() {
+    const columns = [
+      {
+        field: 'name', title: 'Contact', sortable: true, class: 'tt-col-contact',
+        formatter: (value, c) => `<div data-customer-contact-card="${escapeHtml(c.id)}">
+          <div class="fw-semibold">${escapeHtml(c.name)} ${c.vip ? badge('VIP', 'warning', 'bi-star-fill') : ''} ${c.source === 'ldap' ? badge('LDAP', 'info', 'bi-diagram-2') : ''}</div>
+          <div class="tt-cell-sub">${escapeHtml(c.email)}</div>
+        </div>`,
+      },
+      {
+        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        formatter: (value, c) => escapeHtml(c.organisationName || orgName(c.organisationId)),
+      },
+      {
+        field: 'jobTitle', title: 'Role / contact', sortable: true, class: 'tt-col-role',
+        formatter: (value, c) => `<div class="small">${escapeHtml(c.jobTitle || '-')}</div>
+          <div class="small text-body-secondary">${escapeHtml([c.phone, c.location].filter(Boolean).join(' - ') || '')}</div>`,
+      },
+      {
+        field: 'userName', title: 'Tenant user', sortable: true, class: 'tt-col-user',
+        formatter: (value, c) => c.userName ? escapeHtml(c.userName) : '<span class="text-body-secondary small">Not linked</span>',
+      },
+      {
+        field: 'active', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, c) => c.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle'),
+      },
+    ];
+    if (canManageCustomers) {
+      columns.push({
+        field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
+        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+      });
+    }
+    return columns;
   }
 
-  function sitesHtml() {
-    const rows = data.sites;
-    if (!rows.length) return '<div class="tt-empty text-center py-5"><i class="bi bi-geo-alt fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No customer sites yet</div><div class="small text-body-secondary">Record offices and data centre locations for customer contacts and CIs.</div></div>';
-    return `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Customer sites"><thead><tr><th>Site</th><th>Organisation</th><th>Location</th><th>Timezone / hours</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((s) => `
-      <tr data-customer-site-id="${escapeHtml(s.id)}">
-        <td><div class="fw-semibold">${escapeHtml(s.name)}</div>${s.address ? `<div class="small text-body-secondary">${escapeHtml(s.address)}</div>` : ''}</td>
-        <td>${escapeHtml(s.organisationName || orgName(s.organisationId))}</td>
-        <td><span class="small">${escapeHtml([s.location, s.country].filter(Boolean).join(', ') || '—')}</span></td>
-        <td><div class="small">${escapeHtml(s.timezone || 'Inherit tenant')}</div><div class="small text-body-secondary">${escapeHtml(s.serviceHours || '')}</div></td>
-        <td>${s.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle')}</td>
-        <td class="text-end">${canManageCustomers ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="Edit ${escapeHtml(s.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}</td>
-      </tr>`).join('')}</tbody></table></div>`;
+  function siteColumns() {
+    const columns = [
+      {
+        field: 'name', title: 'Site', sortable: true, class: 'tt-col-site',
+        formatter: (value, s) => `<div data-customer-site-card="${escapeHtml(s.id)}">
+          <div class="fw-semibold">${escapeHtml(s.name)}</div>
+          ${s.address ? `<div class="small text-body-secondary">${escapeHtml(s.address)}</div>` : ''}
+        </div>`,
+      },
+      {
+        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        formatter: (value, s) => escapeHtml(s.organisationName || orgName(s.organisationId)),
+      },
+      {
+        field: 'location', title: 'Location', sortable: true, class: 'tt-col-location',
+        formatter: (value, s) => `<span class="small">${escapeHtml([s.location, s.country].filter(Boolean).join(', ') || '-')}</span>`,
+      },
+      {
+        field: 'timezone', title: 'Timezone / hours', sortable: true, class: 'tt-col-hours',
+        formatter: (value, s) => `<div class="small">${escapeHtml(s.timezone || 'Inherit tenant')}</div><div class="small text-body-secondary">${escapeHtml(s.serviceHours || '')}</div>`,
+      },
+      {
+        field: 'active', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, s) => s.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle'),
+      },
+    ];
+    if (canManageCustomers) {
+      columns.push({
+        field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
+        formatter: (value, s) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="Edit ${escapeHtml(s.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+      });
+    }
+    return columns;
   }
 
-  function contractsHtml() {
-    const rows = data.contracts;
-    if (!rows.length) return '<div class="tt-empty text-center py-5"><i class="bi bi-file-earmark-text fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No customer contracts yet</div><div class="small text-body-secondary">Define support hours, availability targets and incident SLA overrides per customer organisation.</div></div>';
-    return `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="Customer contracts"><thead><tr><th>Contract</th><th>Organisation</th><th>Term</th><th>Entitlement</th><th>Status</th><th></th></tr></thead><tbody>${rows.map((c) => `
-      <tr data-customer-contract-id="${escapeHtml(c.id)}">
-        <td><div class="fw-semibold">${escapeHtml(c.name)}</div><div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(c.reference)}</span></div></td>
-        <td>${escapeHtml(c.organisationName || orgName(c.organisationId))}</td>
-        <td class="small">${c.startDate || c.endDate ? `${escapeHtml(c.startDate || '—')} → ${escapeHtml(c.endDate || 'open')}` : '<span class="text-body-secondary">No dates</span>'}</td>
-        <td class="small">${c.incidentResponseMinutes || c.incidentResolutionMinutes ? `<div>Response: ${escapeHtml(String(c.incidentResponseMinutes ?? '—'))} min · Resolution: ${escapeHtml(String(c.incidentResolutionMinutes ?? '—'))} min</div>` : ''}${c.serviceHours ? `<div>${escapeHtml(c.serviceHours)}</div>` : ''}${c.availabilityTarget ? `<div>${escapeHtml(c.availabilityTarget)}</div>` : ''}${c.coveredAssetCount ? `<div class="text-body-secondary">${escapeHtml(String(c.coveredAssetCount))} covered CI${c.coveredAssetCount === 1 ? '' : 's'}</div>` : '<div class="text-body-secondary">Covers all CIs</div>'}</td>
-        <td>${statusBadge(c.status)}</td>
-        <td class="text-end">${canManageContracts ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}</td>
-      </tr>`).join('')}</tbody></table></div>`;
+  function contractColumns() {
+    const columns = [
+      {
+        field: 'name', title: 'Contract', sortable: true, class: 'tt-col-contract',
+        formatter: (value, c) => `<div data-customer-contract-card="${escapeHtml(c.id)}">
+          <div class="fw-semibold">${escapeHtml(c.name)}</div>
+          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(c.reference)}</span></div>
+        </div>`,
+      },
+      {
+        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        formatter: (value, c) => escapeHtml(c.organisationName || orgName(c.organisationId)),
+      },
+      {
+        field: 'startDate', title: 'Term', sortable: true, class: 'tt-col-term',
+        formatter: (value, c) => c.startDate || c.endDate ? `<span class="small">${escapeHtml(c.startDate || '-')} -> ${escapeHtml(c.endDate || 'open')}</span>` : '<span class="text-body-secondary">No dates</span>',
+      },
+      {
+        field: 'serviceHours', title: 'Entitlement', sortable: false, class: 'tt-col-entitlement',
+        formatter: (value, c) => `<div class="small">
+          ${c.incidentResponseMinutes || c.incidentResolutionMinutes ? `<div>Response: ${escapeHtml(String(c.incidentResponseMinutes ?? '-'))} min &middot; Resolution: ${escapeHtml(String(c.incidentResolutionMinutes ?? '-'))} min</div>` : ''}
+          ${c.serviceHours ? `<div>${escapeHtml(c.serviceHours)}</div>` : ''}
+          ${c.availabilityTarget ? `<div>${escapeHtml(c.availabilityTarget)}</div>` : ''}
+          ${c.coveredAssetCount ? `<div class="text-body-secondary">${escapeHtml(String(c.coveredAssetCount))} covered CI${c.coveredAssetCount === 1 ? '' : 's'}</div>` : '<div class="text-body-secondary">Covers all CIs</div>'}
+        </div>`,
+      },
+      {
+        field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, c) => statusBadge(c.status),
+      },
+    ];
+    if (canManageContracts) {
+      columns.push({
+        field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
+        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+      });
+    }
+    return columns;
   }
+
+  const emptyState = (icon, title, text) => `<div class="tt-empty text-center py-5"><i class="bi ${icon} fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">${title}</div><div class="small text-body-secondary">${text}</div></div>`;
 
   function render() {
     const counts = { organisations: data.organisations.length, contacts: data.contacts.length, sites: data.sites.length, contracts: data.contracts.length };
     const tabs = TABS.map((t) => `<button type="button" class="tt-change-tab${activeTab === t.id ? ' active' : ''}" data-customer-tab="${t.id}" role="tab" aria-selected="${activeTab === t.id ? 'true' : 'false'}"><i class="bi ${t.icon}" aria-hidden="true"></i>${escapeHtml(t.label)} <span class="tt-change-tab-count">${escapeHtml(String(counts[t.id]))}</span></button>`).join('');
-    const body = activeTab === 'organisations' ? organisationsHtml() : activeTab === 'contacts' ? contactsHtml() : activeTab === 'sites' ? sitesHtml() : contractsHtml();
-    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="Customer sections">${tabs}</div>${renderToolbar()}<section class="tt-card"><div class="tt-card-body p-0">${body}</div></section>`;
+    const rows = data[activeTab] || [];
+    const configs = {
+      organisations: {
+        icon: 'bi-buildings', entity: 'organisations', search: 'Search organisations...', columns: organisationColumns,
+        emptyTitle: 'No customer organisations yet', emptyText: 'Add an organisation, or it is created automatically when a directory user signs in / is selected by an agent.',
+        rowAttributes: (o) => ({ 'data-customer-org-id': o.id }),
+      },
+      contacts: {
+        icon: 'bi-person-rolodex', entity: 'contacts', search: 'Search contacts...', columns: contactColumns,
+        emptyTitle: 'No customer contacts yet', emptyText: 'Directory users are added only when they log in or an agent selects/logs a request for them.',
+        rowAttributes: (c) => ({ 'data-customer-contact-id': c.id }),
+      },
+      sites: {
+        icon: 'bi-geo-alt', entity: 'sites', search: 'Search sites...', columns: siteColumns,
+        emptyTitle: 'No customer sites yet', emptyText: 'Record offices and data centre locations for customer contacts and CIs.',
+        rowAttributes: (s) => ({ 'data-customer-site-id': s.id }),
+      },
+      contracts: {
+        icon: 'bi-file-earmark-text', entity: 'contracts', search: 'Search contracts...', columns: contractColumns,
+        emptyTitle: 'No customer contracts yet', emptyText: 'Define support hours, availability targets and incident SLA overrides per customer organisation.',
+        rowAttributes: (c) => ({ 'data-customer-contract-id': c.id }),
+      },
+    };
+    const cfg = configs[activeTab];
+    const tableId = `customers-${activeTab}-table`;
+    const body = rows.length ? `<table id="${tableId}" aria-label="Customer ${activeTab}"></table>` : emptyState(cfg.icon, cfg.emptyTitle, cfg.emptyText);
+    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="Customer sections">${tabs}</div>${renderToolbar()}<section class="tt-card${rows.length ? ' tt-table-card' : ''}"><div class="${rows.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body p-0'}">${body}</div></section>`;
+    if (rows.length) {
+      initDataTable(`#${tableId}`, {
+        data: rows,
+        tableClass: 'tt-table-stack',
+        entityLabel: cfg.entity,
+        searchPlaceholder: cfg.search,
+        pagination: rows.length > 10,
+        rowAttributes: cfg.rowAttributes,
+        columns: cfg.columns(),
+      });
+    }
   }
 
   async function load() {
@@ -184,7 +313,7 @@ export async function renderCustomersPage(navCtx) {
       });
       if (saved) {
         if (saved.pending) { toast('Organisation change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Organisation “${saved.name}” saved.`, { type: 'success', title: 'Organisation saved' }); await refreshContext(); await load(); }
+        else { toast(`Organisation "${saved.name}" saved.`, { type: 'success', title: 'Organisation saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the organisation.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -202,7 +331,7 @@ export async function renderCustomersPage(navCtx) {
       });
       if (saved) {
         if (saved.pending) { toast('Contact change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Contact “${saved.name}” saved.`, { type: 'success', title: 'Contact saved' }); await refreshContext(); await load(); }
+        else { toast(`Contact "${saved.name}" saved.`, { type: 'success', title: 'Contact saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the contact.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -220,7 +349,7 @@ export async function renderCustomersPage(navCtx) {
       });
       if (saved) {
         if (saved.pending) { toast('Site change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Site “${saved.name}” saved.`, { type: 'success', title: 'Site saved' }); await refreshContext(); await load(); }
+        else { toast(`Site "${saved.name}" saved.`, { type: 'success', title: 'Site saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the site.', { type: 'danger', title: 'Save failed' }); }
   }
@@ -238,7 +367,7 @@ export async function renderCustomersPage(navCtx) {
       });
       if (saved) {
         if (saved.pending) { toast('Contract change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Contract “${saved.name}” saved.`, { type: 'success', title: 'Contract saved' }); await refreshContext(); await load(); }
+        else { toast(`Contract "${saved.name}" saved.`, { type: 'success', title: 'Contract saved' }); await refreshContext(); await load(); }
       }
     } catch (error) { toast(error.message || 'Unable to save the contract.', { type: 'danger', title: 'Save failed' }); }
   }

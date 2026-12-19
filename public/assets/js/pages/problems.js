@@ -91,15 +91,6 @@ export async function renderProblemsPage(navCtx) {
       width: 110,
       formatter: (value, row) => `<span class="tt-cell-sub" title="${escapeHtml(row.updatedAt || '')}">${escapeHtml(relativeTime(row.updatedAt, store.nowMs(), store.timezone()))}</span>`,
     },
-    {
-      field: 'id',
-      title: '',
-      sortable: false,
-      align: 'right',
-      class: 'tt-col-action',
-      width: 64,
-      formatter: (value, row) => `<a class="btn btn-sm btn-outline-secondary tt-icon-btn" href="#/problems/${encodeURIComponent(row.id)}" aria-label="Open problem ${escapeHtml(row.reference)}" title="Open problem"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>`,
-    },
   ];
 
   const renderTabs = () => TABS.map(([key, label]) => `<button type="button" class="tt-change-tab${activeTab === key ? ' active' : ''}" data-problem-tab="${key}" role="tab" aria-selected="${activeTab === key ? 'true' : 'false'}">${label} <span class="tt-change-tab-count">${escapeHtml(String(counts[key] ?? 0))}</span></button>`).join('');
@@ -127,6 +118,7 @@ export async function renderProblemsPage(navCtx) {
     searchPlaceholder: 'Search problems...',
     queryParams: () => ({ ...openedFilter, bucket: activeTab }),
     rowAttributes: (row) => ({ 'data-problem-row': row.id }),
+    rowHref: (row) => `#/problems/${encodeURIComponent(row.id)}`,
     fetchPage: (params) => dataSource.listProblems({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePage(page, activeTab)),
     onError: (error) => {
       if (error && error.status !== 401) window.console.error('Unable to load problems', error);

@@ -3089,6 +3089,10 @@ a.tt-asset-linked:hover {
 .tt-shell.is-setup-app .tt-sidebar { border-right-color: color-mix(in srgb, var(--tt-accent) 22%, var(--tt-border)); }
 
 /* ---------- Stacked bootstrap-table rows & report metrics ----------------- */
+.tt-row-clickable {
+  cursor: pointer;
+}
+
 .tt-report-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -3195,6 +3199,27 @@ a.tt-asset-linked:hover {
   .bootstrap-table .table.tt-table-stack td.tt-col-category::before { content: "Category"; }
   .bootstrap-table .table.tt-table-stack td.tt-col-name::before { content: "Name"; }
   .bootstrap-table .table.tt-table-stack td.tt-col-date::before { content: "Date"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-owner::before { content: "Ownership"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-manager::before { content: "Account manager"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-health::before { content: "Health"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-slo::before { content: "SLO / CSAT"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-exposure::before { content: "Exposure"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-org::before { content: "Organisation"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-counts::before { content: "Relationships"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-contact::before { content: "Contact"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-role::before { content: "Role / contact"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-user::before { content: "Tenant user"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-site::before { content: "Site"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-location::before { content: "Location"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-hours::before { content: "Timezone / hours"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-contract::before { content: "Contract"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-term::before { content: "Term"; }
+  .bootstrap-table .table.tt-table-stack td.tt-col-entitlement::before { content: "Entitlement"; }
+
+  .bootstrap-table .table.tt-table-stack tbody tr.tt-row-clickable:hover {
+    border-color: color-mix(in srgb, var(--tt-accent) 45%, var(--tt-border));
+    background: color-mix(in srgb, var(--tt-accent) 4%, var(--tt-surface));
+  }
 
   .bootstrap-table .table.tt-table-stack td.tt-col-action {
     padding-top: 8px !important;
