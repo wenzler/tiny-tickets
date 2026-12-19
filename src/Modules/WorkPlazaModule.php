@@ -23,6 +23,8 @@ final class WorkPlazaModule implements ModuleInterface
     {
         $controller = new WorkPlazaController($app->workPlazaService, $app->auth);
         $router->get('/api/plaza/overview', fn (Request $r, array $p = []) => $controller->overview($r));
+        $router->get('/api/plaza/categories', fn (Request $r, array $p = []) => $controller->categories($r));
+        $router->get('/api/plaza/cis', fn (Request $r, array $p = []) => $controller->ciReferences($r));
         $router->get('/api/plaza/catalogue', fn (Request $r, array $p = []) => $controller->catalogue($r));
         $router->get('/api/plaza/catalogue/{id}', fn (Request $r, array $p) => $controller->catalogueShow($r, $p));
         $router->get('/api/plaza/requests', fn (Request $r, array $p = []) => $controller->requests($r));
@@ -35,6 +37,9 @@ final class WorkPlazaModule implements ModuleInterface
         $router->post('/api/plaza/incidents/{id}/replies', fn (Request $r, array $p) => $controller->replyIncident($r, $p));
         $router->get('/api/plaza/approvals', fn (Request $r, array $p = []) => $controller->approvals($r));
         $router->post('/api/plaza/approvals/{id}/decision', fn (Request $r, array $p) => $controller->decideApproval($r, $p));
+        $router->get('/api/plaza/products', fn (Request $r, array $p = []) => $controller->products($r));
+        $router->post('/api/plaza/products/{id}/removal', fn (Request $r, array $p) => $controller->removeProduct($r, $p));
+        $router->patch('/api/plaza/products/{id}', fn (Request $r, array $p) => $controller->updateProduct($r, $p));
         $router->get('/api/plaza/feedback', fn (Request $r, array $p = []) => $controller->feedback($r));
         $router->get('/api/plaza/help', fn (Request $r, array $p = []) => $controller->help($r));
         $router->get('/api/plaza/help/{id}', fn (Request $r, array $p) => $controller->helpShow($r, $p));

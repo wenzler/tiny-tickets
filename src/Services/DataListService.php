@@ -18,6 +18,7 @@ final class DataListService
 {
     public const ENVIRONMENTS='environments';
     public const SERVICE_CATALOG='service_catalog';
+    public const SERVICE_CATALOG_CATEGORIES='service_catalog_categories';
 
     public function __construct(private readonly DataListRepositoryInterface $repo, private readonly ItsmConfig $config) {}
 
@@ -61,7 +62,9 @@ final class DataListService
         foreach (($def['base']??[]) as $raw) {
             if (!is_array($raw)) continue;
             $id=(string)($raw['id']??''); if ($id==='') continue;
-            $out[]=new DataListEntryDTO($id,'',$listKey,(string)($raw['label']??$id),(string)($raw['description']??''),true,true);
+            $icon=(string)($raw['icon']??($listKey===self::SERVICE_CATALOG_CATEGORIES?'bi-tag':''));
+            $color=(string)($raw['color']??($listKey===self::SERVICE_CATALOG_CATEGORIES?'primary':''));
+            $out[]=new DataListEntryDTO($id,'',$listKey,(string)($raw['label']??$id),(string)($raw['description']??''),true,true,'','',$icon,$color,max(0,(int)($raw['sortOrder']??100)));
         }
         return $out;
     }
@@ -76,12 +79,13 @@ final class DataListService
         }
         return $rows;
     }
-    /** @return array<int,array{id:string,label:string,description:string}> */
+    /** @return array<int,array{id:string,label:string,description:string,icon:string,color:string,sortOrder:int}> */
     public function optionsFor(string $tenantId,string $listKey): array
     {
-        $options=[]; foreach ($this->baseEntries($listKey) as $b) $options[$b->id]=['id'=>$b->id,'label'=>$b->label,'description'=>$b->description];
+        $row=static fn(DataListEntryDTO $e): array => ['id'=>$e->id,'label'=>$e->label,'description'=>$e->description,'icon'=>$e->icon,'color'=>$e->color,'sortOrder'=>$e->sortOrder];
+        $options=[]; foreach ($this->baseEntries($listKey) as $b) $options[$b->id]=$row($b);
         foreach ($this->repo->forTenant($tenantId) as $entry) {
-            if ($entry->listKey===$listKey && $entry->active) $options[$entry->id]=['id'=>$entry->id,'label'=>$entry->label,'description'=>$entry->description];
+            if ($entry->listKey===$listKey && $entry->active) $options[$entry->id]=$row($entry);
         }
         return array_values($options);
     }
@@ -103,6 +107,17 @@ final class DataListService
         foreach ($this->baseEntries($listKey) as $base) if ($base->id===$id) return $base->label;
         return $id;
     }
+    private function appearance(string $listKey,array $input,?DataListEntryDTO $existing,array &$errors): array
+    {
+        $categoryList=$listKey===self::SERVICE_CATALOG_CATEGORIES;
+        $icon=Input::has($input,'icon')?trim((string)($input['icon']??'')):($existing?->icon ?? ($categoryList?'bi-tag':''));
+        if ($icon!=='' && preg_match('/^bi-[a-z0-9-]+$/',$icon)!==1) $errors['icon']='Icon must be a Bootstrap Icons class such as bi-pc-display.';
+        $color=Input::has($input,'color')?strtolower(trim((string)($input['color']??''))):($existing?->color ?? ($categoryList?'primary':''));
+        if ($color!=='' && !in_array($color,['primary','secondary','success','danger','warning','info','light','dark'],true)) $errors['color']='Select a valid badge colour.';
+        $sortOrder=Input::has($input,'sortOrder')?(Input::int($input['sortOrder'],100)??100):($existing?->sortOrder??100);
+        if ($sortOrder<0 || $sortOrder>9999) $errors['sortOrder']='Sort order must be between 0 and 9999.';
+        return [$icon,$color,$sortOrder];
+    }
     public function create(AuthContextDTO $ctx,array $input): DataListEntryDTO
     {
         $this->requireManage($ctx);
@@ -120,8 +135,9 @@ final class DataListService
                 if ($entry->listKey===$listKey && $entry->id===$id) $errors['id']='A custom entry with this id already exists for this list.';
             }
         }
+        [$icon,$color,$sortOrder]=$this->appearance($listKey,$input,null,$errors);
         if ($errors!==[]) throw HttpException::validation($errors);
-        $entry=new DataListEntryDTO($id,$ctx->tenant->id,$listKey,$label,trim(Input::str($input,'description','')??''),true,false,$now,$now);
+        $entry=new DataListEntryDTO($id,$ctx->tenant->id,$listKey,$label,trim(Input::str($input,'description','')??''),true,false,$now,$now,$icon,$color,$sortOrder);
         $this->repo->save($entry); return $entry;
     }
     public function update(AuthContextDTO $ctx,string $listKey,string $id,array $input): DataListEntryDTO
@@ -133,6 +149,7 @@ final class DataListService
         if (Input::has($input,'label')) { $label=trim(Input::str($input,'label','')??''); if (mb_strlen($label)<1||mb_strlen($label)>100) $errors['label']='Label must be between 1 and 100 characters.'; else $entry->label=$label; }
         if (Input::has($input,'description')) $entry->description=trim(Input::str($input,'description','')??'');
         if (Input::has($input,'active')) $entry->active=Input::bool($input['active'],$entry->active);
+        [$entry->icon,$entry->color,$entry->sortOrder]=$this->appearance($listKey,$input,$entry,$errors);
         if ($errors!==[]) throw HttpException::validation($errors);
         $entry->updatedAt=Dates::now(); $this->repo->save($entry); return $entry;
     }

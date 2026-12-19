@@ -37,6 +37,64 @@
       "col": 6,
       "required": false,
       "maxLength": 200
+    },
+    {
+      "name": "icon",
+      "label": "Icon",
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 60,
+      "placeholder": "bi-tag",
+      "help": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display)."
+    },
+    {
+      "name": "color",
+      "label": "Colour",
+      "type": "select",
+      "col": 4,
+      "required": false,
+      "options": [
+        {
+          "value": "",
+          "label": "Default"
+        },
+        {
+          "value": "primary",
+          "label": "Primary"
+        },
+        {
+          "value": "secondary",
+          "label": "Secondary"
+        },
+        {
+          "value": "success",
+          "label": "Success"
+        },
+        {
+          "value": "danger",
+          "label": "Danger"
+        },
+        {
+          "value": "warning",
+          "label": "Warning"
+        },
+        {
+          "value": "info",
+          "label": "Info"
+        }
+      ]
+    },
+    {
+      "name": "sortOrder",
+      "label": "Sort order",
+      "type": "number",
+      "col": 4,
+      "required": false,
+      "min": 0,
+      "max": 9999,
+      "step": 1,
+      "default": 100
     }
   ]
 }

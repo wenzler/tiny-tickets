@@ -161,6 +161,8 @@ use TinyTickets\Services\TenantDeletionService;
 use TinyTickets\Services\TicketService;
 use TinyTickets\Services\MajorIncidentService;
 use TinyTickets\Services\WorkPlazaService;
+use TinyTickets\Services\WorkPlazaInventoryService;
+use TinyTickets\Services\FulfilmentHookRegistry;
 use TinyTickets\Services\TinyTicketsPortalApi;
 use TinyTickets\Services\LocalWorkPlazaApiClient;
 use TinyTickets\Services\AppGrantService;
@@ -264,6 +266,8 @@ final class App
     public readonly TicketService $ticketService;
     public readonly MajorIncidentService $majorIncidentService;
     public readonly WorkPlazaService $workPlazaService;
+    public readonly WorkPlazaInventoryService $workPlazaInventory;
+    public readonly FulfilmentHookRegistry $fulfilmentHooks;
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
@@ -351,6 +355,11 @@ final class App
             $this->store = new JsonFileStore($dataDir, $this->readOnly);
         }
         $this->storageCapabilities = $this->store->capabilities();
+        $this->workPlazaInventory = new WorkPlazaInventoryService($this->store);
+        $this->fulfilmentHooks = new FulfilmentHookRegistry();
+        $this->fulfilmentHooks->register(WorkPlazaInventoryService::HOOK_KEY, function (\TinyTickets\Dto\ServiceRequestDTO $request, \TinyTickets\Dto\ServiceCatalogItemDTO $item): void {
+            $this->workPlazaInventory->onRequestFulfilled($request, $item);
+        });
 
         // --- Data layer (replace these implementations for another backend) ---
         $this->usersRepo = new JsonUserRepository($this->store);
@@ -636,8 +645,8 @@ final class App
 
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
-        $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla);
+        $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -663,7 +672,7 @@ final class App
             $this->itsm,
             $this->appGrants
         );
-        $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi));
+        $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi), $this->workPlazaInventory);
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,
@@ -845,7 +854,7 @@ final class App
         if ($this->dataChangeService->canApprove($ctx)) {
             return null;
         }
-        $catalogManage = (str_starts_with($path, '/api/service-catalog')) && $ctx->can('app:tiny_tickets:service_catalog.manage');
+        $catalogManage = (str_starts_with($path, '/api/service-catalog')) && ($ctx->can('app:tiny_tickets:service_catalog.manage') || $ctx->can('app:tiny_tickets:service_catalog.manageOwn'));
         if (!$ctx->can('app:tiny_tickets:data.manage') && !$catalogManage) {
             return null;
         }

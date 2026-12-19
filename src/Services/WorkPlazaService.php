@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\WorkPlazaApiClientInterface;
+use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\WorkPlazaProductDTO;
 
 /**
  * Work Plaza application facade.
@@ -18,8 +20,10 @@ use TinyTickets\Dto\AuthContextDTO;
  */
 final class WorkPlazaService
 {
-    public function __construct(private readonly WorkPlazaApiClientInterface $api)
-    {
+    public function __construct(
+        private readonly WorkPlazaApiClientInterface $api,
+        private readonly WorkPlazaInventoryService $inventory,
+    ) {
     }
 
     /** @return array<string, mixed> */
@@ -28,10 +32,22 @@ final class WorkPlazaService
         return $this->api->overview($ctx);
     }
 
-    /** @return array<int, array<string, mixed>> */
-    public function catalogueList(AuthContextDTO $ctx): array
+    /** @param array<string, mixed> $params @return array<string, mixed> */
+    public function catalogueList(AuthContextDTO $ctx, array $params = []): array
     {
-        return $this->api->catalogueList($ctx);
+        return $this->api->catalogueList($ctx, $params);
+    }
+
+    /** @return array<string, mixed> */
+    public function categories(AuthContextDTO $ctx): array
+    {
+        return $this->api->categories($ctx);
+    }
+
+    /** @param array<string, mixed> $params @return array<string, mixed> */
+    public function ciReferences(AuthContextDTO $ctx, array $params = []): array
+    {
+        return $this->api->ciReferences($ctx, $params);
     }
 
     /** @return array<string, mixed> */
@@ -116,5 +132,75 @@ final class WorkPlazaService
     public function helpShow(AuthContextDTO $ctx, string $id): array
     {
         return $this->api->helpShow($ctx, $id);
+    }
+
+    /** @param array<string, mixed> $params @return array<string, mixed> */
+    public function productList(AuthContextDTO $ctx, array $params = []): array
+    {
+        $canManage = $ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin();
+        $scopeAll = ($params['scope'] ?? '') === 'all' && $canManage;
+        $products = $scopeAll ? $this->inventory->allForTenant($ctx->tenant->id) : $this->inventory->forUser($ctx);
+        $removalCache = [];
+        $items = [];
+        foreach ($products as $product) {
+            $row = $product->toArray();
+            $row['canRemove'] = $product->status === 'active' && $product->removalCatalogItemId !== null && $product->removalCatalogItemId !== '';
+            $row['removalOffering'] = null;
+            if ($product->status === 'active' && $product->removalCatalogItemId !== null && $product->removalCatalogItemId !== '') {
+                $rid = $product->removalCatalogItemId;
+                if (!array_key_exists($rid, $removalCache)) {
+                    try {
+                        $offering = $this->api->catalogueShow($ctx, $rid);
+                        $removalCache[$rid] = [
+                            'id' => (string) ($offering['id'] ?? $rid),
+                            'name' => (string) ($offering['name'] ?? 'Removal request'),
+                            'description' => (string) ($offering['description'] ?? ''),
+                            'formFields' => is_array($offering['formFields'] ?? null) ? $offering['formFields'] : [],
+                        ];
+                    } catch (\Throwable) {
+                        $removalCache[$rid] = null;
+                    }
+                }
+                $row['removalOffering'] = $removalCache[$rid];
+            }
+            $items[] = $row;
+        }
+        $active = count(array_filter($items, static fn (array $row): bool => ($row['status'] ?? '') === 'active'));
+        return [
+            'items' => $items,
+            'counts' => ['total' => count($items), 'active' => $active, 'removed' => count($items) - $active],
+            'scope' => $scopeAll ? 'all' : 'own',
+            'permissions' => ['canManageProducts' => $canManage],
+        ];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function removeProduct(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $product = $this->inventory->find($ctx->tenant->id, $id);
+        if ($product === null || ($product->userId !== $ctx->user->id && strcasecmp($product->userEmail, $ctx->user->email) !== 0)) {
+            throw HttpException::notFound('Product inventory item not found.', 'work_plaza_product_not_found');
+        }
+        if ($product->status !== 'active') {
+            throw HttpException::conflict('This product is not active.', 'work_plaza_product_not_active');
+        }
+        if ($product->removalCatalogItemId === null || $product->removalCatalogItemId === '') {
+            throw HttpException::conflict('No removal request is configured for this offering.', 'work_plaza_product_not_removable');
+        }
+        $formData = is_array($input['formData'] ?? null) ? $input['formData'] : [];
+        $request = $this->api->submitRequest($ctx, [
+            'catalogueItemId' => $product->removalCatalogItemId,
+            'formData' => $formData,
+            'productId' => $product->id,
+            'productAction' => 'remove',
+        ]);
+        return ['product' => $product->toArray(), 'request' => $request];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function managerUpdateProduct(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $product = $this->inventory->managerUpdate($ctx, $id, $input);
+        return ['product' => $product->toArray()];
     }
 }

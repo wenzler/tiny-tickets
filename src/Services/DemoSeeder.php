@@ -1893,15 +1893,30 @@ final class DemoSeeder
     private function seedServiceCatalogue(): void
     {
         try {
+            $hasWorkplaceCategory = false;
+            foreach ($this->app->dataListService->listFor($this->ctx, \TinyTickets\Services\DataListService::SERVICE_CATALOG_CATEGORIES) as $category) {
+                if (($category['id'] ?? '') === 'workplace') { $hasWorkplaceCategory = true; break; }
+            }
+            if (!$hasWorkplaceCategory) {
+                $this->app->dataListService->create($this->ctx, [
+                    'listKey' => \TinyTickets\Services\DataListService::SERVICE_CATALOG_CATEGORIES,
+                    'id' => 'workplace', 'label' => 'Workplace & onboarding',
+                    'description' => 'Onboarding, workplace equipment and end-user services.',
+                    'icon' => 'bi-person-plus', 'color' => 'primary', 'sortOrder' => 5,
+                ]);
+            }
             $this->app->serviceCatalogService->create($this->ctx, [
                 'name' => 'New starter onboarding',
                 'code' => 'new-starter-onboarding',
                 'description' => 'Provision accounts, devices and access for a new joiner.',
-                'category' => 'service',
+                'category' => 'workplace',
                 'icon' => 'bi-person-plus',
                 'color' => 'primary',
                 'visibility' => 'public',
                 'sortOrder' => 10,
+                'billingModel' => 'one_time',
+                'pricing' => [['unit' => 'currency', 'amount' => 1200.0, 'cadence' => 'one_time', 'perSeat' => false, 'currency' => 'GBP']],
+                'hooks' => [],
                 'active' => true,
                 'ownerId' => $this->userId('sofia') ?? $this->userId('demo'),
                 'supportGroupId' => $this->groupId('workplace') ?? $this->groupId('servicedesk'),
@@ -1947,7 +1962,7 @@ final class DemoSeeder
                 'formFields' => [
                     ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
                     ['name' => 'description', 'label' => 'Business justification', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 3],
-                    ['name' => 'system', 'label' => 'System', 'type' => 'text', 'required' => true, 'col' => 6, 'maxLength' => 120],
+                    ['name' => 'ciId', 'label' => 'Target system / CI', 'type' => 'ci-select', 'required' => true, 'col' => 6, 'ciTypes' => ['service', 'software', 'server', 'database', 'application']],
                     ['name' => 'expiresOn', 'label' => 'Access expiry date', 'type' => 'date', 'required' => true, 'col' => 6],
                 ],
                 'eligibility' => ['mode' => 'all', 'roles' => [
@@ -1962,7 +1977,40 @@ final class DemoSeeder
                 'approvalThresholdCost' => null,
                 'fulfilmentChecklist' => ['Verify justification', 'Grant time-bound role', 'Schedule access expiry review'],
                 'fulfilmentDurationMinutes' => 240,
+                'billingModel' => 'one_time',
+                'hooks' => [],
             ]);
+
+            $removalOffering = $this->app->serviceCatalogService->create($this->ctx, [
+                'name' => 'Cancel product subscription',
+                'code' => 'subscription-removal',
+                'description' => 'Unsubscribe from or remove an active Work Plaza product/subscription.',
+                'category' => 'service',
+                'icon' => 'bi-x-circle',
+                'color' => 'secondary',
+                'visibility' => 'public',
+                'sortOrder' => 900,
+                'active' => true,
+                'ownerId' => $this->userId('sofia') ?? $this->userId('demo'),
+                'supportGroupId' => $this->groupId('servicedesk') ?? $this->groupId('workplace'),
+                'defaultPriority' => 'medium',
+                'formFields' => [
+                    ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160, 'default' => 'Cancel subscription'],
+                    ['name' => 'description', 'label' => 'Removal details', 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 3, 'default' => 'Please remove the selected product subscription.'],
+                ],
+                'eligibility' => [],
+                'entitlement' => ['slaResponseMinutes' => 60, 'slaResolutionMinutes' => 480],
+                'cost' => null,
+                'currency' => null,
+                'approvalRequired' => false,
+                'approverType' => 'none',
+                'approvalThresholdCost' => null,
+                'fulfilmentChecklist' => ['Confirm the selected product', 'Remove access or licence from the user', 'Mark the Work Plaza product removed'],
+                'fulfilmentDurationMinutes' => 15,
+                'billingModel' => 'one_time',
+                'hooks' => ['deactivate' => 'work_plaza_inventory'],
+            ]);
+            $removalOfferingId = $removalOffering->id;
 
             // Common modern-workplace offerings for end-to-end onboarding/self-service demos.
             // Each item carries its own cost/currency; item owners can choose a different 3-letter currency per offering.
@@ -2085,14 +2133,43 @@ final class DemoSeeder
                     'fulfilmentDurationMinutes' => 45,
                 ],
             ];
+            $pricingMeta = [
+                'terminal-server-access' => ['billingModel' => 'one_time', 'pricing' => [['unit' => 'currency', 'amount' => 15.0, 'cadence' => 'one_time', 'perSeat' => false, 'currency' => 'EUR']], 'hooks' => []],
+                'virtual-machine' => ['billingModel' => 'subscription', 'pricing' => [['unit' => 'token', 'amount' => 4.0, 'cadence' => 'monthly', 'perSeat' => false, 'currency' => null]], 'productKey' => 'virtual_machine', 'removalCatalogItemId' => $removalOfferingId],
+                'storage-allocation' => ['billingModel' => 'subscription', 'pricing' => [['unit' => 'token', 'amount' => 1.0, 'cadence' => 'monthly', 'perSeat' => false, 'currency' => null]], 'productKey' => 'storage_allocation', 'removalCatalogItemId' => $removalOfferingId],
+                'office-license' => ['billingModel' => 'subscription', 'pricing' => [['unit' => 'currency', 'amount' => 18.0, 'cadence' => 'monthly', 'perSeat' => true, 'currency' => 'GBP']], 'quantityField' => 'seats', 'productKey' => 'office_license', 'removalCatalogItemId' => $removalOfferingId],
+                'email-account' => ['billingModel' => 'subscription', 'pricing' => [['unit' => 'currency', 'amount' => 6.0, 'cadence' => 'monthly', 'perSeat' => false, 'currency' => 'USD']], 'productKey' => 'email_account', 'removalCatalogItemId' => $removalOfferingId],
+                'ad-account' => ['billingModel' => 'one_time', 'pricing' => [['unit' => 'currency', 'amount' => 25.0, 'cadence' => 'one_time', 'perSeat' => false, 'currency' => 'GBP']], 'hooks' => []],
+            ];
+            $emailOffering = null;
             foreach ($modernOfferings as $offering) {
-                $this->app->serviceCatalogService->create($this->ctx, array_merge([
+                $created = $this->app->serviceCatalogService->create($this->ctx, array_merge([
                     'visibility' => 'public', 'active' => true,
                     'eligibility' => [],
                     'entitlement' => ['slaResponseMinutes' => 60, 'slaResolutionMinutes' => 1440],
                     'approverType' => $offering['approvalRequired'] ? 'manager' : 'none',
                     'approvalThresholdCost' => null,
-                ], $offering));
+                ], $pricingMeta[$offering['code']] ?? [], $offering));
+                if ($offering['code'] === 'email-account') {
+                    $emailOffering = $created;
+                }
+            }
+            // Standing verification fixture for Work Plaza subscription inventory:
+            // a fulfilled email-account request creates an active product line for Emma.
+            $fixtureUser = $this->users['emma'] ?? null;
+            if ($emailOffering !== null && $fixtureUser !== null) {
+                $fixtureCtx = $this->app->auth->contextForUser($fixtureUser);
+                $subscriptionRequest = $this->app->serviceRequestService->create($fixtureCtx, [
+                    'catalogueItemId' => $emailOffering->id,
+                    'formData' => [
+                        'title' => 'Work Plaza verification email subscription',
+                        'description' => 'Verification fixture subscription for Work Plaza product inventory.',
+                        'mailboxType' => 'user',
+                        'displayName' => $fixtureUser->name,
+                    ],
+                ]);
+                $this->app->serviceRequestService->action($this->ctx, $subscriptionRequest->id, ['action' => 'start']);
+                $this->app->serviceRequestService->action($this->ctx, $subscriptionRequest->id, ['action' => 'fulfill', 'note' => 'Verification fixture mailbox provisioned.']);
             }
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional catalogue fixtures conflict.

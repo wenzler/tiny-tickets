@@ -20,8 +20,14 @@ interface WorkPlazaApiClientInterface
     /** @return array<string, mixed> */
     public function overview(AuthContextDTO $ctx): array;
 
-    /** @return array<int, array<string, mixed>> */
-    public function catalogueList(AuthContextDTO $ctx): array;
+    /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,limit:int,offset:int} */
+    public function catalogueList(AuthContextDTO $ctx, array $params = []): array;
+
+    /** @return array{items:array<int,array<string,mixed>>,total:int} */
+    public function categories(AuthContextDTO $ctx): array;
+
+    /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,limit:int,offset:int} */
+    public function ciReferences(AuthContextDTO $ctx, array $params = []): array;
 
     /** @return array<string, mixed> */
     public function catalogueShow(AuthContextDTO $ctx, string $id): array;

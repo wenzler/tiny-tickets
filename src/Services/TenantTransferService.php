@@ -18,6 +18,7 @@ use TinyTickets\Dto\CustomerContactDTO;
 use TinyTickets\Dto\CustomerOrganisationDTO;
 use TinyTickets\Dto\CustomerSiteDTO;
 use TinyTickets\Dto\DataListEntryDTO;
+use TinyTickets\Dto\WorkPlazaProductDTO;
 use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\ImprovementActionDTO;
@@ -170,6 +171,7 @@ final class TenantTransferService
             $sections['changes'] = array_map(static fn (ChangeDTO $c): array => $c->toArray(), $this->app->changesRepo->forTenant($tenantId));
             $sections['problems'] = array_map(static fn (ProblemDTO $p): array => $p->toArray(), $this->app->problemsRepo->forTenant($tenantId));
             $sections['serviceRequests'] = array_map(static fn (ServiceRequestDTO $s): array => $s->toArray(), $this->app->serviceRequestsRepo->forTenant($tenantId));
+            $sections['workPlazaProducts'] = array_map(static fn (WorkPlazaProductDTO $p): array => $p->toArray(), $this->app->workPlazaInventory->allForTenant($tenantId));
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
             $sections['improvementActions'] = array_map(static fn (ImprovementActionDTO $a): array => $a->toArray(), $this->app->improvementActionsRepo->forTenant($tenantId));
@@ -1491,6 +1493,25 @@ final class TenantTransferService
                 $counts['serviceRequests']++;
                 if (!$dry) {
                     $this->app->serviceRequestsRepo->save(ServiceRequestDTO::fromArray($raw));
+                }
+            }
+
+            $counts['workPlazaProducts'] = 0;
+            foreach (($sections['workPlazaProducts'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('prd');
+                $raw['tenantId'] = $realTarget;
+                $raw['userId'] = $this->mapId($raw['userId'] ?? null, $userMap) ?? '';
+                $raw['sourceRequestId'] = $this->mapId($raw['sourceRequestId'] ?? null, $serviceRequestMap) ?? '';
+                $raw['lastRequestId'] = $this->mapId($raw['lastRequestId'] ?? null, $serviceRequestMap) ?? '';
+                $raw['removalRequestId'] = $this->mapId($raw['removalRequestId'] ?? null, $serviceRequestMap) ?? '';
+                $raw['removalCatalogItemId'] = $this->mapId($raw['removalCatalogItemId'] ?? null, $catalogMap ?? []);
+                $raw['events'] = array_values(array_filter(is_array($raw['events'] ?? null) ? $raw['events'] : [], 'is_array'));
+                $counts['workPlazaProducts']++;
+                if (!$dry) {
+                    $this->app->workPlazaInventory->save(WorkPlazaProductDTO::fromArray($raw));
                 }
             }
 

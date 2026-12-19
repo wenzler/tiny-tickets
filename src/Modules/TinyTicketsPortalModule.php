@@ -28,6 +28,8 @@ final class TinyTicketsPortalModule implements ModuleInterface
         $base = '/api/tiny-tickets/v1/portal';
 
         $router->get($base . '/overview', fn (Request $r, array $p = []) => $controller->overview($r));
+        $router->get($base . '/categories', fn (Request $r, array $p = []) => $controller->categories($r));
+        $router->get($base . '/cis', fn (Request $r, array $p = []) => $controller->ciReferences($r));
         $router->get($base . '/catalogue', fn (Request $r, array $p = []) => $controller->catalogue($r));
         $router->get($base . '/catalogue/{id}', fn (Request $r, array $p) => $controller->catalogueShow($r, $p));
         $router->get($base . '/requests', fn (Request $r, array $p = []) => $controller->requests($r));

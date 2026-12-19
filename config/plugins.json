@@ -37,7 +37,8 @@
           "users:read",
           "tasks:read",
           "approvals:read",
-          "approvals:write"
+          "approvals:write",
+          "cmdb:reference"
         ],
         "requestedGrants": [],
         "moduleIds": [
@@ -347,7 +348,8 @@
               "feedback:read",
               "knowledge:read",
               "incidents:read",
-              "incidents:write"
+              "incidents:write",
+              "cmdb:reference"
             ]
           }
         ],

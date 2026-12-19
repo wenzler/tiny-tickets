@@ -34,9 +34,31 @@ final class HttpWorkPlazaApiClient implements WorkPlazaApiClientInterface
         return $this->asArray($this->request($ctx, 'GET', '/overview'));
     }
 
-    public function catalogueList(AuthContextDTO $ctx): array
+    public function catalogueList(AuthContextDTO $ctx, array $params = []): array
     {
-        return $this->asArray($this->request($ctx, 'GET', '/catalogue'));
+        $query = [];
+        foreach (['category', 'search', 'q', 'limit', 'offset'] as $key) {
+            if (isset($params[$key]) && $params[$key] !== '') {
+                $query[$key] = $params[$key];
+            }
+        }
+        return $this->asArray($this->request($ctx, 'GET', '/catalogue', $query));
+    }
+
+    public function categories(AuthContextDTO $ctx): array
+    {
+        return $this->asArray($this->request($ctx, 'GET', '/categories'));
+    }
+
+    public function ciReferences(AuthContextDTO $ctx, array $params = []): array
+    {
+        $query = [];
+        foreach (['search', 'q', 'type', 'limit', 'offset'] as $key) {
+            if (isset($params[$key]) && $params[$key] !== '') {
+                $query[$key] = $params[$key];
+            }
+        }
+        return $this->asArray($this->request($ctx, 'GET', '/cis', $query));
     }
 
     public function catalogueShow(AuthContextDTO $ctx, string $id): array

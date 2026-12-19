@@ -71,11 +71,11 @@ export class FormRenderer {
     if (value === undefined || value === null) {
       if (field.default !== undefined) value = field.default;
       else if (field.type === 'checkbox') value = false;
-      else if (field.type === 'checkbox-group') value = [];
+      else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') value = [];
       else value = '';
     }
     if (field.type === 'checkbox') return Boolean(value);
-    if (field.type === 'checkbox-group') return Array.isArray(value) ? value.map(String) : [];
+    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return Array.isArray(value) ? value.map(String) : [];
     if (field.type === 'role-assignments') return Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [];
     if (field.type === 'key-value') {
       let obj = value;
@@ -105,7 +105,7 @@ export class FormRenderer {
       const text = value === null || value === undefined ? '' : String(value);
       return text ? text.slice(0, 16) : '';
     }
-    if (field.type === 'select') {
+    if (field.type === 'select' || field.type === 'ci-select') {
       let current = String(value);
       // Make the current value available to optionsFor(field) so that an
       // existing inactive target (e.g. a routing rule pointing at a paused
@@ -134,7 +134,18 @@ export class FormRenderer {
   /** Resolve select/checkbox-group options from static lists or the metadata bundle. */
   optionsFor(field) {
     let raw = [];
-    if (Array.isArray(field.options)) {
+    if (field.type === 'ci-select' || field.type === 'ci-multiselect') {
+      const refs = Array.isArray(this.meta.ciReferences) ? this.meta.ciReferences : [];
+      const allowedTypes = Array.isArray(field.ciTypes) ? field.ciTypes.map(String) : [];
+      raw = refs
+        .filter((ref) => !allowedTypes.length || allowedTypes.includes(String(ref.type || '')))
+        .map((ref) => ({
+          value: ref.id,
+          label: ref.label || `${ref.ciNumber || ''} ${ref.name || ''}`.trim(),
+          type: ref.type || '',
+          raw: ref,
+        }));
+    } else if (Array.isArray(field.options)) {
       raw = field.options.map((option) => (
         option && typeof option === 'object'
           ? { value: option.value ?? option.id, label: option.label ?? option.name ?? String(option.value ?? option.id), ...option }
@@ -305,7 +316,7 @@ export class FormRenderer {
       return wrapper;
     }
 
-    if (field.type === 'checkbox-group') {
+    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
       const options = this.optionsFor(field);
       const selected = this.values[field.name] || [];
       const items = options.map((option) => {
@@ -331,7 +342,7 @@ export class FormRenderer {
     const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
     const value = this.values[field.name] ?? '';
 
-    if (field.type === 'select') {
+    if (field.type === 'select' || field.type === 'ci-select') {
       const options = this.optionsFor(field);
       wrapper.innerHTML = `
         ${labelHtml}
@@ -721,7 +732,7 @@ export class FormRenderer {
         if (input) input.checked = checked;
         return;
       }
-      if (field.type === 'checkbox-group') {
+      if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
         const selected = Array.isArray(rawValue) ? rawValue.map(String) : [];
         this.values[name] = selected;
         wrapper.querySelectorAll('input[type="checkbox"]').forEach((input) => {
@@ -757,7 +768,7 @@ export class FormRenderer {
       const text = rawValue === null || rawValue === undefined
         ? ''
         : (field.type === 'datetime-local' ? String(rawValue).slice(0, 16) : String(rawValue));
-      if (field.type === 'select') {
+      if (field.type === 'select' || field.type === 'ci-select') {
         this.values[name] = text;
         this.refreshDependentOptions(field);
         return;
@@ -792,7 +803,7 @@ export class FormRenderer {
       } else if (field.type === 'checkbox') {
         const input = wrapper.querySelector('input[type="checkbox"]');
         this.values[field.name] = Boolean(input && input.checked);
-      } else if (field.type === 'checkbox-group') {
+      } else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
         this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
       } else {
         const control = wrapper.querySelector('select, textarea, input');
@@ -920,7 +931,7 @@ export class FormRenderer {
         out[field.name] = (Array.isArray(value) ? value : []).map((row) => ({ ...row }));
       } else if (field.type === 'checkbox') {
         out[field.name] = Boolean(value);
-      } else if (field.type === 'checkbox-group') {
+      } else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
         out[field.name] = Array.isArray(value) ? [...value] : [];
       } else if (field.type === 'role-assignments') {
         out[field.name] = Array.isArray(value) ? value.map((row) => ({ ...row })) : [];
@@ -997,7 +1008,7 @@ export class FormRenderer {
         errors[field.name] = this.requiredMessage(field);
         return;
       }
-      if (isEmpty || field.type === 'checkbox' || field.type === 'checkbox-group') return;
+      if (isEmpty || field.type === 'checkbox' || field.type === 'checkbox-group' || field.type === 'ci-multiselect') return;
 
       const text = String(value);
       if (field.minLength && text.length < Number(field.minLength)) {
@@ -1054,8 +1065,8 @@ export class FormRenderer {
 
   requiredMessage(field) {
     if (field.requiredMessage) return field.requiredMessage;
-    if (field.type === 'select') return `Select ${String(field.label || 'an option').toLowerCase()}.`;
-    if (field.type === 'checkbox-group') return 'Select at least one option.';
+    if (field.type === 'select' || field.type === 'ci-select') return `Select ${String(field.label || 'an option').toLowerCase()}.`;
+    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return 'Select at least one option.';
     return `${field.label || 'This field'} is required.`;
   }
 

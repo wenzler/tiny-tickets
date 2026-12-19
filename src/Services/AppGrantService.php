@@ -46,6 +46,7 @@ final class AppGrantService
         'problems:read' => 'Read permitted problem records linked to project delivery context.',
         'projects:read' => 'Read project delivery records through the owning app API.',
         'assets:read' => 'Read CMDB assets/configuration items through the owning app API.',
+        'cmdb:reference' => 'Look up minimal configuration item reference labels for portal form fields and validate CI selections.',
         'categories:read' => 'Read active tenant categories exposed by the owning app.',
     ];
 

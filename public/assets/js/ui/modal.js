@@ -61,6 +61,13 @@ export function openModal({
   // the hash route; without this Bootstrap's dismiss handling or the body-level
   // modal can swallow the click / leave the old modal covering the new page.
   wrapper.addEventListener('click', (event) => {
+    const dismiss = event.target.closest('[data-bs-dismiss="modal"]');
+    if (dismiss && wrapper.contains(dismiss)) {
+      event.preventDefault();
+      event.stopPropagation();
+      hideModal();
+      return;
+    }
     const link = event.target.closest('a[href^="#/"]');
     if (!link || link.target === '_blank') return;
     const href = link.getAttribute('href');

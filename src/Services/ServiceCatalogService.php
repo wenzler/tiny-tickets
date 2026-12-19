@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\ContractRepositoryInterface;
 use TinyTickets\Contracts\CustomerContactRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\ServiceCatalogRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
+use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ServiceCatalogItemDTO;
 use TinyTickets\Support\Dates;
@@ -26,7 +28,7 @@ use TinyTickets\Support\ItsmConfig;
 final class ServiceCatalogService
 {
     private const VISIBILITIES = ['public', 'internal', 'hidden'];
-    private const FIELD_TYPES = ['text', 'textarea', 'email', 'tel', 'number', 'select', 'checkbox', 'checkbox-group', 'date', 'datetime-local', 'url', 'hidden'];
+    private const FIELD_TYPES = ['text', 'textarea', 'email', 'tel', 'number', 'select', 'checkbox', 'checkbox-group', 'date', 'datetime-local', 'url', 'hidden', 'ci-select', 'ci-multiselect'];
     private const APPROVER_TYPES = ['none', 'manager', 'owner', 'service_request_manager'];
 
     public function __construct(
@@ -36,7 +38,103 @@ final class ServiceCatalogService
         private readonly ?CustomerContactRepositoryInterface $contacts = null,
         private readonly ?ContractRepositoryInterface $contracts = null,
         private readonly ?ItsmConfig $config = null,
+        private readonly ?DataListService $lists = null,
+        private readonly ?AssetRepositoryInterface $assets = null,
     ) {
+    }
+
+    /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,limit:int,offset:int} */
+    public function referenceableCis(AuthContextDTO $ctx, array $params = []): array
+    {
+        $search = mb_strtolower(trim((string) ($params['search'] ?? $params['q'] ?? '')));
+        $type = strtolower(trim((string) ($params['type'] ?? '')));
+        $types = [];
+        if (isset($params['types']) && is_array($params['types'])) {
+            foreach ($params['types'] as $candidate) {
+                if (is_scalar($candidate) && trim((string) $candidate) !== '') {
+                    $types[] = strtolower(trim((string) $candidate));
+                }
+            }
+        } elseif (isset($params['types']) && is_string($params['types'])) {
+            foreach (explode(',', $params['types']) as $candidate) {
+                if (trim($candidate) !== '') {
+                    $types[] = strtolower(trim($candidate));
+                }
+            }
+        }
+        $rows = [];
+        foreach (($this->assets?->forTenant($ctx->tenant->id) ?? []) as $asset) {
+            if ($asset->isDecommissioned() || $asset->lifecycleStatus !== 'active') {
+                continue;
+            }
+            $typeId = strtolower($asset->type);
+            if ($type !== '' && $typeId !== $type) {
+                continue;
+            }
+            if ($types !== [] && !in_array($typeId, $types, true)) {
+                continue;
+            }
+            $typeLabel = $this->config !== null ? $this->config->assetTypeLabel($asset->type) : $asset->type;
+            $label = $asset->ciNumber . ' - ' . $asset->name;
+            if ($search !== '' && !str_contains(mb_strtolower($label . ' ' . $asset->name . ' ' . $typeLabel), $search)) {
+                continue;
+            }
+            $rows[] = ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type, 'typeLabel' => $typeLabel, 'label' => $label];
+        }
+        usort($rows, static fn (array $a, array $b): int => strnatcasecmp((string) $a['ciNumber'], (string) $b['ciNumber']));
+        $total = count($rows);
+        $limit = isset($params['limit']) && $params['limit'] !== '' ? (int) $params['limit'] : 50;
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, (int) ($params['offset'] ?? 0));
+        return ['items' => array_slice($rows, $offset, $limit), 'total' => $total, 'limit' => $limit, 'offset' => $offset];
+    }
+
+    private function referenceableAsset(string $tenantId, string $id, array $field): ?AssetDTO
+    {
+        $asset = $this->assets?->find($tenantId, $id);
+        if ($asset === null || $asset->isDecommissioned() || $asset->lifecycleStatus !== 'active') {
+            return null;
+        }
+        $allowedTypes = [];
+        foreach ((is_array($field['ciTypes'] ?? null) ? $field['ciTypes'] : []) as $type) {
+            if (is_scalar($type) && trim((string) $type) !== '') {
+                $allowedTypes[] = strtolower(trim((string) $type));
+            }
+        }
+        if ($allowedTypes !== [] && !in_array(strtolower($asset->type), $allowedTypes, true)) {
+            return null;
+        }
+        return $asset;
+    }
+
+    /** @return array{id:string,ciNumber:string,name:string,type:string,label:string} */
+    private function ciSnapshot(AssetDTO $asset): array
+    {
+        return ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type, 'label' => $asset->ciNumber . ' - ' . $asset->name];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function categories(AuthContextDTO $ctx): array
+    {
+        $rows = $this->lists !== null
+            ? $this->lists->listFor($ctx, DataListService::SERVICE_CATALOG_CATEGORIES)
+            : $this->config?->get('optionLists', [])['service_catalog_categories']['base'] ?? [];
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || ($row['active'] ?? true) === false) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) ($row['id'] ?? ''),
+                'label' => (string) ($row['label'] ?? $row['id'] ?? ''),
+                'description' => (string) ($row['description'] ?? ''),
+                'icon' => (string) ($row['icon'] ?? 'bi-tag'),
+                'color' => (string) ($row['color'] ?? 'primary'),
+                'sortOrder' => max(0, (int) ($row['sortOrder'] ?? 100)),
+            ];
+        }
+        usort($out, static fn (array $a, array $b): int => [$a['sortOrder'], mb_strtolower($a['label'])] <=> [$b['sortOrder'], mb_strtolower($b['label'])]);
+        return $out;
     }
 
     public function find(string $tenantId, string $id): ?ServiceCatalogItemDTO
@@ -49,6 +147,11 @@ final class ServiceCatalogService
         return $ctx->isMasterAdmin() || $ctx->can('app:tiny_tickets:service_catalog.manage');
     }
 
+    public function canManageOwn(AuthContextDTO $ctx): bool
+    {
+        return $ctx->can('app:tiny_tickets:service_catalog.manageOwn');
+    }
+
     private function requireManage(AuthContextDTO $ctx): void
     {
         if (!$this->canManage($ctx)) {
@@ -56,11 +159,60 @@ final class ServiceCatalogService
         }
     }
 
+    private function requireManageCreate(AuthContextDTO $ctx): void
+    {
+        if (!$this->canManage($ctx) && !$this->canManageOwn($ctx)) {
+            throw HttpException::forbidden('You do not have permission to manage the service catalogue.');
+        }
+    }
+
+    private function requireEdit(AuthContextDTO $ctx, ServiceCatalogItemDTO $existing): void
+    {
+        if ($this->canManage($ctx)) {
+            return;
+        }
+        if ($this->canManageOwn($ctx) && $existing->ownerId === $ctx->user->id) {
+            return;
+        }
+        throw HttpException::forbidden('You do not have permission to manage this service catalogue item.');
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function listAll(AuthContextDTO $ctx): array
     {
         $this->requireManage($ctx);
         return array_map(static fn (ServiceCatalogItemDTO $i): array => $i->toArray(), $this->repo->forTenant($ctx->tenant->id));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function listOwned(AuthContextDTO $ctx): array
+    {
+        if (!$this->canManageOwn($ctx)) {
+            throw HttpException::forbidden('You do not have permission to manage catalogue offerings you own.');
+        }
+        $rows = [];
+        foreach ($this->repo->forTenant($ctx->tenant->id) as $item) {
+            if ($item->ownerId === $ctx->user->id) {
+                $rows[] = $item->toArray();
+            }
+        }
+        return $rows;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function pricingFor(ServiceCatalogItemDTO $item): array
+    {
+        if ($item->pricing !== []) {
+            return $item->pricing;
+        }
+        if ($item->cost !== null) {
+            return [[
+                'unit' => 'currency', 'amount' => (float) $item->cost,
+                'cadence' => $item->billingModel === 'subscription' ? 'monthly' : 'one_time',
+                'perSeat' => false, 'currency' => $item->currency,
+            ]];
+        }
+        return [];
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -157,7 +309,10 @@ final class ServiceCatalogService
 
     public function create(AuthContextDTO $ctx, array $input): ServiceCatalogItemDTO
     {
-        $this->requireManage($ctx);
+        $this->requireManageCreate($ctx);
+        if (!$this->canManage($ctx)) {
+            $input['ownerId'] = $ctx->user->id;
+        }
         $errors = [];
         $now = Dates::now();
         $clean = $this->validate($ctx, $input, null, $errors);
@@ -175,6 +330,8 @@ final class ServiceCatalogService
             approvalRequired: $clean['approvalRequired'], approverType: $clean['approverType'], approvalThresholdCost: $clean['approvalThresholdCost'],
             fulfilmentChecklist: $clean['fulfilmentChecklist'], linkedChangeTemplateId: $clean['linkedChangeTemplateId'],
             referenceKnowledgeArticleId: $clean['referenceKnowledgeArticleId'], fulfilmentDurationMinutes: $clean['fulfilmentDurationMinutes'],
+            billingModel: $clean['billingModel'], pricing: $clean['pricing'], quantityField: $clean['quantityField'],
+            productKey: $clean['productKey'], removalCatalogItemId: $clean['removalCatalogItemId'], hooks: $clean['hooks'],
             createdAt: $now, updatedAt: $now,
         );
         $this->repo->save($item);
@@ -183,10 +340,13 @@ final class ServiceCatalogService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): ServiceCatalogItemDTO
     {
-        $this->requireManage($ctx);
         $existing = $this->repo->find($ctx->tenant->id, $id);
         if ($existing === null) {
             throw HttpException::notFound('Catalogue item not found.', 'service_catalog_item_not_found');
+        }
+        $this->requireEdit($ctx, $existing);
+        if (!$this->canManage($ctx)) {
+            $input['ownerId'] = $existing->ownerId;
         }
         $errors = [];
         $clean = $this->validate($ctx, array_merge($existing->toArray(), $input), $existing, $errors);
@@ -204,6 +364,8 @@ final class ServiceCatalogService
             approverType: $clean['approverType'], approvalThresholdCost: $clean['approvalThresholdCost'],
             fulfilmentChecklist: $clean['fulfilmentChecklist'], linkedChangeTemplateId: $clean['linkedChangeTemplateId'],
             referenceKnowledgeArticleId: $clean['referenceKnowledgeArticleId'], fulfilmentDurationMinutes: $clean['fulfilmentDurationMinutes'],
+            billingModel: $clean['billingModel'], pricing: $clean['pricing'], quantityField: $clean['quantityField'],
+            productKey: $clean['productKey'], removalCatalogItemId: $clean['removalCatalogItemId'], hooks: $clean['hooks'],
             createdAt: $existing->createdAt, updatedAt: Dates::now(),
         );
         $this->repo->save($item);
@@ -212,11 +374,11 @@ final class ServiceCatalogService
 
     public function deactivate(AuthContextDTO $ctx, string $id): ServiceCatalogItemDTO
     {
-        $this->requireManage($ctx);
         $existing = $this->repo->find($ctx->tenant->id, $id);
         if ($existing === null) {
             throw HttpException::notFound('Catalogue item not found.', 'service_catalog_item_not_found');
         }
+        $this->requireEdit($ctx, $existing);
         $existing->active = false;
         $existing->version++;
         $existing->updatedAt = Dates::now();
@@ -259,6 +421,57 @@ final class ServiceCatalogService
                     $errors[$name] = 'Select at least one ' . strtolower($label) . '.';
                 }
                 $values[$name] = $selected;
+                continue;
+            }
+            if ($type === 'ci-select' || $type === 'ci-multiselect') {
+                if ($type === 'ci-multiselect') {
+                    $rawIds = is_array($raw) ? $raw : ($raw === null || $raw === '' ? [] : [$raw]);
+                    $ids = [];
+                    foreach ($rawIds as $candidate) {
+                        if (is_scalar($candidate) && trim((string) $candidate) !== '' && !in_array(trim((string) $candidate), $ids, true)) {
+                            $ids[] = trim((string) $candidate);
+                        }
+                    }
+                    if ($required && $ids === []) {
+                        $errors[$name] = $label . ' is required.';
+                        $values[$name] = [];
+                        continue;
+                    }
+                    if (count($ids) > 25) {
+                        $errors[$name] = 'Select at most 25 configuration items.';
+                        $values[$name] = [];
+                        continue;
+                    }
+                    $picked = [];
+                    $invalid = false;
+                    foreach ($ids as $ciId) {
+                        $asset = $this->referenceableAsset($item->tenantId, $ciId, $field);
+                        if ($asset === null) { $invalid = true; break; }
+                        $picked[] = $this->ciSnapshot($asset);
+                    }
+                    if ($invalid) {
+                        $errors[$name] = 'Select valid referenceable configuration items.';
+                        $values[$name] = [];
+                        continue;
+                    }
+                    $values[$name] = $picked;
+                    continue;
+                }
+                $ciId = is_scalar($raw) ? trim((string) $raw) : '';
+                if ($ciId === '') {
+                    if ($required) {
+                        $errors[$name] = $label . ' is required.';
+                    }
+                    $values[$name] = null;
+                    continue;
+                }
+                $asset = $this->referenceableAsset($item->tenantId, $ciId, $field);
+                if ($asset === null) {
+                    $errors[$name] = 'Select a valid referenceable configuration item.';
+                    $values[$name] = null;
+                    continue;
+                }
+                $values[$name] = $this->ciSnapshot($asset);
                 continue;
             }
             $value = is_scalar($raw) ? trim((string) $raw) : '';
@@ -358,7 +571,11 @@ final class ServiceCatalogService
             $errors['description'] = 'Description must be 5000 characters or fewer.';
         }
         $category = trim((string) ($input['category'] ?? 'other')) ?: 'other';
-        if (mb_strlen($category) > 64) {
+        if ($this->lists !== null) {
+            if (!$this->lists->isValid($tenantId, DataListService::SERVICE_CATALOG_CATEGORIES, $category)) {
+                $errors['category'] = 'Select a valid service catalogue category.';
+            }
+        } elseif (mb_strlen($category) > 64) {
             $errors['category'] = 'Category must be 64 characters or fewer.';
         }
         $visibility = strtolower(trim((string) ($input['visibility'] ?? 'public')));
@@ -451,6 +668,40 @@ final class ServiceCatalogService
         } else {
             $duration = null;
         }
+        $billingModel = strtolower(trim((string) ($input['billingModel'] ?? 'one_time'))) ?: 'one_time';
+        if (!in_array($billingModel, ['one_time', 'subscription'], true)) {
+            $errors['billingModel'] = 'Select one-time or subscription billing.';
+            $billingModel = 'one_time';
+        }
+        $pricing = $this->validatePricing($input['pricing'] ?? [], $errors);
+        $quantityField = trim((string) ($input['quantityField'] ?? ''));
+        if ($quantityField !== '') {
+            $fieldByName = null;
+            foreach ($formFields as $field) {
+                if (($field['name'] ?? '') === $quantityField) {
+                    $fieldByName = $field;
+                    break;
+                }
+            }
+            if ($fieldByName === null || ($fieldByName['type'] ?? '') !== 'number') {
+                $errors['quantityField'] = 'Quantity field must reference a numeric request form field.';
+                $quantityField = '';
+            }
+        }
+        $productKey = strtolower(trim((string) ($input['productKey'] ?? '')));
+        if ($productKey !== '' && preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/', $productKey) !== 1) {
+            $errors['productKey'] = 'Product key must use lowercase letters, numbers, hyphens or underscores.';
+            $productKey = '';
+        }
+        if ($billingModel === 'subscription' && $productKey === '' && $code !== '') {
+            $productKey = $code;
+        }
+        $removalCatalogItemId = trim((string) ($input['removalCatalogItemId'] ?? ''));
+        if ($removalCatalogItemId !== '' && $this->repo->find($tenantId, $removalCatalogItemId) === null) {
+            $errors['removalCatalogItemId'] = 'Select an existing removal request catalogue item.';
+            $removalCatalogItemId = '';
+        }
+        $hooks = $this->validateHooks($input['hooks'] ?? [], $billingModel, $errors);
         return [
             'name' => $name,
             'code' => $code,
@@ -476,7 +727,130 @@ final class ServiceCatalogService
             'linkedChangeTemplateId' => trim((string) ($input['linkedChangeTemplateId'] ?? '')) ?: null,
             'referenceKnowledgeArticleId' => trim((string) ($input['referenceKnowledgeArticleId'] ?? '')) ?: null,
             'fulfilmentDurationMinutes' => $duration,
+            'billingModel' => $billingModel,
+            'pricing' => $pricing,
+            'quantityField' => $quantityField !== '' ? $quantityField : null,
+            'productKey' => $productKey !== '' ? $productKey : null,
+            'removalCatalogItemId' => $removalCatalogItemId !== '' ? $removalCatalogItemId : null,
+            'hooks' => $hooks,
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function validatePricing(mixed $raw, array &$errors): array
+    {
+        if (is_string($raw)) {
+            if (trim($raw) === '') {
+                return [];
+            }
+            try {
+                $raw = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+            } catch (\Throwable) {
+                $errors['pricing'] = 'Pricing lines must be valid JSON.';
+                return [];
+            }
+        }
+        if ($raw === null || $raw === '') {
+            return [];
+        }
+        if (!is_array($raw)) {
+            $errors['pricing'] = 'Pricing lines must be a list.';
+            return [];
+        }
+        $out = [];
+        $seen = [];
+        foreach (array_values($raw) as $index => $line) {
+            if (!is_array($line)) {
+                $errors['pricing'] = 'Pricing line ' . ($index + 1) . ' is invalid.';
+                continue;
+            }
+            $unit = strtolower(trim((string) ($line['unit'] ?? 'currency')));
+            if (!in_array($unit, ['token', 'currency'], true)) {
+                $errors['pricing'] = 'Pricing line ' . ($index + 1) . ' must use token or currency.';
+                continue;
+            }
+            $cadence = strtolower(trim((string) ($line['cadence'] ?? 'one_time')));
+            if (!in_array($cadence, ['one_time', 'monthly'], true)) {
+                $errors['pricing'] = 'Pricing line ' . ($index + 1) . ' must be one_time or monthly.';
+                continue;
+            }
+            $amountRaw = $line['amount'] ?? null;
+            if (!is_numeric($amountRaw) || (float) $amountRaw < 0 || (float) $amountRaw > 1000000000) {
+                $errors['pricing'] = 'Pricing line ' . ($index + 1) . ' needs an amount of zero or greater.';
+                continue;
+            }
+            $currency = strtoupper(trim((string) ($line['currency'] ?? '')));
+            if ($unit === 'currency' && preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
+                $errors['pricing'] = 'Currency pricing line ' . ($index + 1) . ' needs a 3-letter currency code.';
+                continue;
+            }
+            $key = $unit . '|' . $cadence;
+            if (isset($seen[$key])) {
+                $errors['pricing'] = 'Only one pricing line per unit and cadence is allowed.';
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = [
+                'unit' => $unit,
+                'amount' => (float) $amountRaw,
+                'cadence' => $cadence,
+                'perSeat' => Input::bool($line['perSeat'] ?? false, false),
+                'currency' => $unit === 'currency' ? $currency : null,
+            ];
+            if (count($out) >= 8) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array<string, string> */
+    private function validateHooks(mixed $raw, string $billingModel, array &$errors): array
+    {
+        if (is_string($raw)) {
+            if (trim($raw) === '') {
+                $raw = [];
+            } else {
+                try {
+                    $raw = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
+                } catch (\Throwable) {
+                    $errors['hooks'] = 'Fulfilment hooks must be valid JSON.';
+                    return [];
+                }
+            }
+        }
+        if ($raw === null || $raw === '') {
+            $raw = [];
+        }
+        if (!is_array($raw)) {
+            $errors['hooks'] = 'Fulfilment hooks must be an object.';
+            return [];
+        }
+        $allowedKeys = ['activate', 'change', 'deactivate'];
+        $allowedHooks = ['work_plaza_inventory'];
+        $out = [];
+        foreach ($allowedKeys as $key) {
+            if (!array_key_exists($key, $raw)) {
+                continue;
+            }
+            $value = trim((string) (is_scalar($raw[$key]) ? $raw[$key] : ''));
+            if ($value === '') {
+                continue;
+            }
+            if (!in_array($value, $allowedHooks, true)) {
+                $errors['hooks'] = 'Unknown fulfilment hook for ' . $key . '.';
+                continue;
+            }
+            $out[$key] = $value;
+        }
+        if ($billingModel === 'subscription') {
+            foreach (['activate', 'change'] as $key) {
+                if (!array_key_exists($key, $raw)) {
+                    $out[$key] = 'work_plaza_inventory';
+                }
+            }
+        }
+        return $out;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -543,6 +917,21 @@ final class ServiceCatalogService
                     }
                 }
                 $clean['options'] = $options;
+            }
+            if (in_array($type, ['ci-select', 'ci-multiselect'], true)) {
+                $ciTypes = [];
+                $validTypes = $this->config !== null ? $this->config->assetTypeIds() : [];
+                foreach ((is_array($field['ciTypes'] ?? null) ? $field['ciTypes'] : []) as $candidate) {
+                    if (is_scalar($candidate) && trim((string) $candidate) !== '') {
+                        $candidate = strtolower(trim((string) $candidate));
+                        if ($validTypes === [] || in_array($candidate, $validTypes, true)) {
+                            $ciTypes[] = $candidate;
+                        }
+                    }
+                }
+                if ($ciTypes !== []) {
+                    $clean['ciTypes'] = array_values(array_unique($ciTypes));
+                }
             }
             $names[$name] = true;
             $out[] = $clean;

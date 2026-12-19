@@ -46,6 +46,12 @@ final class ServiceRequestDTO
         public ?string $currency = null,
         public array $approvalPolicy = [],
         public ?SlaDTO $sla = null,
+        public array $pricing = [],
+        public string $billingModel = 'one_time',
+        public int $quantity = 1,
+        public ?string $productKey = null,
+        public ?string $productId = null,
+        public string $productAction = 'add',
     ) {
     }
 
@@ -103,6 +109,12 @@ final class ServiceRequestDTO
             $n('currency'),
             is_array($d['approvalPolicy'] ?? null) ? $d['approvalPolicy'] : [],
             is_array($d['sla'] ?? null) ? SlaDTO::fromArray($d['sla']) : null,
+            is_array($d['pricing'] ?? null) ? $d['pricing'] : [],
+            in_array(($d['billingModel'] ?? 'one_time'), ['one_time', 'subscription'], true) ? (string) $d['billingModel'] : 'one_time',
+            max(1, (int) ($d['quantity'] ?? 1)),
+            $n('productKey'),
+            $n('productId'),
+            in_array(($d['productAction'] ?? 'add'), ['add', 'change', 'remove'], true) ? (string) $d['productAction'] : 'add',
         );
     }
 
@@ -127,6 +139,8 @@ final class ServiceRequestDTO
             'catalogueItemName' => $this->catalogueItemName, 'formData' => $this->formData,
             'estimatedCost' => $this->estimatedCost, 'currency' => $this->currency, 'approvalPolicy' => $this->approvalPolicy,
             'sla' => $this->sla?->toArray(),
+            'pricing' => $this->pricing, 'billingModel' => $this->billingModel, 'quantity' => $this->quantity,
+            'productKey' => $this->productKey, 'productId' => $this->productId, 'productAction' => $this->productAction,
         ];
     }
 }

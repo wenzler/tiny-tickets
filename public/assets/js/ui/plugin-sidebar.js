@@ -334,6 +334,7 @@ function workPlazaSidebarBodyHtml({ active = 'offerings' } = {}) {
   const links = [
     { key: 'offerings', href: '#/plaza', label: 'Offerings', icon: 'bi-shop-window' },
     { key: 'requests', href: '#/plaza?tab=requests', label: 'My requests', icon: 'bi-cart-check' },
+    { key: 'products', href: '#/plaza?tab=products', label: 'My products', icon: 'bi-box-seam' },
     { key: 'incidents', href: '#/plaza?tab=incidents', label: 'My incidents', icon: 'bi-ticket-perforated' },
     { key: 'approvals', href: '#/plaza?tab=approvals', label: 'Approvals', icon: 'bi-check2-square' },
     { key: 'feedback', href: '#/plaza?tab=feedback', label: 'Feedback', icon: 'bi-chat-heart' },

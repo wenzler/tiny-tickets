@@ -38,6 +38,12 @@ final class ServiceCatalogItemDTO
         public ?int $fulfilmentDurationMinutes = null,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public string $billingModel = 'one_time',
+        public array $pricing = [],
+        public ?string $quantityField = null,
+        public ?string $productKey = null,
+        public ?string $removalCatalogItemId = null,
+        public array $hooks = [],
     ) {
     }
 
@@ -69,6 +75,19 @@ final class ServiceCatalogItemDTO
         $cost = $data['cost'] ?? null;
         $threshold = $data['approvalThresholdCost'] ?? null;
         $duration = $data['fulfilmentDurationMinutes'] ?? null;
+        $billingModel = in_array(($data['billingModel'] ?? 'one_time'), ['one_time', 'subscription'], true) ? (string) $data['billingModel'] : 'one_time';
+        $pricing = [];
+        foreach ((is_array($data['pricing'] ?? null) ? $data['pricing'] : []) as $line) {
+            if (is_array($line)) {
+                $pricing[] = $line;
+            }
+        }
+        $hooks = [];
+        foreach ((is_array($data['hooks'] ?? null) ? $data['hooks'] : []) as $key => $hook) {
+            if (is_string($key) && is_string($hook) && trim($hook) !== '') {
+                $hooks[$key] = trim($hook);
+            }
+        }
         $n = static fn (string $k): ?string => isset($data[$k]) && trim((string) $data[$k]) !== '' ? (string) $data[$k] : null;
         return new self(
             (string) ($data['id'] ?? ''),
@@ -100,6 +119,12 @@ final class ServiceCatalogItemDTO
             $duration === null || $duration === '' ? null : max(0, (int) $duration),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $billingModel,
+            $pricing,
+            $n('quantityField'),
+            $n('productKey'),
+            $n('removalCatalogItemId'),
+            $hooks,
         );
     }
 
@@ -133,6 +158,12 @@ final class ServiceCatalogItemDTO
             'linkedChangeTemplateId' => $this->linkedChangeTemplateId,
             'referenceKnowledgeArticleId' => $this->referenceKnowledgeArticleId,
             'fulfilmentDurationMinutes' => $this->fulfilmentDurationMinutes,
+            'billingModel' => $this->billingModel,
+            'pricing' => $this->pricing,
+            'quantityField' => $this->quantityField,
+            'productKey' => $this->productKey,
+            'removalCatalogItemId' => $this->removalCatalogItemId,
+            'hooks' => $this->hooks,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];

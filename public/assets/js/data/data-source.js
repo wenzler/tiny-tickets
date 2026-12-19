@@ -432,6 +432,8 @@ export class HttpDataSource {
 
   // --- Work Plaza self-service portal (plugin app) --------------------------
   async getPlazaOverview() { return (await this.http.get('/plaza/overview')).data; }
+  async listPlazaCategories() { return (await this.http.get('/plaza/categories')).data; }
+  async listPlazaCis(params = {}) { return (await this.http.get('/plaza/cis', params)).data; }
   async listPlazaCatalogue(params = {}) { return (await this.http.get('/plaza/catalogue', params)).data; }
   async getPlazaCatalogueItem(id) { return (await this.http.get(`/plaza/catalogue/${encodeURIComponent(id)}`)).data; }
   async listPlazaRequests() { return (await this.http.get('/plaza/requests')).data; }
@@ -444,6 +446,9 @@ export class HttpDataSource {
   async replyPlazaIncident(id, payload) { return (await this.http.post(`/plaza/incidents/${encodeURIComponent(id)}/replies`, payload)).data; }
   async listPlazaApprovals() { return (await this.http.get('/plaza/approvals')).data; }
   async decidePlazaApproval(id, payload) { return (await this.http.post(`/plaza/approvals/${encodeURIComponent(id)}/decision`, payload)).data; }
+  async listPlazaProducts(params = {}) { return (await this.http.get('/plaza/products', params)).data; }
+  async removePlazaProduct(id, payload = {}) { return (await this.http.post(`/plaza/products/${encodeURIComponent(id)}/removal`, payload)).data; }
+  async updatePlazaProduct(id, payload) { return (await this.http.patch(`/plaza/products/${encodeURIComponent(id)}`, payload)).data; }
   async listPlazaFeedback() { return (await this.http.get('/plaza/feedback')).data; }
   async listPlazaHelp(params = {}) { return (await this.http.get('/plaza/help', params)).data; }
   async getPlazaHelp(id) { return (await this.http.get(`/plaza/help/${encodeURIComponent(id)}`)).data; }

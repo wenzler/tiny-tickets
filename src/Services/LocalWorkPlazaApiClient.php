@@ -25,9 +25,19 @@ final class LocalWorkPlazaApiClient implements WorkPlazaApiClientInterface
         return $this->portalApi->overview($ctx, $this->callingApp);
     }
 
-    public function catalogueList(AuthContextDTO $ctx): array
+    public function catalogueList(AuthContextDTO $ctx, array $params = []): array
     {
-        return $this->portalApi->catalogueList($ctx, $this->callingApp);
+        return $this->portalApi->catalogueList($ctx, $this->callingApp, $params);
+    }
+
+    public function categories(AuthContextDTO $ctx): array
+    {
+        return $this->portalApi->categories($ctx, $this->callingApp);
+    }
+
+    public function ciReferences(AuthContextDTO $ctx, array $params = []): array
+    {
+        return $this->portalApi->ciReferences($ctx, $this->callingApp, $params);
     }
 
     public function catalogueShow(AuthContextDTO $ctx, string $id): array

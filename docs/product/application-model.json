@@ -707,6 +707,29 @@
       ],
       "label": "Drawer Reader",
       "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user."
+    },
+    {
+      "id": "app:work_plaza:offering_owner",
+      "type": "work_plaza_offering",
+      "scope": "offering/tenant",
+      "purpose": "Owns and maintains the Work Plaza catalogue offerings assigned to them, including pricing, forms and removal mapping.",
+      "mapsToOrgRoles": [
+        "product_owner",
+        "service_manager"
+      ],
+      "label": "Work Plaza Offering Owner",
+      "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Changes go through data approval."
+    },
+    {
+      "id": "app:work_plaza:product_manager",
+      "type": "work_plaza_inventory",
+      "scope": "tenant",
+      "purpose": "Administers Work Plaza user product/subscription inventory and reconciles ghost or stale product entries.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Work Plaza Product Inventory Manager",
+      "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries."
     }
   ],
   "components": [
@@ -2799,7 +2822,7 @@
       "label": "Work Plaza self-service portal and manager approval client",
       "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza consuming Tiny Tickets through the standalone-ready WorkPlazaApiClientInterface boundary with tenant-scoped cross-app grants (defaults/custom consent, audit, 403 app_grant_missing) plus actor permissions; eligible offering browsing/search/categories, dynamic request forms, strictly own-scoped requests/incidents (public replies, expected dates, follow-up messages), shared-approval manager inbox, own feedback links and published end-user help articles; portal-safe projections exclude internal notes/staff internals.",
+      "summary": "Work Plaza plugin/app: manifest-declared toggleable app at /plaza and /api/plaza consuming Tiny Tickets through the standalone-ready WorkPlazaApiClientInterface boundary plus its own product inventory; tenant-scoped cross-app grants (defaults/custom consent, audit, 403 app_grant_missing, narrow cmdb:reference for minimal CI labels); category-first landing from data-managed catalogue categories (icon/colour/order, no all-offerings preload); server-filtered/paginated eligible offerings/search and dynamic request forms with CI pickers, token/currency one-time or recurring pricing, subscription/product inventory hooks, removal requests and ghost tolerance; own-scoped requests/incidents with public replies/expected dates/follow-up messages; manager approval inbox through shared approvals; own feedback links; published end_user Help; dedicated offering_owner/product_manager roles; portal-safe projections exclude internal notes/staff internals.",
       "roles": [
         "service_manager",
         "product_owner",
@@ -5768,6 +5791,39 @@
         "product_area_owner",
         "portfolio_manager",
         "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-040",
+      "title": "Work Plaza category-first catalogue, CMDB CI reference fields and subscription product inventory",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Work Plaza loaded all offerings on entry, used free-text item categories without category metadata, had no CMDB reference picker for request fields, and had no way to model recurring/subscription products, token/currency pricing or user product inventory with removal requests.",
+      "decision": "Add data-managed service_catalog_categories (icon/color/sortOrder) validated for catalogue items and a category-first Work Plaza landing using GET /api/plaza/categories with no all-offerings preload; server-filter/paginate catalogue through /api/plaza/catalogue. Add narrow cmdb:reference grant and GET /api/plaza/cis returning minimal active CI labels for ci-select/ci-multiselect form fields with server-side validation and snapshots. Add billingModel, pricing lines (token|currency, one_time|monthly, perSeat), quantityField, productKey, removalCatalogItemId and hooks to catalogue items; snapshot pricing/quantity/product context on service requests and dispatch fulfilment hooks through FulfilmentHookRegistry. Add Work Plaza-owned work_plaza_products.json inventory, My products UI, normal removal requests through configured removal offerings, idempotent ghost tolerance, product-manager reconciliation, offering-owner scoped catalogue access, full-bundle transfer and cascade deletion.",
+      "rationale": "Keeps Work Plaza a separate API consumer, avoids loading a huge catalogue on first paint, gives requesters safe CI selection without CMDB access, and models recurring products while reusing normal service requests for fulfil/remove/approval.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner"
+      ],
+      "alternatives": [
+        "Load all offerings on entry and filter client-side",
+        "Give Work Plaza blanket assets:read",
+        "Create a separate request/approval engine for subscriptions"
+      ],
+      "components": [
+        "platform_core",
+        "service_requests",
+        "assets_dcim",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Work Plaza category entry uses data-managed categories and server-side filtered/paginated catalogue queries",
+        "CI form fields use minimal active CMDB references through the cmdb:reference grant with validated snapshots",
+        "Catalogue offerings can model token/currency one-time or recurring pricing, seat quantities, product keys and removal mappings",
+        "Fulfilled subscription requests create Work Plaza-owned product inventory lines; removal requests and manager corrections reconcile ghost entries",
+        "Offering owners and product inventory managers use namespaced Work Plaza roles with explicit boundaries"
       ]
     }
   ]

@@ -158,6 +158,18 @@ export async function renderServiceRequestsPage(navCtx) {
     try { catalog = await dataSource.getServiceCatalog(); } catch (err) { catalog = { items: [] }; }
     const items = Array.isArray(catalog?.items) ? catalog.items : [];
     if (!items.length) { await openLegacyNewRequest(); return; }
+    let ciReferences = [];
+    if (items.some((item) => (item.formFields || []).some((field) => field.type === 'ci-select' || field.type === 'ci-multiselect'))) {
+      try {
+        const response = await dataSource.listAssets();
+        ciReferences = (response.rows || []).map((asset) => ({
+          id: asset.id, ciNumber: asset.ciNumber, name: asset.name, type: asset.type,
+          label: `${asset.ciNumber || asset.id} - ${asset.name || ''}`,
+        }));
+      } catch (error) {
+        ciReferences = [];
+      }
+    }
     const modal = openModal({
       title: 'New service request',
       size: 'modal-xl',
@@ -179,7 +191,7 @@ export async function renderServiceRequestsPage(navCtx) {
         : [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }, { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 }];
       const renderer = new FormRenderer({
         form: { id: `catalogue-${item.code || item.id}`, fields, submitLabel: 'Submit request' },
-        meta: store.state.meta,
+        meta: { ...store.state.meta, ciReferences },
         permissions: store.state.permissions,
         values: {},
         formId: `sr-cat-form-${item.id}`,

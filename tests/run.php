@@ -2833,6 +2833,21 @@ test('demo tenant can be added to an existing installation, switched to and perm
     }
     $demoCatalogueCurrencies = array_values(array_unique(array_filter(array_column($demoCatalogueRows, 'currency'))));
     ok(count($demoCatalogueCurrencies) >= 3, 'demo catalogue items demonstrate per-item currencies: ' . implode(',', $demoCatalogueCurrencies));
+    $demoCategoryIds = array_column(array_map(static fn (array $c): array => $c, $app->dataListService->listFor($demoCtx, 'service_catalog_categories')), 'id');
+    ok(in_array('workplace', $demoCategoryIds, true), 'demo seeds a tenant-managed Work Plaza category fixture');
+    $emailRow = null;
+    foreach ($demoCatalogueRows as $row) {
+        if (($row['code'] ?? '') === 'email-account') { $emailRow = $row; break; }
+    }
+    ok($emailRow !== null && ($emailRow['billingModel'] ?? '') === 'subscription' && ($emailRow['pricing'][0]['unit'] ?? '') === 'currency' && ($emailRow['pricing'][0]['cadence'] ?? '') === 'monthly', 'demo email account demonstrates recurring pricing metadata');
+    ok(!empty($emailRow['productKey']) && !empty($emailRow['removalCatalogItemId']), 'demo subscription offering maps product key and removal request');
+    $demoProducts = $app->workPlazaInventory->allForTenant($tenant->id);
+    $activeDemoProduct = null;
+    foreach ($demoProducts as $candidate) {
+        if ($candidate->status === 'active' && $candidate->offeringName === 'Email account') { $activeDemoProduct = $candidate; break; }
+    }
+    ok($activeDemoProduct !== null, 'demo seeds an active Work Plaza subscription/product inventory fixture');
+    ok($activeDemoProduct->userEmail === 'emma.clarke@northwind.example' && $activeDemoProduct->quantity === 1, 'demo product fixture belongs to the requester with quantity snapshot');
     $demoKnowledge = $app->knowledgeRepo->forTenant($tenant->id);
     $demoPublishedEndUser = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'end_user');
     $demoPublishedInternal = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'internal');
@@ -6142,7 +6157,7 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
         'eligibility' => ['mode' => 'all', 'roles' => ['app:tiny_tickets:incident_manager']],
         'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true]],
     ]);
-    $catalogue = $app->workPlazaService->catalogueList($requesterCtx);
+    $catalogue = $app->workPlazaService->catalogueList($requesterCtx)['items'];
     $offeringRow = firstById($catalogue, $offering->id);
     ok($offeringRow !== null, 'eligible offering listed in Work Plaza');
     same('Work Plaza laptop offering ' . $tag, $offeringRow['name']);
@@ -6362,11 +6377,12 @@ test('cross-app grants govern Work Plaza API scopes through tenant consent, defa
     ok(in_array('incidents:read', $scopeCrepeGrants['granted'] ?? [], true) && in_array('problems:read', $scopeCrepeGrants['granted'] ?? [], true), 'Scope Crepe default grants resolve from manifests');
     ok(isset($apps['work_plaza']['manifest']['requestedGrants'][0]['scopes']));
 
-    // Work Plaza's facade depends only on the standalone-ready API client contract.
+    // Work Plaza's facade depends only on the standalone-ready API client contract and its own inventory service.
     $reflection = new ReflectionClass(\TinyTickets\Services\WorkPlazaService::class);
     $params = $reflection->getConstructor()?->getParameters() ?? [];
-    same(1, count($params), 'Work Plaza facade has one dependency');
+    same(2, count($params), 'Work Plaza facade has API client + own inventory dependencies');
     same(\TinyTickets\Contracts\WorkPlazaApiClientInterface::class, $params[0]->getType()?->getName(), 'Work Plaza consumes the API client contract, not Tiny Tickets services');
+    same(\TinyTickets\Services\WorkPlazaInventoryService::class, $params[1]->getType()?->getName(), 'Work Plaza owns its product inventory service');
 
     // Only tenant administrators may change grants and unrequested scopes are rejected.
     expectHttp(fn () => $app->platformService->setAppGrants($requesterCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requested]]]), 403, 'forbidden');
@@ -6520,7 +6536,7 @@ test('delegated app tokens protect provider HTTP API and standalone Work Plaza H
             return (string) $app->appTokens->issue($actorCtx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets'])['token'];
         }
     );
-    $remotePlaza = new \TinyTickets\Services\WorkPlazaService($httpClient);
+    $remotePlaza = new \TinyTickets\Services\WorkPlazaService($httpClient, $app->workPlazaInventory);
 
     $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
     ok($group !== null);
@@ -6537,7 +6553,11 @@ test('delegated app tokens protect provider HTTP API and standalone Work Plaza H
     ]);
     $remoteOverview = $remotePlaza->overview($requesterCtx);
     ok(in_array('service_catalog:read', $remoteOverview['integration']['scopes'] ?? [], true) && ($remoteOverview['permissions']['canSubmitRequests'] ?? false), 'HTTP client overview receives integrations/scopes and capability flags');
-    $catalogue = $remotePlaza->catalogueList($requesterCtx);
+    $remoteCategories = $remotePlaza->categories($requesterCtx);
+    ok(isset($remoteCategories['items']) && in_array('hardware', array_column($remoteCategories['items'], 'id'), true), 'HTTP client reads Work Plaza category metadata');
+    $remoteCis = $remotePlaza->ciReferences($requesterCtx, ['limit' => 5]);
+    ok(isset($remoteCis['items'], $remoteCis['total']) && $remoteCis['total'] >= 0, 'HTTP client reads portal-safe CMDB CI references');
+    $catalogue = $remotePlaza->catalogueList($requesterCtx)['items'];
     ok(in_array($offering->id, array_column($catalogue, 'id'), true), 'HTTP client lists eligible offerings');
     same($offering->name, $remotePlaza->catalogueShow($requesterCtx, $offering->id)['name'] ?? null);
     $submitted = $remotePlaza->submitRequest($requesterCtx, [
@@ -8378,6 +8398,328 @@ test('change, problem, release and service request lists support server-side tab
     same(0, $app->releaseService->overview($changeAgentCtx, ['table' => '1', 'search' => $tag, 'tab' => 'past'])['total']);
     ok(isset($releasePage['counts']['total'], $releasePage['summary']['active']), 'release counts and summary are retained alongside table rows');
     ok(isset($app->releaseService->overview($changeAgentCtx)['items']), 'non-table release overview shape is preserved');
+});
+
+
+echo "\nWork Plaza categories, CMDB references and product inventory\n";
+
+test('Work Plaza exposes category-first catalogue queries backed by data-managed catalogue categories', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+
+    // Data-managed category metadata validates and persists icon/colour/order.
+    $category = $app->dataListService->create($adminCtx, [
+        'listKey' => 'service_catalog_categories', 'id' => 'cat-' . strtolower($tag),
+        'label' => 'Custom category ' . $tag, 'description' => 'Tenant-managed Work Plaza category.',
+        'icon' => 'bi-tools', 'color' => 'danger', 'sortOrder' => 15,
+    ]);
+    same('bi-tools', $category->icon);
+    same('danger', $category->color);
+    same(15, $category->sortOrder);
+    $e = expectHttp(fn () => $app->dataListService->create($adminCtx, ['listKey' => 'service_catalog_categories', 'label' => 'Bad icon', 'icon' => 'not-an-icon']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['icon']));
+    $e = expectHttp(fn () => $app->dataListService->create($adminCtx, ['listKey' => 'service_catalog_categories', 'label' => 'Bad colour', 'color' => 'neon']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['color']));
+
+    $categories = $app->workPlazaService->categories($requesterCtx);
+    $customRow = null;
+    foreach ($categories['items'] as $row) {
+        if (($row['id'] ?? '') === $category->id) { $customRow = $row; break; }
+    }
+    ok($customRow !== null && $customRow['icon'] === 'bi-tools' && $customRow['color'] === 'danger' && $customRow['sortOrder'] === 15, 'category metadata returned to Work Plaza');
+    ok(in_array('hardware', array_column($categories['items'], 'id'), true), 'base categories remain available');
+    ok(!array_key_exists('counts', $categories['items'][0] ?? []), 'category entry metadata has no offering counts');
+
+    // Catalogue items must use a configured category and can be queried server-side.
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad category item ' . $tag, 'code' => 'bad-cat-' . strtolower($tag), 'category' => 'unknown-cat', 'supportGroupId' => $group->id]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['category']));
+    $itemA = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Category item A ' . $tag, 'code' => 'cat-item-a-' . strtolower($tag), 'description' => 'First query fixture.',
+        'category' => $category->id, 'supportGroupId' => $group->id, 'sortOrder' => 20,
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+    ]);
+    $itemB = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Category item B ' . $tag, 'code' => 'cat-item-b-' . strtolower($tag), 'description' => 'Second query fixture.',
+        'category' => $category->id, 'supportGroupId' => $group->id, 'sortOrder' => 10,
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+    ]);
+    $page1 = $app->workPlazaService->catalogueList($requesterCtx, ['category' => $category->id, 'limit' => 1, 'offset' => 0]);
+    same(2, $page1['total']);
+    same(1, $page1['limit']);
+    same(1, count($page1['items']));
+    same($itemB->id, $page1['items'][0]['id'], 'catalogue sorted by sortOrder');
+    $page2 = $app->workPlazaService->catalogueList($requesterCtx, ['category' => $category->id, 'limit' => 1, 'offset' => 1]);
+    same($itemA->id, $page2['items'][0]['id']);
+    $search = $app->workPlazaService->catalogueList($requesterCtx, ['search' => $tag]);
+    same(2, $search['total']);
+    $none = $app->workPlazaService->catalogueList($requesterCtx, ['search' => 'no-match-' . $tag]);
+    same(0, $none['total']);
+    same([], $none['items']);
+});
+
+test('Work Plaza CI reference grant returns minimal CMDB labels and validates dynamic CI fields', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+    $requested = $app->appGrants->requestedScopes('work_plaza', 'tiny_tickets');
+    ok(in_array('cmdb:reference', $requested, true), 'Work Plaza requests narrow CMDB reference scope');
+    ok(in_array('cmdb:reference', $app->appGrants->effectiveScopes($tenantId, 'work_plaza', 'tiny_tickets'), true), 'CMDB reference granted by default');
+    ok(in_array('cmdb:reference', $app->appGrants->exposedScopes('tiny_tickets'), true));
+    ok(!in_array('assets:read', $requested, true), 'Work Plaza does not request blanket assets:read');
+
+    $server = $app->assetService->create($adminCtx, ['name' => 'Portal CI server ' . $tag, 'type' => 'server', 'lifecycleStatus' => 'active', 'notes' => 'STAFF-ONLY-NOTE']);
+    $service = $app->assetService->create($adminCtx, ['name' => 'Portal CI service ' . $tag, 'type' => 'service', 'lifecycleStatus' => 'active']);
+    $gone = $app->assetService->create($adminCtx, ['name' => 'Portal CI gone ' . $tag, 'type' => 'server', 'lifecycleStatus' => 'active']);
+    $app->assetService->decommission($adminCtx, $gone->id, ['reason' => 'Test decommission for portal reference']);
+
+    $refs = $app->workPlazaService->ciReferences($requesterCtx, ['search' => $tag, 'limit' => 50]);
+    $ids = array_column($refs['items'], 'id');
+    ok(in_array($server->id, $ids, true) && in_array($service->id, $ids, true));
+    ok(!in_array($gone->id, $ids, true), 'decommissioned CI excluded from reference lookup');
+    $serverRef = firstById($refs['items'], $server->id);
+    same(['id', 'ciNumber', 'name', 'type', 'typeLabel', 'label'], array_keys($serverRef), 'only minimal CI reference fields are exposed');
+    ok(!array_key_exists('notes', $serverRef), 'staff CMDB notes stay hidden');
+    $typeFiltered = $app->workPlazaService->ciReferences($requesterCtx, ['search' => $tag, 'type' => 'server']);
+    same($server->id, $typeFiltered['items'][0]['id'] ?? null);
+    same(1, $typeFiltered['total']);
+
+    // Dynamic CI form fields validate against referenceable CIs and snapshot minimal labels.
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'CI picker offering ' . $tag, 'code' => 'ci-picker-' . strtolower($tag),
+        'description' => 'Offering with a required CI field.', 'category' => 'access', 'visibility' => 'public',
+        'active' => true, 'supportGroupId' => $group->id,
+        'formFields' => [
+            ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12],
+            ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+            ['name' => 'ciId', 'label' => 'Target CI', 'type' => 'ci-select', 'required' => true, 'col' => 6, 'ciTypes' => ['server', 'service']],
+            ['name' => 'secondaryCiIds', 'label' => 'Related CIs', 'type' => 'ci-multiselect', 'col' => 6, 'ciTypes' => ['service']],
+        ],
+    ]);
+    $e = expectHttp(fn () => $app->workPlazaService->submitRequest($requesterCtx, ['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Missing CI', 'description' => 'No CI selected for this request.']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ciId']));
+    $e = expectHttp(fn () => $app->workPlazaService->submitRequest($requesterCtx, ['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Gone CI', 'description' => 'Decommissioned CI selected.', 'ciId' => $gone->id]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['ciId']));
+    $e = expectHttp(fn () => $app->workPlazaService->submitRequest($requesterCtx, ['catalogueItemId' => $offering->id, 'formData' => ['title' => 'Wrong type', 'description' => 'Wrong CI type selected.', 'ciId' => $server->id, 'secondaryCiIds' => [$server->id]]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['secondaryCiIds']));
+    $created = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'CI picker request ' . $tag, 'description' => 'Valid CI selection for Work Plaza.', 'ciId' => $server->id, 'secondaryCiIds' => [$service->id]],
+    ]);
+    $ciValue = $app->serviceRequestsRepo->find($tenantId, $created['id'])->formData['ciId'] ?? null;
+    ok(is_array($ciValue) && $ciValue['id'] === $server->id && $ciValue['label'] === $server->ciNumber . ' - ' . $server->name, 'CI snapshot id and label stored');
+    ok(!array_key_exists('notes', $ciValue), 'CI snapshot has no staff fields');
+    $secondary = $app->serviceRequestsRepo->find($tenantId, $created['id'])->formData['secondaryCiIds'][0] ?? null;
+    same($service->id, $secondary['id'] ?? null);
+
+    // Revoking cmdb:reference blocks CI lookups without affecting other scopes.
+    $withoutCmdb = array_values(array_filter($requested, static fn (string $scope): bool => $scope !== 'cmdb:reference'));
+    $app->platformService->setAppGrants($tenantAdminCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $withoutCmdb]]]);
+    expectHttp(fn () => $app->workPlazaService->ciReferences($requesterCtx), 403, 'app_grant_missing');
+    $app->platformService->setAppGrants($tenantAdminCtx, 'work_plaza', ['grants' => [['app' => 'tiny_tickets', 'scopes' => $requested]]]);
+    ok(is_array($app->workPlazaService->ciReferences($requesterCtx)), 'CI references work again after restore');
+});
+
+test('Work Plaza pricing, product inventory hooks, removal requests, ghost tolerance and manager corrections work end to end', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'tiny_tickets', true);
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+    $fields = [
+        ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12],
+        ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+        ['name' => 'seats', 'label' => 'Seats', 'type' => 'number', 'required' => true, 'col' => 6, 'default' => 1, 'min' => 1],
+    ];
+    $removalOffering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Remove subscription ' . $tag, 'code' => 'remove-sub-' . strtolower($tag), 'description' => 'Removal request fixture.',
+        'category' => 'service', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $group->id,
+        'formFields' => $fields, 'approvalRequired' => false, 'approverType' => 'none',
+        'billingModel' => 'one_time', 'hooks' => ['deactivate' => 'work_plaza_inventory'],
+    ]);
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Subscribed seats ' . $tag, 'code' => 'sub-seats-' . strtolower($tag), 'description' => 'Subscription offering fixture.',
+        'category' => 'software', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $group->id,
+        'formFields' => $fields, 'approvalRequired' => false, 'approverType' => 'none',
+        'billingModel' => 'subscription',
+        'pricing' => [
+            ['unit' => 'token', 'amount' => 4, 'cadence' => 'monthly', 'perSeat' => true],
+            ['unit' => 'currency', 'amount' => 10.5, 'cadence' => 'one_time', 'perSeat' => false, 'currency' => 'GBP'],
+        ],
+        'quantityField' => 'seats', 'productKey' => 'seats_' . strtolower($tag), 'removalCatalogItemId' => $removalOffering->id,
+    ]);
+    same('subscription', $offering->billingModel);
+    same(2, count($offering->pricing));
+    same(['activate' => 'work_plaza_inventory', 'change' => 'work_plaza_inventory'], $offering->hooks, 'subscription defaults inventory hooks');
+    same($removalOffering->id, $offering->removalCatalogItemId);
+
+    // Pricing and hook validation.
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad pricing ' . $tag, 'code' => 'bad-price-' . strtolower($tag), 'supportGroupId' => $group->id, 'pricing' => [['unit' => 'currency', 'amount' => 5, 'cadence' => 'monthly']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['pricing']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad hook ' . $tag, 'code' => 'bad-hook-' . strtolower($tag), 'supportGroupId' => $group->id, 'hooks' => ['activate' => 'unknown_hook']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['hooks']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad qty field ' . $tag, 'code' => 'bad-qty-' . strtolower($tag), 'supportGroupId' => $group->id, 'quantityField' => 'missing']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['quantityField']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad removal ' . $tag, 'code' => 'bad-removal-' . strtolower($tag), 'supportGroupId' => $group->id, 'removalCatalogItemId' => 'cat_missing_' . $tag]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['removalCatalogItemId']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Dup pricing ' . $tag, 'code' => 'dup-price-' . strtolower($tag), 'supportGroupId' => $group->id, 'pricing' => [['unit' => 'token', 'amount' => 1, 'cadence' => 'monthly'], ['unit' => 'token', 'amount' => 2, 'cadence' => 'monthly']]]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['pricing']));
+
+    // Submit subscription request; pricing and quantity snapshot, no product until fulfilment.
+    $submitted = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Subscription request ' . $tag, 'description' => 'Three seats of the test subscription.', 'seats' => 3],
+    ]);
+    same('subscription', $submitted['billingModel'] ?? null);
+    same(3, $submitted['quantity'] ?? null);
+    same(json_encode($offering->pricing), json_encode($submitted['pricing'] ?? null));
+    ok(!in_array($submitted['id'], array_column(array_filter($app->workPlazaService->productList($requesterCtx)['items'], static fn (array $p): bool => ($p['status'] ?? '') === 'active'), 'sourceRequestId'), true), 'product not active before fulfilment');
+    $app->serviceRequestService->action($adminCtx, $submitted['id'], ['action' => 'start']);
+    $app->serviceRequestService->action($adminCtx, $submitted['id'], ['action' => 'fulfill', 'note' => 'Provisioned seats.']);
+    $products = $app->workPlazaService->productList($requesterCtx)['items'];
+    $product = null;
+    foreach ($products as $row) {
+        if (($row['sourceRequestId'] ?? '') === $submitted['id']) { $product = $row; break; }
+    }
+    ok($product !== null && $product['status'] === 'active', 'fulfilment hook creates active product line');
+    same(3, $product['quantity']);
+    same(json_encode($offering->pricing), json_encode($product['pricing']));
+    same($offering->id, $product['offeringId']);
+    same($offering->name, $product['offeringName']);
+    same('seats_' . strtolower($tag), $product['productKey']);
+    same($removalOffering->id, $product['removalCatalogItemId']);
+    same($submitted['reference'], $product['sourceRequestReference']);
+    ok($product['canRemove'] === true && ($product['removalOffering']['id'] ?? null) === $removalOffering->id, 'product includes removal offering metadata');
+
+    // One-time offerings stay in request history and do not create product lines.
+    $oneTime = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'One time item ' . $tag, 'code' => 'one-time-' . strtolower($tag), 'description' => 'One-time fixture.',
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $group->id,
+        'formFields' => $fields, 'approvalRequired' => false, 'approverType' => 'none', 'billingModel' => 'one_time',
+        'pricing' => [['unit' => 'currency', 'amount' => 25, 'cadence' => 'one_time', 'perSeat' => false, 'currency' => 'GBP']],
+    ]);
+    $oneReq = $app->workPlazaService->submitRequest($requesterCtx, ['catalogueItemId' => $oneTime->id, 'formData' => ['title' => 'One-time request ' . $tag, 'description' => 'One-time request should not enter inventory.', 'seats' => 1]]);
+    $app->serviceRequestService->action($adminCtx, $oneReq['id'], ['action' => 'start']);
+    $app->serviceRequestService->action($adminCtx, $oneReq['id'], ['action' => 'fulfill']);
+    ok(!in_array($oneReq['id'], array_column($app->workPlazaService->productList($requesterCtx)['items'], 'sourceRequestId'), true), 'one-time request does not create inventory product');
+
+    // Removal request flow: product stays active until fulfilment, then status removed.
+    $removal = $app->workPlazaService->removeProduct($requesterCtx, $product['id'], ['formData' => ['title' => 'Remove subscription ' . $tag, 'description' => 'Please remove the test subscription seats.', 'seats' => 3]]);
+    same('remove', $removal['request']['productAction'] ?? null);
+    ok(($removal['request']['id'] ?? '') !== '');
+    $activeStill = firstById($app->workPlazaService->productList($requesterCtx)['items'], $product['id']);
+    same('active', $activeStill['status'] ?? null, 'product stays active before removal request fulfilment');
+    $app->serviceRequestService->action($adminCtx, $removal['request']['id'], ['action' => 'start']);
+    $app->serviceRequestService->action($adminCtx, $removal['request']['id'], ['action' => 'fulfill', 'note' => 'Removed seats.']);
+    $removed = firstById($app->workPlazaService->productList($requesterCtx)['items'], $product['id']);
+    same('removed', $removed['status'] ?? null);
+    same($removal['request']['id'], $removed['removalRequestId'] ?? null);
+    same($removal['request']['reference'], $removed['removalRequestReference'] ?? null);
+    ok(!empty($removed['removedAt']));
+
+    // Ghost tolerance: re-running the removal hook for an already-removed/missing product is idempotent.
+    $removalDto = $app->serviceRequestsRepo->find($tenantId, $removal['request']['id']);
+    ok($removalDto !== null);
+    $app->workPlazaInventory->onRequestFulfilled($removalDto, $removalOffering);
+    $ghostDto = \TinyTickets\Dto\ServiceRequestDTO::fromArray(array_merge($removalDto->toArray(), ['id' => 'srv_ghost', 'productId' => 'prd_missing']));
+    $app->workPlazaInventory->onRequestFulfilled($ghostDto, $removalOffering);
+    same('removed', firstById($app->workPlazaService->productList($requesterCtx)['items'], $product['id'])['status'] ?? null, 'ghost/duplicate removal leaves state removed');
+
+    // Product inventory manager can inspect all products and mark/correct ghost entries; normal users cannot.
+    $productManager = $app->userService->create($adminCtx, [
+        'name' => 'Product Manager ' . $tag, 'email' => 'product.manager.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:work_plaza:product_manager', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $productManagerCtx = $app->auth->contextForUser($productManager);
+    ok($productManagerCtx->can('app:work_plaza:products.manage'));
+    expectHttp(fn () => $app->workPlazaService->managerUpdateProduct($requesterCtx, $product['id'], ['quantity' => 2]), 403, 'forbidden');
+    $all = $app->workPlazaService->productList($productManagerCtx, ['scope' => 'all']);
+    same('all', $all['scope']);
+    ok(in_array($product['id'], array_column($all['items'], 'id'), true), 'product manager sees all tenant products');
+    $corrected = $app->workPlazaService->managerUpdateProduct($productManagerCtx, $product['id'], ['quantity' => 2, 'status' => 'active', 'note' => 'Restore after ghost check']);
+    same(2, $corrected['product']['quantity']);
+    same('active', $corrected['product']['status']);
+    $dismissed = $app->workPlazaService->managerUpdateProduct($productManagerCtx, $product['id'], ['status' => 'removed', 'note' => 'Ghost entry marked removed']);
+    same('removed', $dismissed['product']['status']);
+});
+
+test('Work Plaza offering owners only manage their own catalogue items and stay inside data approval rules', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin);
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+    $owner = $app->userService->create($adminCtx, [
+        'name' => 'Offering Owner ' . $tag, 'email' => 'offering.owner.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:work_plaza:offering_owner', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $ownerCtx = $app->auth->contextForUser($owner);
+    ok($ownerCtx->can('app:tiny_tickets:service_catalog.manageOwn') && !$ownerCtx->can('app:tiny_tickets:service_catalog.manage'));
+    $item = $app->serviceCatalogService->create($ownerCtx, [
+        'name' => 'Owner offering ' . $tag, 'code' => 'owner-offering-' . strtolower($tag),
+        'description' => 'Owner-scoped offering fixture.', 'category' => 'software', 'visibility' => 'public',
+        'supportGroupId' => $group->id, 'ownerId' => $adminCtx->user->id,
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true], ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true]],
+        'billingModel' => 'subscription', 'pricing' => [['unit' => 'currency', 'amount' => 12, 'cadence' => 'monthly', 'perSeat' => true, 'currency' => 'GBP']],
+        'quantityField' => null, 'productKey' => 'owner_' . strtolower($tag),
+    ]);
+    same($owner->id, $item->ownerId, 'owner is forced to creator even when another ownerId is supplied');
+    $owned = $app->serviceCatalogService->listOwned($ownerCtx);
+    ok(in_array($item->id, array_column($owned, 'id'), true));
+    ok(!in_array($app->serviceCatalogService->find($tenantId, 'cat_missing'), array_column($owned, 'id'), true));
+    $updated = $app->serviceCatalogService->update($ownerCtx, $item->id, ['name' => 'Owner offering updated ' . $tag, 'currency' => 'EUR', 'ownerId' => $requesterCtx->user->id]);
+    same($owner->id, $updated->ownerId, 'owner cannot reassign ownership');
+    same('Owner offering updated ' . $tag, $updated->name);
+    expectHttp(fn () => $app->serviceCatalogService->create($requesterCtx, ['name' => 'No permission ' . $tag, 'code' => 'no-perm-' . strtolower($tag), 'supportGroupId' => $group->id]), 403, 'forbidden');
+
+    $otherOwner = $app->userService->create($adminCtx, [
+        'name' => 'Other Owner ' . $tag, 'email' => 'other.owner.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:work_plaza:offering_owner', 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $otherCtx = $app->auth->contextForUser($otherOwner);
+    expectHttp(fn () => $app->serviceCatalogService->update($otherCtx, $item->id, ['name' => 'Stolen ' . $tag]), 403, 'forbidden');
+    expectHttp(fn () => $app->serviceCatalogService->deactivate($otherCtx, $item->id), 403, 'forbidden');
+    ok(!in_array($item->id, array_column($app->serviceCatalogService->listOwned($otherCtx), 'id'), true), 'owners only see their own offerings');
+});
+
+test('Work Plaza product inventory transfers with full tenant bundles and cascade-deletes', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $src = $app->tenantService->create($adminCtx, ['name' => 'Inventory Source ' . $tag, 'slug' => 'inv-src-' . strtolower($tag), 'supportEmail' => 'desk@inventory.example', 'timezone' => 'UTC']);
+    $srcCtx = $app->auth->contextForUser($adminCtx->user, $src->id);
+    $user = $app->userService->create($srcCtx, ['name' => 'Inventory User ' . $tag, 'email' => 'inventory.user.' . strtolower($tag) . '@inventory.example', 'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true]);
+    $product = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_src_' . $tag, tenantId: $src->id, userId: $user->id, userEmail: $user->email, userName: $user->name,
+        offeringId: 'cat_remote', offeringName: 'Transferred subscription', productKey: 'transferred_sub',
+        status: 'active', quantity: 2, pricing: [['unit' => 'token', 'amount' => 3, 'cadence' => 'monthly', 'perSeat' => true, 'currency' => null]],
+        billingModel: 'subscription', sourceRequestId: 'srv_remote', sourceRequestReference: 'SR-000999',
+        activatedAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z',
+        events: [['type' => 'activated', 'at' => '2026-12-19T09:00:00Z', 'actorName' => $user->name, 'message' => 'Activated.']],
+    );
+    $app->workPlazaInventory->save($product);
+    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['workPlazaProducts']) && count($bundle['sections']['workPlazaProducts']) === 1, 'full export includes Work Plaza product inventory');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Inventory Clone ' . $tag, 'slug' => 'inv-clone-' . strtolower($tag)]);
+    $cloneTenant = $app->tenantsRepo->find((string) $clone['tenant']['id']);
+    ok($cloneTenant !== null);
+    $cloned = $app->workPlazaInventory->allForTenant($cloneTenant->id);
+    same(1, count($cloned));
+    same('Transferred subscription', $cloned[0]->offeringName);
+    same(2, $cloned[0]->quantity);
+    same('token', $cloned[0]->pricing[0]['unit'] ?? null);
+    ok($cloned[0]->id !== $product->id && $cloned[0]->userId !== $user->id, 'cloned product and user references are remapped');
+    $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
+    ok(!$app->store->tenantFileExists($cloneTenant->id, 'work_plaza_products.json'), 'product inventory removed with tenant deletion');
+    $app->tenantService->delete($adminCtx, $src->id, ['confirmSlug' => $src->slug]);
 });
 
 echo "\n----------------------------------------\n";

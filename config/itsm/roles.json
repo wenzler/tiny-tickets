@@ -242,6 +242,22 @@
       "rank": 14,
       "color": "secondary",
       "permission": "app:doc_drawer:drawer.view"
+    },
+    {
+      "id": "app:work_plaza:offering_owner",
+      "label": "Work Plaza Offering Owner",
+      "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Cannot manage others offerings or reassign ownership; changes go through the shared data approval workflow.",
+      "rank": 29,
+      "color": "primary",
+      "permission": "app:tiny_tickets:service_catalog.manageOwn"
+    },
+    {
+      "id": "app:work_plaza:product_manager",
+      "label": "Work Plaza Product Inventory Manager",
+      "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries left by external product removal.",
+      "rank": 25,
+      "color": "info",
+      "permission": "app:work_plaza:products.manage"
     }
   ]
 }

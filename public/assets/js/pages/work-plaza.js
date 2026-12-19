@@ -8,11 +8,11 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
+import { escapeHtml, badge, toast, formatDateTime, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderWorkPlazaSidebar } from '../ui/plugin-sidebar.js';
 
-const TABS = ['offerings', 'requests', 'incidents', 'approvals', 'feedback', 'help'];
+const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 const REQUEST_STATUS_TONES = { new: 'warning', approved: 'info', in_progress: 'warning', fulfilled: 'success', rejected: 'danger', cancelled: 'secondary' };
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
 
@@ -21,14 +21,69 @@ function humanizeKey(key) {
 }
 
 function formatValue(value) {
-  if (value === null || value === undefined) return '—';
-  if (Array.isArray(value)) return value.length ? value.map((v) => (typeof v === 'object' ? v.label || v.value || JSON.stringify(v) : String(v))).join(', ') : '—';
-  if (typeof value === 'object') return Object.entries(value).map(([k, v]) => `${humanizeKey(k)}: ${formatValue(v)}`).join(' · ');
+  if (value === null || value === undefined) return '-';
+  if (Array.isArray(value)) return value.length ? value.map((v) => (typeof v === 'object' ? v.label || v.value || JSON.stringify(v) : String(v))).join(', ') : '-';
+  if (typeof value === 'object') {
+    if (value.label) return String(value.label);
+    return Object.entries(value).map(([k, v]) => `${humanizeKey(k)}: ${formatValue(v)}`).join(' - ');
+  }
   return String(value);
 }
 
 function statusTone(status) {
   return REQUEST_STATUS_TONES[status] || 'primary';
+}
+
+function pricingLines(item) {
+  if (Array.isArray(item?.pricing) && item.pricing.length) return item.pricing;
+  if (item?.cost !== null && item?.cost !== undefined && item?.cost !== '') {
+    return [{ unit: 'currency', amount: Number(item.cost), cadence: item.billingModel === 'subscription' ? 'monthly' : 'one_time', perSeat: false, currency: item.currency || '' }];
+  }
+  return [];
+}
+
+function pricingChipsHtml(item, dataAttrs = '') {
+  const lines = pricingLines(item);
+  if (!lines.length) return '';
+  return lines.map((line) => {
+    const amount = Number(line.amount);
+    const amountLabel = Number.isFinite(amount) ? (Number.isInteger(amount) ? String(amount) : String(Number(amount.toFixed(2)))) : String(line.amount ?? '');
+    const unitLabel = line.unit === 'token' ? `${amountLabel} token${amount === 1 ? '' : 's'}` : `${amountLabel} ${line.currency || ''}`.trim();
+    const seatLabel = line.perSeat ? ' / seat' : '';
+    const cadenceLabel = line.cadence === 'monthly' ? ' / month' : ' one-time';
+    return `<span class="tt-chip"${dataAttrs} data-plaza-price="${escapeHtml(line.unit || 'currency')}"><i class="bi ${line.unit === 'token' ? 'bi-coin' : 'bi-cash-coin'}" aria-hidden="true"></i>${escapeHtml(unitLabel + seatLabel + cadenceLabel)}</span>`;
+  }).join('');
+}
+
+function productCardHtml(product, scopeAll, canSubmit) {
+  const active = product.status === 'active';
+  const action = active && product.canRemove && !scopeAll
+    ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-remove-product="${escapeHtml(product.id)}"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Unsubscribe / request removal</button>`
+    : '';
+  const managerAction = scopeAll && active
+    ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-dismiss-product="${escapeHtml(product.id)}"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Mark removed</button>`
+    : '';
+  return `<article class="tt-card mb-3" data-plaza-product-card="${escapeHtml(product.id)}" data-product-status="${escapeHtml(product.status)}">
+    <div class="tt-card-body">
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+        <div class="min-w-0">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+            ${badge(active ? 'Active' : 'Removed', active ? 'success' : 'secondary', active ? 'bi-check-circle' : 'bi-dash-circle')}
+            <span class="fw-semibold">${escapeHtml(product.offeringName || 'Product')}</span>
+            ${product.productKey ? `<span class="tt-chip tt-mono">${escapeHtml(product.productKey)}</span>` : ''}
+            ${scopeAll ? `<span class="small text-body-secondary">${escapeHtml(product.userName || '')}${product.userEmail ? ` (${escapeHtml(product.userEmail)})` : ''}</span>` : ''}
+          </div>
+          <div class="small text-body-secondary mb-1">Quantity: <strong>${escapeHtml(String(product.quantity ?? 1))}</strong>${product.sourceRequestReference ? ` - Activated from ${escapeHtml(product.sourceRequestReference)}` : ''}${product.removalRequestReference ? ` - Removal request ${escapeHtml(product.removalRequestReference)}` : ''}${product.activatedAt ? ` - Activated ${escapeHtml(formatDateTime(product.activatedAt, store.timezone()))}` : ''}</div>
+          ${!active && product.removedAt ? `<div class="small text-body-secondary">Removed ${escapeHtml(formatDateTime(product.removedAt, store.timezone()))}</div>` : ''}
+          <div class="d-flex flex-wrap gap-1 mt-2">${pricingChipsHtml(product)}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">${action}${managerAction}</div>
+      </div>
+      ${active && product.canRemove && !product.removalOffering ? '<div class="small text-body-secondary mt-2">Removal request details could not be loaded; contact the service desk if the action fails.</div>' : ''}
+      ${active && !product.canRemove && !scopeAll ? '<div class="small text-body-secondary mt-2">No removal request is configured for this offering.</div>' : ''}
+      ${!canSubmit && active && !scopeAll ? '<div class="small text-body-secondary mt-2">Your account cannot submit removal requests.</div>' : ''}
+    </div>
+  </article>`;
 }
 
 function requestCardHtml(r) {
@@ -122,6 +177,10 @@ export async function renderWorkPlazaPage(navCtx) {
   let approvals = [];
   let feedback = [];
   let helpArticles = [];
+  let categories = [];
+  let products = [];
+  let productScope = 'own';
+  const offeringState = { category: '', search: '', items: [], total: 0, offset: 0, limit: 12 };
 
   function activeTabFromHash() {
     const raw = window.location.hash || '';
@@ -131,23 +190,17 @@ export async function renderWorkPlazaPage(navCtx) {
     return TABS.includes(value) ? value : 'offerings';
   }
 
-  function renderOfferingCards() {
-    const host = shell.contentEl.querySelector('#plaza-offering-list');
-    if (!host) return;
-    const search = (shell.contentEl.querySelector('#plaza-offering-search')?.value || '').trim().toLowerCase();
-    const category = shell.contentEl.querySelector('#plaza-offering-category')?.value || '';
-    const filtered = offerings.filter((item) => {
-      if (category && String(item.category || '').toLowerCase() !== category) return false;
-      if (search && !`${item.name} ${item.description} ${item.category}`.toLowerCase().includes(search)) return false;
-      return true;
-    });
-    const countEl = shell.contentEl.querySelector('#plaza-offering-count');
-    if (countEl) countEl.textContent = `${filtered.length} offering${filtered.length === 1 ? '' : 's'}`;
-    if (!filtered.length) {
-      host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No offerings match these filters.</div>';
-      return;
-    }
-    host.innerHTML = `<div class="row g-3">${filtered.map((item) => `<div class="col-md-6 col-xl-4">
+  function plazaHref({ tab = 'offerings', category = '', search = '' } = {}) {
+    const q = new URLSearchParams();
+    if (tab && tab !== 'offerings') q.set('tab', tab);
+    if (category) q.set('category', category);
+    if (search) q.set('search', search);
+    const qs = q.toString();
+    return `#/plaza${qs ? '?' + qs : ''}`;
+  }
+
+  function offeringCardsHtml() {
+    return offeringState.items.map((item) => `<div class="col-md-6 col-xl-4">
       <article class="tt-card h-100" data-plaza-offering="${escapeHtml(item.id)}">
         <div class="tt-card-body d-flex flex-column h-100">
           <div class="d-flex align-items-center gap-2 mb-2">
@@ -156,14 +209,150 @@ export async function renderWorkPlazaPage(navCtx) {
           </div>
           <p class="small text-body-secondary flex-grow-1">${escapeHtml(item.description || '')}</p>
           <div class="d-flex flex-wrap gap-1 mb-2">
-            ${item.cost !== null && item.cost !== undefined ? `<span class="tt-chip"><i class="bi bi-cash-coin" aria-hidden="true"></i>${escapeHtml(String(item.cost))} ${escapeHtml(item.currency || '')}</span>` : ''}
+            ${pricingChipsHtml(item)}
+            ${item.billingModel === 'subscription' ? '<span class="tt-chip"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Subscription</span>' : ''}
             ${item.approvalRequired ? '<span class="tt-chip"><i class="bi bi-check2-square" aria-hidden="true"></i>Manager approval</span>' : ''}
             ${item.fulfilmentDurationMinutes ? `<span class="tt-chip"><i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(String(item.fulfilmentDurationMinutes))} min</span>` : ''}
           </div>
           <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>Request</button>
         </div>
       </article>
-    </div>`).join('')}</div>`;
+    </div>`).join('');
+  }
+
+  function renderOfferingCards() {
+    const host = shell.contentEl.querySelector('#plaza-offering-list');
+    if (!host) return;
+    const countEl = shell.contentEl.querySelector('#plaza-offering-count');
+    if (countEl) countEl.textContent = `${offeringState.total} offering${offeringState.total === 1 ? '' : 's'}`;
+    if (!offeringState.items.length) {
+      host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No offerings match this category or search.</div>';
+      return;
+    }
+    host.innerHTML = `<div class="row g-3">${offeringCardsHtml()}</div>${offeringState.items.length < offeringState.total ? '<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>Load more offerings</button></div>' : ''}`;
+  }
+
+  function categoryLabel(id) {
+    const found = categories.find((c) => String(c.id) === String(id));
+    return found ? found.label : humanizeKey(id || '');
+  }
+
+  function renderCategoryLanding() {
+    shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings" data-plaza-category-entry>
+      <div class="tt-card mb-3"><div class="tt-card-body">
+        <h2 class="tt-card-title mb-1"><i class="bi bi-shop-window me-1" aria-hidden="true"></i>Browse categories</h2>
+        <p class="tt-card-subtitle mb-3">Choose a category to see eligible offerings, or search the catalogue.</p>
+        <form class="row g-2 align-items-end" data-plaza-offering-search-form>
+          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" placeholder="Search offerings by name or description"></div>
+          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search offerings</button></div>
+        </form>
+      </div></div>
+      ${categories.length ? `<div class="row g-3" data-plaza-category-grid>${categories.map((c) => `<div class="col-sm-6 col-xl-4">
+        <a class="tt-card h-100 d-block text-decoration-none text-reset" href="${plazaHref({ category: c.id })}" data-plaza-category="${escapeHtml(c.id)}">
+          <div class="tt-card-body">
+            <span class="tt-stat-icon mb-3" style="--stat-color: var(--bs-${escapeHtml(c.color || 'primary')});width:44px;height:44px;font-size:1.1rem;"><i class="bi ${escapeHtml(c.icon || 'bi-tag')}" aria-hidden="true"></i></span>
+            <h2 class="h6 fw-bold mb-1">${escapeHtml(c.label || c.id)}</h2>
+            <p class="small text-body-secondary mb-0">${escapeHtml(c.description || '')}</p>
+          </div>
+        </a>
+      </div>`).join('')}</div>` : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No catalogue categories have been configured yet.</div></div>'}
+    </div>`;
+  }
+
+  async function renderCatalogueListing(category, search) {
+    offeringState.category = category;
+    offeringState.search = search;
+    offeringState.offset = 0;
+    try {
+      const data = await dataSource.listPlazaCatalogue({ category, search, limit: offeringState.limit, offset: 0 });
+      offeringState.items = Array.isArray(data.items) ? data.items : [];
+      offeringState.total = Number(data.total || offeringState.items.length);
+    } catch (error) {
+      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings"><div class="alert alert-danger" role="alert">${escapeHtml(error.message || 'Unable to load offerings.')}</div></div>`;
+      return;
+    }
+    const categoryMeta = categories.find((c) => String(c.id) === String(category));
+    shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings" data-plaza-catalogue>
+      <div class="tt-card mb-3"><div class="tt-card-body">
+        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start mb-2">
+          <div>
+            <a class="btn btn-sm btn-outline-secondary mb-2" href="${plazaHref({})}" data-plaza-categories-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Categories</a>
+            <h2 class="tt-card-title mb-1">${category ? `<i class="bi ${escapeHtml(categoryMeta?.icon || 'bi-tag')} me-1" aria-hidden="true"></i>${escapeHtml(categoryMeta?.label || categoryLabel(category))}` : '<i class="bi bi-search me-1" aria-hidden="true"></i>Search results'}</h2>
+            <p class="tt-card-subtitle mb-0">${categoryMeta?.description ? escapeHtml(categoryMeta.description) : 'Eligible offerings matching your search.'}</p>
+          </div>
+          <span class="tt-chip" id="plaza-offering-count"></span>
+        </div>
+        <form class="row g-2 align-items-end" data-plaza-offering-search-form>
+          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="Search offerings by name or description"></div>
+          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button></div>
+        </form>
+        ${overview?.permissions?.canSubmitRequests ? '' : '<div class="alert alert-warning small mt-3 mb-0" role="note">Your account does not have permission to submit requests.</div>'}
+      </div></div>
+      <div id="plaza-offering-list"></div>
+    </div>`;
+    offerings = offeringState.items;
+    renderOfferingCards();
+  }
+
+  function renderProductsList() {
+    const host = shell.contentEl.querySelector('#plaza-products-list');
+    if (!host) return;
+    if (!products.length) {
+      host.innerHTML = `<div class="tt-empty text-center py-4 text-body-secondary">${productScope === 'all' ? 'No product inventory entries in this tenant.' : 'You have no active or removed products yet.'}</div>`;
+      return;
+    }
+    host.innerHTML = products.map((product) => productCardHtml(product, productScope === 'all', overview?.permissions?.canSubmitRequests !== false)).join('');
+  }
+
+  async function openProductRemoval(product) {
+    if (!overview?.permissions?.canSubmitRequests) {
+      toast('Your account cannot submit service requests.', { type: 'warning' });
+      return;
+    }
+    const offering = product.removalOffering || {
+      id: product.removalCatalogItemId,
+      name: 'Product removal',
+      formFields: [
+        { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
+        { name: 'description', label: 'Removal details', type: 'textarea', required: true, col: 12, rows: 3 },
+      ],
+    };
+    const fields = Array.isArray(offering.formFields) && offering.formFields.length
+      ? offering.formFields
+      : [
+        { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
+        { name: 'description', label: 'Removal details', type: 'textarea', required: true, col: 12, rows: 3 },
+      ];
+    const values = {};
+    fields.forEach((field) => {
+      if (field.name === 'title') values[field.name] = `Remove ${product.offeringName || 'product'}`;
+      else if (field.name === 'description') values[field.name] = `Please remove ${product.quantity || 1} x ${product.offeringName || 'product'} from my Work Plaza products.`;
+      else if (field.default !== undefined) values[field.name] = field.default;
+      else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') values[field.name] = [];
+    });
+    const modal = openModal({
+      title: `Request removal - ${product.offeringName || 'Product'}`,
+      size: 'modal-lg',
+      scrollable: true,
+      bodyHtml: `<p class="small text-body-secondary">Submitting a removal request starts a normal service request against <strong>${escapeHtml(offering.name || 'the removal offering')}</strong>. The product stays active until the service desk fulfils the request.</p><div data-plaza-removal-form></div>`,
+      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+    });
+    const renderer = new FormRenderer({
+      form: { id: `plaza-removal-${product.id}`, fields, submitLabel: 'Submit removal request' },
+      meta: store.state.meta,
+      permissions: store.state.permissions,
+      values,
+      formId: `plaza-removal-form-${product.id}`,
+      onSubmit: async (formData) => {
+        const created = await dataSource.removePlazaProduct(product.id, { formData });
+        modal.hide();
+        toast(`Removal request ${created.request?.reference || 'submitted'}.`, { type: 'success', title: 'Removal requested' });
+        window.location.hash = '#/plaza?tab=requests';
+        return created;
+      },
+    });
+    renderer.mount(modal.el.querySelector('[data-plaza-removal-form]'));
+    modal.show();
   }
 
   function renderHelpCards() {
@@ -229,18 +418,27 @@ export async function renderWorkPlazaPage(navCtx) {
     const fields = Array.isArray(item.formFields) && item.formFields.length
       ? item.formFields
       : [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }, { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 }];
+    let ciReferences = [];
+    if (fields.some((field) => field.type === 'ci-select' || field.type === 'ci-multiselect')) {
+      try {
+        const refs = await dataSource.listPlazaCis({ limit: 100 });
+        ciReferences = Array.isArray(refs?.items) ? refs.items : [];
+      } catch (error) {
+        ciReferences = [];
+      }
+    }
     const modal = openModal({
       title: `Request ${item.name}`,
       size: 'modal-xl',
       scrollable: true,
       bodyHtml: `<p class="small text-body-secondary">${escapeHtml(item.description || '')}</p>
-        ${item.cost !== null && item.cost !== undefined ? `<div class="mb-3">${badge(`${item.cost} ${item.currency || ''}`, 'secondary', 'bi-cash-coin')} ${item.approvalRequired ? badge('Manager approval required', 'warning', 'bi-check2-square') : ''}</div>` : ''}
+        <div class="d-flex flex-wrap gap-2 mb-3">${pricingChipsHtml(item)} ${item.billingModel === 'subscription' ? badge('Subscription - added to My products on fulfilment', 'info', 'bi-arrow-repeat') : ''} ${item.approvalRequired ? badge('Manager approval required', 'warning', 'bi-check2-square') : ''}</div>
         <div data-plaza-request-form></div>`,
       footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
     });
     const renderer = new FormRenderer({
       form: { id: `plaza-offering-${item.code || item.id}`, fields, submitLabel: 'Submit request' },
-      meta: store.state.meta,
+      meta: { ...store.state.meta, ciReferences },
       permissions: store.state.permissions,
       values: {},
       formId: `plaza-offering-form-${item.id}`,
@@ -438,24 +636,19 @@ export async function renderWorkPlazaPage(navCtx) {
   async function renderTab(activeTab) {
     const canSubmit = overview?.permissions?.canSubmitRequests !== false;
     if (activeTab === 'offerings') {
-      const data = await dataSource.listPlazaCatalogue();
-      offerings = Array.isArray(data.items) ? data.items : [];
-      const categories = Array.from(new Set(offerings.map((item) => item.category || 'other'))).sort();
-      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings">
-        <div class="tt-card mb-3"><div class="tt-card-body">
-          <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
-            <div><h2 class="tt-card-title mb-1"><i class="bi bi-shop-window me-1" aria-hidden="true"></i>Offerings</h2><p class="tt-card-subtitle mb-0">Choose an eligible offering and submit its request form.</p></div>
-            <span class="tt-chip" id="plaza-offering-count"></span>
-          </div>
-          <div class="row g-2 align-items-end">
-            <div class="col-md-7"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" placeholder="Name, description or category"></div>
-            <div class="col-md-5"><label class="form-label small" for="plaza-offering-category">Category</label><select class="form-select form-select-sm" id="plaza-offering-category"><option value="">All categories</option>${categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(humanizeKey(c))}</option>`).join('')}</select></div>
-          </div>
-          ${canSubmit ? '' : '<div class="alert alert-warning small mt-3 mb-0" role="note">Your account does not have permission to submit requests.</div>'}
-        </div></div>
-        <div id="plaza-offering-list"></div>
-      </div>`;
-      renderOfferingCards();
+      try {
+        const data = await dataSource.listPlazaCategories();
+        categories = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+      } catch (error) {
+        categories = [];
+      }
+      const category = String(navCtx.query?.category || '');
+      const search = String(navCtx.query?.search || '').trim();
+      if (!category && !search) {
+        renderCategoryLanding();
+        return;
+      }
+      await renderCatalogueListing(category, search);
       return;
     }
     if (activeTab === 'requests') {
@@ -465,6 +658,22 @@ export async function renderWorkPlazaPage(navCtx) {
         <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>My requests <span class="tt-chip">${escapeHtml(String(requests.length))}</span></h2>
         ${requests.length ? requests.map(requestCardHtml).join('') : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">You have not submitted any service requests yet. <a href="#/plaza">Browse offerings</a> to get started.</div></div>'}
       </div>`;
+      return;
+    }
+    if (activeTab === 'products') {
+      const canManageProducts = Boolean(overview?.permissions?.canManageProducts);
+      productScope = canManageProducts && navCtx.query?.scope === 'all' ? 'all' : 'own';
+      const data = await dataSource.listPlazaProducts(productScope === 'all' ? { scope: 'all' } : {});
+      products = Array.isArray(data.items) ? data.items : [];
+      shell.contentEl.innerHTML = `<div data-work-plaza-tab="products">
+        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
+          <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${productScope === 'all' ? 'Product inventory' : 'My products'} <span class="tt-chip">${escapeHtml(String(products.length))}</span></h2>
+          ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="Inventory scope"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="#/plaza?tab=products">My products</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="#/plaza?tab=products&scope=all">All products</a></div>` : ''}
+        </div>
+        <p class="small text-body-secondary">Products and subscriptions activated from fulfilled Work Plaza requests. Removing a product submits a normal removal request; the product stays active until fulfilment.</p>
+        <div id="plaza-products-list"></div>
+      </div>`;
+      renderProductsList();
       return;
     }
     if (activeTab === 'incidents') {
@@ -527,6 +736,43 @@ export async function renderWorkPlazaPage(navCtx) {
   if (!navCtx.isCurrent()) return;
 
   shell.contentEl.addEventListener('click', async (event) => {
+    const removeProduct = event.target.closest('[data-plaza-remove-product]');
+    if (removeProduct) {
+      const product = products.find((row) => row.id === removeProduct.dataset.plazaRemoveProduct);
+      if (product) await openProductRemoval(product);
+      return;
+    }
+    const dismissProduct = event.target.closest('[data-plaza-dismiss-product]');
+    if (dismissProduct) {
+      const product = products.find((row) => row.id === dismissProduct.dataset.plazaDismissProduct);
+      if (!product) return;
+      if (!(await confirmDialog({ title: 'Mark product removed?', message: `Mark ${product.offeringName || 'this product'} as removed for ${product.userName || 'this user'}? Use this to reconcile stale or ghost inventory entries.`, confirmLabel: 'Mark removed', variant: 'danger' }))) return;
+      try {
+        await dataSource.updatePlazaProduct(product.id, { status: 'removed', note: 'Marked removed by Work Plaza product inventory manager.' });
+        toast('Product inventory entry marked removed.', { type: 'success' });
+        await reloadCurrent();
+      } catch (error) {
+        toast(error.message || 'Unable to update the product.', { type: 'danger' });
+      }
+      return;
+    }
+    const loadMore = event.target.closest('[data-plaza-load-more]');
+    if (loadMore) {
+      loadMore.disabled = true;
+      const nextOffset = offeringState.items.length;
+      try {
+        const data = await dataSource.listPlazaCatalogue({ category: offeringState.category, search: offeringState.search, limit: offeringState.limit, offset: nextOffset });
+        const incoming = Array.isArray(data.items) ? data.items : [];
+        offeringState.items = [...offeringState.items, ...incoming];
+        offeringState.total = Number(data.total || offeringState.total);
+        offerings = offeringState.items;
+        renderOfferingCards();
+      } catch (error) {
+        loadMore.disabled = false;
+        toast(error.message || 'Unable to load more offerings.', { type: 'danger' });
+      }
+      return;
+    }
     const requestOffering = event.target.closest('[data-plaza-request-offering]');
     if (requestOffering) {
       const item = offerings.find((row) => row.id === requestOffering.dataset.plazaRequestOffering);
@@ -552,11 +798,15 @@ export async function renderWorkPlazaPage(navCtx) {
     const help = event.target.closest('[data-plaza-help-open]');
     if (help) { await openHelpModal(help.dataset.plazaHelpOpen); }
   });
-  shell.contentEl.addEventListener('input', (event) => {
-    if (event.target.id === 'plaza-offering-search') renderOfferingCards();
-    if (event.target.id === 'plaza-help-search') renderHelpCards();
+  shell.contentEl.addEventListener('submit', (event) => {
+    const form = event.target.closest('[data-plaza-offering-search-form]');
+    if (!form) return;
+    event.preventDefault();
+    const search = (form.querySelector('#plaza-offering-search')?.value || '').trim();
+    const category = offeringState.category || String(navCtx.query?.category || '');
+    window.location.hash = plazaHref({ category, search });
   });
-  shell.contentEl.addEventListener('change', (event) => {
-    if (event.target.id === 'plaza-offering-category') renderOfferingCards();
+  shell.contentEl.addEventListener('input', (event) => {
+    if (event.target.id === 'plaza-help-search') renderHelpCards();
   });
 }

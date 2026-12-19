@@ -19,6 +19,7 @@ final class ServiceRequestService
         private readonly ?ServiceCatalogService $catalogue = null,
         private readonly ?ApprovalRepositoryInterface $approvals = null,
         private readonly ?SlaService $sla = null,
+        private readonly ?FulfilmentHookRegistry $fulfilmentHooks = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -66,6 +67,9 @@ final class ServiceRequestService
         if(!$ctx->can('app:tiny_tickets:service_requests.create')&&!$ctx->can('app:tiny_tickets:service_requests.manage')) throw HttpException::forbidden('You do not have permission to create service requests.');
         $errors=[];
         $catalogueItem=null; $formValues=[]; $formErrors=[]; $snapshot=[];
+        $productAction=strtolower(trim((string)($input['productAction']??'add')));
+        if(!in_array($productAction,['add','change','remove'],true)){ $errors['productAction']='Select add, change or remove.'; $productAction='add'; }
+        $productId=trim((string)($input['productId']??''))?:null;
         $catalogueInput=trim((string)($input['catalogueItemId']??$input['catalogItemId']??''));
         if($catalogueInput==='' && $this->catalogue!==null){
             $maybe=trim((string)($input['catalogItem']??''));
@@ -167,6 +171,13 @@ final class ServiceRequestService
         }
         $now=Dates::now();
         $clock=$this->sla?->initialRequest($ctx->tenant->id,$priority,$now,$contractId,$assetIds,$groupId!==''?$groupId:null);
+        $pricing=$catalogueItem!==null && $this->catalogue!==null ? $this->catalogue->pricingFor($catalogueItem) : [];
+        $billingModel=$catalogueItem?->billingModel ?? 'one_time';
+        $quantity=1;
+        if($catalogueItem!==null && $catalogueItem->quantityField!==null && $catalogueItem->quantityField!==''){
+            $rawQty=$formValues[$catalogueItem->quantityField]??null;
+            if(is_numeric($rawQty) && (int)$rawQty>0){ $quantity=min(100000,(int)$rawQty); }
+        }
         $r=new ServiceRequestDTO(Ids::new('srv'),$ctx->tenant->id,$this->sequences->nextServiceRequestNumber($ctx->tenant->id),$title,$desc,$catalog,$category,'new',$priority,$reqName,$reqEmail,$ctx->user->id,$groupId!==''?$groupId:null,null,$assetIds,'','',null,null,[],$now,$now,$reqPhone,$reqLocation,$reqJobTitle,false,$orgId,$contactId,$siteId,$contractId,
             catalogueItemId: $catalogueItem?->id,
             catalogueItemVersion: $catalogueItem?->version,
@@ -176,6 +187,12 @@ final class ServiceRequestService
             currency: $catalogueItem?->currency,
             approvalPolicy: $snapshot['approvalPolicy'] ?? [],
             sla: $clock,
+            pricing: $pricing,
+            billingModel: $billingModel,
+            quantity: $quantity,
+            productKey: $catalogueItem?->productKey,
+            productId: $productId,
+            productAction: $productAction,
         );
         $eventMessage=$catalogueItem!==null
             ? sprintf('Service request created from catalogue item “%s” (v%d).', $catalogueItem->name, $catalogueItem->version)
@@ -240,7 +257,12 @@ final class ServiceRequestService
             case 'reopen': if(!$isOwner && !$manage) throw HttpException::forbidden('You cannot reopen this service request.'); if(!in_array($r->status,['rejected','cancelled'],true)) throw HttpException::conflict('This request cannot be reopened.','service_request_invalid_transition'); $r->status='new'; $r->cancelledAt=null; $r->decisionNote=''; $this->event($r,'service_request_reopened',$ctx,'Service request reopened.'); if(!empty($r->approvalPolicy['required'])){ $policy=$r->approvalPolicy; $this->createApprovalChain($ctx,$r,(string)($r->catalogueItemName??$r->title), (string)($policy['approverType']??'manager'), isset($policy['approverOwnerId'])&&is_string($policy['approverOwnerId'])?$policy['approverOwnerId']:null); $this->event($r,'service_request_approval_requested',$ctx,'Reopened request resubmitted for approval.'); } break;
             default: throw HttpException::validation(['action'=>'Select a valid service request action.']);
         }
-        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r); return $r;
+        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r);
+        if($action==='fulfill' && $this->fulfilmentHooks!==null){
+            $item=($r->catalogueItemId!==null && $this->catalogue!==null) ? $this->catalogue->find($r->tenantId,$r->catalogueItemId) : null;
+            $this->fulfilmentHooks->dispatch($r,$item);
+        }
+        return $r;
     }
 
     private function isRequester(AuthContextDTO $ctx, ServiceRequestDTO $r): bool {
@@ -279,7 +301,7 @@ final class ServiceRequestService
         $label = $r->catalogueItemName ?? ($this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem);
         $group = $r->supportGroupId!==null ? $this->groups->find($r->tenantId,$r->supportGroupId) : null;
         $assignee = $r->assigneeId!==null ? $this->users->findById($r->assigneeId) : null;
-        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null];
+        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null,'pricing'=>$r->pricing,'billingModel'=>$r->billingModel,'quantity'=>$r->quantity,'productKey'=>$r->productKey,'productId'=>$r->productId,'productAction'=>$r->productAction];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

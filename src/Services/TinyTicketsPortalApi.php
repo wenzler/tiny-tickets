@@ -100,6 +100,7 @@ final class TinyTicketsPortalApi
                     && $ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
                 'canReplyIncidents' => $has('incidents:write')
                     && ($ctx->can('app:tiny_tickets:tickets.create') || $ctx->can('app:tiny_tickets:tickets.update')),
+                'canManageProducts' => $ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin(),
             ],
             'counts' => [
                 'offerings' => count($catalogue),
@@ -117,11 +118,46 @@ final class TinyTicketsPortalApi
         ];
     }
 
-    /** @return array<int, array<string, mixed>> */
-    public function catalogueList(AuthContextDTO $ctx, string $callingApp): array
+    /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,limit:int,offset:int} */
+    public function catalogueList(AuthContextDTO $ctx, string $callingApp, array $params = []): array
     {
         $this->authorize($ctx, $callingApp, ['service_catalog:read'], 'catalogue.list');
-        return $this->catalogueItems($ctx);
+        $items = $this->catalogueItems($ctx);
+        $search = mb_strtolower(trim((string) ($params['search'] ?? $params['q'] ?? '')));
+        $category = strtolower(trim((string) ($params['category'] ?? '')));
+        $items = array_values(array_filter($items, static function (array $item) use ($search, $category): bool {
+            if ($category !== '' && strtolower((string) ($item['category'] ?? '')) !== $category) {
+                return false;
+            }
+            if ($search !== '' && !str_contains(mb_strtolower(($item['name'] ?? '') . ' ' . ($item['description'] ?? '') . ' ' . ($item['category'] ?? '')), $search)) {
+                return false;
+            }
+            return true;
+        }));
+        usort($items, static function (array $a, array $b): int {
+            $cmp = ((int) ($a['sortOrder'] ?? 100)) <=> ((int) ($b['sortOrder'] ?? 100));
+            return $cmp !== 0 ? $cmp : strnatcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+        });
+        $total = count($items);
+        $limit = isset($params['limit']) && $params['limit'] !== '' && $params['limit'] !== null ? (int) $params['limit'] : 50;
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, (int) ($params['offset'] ?? 0));
+        return ['items' => array_slice($items, $offset, $limit), 'total' => $total, 'limit' => $limit, 'offset' => $offset];
+    }
+
+    /** @return array{items:array<int,array<string,mixed>>,total:int} */
+    public function categories(AuthContextDTO $ctx, string $callingApp): array
+    {
+        $this->authorize($ctx, $callingApp, ['service_catalog:read'], 'catalogue.categories');
+        $items = $this->catalogue->categories($ctx);
+        return ['items' => $items, 'total' => count($items)];
+    }
+
+    /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,limit:int,offset:int} */
+    public function ciReferences(AuthContextDTO $ctx, string $callingApp, array $params = []): array
+    {
+        $this->authorize($ctx, $callingApp, ['cmdb:reference'], 'cmdb.reference');
+        return $this->catalogue->referenceableCis($ctx, $params);
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -154,10 +190,17 @@ final class TinyTicketsPortalApi
         if ($itemId === '') {
             throw HttpException::validation(['catalogueItemId' => 'Select an offering from Work Plaza.']);
         }
-        $request = $this->serviceRequests->create($ctx, [
+        $payload = [
             'catalogueItemId' => $itemId,
             'formData' => is_array($input['formData'] ?? null) ? $input['formData'] : [],
-        ]);
+        ];
+        if (array_key_exists('productId', $input)) {
+            $payload['productId'] = $input['productId'];
+        }
+        if (array_key_exists('productAction', $input)) {
+            $payload['productAction'] = $input['productAction'];
+        }
+        $request = $this->serviceRequests->create($ctx, $payload);
         return $this->safeRequestDetail($ctx, $request);
     }
 
@@ -402,6 +445,10 @@ final class TinyTicketsPortalApi
             'formFields' => is_array($item['formFields'] ?? null) ? $item['formFields'] : [],
             'cost' => $item['cost'] ?? null,
             'currency' => $item['currency'] ?? null,
+            'billingModel' => (string) ($item['billingModel'] ?? 'one_time'),
+            'pricing' => is_array($item['pricing'] ?? null) ? $item['pricing'] : [],
+            'quantityField' => $item['quantityField'] ?? null,
+            'productKey' => $item['productKey'] ?? null,
             'approvalRequired' => (bool) ($item['approvalRequired'] ?? false),
             'approverType' => (string) ($item['approverType'] ?? 'none'),
             'fulfilmentDurationMinutes' => $item['fulfilmentDurationMinutes'] ?? null,
@@ -495,6 +542,12 @@ final class TinyTicketsPortalApi
             'catalogueItemName' => $request->catalogueItemName ?? $request->catalogItem,
             'estimatedCost' => $request->estimatedCost,
             'currency' => $request->currency,
+            'pricing' => $request->pricing,
+            'billingModel' => $request->billingModel,
+            'quantity' => $request->quantity,
+            'productKey' => $request->productKey,
+            'productId' => $request->productId,
+            'productAction' => $request->productAction,
             'requesterName' => $request->requesterName,
             'requesterEmail' => $request->requesterEmail,
             'approvalPending' => $approvalPending,

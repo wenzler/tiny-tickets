@@ -85,12 +85,13 @@ test('Work Plaza is a manifest plugin app with its own frontend module and sideb
   assert.ok(sidebar.querySelector('a[href="#/plaza?tab=approvals"]'));
 });
 
-test('Work Plaza offerings search and dynamic per-item request form submit through createPlazaRequest', async () => {
+test('Work Plaza starts with category tiles, fetches offerings only after a category/search and submits the dynamic request form', async () => {
   const created = [];
   const requests = [];
+  const catalogueCalls = [];
   const offering = {
     id: 'cat_laptop', code: 'laptop', name: 'Standard laptop', description: 'Order a standard laptop.', category: 'hardware', icon: 'bi-laptop', color: 'primary', version: 1,
-    cost: 900, currency: 'GBP', approvalRequired: true, approverType: 'manager', fulfilmentDurationMinutes: 120,
+    cost: 900, currency: 'GBP', billingModel: 'one_time', pricing: [], approvalRequired: true, approverType: 'manager', fulfilmentDurationMinutes: 120,
     formFields: [
       { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
       { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 },
@@ -99,7 +100,15 @@ test('Work Plaza offerings search and dynamic per-item request form submit throu
   const other = { ...offering, id: 'cat_access', code: 'access', name: 'Access pass', description: 'Building access.', category: 'access' };
   stubDataSource({
     getPlazaOverview: async () => overview(),
-    listPlazaCatalogue: async () => ({ items: [offering, other], total: 2 }),
+    listPlazaCategories: async () => ({ items: [
+      { id: 'hardware', label: 'Hardware & devices', description: 'Laptops and devices.', icon: 'bi-pc-display', color: 'primary', sortOrder: 10 },
+      { id: 'access', label: 'Access & accounts', description: 'Access and permissions.', icon: 'bi-shield-lock', color: 'warning', sortOrder: 20 },
+    ], total: 2 }),
+    listPlazaCatalogue: async (params) => {
+      catalogueCalls.push(params);
+      const items = [offering, other].filter((item) => (!params.category || item.category === params.category) && (!params.search || `${item.name} ${item.description}`.toLowerCase().includes(String(params.search).toLowerCase())));
+      return { items, total: items.length };
+    },
     listPlazaRequests: async () => ({ items: requests, counts: { total: requests.length } }),
     createPlazaRequest: async (payload) => {
       created.push(payload);
@@ -109,16 +118,20 @@ test('Work Plaza offerings search and dynamic per-item request form submit throu
     },
   });
   await renderWorkPlazaPage({ path: '/plaza', query: {}, params: {}, isCurrent: () => true });
+  const hardwareTile = await waitFor(() => document.querySelector('[data-plaza-category="hardware"]'));
+  assert.equal(catalogueCalls.length, 0, 'category landing does not fetch offerings');
+  assert.equal(document.querySelector('[data-plaza-offering]'), null);
+  assert.equal(hardwareTile.getAttribute('href'), '#/plaza?category=hardware');
+  assert.match(hardwareTile.textContent, /Hardware & devices/);
+  assert.ok(hardwareTile.querySelector('.bi-pc-display'));
+  assert.ok(document.querySelector('#plaza-offering-search'));
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { category: 'hardware' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-plaza-offering="cat_laptop"]'));
-  assert.match(document.querySelector('[data-work-plaza-sidebar] [data-work-plaza-nav="offerings"].active').textContent, /Offerings/);
-  assert.match(document.querySelector('#cat-host, [data-work-plaza-tab]').textContent, /Offerings/);
-  const search = document.querySelector('#plaza-offering-search');
-  search.value = 'access';
-  search.dispatchEvent(new Event('input', { bubbles: true }));
-  assert.equal(document.querySelectorAll('[data-plaza-offering]').length, 1);
-  assert.ok(document.querySelector('[data-plaza-offering="cat_access"]'));
-  search.value = '';
-  search.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(catalogueCalls.length, 1);
+  assert.equal(catalogueCalls[0].category, 'hardware');
+  assert.equal(document.querySelector('[data-plaza-offering="cat_access"]'), null, 'category listing is server-filtered');
+
   document.querySelector('[data-plaza-request-offering="cat_laptop"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /Request Standard laptop/);
@@ -130,6 +143,11 @@ test('Work Plaza offerings search and dynamic per-item request form submit throu
   assert.equal(created[0].formData.title, 'New starter laptop');
   assert.equal(created[0].formData.description, 'Please prepare a laptop for the new starter.');
   assert.equal(window.location.hash, '#/plaza?tab=requests');
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { search: 'access' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-plaza-offering="cat_access"]'));
+  assert.equal(catalogueCalls.at(-1).search, 'access');
+  assert.equal(document.querySelector('[data-plaza-offering="cat_laptop"]'), null);
 });
 
 test('Work Plaza renders my requests/incidents, sends a follow-up and replies to a public incident timeline', async () => {
@@ -244,4 +262,135 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.textContent, /Open the VPN client and choose the backup gateway/);
   await waitFor(() => !document.querySelector('.modal.show') || document.querySelector('.modal.show').textContent.includes('Reconnect VPN'));
+});
+
+test('Work Plaza renders dynamic CMDB CI picker fields from portal-safe references', async () => {
+  const created = [];
+  const offering = {
+    id: 'cat_ci', code: 'ci-offering', name: 'CI scoped access', description: 'Request access against a CMDB configuration item.',
+    category: 'access', icon: 'bi-shield-lock', color: 'info', version: 1, cost: null, currency: null,
+    billingModel: 'one_time', pricing: [], approvalRequired: false, approverType: 'none', fulfilmentDurationMinutes: 30,
+    formFields: [
+      { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
+      { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 },
+      { name: 'ciId', label: 'Target CI', type: 'ci-select', required: true, col: 6, ciTypes: ['server'] },
+    ],
+  };
+  const ciCalls = [];
+  stubDataSource({
+    getPlazaOverview: async () => overview(),
+    listPlazaCategories: async () => ({ items: [{ id: 'access', label: 'Access & accounts', description: 'Access', icon: 'bi-shield-lock', color: 'warning', sortOrder: 20 }], total: 1 }),
+    listPlazaCatalogue: async () => ({ items: [offering], total: 1 }),
+    listPlazaCis: async (params) => {
+      ciCalls.push(params);
+      return { items: [
+        { id: 'ast_srv', ciNumber: 'CI-000001', name: 'srv-app-01', type: 'server', typeLabel: 'Server', label: 'CI-000001 - srv-app-01' },
+        { id: 'ast_svc', ciNumber: 'CI-000002', name: 'Payroll Service', type: 'service', typeLabel: 'Service', label: 'CI-000002 - Payroll Service' },
+      ], total: 2, limit: 100, offset: 0 };
+    },
+    createPlazaRequest: async (payload) => {
+      created.push(payload);
+      return { id: 'srv_ci', reference: 'SR-000300', title: payload.formData.title, status: 'new', catalogueItemName: offering.name };
+    },
+  });
+  await renderWorkPlazaPage({ path: '/plaza', query: { category: 'access' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-plaza-offering="cat_ci"]'));
+  document.querySelector('[data-plaza-request-offering="cat_ci"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="ciId"]'));
+  assert.equal(ciCalls.length, 1);
+  const ciSelect = modal.querySelector('select[name="ciId"]');
+  const values = Array.from(ciSelect.options).map((o) => o.value);
+  assert.deepEqual(values, ['ast_srv'], 'CI picker options are filtered by allowed CI types');
+  ciSelect.value = 'ast_srv';
+  modal.querySelector('input[name="title"]').value = 'Access for payroll server';
+  modal.querySelector('textarea[name="description"]').value = 'Request access for the payroll application server.';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].formData.ciId, 'ast_srv');
+});
+
+test('Work Plaza My products lists subscriptions, formats token/currency pricing and submits removal requests', async () => {
+  const removed = [];
+  const product = {
+    id: 'prd_1', offeringId: 'cat_office', offeringName: 'Office license', productKey: 'office_license',
+    status: 'active', quantity: 3, billingModel: 'subscription',
+    pricing: [
+      { unit: 'token', amount: 4, cadence: 'monthly', perSeat: true, currency: null },
+      { unit: 'currency', amount: 18, cadence: 'monthly', perSeat: true, currency: 'GBP' },
+    ],
+    sourceRequestId: 'srv_1', sourceRequestReference: 'SR-000101',
+    activatedAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', canRemove: true,
+    removalOffering: {
+      id: 'cat_remove', name: 'Cancel product subscription',
+      formFields: [
+        { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
+        { name: 'description', label: 'Removal details', type: 'textarea', required: true, col: 12, rows: 3 },
+      ],
+    },
+  };
+  stubDataSource({
+    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: false } }),
+    listPlazaProducts: async () => ({ items: [product], counts: { total: 1, active: 1, removed: 0 }, scope: 'own', permissions: { canManageProducts: false } }),
+    removePlazaProduct: async (id, payload) => {
+      removed.push({ id, payload });
+      return { product, request: { id: 'srv_remove', reference: 'SR-000500', productAction: 'remove', productId: id } };
+    },
+  });
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products' }, params: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-plaza-product-card="prd_1"]'));
+  assert.match(card.textContent, /Office license/);
+  assert.match(card.textContent, /Quantity:\s*3/);
+  assert.match(card.textContent, /Activated from SR-000101/);
+  const priceText = Array.from(card.querySelectorAll('[data-plaza-price]')).map((el) => el.textContent.trim());
+  assert.deepEqual(priceText, ['4 tokens / seat / month', '18 GBP / seat / month']);
+  assert.match(document.querySelector('[data-work-plaza-sidebar] [data-work-plaza-nav="products"]').textContent, /My products/);
+
+  card.querySelector('[data-plaza-remove-product="prd_1"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Request removal - Office license/);
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Remove Office license');
+  assert.match(modal.querySelector('textarea[name="description"]').value, /3 x Office license/);
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => removed.length === 1);
+  assert.equal(removed[0].id, 'prd_1');
+  assert.equal(removed[0].payload.formData.title, 'Remove Office license');
+  assert.equal(window.location.hash, '#/plaza?tab=requests');
+});
+
+test('Work Plaza product inventory managers can inspect all products and reconcile ghost entries', async () => {
+  const calls = [];
+  const updates = [];
+  let product = {
+    id: 'prd_ghost', offeringId: 'cat_vm', offeringName: 'Virtual machine', productKey: 'virtual_machine',
+    userId: 'usr_emma', userEmail: 'emma@example.test', userName: 'Emma Clarke',
+    status: 'active', quantity: 1, billingModel: 'subscription',
+    pricing: [{ unit: 'token', amount: 4, cadence: 'monthly', perSeat: false, currency: null }],
+    activatedAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', canRemove: true, removalOffering: null,
+  };
+  stubDataSource({
+    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: true } }),
+    listPlazaProducts: async (params) => {
+      calls.push(params);
+      return { items: [product], counts: { total: 1, active: product.status === 'active' ? 1 : 0, removed: product.status === 'active' ? 0 : 1 }, scope: 'all', permissions: { canManageProducts: true } };
+    },
+    updatePlazaProduct: async (id, payload) => {
+      updates.push({ id, payload });
+      product = { ...product, status: payload.status || product.status };
+      return { product };
+    },
+  });
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products', scope: 'all' }, params: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-plaza-product-card="prd_ghost"]'));
+  assert.equal(calls[0].scope, 'all');
+  assert.match(card.textContent, /Emma Clarke/);
+  assert.match(card.textContent, /4 tokens \/ month/);
+  assert.ok(card.querySelector('[data-plaza-dismiss-product="prd_ghost"]'));
+  card.querySelector('[data-plaza-dismiss-product="prd_ghost"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].id, 'prd_ghost');
+  assert.equal(updates[0].payload.status, 'removed');
+  assert.match(updates[0].payload.note, /product inventory manager/i);
 });

@@ -36,10 +36,34 @@ final class TinyTicketsPortalController
         return Response::json(['data' => $this->portal->overview($ctx, $appId)]);
     }
 
+    public function categories(Request $request): Response
+    {
+        [$ctx, $appId] = $this->appContext();
+        return Response::json(['data' => $this->portal->categories($ctx, $appId)]);
+    }
+
+    public function ciReferences(Request $request): Response
+    {
+        [$ctx, $appId] = $this->appContext();
+        $params = [
+            'search' => $request->queryString('search', $request->queryString('q', '') ?? '') ?? '',
+            'type' => $request->queryString('type', '') ?? '',
+            'limit' => $request->queryString('limit', '') ?? '',
+            'offset' => $request->queryString('offset', '') ?? '',
+        ];
+        return Response::json(['data' => $this->portal->ciReferences($ctx, $appId, $params)]);
+    }
+
     public function catalogue(Request $request): Response
     {
         [$ctx, $appId] = $this->appContext();
-        return Response::json(['data' => $this->portal->catalogueList($ctx, $appId)]);
+        $params = [
+            'category' => $request->queryString('category', '') ?? '',
+            'search' => $request->queryString('search', $request->queryString('q', '') ?? '') ?? '',
+            'limit' => $request->queryString('limit', '') ?? '',
+            'offset' => $request->queryString('offset', '') ?? '',
+        ];
+        return Response::json(['data' => $this->portal->catalogueList($ctx, $appId, $params)]);
     }
 
     public function catalogueShow(Request $request, array $params): Response

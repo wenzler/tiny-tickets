@@ -27,18 +27,31 @@ final class WorkPlazaController
     public function catalogue(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        $search = mb_strtolower(trim($request->queryString('search', '') ?? ''));
-        $category = strtolower(trim($request->queryString('category', '') ?? ''));
-        $items = array_values(array_filter($this->plaza->catalogueList($ctx), static function (array $item) use ($search, $category): bool {
-            if ($category !== '' && strtolower((string) ($item['category'] ?? '')) !== $category) {
-                return false;
-            }
-            if ($search !== '' && !str_contains(mb_strtolower(($item['name'] ?? '') . ' ' . ($item['description'] ?? '') . ' ' . ($item['category'] ?? '')), $search)) {
-                return false;
-            }
-            return true;
-        }));
-        return Response::json(['data' => ['items' => $items, 'total' => count($items)]]);
+        $params = [
+            'category' => $request->queryString('category', '') ?? '',
+            'search' => $request->queryString('search', $request->queryString('q', '') ?? '') ?? '',
+            'limit' => $request->queryString('limit', '') ?? '',
+            'offset' => $request->queryString('offset', '') ?? '',
+        ];
+        return Response::json(['data' => $this->plaza->catalogueList($ctx, $params)]);
+    }
+
+    public function categories(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->plaza->categories($ctx)]);
+    }
+
+    public function ciReferences(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $params = [
+            'search' => $request->queryString('search', $request->queryString('q', '') ?? '') ?? '',
+            'type' => $request->queryString('type', '') ?? '',
+            'limit' => $request->queryString('limit', '') ?? '',
+            'offset' => $request->queryString('offset', '') ?? '',
+        ];
+        return Response::json(['data' => $this->plaza->ciReferences($ctx, $params)]);
     }
 
     public function catalogueShow(Request $request, array $params): Response
@@ -123,5 +136,23 @@ final class WorkPlazaController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->plaza->helpShow($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function products(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->plaza->productList($ctx, ['scope' => $request->queryString('scope', '') ?? ''])]);
+    }
+
+    public function removeProduct(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->plaza->removeProduct($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function updateProduct(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->plaza->managerUpdateProduct($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 }

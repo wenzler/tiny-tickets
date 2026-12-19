@@ -261,6 +261,52 @@
           "label": "Other"
         }
       ]
+    },
+    "service_catalog_categories": {
+      "label": "Service catalogue categories",
+      "description": "Categories shown on the Work Plaza entry page. Data administrators control labels, icons, colours, order and availability.",
+      "base": [
+        {
+          "id": "hardware",
+          "label": "Hardware & devices",
+          "description": "Laptops, access devices and physical equipment.",
+          "icon": "bi-pc-display",
+          "color": "primary",
+          "sortOrder": 10
+        },
+        {
+          "id": "software",
+          "label": "Software & licences",
+          "description": "Applications, licence seats and mailboxes.",
+          "icon": "bi-window-stack",
+          "color": "success",
+          "sortOrder": 20
+        },
+        {
+          "id": "access",
+          "label": "Access & accounts",
+          "description": "Accounts, elevated access and directory permissions.",
+          "icon": "bi-shield-lock",
+          "color": "warning",
+          "sortOrder": 30
+        },
+        {
+          "id": "service",
+          "label": "Services & operations",
+          "description": "Storage, virtual infrastructure, onboarding and operational services.",
+          "icon": "bi-hdd-stack",
+          "color": "info",
+          "sortOrder": 40
+        },
+        {
+          "id": "other",
+          "label": "Other",
+          "description": "Any other catalogue offering.",
+          "icon": "bi-box-seam",
+          "color": "secondary",
+          "sortOrder": 90
+        }
+      ]
     }
   }
 }

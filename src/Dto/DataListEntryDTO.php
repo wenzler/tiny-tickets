@@ -13,6 +13,9 @@ final class DataListEntryDTO
         public bool $base = false,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public string $icon = '',
+        public string $color = '',
+        public int $sortOrder = 100,
     ) {}
     /** @param array<string,mixed> $d */
     public static function fromArray(array $d): self
@@ -27,6 +30,9 @@ final class DataListEntryDTO
             false,
             (string)($d['createdAt']??''),
             (string)($d['updatedAt']??''),
+            (string)($d['icon']??''),
+            (string)($d['color']??''),
+            max(0, (int)($d['sortOrder']??100)),
         );
     }
     /** @return array<string,mixed> */
@@ -35,6 +41,7 @@ final class DataListEntryDTO
         return [
             'id'=>$this->id,'tenantId'=>$this->tenantId,'listKey'=>$this->listKey,
             'label'=>$this->label,'description'=>$this->description,'active'=>$this->active,
+            'icon'=>$this->icon,'color'=>$this->color,'sortOrder'=>$this->sortOrder,
             'createdAt'=>$this->createdAt,'updatedAt'=>$this->updatedAt,
         ];
     }

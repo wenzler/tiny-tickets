@@ -10,9 +10,13 @@ const TYPES = [['incident','Incidents'],['change','Changes'],['asset','Assets / 
 export async function renderCategoriesPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:data.manage') || store.can('app:tiny_tickets:data.approve');
   const canApprove = store.can('app:tiny_tickets:data.approve');
-  const canCatalogue = store.can('app:tiny_tickets:service_catalog.manage');
-  const allowedTabs = ['categories', 'lists', 'sla', 'catalogue', 'approvals'];
-  let tab = allowedTabs.includes(navCtx.query?.tab) ? navCtx.query.tab : 'categories';
+  const canCatalogue = store.can('app:tiny_tickets:service_catalog.manage') || store.can('app:tiny_tickets:service_catalog.manageOwn');
+  const allowedTabs = [
+    ...(canManage ? ['categories', 'lists', 'sla'] : []),
+    ...(canCatalogue ? ['catalogue'] : []),
+    ...(canManage ? ['approvals'] : []),
+  ];
+  let tab = allowedTabs.includes(navCtx.query?.tab) ? navCtx.query.tab : (canManage ? 'categories' : 'catalogue');
   let objectType = navCtx.query?.type || 'incident';
   let listKey = navCtx.query?.list || 'asset_locations';
   const shell = renderShell({
@@ -30,26 +34,21 @@ export async function renderCategoriesPage(navCtx) {
   let catalogueData = null;
 
   function renderActions() {
-    if (!canManage || tab === 'approvals') {
-      shell.setHeader({ actionsHtml: '' });
-      return;
-    }
     const actions = {
-      categories: '<button class="btn btn-primary" data-action="add-cat"><i class="bi bi-plus-lg me-1"></i>Add custom category</button>',
-      lists: '<button class="btn btn-primary" data-action="add-list"><i class="bi bi-plus-lg me-1"></i>Add list entry</button>',
+      categories: canManage ? '<button class="btn btn-primary" data-action="add-cat"><i class="bi bi-plus-lg me-1"></i>Add custom category</button>' : '',
+      lists: canManage ? '<button class="btn btn-primary" data-action="add-list"><i class="bi bi-plus-lg me-1"></i>Add list entry</button>' : '',
       sla: '',
-      catalogue: '<button class="btn btn-primary" data-action="add-catalogue"><i class="bi bi-plus-lg me-1"></i>Add catalogue item</button>',
+      catalogue: canCatalogue ? '<button class="btn btn-primary" data-action="add-catalogue"><i class="bi bi-plus-lg me-1"></i>Add catalogue item</button>' : '',
+      approvals: '',
     };
     shell.setHeader({ actionsHtml: actions[tab] || '' });
   }
 
   function tabsHtml() {
     const tabs = [
-      ['categories', 'Categories'],
-      ['lists', 'Option lists'],
-      ['sla', 'SLA levels'],
+      ...(canManage ? [['categories', 'Categories'], ['lists', 'Option lists'], ['sla', 'SLA levels']] : []),
       ...(canCatalogue ? [['catalogue', 'Service catalogue']] : []),
-      ['approvals', canApprove ? 'Approvals' : 'My changes'],
+      ...(canManage ? [['approvals', canApprove ? 'Approvals' : 'My changes']] : []),
     ];
     return `<div class="tt-change-tabs mb-3" role="tablist">
       ${tabs.map(([id, label]) => `<button class="tt-change-tab${tab === id ? ' active' : ''}" data-data-tab="${id}">${label}</button>`).join('')}
@@ -65,7 +64,11 @@ export async function renderCategoriesPage(navCtx) {
     const keys = listData?.listKeys || [];
     const entries = listData?.entries || [];
     const descriptor = keys.find((k) => k.key === listKey);
-    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">Option list</label><select id="list-key" class="form-select form-select-sm" style="max-width:300px">${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${entries.map(r=>`<tr><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(r.id)}" data-label="${escapeHtml(r.label)}" data-desc="${escapeHtml(r.description||'')}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+    const appearance = (r) => {
+      if (!r.icon && !r.color && !(r.sortOrder && r.sortOrder !== 100)) return '<span class="text-body-secondary">-</span>';
+      return `<span class="d-inline-flex align-items-center gap-2"><span class="tt-stat-icon" style="--stat-color: var(--bs-${escapeHtml(r.color || 'primary')});width:28px;height:28px;font-size:.8rem;"><i class="bi ${escapeHtml(r.icon || 'bi-tag')}" aria-hidden="true"></i></span><span class="tt-mono small">${escapeHtml(String(r.sortOrder ?? 100))}</span></span>`;
+    };
+    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">Option list</label><select id="list-key" class="form-select form-select-sm" style="max-width:300px">${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Appearance</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${entries.map(r=>`<tr data-list-entry="${escapeHtml(r.id)}"><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${appearance(r)}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(r.id)}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
   function renderSla() {
@@ -75,7 +78,17 @@ export async function renderCategoriesPage(navCtx) {
   function renderCatalogue() {
     const items = catalogueData?.items || [];
     const groupNames = new Map((store.state.meta?.groups || []).map((g) => [g.id, g.name]));
-    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-box-seam mt-1" aria-hidden="true"></i><div>Service catalogue items define custom request forms, eligibility rules, approval policy, cost and fulfilment metadata. Every item is owned by a support queue. Changes are submitted for Data Manager approval.</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">Service catalogue items</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Support queue</th><th>Visibility</th><th>Priority</th><th>Cost</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> · v${escapeHtml(String(i.version ?? 1))}</div></td><td>${escapeHtml(i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '—')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td>${i.cost !== null && i.cost !== undefined && i.cost !== '' ? escapeHtml(String(i.cost)) + ' ' + escapeHtml(i.currency || '') : '—'}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="9" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
+    const categoryLabels = new Map((store.state.meta?.serviceCatalogCategories || []).map((c) => [String(c.id), c.label || c.id]));
+    const pricingLabel = (i) => {
+      const lines = Array.isArray(i.pricing) && i.pricing.length ? i.pricing : (i.cost !== null && i.cost !== undefined && i.cost !== '' ? [{ unit: 'currency', amount: i.cost, cadence: i.billingModel === 'subscription' ? 'monthly' : 'one_time', perSeat: false, currency: i.currency || '' }] : []);
+      if (!lines.length) return '-';
+      return lines.map((line) => {
+        const unit = line.unit === 'token' ? `${line.amount} token${Number(line.amount) === 1 ? '' : 's'}` : `${line.amount} ${line.currency || ''}`.trim();
+        return `${unit}${line.perSeat ? '/seat' : ''} ${line.cadence === 'monthly' ? '/ month' : 'one-time'}`;
+      }).join(' + ');
+    };
+    const ownScope = catalogueData?.permissions?.canManage === false && catalogueData?.permissions?.canManageOwn;
+    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-box-seam mt-1" aria-hidden="true"></i><div>${ownScope ? 'You can create and edit the catalogue offerings you own. Changes are submitted for Data Manager approval; other offerings stay with catalogue managers.' : 'Service catalogue items define custom request forms, eligibility rules, pricing (token or currency), billing cadence, product hooks and fulfilment metadata. Every item is owned by a support queue. Changes are submitted for Data Manager approval.'}</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">${ownScope ? 'My catalogue offerings' : 'Service catalogue items'}</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Support queue</th><th>Visibility</th><th>Priority</th><th>Pricing</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> &middot; v${escapeHtml(String(i.version ?? 1))}${i.billingModel === 'subscription' ? ' &middot; subscription' : ''}</div></td><td>${escapeHtml(categoryLabels.get(String(i.category || 'other')) || i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '-')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td class="small">${escapeHtml(pricingLabel(i))}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="9" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
   }
 
   function renderApprovals() {
@@ -134,6 +147,12 @@ export async function renderCategoriesPage(navCtx) {
       fulfilmentChecklist: (item?.fulfilmentChecklist || []).join('\n'),
       formFields: JSON.stringify(item?.formFields || [], null, 2),
       eligibility: JSON.stringify(item?.eligibility || { mode: 'all' }, null, 2),
+      billingModel: item?.billingModel || 'one_time',
+      pricing: JSON.stringify(item?.pricing || [], null, 2),
+      quantityField: item?.quantityField || '',
+      productKey: item?.productKey || '',
+      removalCatalogItemId: item?.removalCatalogItemId || '',
+      hooks: JSON.stringify(item?.hooks || {}, null, 2),
     };
   }
 
@@ -149,7 +168,7 @@ export async function renderCategoriesPage(navCtx) {
         <div class="row g-2">
           <div class="col-md-6"><label class="form-label small" for="cat-name">Name</label><input class="form-control" id="cat-name" name="name" required value="${escapeHtml(v.name)}"></div>
           <div class="col-md-3"><label class="form-label small" for="cat-code">Code</label><input class="form-control tt-mono" id="cat-code" name="code" placeholder="auto-from-name" value="${escapeHtml(v.code)}"></div>
-          <div class="col-md-3"><label class="form-label small" for="cat-category">Category</label><input class="form-control" id="cat-category" name="category" value="${escapeHtml(v.category)}"></div>
+          <div class="col-md-3"><label class="form-label small" for="cat-category">Category</label><select class="form-select" id="cat-category" name="category">${(() => { const cats = store.state.meta?.serviceCatalogCategories || []; const opts = cats.length ? cats : [{ id: 'other', label: 'Other' }]; const hasCurrent = opts.some((c) => String(c.id) === String(v.category)); return [...opts.map((c) => `<option value="${escapeHtml(c.id)}"${String(c.id) === String(v.category) ? ' selected' : ''}>${escapeHtml(c.label || c.id)}</option>`), ...(hasCurrent ? [] : [`<option value="${escapeHtml(v.category || 'other')}" selected>${escapeHtml(v.category || 'other')}</option>`])].join(''); })()}</select></div>
           <div class="col-12"><label class="form-label small" for="cat-description">Description</label><textarea class="form-control" id="cat-description" name="description" rows="2">${escapeHtml(v.description)}</textarea></div>
           <div class="col-md-2"><label class="form-label small" for="cat-icon">Icon</label><input class="form-control" id="cat-icon" name="icon" value="${escapeHtml(v.icon)}"></div>
           <div class="col-md-2"><label class="form-label small" for="cat-color">Colour</label><input class="form-control" id="cat-color" name="color" value="${escapeHtml(v.color)}"></div>
@@ -165,11 +184,17 @@ export async function renderCategoriesPage(navCtx) {
           <div class="col-md-3"><label class="form-label small" for="cat-approver">Approver type</label><select class="form-select" id="cat-approver" name="approverType">${['none','manager','owner','service_request_manager'].map((x)=>`<option value="${x}"${v.approverType===x?' selected':''}>${x}</option>`).join('')}</select></div>
           <div class="col-md-3"><label class="form-label small" for="cat-threshold">Approval cost threshold</label><input class="form-control" type="number" step="0.01" id="cat-threshold" name="approvalThresholdCost" value="${escapeHtml(String(v.approvalThresholdCost))}"></div>
           <div class="col-md-3"><label class="form-label small" for="cat-duration">Fulfilment minutes</label><input class="form-control" type="number" id="cat-duration" name="fulfilmentDurationMinutes" value="${escapeHtml(String(v.fulfilmentDurationMinutes))}"></div>
+          <div class="col-md-3"><label class="form-label small" for="cat-billing">Billing model</label><select class="form-select" id="cat-billing" name="billingModel">${['one_time','subscription'].map((x)=>`<option value="${x}"${v.billingModel===x?' selected':''}>${x === 'subscription' ? 'Subscription (recurring)' : 'One-time'}</option>`).join('')}</select></div>
+          <div class="col-md-3"><label class="form-label small" for="cat-quantity-field">Quantity field</label><input class="form-control" id="cat-quantity-field" name="quantityField" placeholder="e.g. seats" value="${escapeHtml(v.quantityField)}"><div class="form-text">Numeric form field used as quantity.</div></div>
+          <div class="col-md-3"><label class="form-label small" for="cat-product-key">Product key</label><input class="form-control tt-mono" id="cat-product-key" name="productKey" placeholder="auto-from-code" value="${escapeHtml(v.productKey)}"></div>
+          <div class="col-md-3"><label class="form-label small" for="cat-removal-item">Removal request item</label><select class="form-select" id="cat-removal-item" name="removalCatalogItemId"><option value="">None</option>${(catalogueData?.items || []).filter((row) => row.id !== item?.id).map((row) => `<option value="${escapeHtml(row.id)}"${v.removalCatalogItemId === row.id ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}${v.removalCatalogItemId && !(catalogueData?.items || []).some((row) => row.id === v.removalCatalogItemId) ? `<option value="${escapeHtml(v.removalCatalogItemId)}" selected>${escapeHtml(v.removalCatalogItemId)}</option>` : ''}</select></div>
+          <div class="col-md-6"><label class="form-label small" for="cat-pricing">Pricing lines (JSON)</label><textarea class="form-control tt-mono" id="cat-pricing" name="pricing" rows="3">${escapeHtml(v.pricing)}</textarea><div class="form-text">Array of {unit: token|currency, amount, cadence: one_time|monthly, perSeat, currency}. Token lines omit currency; legacy cost/currency stays available.</div></div>
+          <div class="col-md-6"><label class="form-label small" for="cat-hooks">Fulfilment hooks (JSON)</label><textarea class="form-control tt-mono" id="cat-hooks" name="hooks" rows="3">${escapeHtml(v.hooks)}</textarea><div class="form-text">Optional keys activate/change/deactivate mapped to work_plaza_inventory. Subscriptions default activate/change when omitted.</div></div>
           <div class="col-md-6"><label class="form-label small" for="cat-change-template">Linked standard change template</label><input class="form-control" id="cat-change-template" name="linkedChangeTemplateId" value="${escapeHtml(v.linkedChangeTemplateId)}"></div>
           <div class="col-md-6"><label class="form-label small" for="cat-knowledge">Reference knowledge article</label><input class="form-control" id="cat-knowledge" name="referenceKnowledgeArticleId" value="${escapeHtml(v.referenceKnowledgeArticleId)}"></div>
           <div class="col-md-6"><label class="form-label small" for="cat-checklist">Fulfilment checklist (one per line)</label><textarea class="form-control" id="cat-checklist" name="fulfilmentChecklist" rows="4">${escapeHtml(v.fulfilmentChecklist)}</textarea></div>
           <div class="col-md-6"><label class="form-label small" for="cat-eligibility">Eligibility rules (JSON)</label><textarea class="form-control tt-mono" id="cat-eligibility" name="eligibility" rows="4">${escapeHtml(v.eligibility)}</textarea><div class="form-text">Keys: mode (all/any), roles, groups, organisations, contracts, locations, ciIds.</div></div>
-          <div class="col-12"><label class="form-label small" for="cat-fields">Request form fields (JSON)</label><textarea class="form-control tt-mono" id="cat-fields" name="formFields" rows="8">${escapeHtml(v.formFields)}</textarea><div class="form-text">Array of FormRenderer field definitions (name, label, type, required, col, options, default, minLength, maxLength, rows).</div></div>
+          <div class="col-12"><label class="form-label small" for="cat-fields">Request form fields (JSON)</label><textarea class="form-control tt-mono" id="cat-fields" name="formFields" rows="8">${escapeHtml(v.formFields)}</textarea><div class="form-text">Array of FormRenderer field definitions (name, label, type, required, col, options, default, minLength, maxLength, rows). Use type ci-select or ci-multiselect for CMDB CI pickers.</div></div>
         </div></form>`,
       footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-catalogue><i class="bi bi-check2 me-1" aria-hidden="true"></i>Submit catalogue item</button>',
     });
@@ -179,11 +204,15 @@ export async function renderCategoriesPage(navCtx) {
       errorEl.classList.add('d-none');
       let formFields;
       let eligibility;
+      let pricing;
+      let hooks;
       try {
         formFields = JSON.parse(form.querySelector('#cat-fields').value || '[]');
         eligibility = JSON.parse(form.querySelector('#cat-eligibility').value || '{}');
+        pricing = JSON.parse(form.querySelector('#cat-pricing').value || '[]');
+        hooks = JSON.parse(form.querySelector('#cat-hooks').value || '{}');
       } catch (err) {
-        errorEl.textContent = 'Form fields and eligibility must be valid JSON.';
+        errorEl.textContent = 'Form fields, eligibility, pricing and hooks must be valid JSON.';
         errorEl.classList.remove('d-none');
         return;
       }
@@ -198,6 +227,9 @@ export async function renderCategoriesPage(navCtx) {
         linkedChangeTemplateId: fd.get('linkedChangeTemplateId'), referenceKnowledgeArticleId: fd.get('referenceKnowledgeArticleId'),
         fulfilmentChecklist: String(fd.get('fulfilmentChecklist') || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
         formFields, eligibility,
+        billingModel: fd.get('billingModel') || 'one_time', pricing,
+        quantityField: fd.get('quantityField') || '', productKey: fd.get('productKey') || '',
+        removalCatalogItemId: fd.get('removalCatalogItemId') || '', hooks,
       };
       if (!payload.supportGroupId) {
         errorEl.textContent = 'Select the support queue that owns this catalogue item.';
@@ -257,7 +289,8 @@ export async function renderCategoriesPage(navCtx) {
       } catch (err) { toast(err.message || 'Unable to deactivate category.', { type: 'danger' }); }
     } else if (b.dataset.action === 'add-list') {
       try {
-        const created = await openFormModal({ title: 'Add list entry', formName: 'data_list_item', values: { listKey, id: '', label: '', description: '' }, submitLabel: 'Submit list entry', onSubmit: (v) => dataSource.createDataListEntry(v) });
+        const isCategories = listKey === 'service_catalog_categories';
+        const created = await openFormModal({ title: 'Add list entry', formName: 'data_list_item', values: { listKey, id: '', label: '', description: '', icon: isCategories ? 'bi-tag' : '', color: isCategories ? 'primary' : '', sortOrder: 100 }, submitLabel: 'Submit list entry', onSubmit: (v) => dataSource.createDataListEntry(v) });
         if (created) {
           if (created.pending) toast('Option list change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 });
           else { listKey = created.listKey || listKey; toast(`List entry “${created.label}” created.`, { type: 'success' }); await load(); }
@@ -265,7 +298,8 @@ export async function renderCategoriesPage(navCtx) {
       } catch (err) { toast(err.message || 'Unable to create list entry.', { type: 'danger' }); }
     } else if (b.dataset.action === 'edit-list') {
       try {
-        const updated = await openFormModal({ title: 'Edit list entry', formName: 'data_list_item', values: { listKey, id: b.dataset.id, label: b.dataset.label, description: b.dataset.desc }, submitLabel: 'Submit list change', onSubmit: (v) => dataSource.updateDataListEntry(listKey, b.dataset.id, { label: v.label, description: v.description, active: true }) });
+        const entry = (listData?.entries || []).find((row) => row.id === b.dataset.id) || {};
+        const updated = await openFormModal({ title: 'Edit list entry', formName: 'data_list_item', values: { listKey, id: b.dataset.id, label: entry.label || '', description: entry.description || '', icon: entry.icon || '', color: entry.color || '', sortOrder: entry.sortOrder ?? 100 }, submitLabel: 'Submit list change', onSubmit: (v) => dataSource.updateDataListEntry(listKey, b.dataset.id, { label: v.label, description: v.description, active: true, icon: v.icon || '', color: v.color || '', sortOrder: v.sortOrder ?? 100 }) });
         if (updated) {
           if (updated.pending) toast('Option list change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 });
           else { toast('List entry updated.', { type: 'success' }); await load(); }

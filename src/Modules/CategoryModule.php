@@ -63,6 +63,7 @@ final class CategoryModule implements ModuleInterface
             'asset_operating_systems' => 'operatingSystems',
             'environments' => 'environments',
             'service_catalog' => 'serviceCatalog',
+            'service_catalog_categories' => 'serviceCatalogCategories',
         ];
         foreach ($metaKeys as $listKey => $metaKey) {
             $meta[$metaKey] = $listOptions[$listKey] ?? [];

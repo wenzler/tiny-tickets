@@ -22,10 +22,13 @@ final class ServiceCatalogController
         $ctx = $this->auth->requireContext();
         $manage = $request->queryString('manage', '') === '1';
         if ($manage) {
-            if (!$this->catalog->canManage($ctx)) {
-                return Response::json(['data' => ['items' => $this->catalog->listForRequester($ctx, $this->context($request)), 'permissions' => ['canManage' => false]]]);
+            if ($this->catalog->canManage($ctx)) {
+                return Response::json(['data' => ['items' => $this->catalog->listAll($ctx), 'permissions' => ['canManage' => true, 'canManageOwn' => $this->catalog->canManageOwn($ctx)]]]);
             }
-            return Response::json(['data' => ['items' => $this->catalog->listAll($ctx), 'permissions' => ['canManage' => true]]]);
+            if ($this->catalog->canManageOwn($ctx)) {
+                return Response::json(['data' => ['items' => $this->catalog->listOwned($ctx), 'permissions' => ['canManage' => false, 'canManageOwn' => true]]]);
+            }
+            return Response::json(['data' => ['items' => $this->catalog->listForRequester($ctx, $this->context($request)), 'permissions' => ['canManage' => false, 'canManageOwn' => false]]]);
         }
         return Response::json(['data' => [
             'items' => $this->catalog->listForRequester($ctx, $this->context($request)),

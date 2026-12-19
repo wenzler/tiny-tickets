@@ -365,6 +365,12 @@
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:approvals.request",
       "app:tiny_tickets:approvals.decide"
+    ],
+    "app:work_plaza:offering_owner": [
+      "app:tiny_tickets:service_catalog.manageOwn"
+    ],
+    "app:work_plaza:product_manager": [
+      "app:work_plaza:products.manage"
     ]
   }
 }
