@@ -2413,10 +2413,27 @@ test('knowledge management KCS lifecycle, links and service coverage', function 
     ]);
     same('KB-000001', $article->reference);
     same('draft', $article->status);
+    same('internal', $article->audience, 'knowledge articles default to the internal/agents-only audience');
+    $invalidAudience = expectHttp(fn () => $app->knowledgeService->create($kbCtx, [
+        'title' => 'Invalid audience article ' . $tag, 'summary' => 'Invalid audience',
+        'body' => 'This article uses an invalid audience value that must be rejected by validation.',
+        'category' => 'howto', 'audience' => 'public', 'assetIds' => [], 'tags' => [],
+    ]), 422, 'validation_failed');
+    ok(isset($invalidAudience->details['fields']['audience']), 'invalid knowledge audience rejected');
     $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'submit_review']);
     same('in_review', $a->status);
     $a = $app->knowledgeService->action($kbCtx, $article->id, ['action' => 'publish']);
     same('published', $a->status);
+    $endUserArticle = $app->knowledgeService->create($kbCtx, [
+        'title' => 'End user VPN guide ' . $tag, 'summary' => 'Self-service VPN instructions for requesters.',
+        'body' => 'How end users can reconnect the VPN from their laptop and when to contact the service desk.',
+        'category' => 'howto', 'audience' => 'end_user', 'assetIds' => [], 'tags' => ['vpn', 'self-service'],
+    ]);
+    $app->knowledgeService->action($kbCtx, $endUserArticle->id, ['action' => 'publish']);
+    $internalAudienceIds = array_column($app->knowledgeService->overview($kbCtx, ['audience' => 'internal'])['items'], 'id');
+    $endUserAudienceIds = array_column($app->knowledgeService->overview($kbCtx, ['audience' => 'end_user'])['items'], 'id');
+    ok(in_array($article->id, $internalAudienceIds, true) && !in_array($endUserArticle->id, $internalAudienceIds, true), 'internal knowledge audience filter shows only internal articles');
+    ok(in_array($endUserArticle->id, $endUserAudienceIds, true) && !in_array($article->id, $endUserAudienceIds, true), 'end-user knowledge audience filter shows only end-user articles');
     $ritaCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'));
     expectHttp(fn () => $app->knowledgeService->overview($ritaCtx), 403, 'forbidden');
     expectHttp(fn () => $app->knowledgeService->show($ritaCtx, $article->id), 403, 'forbidden');
@@ -2807,8 +2824,19 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($app->userDirectories->authenticate($demoUser, 'demo'), 'demo/demo credentials work');
     $demoCtx = $app->auth->contextForUser($demoUser);
     $demoCatalogue = $app->serviceCatalogRepo->forTenant($tenant->id);
-    ok(count($demoCatalogue) >= 2, 'demo service catalogue verification items seeded');
-    ok(in_array('new-starter-onboarding', array_column(array_map(static fn ($i) => $i->toArray(), $demoCatalogue), 'code'), true));
+    ok(count($demoCatalogue) >= 8, 'demo service catalogue verification items seeded');
+    $demoCatalogueRows = array_map(static fn ($i) => $i->toArray(), $demoCatalogue);
+    $demoCatalogueCodes = array_column($demoCatalogueRows, 'code');
+    ok(in_array('new-starter-onboarding', $demoCatalogueCodes, true));
+    foreach (['terminal-server-access', 'virtual-machine', 'storage-allocation', 'office-license', 'email-account', 'ad-account'] as $modernCode) {
+        ok(in_array($modernCode, $demoCatalogueCodes, true), 'demo modern workplace catalogue offering seeded: ' . $modernCode);
+    }
+    $demoCatalogueCurrencies = array_values(array_unique(array_filter(array_column($demoCatalogueRows, 'currency'))));
+    ok(count($demoCatalogueCurrencies) >= 3, 'demo catalogue items demonstrate per-item currencies: ' . implode(',', $demoCatalogueCurrencies));
+    $demoKnowledge = $app->knowledgeRepo->forTenant($tenant->id);
+    $demoPublishedEndUser = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'end_user');
+    $demoPublishedInternal = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'internal');
+    ok(count($demoPublishedEndUser) >= 2 && count($demoPublishedInternal) >= 2, 'demo knowledge includes both end-user and internal published articles');
     // Explicit demo role accounts for verifying admin/workspace/approval boundaries.
     $expectedDemo = [
         'demo-admin' => ['core:master_administrator'],
@@ -5102,7 +5130,11 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
         'description' => 'Scrum portal delivery project.', 'type' => 'scrum', 'status' => 'active',
         'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
         'startDate' => '2026-01-05', 'targetDate' => '2026-06-30', 'sprintLengthDays' => 14,
+        'hourlyRate' => 120,
     ]);
+    same(120.0, $projectA->hourlyRate, 'project hourly rate stored at creation');
+    $defaultRateForecast = $app->projectService->forecast($tessaCtx, $projectA->id);
+    same(120.0, (float) $defaultRateForecast['hourlyRate'], 'new project uses its configured hourly rate');
     $projectB = $app->projectService->create($tessaCtx, [
         'key' => 'PB' . $tag, 'name' => 'Beta Delivery ' . $tag,
         'description' => 'Waterfall delivery project.', 'type' => 'waterfall', 'status' => 'active',
@@ -5254,6 +5286,16 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     same('Show live request status on the customer portal', $storyRow['title']);
     same('Refined from one-liner: display status and last update time.', $storyRow['description']);
     same(8, $storyRow['storyPoints']);
+    $ratedForecast = $app->projectService->forecast($memberCtx, $projectA->id);
+    same(120.0, (float) $ratedForecast['hourlyRate']);
+    same(3840.0, (float) $ratedForecast['forecastCost'], 'forecast cost uses project hourly rate');
+    $ratedProject = $app->projectService->update($tessaCtx, $projectA->id, ['hourlyRate' => 100]);
+    same(100.0, $ratedProject->hourlyRate);
+    $updatedForecast = $app->projectService->show($memberCtx, $projectA->id);
+    same(100.0, (float) $updatedForecast['forecast']['hourlyRate']);
+    same(3200.0, (float) $updatedForecast['forecast']['forecastCost']);
+    $badRate = expectHttp(fn () => $app->projectService->update($tessaCtx, $projectA->id, ['hourlyRate' => -5]), 422, 'validation_failed');
+    ok(isset($badRate->details['fields']['hourlyRate']), 'negative project hourly rate rejected');
     $session = $refined['session'];
     same('Status visibility for customers', $session['stepStates']['goal']['notes']);
     same(4, $session['stepStates']['confidence']['vote']);
@@ -5353,6 +5395,11 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     foreach ($clonedProjects as $cp) {
         ok($cp->id !== $projectA->id && $cp->tenantId === $newTenantId);
     }
+    $clonedAlpha = null;
+    foreach ($clonedProjects as $cp) {
+        if ($cp->key === 'PA' . $tag) { $clonedAlpha = $cp; break; }
+    }
+    ok($clonedAlpha !== null && $clonedAlpha->hourlyRate === 100.0, 'project hourly rate preserved in tenant clone');
     $clonedPm = $app->usersRepo->findByEmail('portable+' . strtolower($tag) . '+pia.' . strtolower($tag) . '@northwind.example');
     ok($clonedPm !== null && $clonedPm->tenantId === $newTenantId, 'project user imported into clone');
     $projectAssignments = array_values(array_filter($clonedPm->assignments, static fn ($a): bool => $a->scopeType === 'project'));
@@ -6246,18 +6293,26 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     $article = $app->knowledgeService->create($adminCtx, [
         'title' => 'Work Plaza help article ' . $tag, 'summary' => 'How to reconnect VPN after an update',
         'body' => 'Detailed published self-service guidance for Work Plaza users reconnecting the VPN client.',
-        'category' => 'howto', 'assetIds' => [], 'tags' => ['vpn', 'plaza'],
+        'category' => 'howto', 'audience' => 'end_user', 'assetIds' => [], 'tags' => ['vpn', 'plaza'],
     ]);
     $app->knowledgeService->action($adminCtx, $article->id, ['action' => 'publish']);
+    $internalArticle = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Work Plaza internal runbook ' . $tag, 'summary' => 'Engineer-only runbook',
+        'body' => 'Internal engineer-only runbook instructions that must not appear in Work Plaza Help.',
+        'category' => 'howto', 'audience' => 'internal', 'assetIds' => [], 'tags' => ['internal'],
+    ]);
+    $app->knowledgeService->action($adminCtx, $internalArticle->id, ['action' => 'publish']);
     $draft = $app->knowledgeService->create($adminCtx, [
         'title' => 'Work Plaza draft help ' . $tag, 'summary' => 'Draft not visible in plaza',
         'body' => 'Draft article body that must not appear in Work Plaza published help.',
-        'category' => 'howto', 'assetIds' => [], 'tags' => ['draft'],
+        'category' => 'howto', 'audience' => 'end_user', 'assetIds' => [], 'tags' => ['draft'],
     ]);
     $help = $app->workPlazaService->helpList($requesterCtx)['items'];
-    ok(in_array($article->id, array_column($help, 'id'), true), 'published help article listed in Work Plaza');
+    ok(in_array($article->id, array_column($help, 'id'), true), 'published end-user help article listed in Work Plaza');
+    ok(!in_array($internalArticle->id, array_column($help, 'id'), true), 'published internal/agent-only article excluded from Work Plaza help');
     ok(!in_array($draft->id, array_column($help, 'id'), true), 'draft article excluded from Work Plaza help');
     same($article->body, $app->workPlazaService->helpShow($requesterCtx, $article->id)['body']);
+    expectHttp(fn () => $app->workPlazaService->helpShow($requesterCtx, $internalArticle->id), 404, 'work_plaza_help_not_found');
     expectHttp(fn () => $app->workPlazaService->helpShow($requesterCtx, $draft->id), 404, 'work_plaza_help_not_found');
 
     // API prefix is owned/gated by the Work Plaza plugin app and returns portal data over HTTP.

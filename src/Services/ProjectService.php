@@ -116,6 +116,7 @@ final class ProjectService
             $clean['currentPhase'],
             $clean['sprintLengthDays'],
             $clean['wipLimits'],
+            $clean['hourlyRate'],
             $now,
             $now,
             $clean['status'] === 'archived',
@@ -151,6 +152,7 @@ final class ProjectService
         $project->currentPhase = $clean['currentPhase'];
         $project->sprintLengthDays = $clean['sprintLengthDays'];
         $project->wipLimits = $clean['wipLimits'];
+        $project->hourlyRate = $clean['hourlyRate'];
         $project->updatedAt = Dates::now();
         $this->projects->save($project);
         return $project;
@@ -183,7 +185,7 @@ final class ProjectService
         $project = $this->findOrFail($ctx, $id);
         $this->access->requireView($ctx, $project->id);
         $items = $this->workItems->forProject($ctx->tenant->id, $project->id);
-        return $this->forecastFor($items);
+        return $this->forecastFor($items, $project->hourlyRate);
     }
 
     public function findOrFail(AuthContextDTO $ctx, string $id): ProjectDTO
@@ -233,9 +235,10 @@ final class ProjectService
             'currentPhaseLabel' => $project->currentPhase !== null ? (string) ($this->catalog->waterfallPhase($project->currentPhase)['label'] ?? $project->currentPhase) : null,
             'sprintLengthDays' => $project->sprintLengthDays,
             'wipLimits' => $project->wipLimits,
+            'hourlyRate' => $project->hourlyRate,
             'archived' => $project->archived,
             'stats' => $stats,
-            'forecast' => $this->forecastFrom($items),
+            'forecast' => $this->forecastFrom($items, $project->hourlyRate),
             'createdAt' => $project->createdAt,
             'updatedAt' => $project->updatedAt,
             'permissions' => [
@@ -257,7 +260,9 @@ final class ProjectService
                 'retrospectivePrompts' => $this->catalog->retrospectivePrompts(),
                 'standupChecklist' => $this->catalog->standupChecklist(),
                 'definitionOfDone' => $this->catalog->definitionOfDone(),
-                'costForecast' => $this->catalog->costForecast(),
+                'costForecast' => array_merge($this->catalog->costForecast(), [
+                    'hourlyRate' => $project->hourlyRate ?? $this->catalog->costForecast()['hourlyRate'],
+                ]),
             ];
         }
         return $data;
@@ -338,16 +343,16 @@ final class ProjectService
     }
 
     /** @param WorkItemDTO[] $items */
-    private function forecastFor(array $items): array
+    private function forecastFor(array $items, ?float $hourlyRate = null): array
     {
-        return $this->forecastFrom($items);
+        return $this->forecastFrom($items, $hourlyRate);
     }
 
     /** @param WorkItemDTO[] $items */
-    private function forecastFrom(array $items): array
+    private function forecastFrom(array $items, ?float $hourlyRate = null): array
     {
         $cfg = $this->catalog->costForecast();
-        $rate = $cfg['hourlyRate'];
+        $rate = $hourlyRate ?? $cfg['hourlyRate'];
         $pointsToHours = $cfg['pointsToHours'];
         $totalHours = 0.0;
         $doneHours = 0.0;
@@ -484,6 +489,16 @@ final class ProjectService
             $errors['sprintLengthDays'] = 'Sprint length must be between 1 and 60 days.';
         }
 
+        $hourlyRate = null;
+        $rawHourlyRate = $raw['hourlyRate'] ?? null;
+        if ($rawHourlyRate !== null && $rawHourlyRate !== '') {
+            if (!is_numeric($rawHourlyRate) || (float) $rawHourlyRate < 0 || (float) $rawHourlyRate > 1000000) {
+                $errors['hourlyRate'] = 'Hourly rate must be a number between 0 and 1,000,000.';
+            } else {
+                $hourlyRate = round((float) $rawHourlyRate, 2);
+            }
+        }
+
         $phase = trim((string) ($raw['currentPhase'] ?? ''));
         $phase = $phase !== '' ? $phase : null;
         if ($type !== 'waterfall') {
@@ -526,6 +541,7 @@ final class ProjectService
             'currentPhase' => $phase,
             'sprintLengthDays' => $sprintLengthDays,
             'wipLimits' => $wipLimits,
+            'hourlyRate' => $hourlyRate,
         ];
     }
 

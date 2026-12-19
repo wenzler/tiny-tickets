@@ -22,6 +22,7 @@ final class ProjectDTO
         public ?string $currentPhase,
         public int $sprintLengthDays,
         public array $wipLimits,
+        public ?float $hourlyRate,
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
@@ -45,6 +46,7 @@ final class ProjectDTO
             }
         }
         $nullable = static fn (string $key): ?string => isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
+        $hourlyRate = isset($data['hourlyRate']) && $data['hourlyRate'] !== '' && is_numeric($data['hourlyRate']) ? (float) $data['hourlyRate'] : null;
         return new self(
             (string) ($data['id'] ?? ''),
             (string) ($data['tenantId'] ?? ''),
@@ -60,6 +62,7 @@ final class ProjectDTO
             $nullable('currentPhase'),
             max(1, (int) ($data['sprintLengthDays'] ?? 10)),
             $limits,
+            $hourlyRate,
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             (bool) ($data['archived'] ?? false),
@@ -83,6 +86,7 @@ final class ProjectDTO
             'currentPhase' => $this->currentPhase,
             'sprintLengthDays' => $this->sprintLengthDays,
             'wipLimits' => $this->wipLimits,
+            'hourlyRate' => $this->hourlyRate,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'archived' => $this->archived,

@@ -43,10 +43,10 @@ Project roles are dedicated and **must be project-scoped** for project-level acc
 
 ## Projects, work items, sprints and roadmap
 
-Shared rules are unchanged from the ported delivery module: unique immutable uppercase project keys (2–10 chars), validated dates/capacity/WIP limits/statuses per methodology, epic/sub-task constraints, work item status validation, forecast stub, and read-only archived projects/items/completed sprints.
+Shared rules are unchanged from the ported delivery module: unique immutable uppercase project keys (2–10 chars), validated dates/capacity/WIP limits/statuses per methodology, epic/sub-task constraints, work item status validation, per-project hourly rate for the cost forecast, and read-only archived projects/items/completed sprints.
 
-- **Portfolio (`#/projects`)** – filterable cards with progress, points, active sprint, forecast and quick links.
-- **Overview (`#/projects/:id`)** – stats, active sprint, cost forecast, methodology/ceremonies, delivery views and a **Why this work exists** panel listing incidents/problems that point at the project.
+- **Portfolio (`#/projects`)** – filterable cards with progress, points, active sprint, forecast (using each project's hourly rate) and quick links.
+- **Overview (`#/projects/:id`)** – stats, active sprint, cost forecast, methodology/ceremonies, delivery views and a **Why this work exists** panel listing incidents/problems that point at the project. The cost forecast uses `hourlyRate` stored on the project when configured, otherwise the tenant/config default.
 - **Backlog (`#/projects/:id/backlog`)**, **Board (`#/projects/:id/board`)** – epics, filters, forms, WIP limits, methodology status columns and permission-gated moves. Kanban WIP limits are configured per known work item status in the project form (selectable status key plus a whole-number limit 0–999; duplicate keys and unknown status IDs are rejected client- and server-side).
 - **Work item detail (`#/work-items/:id`)** – planning fields, epic/parent/children, comments, timeline, breadcrumbs and quick links including ceremonies.
 - **Roadmap (`#/roadmap?projectId=`)** – project-local roadmap view with breadcrumb, timeline bars, undated epics and scoped epic creation.
@@ -86,8 +86,8 @@ Incidents (`TicketDTO`) and problems (`ProblemDTO`) carry optional `projectId` a
 
 ## Configuration, forms, data and lifecycle
 
-- `config/itsm/projects.json` – project types/capabilities/statuses, work item types/statuses, waterfall phases, sprint statuses, planning techniques, checklists/prompts, definition of done, cost forecast and `ceremonyDefinitions`.
-- Forms: `config/forms/{project,work_item,sprint,standup}.json`. The project form's `wipLimits` field is a `key-value` field with `keyOptionsSource: "workItemStatuses"` and numeric value validation, so controlled status identifiers come from metadata rather than free text.
+- `config/itsm/projects.json` – project types/capabilities/statuses, work item types/statuses, waterfall phases, sprint statuses, planning techniques, checklists/prompts, definition of done, global cost-forecast defaults (`costForecast`: currency, hourly rate, hours per point, note) and `ceremonyDefinitions`. Each project can override the blended hourly rate at creation/edit through `hourlyRate` (optional, 0–1,000,000, stored on the project and preserved through transfer/clone); empty falls back to the config default. `GET /api/projects/{id}/forecast` and project list/detail responses include the effective `hourlyRate` and recalculated forecast costs.
+- Forms: `config/forms/{project,work_item,sprint,standup}.json`. The project form includes an optional `hourlyRate` field (help text explains the tenant fallback). The project form's `wipLimits` field is a `key-value` field with `keyOptionsSource: "workItemStatuses"` and numeric value validation, so controlled status identifiers come from metadata rather than free text.
 - Metadata from `ProjectModule::contributeMeta` is gated by plugin enablement and filtered to project-visible data: project catalogs, users, epics/parent items/sprints, projects and projectWorkItems.
 - Tenant files: `workspace_plugins.json`, `projects.json`, `work_items.json`, `sprints.json`, `standups.json`, `standup_sessions.json`, `ceremony_sessions.json` (in-progress sessions plus completed immutable records with definition snapshots and action items).
 - Transfer/export/import/clone includes projects, sprints and work items in blueprints and standups/sessions/ceremony records (including action items and snapshot fields) in full bundles, remapping project/work item/sprint/user references and project-scoped role assignments. Tenant deletion purges all project plugin files.

@@ -36,6 +36,7 @@ function projectFormValues(project) {
     startDate: project.startDate || '',
     targetDate: project.targetDate || '',
     sprintLengthDays: project.sprintLengthDays ?? 10,
+    hourlyRate: project.hourlyRate ?? '',
     currentPhase: project.currentPhase || '',
     wipLimits: project.wipLimits || {},
     description: project.description || '',

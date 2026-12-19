@@ -206,7 +206,7 @@ test('form modal submits and closes, and a link inside a modal closes before nav
 test('knowledge cards open the article modal with attachments (regression)', async () => {
   const article = {
     id: 'kb_1', reference: 'KB-000001', title: 'VPN troubleshooting', summary: 'How to reconnect', body: 'Detailed article body',
-    status: 'published', category: 'troubleshooting', assetIds: [], assets: [], tags: [],
+    status: 'published', category: 'troubleshooting', audience: 'end_user', assetIds: [], assets: [], tags: [],
   };
   let listed = 0;
   stubDataSource({
@@ -220,10 +220,13 @@ test('knowledge cards open the article modal with attachments (regression)', asy
   });
   await renderKnowledgePage({ query: {}, params: {}, isCurrent: () => true });
   const card = await waitFor(() => document.querySelector('[data-action="open-kb"]'));
+  assert.ok(document.querySelector('#kb-audience'), 'knowledge list exposes audience filter');
+  assert.match(card.textContent, /End user/, 'knowledge card shows end-user audience badge');
   card.click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /KB-000001/);
   assert.match(modal.querySelector('.modal-body').textContent, /VPN troubleshooting|Detailed article body/);
+  assert.match(modal.querySelector('.modal-body').textContent, /End user/, 'knowledge article modal shows audience');
   assert.ok(modal.querySelector('[data-attachments-panel]'));
   await waitFor(() => listed > 0);
   assert.ok(listed > 0, 'attachments panel requested the knowledge attachments');

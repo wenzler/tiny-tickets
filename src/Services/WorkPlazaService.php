@@ -344,7 +344,7 @@ final class WorkPlazaService
     public function helpShow(AuthContextDTO $ctx, string $id): array
     {
         $article = $this->knowledgeRepo->find($ctx->tenant->id, $id);
-        if ($article === null || $article->status !== 'published' || $article->archivedAt !== null) {
+        if ($article === null || $article->status !== 'published' || $article->archivedAt !== null || $article->audience !== 'end_user') {
             throw HttpException::notFound('Help article not found.', 'work_plaza_help_not_found');
         }
         return $this->safeHelpArticle($article, true);
@@ -610,7 +610,7 @@ final class WorkPlazaService
         $search = mb_strtolower(trim((string) ($params['search'] ?? '')));
         $rows = [];
         foreach ($this->knowledgeRepo->forTenant($ctx->tenant->id) as $article) {
-            if ($article->status !== 'published' || $article->archivedAt !== null) {
+            if ($article->status !== 'published' || $article->archivedAt !== null || $article->audience !== 'end_user') {
                 continue;
             }
             if ($search !== '' && !str_contains(mb_strtolower($article->title . ' ' . $article->summary . ' ' . $article->body . ' ' . implode(' ', $article->tags)), $search)) {
@@ -631,6 +631,7 @@ final class WorkPlazaService
             'title' => $article->title,
             'summary' => $article->summary,
             'category' => $article->category,
+            'audience' => $article->audience,
             'tags' => $article->tags,
             'publishedAt' => $article->publishedAt,
             'updatedAt' => $article->updatedAt,

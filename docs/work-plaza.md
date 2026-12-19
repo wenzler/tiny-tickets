@@ -11,11 +11,11 @@ Work Plaza is a built-in, tenant-toggleable **plugin/app** (`work_plaza`) in the
 
 ## Permissions and data boundaries
 
-- Any authenticated user in a tenant with Work Plaza enabled can browse eligible offerings, submit requests, view **their own** requests and incidents, read published help articles and see their own feedback invitations.
+- Any authenticated user in a tenant with Work Plaza enabled can browse eligible offerings, submit requests, view **their own** requests and incidents, read published **end-user** help articles and see their own feedback invitations.
 - `My requests` / `My incidents` are strictly scoped to records whose requester email matches the signed-in user. Other users' records, on-behalf requests, other tenants and staff-only records return `404`.
 - Approval inbox is available only to users with `approvals.view`/`decide`/`manage`; it lists pending approval-chain steps assigned to that user/role/group for `service_request` parents. Non-managers receive `403`.
 - Portal projections exclude internal notes, internal timeline events, resolution notes, fulfilment notes, staff-only request/CI details and governance catalogue fields. Only public incident replies/events are returned; internal updates never appear.
-- Published knowledge articles are exposed as portal help summaries/details; draft/in-review/archived articles are not. The staff KCS workspace remains protected separately.
+- Only published knowledge articles whose audience is `end_user` are exposed as portal help summaries/details. Published `internal` (agents-only) articles, drafts, in-review and archived articles are not exposed; internal articles remain available in the staff KCS workspace. The default knowledge audience is `internal`, and staff list/modal views show audience badges plus an audience filter.
 
 ## Surfaces and APIs
 
@@ -35,8 +35,8 @@ Work Plaza is a built-in, tenant-toggleable **plugin/app** (`work_plaza`) in the
 | GET | `/api/plaza/approvals` | Manager approval inbox: pending `service_request` approval steps assigned to the caller, with safe request summary/form data. |
 | POST | `/api/plaza/approvals/{id}/decision` | Approve, reject (reason required) or delegate via the shared approval primitive. Service-request decisions update status, add an audit event and queue a `service_request_decided` outbox email to the requester. |
 | GET | `/api/plaza/feedback` | Own post-closure feedback invitations/responses with tokenised public feedback links for pending/non-expired items. |
-| GET | `/api/plaza/help` | Published self-help article summaries; supports `search`. |
-| GET | `/api/plaza/help/{id}` | Published self-help article body. |
+| GET | `/api/plaza/help` | Published `end_user` self-help article summaries; supports `search`. |
+| GET | `/api/plaza/help/{id}` | Published `end_user` self-help article body; internal/draft articles return `404 work_plaza_help_not_found`. |
 
 ## UI routes and surfaces
 
@@ -47,7 +47,7 @@ Work Plaza uses the plugin shell/sidebar tree at `#/plaza`:
 - **My incidents** (`#/plaza?tab=incidents`) — own incidents with public reply/event timeline, expected dates, feedback prompt where pending, and a reply box that marks automatic reopen.
 - **Approvals** (`#/plaza?tab=approvals`) — pending approvals assigned to the signed-in manager with request summary/form data and approve/reject actions (reject requires a reason).
 - **Feedback** (`#/plaza?tab=feedback`) — own closure feedback invitations and submitted ratings/comments.
-- **Help** (`#/plaza?tab=help`) — searchable published self-help articles.
+- **Help** (`#/plaza?tab=help`) — searchable published `end_user` self-help articles.
 
 The existing Tiny Tickets staff SPA is unchanged; staff still use the full incident/service-request/KCS pages, while Work Plaza is a separately gated app surface.
 
@@ -57,5 +57,5 @@ The demo seeder enables Work Plaza and creates a `Work Plaza verification new st
 
 ## Tests
 
-- PHP (`tests/run.php`): manifest/module/API-prefix ownership and plugin-disabled gating; catalogue eligibility/safe projection; request validation and own scoping; approval-chain creation, manager inbox, reject reason validation, approve/reject status updates, audit events and `service_request_decided` outbox mail; own incident safety (internal notes/resolution notes excluded), public reply auto-reopen; own feedback links; published help only; HTTP overview/request list; demo verification fixture; platform main-app/all-disabled handling.
-- DOM (`tests/dom/work-plaza.test.mjs`): manifest/module/sidebar; offerings search and dynamic form submission; requests detail/follow-up; incidents public timeline/reply; approval reject reason and decision API; feedback/help rendering and help detail.
+- PHP (`tests/run.php`): manifest/module/API-prefix ownership and plugin-disabled gating; catalogue eligibility/safe projection; request validation and own scoping; approval-chain creation, manager inbox, reject reason validation, approve/reject status updates, audit events and `service_request_decided` outbox mail; own incident safety (internal notes/resolution notes excluded), public reply auto-reopen; own feedback links; published end-user help only with published internal articles excluded; HTTP overview/request list; demo verification fixture; platform main-app/all-disabled handling.
+- DOM (`tests/dom/work-plaza.test.mjs`): manifest/module/sidebar; offerings search and dynamic form submission; requests detail/follow-up; incidents public timeline/reply; approval reject reason and decision API; feedback/help rendering and help detail. Knowledge DOM regression coverage also checks audience badges/filter and modal audience display.

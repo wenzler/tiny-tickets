@@ -13,6 +13,7 @@
     { "name": "startDate", "label": "Start date", "type": "date", "col": 4 },
     { "name": "targetDate", "label": "Target date", "type": "date", "col": 4 },
     { "name": "sprintLengthDays", "label": "Sprint length (days)", "type": "number", "col": 4, "min": 1, "max": 60, "default": 10 },
+    { "name": "hourlyRate", "label": "Hourly rate", "type": "number", "col": 4, "min": 0, "step": 0.01, "placeholder": "75", "help": "Blended hourly rate used for this project's cost forecast. Leave empty to use the tenant default." },
     { "name": "currentPhase", "label": "Waterfall phase", "type": "select", "col": 6, "optionsSource": "waterfallPhases", "emptyOption": "Select a phase", "visibleIf": { "field": "type", "equals": "waterfall" } },
     { "name": "wipLimits", "label": "Kanban WIP limits per status", "type": "key-value", "col": 6, "keyOptionsSource": "workItemStatuses", "keyPlaceholder": "Select status", "keyEmptyOption": "Select status", "valueType": "number", "valueMin": 0, "valueMax": 999, "valueStep": 1, "valuePlaceholder": "Limit", "valueError": "Enter a whole-number limit between 0 and 999.", "addLabel": "Add WIP limit", "help": "Choose a known work item status and enter a whole-number limit (0 removes the limit).", "visibleIf": { "field": "type", "equals": "kanban" } },
     { "name": "description", "label": "Description", "type": "textarea", "col": 12, "maxLength": 4000, "rows": 3 }

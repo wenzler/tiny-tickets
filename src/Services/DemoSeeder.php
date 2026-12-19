@@ -479,6 +479,7 @@ final class DemoSeeder
                 'startDate' => $this->date(-28),
                 'targetDate' => $this->date(60),
                 'sprintLengthDays' => 14,
+                'hourlyRate' => 110,
             ]);
 
             $epicActive = $this->app->workItemService->create($ctx, $project->id, [
@@ -1161,6 +1162,7 @@ final class DemoSeeder
                 'startDate' => $this->date(-30),
                 'targetDate' => $this->date(75),
                 'sprintLengthDays' => 14,
+                'hourlyRate' => 95,
             ]);
             $epic = $this->app->workItemService->create($ctx, $project->id, [
                 'title' => 'Give customers clear request status and updates',
@@ -1928,6 +1930,137 @@ final class DemoSeeder
                 'fulfilmentChecklist' => ['Verify justification', 'Grant time-bound role', 'Schedule access expiry review'],
                 'fulfilmentDurationMinutes' => 240,
             ]);
+
+            // Common modern-workplace offerings for end-to-end onboarding/self-service demos.
+            // Each item carries its own cost/currency; item owners can choose a different 3-letter currency per offering.
+            $workplace = $this->groupId('workplace') ?? $this->groupId('servicedesk');
+            $infrastructure = $this->groupId('infrastructure') ?? $this->groupId('servicedesk');
+            $security = $this->groupId('security') ?? $this->groupId('servicedesk');
+            $common = static fn (string $descriptionLabel = 'Details', string $descriptionPlaceholder = '') => [
+                ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12, 'minLength' => 5, 'maxLength' => 160],
+                ['name' => 'description', 'label' => $descriptionLabel, 'type' => 'textarea', 'required' => true, 'col' => 12, 'minLength' => 10, 'maxLength' => 2000, 'rows' => 3, 'placeholder' => $descriptionPlaceholder],
+            ];
+            $modernOfferings = [
+                [
+                    'name' => 'Terminal server access', 'code' => 'terminal-server-access',
+                    'description' => 'Request access to a shared terminal server host pool, published application or privileged jump host.',
+                    'category' => 'access', 'icon' => 'bi-pc-display', 'color' => 'info', 'sortOrder' => 30,
+                    'ownerId' => $this->userId('priya') ?? $this->userId('demo'), 'supportGroupId' => $infrastructure,
+                    'defaultPriority' => 'high', 'cost' => 15.0, 'currency' => 'EUR', 'approvalRequired' => true,
+                    'formFields' => array_merge($common('Business justification'), [
+                        ['name' => 'server', 'label' => 'Terminal server pool', 'type' => 'select', 'required' => true, 'col' => 6, 'options' => [
+                            ['value' => 'rdp-pool', 'label' => 'RDP session host pool'],
+                            ['value' => 'app-pool', 'label' => 'Published application pool'],
+                            ['value' => 'admin-jump', 'label' => 'Privileged jump host'],
+                        ]],
+                        ['name' => 'duration', 'label' => 'Access duration', 'type' => 'select', 'required' => true, 'col' => 6, 'default' => 'day', 'options' => [
+                            ['value' => 'day', 'label' => 'One day'],
+                            ['value' => 'week', 'label' => 'One week'],
+                            ['value' => 'month', 'label' => 'One month'],
+                        ]],
+                    ]),
+                    'fulfilmentChecklist' => ['Verify justification and host pool', 'Add user to approved access group', 'Set expiry review', 'Confirm connection details with requester'],
+                    'fulfilmentDurationMinutes' => 120,
+                ],
+                [
+                    'name' => 'Virtual machine', 'code' => 'virtual-machine',
+                    'description' => 'Provision a cloud or virtualisation host for development, testing or a production workload.',
+                    'category' => 'hardware', 'icon' => 'bi-hdd-rack', 'color' => 'primary', 'sortOrder' => 40,
+                    'ownerId' => $this->userId('lucas') ?? $this->userId('demo'), 'supportGroupId' => $infrastructure,
+                    'defaultPriority' => 'high', 'cost' => 180.0, 'currency' => 'EUR', 'approvalRequired' => true,
+                    'formFields' => array_merge($common('Workload details'), [
+                        ['name' => 'environment', 'label' => 'Environment', 'type' => 'select', 'required' => true, 'col' => 4, 'default' => 'dev', 'options' => [
+                            ['value' => 'dev', 'label' => 'Development'],
+                            ['value' => 'staging', 'label' => 'Staging'],
+                            ['value' => 'production', 'label' => 'Production'],
+                        ]],
+                        ['name' => 'size', 'label' => 'Size', 'type' => 'select', 'required' => true, 'col' => 4, 'default' => 'small', 'options' => [
+                            ['value' => 'small', 'label' => 'Small — 2 vCPU / 4 GB'],
+                            ['value' => 'medium', 'label' => 'Medium — 4 vCPU / 16 GB'],
+                            ['value' => 'large', 'label' => 'Large — 8 vCPU / 32 GB'],
+                        ]],
+                        ['name' => 'os', 'label' => 'Operating system', 'type' => 'select', 'required' => true, 'col' => 4, 'default' => 'ubuntu', 'options' => [
+                            ['value' => 'ubuntu', 'label' => 'Ubuntu Server'],
+                            ['value' => 'windows-server', 'label' => 'Windows Server'],
+                            ['value' => 'rhel', 'label' => 'Red Hat Enterprise Linux'],
+                        ]],
+                    ]),
+                    'fulfilmentChecklist' => ['Approve owner and environment tier', 'Provision VM from approved template', 'Register VM in the CMDB', 'Confirm access and handover notes'],
+                    'fulfilmentDurationMinutes' => 180,
+                ],
+                [
+                    'name' => 'Storage allocation', 'code' => 'storage-allocation',
+                    'description' => 'Request additional block, file or object storage for a team, project or workload.',
+                    'category' => 'service', 'icon' => 'bi-hdd-stack', 'color' => 'info', 'sortOrder' => 50,
+                    'ownerId' => $this->userId('priya') ?? $this->userId('demo'), 'supportGroupId' => $infrastructure,
+                    'defaultPriority' => 'medium', 'cost' => 90.0, 'currency' => 'USD', 'approvalRequired' => true,
+                    'formFields' => array_merge($common('Capacity justification'), [
+                        ['name' => 'capacityGb', 'label' => 'Capacity (GB)', 'type' => 'number', 'required' => true, 'col' => 6, 'min' => 10, 'max' => 4096, 'default' => 100],
+                        ['name' => 'tier', 'label' => 'Storage tier', 'type' => 'select', 'required' => true, 'col' => 6, 'default' => 'standard', 'options' => [
+                            ['value' => 'standard', 'label' => 'Standard'],
+                            ['value' => 'performance', 'label' => 'High performance'],
+                            ['value' => 'archive', 'label' => 'Archive / cold'],
+                        ]],
+                    ]),
+                    'fulfilmentChecklist' => ['Validate capacity and backup tier', 'Allocate storage to requested scope', 'Confirm mount/path details with requester'],
+                    'fulfilmentDurationMinutes' => 90,
+                ],
+                [
+                    'name' => 'Office license', 'code' => 'office-license',
+                    'description' => 'Assign an office productivity license per seat to a starter or existing employee.',
+                    'category' => 'software', 'icon' => 'bi-window-stack', 'color' => 'success', 'sortOrder' => 60,
+                    'ownerId' => $this->userId('emma') ?? $this->userId('demo'), 'supportGroupId' => $workplace,
+                    'defaultPriority' => 'medium', 'cost' => 18.0, 'currency' => 'GBP', 'approvalRequired' => true,
+                    'formFields' => array_merge($common('Who needs the license?'), [
+                        ['name' => 'seats', 'label' => 'Seats', 'type' => 'number', 'required' => true, 'col' => 4, 'min' => 1, 'max' => 500, 'default' => 1],
+                        ['name' => 'licensePlan', 'label' => 'License plan', 'type' => 'select', 'required' => true, 'col' => 8, 'default' => 'standard', 'options' => [
+                            ['value' => 'standard', 'label' => 'Standard office suite'],
+                            ['value' => 'premium', 'label' => 'Premium productivity suite'],
+                        ]],
+                    ]),
+                    'fulfilmentChecklist' => ['Confirm user and seat count', 'Assign license in tenant admin centre', 'Record assigned seats against the user', 'Notify requester'],
+                    'fulfilmentDurationMinutes' => 30,
+                ],
+                [
+                    'name' => 'Email account', 'code' => 'email-account',
+                    'description' => 'Create or update a user mailbox, shared mailbox or room mailbox.',
+                    'category' => 'software', 'icon' => 'bi-envelope-at', 'color' => 'info', 'sortOrder' => 70,
+                    'ownerId' => $this->userId('emma') ?? $this->userId('demo'), 'supportGroupId' => $workplace,
+                    'defaultPriority' => 'medium', 'cost' => 6.0, 'currency' => 'USD', 'approvalRequired' => false,
+                    'formFields' => array_merge($common('Mailbox details'), [
+                        ['name' => 'mailboxType', 'label' => 'Mailbox type', 'type' => 'select', 'required' => true, 'col' => 6, 'default' => 'user', 'options' => [
+                            ['value' => 'user', 'label' => 'User mailbox'],
+                            ['value' => 'shared', 'label' => 'Shared mailbox'],
+                            ['value' => 'room', 'label' => 'Room / resource mailbox'],
+                        ]],
+                        ['name' => 'displayName', 'label' => 'Display name', 'type' => 'text', 'required' => true, 'col' => 6, 'maxLength' => 120],
+                    ]),
+                    'fulfilmentChecklist' => ['Validate mailbox name and owner', 'Create or update mailbox', 'Confirm send/receive test', 'Note account in onboarding record'],
+                    'fulfilmentDurationMinutes' => 30,
+                ],
+                [
+                    'name' => 'AD account', 'code' => 'ad-account',
+                    'description' => 'Create or update an Active Directory / directory user account for a new starter or contractor.',
+                    'category' => 'access', 'icon' => 'bi-person-badge', 'color' => 'warning', 'sortOrder' => 80,
+                    'ownerId' => $this->userId('liam') ?? $this->userId('demo'), 'supportGroupId' => $security,
+                    'defaultPriority' => 'high', 'cost' => 25.0, 'currency' => 'GBP', 'approvalRequired' => true,
+                    'formFields' => array_merge($common('Account details'), [
+                        ['name' => 'username', 'label' => 'Directory username', 'type' => 'text', 'required' => true, 'col' => 6, 'maxLength' => 80, 'placeholder' => 'firstname.lastname'],
+                        ['name' => 'department', 'label' => 'Department', 'type' => 'text', 'required' => true, 'col' => 6, 'maxLength' => 120],
+                    ]),
+                    'fulfilmentChecklist' => ['Verify identity and line manager', 'Create directory account and initial groups', 'Record account in user onboarding inventory', 'Confirm sign-in with requester'],
+                    'fulfilmentDurationMinutes' => 45,
+                ],
+            ];
+            foreach ($modernOfferings as $offering) {
+                $this->app->serviceCatalogService->create($this->ctx, array_merge([
+                    'visibility' => 'public', 'active' => true,
+                    'eligibility' => [],
+                    'entitlement' => ['slaResponseMinutes' => 60, 'slaResolutionMinutes' => 1440],
+                    'approverType' => $offering['approvalRequired'] ? 'manager' : 'none',
+                    'approvalThresholdCost' => null,
+                ], $offering));
+            }
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional catalogue fixtures conflict.
         }
@@ -2615,32 +2748,36 @@ final class DemoSeeder
     private function seedKnowledge(): void
     {
         $defs = [
-            ['Payroll service month-end runbook', 'Operational runbook for the monthly payroll processing window.', 'howto', 0, 'published'],
-            ['Recovering the customer portal after a failed deployment', 'Troubleshooting steps for portal 502 errors after a release.', 'troubleshooting', 1, 'published'],
-            ['VPN reconnect fails after firmware update', 'Known error workaround for recurring VPN disconnects.', 'known-error', 4, 'published'],
-            ['Identity provider sign-in latency troubleshooting', 'Diagnose SSO latency and token validation timeouts.', 'troubleshooting', 2, 'published'],
-            ['Backup job failure triage', 'How to check and retry failed backup jobs in the console.', 'howto', 6, 'published'],
-            ['Email delivery delay checklist', 'Check mail queue backlog, DNS and connector health.', 'troubleshooting', 3, 'published'],
-            ['New starter account provisioning guide', 'Checklist for creating accounts, groups and devices for joiners.', 'howto', 8, 'published'],
-            ['Service desk priority and SLA guide', 'How impact and urgency derive priority and SLA targets.', 'policy', 8, 'published'],
-            ['Database deadlock investigation', 'Capture blocking sessions and identify long-running reporting queries.', 'troubleshooting', 5, 'published'],
-            ['Security alert false-positive review process', 'How to assess and document endpoint security alert exceptions.', 'policy', 14, 'published'],
-            ['E-commerce checkout rollback procedure', 'Steps to roll back a failed storefront deployment safely.', 'howto', 5, 'published'],
-            ['Monitoring duplicate alert cleanup', 'Fix duplicate alert groups in the monitoring stack.', 'troubleshooting', 11, 'published'],
-            ['DNS troubleshooting in the DR data hall', 'Validate resolver configuration after a failover test.', 'troubleshooting', 4, 'in_review'],
-            ['File share access performance checklist', 'Check WAN path, client latency and DFS referrals.', 'howto', 13, 'in_review'],
-            ['Knowledge article style guide (KCS)', 'How to write searchable, reusable KCS articles.', 'policy', 8, 'draft'],
-            ['CI onboarding checklist for asset managers', 'Register new CIs with owner, support group, dates and custom fields.', 'howto', 6, 'draft'],
-            ['Old print server retirement note', 'Historical note for the retired print service.', 'faq', 13, 'archived'],
-            ['Legacy VPN client setup', 'Superseded instructions for the old VPN client.', 'howto', 10, 'archived'],
+            ['Payroll service month-end runbook', 'Operational runbook for the monthly payroll processing window.', 'howto', 0, 'published', 'internal'],
+            ['Recovering the customer portal after a failed deployment', 'Troubleshooting steps for portal 502 errors after a release.', 'troubleshooting', 1, 'published', 'internal'],
+            ['VPN reconnect fails after firmware update', 'Known error workaround for recurring VPN disconnects.', 'known-error', 4, 'published', 'end_user'],
+            ['Identity provider sign-in latency troubleshooting', 'Diagnose SSO latency and token validation timeouts.', 'troubleshooting', 2, 'published', 'internal'],
+            ['Backup job failure triage', 'How to check and retry failed backup jobs in the console.', 'howto', 6, 'published', 'internal'],
+            ['Email delivery delay checklist', 'Check mail queue backlog, DNS and connector health.', 'troubleshooting', 3, 'published', 'internal'],
+            ['New starter account provisioning guide', 'Checklist for creating accounts, groups and devices for joiners.', 'howto', 8, 'published', 'internal'],
+            ['Service desk priority and SLA guide', 'How impact and urgency derive priority and SLA targets.', 'policy', 8, 'published', 'internal'],
+            ['Database deadlock investigation', 'Capture blocking sessions and identify long-running reporting queries.', 'troubleshooting', 5, 'published', 'internal'],
+            ['Security alert false-positive review process', 'How to assess and document endpoint security alert exceptions.', 'policy', 14, 'published', 'internal'],
+            ['E-commerce checkout rollback procedure', 'Steps to roll back a failed storefront deployment safely.', 'howto', 5, 'published', 'internal'],
+            ['Monitoring duplicate alert cleanup', 'Fix duplicate alert groups in the monitoring stack.', 'troubleshooting', 11, 'published', 'internal'],
+            ['DNS troubleshooting in the DR data hall', 'Validate resolver configuration after a failover test.', 'troubleshooting', 4, 'in_review', 'internal'],
+            ['File share access performance checklist', 'Check WAN path, client latency and DFS referrals.', 'howto', 13, 'in_review', 'internal'],
+            ['Knowledge article style guide (KCS)', 'How to write searchable, reusable KCS articles.', 'policy', 8, 'draft', 'internal'],
+            ['CI onboarding checklist for asset managers', 'Register new CIs with owner, support group, dates and custom fields.', 'howto', 6, 'draft', 'internal'],
+            ['Old print server retirement note', 'Historical note for the retired print service.', 'faq', 13, 'archived', 'internal'],
+            ['Legacy VPN client setup', 'Superseded instructions for the old VPN client.', 'howto', 10, 'archived', 'internal'],
+            ['Self-service password reset and MFA setup', 'Reset your password and register a new MFA method from your account settings.', 'faq', 2, 'published', 'end_user'],
+            ['How to request new starter equipment', 'Managers guide to choosing and requesting a laptop, dock and accessories in Work Plaza.', 'howto', 8, 'published', 'end_user'],
         ];
         // Deliberately leave some services without published coverage (e.g. E-commerce, CI/CD Platform) so coverage reporting shows gaps.
-        foreach ($defs as $i => [$title, $summary, $category, $serviceIdx, $status]) {
+        foreach ($defs as $i => [$title, $summary, $category, $serviceIdx, $status, $audience]) {
             $service = $this->services[$serviceIdx % count($this->services)];
-            $body = "Purpose\n" . $summary . "\n\nSteps\n1. Confirm the affected service and current impact in the monitoring dashboard.\n2. Follow the documented checks and capture the result in the ticket timeline.\n3. If the issue persists, escalate to the owning support group and link related incidents or problems.\n4. Update this article after resolution so the next engineer can reuse the fix.\n\nValidation\nConfirm the service is healthy, the requester agrees, and monitoring shows no active alerts.";
+            $body = $audience === 'end_user'
+                ? "Purpose\n" . $summary . "\n\nWhat to do\n1. Follow the steps described in this article from your device or Work Plaza account.\n2. Note any error message or reference shown on screen.\n3. If the problem continues, raise an incident or contact the service desk and include the steps you already tried.\n\nNeed help?\nThe service desk can review your request, confirm your identity and escalate to the owning team when needed."
+                : "Purpose\n" . $summary . "\n\nSteps\n1. Confirm the affected service and current impact in the monitoring dashboard.\n2. Follow the documented checks and capture the result in the ticket timeline.\n3. If the issue persists, escalate to the owning support group and link related incidents or problems.\n4. Update this article after resolution so the next engineer can reuse the fix.\n\nValidation\nConfirm the service is healthy, the requester agrees, and monitoring shows no active alerts.";
             $article = $this->app->knowledgeService->create($this->ctx, [
                 'title' => $title, 'summary' => $summary, 'body' => $body,
-                'category' => $category, 'assetIds' => [$service->id],
+                'category' => $category, 'audience' => $audience, 'assetIds' => [$service->id],
                 'tags' => ['demo', 'kcs', strtolower($category)],
             ]);
             if ($status === 'in_review') {

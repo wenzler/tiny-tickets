@@ -28,10 +28,11 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 
 ## Knowledge management (KCS)
 - Data: `knowledge.json`, references `KB-000001` per tenant.
-- Lifecycle: `draft → in_review → published → archived` (reopen archived to draft), with tags, category and linked service/CIs.
+- Lifecycle: `draft → in_review → published → archived` (reopen archived to draft), with tags, category, linked service/CIs and audience (`internal` — default, agents only — or `end_user`).
+- Visibility/audience: only published `end_user` articles are exposed in Work Plaza Help (`/api/plaza/help`, `/api/plaza/help/{id}`). Published `internal` articles remain in the staff KCS workspace, and Work Plaza returns `404 work_plaza_help_not_found` for internal/draft/in-review/archived articles. Existing records without an audience default safely to `internal`.
 - Roles: `knowledge_manager` (publish/archive/manage), `knowledge_coordinator` (manage), `knowledge_user` (create/view all), and internal service-desk roles with `knowledge.viewPublished`; the KCS workspace is internal only — `service_requester` has no knowledge/KCS permissions or nav entry. Authors can see their drafts.
-- APIs: `GET/POST /api/knowledge`, `GET/PATCH /api/knowledge/{id}`, `POST /api/knowledge/{id}/action`.
-- UI: `#/knowledge`.
+- APIs: `GET/POST /api/knowledge` (supports `search`, `status`, `category`, `assetIds`, `mine`, `audience`), `GET/PATCH /api/knowledge/{id}`, `POST /api/knowledge/{id}/action`.
+- UI: `#/knowledge` list cards and article modals show audience badges, and the list includes an audience filter (`Agents only` / `End user (Work Plaza Help)`). The knowledge form defaults to `Internal — agents only`.
 
 ## Service level management and SLO reporting
 - One SLA matrix per tenant, spread by **CI business criticality × environment** (`slaBaseMinutes` and `slaEnvironmentFactors` in `config/itsm/*.json`), stored in `sla_levels.json` and seeded lazily (4 criticalities × 5 environments by default).

@@ -280,7 +280,7 @@ test('Data management service catalogue admin creates an item with JSON form fie
   modal.querySelector('#cat-fields').value = JSON.stringify([{ name: 'title', label: 'Summary', type: 'text', required: true }, { name: 'equipment', label: 'Equipment', type: 'select', required: true, options: [{ value: 'laptop', label: 'Laptop' }] }]);
   modal.querySelector('#cat-eligibility').value = JSON.stringify({ mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
   modal.querySelector('#cat-cost').value = '850.5';
-  modal.querySelector('#cat-currency').value = 'GBP';
+  modal.querySelector('#cat-currency').value = 'EUR';
   modal.querySelector('#cat-approval').value = '1';
   modal.querySelector('#cat-approver').value = 'manager';
   modal.querySelector('#cat-checklist').value = 'Pick device\nShip device';
@@ -291,6 +291,7 @@ test('Data management service catalogue admin creates an item with JSON form fie
   assert.equal(created[0].formFields.length, 2);
   assert.deepEqual(created[0].eligibility, { mode: 'all', roles: ['app:tiny_tickets:incident_coordinator'] });
   assert.equal(created[0].cost, '850.5');
+  assert.equal(created[0].currency, 'EUR');
   assert.equal(created[0].approvalRequired, true);
   assert.equal(created[0].approverType, 'manager');
   assert.deepEqual(created[0].fulfilmentChecklist, ['Pick device', 'Ship device']);

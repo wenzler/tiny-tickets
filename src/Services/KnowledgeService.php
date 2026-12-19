@@ -20,12 +20,13 @@ final class KnowledgeService
     }
     public function overview(AuthContextDTO $ctx,array $params=[]): array {
         if(!$this->canViewKnowledge($ctx)) throw HttpException::forbidden('You do not have permission to view knowledge articles.');
-        $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??''); $mine=in_array((string)($params['mine']??''),['1','me','true'],true);
+        $search=mb_strtolower(trim((string)($params['search']??''))); $status=(string)($params['status']??''); $category=(string)($params['category']??''); $audience=(string)($params['audience']??''); $mine=in_array((string)($params['mine']??''),['1','me','true'],true);
         $viewAll=$this->canViewAll($ctx); $rows=[];
         foreach($this->articles->forTenant($ctx->tenant->id) as $a){
             if(!$viewAll && $a->status!=='published' && $a->authorId!==$ctx->user->id) continue;
             if($mine && $a->authorId!==$ctx->user->id) continue;
             if($status!==''&&$a->status!==$status) continue; if($category!==''&&$a->category!==$category) continue;
+            if($audience!==''&&$a->audience!==$audience) continue;
             if($search!==''&&!str_contains(mb_strtolower($a->title.' '.$a->summary.' '.$a->body.' '.implode(' ',$a->tags)),$search)) continue;
             $rows[]=$this->transform($a,$viewAll); }
         usort($rows,fn($a,$b)=>strcmp($b['updatedAt'],$a['updatedAt']));
@@ -41,14 +42,14 @@ final class KnowledgeService
     public function create(AuthContextDTO $ctx,array $input): KnowledgeArticleDTO {
         if(!$this->canCreate($ctx)) throw HttpException::forbidden('You do not have permission to create knowledge articles.');
         $errors=[]; $clean=$this->validate($ctx,$input,null,$errors); if($errors!==[]) throw HttpException::validation($errors);
-        $now=Dates::now(); $a=new KnowledgeArticleDTO(Ids::new('kb'),$ctx->tenant->id,$this->sequences->nextKnowledgeNumber($ctx->tenant->id),$clean['title'],$clean['summary'],$clean['body'],$clean['category'],'draft',$clean['assetIds'],$clean['tags'],$ctx->user->id,null,null,null,[],$now,$now);
+        $now=Dates::now(); $a=new KnowledgeArticleDTO(Ids::new('kb'),$ctx->tenant->id,$this->sequences->nextKnowledgeNumber($ctx->tenant->id),$clean['title'],$clean['summary'],$clean['body'],$clean['category'],'draft',$clean['assetIds'],$clean['tags'],$ctx->user->id,null,null,null,[],$now,$now,$clean['audience']);
         $this->event($a,'knowledge_created',$ctx,'Knowledge draft created.'); $this->articles->save($a); return $a;
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): KnowledgeArticleDTO {
         $a=$this->findOrFail($ctx,$id); if(!$this->canManage($ctx,$a)) throw HttpException::forbidden('You do not have permission to edit this article.');
         if($a->status==='archived') throw HttpException::conflict('Archived articles cannot be edited.','knowledge_not_editable');
         $raw=array_merge($a->toArray(),$input); $errors=[]; $clean=$this->validate($ctx,$raw,$a,$errors); if($errors!==[]) throw HttpException::validation($errors);
-        $a->title=$clean['title']; $a->summary=$clean['summary']; $a->body=$clean['body']; $a->category=$clean['category']; $a->assetIds=$clean['assetIds']; $a->tags=$clean['tags']; $a->updatedAt=Dates::now(); $this->event($a,'knowledge_updated',$ctx,'Knowledge article updated.'); $this->articles->save($a); return $a;
+        $a->title=$clean['title']; $a->summary=$clean['summary']; $a->body=$clean['body']; $a->category=$clean['category']; $a->audience=$clean['audience']; $a->assetIds=$clean['assetIds']; $a->tags=$clean['tags']; $a->updatedAt=Dates::now(); $this->event($a,'knowledge_updated',$ctx,'Knowledge article updated.'); $this->articles->save($a); return $a;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): KnowledgeArticleDTO {
         $a=$this->findOrFail($ctx,$id); $action=strtolower(trim((string)($input['action']??''))); $now=Dates::now();
@@ -80,14 +81,15 @@ final class KnowledgeService
         if(mb_strlen($body)<20) $errors['body']='Body must be at least 20 characters.';
         if(mb_strlen($summary)>500) $errors['summary']='Summary must be 500 characters or fewer.';
         $category=trim((string)($raw['category']??'other')); if($this->categories!==null ? !$this->categories->isValid($ctx->tenant->id,'knowledge',$category) : !in_array($category,array_column($this->config->all()['knowledgeCategories']??[],'id'),true)) $errors['category']='Select a valid knowledge category.';
+        $audience=trim((string)($raw['audience']??'internal')); if(!in_array($audience,['internal','end_user'],true)) $errors['audience']='Select a valid knowledge audience.';
         $assetIds=Input::stringList($raw['assetIds']??[]); foreach($assetIds as $id){ if($this->assets->find($ctx->tenant->id,$id)===null){ $errors['assetIds']='One or more configuration items do not exist in this tenant.'; break; } }
         $tags=[]; $rawTags=$raw['tags']??[]; if(is_string($rawTags)) $rawTags=preg_split('/[\s,]+/',$rawTags)??[]; foreach((array)$rawTags as $t){ if(is_string($t)&&trim($t)!=='') $tags[]=mb_substr(trim($t),0,40); }
         if($tags===[] && $summary==='') $tags=[];
-        return ['title'=>$title,'summary'=>$summary,'body'=>$body,'category'=>$category,'assetIds'=>$assetIds,'tags'=>array_values(array_unique($tags))];
+        return ['title'=>$title,'summary'=>$summary,'body'=>$body,'category'=>$category,'audience'=>$audience,'assetIds'=>$assetIds,'tags'=>array_values(array_unique($tags))];
     }
     private function transform(KnowledgeArticleDTO $a,bool $full=false,bool $detail=false): array {
         $assets=[]; foreach($a->assetIds as $id){ $x=$this->assets->find($a->tenantId,$id); if($x!==null) $assets[]=['id'=>$x->id,'ciNumber'=>$x->ciNumber,'name'=>$x->name,'type'=>$x->type]; }
-        $d=['id'=>$a->id,'reference'=>$a->reference,'title'=>$a->title,'summary'=>$a->summary,'category'=>$a->category,'status'=>$a->status,'assetIds'=>$a->assetIds,'assets'=>$assets,'tags'=>$a->tags,'authorId'=>$a->authorId,'publishedAt'=>$a->publishedAt,'archivedAt'=>$a->archivedAt,'createdAt'=>$a->createdAt,'updatedAt'=>$a->updatedAt];
+        $d=['id'=>$a->id,'reference'=>$a->reference,'title'=>$a->title,'summary'=>$a->summary,'category'=>$a->category,'status'=>$a->status,'audience'=>$a->audience,'assetIds'=>$a->assetIds,'assets'=>$assets,'tags'=>$a->tags,'authorId'=>$a->authorId,'publishedAt'=>$a->publishedAt,'archivedAt'=>$a->archivedAt,'createdAt'=>$a->createdAt,'updatedAt'=>$a->updatedAt];
         if($detail){ $d['body']=$a->body; $d['events']=array_map(fn($e)=>$e->toArray(),$a->events); $d['permissions']=['canEdit'=>$full||true,'canPublish'=>true]; }
         return $d;
     }

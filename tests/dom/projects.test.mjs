@@ -204,13 +204,16 @@ test('projects portfolio renders cards, filters through the hash router and crea
   assert.equal(modal.querySelector('input[name="name"]').value, '');
   assert.equal(modal.querySelector('select[name="type"]').value, 'scrum');
   assert.equal(modal.querySelector('select[name="status"]').value, 'active');
+  assert.ok(modal.querySelector('input[name="hourlyRate"]'), 'project creation includes hourly rate');
   modal.querySelector('input[name="name"]').value = 'Orbit Delivery';
   modal.querySelector('input[name="key"]').value = 'ORBIT';
+  modal.querySelector('input[name="hourlyRate"]').value = '125';
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => createdPayload !== null);
   assert.equal(createdPayload.name, 'Orbit Delivery');
   assert.equal(createdPayload.key, 'ORBIT');
   assert.equal(createdPayload.type, 'scrum');
+  assert.equal(createdPayload.hourlyRate, 125);
   await waitFor(() => window.location.hash === '#/projects/prj_new');
   assert.equal(listCalls.length, 1);
 });

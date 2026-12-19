@@ -32,6 +32,19 @@
       "default": "howto"
     },
     {
+      "name": "audience",
+      "label": "Audience",
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "default": "internal",
+      "help": "Only published End users articles appear in Work Plaza Help. Internal articles stay in the staff KCS workspace.",
+      "options": [
+        { "value": "internal", "label": "Internal — agents only" },
+        { "value": "end_user", "label": "End users — Work Plaza Help" }
+      ]
+    },
+    {
       "name": "tags",
       "label": "Tags (comma/space separated)",
       "type": "text",

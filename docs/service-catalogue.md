@@ -6,6 +6,7 @@
 
 - `ServiceCatalogItemDTO` (`src/Dto/ServiceCatalogItemDTO.php`) is persisted per tenant in `service_catalog_items.json` through `JsonServiceCatalogRepository` (`ServiceCatalogRepositoryInterface`). SQLite stores it in the dedicated `service_catalog_items` table / `tenant_documents`.
 - Item fields: `id`, `tenantId`, `name`, `code` (unique slug), `description`, `category`, `icon`, `color`, `visibility` (`public` | `internal` | `hidden`), `sortOrder`, `active`, `ownerId`, `supportGroupId` (required owning support queue), `defaultPriority`, `version`, `formFields`, `eligibility`, `entitlement`, `cost`, `currency`, `approvalRequired`, `approverType`, `approvalThresholdCost`, `fulfilmentChecklist`, `linkedChangeTemplateId`, `referenceKnowledgeArticleId`, `fulfilmentDurationMinutes`, `createdAt`, `updatedAt`.
+- `cost` and `currency` are stored per item; `currency` is an optional 3-letter ISO-style code, so different offerings can use different currencies. `ownerId` records the offering owner for display/governance but does not grant catalogue-edit rights by itself — item management still requires `app:tiny_tickets:service_catalog.manage` and follows the data-approval workflow.
 - `version` increments on every update and is snapshotted into submitted service requests.
 
 ## Forms and validation
@@ -27,7 +28,7 @@
 
 ## Admin and request UI
 
-- Tiny Tickets → Data → Data management → **Service catalogue** tab lists items with their owning support queue and edits item metadata, required support queue, JSON form fields, eligibility JSON, cost, approval policy, checklist and linked references. Pending changes go to Approvals.
+- Tiny Tickets → Data → Data management → **Service catalogue** tab lists items with their owning support queue and cost/currency (displaying each item's own currency), and edits item metadata, required support queue, JSON form fields, eligibility JSON, cost, currency, approval policy, checklist and linked references. Pending changes go to Approvals.
 - Tiny Tickets → Service requests → **New request** loads eligible catalogue items, renders the selected item's fields with FormRenderer, and submits `{ catalogueItemId, formData }`. Falls back to the legacy generic form when no catalogue items exist.
 - Service request detail displays the catalogue snapshot version, estimated cost, approval policy and submitted form data.
 
@@ -37,4 +38,4 @@
 
 ## Demo verification fixtures
 
-The demo seeder creates **New starter onboarding** (public, custom form, cost/currency, manager approval, fulfilment checklist, Workplace support queue) and **Privileged access review** (internal, role-restricted eligibility) so the catalogue admin, dynamic request form, queue ownership and approval workflows can be exercised end-to-end. Demo accounts `demo-user` (requester, own requests only) and `demo-agent` (queue-scoped support agent) exercise visibility and fulfilment.
+The demo seeder creates **New starter onboarding** (public, custom form, cost/currency, manager approval, fulfilment checklist, Workplace support queue) and **Privileged access review** (internal, role-restricted eligibility) so the catalogue admin, dynamic request form, queue ownership and approval workflows can be exercised end-to-end. It also seeds modern-workplace/onboarding offerings: **Terminal server access** (EUR), **Virtual machine** (EUR), **Storage allocation** (USD), **Office license** (GBP, per-seat form field), **Email account** (USD) and **AD account** (GBP), demonstrating per-item forms, owners, support queues and different currencies. Demo accounts `demo-user` (requester, own requests only) and `demo-agent` (queue-scoped support agent) exercise visibility and fulfilment.

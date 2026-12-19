@@ -11,14 +11,16 @@ final class KnowledgeArticleDTO
         public array $tags, public string $authorId, public ?string $reviewerId,
         public ?string $publishedAt, public ?string $archivedAt, public array $events,
         public string $createdAt, public string $updatedAt,
+        public string $audience = 'internal',
     ) {}
     public static function fromArray(array $d): self {
         $ev=[]; foreach(($d['events']??[]) as $e){ if(is_array($e)) $ev[]=TimelineEventDTO::fromArray($e); }
         $n=static fn($k)=>isset($d[$k])&&$d[$k]!==''?(string)$d[$k]:null;
         $l=static function($raw): array { $o=[]; foreach(($raw??[]) as $v){ if(is_string($v)&&$v!==''&&!in_array($v,$o,true)) $o[]=$v; } return $o; };
-        return new self((string)($d['id']??''),(string)($d['tenantId']??''),(string)($d['reference']??''),(string)($d['title']??''),(string)($d['summary']??''),(string)($d['body']??''),(string)($d['category']??'other'),(string)($d['status']??'draft'),$l($d['assetIds']??[]),$l($d['tags']??[]),(string)($d['authorId']??''),$n('reviewerId'),$n('publishedAt'),$n('archivedAt'),$ev,(string)($d['createdAt']??''),(string)($d['updatedAt']??''));
+        $audience=($d['audience']??'')==='end_user'?'end_user':'internal';
+        return new self((string)($d['id']??''),(string)($d['tenantId']??''),(string)($d['reference']??''),(string)($d['title']??''),(string)($d['summary']??''),(string)($d['body']??''),(string)($d['category']??'other'),(string)($d['status']??'draft'),$l($d['assetIds']??[]),$l($d['tags']??[]),(string)($d['authorId']??''),$n('reviewerId'),$n('publishedAt'),$n('archivedAt'),$ev,(string)($d['createdAt']??''),(string)($d['updatedAt']??''),$audience);
     }
     public function toArray(): array {
-        return ['id'=>$this->id,'tenantId'=>$this->tenantId,'reference'=>$this->reference,'title'=>$this->title,'summary'=>$this->summary,'body'=>$this->body,'category'=>$this->category,'status'=>$this->status,'assetIds'=>array_values($this->assetIds),'tags'=>array_values($this->tags),'authorId'=>$this->authorId,'reviewerId'=>$this->reviewerId,'publishedAt'=>$this->publishedAt,'archivedAt'=>$this->archivedAt,'events'=>array_map(fn($e)=>$e->toArray(),$this->events),'createdAt'=>$this->createdAt,'updatedAt'=>$this->updatedAt];
+        return ['id'=>$this->id,'tenantId'=>$this->tenantId,'reference'=>$this->reference,'title'=>$this->title,'summary'=>$this->summary,'body'=>$this->body,'category'=>$this->category,'status'=>$this->status,'audience'=>$this->audience,'assetIds'=>array_values($this->assetIds),'tags'=>array_values($this->tags),'authorId'=>$this->authorId,'reviewerId'=>$this->reviewerId,'publishedAt'=>$this->publishedAt,'archivedAt'=>$this->archivedAt,'events'=>array_map(fn($e)=>$e->toArray(),$this->events),'createdAt'=>$this->createdAt,'updatedAt'=>$this->updatedAt];
     }
 }

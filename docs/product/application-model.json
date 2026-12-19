@@ -2267,7 +2267,7 @@
       "label": "KCS knowledge lifecycle and coverage",
       "status": "partial",
       "componentId": "knowledge",
-      "summary": "Draft/review/published/archived articles linked to services/CIs; basic search and coverage gap reporting; no helpfulness/review freshness/versioning yet.",
+      "summary": "Draft/review/published/archived articles linked to services/CIs with explicit internal (default agents-only) or end_user audience; only published end_user articles surface in Work Plaza Help; basic search, audience filtering and coverage gap reporting; no helpfulness/review freshness/versioning yet.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3275,7 +3275,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3546,7 +3546,9 @@
         "article lifecycle",
         "service/CI coverage",
         "search and categories",
-        "attachments"
+        "attachments",
+        "audience badges and internal/end-user filter",
+        "Work Plaza end-user Help isolation"
       ],
       "roleFit": {
         "service_manager": 2,
@@ -4088,7 +4090,8 @@
         "private standup prep notes, team-decided order, speaker timer and focused current-speaker view",
         "methodology-specific ceremony panels with persisted steps, votes, decisions and work-item refinement",
         "linked incidents/problems as why-work-exists pointers",
-        "ceremony records artifacts page with print/JSON/Markdown export and action items"
+        "ceremony records artifacts page with print/JSON/Markdown export and action items",
+        "per-project hourly rate and cost forecast"
       ],
       "roleFit": {
         "service_manager": 3,
@@ -5595,6 +5598,65 @@
         "service_operations_manager",
         "product_owner",
         "product_area_owner"
+      ]
+    },
+    {
+      "id": "DEC-035",
+      "title": "Knowledge articles carry an explicit internal or end-user audience; Work Plaza Help shows only published end-user articles",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Work Plaza Help exposed every published knowledge article to portal users, including engineer-only runbooks and troubleshooting instructions. The staff KCS workspace is internal, but published status alone was not a safe end-user audience signal.",
+      "decision": "Add an audience field to KnowledgeArticleDTO (internal default = agents only; end_user = published self-help eligible), validate it in KnowledgeService, include it in forms and staff list/modal badges and audience filtering, preserve legacy records as internal, and filter Work Plaza helpList/helpShow to published non-archived end_user articles. Seed demo end-user and internal articles so the boundary is manually verifiable.",
+      "rationale": "Follows agent-KB versus end-user-help separation without removing published staff articles from the KCS workspace, and fails safe for existing and newly created articles.",
+      "alternatives": [
+        "Use a boolean endUserVisible flag instead of an extensible audience field",
+        "Treat all published articles as end-user help",
+        "Move engineer articles into a separate repository"
+      ],
+      "consequences": [
+        "Internal articles remain visible to authorised staff only",
+        "Work Plaza returns 404 for internal/draft/archived help articles",
+        "Staff can filter and identify internal versus end-user articles",
+        "Existing knowledge records without audience load as internal"
+      ],
+      "components": [
+        "knowledge",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
+    },
+    {
+      "id": "DEC-036",
+      "title": "Scope Crepe project hourly rate is configurable at project creation/edit with config fallback",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe cost forecasts used one global configured hourly rate for every project, making per-project blended rates impossible without editing installation config. The project form and data model had no rate override.",
+      "decision": "Add optional nullable hourlyRate to ProjectDTO/project forms and service validation (0–1,000,000), store it in projects.json and preserve it through tenant transfer/clone. Project create/edit accepts the rate; forecast and costForecast metadata resolve the project rate first and otherwise fall back to config/itsm/projects.json costForecast.hourlyRate.",
+      "rationale": "Lets project owners reflect different blended rates in delivery forecasts while keeping backward-compatible defaults for existing projects and tenants.",
+      "alternatives": [
+        "Keep one global installation hourly rate",
+        "Store rate only in project descriptions or external budget tools",
+        "Introduce full rate cards and cost ledgers now"
+      ],
+      "consequences": [
+        "Project creation/edit exposes an optional hourly rate field",
+        "Forecast responses report the effective hourly rate used",
+        "Existing projects without a rate keep using the configured default",
+        "Hourly rate persists through export/import/clone"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core"
+      ],
+      "roles": [
+        "portfolio_manager",
+        "product_owner",
+        "product_area_owner",
+        "service_operations_manager"
       ]
     }
   ]
