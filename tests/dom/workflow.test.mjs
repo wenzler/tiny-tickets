@@ -9,6 +9,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
+const { HttpDataSource } = await import('../../public/assets/js/data/data-source.js');
 
 const taskForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/task.json', import.meta.url), 'utf8'));
 const originalMethods = {};
@@ -189,5 +190,19 @@ test('workflow panel approval modal approves a pending step and requests approva
   assert.deepEqual(requests[0].steps, [
     { approverType: 'user', approverId: 'usr_maya' },
     { approverType: 'user', approverId: 'usr_demo' },
+  ]);
+});
+
+
+test('task and approval list queries pass parent filters as top-level query parameters', async () => {
+  const calls = [];
+  const source = new HttpDataSource({
+    get: async (path, query) => { calls.push([path, query]); return { data: {} }; },
+  });
+  await source.listTasks({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
+  await source.listApprovals({ parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' });
+  assert.deepEqual(calls, [
+    ['/tasks', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
+    ['/approvals', { parentType: 'ticket', parentId: 'tkt_7fb941f6d69e828a' }],
   ]);
 });

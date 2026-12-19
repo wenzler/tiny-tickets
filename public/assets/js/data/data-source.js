@@ -484,12 +484,12 @@ export class HttpDataSource {
   async deleteDrawerNode(id) { return (await this.http.delete(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
   async saveDrawerPage(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/revisions`, payload)).data; }
   async drawerWorkflow(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/workflow`, payload)).data; }
-  async listTasks(params = {}) { return (await this.http.get('/tasks', { params })).data; }
+  async listTasks(params = {}) { return (await this.http.get('/tasks', params)).data; }
   async createTask(payload) { return (await this.http.post('/tasks', payload)).data; }
   async updateTask(id, payload) { return (await this.http.patch(`/tasks/${encodeURIComponent(id)}`, payload)).data; }
   async completeTask(id) { return (await this.http.post(`/tasks/${encodeURIComponent(id)}/complete`, {})).data; }
   async deleteTask(id) { return (await this.http.delete(`/tasks/${encodeURIComponent(id)}`)).data; }
-  async listApprovals(params = {}) { return (await this.http.get('/approvals', { params })).data; }
+  async listApprovals(params = {}) { return (await this.http.get('/approvals', params)).data; }
   async createApproval(payload) { return (await this.http.post('/approvals', payload)).data; }
   async decideApproval(id, payload) { return (await this.http.post(`/approvals/${encodeURIComponent(id)}/decide`, payload)).data; }
   async cancelApproval(id, payload = {}) { return (await this.http.post(`/approvals/${encodeURIComponent(id)}/cancel`, payload)).data; }
