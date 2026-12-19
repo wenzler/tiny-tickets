@@ -33,6 +33,7 @@ final class ProjectService
         private readonly ?TicketRepositoryInterface $tickets = null,
         private readonly ?ProblemRepositoryInterface $problems = null,
         private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
+        private readonly ?Prince2Service $prince2 = null,
     ) {
     }
 
@@ -75,6 +76,267 @@ final class ProjectService
                 'kanban' => count(array_filter($rows, static fn (array $r): bool => $r['type'] === 'kanban')),
                 'waterfall' => count(array_filter($rows, static fn (array $r): bool => $r['type'] === 'waterfall')),
             ],
+        ];
+    }
+
+    /**
+     * Portfolio delivery report rollup across accessible projects, including
+     * progress, points/hours, forecast vs completed cost by currency,
+     * ceremony and decision records, PRINCE2 summaries and linked incident or
+     * problem risks/blockers.
+     *
+     * @return array<string, mixed>
+     */
+    public function portfolioReport(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->access->requireViewAny($ctx);
+        $tenantId = $ctx->tenant->id;
+        $projectId = trim((string) ($params['projectId'] ?? ''));
+        if ($projectId !== '') {
+            $this->access->requireView($ctx, $projectId);
+        }
+        $type = trim((string) ($params['type'] ?? ''));
+        $status = trim((string) ($params['status'] ?? ''));
+        $errors = [];
+        if ($type !== '' && $this->catalog->projectType($type) === null) {
+            $errors['type'] = 'Select a valid project methodology.';
+        }
+        if ($status !== '' && $this->catalog->projectStatus($status) === null) {
+            $errors['status'] = 'Select a valid project status.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $includeArchived = Input::bool($params['includeArchived'] ?? false, false) || $status === 'archived';
+        $accessibleIds = $this->access->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view');
+        $accessibleProjects = [];
+        $allProjects = [];
+        foreach ($this->projects->forTenant($tenantId) as $project) {
+            $allProjects[$project->id] = $project;
+            if ($accessibleIds !== null && !in_array($project->id, $accessibleIds, true)) {
+                continue;
+            }
+            $accessibleProjects[$project->id] = $project;
+        }
+        $allItems = $this->workItems->forTenant($tenantId);
+        $itemsById = [];
+        foreach ($allItems as $item) {
+            if (!$item->archived) {
+                $itemsById[$item->id] = $item;
+            }
+        }
+        $userNames = $this->userNames($tenantId);
+        $availableProjects = [];
+        foreach ($accessibleProjects as $available) {
+            if ($available->archived) {
+                continue;
+            }
+            $availableProjects[] = ['id' => $available->id, 'key' => $available->key, 'name' => $available->name, 'type' => $available->type, 'status' => $available->status];
+        }
+        usort($availableProjects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
+        $rows = [];
+        $totals = [
+            'projects' => 0, 'total' => 0, 'done' => 0, 'inProgress' => 0, 'todo' => 0,
+            'pointsTotal' => 0, 'pointsDone' => 0,
+            'totalHours' => 0.0, 'completedHours' => 0.0, 'remainingHours' => 0.0,
+            'ceremonyRecords' => 0, 'ceremonyDecisions' => 0, 'ceremonyActions' => 0, 'openCeremonyActions' => 0,
+            'incidents' => 0, 'problems' => 0, 'openRisks' => 0, 'blockers' => 0,
+            'prince2Decisions' => 0, 'pendingPrince2Decisions' => 0, 'blockedItems' => 0,
+        ];
+        $currencyTotals = [];
+        foreach ($accessibleProjects as $project) {
+            if ($projectId !== '' && $project->id !== $projectId) {
+                continue;
+            }
+            if ($type !== '' && $project->type !== $type) {
+                continue;
+            }
+            if ($status !== '' && $project->status !== $status) {
+                continue;
+            }
+            if ($project->archived && !$includeArchived) {
+                continue;
+            }
+            $detail = $this->transform($project, $userNames, true, $ctx);
+            $stats = $detail['stats'];
+            $forecast = $detail['forecast'];
+            $blockedItems = 0;
+            foreach ($allItems as $candidate) {
+                if ($candidate->archived || $candidate->projectId !== $project->id || $candidate->dependsOnIds === [] || $this->catalog->isDoneStatus($candidate->status)) {
+                    continue;
+                }
+                $blocked = false;
+                foreach ($candidate->dependsOnIds as $depId) {
+                    $dep = $itemsById[$depId] ?? null;
+                    if ($dep === null || !isset($accessibleProjects[$dep->projectId])) {
+                        continue;
+                    }
+                    if (!$this->catalog->isDoneStatus($dep->status)) {
+                        $blocked = true;
+                        break;
+                    }
+                }
+                if ($blocked) {
+                    $blockedItems++;
+                }
+            }
+            $incidentRows = [];
+            $blockerCount = 0;
+            $riskCount = 0;
+            foreach ($this->linkedIncidents($ctx, $project->id) as $incident) {
+                $open = !in_array(strtolower((string) $incident['status']), ['closed', 'resolved', 'cancelled', 'completed', 'done'], true);
+                $high = in_array(strtolower((string) $incident['priority']), ['critical', 'high'], true);
+                $blocker = $open && $high;
+                $risk = $open && $high;
+                if ($blocker) {
+                    $blockerCount++;
+                }
+                if ($risk) {
+                    $riskCount++;
+                }
+                $incidentRows[] = $incident + ['open' => $open, 'blocker' => $blocker];
+            }
+            $problemRows = [];
+            foreach ($this->linkedProblems($ctx, $project->id) as $problem) {
+                $open = !in_array(strtolower((string) $problem['status']), ['closed', 'resolved', 'cancelled', 'completed', 'done'], true);
+                $high = in_array(strtolower((string) $problem['priority']), ['critical', 'high'], true);
+                $blocker = $open && $high;
+                $risk = $open && $high;
+                if ($blocker) {
+                    $blockerCount++;
+                }
+                if ($risk) {
+                    $riskCount++;
+                }
+                $problemRows[] = $problem + ['open' => $open, 'blocker' => $blocker];
+            }
+            $ceremony = [
+                'records' => 0, 'decisions' => 0, 'actions' => 0, 'openActions' => 0, 'recent' => [],
+            ];
+            foreach (($this->ceremonySessions?->forProject($tenantId, $project->id) ?? []) as $session) {
+                if ($session->status !== 'completed') {
+                    continue;
+                }
+                $ceremony['records']++;
+                $ceremony['decisions'] += count($session->decisionLog);
+                $ceremony['actions'] += count($session->actionItems);
+                $openActions = 0;
+                foreach ($session->actionItems as $action) {
+                    $actionStatus = strtolower((string) ($action['status'] ?? 'open'));
+                    if (!in_array($actionStatus, ['done', 'closed', 'completed'], true)) {
+                        $openActions++;
+                    }
+                }
+                $ceremony['openActions'] += $openActions;
+                $def = $this->catalog->ceremonyDefinition($session->ceremonyId) ?? [];
+                $ceremony['recent'][] = [
+                    'id' => $session->id,
+                    'ceremonyId' => $session->ceremonyId,
+                    'ceremonyLabel' => (string) ($session->definitionSnapshot['label'] ?? $def['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
+                    'completedAt' => $session->completedAt,
+                    'decisions' => count($session->decisionLog),
+                    'actions' => count($session->actionItems),
+                    'openActions' => $openActions,
+                ];
+            }
+            usort($ceremony['recent'], static fn (array $a, array $b): int => strcmp((string) ($b['completedAt'] ?? ''), (string) ($a['completedAt'] ?? '')));
+            $ceremony['recent'] = array_slice($ceremony['recent'], 0, 5);
+            $prince2 = $this->prince2?->reportSummary($tenantId, $project->id) ?? [
+                'enabled' => false, 'products' => 0, 'productsByStatus' => [], 'decisions' => 0,
+                'pendingDecisions' => 0, 'approvedDecisions' => 0, 'rejectedDecisions' => 0,
+                'highRisks' => 0, 'openIssues' => 0,
+            ];
+            $projectType = $this->catalog->projectType($project->type) ?? [];
+            $projectStatus = $this->catalog->projectStatus($project->status) ?? [];
+            $rows[] = [
+                'project' => [
+                    'id' => $project->id,
+                    'key' => $project->key,
+                    'name' => $project->name,
+                    'type' => $project->type,
+                    'typeLabel' => (string) ($projectType['label'] ?? $project->type),
+                    'typeColor' => (string) ($projectType['color'] ?? 'primary'),
+                    'typeIcon' => (string) ($projectType['icon'] ?? 'bi-kanban'),
+                    'status' => $project->status,
+                    'statusLabel' => (string) ($projectStatus['label'] ?? $project->status),
+                    'statusColor' => (string) ($projectStatus['color'] ?? 'secondary'),
+                    'statusIcon' => (string) ($projectStatus['icon'] ?? 'bi-circle'),
+                    'archived' => $project->archived,
+                    'governanceFramework' => $project->governanceFramework,
+                    'currency' => $forecast['currency'],
+                    'configuredCurrency' => $project->currency,
+                    'hourlyRate' => $forecast['hourlyRate'],
+                    'targetDate' => $project->targetDate,
+                    'leadId' => $project->leadId,
+                    'leadName' => $detail['leadName'],
+                ],
+                'stats' => $stats,
+                'forecast' => $forecast,
+                'ceremony' => $ceremony,
+                'prince2' => $prince2,
+                'linked' => [
+                    'incidents' => $incidentRows,
+                    'problems' => $problemRows,
+                    'openRisks' => $riskCount,
+                    'blockers' => $blockerCount,
+                ],
+                'dependencies' => ['blockedItems' => $blockedItems],
+            ];
+            $totals['projects']++;
+            foreach (['total', 'done', 'inProgress', 'todo', 'pointsTotal', 'pointsDone'] as $key) {
+                $totals[$key] += (int) $stats[$key];
+            }
+            $totals['totalHours'] += (float) $forecast['totalHours'];
+            $totals['completedHours'] += (float) $forecast['completedHours'];
+            $totals['remainingHours'] += (float) $forecast['remainingHours'];
+            $totals['ceremonyRecords'] += $ceremony['records'];
+            $totals['ceremonyDecisions'] += $ceremony['decisions'];
+            $totals['ceremonyActions'] += $ceremony['actions'];
+            $totals['openCeremonyActions'] += $ceremony['openActions'];
+            $totals['incidents'] += count($incidentRows);
+            $totals['problems'] += count($problemRows);
+            $totals['openRisks'] += $riskCount;
+            $totals['blockers'] += $blockerCount;
+            $totals['prince2Decisions'] += (int) $prince2['decisions'];
+            $totals['pendingPrince2Decisions'] += (int) $prince2['pendingDecisions'];
+            $totals['blockedItems'] += $blockedItems;
+            $currency = (string) $forecast['currency'];
+            if (!isset($currencyTotals[$currency])) {
+                $currencyTotals[$currency] = [
+                    'currency' => $currency, 'projects' => 0,
+                    'forecastCost' => 0.0, 'completedCost' => 0.0, 'remainingCost' => 0.0,
+                    'totalHours' => 0.0, 'completedHours' => 0.0, 'remainingHours' => 0.0,
+                ];
+            }
+            $currencyTotals[$currency]['projects']++;
+            $currencyTotals[$currency]['forecastCost'] += (float) $forecast['forecastCost'];
+            $currencyTotals[$currency]['completedCost'] += (float) $forecast['completedCost'];
+            $currencyTotals[$currency]['remainingCost'] += (float) $forecast['remainingCost'];
+            $currencyTotals[$currency]['totalHours'] += (float) $forecast['totalHours'];
+            $currencyTotals[$currency]['completedHours'] += (float) $forecast['completedHours'];
+            $currencyTotals[$currency]['remainingHours'] += (float) $forecast['remainingHours'];
+        }
+        usort($rows, static fn (array $a, array $b): int => strnatcasecmp($a['project']['key'], $b['project']['key']));
+        foreach ($totals as $key => $value) {
+            if (is_float($value)) {
+                $totals[$key] = round($value, 2);
+            }
+        }
+        foreach ($currencyTotals as &$currencyRow) {
+            foreach (['forecastCost', 'completedCost', 'remainingCost', 'totalHours', 'completedHours', 'remainingHours'] as $key) {
+                $currencyRow[$key] = round((float) $currencyRow[$key], 2);
+            }
+        }
+        unset($currencyRow);
+        ksort($currencyTotals);
+        return [
+            'generatedAt' => Dates::now(),
+            'projects' => $rows,
+            'availableProjects' => $availableProjects,
+            'total' => count($rows),
+            'totals' => $totals,
+            'currencyTotals' => array_values($currencyTotals),
+            'filters' => ['projectId' => $projectId, 'type' => $type, 'status' => $status],
         ];
     }
 

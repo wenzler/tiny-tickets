@@ -44,6 +44,7 @@ final class ProjectModule implements ModuleInterface
         $router->get('/api/projects', fn (Request $r, array $p = []) => $controller->index($r));
         $router->post('/api/projects', fn (Request $r, array $p = []) => $controller->create($r));
         $router->get('/api/projects/roadmap', fn (Request $r, array $p = []) => $controller->roadmap($r));
+        $router->get('/api/projects/report', fn (Request $r, array $p = []) => $controller->portfolioReport($r));
         $router->get('/api/projects/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->patch('/api/projects/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->get('/api/projects/{id}/access', fn (Request $r, array $p) => $controller->projectAccess($r, $p));

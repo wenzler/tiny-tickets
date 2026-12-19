@@ -545,6 +545,20 @@ final class DemoSeeder
                 'dueDate' => $this->date(-15),
                 'labels' => ['verification', 'done'],
             ]);
+            // Cross-project dependency fixtures: NSP depends on the completed VER
+            // baseline epic (resolved), while the active VER epic depends on the
+            // in-progress NSP portal epic (unresolved cross-project blocker).
+            $nspProject = $this->app->projectsRepo->findByKey($this->tenantId, 'NSP');
+            if ($nspProject !== null) {
+                foreach ($this->app->workItemsRepo->forProject($this->tenantId, $nspProject->id) as $nspItem) {
+                    if ($nspItem->type !== 'epic' || $nspItem->archived) {
+                        continue;
+                    }
+                    $this->app->workItemService->update($ctx, $nspItem->id, ['dependsOnIds' => [$epicDone->id]]);
+                    $this->app->workItemService->update($ctx, $epicActive->id, ['dependsOnIds' => [$nspItem->id]]);
+                    break;
+                }
+            }
 
             // Completed sprint with review checklist and retrospective text.
             $completedSprint = $this->app->sprintService->create($ctx, $project->id, [

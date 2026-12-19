@@ -263,7 +263,8 @@ export function portfolioSidebarBodyHtml({ projects = [], active = 'projects', s
       <div class="tt-tree-label"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>Portfolio</div>
       <div class="tt-tree-links">
         <a class="tt-tree-link${activeClass}" href="#/projects"><i class="bi bi-kanban" aria-hidden="true"></i><span>Projects</span></a>
-        <a class="tt-tree-link${active === 'roadmap' ? ' active' : ''}" href="#/roadmap"><i class="bi bi-signpost-split" aria-hidden="true"></i><span>Roadmap</span></a>
+        <a class="tt-tree-link${active === 'roadmap' ? ' active' : ''}" href="#/portfolio/roadmap"><i class="bi bi-signpost-split" aria-hidden="true"></i><span>Portfolio roadmap</span></a>
+        <a class="tt-tree-link${active === 'report' ? ' active' : ''}" href="#/portfolio/report"><i class="bi bi-clipboard-data" aria-hidden="true"></i><span>Delivery report</span></a>
       </div>
     </div>
     <details class="tt-tree-details" open>
@@ -365,7 +366,8 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   }
   if (id === 'scope_crepe') {
     const projects = Array.isArray(meta.projects) ? meta.projects : [];
-    renderPortfolioSidebar(shell, projects, { active: path.startsWith('/roadmap') ? 'roadmap' : 'projects' });
+    const portfolioActive = path.startsWith('/portfolio/report') ? 'report' : (path.startsWith('/portfolio/roadmap') || path.startsWith('/roadmap') ? 'roadmap' : 'projects');
+    renderPortfolioSidebar(shell, projects, { active: portfolioActive });
     return true;
   }
   if (id === 'doc_drawer') {

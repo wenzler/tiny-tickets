@@ -3298,7 +3298,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate and cost currency (project override with installation fallback) for currency-aware cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers. Project-local Access ACLs add user, support-group and AD/LDAP directory-group entries mapped to project roles, compose with Users-page scoped assignments, preview effective access, warn on manager coverage gaps, enforce project-only permissions without global role overreach and transfer/clone/purge safely.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate and cost currency (project override with installation fallback) for currency-aware cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers. Project-local Access ACLs add user, support-group and AD/LDAP directory-group entries mapped to project roles, compose with Users-page scoped assignments, preview effective access, warn on manager coverage gaps, enforce project-only permissions without global role overreach and transfer/clone/purge safely. Portfolio visibility adds project-local roadmap defaults plus a portfolio roadmap route under Projects with project/methodology/project-status/epic-status filters, explicit cross-project blocked-by/depends-on work-item links with cycle/access validation, dependency view and blocked flags, and a delivery report rollup grouped by project currency with ceremony/decision/action records, PRINCE2 summaries, linked incident/problem risks and blockers, print and JSON/CSV export.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -6057,6 +6057,41 @@
         "LDAP/AD group members gain mapped project access after directory group sync without per-user assignments",
         "Project access changes are audited and coverage warnings highlight missing backup project managers",
         "Project ACLs transfer/clone with reference remapping and are purged on deletion"
+      ]
+    },
+    {
+      "id": "DEC-048",
+      "title": "Add portfolio roadmap filters, cross-project work-item dependencies and delivery report rollups",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe had project-local roadmap views and portfolio cards, but no portfolio-level filtering, explicit cross-project dependencies or aggregated delivery reporting across accessible projects with multi-currency costs.",
+      "decision": "Keep #/roadmap project-local by default (first accessible project when projectId is omitted) and add #/portfolio/roadmap and #/portfolio/report under Projects plus portfolio sidebar links without touching the main Tiny Tickets navigation. Extend WorkItemDTO with dependsOnIds (max 20), validate accessible non-archived targets, self-links and cycles, expose dependsOn/dependents/dependencyBlocked, clean references on delete and remap ids during tenant clone. Extend WorkItemService::roadmap with type/projectStatus/status filters, availableProjects and dependency edges. Add ProjectService::portfolioReport (GET /api/projects/report) returning per-project progress/points/hours, forecast vs completed cost, ceremony/decision/action counts, Prince2Service::reportSummary governance counts, linked incident/problem risks/blockers, blocked items, totals and currencyTotals grouped by currency. Add report UI with print and JSON/CSV export, demo cross-project dependency fixtures, docs and PHP/DOM tests.",
+      "rationale": "Delivery managers can see accessible cross-project milestones, explicit dependency risk and aggregated delivery health without mixing currencies or duplicating project data, while project pages stay focused and project-scoped.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Replace project roadmap with a portfolio route",
+        "Sum projected costs across currencies into one number",
+        "Build a scheduling engine with automatic date propagation",
+        "Store dependency links outside work items without lifecycle cleanup"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Portfolio roadmap filters by accessible project, methodology, project status and epic status with cross-project dependency edges and blockers",
+        "Work items can depend on accessible work items in other projects; cycles, self-links and inaccessible targets are rejected and delete/clone lifecycle is handled",
+        "Delivery report rolls up progress, points/hours, ceremony/decision records, PRINCE2 governance, linked risks/blockers and blocked items",
+        "Cost totals are grouped by project currency and never summed across currencies",
+        "Print, JSON and CSV exports are available and demo fixtures seed resolved and unresolved cross-project dependencies"
       ]
     }
   ]

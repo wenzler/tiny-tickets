@@ -3002,10 +3002,11 @@ a.tt-asset-linked:hover {
   .tt-record-layout { grid-template-columns: 1fr; }
 }
 @media print {
-  .tt-app-rail, .tt-sidebar, .tt-topbar, .tt-footer, .tt-page-head, .tt-record-layout > .tt-record-list, .tt-record-actions { display: none !important; }
+  .tt-app-rail, .tt-sidebar, .tt-topbar, .tt-footer, .tt-page-head, .tt-record-layout > .tt-record-list, .tt-record-actions, .tt-portfolio-report .tt-report-actions, .tt-portfolio-report .tt-breadcrumb, .tt-portfolio-report .btn { display: none !important; }
   .tt-shell.has-app-rail .tt-main { margin-left: 0 !important; }
   .tt-content { padding: 0 !important; }
   body { background: #fff !important; }
+  .tt-portfolio-report .tt-card { break-inside: avoid; box-shadow: none !important; border: 1px solid #bbb !important; }
 }
 
 /* --- Doc Drawer documentation plugin -------------------------------------- */

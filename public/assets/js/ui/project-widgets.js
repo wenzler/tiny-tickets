@@ -183,6 +183,7 @@ export function workItemFormValues(item = {}) {
     dueDate: item.dueDate || '',
     phase: item.phase || '',
     labels: Array.isArray(item.labels) ? item.labels.join(', ') : (item.labels || ''),
+    dependsOnIds: Array.isArray(item.dependsOnIds) ? [...item.dependsOnIds] : [],
     description: item.description || '',
     acceptanceCriteria: item.acceptanceCriteria || '',
   };

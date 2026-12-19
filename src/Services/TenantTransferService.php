@@ -769,27 +769,46 @@ final class TenantTransferService
         }
         $workItemMap = [];
         $counts['workItems'] = 0;
+        $preparedWorkItems = [];
         foreach (($sections['workItems'] ?? []) as $raw) {
             if (!is_array($raw)) {
                 continue;
             }
-            $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
             $mappedProject = $this->mapId($raw['projectId'] ?? null, $projectMap);
             if ($mappedProject === null) {
                 continue;
             }
+            $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
             $newId = Ids::new('wi');
             if ($oldId !== null) {
                 $workItemMap[$oldId] = $newId;
             }
-            $raw['id'] = $newId;
+            $preparedWorkItems[] = ['raw' => $raw, 'newId' => $newId, 'projectId' => $mappedProject];
+        }
+        foreach ($preparedWorkItems as $entry) {
+            $raw = $entry['raw'];
+            $raw['id'] = $entry['newId'];
             $raw['tenantId'] = $realTarget;
-            $raw['projectId'] = $mappedProject;
+            $raw['projectId'] = $entry['projectId'];
             $raw['reporterId'] = $this->mapId($raw['reporterId'] ?? null, $userMap) ?? $ctx->user->id;
             $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
             $raw['epicId'] = $this->mapId($raw['epicId'] ?? null, $workItemMap);
             $raw['parentId'] = $this->mapId($raw['parentId'] ?? null, $workItemMap);
             $raw['sprintId'] = $this->mapId($raw['sprintId'] ?? null, $sprintMap);
+            $remappedDependencies = [];
+            $rawDeps = $raw['dependsOnIds'] ?? [];
+            if (is_array($rawDeps)) {
+                foreach ($rawDeps as $oldDependencyId) {
+                    if (!is_string($oldDependencyId)) {
+                        continue;
+                    }
+                    $mappedDependency = $workItemMap[$oldDependencyId] ?? null;
+                    if ($mappedDependency !== null && !in_array($mappedDependency, $remappedDependencies, true)) {
+                        $remappedDependencies[] = $mappedDependency;
+                    }
+                }
+            }
+            $raw['dependsOnIds'] = $remappedDependencies;
             $comments = [];
             foreach (($raw['comments'] ?? []) as $comment) {
                 if (!is_array($comment)) {

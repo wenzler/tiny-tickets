@@ -15,7 +15,8 @@ const { renderProjectBoardPage } = await import('../../public/assets/js/pages/pr
 const { renderProjectPlanningPage } = await import('../../public/assets/js/pages/project-planning.js');
 const { renderProjectStandupPage } = await import('../../public/assets/js/pages/project-standup.js');
 const { renderSprintReviewPage } = await import('../../public/assets/js/pages/sprint-review.js');
-const { renderRoadmapPage } = await import('../../public/assets/js/pages/roadmap.js');
+const { renderRoadmapPage, renderPortfolioRoadmapPage } = await import('../../public/assets/js/pages/roadmap.js');
+const { renderPortfolioReportPage } = await import('../../public/assets/js/pages/portfolio-report.js');
 const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
 const { renderProjectCeremoniesPage } = await import('../../public/assets/js/pages/project-ceremonies.js');
 const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/pages/project-ceremony-records.js');
@@ -103,6 +104,11 @@ function baseMeta() {
     projectEpics: [{ id: 'wi_epic', label: 'ATL-1 · Portal epic', projectId: 'prj_1', active: true }],
     parentItems: [{ id: 'wi_1', label: 'ATL-2 · Story', projectId: 'prj_1', active: true }],
     projectSprints: [{ id: 'spr_1', label: 'ATL · Sprint 1 (active)', projectId: 'prj_1', active: true }],
+    projectWorkItems: [
+      { id: 'wi_epic', label: 'ATL-1 - Portal epic', projectId: 'prj_1', projectName: 'Atlas Replatform', active: true },
+      { id: 'wi_1', label: 'ATL-2 - Customer sees request status', projectId: 'prj_1', projectName: 'Atlas Replatform', active: true },
+      { id: 'wi_dep_beta', label: 'OPS-4 - Beta dependency', projectId: 'prj_2', projectName: 'Operations Flow', active: true },
+    ],
   };
 }
 
@@ -147,7 +153,7 @@ afterEach(() => {
 
 test('projects module routes load their exported page functions and nav entries', async () => {
   assert.equal(projectsModule.id, 'projects');
-  assert.equal(projectsModule.routes.length, 12);
+  assert.equal(projectsModule.routes.length, 14);
   assert.equal(projectsModule.plugin, 'scope_crepe');
   assert.equal(projectsModule.brand, 'Scope Crepe');
   for (const route of projectsModule.routes) {
@@ -158,9 +164,11 @@ test('projects module routes load their exported page functions and nav entries'
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies/records'));
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/prince2'));
+  assert.ok(projectsModule.routes.some((r) => r.path === '/portfolio/roadmap'));
+  assert.ok(projectsModule.routes.some((r) => r.path === '/portfolio/report'));
   assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('app:scope_crepe:projects.view')));
   assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
-  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap']) {
+  for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap', 'getPortfolioReport']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -193,6 +201,8 @@ test('projects portfolio renders cards, filters through the hash router and crea
   await renderProjectsPage({ query: {}, params: {}, isCurrent: () => true });
   const cards = await waitFor(() => document.querySelectorAll('.tt-project-card'));
   assert.equal(cards.length, 3);
+  assert.ok(document.querySelector('a[href="#/portfolio/roadmap"]'), 'projects page links to the portfolio roadmap');
+  assert.ok(document.querySelector('a[href="#/portfolio/report"]'), 'projects page links to the delivery report');
   assert.match(document.querySelector('.tt-project-list').textContent, /Atlas Replatform/);
   assert.match(document.querySelector('.tt-project-list').textContent, /Forecast £2,550/);
   assert.match(document.querySelector('.tt-project-list').textContent, /Sprint 1 · 1\/3 done/);
@@ -1044,42 +1054,62 @@ test('PRINCE2 governance page renders tailoring, roles, tolerances, processes, p
   assert.deepEqual(calls.decisions[0].body, { action: 'approve', rationale: 'Board approved corrective benefit plan.' });
 });
 
-test('roadmap renders epic timeline bars, undated epics, project filtering and epic creation', async () => {
+test('roadmap defaults to a project-local timeline with dependency view and epic creation', async () => {
+  const dependencyTarget = {
+    id: 'wi_epic2', reference: 'OPS-1', title: 'Undated platform epic', projectId: 'prj_2', projectKey: 'OPS',
+    projectName: 'Operations Flow', status: 'ready', statusLabel: 'Ready', isDone: false,
+  };
   const epics = [
     {
       ...workRow({ id: 'wi_epic', reference: 'ATL-1', type: 'epic', typeLabel: 'Epic', title: 'Portal epic', status: 'in_progress', statusLabel: 'In progress', typeColor: 'purple' }),
       startDate: '2026-01-05', dueDate: '2026-03-31', projectName: 'Atlas Replatform', progress: 50, childCount: 2, doneChildren: 1, childPoints: 8, donePoints: 3, storyPoints: 13,
+      dependsOn: [dependencyTarget], dependsOnIds: ['wi_epic2'], dependencyBlocked: true, dependentCount: 0,
     },
     {
       ...workRow({ id: 'wi_epic2', reference: 'OPS-1', projectId: 'prj_2', projectKey: 'OPS', projectName: 'Operations Flow', type: 'epic', typeLabel: 'Epic', title: 'Undated platform epic', status: 'ready', statusLabel: 'Ready', startDate: null, dueDate: null, assigneeName: null }),
-      progress: 0, childCount: 0, doneChildren: 0, childPoints: 0, donePoints: 0, storyPoints: null,
+      progress: 0, childCount: 0, doneChildren: 0, childPoints: 0, donePoints: 0, storyPoints: null, dependsOn: [], dependsOnIds: [], dependencyBlocked: false,
     },
   ];
-  const projects = [{ id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', permissions: { canWork: true } }, { id: 'prj_2', key: 'OPS', name: 'Operations Flow', permissions: { canWork: true } }];
+  const dependencies = [{
+    from: { id: 'wi_epic', reference: 'ATL-1', title: 'Portal epic', projectId: 'prj_1', projectKey: 'ATL', type: 'epic', status: 'in_progress', statusLabel: 'In progress', isDone: false },
+    to: dependencyTarget, crossProject: true, blocked: true,
+  }];
+  const projects = [
+    { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum', status: 'active', permissions: { canWork: true } },
+    { id: 'prj_2', key: 'OPS', name: 'Operations Flow', type: 'kanban', status: 'active', permissions: { canWork: true } },
+  ];
   const created = [];
   stubDataSource({
     getForm: async (name) => forms[name],
-    getRoadmap: async (params) => { assert.deepEqual(params, {}); return { projects, epics, range: { from: '2026-01-05', to: '2026-03-31' }, total: 2 }; },
+    getRoadmap: async (params) => { assert.deepEqual(params, {}); return { projects, availableProjects: projects, epics, dependencies, range: { from: '2026-01-05', to: '2026-03-31' }, total: 2 }; },
     createWorkItem: async (projectId, payload) => { created.push({ projectId, payload }); return { id: 'wi_new', reference: 'ATL-9', title: payload.title }; },
   });
-  await renderRoadmapPage({ params: {}, query: {}, isCurrent: () => true });
+  await renderRoadmapPage({ params: {}, query: {}, path: '/roadmap', isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
-  await waitFor(() => body.querySelectorAll('.tt-roadmap-row').length === 2);
-  assert.match(body.textContent, /Portal epic/);
-  assert.match(body.textContent, /Undated platform epic/);
+  await waitFor(() => body.querySelectorAll('.tt-roadmap-row').length === 1);
+  assert.match(body.querySelector('.tt-roadmap-list').textContent, /Portal epic/);
+  assert.equal(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic2"]'), null, 'other project epics are not rendered as rows');
+  assert.match(body.textContent, /Blocked by 1 dependency/);
   assert.match(body.textContent, /1 \/ 2 children done/);
   assert.match(body.textContent, /50%/);
-  assert.match(body.textContent, /No dates scheduled/);
   assert.match(body.textContent, /5 Jan 2026/);
   assert.match(body.textContent, /31 Mar 2026/);
   assert.ok(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic"] .tt-roadmap-bar'));
-  assert.equal(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic2"] .tt-roadmap-bar'), null);
+  assert.ok(body.querySelector('[data-epic-dependencies] a[href="#/work-items/wi_epic2"]'));
+  const depTable = body.querySelector('[data-dependency-table]');
+  assert.ok(depTable, 'dependency view table rendered');
+  assert.match(depTable.textContent, /OPS-1/);
+  assert.match(depTable.textContent, /Cross-project/);
+  assert.match(depTable.textContent, /Unresolved blocker/);
+  assert.ok(body.querySelector('a[href="#/portfolio/roadmap"]'));
   assert.ok(body.querySelector('a[href="#/roadmap?projectId=prj_1"]'));
 
   const filter = body.querySelector('#roadmap-project');
-  filter.value = 'prj_1';
+  assert.equal(filter.value, 'prj_1');
+  assert.ok(Array.from(filter.options).some((o) => o.value === 'prj_2'));
+  filter.value = 'prj_2';
   filter.dispatchEvent(new Event('change', { bubbles: true }));
-  assert.equal(window.location.hash, '#/roadmap?projectId=prj_1');
+  assert.equal(window.location.hash, '#/roadmap?projectId=prj_2');
 
   document.querySelector('[data-action="new-epic"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -1094,6 +1124,163 @@ test('roadmap renders epic timeline bars, undated epics, project filtering and e
   assert.equal(created[0].payload.title, 'Launch customer insights');
 });
 
+test('portfolio roadmap filters methodology, project status and epic status and shows cross-project dependencies', async () => {
+  const epics = [
+    {
+      ...workRow({ id: 'wi_epic', reference: 'ATL-1', type: 'epic', typeLabel: 'Epic', title: 'Portal epic', status: 'in_progress', statusLabel: 'In progress' }),
+      startDate: '2026-01-05', dueDate: '2026-03-31', projectName: 'Atlas Replatform', progress: 50, childCount: 2, doneChildren: 1, childPoints: 8, donePoints: 3, storyPoints: 13,
+      dependsOn: [{ id: 'wi_epic2', reference: 'OPS-1', title: 'Platform epic', projectId: 'prj_2', projectKey: 'OPS', projectName: 'Operations Flow', status: 'in_progress', statusLabel: 'In progress', isDone: false }],
+      dependsOnIds: ['wi_epic2'], dependencyBlocked: true, dependentCount: 1,
+    },
+    {
+      ...workRow({ id: 'wi_epic2', reference: 'OPS-1', projectId: 'prj_2', projectKey: 'OPS', projectName: 'Operations Flow', type: 'epic', typeLabel: 'Epic', title: 'Platform epic', status: 'in_progress', statusLabel: 'In progress' }),
+      startDate: '2026-02-01', dueDate: '2026-04-30', progress: 20, childCount: 1, doneChildren: 0, childPoints: 5, donePoints: 0, storyPoints: 5,
+      dependsOn: [], dependsOnIds: [], dependencyBlocked: false, dependentCount: 0,
+    },
+  ];
+  const dependencies = [{
+    from: { id: 'wi_epic', reference: 'ATL-1', title: 'Portal epic', projectId: 'prj_1', projectKey: 'ATL', type: 'epic', status: 'in_progress', statusLabel: 'In progress', isDone: false },
+    to: { id: 'wi_epic2', reference: 'OPS-1', title: 'Platform epic', projectId: 'prj_2', projectKey: 'OPS', type: 'epic', status: 'in_progress', statusLabel: 'In progress', isDone: false },
+    crossProject: true, blocked: true,
+  }];
+  const projects = [
+    { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum', status: 'active', permissions: { canWork: true } },
+    { id: 'prj_2', key: 'OPS', name: 'Operations Flow', type: 'scrum', status: 'active', permissions: { canWork: true } },
+  ];
+  stubDataSource({
+    getRoadmap: async (params) => {
+      assert.deepEqual(params, { type: 'scrum' });
+      return { projects, availableProjects: projects, epics, dependencies, range: { from: '2026-01-05', to: '2026-04-30' }, total: 2 };
+    },
+  });
+  await renderPortfolioRoadmapPage({ params: {}, query: { type: 'scrum' }, path: '/portfolio/roadmap', isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelectorAll('.tt-roadmap-row').length === 2);
+  assert.match(body.textContent, /Portfolio roadmap/);
+  assert.match(body.textContent, /Portal epic/);
+  assert.match(body.textContent, /Platform epic/);
+  assert.ok(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic"] [data-epic-dependencies] a[href="#/work-items/wi_epic2"]'));
+  const edge = body.querySelector('[data-dependency-table] tr[data-cross-project="true"]');
+  assert.ok(edge, 'cross-project dependency row rendered');
+  assert.match(edge.textContent, /ATL-1/);
+  assert.match(edge.textContent, /OPS-1/);
+  assert.match(edge.textContent, /Unresolved blocker/);
+  assert.equal(body.querySelector('#roadmap-type').value, 'scrum');
+  assert.ok(body.querySelector('#roadmap-project-status'));
+  assert.ok(body.querySelector('#roadmap-status'));
+  const statusSelect = body.querySelector('#roadmap-project-status');
+  statusSelect.value = 'active';
+  statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(window.location.hash, '#/portfolio/roadmap?type=scrum&projectStatus=active');
+});
+
+test('portfolio delivery report shows currency-grouped totals, records, risks and print/export actions', async () => {
+  const report = {
+    generatedAt: '2026-02-05T09:30:00.000Z',
+    filters: {},
+    availableProjects: [
+      { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum', status: 'active' },
+      { id: 'prj_2', key: 'OPS', name: 'Operations Flow', type: 'kanban', status: 'active' },
+    ],
+    projects: [
+      {
+        project: {
+          id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', type: 'scrum', typeLabel: 'Scrum', typeColor: 'primary', typeIcon: 'bi-arrow-repeat',
+          status: 'active', statusLabel: 'Active', statusColor: 'success', statusIcon: 'bi-play-circle',
+          archived: false, governanceFramework: 'prince2', currency: 'USD', configuredCurrency: 'USD', hourlyRate: 100, targetDate: '2026-06-30', leadName: 'Dana Demo',
+        },
+        stats: { total: 4, done: 2, inProgress: 1, todo: 1, progress: 50, pointsTotal: 13, pointsDone: 5, activeSprint: { name: 'Sprint 1', doneCount: 1, itemCount: 3 } },
+        forecast: { currency: 'USD', hourlyRate: 100, totalHours: 20, completedHours: 10, remainingHours: 10, forecastCost: 2000, completedCost: 1000, remainingCost: 1000, unestimatedItems: 0 },
+        ceremony: { records: 2, decisions: 3, actions: 4, openActions: 2, recent: [{ id: 'rec1', ceremonyLabel: 'Sprint planning', decisions: 2 }] },
+        prince2: { enabled: true, products: 4, decisions: 2, pendingDecisions: 1, highRisks: 1, openIssues: 1 },
+        linked: {
+          incidents: [{ id: 'inc1', number: '101', title: 'Portal outage', status: 'open', priority: 'critical', open: true, blocker: true }],
+          problems: [{ id: 'prb1', reference: 'PRB-7', title: 'Repeated outage', status: 'open', priority: 'high', open: true, blocker: true }],
+          openRisks: 2, blockers: 2,
+        },
+        dependencies: { blockedItems: 1 },
+      },
+      {
+        project: {
+          id: 'prj_2', key: 'OPS', name: 'Operations Flow', type: 'kanban', typeLabel: 'Kanban', typeColor: 'info', typeIcon: 'bi-columns-gap',
+          status: 'active', statusLabel: 'Active', statusColor: 'success', statusIcon: 'bi-play-circle',
+          archived: false, governanceFramework: 'standard', currency: 'EUR', configuredCurrency: null, hourlyRate: 50, targetDate: null, leadName: 'Milo Member',
+        },
+        stats: { total: 4, done: 1, inProgress: 1, todo: 2, progress: 25, pointsTotal: 8, pointsDone: 3, activeSprint: null },
+        forecast: { currency: 'EUR', hourlyRate: 50, totalHours: 10, completedHours: 2, remainingHours: 8, forecastCost: 500, completedCost: 100, remainingCost: 400, unestimatedItems: 0 },
+        ceremony: { records: 1, decisions: 1, actions: 1, openActions: 0, recent: [] },
+        prince2: { enabled: false, products: 0, decisions: 0, pendingDecisions: 0, highRisks: 0, openIssues: 0 },
+        linked: { incidents: [], problems: [], openRisks: 0, blockers: 0 },
+        dependencies: { blockedItems: 0 },
+      },
+    ],
+    total: 2,
+    totals: {
+      projects: 2, total: 8, done: 3, inProgress: 2, todo: 3, pointsTotal: 21, pointsDone: 8,
+      totalHours: 30, completedHours: 12, remainingHours: 18,
+      ceremonyRecords: 3, ceremonyDecisions: 4, ceremonyActions: 5, openCeremonyActions: 2,
+      incidents: 1, problems: 1, openRisks: 2, blockers: 2, prince2Decisions: 2, pendingPrince2Decisions: 1, blockedItems: 1,
+    },
+    currencyTotals: [
+      { currency: 'EUR', projects: 1, forecastCost: 500, completedCost: 100, remainingCost: 400, totalHours: 10, completedHours: 2, remainingHours: 8 },
+      { currency: 'USD', projects: 1, forecastCost: 2000, completedCost: 1000, remainingCost: 1000, totalHours: 20, completedHours: 10, remainingHours: 10 },
+    ],
+  };
+  let printed = 0;
+  const originalPrint = dom.window.print;
+  dom.window.print = () => { printed += 1; };
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => 'blob:report';
+  URL.revokeObjectURL = () => {};
+  const originalClick = dom.window.HTMLAnchorElement.prototype.click;
+  const downloads = [];
+  dom.window.HTMLAnchorElement.prototype.click = function click() { downloads.push({ download: this.download, href: this.href }); };
+  stubDataSource({
+    getPortfolioReport: async (params) => { assert.deepEqual(params, {}); return report; },
+  });
+  try {
+    await renderPortfolioReportPage({ params: {}, query: {}, path: '/portfolio/report', isCurrent: () => true });
+    const body = await waitFor(() => document.querySelector('[data-page-body]'));
+    await waitFor(() => body.querySelectorAll('[data-report-project]').length === 2);
+    assert.match(body.querySelector('[data-report-summary]').textContent, /Forecast \(USD\)/);
+    assert.match(body.querySelector('[data-report-summary]').textContent, /Forecast \(EUR\)/);
+    assert.match(body.querySelector('[data-report-summary]').textContent, /Delivery progress/);
+    const usd = body.querySelector('[data-report-project="prj_1"]');
+    assert.equal(usd.dataset.reportCurrency, 'USD');
+    assert.match(usd.textContent, /Atlas Replatform/);
+    assert.match(usd.textContent, /PRINCE2/);
+    assert.match(usd.querySelector('[data-report-ceremony]').textContent, /2 completed record\(s\) - 3 decision\(s\) - 4 action\(s\), 2 open/);
+    assert.match(usd.querySelector('[data-report-prince2]').textContent, /4 management product\(s\) - 2 decision\(s\), 1 pending/);
+    assert.match(usd.querySelector('[data-report-linked]').textContent, /2 open linked risk\(s\) - 2 blocker\(s\)/);
+    assert.match(usd.textContent, /Portal outage/);
+    assert.match(usd.textContent, /PRB-7/);
+    assert.match(usd.textContent, /1 item\(s\) blocked by unresolved dependencies/);
+    const eur = body.querySelector('[data-report-project="prj_2"]');
+    assert.equal(eur.dataset.reportCurrency, 'EUR');
+    assert.match(eur.querySelector('[data-report-prince2]').textContent, /not enabled/);
+    assert.ok(body.querySelector('a[href="#/portfolio/roadmap"]'));
+
+    document.querySelector('[data-action="print-report"]').click();
+    assert.equal(printed, 1);
+    document.querySelector('[data-action="export-report-json"]').click();
+    document.querySelector('[data-action="export-report-csv"]').click();
+    assert.equal(downloads.length, 2);
+    assert.match(downloads[0].download, /portfolio-delivery-report-2026-02-05\.json/);
+    assert.match(downloads[1].download, /portfolio-delivery-report-2026-02-05\.csv/);
+
+    const typeFilter = body.querySelector('#report-type');
+    typeFilter.value = 'kanban';
+    typeFilter.dispatchEvent(new Event('change', { bubbles: true }));
+    assert.equal(window.location.hash, '#/portfolio/report?type=kanban');
+  } finally {
+    dom.window.print = originalPrint;
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    dom.window.HTMLAnchorElement.prototype.click = originalClick;
+  }
+});
+
 test('work item detail renders planning fields, child links, comments and timeline and handles move, comment, edit and delete actions', async () => {
   const item = {
     ...workRow(),
@@ -1101,6 +1288,10 @@ test('work item detail renders planning fields, child links, comments and timeli
     parent: null,
     sprint: { id: 'spr_1', name: 'Sprint 1', status: 'active' },
     project: projectHeader(),
+    dependsOnIds: ['wi_dep_beta'],
+    dependsOn: [{ id: 'wi_dep_beta', reference: 'OPS-4', title: 'Beta dependency', status: 'in_progress', statusLabel: 'In progress', isDone: false, projectId: 'prj_2', projectKey: 'OPS', projectName: 'Operations Flow' }],
+    dependencyBlocked: true,
+    dependents: [{ id: 'wi_epic', reference: 'ATL-1', title: 'Portal epic', status: 'in_progress', statusLabel: 'In progress', isDone: false, projectId: 'prj_1', projectKey: 'ATL', projectName: 'Atlas Replatform' }],
     children: [{ id: 'wi_sub', reference: 'ATL-5', title: 'Add empty state illustration', type: 'subtask', status: 'backlog', statusLabel: 'Backlog', statusColor: 'secondary' }],
     comments: [{ id: 'cmt_1', authorId: 'usr_milo', authorName: 'Milo Member', authorRole: 'app:scope_crepe:project_member', body: 'Ready for review.', visibility: 'public', createdAt: '2026-02-04T10:15:00Z' }],
     events: [{ id: 'evt_1', type: 'work_item_moved', at: '2026-02-03T09:00:00Z', actorName: 'Milo Member', message: 'Moved from Ready to In progress.', visibility: 'public' }],
@@ -1128,6 +1319,11 @@ test('work item detail renders planning fields, child links, comments and timeli
   assert.match(body.textContent, /Moved from Ready to In progress/);
   assert.match(body.textContent, /Sprint 1/);
   assert.match(body.textContent, /portal/);
+  assert.match(body.textContent, /Blocked by dependency/);
+  assert.ok(body.querySelector('a[href="#/work-items/wi_dep_beta"]'));
+  assert.match(body.textContent, /Beta dependency/);
+  assert.match(body.textContent, /Blocks \/ required by/);
+  assert.ok(body.querySelector('a[href="#/portfolio/roadmap?projectId=prj_1"]'));
   const breadcrumb = body.querySelector('.tt-breadcrumb').textContent.replace(/\s+/g, ' ');
   assert.match(breadcrumb, /Projects\s*\/\s*ATL · Atlas Replatform\s*\/\s*Sprint 1\s*\/\s*ATL-1 · Portal epic\s*\/\s*ATL-2/);
   assert.ok(body.querySelector('a[href="#/work-items/wi_epic"]'));
@@ -1157,11 +1353,15 @@ test('work item detail renders planning fields, child links, comments and timeli
   assert.equal(modal.querySelector('select[name="sprintId"]').value, 'spr_1');
   assert.equal(modal.querySelector('input[name="storyPoints"]').value, '5');
   assert.equal(modal.querySelector('input[name="labels"]').value, 'portal, customer');
+  const depCheckbox = modal.querySelector('input[name="dependsOnIds"][value="wi_dep_beta"]');
+  assert.ok(depCheckbox, 'work item form lists dependency candidates');
+  assert.equal(depCheckbox.checked, true, 'existing dependency is selected in the edit form');
   modal.querySelector('input[name="title"]').value = 'Customer tracks request status';
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => calls.updates.length === 1);
   assert.equal(calls.updates[0].id, 'wi_1');
   assert.equal(calls.updates[0].payload.title, 'Customer tracks request status');
+  assert.deepEqual(calls.updates[0].payload.dependsOnIds, ['wi_dep_beta']);
   await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-action="delete-item"]').click();

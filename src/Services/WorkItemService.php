@@ -86,7 +86,7 @@ final class WorkItemService
             if ($search !== '' && !str_contains(mb_strtolower($item->reference . ' ' . $item->title . ' ' . $item->description), $search)) {
                 continue;
             }
-            $rows[] = $this->transform($item, $refs, false);
+            $rows[] = $this->transform($item, $refs, false, $ctx);
         }
         usort($rows, static function (array $a, array $b): int {
             return strnatcasecmp($a['projectKey'], $b['projectKey'])
@@ -129,7 +129,7 @@ final class WorkItemService
             $items = array_values(array_filter($boardItems, static fn (WorkItemDTO $i): bool => $i->status === $statusId));
             usort($items, static fn (WorkItemDTO $a, WorkItemDTO $b): int => ($a->rank <=> $b->rank) ?: ($a->number <=> $b->number));
             $wipLimit = $this->catalog->supports($project->type, 'wipLimits') ? ($project->wipLimits[$statusId] ?? null) : null;
-            $rows = array_map(fn (WorkItemDTO $item): array => $this->transform($item, $refs, false), $items);
+            $rows = array_map(fn (WorkItemDTO $item): array => $this->transform($item, $refs, false, $ctx), $items);
             $columns[] = [
                 'id' => $statusId,
                 'label' => (string) ($status['label'] ?? $statusId),
@@ -172,7 +172,7 @@ final class WorkItemService
             if ($item->archived) {
                 continue;
             }
-            $row = $this->transform($item, $refs, false);
+            $row = $this->transform($item, $refs, false, $ctx);
             $rows[] = $row;
             if ($item->type === 'epic') {
                 $epics[] = $row;
@@ -201,8 +201,26 @@ final class WorkItemService
         if ($projectId !== '') {
             $this->access->requireView($ctx, $projectId);
         }
+        $methodology = trim((string) ($params['type'] ?? ''));
+        $projectStatus = trim((string) ($params['projectStatus'] ?? ''));
+        $epicStatus = trim((string) ($params['status'] ?? ''));
+        $errors = [];
+        if ($methodology !== '' && $this->catalog->projectType($methodology) === null) {
+            $errors['type'] = 'Select a valid project methodology.';
+        }
+        if ($projectStatus !== '' && $this->catalog->projectStatus($projectStatus) === null) {
+            $errors['projectStatus'] = 'Select a valid project status.';
+        }
+        if ($epicStatus !== '' && $this->catalog->workItemStatus($epicStatus) === null) {
+            $errors['status'] = 'Select a valid work item status.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+
         $accessibleIds = $this->access->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view');
-        $projectsById = [];
+        $allProjects = [];
+        $filteredProjects = [];
         foreach ($this->projects->forTenant($tenantId) as $project) {
             if ($accessibleIds !== null && !in_array($project->id, $accessibleIds, true)) {
                 continue;
@@ -210,26 +228,90 @@ final class WorkItemService
             if ($project->archived) {
                 continue;
             }
+            $allProjects[$project->id] = $project;
             if ($projectId !== '' && $project->id !== $projectId) {
                 continue;
             }
-            $projectsById[$project->id] = $project;
+            if ($methodology !== '' && $project->type !== $methodology) {
+                continue;
+            }
+            if ($projectStatus !== '' && $project->status !== $projectStatus) {
+                continue;
+            }
+            $filteredProjects[$project->id] = $project;
         }
         $all = $this->items->forTenant($tenantId);
         $refs = $this->refs($tenantId, $all);
-        $epics = [];
+        $allItemsById = [];
+        foreach ($all as $candidate) {
+            if (!$candidate->archived) {
+                $allItemsById[$candidate->id] = $candidate;
+            }
+        }
+        $depRow = function (WorkItemDTO $dep) use ($refs): array {
+            $project = $refs['projects'][$dep->projectId] ?? null;
+            $statusDef = $this->catalog->workItemStatus($dep->status) ?? [];
+            return [
+                'id' => $dep->id,
+                'reference' => $dep->reference,
+                'title' => $dep->title,
+                'type' => $dep->type,
+                'status' => $dep->status,
+                'statusLabel' => (string) ($statusDef['label'] ?? $dep->status),
+                'isDone' => $this->catalog->isDoneStatus($dep->status),
+                'projectId' => $dep->projectId,
+                'projectKey' => $project?->key ?? '',
+                'projectName' => $project?->name ?? '',
+            ];
+        };
+        $depsFor = function (WorkItemDTO $item) use ($allItemsById, $allProjects, $depRow): array {
+            $out = [];
+            foreach ($item->dependsOnIds as $depId) {
+                $dep = $allItemsById[$depId] ?? null;
+                if ($dep === null || !isset($allProjects[$dep->projectId])) {
+                    continue;
+                }
+                $out[] = $depRow($dep);
+            }
+            return $out;
+        };
         $projects = [];
-        $min = null;
-        $max = null;
-        foreach ($projectsById as $project) {
+        foreach ($filteredProjects as $project) {
             $projects[] = $this->projectHeader($project) + [
                 'capabilities' => $this->catalog->capabilities($project->type),
                 'permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived],
             ];
         }
         usort($projects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
+        $availableProjects = [];
+        foreach ($allProjects as $project) {
+            $availableProjects[] = $this->projectHeader($project) + ['status' => $project->status];
+        }
+        usort($availableProjects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
+        $epics = [];
+        $edges = [];
+        $min = null;
+        $max = null;
         foreach ($all as $item) {
-            if ($item->archived || $item->type !== 'epic' || !isset($projectsById[$item->projectId])) {
+            if ($item->archived || !isset($filteredProjects[$item->projectId])) {
+                continue;
+            }
+            $deps = $depsFor($item);
+            if ($deps !== []) {
+                $from = $depRow($item);
+                foreach ($deps as $to) {
+                    $edges[] = [
+                        'from' => $from,
+                        'to' => $to,
+                        'crossProject' => $from['projectId'] !== $to['projectId'],
+                        'blocked' => !$to['isDone'],
+                    ];
+                }
+            }
+            if ($item->type !== 'epic') {
+                continue;
+            }
+            if ($epicStatus !== '' && $item->status !== $epicStatus) {
                 continue;
             }
             $children = array_values(array_filter($all, static fn (WorkItemDTO $i): bool => !$i->archived && $i->epicId === $item->id && $i->id !== $item->id));
@@ -241,13 +323,17 @@ final class WorkItemService
                     $donePoints += (int) ($child->storyPoints ?? 0);
                 }
             }
-            $row = $this->transform($item, $refs, false);
+            $row = $this->transform($item, $refs, false, $ctx);
             $row['progress'] = count($children) > 0 ? (int) round(($doneChildren / count($children)) * 100) : ($this->catalog->isDoneStatus($item->status) ? 100 : 0);
             $row['childCount'] = count($children);
             $row['doneChildren'] = $doneChildren;
             $row['childPoints'] = $points;
             $row['donePoints'] = $donePoints;
-            $row['projectName'] = $projectsById[$item->projectId]->name;
+            $row['projectName'] = $filteredProjects[$item->projectId]->name;
+            $row['dependsOn'] = $deps;
+            $row['dependsOnIds'] = array_column($deps, 'id');
+            $row['dependencyBlocked'] = !$this->catalog->isDoneStatus($item->status) && count(array_filter($deps, static fn (array $d): bool => !$d['isDone'])) > 0;
+            $row['dependentCount'] = count(array_filter($all, static fn (WorkItemDTO $i): bool => !$i->archived && isset($allProjects[$i->projectId]) && in_array($item->id, $i->dependsOnIds, true)));
             $epics[] = $row;
             if ($item->startDate !== null && ($min === null || $item->startDate < $min)) {
                 $min = $item->startDate;
@@ -262,11 +348,23 @@ final class WorkItemService
             $bStart = $b['startDate'] ?? '9999-12-31';
             return strcmp($aStart, $bStart) ?: strnatcasecmp($a['reference'], $b['reference']);
         });
+        usort($edges, static function (array $a, array $b): int {
+            return strnatcasecmp($a['from']['reference'], $b['from']['reference'])
+                ?: strnatcasecmp($a['to']['reference'], $b['to']['reference']);
+        });
         return [
             'epics' => $epics,
             'projects' => $projects,
+            'availableProjects' => $availableProjects,
+            'dependencies' => $edges,
             'range' => ['from' => $min, 'to' => $max],
             'total' => count($epics),
+            'filters' => [
+                'projectId' => $projectId,
+                'type' => $methodology,
+                'projectStatus' => $projectStatus,
+                'status' => $epicStatus,
+            ],
         ];
     }
 
@@ -331,6 +429,7 @@ final class WorkItemService
             $now,
             $now,
             false,
+            $clean['dependsOnIds'],
         );
         $this->event($item, 'work_item_created', $ctx, 'Work item created.', $now);
         $this->items->save($item);
@@ -347,6 +446,22 @@ final class WorkItemService
             throw HttpException::conflict('Archived work items are read-only.', 'work_item_archived');
         }
         $previous = WorkItemDTO::fromArray($item->toArray());
+        if (array_key_exists('dependsOnIds', $input)) {
+            $inputDeps = $this->dependencyInput($input['dependsOnIds']);
+            $hidden = [];
+            foreach ($item->dependsOnIds as $depId) {
+                if (in_array($depId, $inputDeps, true)) {
+                    continue;
+                }
+                $dep = $this->items->find($ctx->tenant->id, $depId);
+                if ($dep !== null && !$this->access->canView($ctx, $dep->projectId)) {
+                    $hidden[] = $depId;
+                }
+            }
+            if ($hidden !== []) {
+                $input['dependsOnIds'] = array_values(array_unique(array_merge($inputDeps, $hidden)));
+            }
+        }
         $raw = array_merge($item->toArray(), $input);
         $errors = [];
         $clean = $this->validate($ctx, $raw, $project, $item, $errors);
@@ -371,6 +486,7 @@ final class WorkItemService
         $item->labels = $clean['labels'];
         $item->acceptanceCriteria = $clean['acceptanceCriteria'];
         $item->phase = $clean['phase'];
+        $item->dependsOnIds = $clean['dependsOnIds'];
         if ($this->catalog->isDoneStatus($item->status)) {
             $item->completedAt = $item->completedAt ?? Dates::now();
         } else {
@@ -459,9 +575,21 @@ final class WorkItemService
         $deletedIds = [$item->id => true];
         // Remove nested sub-tasks first.
         $all = $this->items->forProject($tenantId, $item->projectId);
+        $tenantAll = $this->items->forTenant($tenantId);
         foreach ($all as $row) {
             if ($row->parentId === $item->id) {
                 $deletedIds[$row->id] = true;
+            }
+        }
+        // Include sub-tasks of nested sub-tasks in the deletion set.
+        $changedNested = true;
+        while ($changedNested) {
+            $changedNested = false;
+            foreach ($all as $row) {
+                if (!isset($deletedIds[$row->id]) && $row->parentId !== null && isset($deletedIds[$row->parentId])) {
+                    $deletedIds[$row->id] = true;
+                    $changedNested = true;
+                }
             }
         }
         $deletedItems = [];
@@ -473,18 +601,25 @@ final class WorkItemService
         foreach (array_keys($deletedIds) as $deletedId) {
             $this->items->delete($tenantId, (string) $deletedId);
         }
-        // Clear references so no item points at a deleted epic or parent.
-        foreach ($all as $row) {
+        // Clear references so no item points at a deleted epic, parent or dependency.
+        foreach ($tenantAll as $row) {
             if (isset($deletedIds[$row->id])) {
                 continue;
             }
             $changed = false;
-            if ($item->type === 'epic' && $row->epicId === $item->id) {
-                $row->epicId = null;
-                $changed = true;
+            if ($row->projectId === $item->projectId) {
+                if ($item->type === 'epic' && $row->epicId === $item->id) {
+                    $row->epicId = null;
+                    $changed = true;
+                }
+                if ($row->parentId !== null && isset($deletedIds[$row->parentId])) {
+                    $row->parentId = null;
+                    $changed = true;
+                }
             }
-            if ($row->parentId !== null && isset($deletedIds[$row->parentId])) {
-                $row->parentId = null;
+            $remaining = array_values(array_filter($row->dependsOnIds, static fn (string $depId): bool => !isset($deletedIds[$depId])));
+            if (count($remaining) !== count($row->dependsOnIds)) {
+                $row->dependsOnIds = $remaining;
                 $changed = true;
             }
             if ($changed) {
@@ -549,6 +684,31 @@ final class WorkItemService
         $epic = $item->epicId !== null ? ($refs['items'][$item->epicId] ?? null) : null;
         $parent = $item->parentId !== null ? ($refs['items'][$item->parentId] ?? null) : null;
         $sprint = $item->sprintId !== null ? ($refs['sprints'][$item->sprintId] ?? null) : null;
+        $accessibleIds = $ctx !== null ? $this->access->accessibleProjectIds($ctx, 'app:scope_crepe:projects.view') : null;
+        $dependencies = [];
+        foreach ($item->dependsOnIds as $depId) {
+            $dep = $refs['items'][$depId] ?? null;
+            if ($dep === null || $dep->archived) {
+                continue;
+            }
+            if ($accessibleIds !== null && !in_array($dep->projectId, $accessibleIds, true)) {
+                continue;
+            }
+            $depProject = $refs['projects'][$dep->projectId] ?? null;
+            $depStatusDef = $this->catalog->workItemStatus($dep->status) ?? [];
+            $dependencies[] = [
+                'id' => $dep->id,
+                'reference' => $dep->reference,
+                'title' => $dep->title,
+                'type' => $dep->type,
+                'status' => $dep->status,
+                'statusLabel' => (string) ($depStatusDef['label'] ?? $dep->status),
+                'isDone' => $this->catalog->isDoneStatus($dep->status),
+                'projectId' => $dep->projectId,
+                'projectKey' => $depProject?->key ?? '',
+                'projectName' => $depProject?->name ?? '',
+            ];
+        }
         $data = [
             'id' => $item->id,
             'projectId' => $item->projectId,
@@ -593,6 +753,9 @@ final class WorkItemService
             'startDate' => $item->startDate,
             'dueDate' => $item->dueDate,
             'labels' => $item->labels,
+            'dependsOnIds' => array_column($dependencies, 'id'),
+            'dependsOn' => $dependencies,
+            'dependencyBlocked' => !$this->catalog->isDoneStatus($item->status) && count(array_filter($dependencies, static fn (array $d): bool => !$d['isDone'])) > 0,
             'acceptanceCriteria' => $item->acceptanceCriteria,
             'phase' => $item->phase,
             'phaseLabel' => $item->phase !== null ? (string) ($this->catalog->waterfallPhase($item->phase)['label'] ?? $item->phase) : null,
@@ -618,6 +781,30 @@ final class WorkItemService
                     ];
                 }
             }
+            $dependents = [];
+            foreach ($refs['items'] as $candidate) {
+                if ($candidate->archived || $candidate->id === $item->id || !in_array($item->id, $candidate->dependsOnIds, true)) {
+                    continue;
+                }
+                if ($accessibleIds !== null && !in_array($candidate->projectId, $accessibleIds, true)) {
+                    continue;
+                }
+                $candidateProject = $refs['projects'][$candidate->projectId] ?? null;
+                $candidateStatusDef = $this->catalog->workItemStatus($candidate->status) ?? [];
+                $dependents[] = [
+                    'id' => $candidate->id,
+                    'reference' => $candidate->reference,
+                    'title' => $candidate->title,
+                    'type' => $candidate->type,
+                    'status' => $candidate->status,
+                    'statusLabel' => (string) ($candidateStatusDef['label'] ?? $candidate->status),
+                    'isDone' => $this->catalog->isDoneStatus($candidate->status),
+                    'projectId' => $candidate->projectId,
+                    'projectKey' => $candidateProject?->key ?? '',
+                    'projectName' => $candidateProject?->name ?? '',
+                ];
+            }
+            $data['dependents'] = $dependents;
             $data['epic'] = $epic !== null ? ['id' => $epic->id, 'reference' => $epic->reference, 'title' => $epic->title, 'status' => $epic->status] : null;
             $data['parent'] = $parent !== null ? ['id' => $parent->id, 'reference' => $parent->reference, 'title' => $parent->title, 'type' => $parent->type] : null;
             $data['children'] = $children;
@@ -713,6 +900,10 @@ final class WorkItemService
             if (!$row->archived) {
                 $projectItems[$row->id] = $row;
             }
+        }
+        $tenantItems = [];
+        foreach ($this->items->forTenant($tenantId) as $row) {
+            $tenantItems[$row->id] = $row;
         }
 
         $parentId = trim((string) ($raw['parentId'] ?? ''));
@@ -819,6 +1010,39 @@ final class WorkItemService
             $labels = array_slice($labels, 0, 20);
         }
 
+        $dependsOnIds = [];
+        foreach ($this->dependencyInput($raw['dependsOnIds'] ?? []) as $depId) {
+            if ($existing !== null && $depId === $existing->id) {
+                $errors['dependsOnIds'] = 'A work item cannot depend on itself.';
+                continue;
+            }
+            $dep = $tenantItems[$depId] ?? null;
+            $existingDependency = $existing !== null && in_array($depId, $existing->dependsOnIds, true);
+            if ($dep === null || $dep->archived || (!$existingDependency && !$this->access->canView($ctx, $dep->projectId))) {
+                $errors['dependsOnIds'] = 'Select dependency targets from accessible, non-archived work items.';
+                continue;
+            }
+            if (!in_array($depId, $dependsOnIds, true)) {
+                $dependsOnIds[] = $depId;
+            }
+        }
+        if (count($dependsOnIds) > 20) {
+            $errors['dependsOnIds'] = 'A work item can depend on at most 20 items.';
+            $dependsOnIds = array_slice($dependsOnIds, 0, 20);
+        }
+        if (!isset($errors['dependsOnIds']) && $existing !== null && $dependsOnIds !== []) {
+            $graph = [];
+            foreach ($tenantItems as $row) {
+                if (!$row->archived) {
+                    $graph[$row->id] = $row->dependsOnIds;
+                }
+            }
+            $graph[$existing->id] = $dependsOnIds;
+            if ($this->wouldCreateDependencyCycle($graph, $existing->id, $dependsOnIds)) {
+                $errors['dependsOnIds'] = 'Dependency links cannot form a cycle.';
+            }
+        }
+
         $phase = trim((string) ($raw['phase'] ?? ''));
         $phase = $phase !== '' ? $phase : null;
         if ($phase !== null) {
@@ -845,6 +1069,7 @@ final class WorkItemService
             'startDate' => $startDate,
             'dueDate' => $dueDate,
             'labels' => $labels,
+            'dependsOnIds' => $dependsOnIds,
             'acceptanceCriteria' => $acceptance,
             'phase' => $phase,
         ];
@@ -887,6 +1112,57 @@ final class WorkItemService
             return null;
         }
         return round($float, 2);
+    }
+
+    /** @return string[] */
+    private function dependencyInput(mixed $rawDeps): array
+    {
+        if (is_string($rawDeps)) {
+            $decoded = json_decode($rawDeps, true);
+            $rawDeps = is_array($decoded) ? $decoded : explode(',', $rawDeps);
+        }
+        if (!is_array($rawDeps)) {
+            return [];
+        }
+        $out = [];
+        foreach ($rawDeps as $depId) {
+            if (!is_string($depId) && !is_int($depId)) {
+                continue;
+            }
+            $depId = trim((string) $depId);
+            if ($depId !== '' && !in_array($depId, $out, true)) {
+                $out[] = $depId;
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string, string[]> $graph */
+    private function wouldCreateDependencyCycle(array $graph, string $itemId, array $dependsOnIds): bool
+    {
+        foreach ($dependsOnIds as $depId) {
+            $stack = [$depId];
+            $seen = [];
+            while ($stack !== []) {
+                $current = array_pop($stack);
+                if (!is_string($current)) {
+                    continue;
+                }
+                if ($current === $itemId) {
+                    return true;
+                }
+                if (isset($seen[$current])) {
+                    continue;
+                }
+                $seen[$current] = true;
+                foreach (($graph[$current] ?? []) as $next) {
+                    if (is_string($next)) {
+                        $stack[] = $next;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private function rawDate(mixed $value): ?string

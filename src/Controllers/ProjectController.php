@@ -121,6 +121,13 @@ final class ProjectController
         return Response::json(['data' => $this->workItems->roadmap($ctx, $r->query)]);
     }
 
+    public function portfolioReport(Request $r): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->plugins !== null) { $this->plugins->requireEnabled($ctx, WorkspacePluginService::PROJECTS); }
+        return Response::json(['data' => $this->projectService->portfolioReport($ctx, $r->query)]);
+    }
+
     // --- Work items ---------------------------------------------------------
 
     public function listItems(Request $r): Response

@@ -42,6 +42,8 @@ final class WorkItemDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
+        /** @var string[] */
+        public array $dependsOnIds = [],
     ) {
     }
 
@@ -66,6 +68,22 @@ final class WorkItemDTO
         foreach (($data['events'] ?? []) as $event) {
             if (is_array($event)) {
                 $events[] = TimelineEventDTO::fromArray($event);
+            }
+        }
+        $dependsOnIds = [];
+        $rawDeps = $data['dependsOnIds'] ?? [];
+        if (is_string($rawDeps)) {
+            $decoded = json_decode($rawDeps, true);
+            $rawDeps = is_array($decoded) ? $decoded : explode(',', $rawDeps);
+        }
+        if (is_array($rawDeps)) {
+            foreach ($rawDeps as $depId) {
+                if (is_string($depId) || is_int($depId)) {
+                    $depId = trim((string) $depId);
+                    if ($depId !== '' && !in_array($depId, $dependsOnIds, true)) {
+                        $dependsOnIds[] = $depId;
+                    }
+                }
             }
         }
         $nullable = static fn (string $key): ?string => isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
@@ -105,6 +123,7 @@ final class WorkItemDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             (bool) ($data['archived'] ?? false),
+            $dependsOnIds,
         );
     }
 
@@ -141,6 +160,7 @@ final class WorkItemDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'archived' => $this->archived,
+            'dependsOnIds' => array_values($this->dependsOnIds),
         ];
     }
 }

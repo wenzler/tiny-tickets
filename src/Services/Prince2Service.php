@@ -191,6 +191,72 @@ final class Prince2Service
         ];
     }
 
+    /**
+     * Compact PRINCE2 summary used by portfolio delivery reporting.
+     *
+     * @return array<string, mixed>
+     */
+    public function reportSummary(string $tenantId, string $projectId): array
+    {
+        $project = $this->projects->find($tenantId, $projectId);
+        if ($project === null || $project->governanceFramework !== 'prince2') {
+            return [
+                'enabled' => false,
+                'products' => 0,
+                'productsByStatus' => [],
+                'decisions' => 0,
+                'pendingDecisions' => 0,
+                'approvedDecisions' => 0,
+                'rejectedDecisions' => 0,
+                'highRisks' => 0,
+                'openIssues' => 0,
+            ];
+        }
+        $doc = $this->documentFor($tenantId, $project);
+        $productsByStatus = [];
+        foreach ($doc['products'] as $product) {
+            $status = (string) ($product['status'] ?? 'draft');
+            $productsByStatus[$status] = ($productsByStatus[$status] ?? 0) + 1;
+        }
+        $pending = 0;
+        $approved = 0;
+        $rejected = 0;
+        foreach ($doc['decisions'] as $decision) {
+            $status = (string) ($decision['status'] ?? 'pending');
+            if ($status === 'pending') {
+                $pending++;
+            } elseif ($status === 'approved') {
+                $approved++;
+            } elseif ($status === 'rejected') {
+                $rejected++;
+            }
+        }
+        $highRisks = 0;
+        $openIssues = 0;
+        foreach ($doc['registers'] as $entry) {
+            $registerType = (string) ($entry['registerType'] ?? '');
+            $status = (string) ($entry['status'] ?? 'open');
+            $closed = in_array($status, ['closed', 'realised'], true);
+            if ($registerType === 'risk' && !$closed && in_array((string) ($entry['severity'] ?? $entry['priority'] ?? 'medium'), ['high', 'critical'], true)) {
+                $highRisks++;
+            }
+            if ($registerType === 'issue' && !$closed) {
+                $openIssues++;
+            }
+        }
+        return [
+            'enabled' => true,
+            'products' => count($doc['products']),
+            'productsByStatus' => $productsByStatus,
+            'decisions' => count($doc['decisions']),
+            'pendingDecisions' => $pending,
+            'approvedDecisions' => $approved,
+            'rejectedDecisions' => $rejected,
+            'highRisks' => $highRisks,
+            'openIssues' => $openIssues,
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function updateSettings(AuthContextDTO $ctx, string $projectId, array $input): array
     {

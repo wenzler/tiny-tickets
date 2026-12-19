@@ -2979,6 +2979,26 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $verAccessManagers = array_values(array_filter($verAccess['effectivePreview'], static fn (array $r): bool => !empty($r['permissions']['manage'])));
     ok(count($verAccessManagers) >= 2, 'verification project access preview covers manager and tenant-role manager');
     ok($verAccess['adminCoverage']['activeProjectManagers'] >= 2);
+    $verRoadmap = $app->workItemService->roadmap($demoCtx, []);
+    $verCrossEdges = array_values(array_filter($verRoadmap['dependencies'], static fn (array $e): bool => $e['crossProject']));
+    ok(count($verCrossEdges) >= 2, 'verification portfolio seeds cross-project dependency edges');
+    $verBlockedEdge = array_values(array_filter($verCrossEdges, static fn (array $e): bool => $e['from']['projectId'] === $verProject->id && $e['blocked']));
+    ok(count($verBlockedEdge) >= 1, 'verification portfolio seed includes an unresolved cross-project blocker');
+    $nspProject = $app->projectsRepo->findByKey($tenant->id, 'NSP');
+    ok($nspProject !== null);
+    $nspResolvedEdge = array_values(array_filter($verCrossEdges, static fn (array $e): bool => $e['from']['projectId'] === $nspProject->id && !$e['blocked']));
+    ok(count($nspResolvedEdge) >= 1, 'verification portfolio seed includes a resolved cross-project dependency');
+    $demoPortfolioReport = $app->projectService->portfolioReport($demoCtx, []);
+    $verReportRow = null;
+    foreach ($demoPortfolioReport['projects'] as $reportRow) {
+        if (($reportRow['project']['id'] ?? null) === $verProject->id) { $verReportRow = $reportRow; break; }
+    }
+    ok($verReportRow !== null, 'verification project appears in demo portfolio report');
+    same('EUR', $verReportRow['project']['currency']);
+    ok($verReportRow['prince2']['enabled'] && $verReportRow['prince2']['decisions'] >= 2, 'demo delivery report includes PRINCE2 decisions');
+    ok($verReportRow['ceremony']['records'] >= 2, 'demo delivery report includes ceremony records');
+    $demoCurrencies = array_column($demoPortfolioReport['currencyTotals'], 'currency');
+    ok(in_array('EUR', $demoCurrencies, true) && in_array('USD', $demoCurrencies, true), 'demo delivery report groups costs by project currency');
     ok(count($verOverview['linkedIncidents']) >= 1 && count($verOverview['linkedProblems']) >= 1, 'verification project has one-way incident/problem pointers');
 
     // Standing verification drawer: covers workflow states, ACL principals, files and inline images.
@@ -5458,6 +5478,10 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
         'label' => 'Clone template fixture ' . $tag, 'description' => 'Tenant Doc Drawer template for transfer verification.',
         'titlePrefix' => 'Clone template - ', 'markdown' => "# {{title}}\n\n## Template section\n",
     ])['template'];
+    $betaDependencyTarget = $app->workItemService->create($tessaCtx, $projectB->id, [
+        'title' => 'Beta clone dependency target ' . $tag, 'type' => 'task', 'status' => 'in_progress', 'priority' => 'medium',
+    ]);
+    $app->workItemService->update($tessaCtx, $story->id, ['dependsOnIds' => [$betaDependencyTarget->id]]);
     $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
     ok(isset($bundle['sections']['projects']) && count($bundle['sections']['projects']) >= 3);
     ok(isset($bundle['sections']['workItems']) && count($bundle['sections']['workItems']) >= 2);
@@ -5531,6 +5555,14 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
     same($clonedMemberUser->id, $clonedAccessUserEntry['principalId'], 'project access user principal remapped');
     $clonedAccessDirEntry = array_values(array_filter($clonedAccessForAlpha['entries'], static fn (array $e): bool => $e['principalType'] === 'directory_group'))[0];
     same('CN=CloneBoard-' . $tag . ',OU=Groups,DC=example', $clonedAccessDirEntry['principalId'], 'project access directory group string preserved');
+    $clonedSourceItem = null;
+    $clonedTargetItem = null;
+    foreach ($clonedWorkItems as $clonedItem) {
+        if ($clonedItem->reference === $story->reference) { $clonedSourceItem = $clonedItem; }
+        if ($clonedItem->reference === $betaDependencyTarget->reference) { $clonedTargetItem = $clonedItem; }
+    }
+    ok($clonedSourceItem !== null && $clonedTargetItem !== null, 'dependency work items cloned');
+    same([$clonedTargetItem->id], $clonedSourceItem->dependsOnIds, 'cross-project dependency remapped to cloned work item id');
     $app->drawerService->deleteTemplate($tessaCtx, (string) $cloneTemplate['id']);
     $clonedPrince2 = $app->prince2Service->exportForTenant($newTenantId);
     same(count($bundle['sections']['prince2Governance'] ?? []), count($clonedPrince2), 'PRINCE2 governance documents cloned');
@@ -5976,6 +6008,236 @@ test('project access ACLs map users, support groups and directory groups with pr
     expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => []]), 409, 'project_archived');
     $app->projectService->restore($tessaCtx, $project->id);
     ok(count($app->projectAccess->exportAccessForTenant($tenantAdmin->tenantId)) >= 1);
+});
+
+
+test('portfolio roadmap filters accessible projects, tracks cross-project dependencies and rolls up delivery reporting', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $day = static fn (int $offset): string => gmdate('Y-m-d', time() + $offset * 86400);
+
+    $p1 = $app->projectService->create($tessaCtx, [
+        'key' => 'R1' . $tag, 'name' => 'Portfolio Atlas ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'hourlyRate' => 100, 'currency' => 'USD', 'sprintLengthDays' => 10,
+    ]);
+    $p2 = $app->projectService->create($tessaCtx, [
+        'key' => 'R2' . $tag, 'name' => 'Portfolio Beta ' . $tag, 'type' => 'kanban', 'status' => 'active',
+        'hourlyRate' => 50, 'currency' => 'EUR', 'governanceFramework' => 'prince2',
+    ]);
+    $p3 = $app->projectService->create($tessaCtx, [
+        'key' => 'R3' . $tag, 'name' => 'Portfolio Hold ' . $tag, 'type' => 'scrum', 'status' => 'on_hold',
+    ]);
+
+    $epic1 = $app->workItemService->create($tessaCtx, $p1->id, [
+        'title' => 'Atlas epic ' . $tag, 'type' => 'epic', 'status' => 'in_progress', 'priority' => 'high',
+        'startDate' => $day(-5), 'dueDate' => $day(20), 'storyPoints' => 8,
+    ]);
+    $story1 = $app->workItemService->create($tessaCtx, $p1->id, [
+        'title' => 'Atlas done story ' . $tag, 'type' => 'story', 'status' => 'done', 'priority' => 'high',
+        'epicId' => $epic1->id, 'storyPoints' => 3, 'estimateHours' => 10,
+    ]);
+    $doneTask = $app->workItemService->create($tessaCtx, $p1->id, [
+        'title' => 'Atlas done task ' . $tag, 'type' => 'task', 'status' => 'done', 'priority' => 'medium',
+        'estimateHours' => 5,
+    ]);
+    $blockedStory = $app->workItemService->create($tessaCtx, $p1->id, [
+        'title' => 'Atlas blocked story ' . $tag, 'type' => 'story', 'status' => 'in_progress', 'priority' => 'high',
+        'epicId' => $epic1->id, 'storyPoints' => 5, 'estimateHours' => 6,
+    ]);
+
+    $epic2 = $app->workItemService->create($tessaCtx, $p2->id, [
+        'title' => 'Beta epic ' . $tag, 'type' => 'epic', 'status' => 'in_progress', 'priority' => 'high',
+        'startDate' => $day(0), 'dueDate' => $day(30), 'storyPoints' => 5,
+    ]);
+    $story2 = $app->workItemService->create($tessaCtx, $p2->id, [
+        'title' => 'Beta dependent story ' . $tag, 'type' => 'story', 'status' => 'in_progress', 'priority' => 'medium',
+        'epicId' => $epic2->id, 'storyPoints' => 2, 'estimateHours' => 4, 'dependsOnIds' => [$story1->id],
+    ]);
+    $app->workItemService->update($tessaCtx, $blockedStory->id, ['dependsOnIds' => [$epic2->id]]);
+    $app->workItemService->update($tessaCtx, $epic2->id, ['dependsOnIds' => [$doneTask->id]]);
+    same([$epic2->id], $app->workItemService->show($tessaCtx, $blockedStory->id)['dependsOnIds']);
+    $blockedShow = $app->workItemService->show($tessaCtx, $blockedStory->id);
+    ok($blockedShow['dependencyBlocked'], 'in-progress item with unresolved dependency is blocked');
+    same($p2->key, $blockedShow['dependsOn'][0]['projectKey'], 'cross-project dependency exposes target project key');
+    same([$story1->id], $app->workItemService->show($tessaCtx, $story2->id)['dependsOnIds']);
+    ok(!$app->workItemService->show($tessaCtx, $story2->id)['dependencyBlocked'], 'done dependency resolves blocker');
+    $epic2Show = $app->workItemService->show($tessaCtx, $epic2->id);
+    same([$doneTask->id], $epic2Show['dependsOnIds']);
+    same([$story2->id], array_column($app->workItemService->show($tessaCtx, $story1->id)['dependents'], 'id'));
+
+    // Dependency validation rejects self-links, unknown/archived targets, inaccessible targets and cycles.
+    $selfErr = expectHttp(fn () => $app->workItemService->update($tessaCtx, $epic2->id, ['dependsOnIds' => [$epic2->id]]), 422, 'validation_failed');
+    ok(isset($selfErr->details['fields']['dependsOnIds']));
+    $missingErr = expectHttp(fn () => $app->workItemService->update($tessaCtx, $epic2->id, ['dependsOnIds' => ['wi_missing_dep']]), 422, 'validation_failed');
+    ok(isset($missingErr->details['fields']['dependsOnIds']));
+    $cycleErr = expectHttp(fn () => $app->workItemService->update($tessaCtx, $epic2->id, ['dependsOnIds' => [$story1->id, $blockedStory->id]]), 422, 'validation_failed');
+    ok(isset($cycleErr->details['fields']['dependsOnIds']));
+    ok(str_contains((string) ($cycleErr->details['fields']['dependsOnIds'] ?? ''), 'cycle'));
+    $tooMany = array_map(static fn (int $i): string => 'wi_' . $i, range(1, 21));
+    $maxErr = expectHttp(fn () => $app->workItemService->update($tessaCtx, $epic2->id, ['dependsOnIds' => $tooMany]), 422, 'validation_failed');
+    ok(isset($maxErr->details['fields']['dependsOnIds']));
+
+    // Scoped user only sees their project in roadmap/report; inaccessible dependency targets are omitted.
+    $betaMember = $app->userService->create($adminCtx, [
+        'name' => 'Bea Beta ' . $tag,
+        'email' => 'bea.beta.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $p2->id]],
+    ]);
+    $betaCtx = $app->auth->contextForUser($app->usersRepo->findById($betaMember->id));
+    expectHttp(fn () => $app->workItemService->create($betaCtx, $p2->id, [
+        'title' => 'Beta cannot link hidden target', 'type' => 'task', 'status' => 'backlog', 'dependsOnIds' => [$story1->id],
+    ]), 422, 'validation_failed');
+    $outsiderRoadmap = $app->workItemService->roadmap($betaCtx, []);
+    same([$p2->id], array_column($outsiderRoadmap['projects'], 'id'), 'roadmap lists only accessible projects');
+    same([$p2->id], array_column($outsiderRoadmap['availableProjects'], 'id'));
+    ok(!in_array($p1->id, array_column($outsiderRoadmap['projects'], 'id'), true));
+    $betaEpicRow = null;
+    foreach ($outsiderRoadmap['epics'] as $row) { if ($row['id'] === $epic2->id) { $betaEpicRow = $row; break; } }
+    ok($betaEpicRow !== null);
+    same([], $betaEpicRow['dependsOn'], 'inaccessible dependency targets are omitted from roadmap rows');
+    ok(!$betaEpicRow['dependencyBlocked']);
+    $betaEdges = array_values(array_filter($outsiderRoadmap['dependencies'], static fn (array $e): bool => in_array($e['to']['id'], [$doneTask->id, $story1->id], true)));
+    same([], $betaEdges, 'dependencies on inaccessible projects are not leaked');
+    foreach ($outsiderRoadmap['dependencies'] as $edge) {
+        ok(in_array($edge['from']['projectId'], [$p2->id], true), 'outsider roadmap dependency edges only touch accessible projects');
+    }
+    expectHttp(fn () => $app->workItemService->roadmap($betaCtx, ['projectId' => $p1->id]), 403, 'forbidden');
+
+    // Roadmap filters by methodology, project status and epic status, with dependencies and blocked flags.
+    $scrRoadmap = $app->workItemService->roadmap($tessaCtx, ['type' => 'scrum']);
+    ok(in_array($p1->id, array_column($scrRoadmap['projects'], 'id'), true));
+    ok(!in_array($p2->id, array_column($scrRoadmap['projects'], 'id'), true));
+    $holdRoadmap = $app->workItemService->roadmap($tessaCtx, ['projectStatus' => 'on_hold', 'projectId' => $p3->id]);
+    same([$p3->id], array_column($holdRoadmap['projects'], 'id'));
+    $activeEpics = $app->workItemService->roadmap($tessaCtx, ['status' => 'in_progress', 'projectId' => $p1->id]);
+    same([$epic1->id], array_column($activeEpics['epics'], 'id'));
+    $betaRoadmap = $app->workItemService->roadmap($tessaCtx, ['projectId' => $p2->id]);
+    $betaEpicForAdmin = null;
+    foreach ($betaRoadmap['epics'] as $row) { if ($row['id'] === $epic2->id) { $betaEpicForAdmin = $row; break; } }
+    ok($betaEpicForAdmin !== null);
+    same([$doneTask->id], $betaEpicForAdmin['dependsOnIds']);
+    $edgeByKey = [];
+    foreach ($betaRoadmap['dependencies'] as $edge) {
+        $edgeByKey[$edge['from']['id'] . '->' . $edge['to']['id']] = $edge;
+    }
+    ok(isset($edgeByKey[$story2->id . '->' . $story1->id]));
+    ok($edgeByKey[$story2->id . '->' . $story1->id]['crossProject']);
+    ok(!$edgeByKey[$story2->id . '->' . $story1->id]['blocked'], 'dependency on done item is resolved');
+    ok(isset($edgeByKey[$epic2->id . '->' . $doneTask->id]));
+    ok(!$edgeByKey[$epic2->id . '->' . $doneTask->id]['blocked']);
+    $p1Roadmap = $app->workItemService->roadmap($tessaCtx, ['projectId' => $p1->id]);
+    $p1EdgeMap = [];
+    foreach ($p1Roadmap['dependencies'] as $edge) { $p1EdgeMap[$edge['from']['id'] . '->' . $edge['to']['id']] = $edge; }
+    ok(isset($p1EdgeMap[$blockedStory->id . '->' . $epic2->id]));
+    ok($p1EdgeMap[$blockedStory->id . '->' . $epic2->id]['blocked'], 'dependency on in-progress epic is unresolved');
+    $p1EpicRow = null;
+    foreach ($p1Roadmap['epics'] as $row) { if ($row['id'] === $epic1->id) { $p1EpicRow = $row; break; } }
+    ok($p1EpicRow !== null && $p1EpicRow['projectName'] === 'Portfolio Atlas ' . $tag);
+    expectHttp(fn () => $app->workItemService->roadmap($tessaCtx, ['type' => 'not-a-methodology']), 422, 'validation_failed');
+    expectHttp(fn () => $app->workItemService->roadmap($tessaCtx, ['projectStatus' => 'not-a-status']), 422, 'validation_failed');
+    expectHttp(fn () => $app->workItemService->roadmap($tessaCtx, ['status' => 'not-a-work-status']), 422, 'validation_failed');
+
+    // Delivery report rollup: progress, forecast vs completed cost by currency, ceremony/decision records and linked risks/blockers.
+    $incident = $app->ticketService->create($adminCtx, [
+        'title' => 'Atlas blocker incident ' . $tag, 'description' => 'Critical incident linked to the portfolio project.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'requesterName' => 'Portfolio Reporter', 'requesterEmail' => 'portfolio.' . strtolower($tag) . '@northwind.example',
+        'notifyRequester' => false, 'projectId' => $p1->id, 'workItemId' => $blockedStory->id,
+    ]);
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Atlas risk problem ' . $tag, 'description' => 'High priority problem linked to the portfolio project.',
+        'category' => 'application', 'priority' => 'high', 'projectId' => $p1->id, 'workItemId' => $story1->id,
+    ]);
+    $sprint = $app->sprintService->create($tessaCtx, $p1->id, [
+        'name' => 'Portfolio Sprint ' . $tag, 'goal' => 'Prove delivery report rollup', 'startDate' => $day(-3), 'endDate' => $day(7), 'capacityPoints' => 8,
+    ]);
+    $app->ceremonyService->action($tessaCtx, $p1->id, 'sprint_planning', ['action' => 'start', 'sprintId' => $sprint->id]);
+    $app->ceremonyService->action($tessaCtx, $p1->id, 'sprint_planning', ['action' => 'addDecision', 'sprintId' => $sprint->id, 'text' => 'Approve portfolio rollup scope.']);
+    $app->ceremonyService->action($tessaCtx, $p1->id, 'sprint_planning', ['action' => 'addActionItem', 'sprintId' => $sprint->id, 'text' => 'Confirm linked blocker owner.']);
+    $app->ceremonyService->action($tessaCtx, $p1->id, 'sprint_planning', ['action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Portfolio rollup planning completed.']);
+    $app->prince2Service->createDecision($tessaCtx, $p2->id, ['type' => 'stage_gate', 'title' => 'Beta stage gate ' . $tag, 'context' => 'Review portfolio dependency state.']);
+
+    $report = $app->projectService->portfolioReport($tessaCtx, ['projectId' => $p1->id]);
+    same(1, $report['total']);
+    $row = $report['projects'][0];
+    same($p1->id, $row['project']['id']);
+    same('USD', $row['project']['currency']);
+    same('USD', $row['forecast']['currency']);
+    same(100.0, (float) $row['forecast']['hourlyRate']);
+    same(53.0, (float) $row['forecast']['totalHours']);
+    same(15.0, (float) $row['forecast']['completedHours']);
+    same(5300.0, (float) $row['forecast']['forecastCost']);
+    same(1500.0, (float) $row['forecast']['completedCost']);
+    same(3800.0, (float) $row['forecast']['remainingCost']);
+    same(4, (int) $row['stats']['total']);
+    same(2, (int) $row['stats']['done']);
+    same(16, (int) $row['stats']['pointsTotal']);
+    same(3, (int) $row['stats']['pointsDone']);
+    ok($row['ceremony']['records'] >= 1);
+    ok($row['ceremony']['decisions'] >= 1);
+    ok($row['ceremony']['actions'] >= 1);
+    ok($row['ceremony']['openActions'] >= 1);
+    ok(in_array($incident['id'], array_column($row['linked']['incidents'], 'id'), true));
+    ok(in_array($problem->id, array_column($row['linked']['problems'], 'id'), true));
+    ok($row['linked']['openRisks'] >= 2, 'linked high incidents and problems count as open risks');
+    ok($row['linked']['blockers'] >= 2, 'open high linked incidents and problems count as blockers');
+    same(1, $row['dependencies']['blockedItems'], 'unresolved cross-project dependency blocks the in-progress item');
+    ok(!$row['prince2']['enabled']);
+    same('USD', $report['currencyTotals'][0]['currency']);
+    same(5300.0, (float) $report['currencyTotals'][0]['forecastCost']);
+    same(1, $report['totals']['projects']);
+    same(53.0, (float) $report['totals']['totalHours']);
+
+    $allReport = $app->projectService->portfolioReport($tessaCtx, []);
+    ok(in_array($p1->id, array_column(array_column($allReport['projects'], 'project'), 'id'), true));
+    ok(in_array($p2->id, array_column(array_column($allReport['projects'], 'project'), 'id'), true));
+    $currencies = [];
+    foreach ($allReport['currencyTotals'] as $bucket) { $currencies[$bucket['currency']] = $bucket; }
+    ok(isset($currencies['USD'], $currencies['EUR']), 'currency totals are grouped separately');
+    $usdForecast = 0.0;
+    $eurForecast = 0.0;
+    foreach ($allReport['projects'] as $projectRow) {
+        if ($projectRow['project']['currency'] === 'USD') { $usdForecast += (float) $projectRow['forecast']['forecastCost']; }
+        if ($projectRow['project']['currency'] === 'EUR') { $eurForecast += (float) $projectRow['forecast']['forecastCost']; }
+    }
+    same(round($usdForecast, 2), (float) $currencies['USD']['forecastCost'], 'USD bucket sums only USD projects');
+    same(round($eurForecast, 2), (float) $currencies['EUR']['forecastCost'], 'EUR bucket sums only EUR projects');
+    same(1200.0, (float) $currencies['EUR']['forecastCost'], 'EUR bucket includes the Beta project forecast');
+    $betaRow = null;
+    foreach ($allReport['projects'] as $projectRow) { if ($projectRow['project']['id'] === $p2->id) { $betaRow = $projectRow; break; } }
+    ok($betaRow !== null);
+    ok($betaRow['prince2']['enabled']);
+    same(1, $betaRow['prince2']['decisions']);
+    same(1, $betaRow['prince2']['pendingDecisions']);
+    $kanbanReport = $app->projectService->portfolioReport($tessaCtx, ['type' => 'kanban']);
+    ok(in_array($p2->id, array_column(array_column($kanbanReport['projects'], 'project'), 'id'), true));
+    ok(!in_array($p1->id, array_column(array_column($kanbanReport['projects'], 'project'), 'id'), true));
+    foreach ($kanbanReport['projects'] as $kanbanRow) {
+        same('kanban', $kanbanRow['project']['type']);
+    }
+    $holdReport = $app->projectService->portfolioReport($tessaCtx, ['status' => 'on_hold', 'projectId' => $p3->id]);
+    same([$p3->id], array_column(array_column($holdReport['projects'], 'project'), 'id'));
+    same('on_hold', $holdReport['projects'][0]['project']['status']);
+    expectHttp(fn () => $app->projectService->portfolioReport($tessaCtx, ['type' => 'invalid']), 422, 'validation_failed');
+    expectHttp(fn () => $app->projectService->portfolioReport($tessaCtx, ['status' => 'invalid']), 422, 'validation_failed');
+
+    // Scoped and cross-tenant report visibility.
+    $betaReport = $app->projectService->portfolioReport($betaCtx, []);
+    same(1, $betaReport['total']);
+    same($p2->id, $betaReport['projects'][0]['project']['id']);
+    same([$p2->id], array_column($betaReport['availableProjects'], 'id'));
+    same(0, (int) $betaReport['projects'][0]['dependencies']['blockedItems'], 'hidden cross-project blockers are not counted');
+    expectHttp(fn () => $app->projectService->portfolioReport($betaCtx, ['projectId' => $p1->id]), 403, 'forbidden');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $crossReport = $app->projectService->portfolioReport($ctxB, []);
+    ok(!in_array($p1->id, array_column(array_column($crossReport['projects'], 'project'), 'id'), true));
+
+    // Deleting a work item cleans dependency references from other projects.
+    $app->workItemService->delete($tessaCtx, $doneTask->id);
+    ok(!in_array($doneTask->id, $app->workItemService->show($tessaCtx, $epic2->id)['dependsOnIds'], true), 'deleted dependency target is removed');
+    $app->workItemService->delete($tessaCtx, $epic2->id);
+    ok(!in_array($epic2->id, $app->workItemService->show($tessaCtx, $blockedStory->id)['dependsOnIds'], true), 'cross-project delete clears dependency');
 });
 
 

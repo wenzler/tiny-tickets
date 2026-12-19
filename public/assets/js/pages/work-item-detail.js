@@ -57,6 +57,11 @@ export async function renderWorkItemDetailPage(navCtx) {
   const comments = item.comments || [];
   const events = item.events || [];
   const children = item.children || [];
+  const dependencies = item.dependsOn || [];
+  const dependents = item.dependents || [];
+  const dependencyLinks = (rows) => rows.length
+    ? rows.map((dep) => `<div class="small mb-1" data-dependency-id="${escapeHtml(dep.id)}"><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.reference)}</a><a href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.title)}</a> ${badge(dep.statusLabel || dep.status, dep.isDone ? 'success' : 'warning')}${dep.projectKey ? ` <span class="tt-chip">${escapeHtml(dep.projectKey)}</span>` : ''}</div>`).join('')
+    : '<span class="text-body-secondary">None</span>';
   const moveControl = canEdit ? `<select class="form-select form-select-sm" data-move-status aria-label="Move to status">
     ${statusOptions.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === item.status ? ' selected' : ''}>${escapeHtml(s.label || s.id)}</option>`).join('')}
   </select>` : '';
@@ -86,6 +91,7 @@ export async function renderWorkItemDetailPage(navCtx) {
               ${workItemPriorityBadge(item)}
               ${item.archived ? badge('Archived · read-only', 'secondary', 'bi-archive') : ''}
               ${item.isDone ? badge('Done', 'success', 'bi-check2-circle') : ''}
+              ${item.dependencyBlocked ? badge('Blocked by dependency', 'danger', 'bi-link-45deg') : ''}
               ${item.phaseLabel ? badge(item.phaseLabel, 'warning', 'bi-water') : ''}
             </div>
             <h2 class="h4 fw-bold mb-2">${escapeHtml(item.title)}</h2>
@@ -124,6 +130,8 @@ export async function renderWorkItemDetailPage(navCtx) {
               ${infoRow('Assignee', item.assigneeName ? escapeHtml(item.assigneeName) : 'Unassigned')}
               ${infoRow('Reporter', escapeHtml(item.reporterName || 'Unknown'))}
               ${infoRow('Epic', item.epic ? `<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} · ${escapeHtml(item.epic.title)}</a>` : '—')}
+              ${infoRow('Depends on', dependencyLinks(dependencies))}
+              ${infoRow('Blocks / required by', dependencyLinks(dependents))}
               ${infoRow('Parent item', item.parent ? `<a href="#/work-items/${encodeURIComponent(item.parent.id)}">${escapeHtml(item.parent.reference)} · ${escapeHtml(item.parent.title)}</a>` : '—')}
               ${infoRow('Sprint', item.sprint ? `${escapeHtml(item.sprint.name)} <span class="small text-body-secondary">(${escapeHtml(item.sprint.status)})</span>` : 'Backlog (no sprint)')}
               ${infoRow('Story points', item.storyPoints !== null && item.storyPoints !== undefined ? escapeHtml(String(item.storyPoints)) : '—')}
@@ -143,7 +151,8 @@ export async function renderWorkItemDetailPage(navCtx) {
             ${project ? `<a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/board"><i class="bi bi-kanban me-1" aria-hidden="true"></i>Open project board</a>
             ${project.type === 'scrum' ? `<a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/planning"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>Open sprint planning</a>` : ''}
             <a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/standup"><i class="bi bi-people me-1" aria-hidden="true"></i>Open daily standup</a>
-            <a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/ceremonies"><i class="bi bi-easel me-1" aria-hidden="true"></i>Open ceremonies</a>` : ''}
+            <a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/ceremonies"><i class="bi bi-easel me-1" aria-hidden="true"></i>Open ceremonies</a>
+            <a class="btn btn-outline-secondary btn-sm" href="#/portfolio/roadmap?projectId=${encodeURIComponent(project.id)}"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Open portfolio roadmap</a>` : ''}
             ${item.sprint ? `<a class="btn btn-outline-secondary btn-sm" href="#/sprints/${encodeURIComponent(item.sprint.id)}/review"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Open sprint review</a>` : ''}
           </div>
         </section>

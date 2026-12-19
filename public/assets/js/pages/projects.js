@@ -91,7 +91,11 @@ export async function renderProjectsPage(navCtx) {
   const projects = data.projects || [];
   const counts = data.counts || {};
   renderPortfolioSidebar(shell, projects, { active: 'projects' });
-  const filters = `<div class="tt-filter-bar" role="search" aria-label="Filter projects">
+  const filters = `<div class="d-flex flex-wrap gap-2 mb-3" data-portfolio-links>
+      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/roadmap"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Portfolio roadmap</a>
+      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/report"><i class="bi bi-clipboard-data me-1" aria-hidden="true"></i>Delivery report</a>
+    </div>
+    <div class="tt-filter-bar" role="search" aria-label="Filter projects">
     <div class="tt-filter">
       <label for="projects-type">Methodology</label>
       <select class="form-select" id="projects-type">

@@ -5,6 +5,8 @@ export default {
   routes: [
     { path: '/projects', load: () => import('../pages/projects.js'), exportName: 'renderProjectsPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/roadmap', load: () => import('../pages/roadmap.js'), exportName: 'renderRoadmapPage', permissions: ['app:scope_crepe:projects.view'] },
+    { path: '/portfolio/roadmap', load: () => import('../pages/roadmap.js'), exportName: 'renderPortfolioRoadmapPage', permissions: ['app:scope_crepe:projects.view'] },
+    { path: '/portfolio/report', load: () => import('../pages/portfolio-report.js'), exportName: 'renderPortfolioReportPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/projects/:id', load: () => import('../pages/project-overview.js'), exportName: 'renderProjectOverviewPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/projects/:id/backlog', load: () => import('../pages/project-backlog.js'), exportName: 'renderProjectBacklogPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/projects/:id/board', load: () => import('../pages/project-board.js'), exportName: 'renderProjectBoardPage', permissions: ['app:scope_crepe:projects.view'] },
