@@ -482,6 +482,7 @@ final class DemoSeeder
                 'targetDate' => $this->date(60),
                 'sprintLengthDays' => 14,
                 'hourlyRate' => 110,
+                'governanceFramework' => 'prince2',
             ]);
 
             // Older completed sprint so velocity charts have at least two data points.
@@ -831,6 +832,7 @@ final class DemoSeeder
                 }
             }
             $this->seedVerificationDeliveryHistory($project, $historySprint, $completedSprint, $activeSprint);
+            $this->seedVerificationPrince2($project);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification project fixtures cannot be created.
         }
@@ -941,6 +943,145 @@ final class DemoSeeder
                 'demo',
             ));
         }
+    }
+
+    /**
+     * PRINCE2 v7 governance fixture on the verification project (Scrum delivery
+     * with governance overlay): tailored roles, tolerances, PID/business case/
+     * highlight products, quality/risk/benefit registers and board decisions.
+     */
+    private function seedVerificationPrince2(\TinyTickets\Dto\ProjectDTO $project): void
+    {
+        $ctx = $this->ctx;
+        $demoId = $this->userId('demo');
+        $mayaId = $this->userId('maya');
+        $oliverId = $this->userId('oliver');
+        $sofiaId = $this->userId('sofia');
+        $workItems = $this->app->workItemsRepo->forProject($this->tenantId, $project->id);
+        $firstStoryId = null;
+        foreach ($workItems as $item) {
+            if (!$item->archived && $item->type === 'story') {
+                $firstStoryId = $item->id;
+                break;
+            }
+        }
+        $this->app->prince2Service->updateSettings($ctx, $project->id, [
+            'tailoring' => [
+                'size' => 'medium',
+                'environment' => 'standard',
+                'notes' => 'Tailored for the verification project: Scrum delivery with a lightweight PRINCE2 v7 board, PID and tolerance reporting.',
+                'principles' => [
+                    'continued_business_justification' => true,
+                    'learn_from_experience' => true,
+                    'defined_roles_and_responsibilities' => true,
+                    'manage_by_stages' => true,
+                    'manage_by_exception' => true,
+                    'focus_on_products' => true,
+                    'tailor_to_suit_environment' => true,
+                ],
+            ],
+            'roles' => [
+                'executive' => $mayaId,
+                'senior_user' => $demoId,
+                'senior_supplier' => $oliverId,
+                'project_manager' => $demoId,
+                'team_manager' => $oliverId,
+                'project_assurance' => $sofiaId,
+                'change_authority' => $mayaId,
+            ],
+            'tolerances' => [
+                'time' => ['threshold' => 5],
+                'cost' => ['threshold' => 500, 'baseline' => 12000],
+                'scope' => ['threshold' => 5, 'baseline' => 30],
+                'quality' => ['threshold' => 2],
+                'risk' => ['threshold' => 1],
+                'benefit' => ['threshold' => 10],
+            ],
+        ]);
+        $pid = $this->app->prince2Service->createProduct($ctx, $project->id, [
+            'type' => 'pid',
+            'title' => 'VER Project initiation documentation',
+            'status' => 'approved',
+            'ownerId' => $demoId,
+            'stage' => 'Initiation',
+            'dueDate' => $this->date(5),
+            'content' => 'Verification PID covering approach, roles, tailoring, tolerances, plans and business case.',
+            'linkedWorkItemIds' => $firstStoryId !== null ? [$firstStoryId] : [],
+        ])['product'];
+        $this->app->prince2Service->updateProduct($ctx, $project->id, (string) $pid['id'], ['status' => 'baselined']);
+        $this->app->prince2Service->createProduct($ctx, $project->id, [
+            'type' => 'business_case',
+            'title' => 'VER Business case and benefits',
+            'status' => 'approved',
+            'ownerId' => $demoId,
+            'stage' => 'Initiation',
+            'content' => 'Benefits, costs and continued business justification for the verification project.',
+        ]);
+        $this->app->prince2Service->createProduct($ctx, $project->id, [
+            'type' => 'highlight_report',
+            'title' => 'VER Highlight report - active stage',
+            'status' => 'draft',
+            'ownerId' => $demoId,
+            'stage' => 'Active sprint stage',
+            'content' => 'Progress, risks, issues and tolerance status for the current stage.',
+        ]);
+        $risk = $this->app->prince2Service->createRegisterEntry($ctx, $project->id, [
+            'registerType' => 'risk',
+            'title' => 'Verification environment availability risk',
+            'description' => 'Shared verification environment downtime could delay checks.',
+            'status' => 'open',
+            'priority' => 'high',
+            'severity' => 'high',
+            'likelihood' => 4,
+            'ownerId' => $oliverId,
+            'linkedProductId' => $pid['id'],
+            'linkedWorkItemId' => $firstStoryId,
+        ])['entry'];
+        $this->app->prince2Service->createRegisterEntry($ctx, $project->id, [
+            'registerType' => 'quality',
+            'title' => 'Verify acceptance criteria evidence',
+            'description' => 'Confirm acceptance evidence is attached for completed verification stories.',
+            'status' => 'open',
+            'priority' => 'medium',
+            'ownerId' => $sofiaId,
+            'linkedProductId' => $pid['id'],
+        ]);
+        $stageDecision = $this->app->prince2Service->createDecision($ctx, $project->id, [
+            'type' => 'stage_gate',
+            'title' => 'Approve initiation stage completion',
+            'context' => 'PID, business case and tailoring baselined; proceed to delivery stages.',
+            'stage' => 'Initiation',
+        ])['decision'];
+        $this->app->prince2Service->decideDecision($ctx, $project->id, (string) $stageDecision['id'], [
+            'action' => 'approve',
+            'rationale' => 'Initiation products and roles reviewed in the verification fixture.',
+        ]);
+        $this->app->prince2Service->createRegisterEntry($ctx, $project->id, [
+            'registerType' => 'benefit',
+            'title' => 'Portal adoption benefit tracking',
+            'description' => 'Track adoption against the expected benefit baseline.',
+            'status' => 'open',
+            'priority' => 'medium',
+            'ownerId' => $demoId,
+            'plannedValue' => 100,
+            'actualValue' => 70,
+        ]);
+        $this->app->prince2Service->createRegisterEntry($ctx, $project->id, [
+            'registerType' => 'issue',
+            'title' => 'Verification incident linkage issue',
+            'description' => 'Confirm linked incident updates flow into verification reviews.',
+            'status' => 'open',
+            'priority' => 'medium',
+            'ownerId' => $oliverId,
+            'linkedWorkItemId' => $firstStoryId,
+        ]);
+        $this->app->prince2Service->createDecision($ctx, $project->id, [
+            'type' => 'exception',
+            'title' => 'Exception: benefit realisation shortfall',
+            'context' => 'Benefit actuals are below plan and exceed the benefit tolerance; request board guidance and a corrective plan.',
+            'stage' => 'Delivery',
+        ]);
+        unset($risk);
     }
 
     /**

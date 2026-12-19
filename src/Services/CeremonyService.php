@@ -44,7 +44,7 @@ final class CeremonyService
     {
         $project = $this->projectOrFail($ctx, $projectId);
         $this->access->requireView($ctx, $project->id);
-        $definitions = $this->catalog->ceremoniesFor($project->type);
+        $definitions = $this->catalog->ceremoniesFor($project->type, $project->governanceFramework);
         $ceremonyId = trim((string) ($params['ceremonyId'] ?? ''));
         if ($ceremonyId === '') {
             $ceremonyId = (string) ($definitions[0]['id'] ?? '');
@@ -121,7 +121,7 @@ final class CeremonyService
     {
         $project = $this->projectOrFail($ctx, $projectId);
         $this->access->requireView($ctx, $project->id);
-        $definition = $this->catalog->ceremonyFor($project->type, $ceremonyId);
+        $definition = $this->catalog->ceremonyFor($project->type, $ceremonyId, $project->governanceFramework);
         if ($definition === null) {
             throw HttpException::notFound('Ceremony not configured for this project methodology.', 'ceremony_not_found');
         }
@@ -525,7 +525,7 @@ final class CeremonyService
             return $session->definitionSnapshot;
         }
         if ($session !== null) {
-            return $this->catalog->ceremonyFor($project->type, $session->ceremonyId) ?? $this->catalog->ceremonyDefinition($session->ceremonyId);
+            return $this->catalog->ceremonyFor($project->type, $session->ceremonyId, $project->governanceFramework) ?? $this->catalog->ceremonyDefinition($session->ceremonyId);
         }
         return null;
     }

@@ -120,6 +120,7 @@ final class ProjectService
             $now,
             $now,
             $clean['status'] === 'archived',
+            $clean['governanceFramework'],
         );
         $this->projects->save($project);
         return $project;
@@ -153,6 +154,7 @@ final class ProjectService
         $project->sprintLengthDays = $clean['sprintLengthDays'];
         $project->wipLimits = $clean['wipLimits'];
         $project->hourlyRate = $clean['hourlyRate'];
+        $project->governanceFramework = $clean['governanceFramework'];
         $project->updatedAt = Dates::now();
         $this->projects->save($project);
         return $project;
@@ -236,6 +238,8 @@ final class ProjectService
             'sprintLengthDays' => $project->sprintLengthDays,
             'wipLimits' => $project->wipLimits,
             'hourlyRate' => $project->hourlyRate,
+            'governanceFramework' => $project->governanceFramework,
+            'prince2Governance' => $project->governanceFramework === 'prince2',
             'archived' => $project->archived,
             'stats' => $stats,
             'forecast' => $this->forecastFrom($items, $project->hourlyRate),
@@ -499,6 +503,14 @@ final class ProjectService
             }
         }
 
+        $governanceFramework = trim((string) ($raw['governanceFramework'] ?? ($existing?->governanceFramework ?? 'standard')));
+        if ($governanceFramework === '') {
+            $governanceFramework = 'standard';
+        }
+        if (!in_array($governanceFramework, ['standard', 'prince2'], true)) {
+            $errors['governanceFramework'] = 'Select a valid governance framework.';
+        }
+
         $phase = trim((string) ($raw['currentPhase'] ?? ''));
         $phase = $phase !== '' ? $phase : null;
         if ($type !== 'waterfall') {
@@ -542,6 +554,7 @@ final class ProjectService
             'sprintLengthDays' => $sprintLengthDays,
             'wipLimits' => $wipLimits,
             'hourlyRate' => $hourlyRate,
+            'governanceFramework' => $governanceFramework,
         ];
     }
 

@@ -185,6 +185,7 @@ export function projectSidebarBodyHtml({
     { key: 'backlog', href: `${base}/backlog`, label: 'Backlog & Epics', icon: 'bi-list-task' },
   ];
   if (!supportsSprints) projectLinks.push({ key: 'board', href: `${base}/board`, label: 'Board', icon: 'bi-kanban' });
+  if (project.governanceFramework === 'prince2') projectLinks.push({ key: 'prince2', href: `${base}/prince2`, label: 'PRINCE2 governance', icon: 'bi-shield-check' });
   let ceremonyLinks = [];
   if (supportsSprints) {
     if (sprint) {

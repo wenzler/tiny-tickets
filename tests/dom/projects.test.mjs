@@ -19,6 +19,7 @@ const { renderRoadmapPage } = await import('../../public/assets/js/pages/roadmap
 const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
 const { renderProjectCeremoniesPage } = await import('../../public/assets/js/pages/project-ceremonies.js');
 const { renderProjectCeremonyRecordsPage } = await import('../../public/assets/js/pages/project-ceremony-records.js');
+const { renderProjectPrince2Page } = await import('../../public/assets/js/pages/project-prince2.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { brandForPath } = await import('../../public/assets/js/modules/index.js');
 const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
@@ -138,7 +139,7 @@ afterEach(() => {
 
 test('projects module routes load their exported page functions and nav entries', async () => {
   assert.equal(projectsModule.id, 'projects');
-  assert.equal(projectsModule.routes.length, 11);
+  assert.equal(projectsModule.routes.length, 12);
   assert.equal(projectsModule.plugin, 'scope_crepe');
   assert.equal(projectsModule.brand, 'Scope Crepe');
   for (const route of projectsModule.routes) {
@@ -148,6 +149,7 @@ test('projects module routes load their exported page functions and nav entries'
   }
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies'));
   assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/ceremonies/records'));
+  assert.ok(projectsModule.routes.some((r) => r.path === '/projects/:id/prince2'));
   assert.ok(projectsModule.nav.some((n) => n.item.route === '/projects' && n.item.anyPermission.includes('app:scope_crepe:projects.view')));
   assert.equal(projectsModule.nav.some((n) => n.item.route === '/roadmap'), false, 'roadmap lives in the project-local tree');
   for (const method of ['listProjects', 'getProject', 'createProject', 'updateProject', 'archiveProject', 'restoreProject', 'getProjectForecast', 'getProjectBoard', 'getProjectBacklog', 'createWorkItem', 'getWorkItem', 'updateWorkItem', 'moveWorkItem', 'addWorkItemComment', 'deleteWorkItem', 'listProjectSprints', 'getPlanning', 'createSprint', 'updateSprint', 'startSprint', 'completeSprint', 'getSprintReview', 'deleteSprint', 'getStandupBoard', 'saveStandup', 'setStandupOrder', 'standupSession', 'getCeremonies', 'ceremonyAction', 'getCeremonyRecords', 'getCeremonyRecord', 'getRoadmap']) {
@@ -819,6 +821,115 @@ test('sprint review renders burndown chart, scope-change markers, table fallback
   assert.equal(body.querySelector('[data-sprint-burndown] .tt-chart-svg'), null);
 });
 
+
+test('PRINCE2 governance page renders tailoring, roles, tolerances, processes, products, registers and decisions with modal actions', async () => {
+  const payload = {
+    project: { ...projectHeader({ governanceFramework: 'prince2', typeLabel: 'Scrum' }), governanceFramework: 'prince2', targetDate: '2026-03-31', description: 'PRINCE2 overlay project.', leadName: 'Dana Demo', members: [], statusLabel: 'Active', archived: false },
+    framework: 'prince2',
+    tailoring: { size: 'small', environment: 'regulated', principles: { tailor_to_suit_environment: false }, notes: 'Tailored with Scrum delivery and concise governance products.' },
+    principles: [{ id: 'tailor_to_suit_environment', label: 'Tailor to suit the project environment', tailored: false }],
+    roles: [
+      { id: 'executive', label: 'Executive (sponsor)', description: 'Owns the business case.', responsibilities: ['Own business case', 'Chair board'], isBoard: true, userId: 'usr_demo', userName: 'Dana Demo', assigned: true },
+      { id: 'project_manager', label: 'Project manager', description: 'Runs delivery.', responsibilities: ['Prepare reports'], isBoard: false, userId: null, userName: null, assigned: false },
+    ],
+    tolerances: [
+      { id: 'benefit', label: 'Benefit', unit: 'shortfall %', description: 'Allowed benefit shortfall.', threshold: 10, baseline: null, actual: 30, status: 'exceeded', escalated: true, message: 'Benefit tolerance exceeded by 20 shortfall % - escalate to the project board.' },
+      { id: 'cost', label: 'Cost', unit: 'currency', description: 'Allowed overrun.', threshold: 100, baseline: 2000, actual: 0, status: 'within', escalated: false, message: '' },
+    ],
+    escalations: [{ id: 'benefit', label: 'Benefit', unit: 'shortfall %', threshold: 10, actual: 30, status: 'exceeded', message: 'Benefit tolerance exceeded by 20 shortfall % - escalate to the project board.' }],
+    products: [{ id: 'p2prod_1', type: 'pid', typeLabel: 'Project initiation documentation (PID)', title: 'Portal PID', status: 'baselined', statusLabel: 'Baselined', version: 2, ownerId: 'usr_demo', ownerName: 'Dana Demo', stage: 'Initiation', dueDate: '2026-03-01', content: 'Project initiation documentation content.', linkedWorkItemIds: ['wi_1'], linkedSprintIds: ['spr_1'], linkedProductIds: [] }],
+    registers: [{ id: 'p2reg_1', registerType: 'risk', registerTypeLabel: 'Risk register', reference: 'P2-RISK-0001', title: 'Delivery risk', description: 'Dependency risk.', status: 'open', priority: 'high', severity: 'high', likelihood: 4, ownerId: 'usr_demo', ownerName: 'Dana Demo', dueDate: '2026-03-05', linkedProductId: 'p2prod_1', linkedWorkItemId: 'wi_1', plannedValue: null, actualValue: null }],
+    decisions: [{ id: 'p2dec_1', type: 'exception', title: 'Exception: benefit shortfall', context: 'Benefit actuals exceed tolerance.', stage: 'Delivery', status: 'pending', toleranceStatus: 'exceeded', requestedBy: 'usr_demo', requestedByName: 'Dana Demo', requestedAt: '2026-02-01T09:00:00.000Z', events: [{ id: 'ev1', type: 'proposed', at: '2026-02-01T09:00:00.000Z', summary: 'Decision proposed.' }], snapshot: { tolerances: [] } }],
+    events: [{ id: 'ev2', at: '2026-02-01T10:00:00.000Z', byName: 'Dana Demo', summary: 'PRINCE2 governance settings updated.' }],
+    processes: [{ id: 'starting_up_a_project', label: 'Starting up a project', description: 'Appoint the board and prepare the project brief.', ceremonyId: 'pr2_starting_up_a_project' }],
+    config: {
+      principles: [{ id: 'tailor_to_suit_environment', label: 'Tailor to suit the project environment' }],
+      tailoringSizes: [{ id: 'small', label: 'Small project' }, { id: 'medium', label: 'Medium project' }],
+      environments: [{ id: 'standard', label: 'Standard' }, { id: 'regulated', label: 'Regulated' }],
+      roles: [{ id: 'executive', label: 'Executive (sponsor)', board: true, description: 'Owns the business case.' }, { id: 'project_manager', label: 'Project manager', board: false, description: 'Runs delivery.' }],
+      productTypes: [{ id: 'pid', label: 'Project initiation documentation (PID)' }, { id: 'highlight_report', label: 'Highlight report' }],
+      productStatuses: ['draft', 'in_review', 'approved', 'baselined', 'closed'],
+      registerTypes: [{ id: 'risk', label: 'Risk register' }, { id: 'quality', label: 'Quality register' }],
+      registerStatuses: ['open', 'in_progress', 'deferred', 'closed', 'realised'],
+      priorities: ['low', 'medium', 'high', 'critical'],
+      decisionTypes: [{ id: 'exception', label: 'Exception report and plan' }, { id: 'stage_gate', label: 'Stage gate / end-stage review' }],
+      tolerances: [{ id: 'benefit', label: 'Benefit', unit: 'shortfall %', default: 10, description: 'Allowed benefit shortfall.' }],
+      processes: [{ id: 'starting_up_a_project', label: 'Starting up a project', ceremonyId: 'pr2_starting_up_a_project' }],
+      defaultTailoring: {},
+    },
+    options: {
+      users: [{ id: 'usr_demo', name: 'Dana Demo' }],
+      workItems: [{ id: 'wi_1', reference: 'ATL-2', title: 'Customer sees request status' }],
+      sprints: [{ id: 'spr_1', name: 'Sprint 1', status: 'active' }],
+      products: [{ id: 'p2prod_1', title: 'Portal PID', type: 'pid' }],
+    },
+    summary: { products: 1, productsByStatus: { baselined: 1 }, registers: 1, registersByType: { risk: 1 }, pendingDecisions: 1, exceededTolerances: 1, warningTolerances: 0, highRisks: 1, openIssues: 0 },
+    permissions: { canManage: true, canEdit: true, canDecide: true, assignedBoardRoles: ['executive'], isBoardMember: true },
+  };
+  const calls = { products: [], registers: [], decisions: [] };
+  stubDataSource({
+    getPrince2Governance: async (id) => { assert.equal(id, 'prj_1'); return payload; },
+    createPrince2Product: async (id, body) => { calls.products.push({ id, body }); return { product: { id: 'p2prod_new', ...body } }; },
+    createPrince2RegisterEntry: async (id, body) => { calls.registers.push({ id, body }); return { entry: { id: 'p2reg_new', ...body } }; },
+    decidePrince2Decision: async (id, decisionId, body) => { calls.decisions.push({ id, decisionId, body }); return { decision: { ...payload.decisions[0], status: 'approved' } }; },
+  });
+  store.state.permissions = ['app:scope_crepe:projects.view', 'app:scope_crepe:projects.manage'];
+  await renderProjectPrince2Page({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const root = await waitFor(() => document.querySelector('[data-prince2-workspace]'));
+  assert.match(root.textContent, /Tailoring and principles/);
+  assert.match(root.textContent, /Tailored with Scrum delivery/);
+  assert.match(root.querySelector('[data-prince2-principles]').textContent, /not tailored/);
+  assert.match(root.querySelector('[data-prince2-role="executive"]').textContent, /Dana Demo/);
+  assert.match(root.querySelector('[data-prince2-role="project_manager"]').textContent, /Unassigned/);
+  assert.match(root.querySelector('[data-prince2-escalations]').textContent, /Benefit tolerance exceeded/);
+  assert.match(root.querySelector('[data-prince2-tolerance="benefit"]').textContent, /exceeded/);
+  assert.equal(root.querySelector('[data-prince2-tolerance="benefit"]').dataset.toleranceStatus, 'exceeded');
+  assert.match(root.querySelector('[data-prince2-tolerance="cost"]').textContent, /Baseline 2000/);
+  assert.ok(root.querySelector('a[href="#/projects/prj_1/ceremonies?ceremonyId=pr2_starting_up_a_project"]'), 'process ceremony link');
+  const sidebar = document.querySelector('#tt-sidebar');
+  assert.ok(sidebar.querySelector('a[href="#/projects/prj_1/prince2"]'), 'PRINCE2 governance sidebar link');
+  assert.ok(root.querySelector('#prince2-products-table').closest('.bootstrap-table'), 'product register uses bootstrap-table');
+  assert.ok(root.querySelector('#prince2-registers-table').closest('.bootstrap-table'), 'register list uses bootstrap-table');
+  assert.match(root.querySelector('[data-prince2-product="p2prod_1"]').textContent, /Portal PID/);
+  assert.match(root.querySelector('[data-prince2-register="p2reg_1"]').textContent, /P2-RISK-0001/);
+  assert.match(root.querySelector('[data-prince2-events]').textContent, /governance settings updated/);
+  assert.ok(root.querySelector('[data-prince2-decision="p2dec_1"]'));
+
+  // Create product modal submits the payload.
+  root.querySelector('[data-action="new-prince2-product"]').click();
+  const productModal = await waitFor(() => document.querySelector('.modal.show'));
+  productModal.querySelector('[name="title"]').value = 'New highlight report';
+  productModal.querySelector('[name="type"]').value = 'highlight_report';
+  productModal.querySelector('[name="stage"]').value = 'Stage 2';
+  productModal.querySelector('[data-prince2-save]').click();
+  await waitFor(() => calls.products.length === 1);
+  assert.equal(calls.products[0].body.title, 'New highlight report');
+  assert.equal(calls.products[0].body.type, 'highlight_report');
+  assert.equal(calls.products[0].body.stage, 'Stage 2');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Create register entry modal submits the payload.
+  document.querySelector('[data-action="new-prince2-register"]').click();
+  const registerModal = await waitFor(() => document.querySelector('.modal.show'));
+  registerModal.querySelector('[name="registerType"]').value = 'risk';
+  registerModal.querySelector('[name="title"]').value = 'New register risk';
+  registerModal.querySelector('[name="severity"]').value = 'high';
+  registerModal.querySelector('[data-prince2-save]').click();
+  await waitFor(() => calls.registers.length === 1);
+  assert.equal(calls.registers[0].body.title, 'New register risk');
+  assert.equal(calls.registers[0].body.registerType, 'risk');
+  assert.equal(calls.registers[0].body.severity, 'high');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Board decision modal records rationale and calls the decide endpoint.
+  document.querySelector('[data-action="decide-prince2"][data-decision-id="p2dec_1"]').click();
+  const decideModal = await waitFor(() => document.querySelector('.modal.show'));
+  decideModal.querySelector('#prince2-rationale').value = 'Board approved corrective benefit plan.';
+  decideModal.querySelector('[data-prince2-save]').click();
+  await waitFor(() => calls.decisions.length === 1);
+  assert.equal(calls.decisions[0].decisionId, 'p2dec_1');
+  assert.deepEqual(calls.decisions[0].body, { action: 'approve', rationale: 'Board approved corrective benefit plan.' });
+});
 
 test('roadmap renders epic timeline bars, undated epics, project filtering and epic creation', async () => {
   const epics = [

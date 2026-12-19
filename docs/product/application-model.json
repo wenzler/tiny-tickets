@@ -3298,7 +3298,7 @@
       "label": "Tenant-configurable project delivery plugin (Scope Crepe)",
       "status": "implemented",
       "componentId": "project_delivery",
-      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
+      "summary": "Projects, work items, sprints, boards, project-local roadmap, live standup preparation/facilitation, per-project hourly rate for cost forecasts, persisted bounded delivery history events and daily project/sprint snapshots, date-ranged burndown/burn-up/velocity/cost projection APIs with derived fallback and unit-aware cost model, dependency-free SVG chart UI with accessible table fallbacks and insufficient-history states, PRINCE2 v7 tailorable governance overlay (mapped board/management roles, principles/tailoring, six tolerance thresholds with live escalation, management products/reports, quality/risk/issue/change/lessons/benefit registers, process ceremonies, immutable stage-gate/exception/board decisions), and configurable methodology ceremony panels, with project-scoped roles and one-way incident/problem pointers.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3316,7 +3316,8 @@
         "src/Services/StandupService.php",
         "src/Services/CeremonyService.php",
         "config/itsm/projects.json",
-        "src/Services/ProjectInsightsService.php"
+        "src/Services/ProjectInsightsService.php",
+        "src/Services/Prince2Service.php"
       ]
     },
     {
@@ -5858,6 +5859,39 @@
         "Velocity, completion-range confidence and unit-aware cost projections avoid fabricated dates when history is insufficient",
         "History survives tenant export/import/clone with reference remapping and is purged with tenant deletion",
         "Demo verification project includes historical completed/active sprint snapshots with scope-change and blocked-item markers"
+      ]
+    },
+    {
+      "id": "DEC-042",
+      "title": "Add PRINCE2 v7 governance overlay tailorable with Scrum, Kanban and Waterfall delivery",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Scope Crepe had Scrum, Kanban and Waterfall delivery and a PRINCE2-style Waterfall phase gate, but no first-class PRINCE2 v7 governance: no tailorable principles/roles, management products, registers, tolerance escalation or board/stage/exception decision workflow.",
+      "decision": "Add project governanceFramework standard|prince2 with config-driven PRINCE2 metadata in config/itsm/projects.json, preserving the selected delivery methodology so sprints, boards, standups and ceremonies keep working. Store tenant-scoped prince2_governance.json documents via Prince2Service with tailoring/principles, role-to-user mappings, six tolerances computed against forecasts/registers with warning/exceeded escalation, management products with versioning/approval/locks and cross-record links, quality/risk/issue/change/lessons/benefit registers, seven PRINCE2 process ceremony definitions filtered by governanceFramework, and immutable stage-gate/board/exception decisions with proposal and final tolerance snapshots and separation-of-duties checks (exception/exceeded decisions require an assigned board role). Expose nested project APIs, a project sidebar/tree governance workspace page with bootstrap-table products/registers and modals, include governance documents in tenant export/import/clone with reference remapping and cascade deletion, and seed a PRINCE2-on-Scrum verification fixture.",
+      "rationale": "Keeps PRINCE2 governance as an overlay rather than forcing Waterfall, reuses ceremony records, forecast and registers, and provides auditable tolerance-based board control without duplicating delivery tracking.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager"
+      ],
+      "alternatives": [
+        "Make PRINCE2 a fourth fixed lifecycle that disables Scrum sprints and Kanban boards",
+        "Hard-code PRINCE2 roles as global permissions only",
+        "Store products and registers inside project description fields"
+      ],
+      "components": [
+        "project_delivery",
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "Projects can enable PRINCE2 v7 governance on Scrum, Kanban or Waterfall delivery without losing delivery capabilities",
+        "Tailoring, board/management roles, management products, registers and tolerances are configurable, validated and permission-scoped",
+        "Exception and tolerance-exceeded decisions require board-role separation of duties and leave immutable snapshots/audit history",
+        "PRINCE2 process panels reuse ceremony records while standard projects keep their existing ceremony list",
+        "Governance data survives transfer/clone with reference remapping, is purged on tenant deletion and is exercised by the demo verification project"
       ]
     }
   ]

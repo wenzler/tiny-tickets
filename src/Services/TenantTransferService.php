@@ -150,6 +150,7 @@ final class TenantTransferService
                 'events' => array_map(static fn (DeliveryHistoryEventDTO $e): array => $e->toArray(), $this->app->projectHistoryRepo->eventsForTenant($tenantId)),
                 'snapshots' => array_map(static fn (DeliverySnapshotDTO $s): array => $s->toArray(), $this->app->projectHistoryRepo->snapshotsForTenant($tenantId)),
             ],
+            'prince2Governance' => $this->app->prince2Service->exportForTenant($tenantId),
             'tasks' => array_map(static fn (TaskDTO $t): array => $t->toArray(), $this->app->tasksRepo->forTenant($tenantId)),
             'approvals' => array_map(static fn (ApprovalDTO $a): array => $a->toArray(), $this->app->approvalsRepo->forTenant($tenantId)),
         ];
@@ -1845,6 +1846,21 @@ final class TenantTransferService
         }
         if (!($full && $includeTransactions)) {
             $importReleases();
+        }
+
+        $counts['prince2Governance'] = 0;
+        if (is_array($sections['prince2Governance'] ?? null) && $sections['prince2Governance'] !== []) {
+            $counts['prince2Governance'] = $this->app->prince2Service->importForTenant(
+                array_values(array_filter($sections['prince2Governance'], 'is_array')),
+                $realTarget,
+                $projectMap,
+                $userMap,
+                $workItemMap,
+                $sprintMap,
+                $ticketMap,
+                $changeMap,
+                $releaseMap
+            );
         }
 
         // --- Attachments --------------------------------------------------

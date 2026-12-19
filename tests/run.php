@@ -2965,6 +2965,13 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(!$verBurndown['insufficientHistory'] && count($verBurndown['series']) >= 10);
     ok(count($verBurndown['scopeChanges']) >= 1, 'verification active sprint burndown includes a scope-change marker');
     ok($verBurndown['summary']['blockedItemCount'] >= 1, 'verification active sprint counts blocked items');
+    same('prince2', $verProject->governanceFramework, 'verification project carries PRINCE2 v7 governance overlay');
+    $verPrince2 = $app->prince2Service->workspace($demoCtx, $verProject->id);
+    ok(count($verPrince2['products']) >= 3 && count($verPrince2['registers']) >= 4 && count($verPrince2['decisions']) >= 2, 'verification project seeds PRINCE2 products, registers and decisions');
+    ok(in_array('benefit', array_column($verPrince2['escalations'], 'id'), true), 'verification PRINCE2 fixture exercises tolerance escalation');
+    ok(count(array_filter($verPrince2['products'], static fn (array $p): bool => ($p['type'] ?? '') === 'pid' && ($p['status'] ?? '') === 'baselined')) >= 1, 'verification PID product baselined');
+    ok(count(array_filter($verPrince2['decisions'], static fn (array $d): bool => ($d['type'] ?? '') === 'exception' && ($d['status'] ?? '') === 'pending')) >= 1, 'verification exception decision awaits board approval');
+    ok(count(array_filter($verPrince2['decisions'], static fn (array $d): bool => ($d['type'] ?? '') === 'stage_gate' && ($d['status'] ?? '') === 'approved')) >= 1, 'verification stage gate decision recorded');
     ok(count($verOverview['linkedIncidents']) >= 1 && count($verOverview['linkedProblems']) >= 1, 'verification project has one-way incident/problem pointers');
 
     // Standing verification drawer: covers workflow states, ACL principals, files and inline images.
@@ -3203,6 +3210,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->knowledgeRepo->forTenant($tenant->id));
     same([], $app->projectHistoryRepo->eventsForTenant($tenant->id));
     same([], $app->projectHistoryRepo->snapshotsForTenant($tenant->id));
+    same([], $app->prince2Service->exportForTenant($tenant->id));
     same([], $app->majorIncidentUpdatesRepo->forTenant($tenant->id));
     same([], $app->customerOrganisationsRepo->forTenant($tenant->id));
     same([], $app->customerContactsRepo->forTenant($tenant->id));
@@ -5460,6 +5468,20 @@ test('project plugin, scoped project roles, live standup, ceremony panels and IT
         ok(in_array($snapshot->projectId, $clonedIds, true), 'cloned history snapshot project remapped');
         ok($snapshot->sprintId === null || in_array($snapshot->sprintId, $clonedSprintIds, true), 'cloned history snapshot sprint remapped');
     }
+    $clonedPrince2 = $app->prince2Service->exportForTenant($newTenantId);
+    same(count($bundle['sections']['prince2Governance'] ?? []), count($clonedPrince2), 'PRINCE2 governance documents cloned');
+    $clonedUserIds = array_column($app->usersRepo->forTenant($newTenantId), 'id');
+    foreach ($clonedPrince2 as $doc) {
+        ok(in_array($doc['projectId'], $clonedIds, true), 'cloned PRINCE2 governance project remapped');
+        foreach (($doc['roles'] ?? []) as $mappedRoleUser) {
+            ok($mappedRoleUser === null || in_array($mappedRoleUser, $clonedUserIds, true), 'cloned PRINCE2 role user remapped');
+        }
+        foreach (($doc['products'] ?? []) as $product) {
+            foreach (($product['linkedWorkItemIds'] ?? []) as $linkedItem) {
+                ok(in_array($linkedItem, $clonedWorkItemIds, true), 'cloned PRINCE2 product work item remapped');
+            }
+        }
+    }
     $clonedTickets = $app->ticketsRepo->forTenant($newTenantId);
     $withPointer = array_values(array_filter($clonedTickets, static fn ($t): bool => $t->projectId !== null));
     ok($withPointer !== [], 'incident project pointer cloned');
@@ -5723,6 +5745,244 @@ test('project delivery history drives bounded burndown, velocity and cost projec
     [$rangeStatus, $rangePayload] = $callCharts('/api/projects/' . $project->id . '/forecast-series', ['from' => '2025-01-01', 'to' => '2026-12-31']);
     same(422, $rangeStatus);
     same('validation_failed', $rangePayload['error']['code'] ?? null);
+});
+
+
+test('PRINCE2 v7 governance overlay tailors delivery, roles, products, registers, tolerances and decisions', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $day = static fn (int $offset): string => gmdate('Y-m-d', time() + $offset * 86400);
+
+    $bad = expectHttp(fn () => $app->projectService->create($tessaCtx, [
+        'key' => 'PX' . $tag, 'name' => 'Bad framework project', 'governanceFramework' => 'prince3',
+    ]), 422, 'validation_failed');
+    ok(isset($bad->details['fields']['governanceFramework']));
+
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'P2' . $tag, 'name' => 'PRINCE2 Portal ' . $tag,
+        'description' => 'PRINCE2 v7 overlay with Scrum delivery.', 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+        'startDate' => $day(-10), 'targetDate' => $day(20), 'sprintLengthDays' => 10,
+        'hourlyRate' => 100, 'governanceFramework' => 'prince2',
+    ]);
+    same('prince2', $project->governanceFramework, 'PRINCE2 governance framework persisted');
+    $standardProject = $app->projectService->create($tessaCtx, [
+        'key' => 'ST' . $tag, 'name' => 'Standard Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+    ]);
+    same('standard', $standardProject->governanceFramework);
+    expectHttp(fn () => $app->prince2Service->workspace($tessaCtx, $standardProject->id), 409, 'prince2_not_enabled');
+
+    // Scrum delivery remains fully usable under the PRINCE2 overlay.
+    $story = $app->workItemService->create($tessaCtx, $project->id, [
+        'title' => 'Deliver portal status story', 'type' => 'story', 'status' => 'in_progress',
+        'priority' => 'high', 'storyPoints' => 5, 'estimateHours' => 10,
+    ]);
+    $sprint = $app->sprintService->create($tessaCtx, $project->id, [
+        'name' => 'PRINCE2 Delivery Sprint', 'goal' => 'Deliver the first increment',
+        'startDate' => $day(-5), 'endDate' => $day(5), 'capacityPoints' => 10,
+    ]);
+    $app->sprintService->start($tessaCtx, $sprint->id);
+    $overview = $app->projectService->show($tessaCtx, $project->id);
+    same('prince2', $overview['governanceFramework']);
+    ok($overview['prince2Governance']);
+    ok(array_key_exists('sprints', $overview['capabilities']) || $overview['type'] === 'scrum');
+
+    // Default workspace metadata and tailored configuration.
+    $defaults = $app->prince2Service->workspace($tessaCtx, $project->id);
+    same(7, count($defaults['roles']));
+    same(7, count($defaults['principles']));
+    same(6, count($defaults['tolerances']));
+    same(7, count($defaults['processes']));
+    same([], $defaults['products']);
+    same([], $defaults['registers']);
+
+    $boardUser = $app->userService->create($adminCtx, [
+        'name' => 'Peta Board ' . $tag, 'email' => 'peta.board.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $project->id]],
+    ]);
+    $app->projectService->update($tessaCtx, $project->id, ['memberIds' => [$tenantAdmin->id, $boardUser->id]]);
+    $boardCtx = $app->auth->contextForUser($boardUser);
+    $workspace = $app->prince2Service->updateSettings($tessaCtx, $project->id, [
+        'tailoring' => [
+            'size' => 'small', 'environment' => 'regulated',
+            'notes' => 'Tailored with Scrum delivery and concise governance products.',
+            'principles' => ['tailor_to_suit_environment' => false],
+        ],
+        'roles' => [
+            'executive' => $boardUser->id, 'senior_user' => null, 'senior_supplier' => null,
+            'project_manager' => $tenantAdmin->id, 'team_manager' => null, 'project_assurance' => null,
+            'change_authority' => $boardUser->id,
+        ],
+        'tolerances' => [
+            'time' => ['threshold' => 5], 'cost' => ['threshold' => 100, 'baseline' => 2000],
+            'scope' => ['threshold' => 2, 'baseline' => 5], 'quality' => ['threshold' => 1],
+            'risk' => ['threshold' => 1], 'benefit' => ['threshold' => 10],
+        ],
+    ]);
+    same('small', $workspace['tailoring']['size']);
+    same('regulated', $workspace['tailoring']['environment']);
+    $execRole = null;
+    foreach ($workspace['roles'] as $role) { if ($role['id'] === 'executive') { $execRole = $role; break; } }
+    same($boardUser->id, $execRole['userId'] ?? null);
+    same($boardUser->name, $execRole['userName'] ?? null);
+    ok($execRole['isBoard']);
+    $principle = null;
+    foreach ($workspace['principles'] as $p) { if ($p['id'] === 'tailor_to_suit_environment') { $principle = $p; break; } }
+    same(false, $principle['tailored'] ?? null);
+    ok(isset($workspace['permissions']['assignedBoardRoles']) && $workspace['permissions']['assignedBoardRoles'] === []);
+    ok($app->prince2Service->workspace($boardCtx, $project->id)['permissions']['isBoardMember']);
+
+    expectHttp(fn () => $app->prince2Service->updateSettings($tessaCtx, $project->id, [
+        'roles' => ['executive' => 'usr_missing_' . $tag],
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->prince2Service->updateSettings($tessaCtx, $project->id, [
+        'tolerances' => ['time' => ['threshold' => -1]],
+    ]), 422, 'validation_failed');
+
+    // Management product CRUD, versioning, baseline approval and validation.
+    $pid = $app->prince2Service->createProduct($tessaCtx, $project->id, [
+        'type' => 'pid', 'title' => 'Portal PID', 'status' => 'approved', 'ownerId' => $tenantAdmin->id,
+        'stage' => 'Initiation', 'dueDate' => $day(5), 'content' => 'Project initiation documentation content.',
+        'linkedWorkItemIds' => [$story->id], 'linkedSprintIds' => [$sprint->id],
+    ])['product'];
+    same('pid', $pid['type']);
+    same('approved', $pid['status']);
+    same(1, (int) $pid['version']);
+    same($tenantAdmin->id, $pid['approvedBy']);
+    ok(is_string($pid['approvedAt']) && $pid['approvedAt'] !== '');
+    $updatedPid = $app->prince2Service->updateProduct($tessaCtx, $project->id, $pid['id'], [
+        'title' => 'Portal PID (baselined)', 'status' => 'baselined',
+    ])['product'];
+    same('Portal PID (baselined)', $updatedPid['title']);
+    same('baselined', $updatedPid['status']);
+    same(2, (int) $updatedPid['version']);
+    expectHttp(fn () => $app->prince2Service->createProduct($tessaCtx, $project->id, [
+        'type' => 'not_a_product', 'title' => 'Bad product type',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->prince2Service->createProduct($tessaCtx, $project->id, [
+        'type' => 'business_case', 'title' => 'Bad linked work item', 'linkedWorkItemIds' => ['wi_missing'],
+    ]), 422, 'validation_failed');
+    $closed = $app->prince2Service->createProduct($tessaCtx, $project->id, [
+        'type' => 'highlight_report', 'title' => 'Closed highlight report', 'status' => 'closed',
+    ])['product'];
+    expectHttp(fn () => $app->prince2Service->updateProduct($tessaCtx, $project->id, $closed['id'], ['title' => 'Reopen attempt']), 409, 'prince2_product_closed');
+    $app->prince2Service->deleteProduct($tessaCtx, $project->id, $closed['id']);
+    expectHttp(fn () => $app->prince2Service->deleteProduct($tessaCtx, $project->id, $closed['id']), 404, 'prince2_product_not_found');
+
+    // Registers: auto references, updates, tolerance escalation and deletion locks.
+    $risk = $app->prince2Service->createRegisterEntry($tessaCtx, $project->id, [
+        'registerType' => 'risk', 'title' => 'Portal delivery risk', 'description' => 'Dependency on upstream identity work.',
+        'severity' => 'high', 'priority' => 'high', 'likelihood' => 4, 'ownerId' => $tenantAdmin->id,
+        'linkedProductId' => $pid['id'], 'linkedWorkItemId' => $story->id,
+    ])['entry'];
+    same('P2-RISK-0001', $risk['reference']);
+    ok($risk['likelihood'] === 4);
+    $quality = $app->prince2Service->createRegisterEntry($tessaCtx, $project->id, [
+        'registerType' => 'quality', 'title' => 'Verify acceptance evidence', 'linkedProductId' => $pid['id'],
+    ])['entry'];
+    ok(str_starts_with($quality['reference'], 'P2-QUA-'));
+    $benefit = $app->prince2Service->createRegisterEntry($tessaCtx, $project->id, [
+        'registerType' => 'benefit', 'title' => 'Adoption benefit tracking',
+        'ownerId' => $tenantAdmin->id, 'plannedValue' => 100, 'actualValue' => 50,
+    ])['entry'];
+    ok(str_starts_with($benefit['reference'], 'P2-BEN-'));
+    $afterRegisters = $app->prince2Service->workspace($tessaCtx, $project->id);
+    $riskTol = null;
+    $benefitTol = null;
+    foreach ($afterRegisters['tolerances'] as $tol) {
+        if ($tol['id'] === 'risk') { $riskTol = $tol; }
+        if ($tol['id'] === 'benefit') { $benefitTol = $tol; }
+    }
+    same('warning', $riskTol['status'] ?? null, 'risk tolerance near threshold');
+    same(1.0, (float) ($riskTol['actual'] ?? 0));
+    same('exceeded', $benefitTol['status'] ?? null, 'benefit shortfall exceeds tolerance');
+    ok(in_array('benefit', array_column($afterRegisters['escalations'], 'id'), true));
+    ok(isset($afterRegisters['summary']['highRisks']) && $afterRegisters['summary']['highRisks'] === 1);
+    $updatedRisk = $app->prince2Service->updateRegisterEntry($tessaCtx, $project->id, $risk['id'], ['status' => 'closed'])['entry'];
+    same('closed', $updatedRisk['status']);
+    expectHttp(fn () => $app->prince2Service->deleteProduct($tessaCtx, $project->id, $pid['id']), 409, 'prince2_product_in_use');
+    expectHttp(fn () => $app->prince2Service->createRegisterEntry($tessaCtx, $project->id, [
+        'registerType' => 'risk', 'title' => 'Bad severity risk', 'severity' => 'extreme',
+    ]), 422, 'validation_failed');
+
+    // Exception decisions require a project board role; PM can decide in-tolerance stage gates.
+    $exception = $app->prince2Service->createDecision($tessaCtx, $project->id, [
+        'type' => 'exception', 'title' => 'Benefit shortfall exception', 'context' => 'Benefit actuals exceed tolerance.', 'stage' => 'Delivery',
+    ])['decision'];
+    same('pending', $exception['status']);
+    same('exceeded', $exception['toleranceStatus']);
+    ok(is_array($exception['snapshot']) && isset($exception['snapshot']['tolerances']));
+    expectHttp(fn () => $app->prince2Service->decideDecision($tessaCtx, $project->id, $exception['id'], [
+        'action' => 'approve', 'rationale' => 'PM cannot approve exception alone',
+    ]), 403, 'forbidden');
+    $approvedException = $app->prince2Service->decideDecision($boardCtx, $project->id, $exception['id'], [
+        'action' => 'approve', 'rationale' => 'Board approved corrective benefit plan.',
+    ])['decision'];
+    same('approved', $approvedException['status']);
+    same($boardUser->id, $approvedException['decidedBy']);
+    same('Board approved corrective benefit plan.', $approvedException['rationale']);
+    ok(is_array($approvedException['finalSnapshot']) && isset($approvedException['finalSnapshot']['proposalSnapshot']));
+    expectHttp(fn () => $app->prince2Service->decideDecision($boardCtx, $project->id, $exception['id'], ['action' => 'reject', 'rationale' => 'Cannot change decided item']), 409, 'prince2_decision_locked');
+    // Remove the exceeded benefit entry so a stage gate is within tolerance.
+    $app->prince2Service->deleteRegisterEntry($tessaCtx, $project->id, $benefit['id']);
+    $within = $app->prince2Service->workspace($tessaCtx, $project->id);
+    same([], $within['escalations']);
+    $stageGate = $app->prince2Service->createDecision($tessaCtx, $project->id, [
+        'type' => 'stage_gate', 'title' => 'Approve stage boundary', 'context' => 'Proceed to next delivery stage.', 'stage' => 'Stage 1',
+    ])['decision'];
+    same('within', $stageGate['toleranceStatus']);
+    $approvedGate = $app->prince2Service->decideDecision($tessaCtx, $project->id, $stageGate['id'], [
+        'action' => 'approve', 'rationale' => 'Stage outcomes reviewed.',
+    ])['decision'];
+    same('approved', $approvedGate['status']);
+    expectHttp(fn () => $app->prince2Service->decideDecision($tessaCtx, $project->id, $stageGate['id'], ['action' => 'approve']), 409, 'prince2_decision_locked');
+    // Delete remaining register entries and linked product.
+    $app->prince2Service->deleteRegisterEntry($tessaCtx, $project->id, $quality['id']);
+    $app->prince2Service->deleteRegisterEntry($tessaCtx, $project->id, $risk['id']);
+    $deletedProduct = $app->prince2Service->deleteProduct($tessaCtx, $project->id, $pid['id']);
+    same(true, $deletedProduct['deleted']);
+
+    // PRINCE2 processes are ceremony definitions available alongside Scrum ceremonies.
+    $catalog = new \TinyTickets\Support\ProjectCatalog($app->itsm);
+    $prince2Ceremonies = array_column($catalog->ceremoniesFor('scrum', 'prince2'), 'id');
+    ok(in_array('sprint_planning', $prince2Ceremonies, true), 'Scrum ceremonies remain available');
+    ok(in_array('pr2_starting_up_a_project', $prince2Ceremonies, true), 'PRINCE2 process ceremony available');
+    ok(!in_array('pr2_starting_up_a_project', array_column($catalog->ceremoniesFor('scrum', 'standard'), 'id'), true), 'standard projects do not get PRINCE2 ceremonies');
+    $ceremony = $app->ceremonyService->overview($tessaCtx, $project->id, ['ceremonyId' => 'pr2_starting_up_a_project', 'date' => $day(0)]);
+    same('pr2_starting_up_a_project', $ceremony['ceremonyId']);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'pr2_starting_up_a_project', ['action' => 'start', 'date' => $day(0)]);
+    $app->ceremonyService->action($tessaCtx, $project->id, 'pr2_starting_up_a_project', [
+        'action' => 'saveState', 'date' => $day(0), 'stepId' => 'context', 'state' => ['notes' => 'Project brief and mandate reviewed.'],
+    ]);
+    $completedCeremony = $app->ceremonyService->action($tessaCtx, $project->id, 'pr2_starting_up_a_project', [
+        'action' => 'complete', 'date' => $day(0), 'summary' => 'Starting up a project completed with governance actions.',
+    ]);
+    same('completed', $completedCeremony['session']['status']);
+    ok(count($app->ceremonyService->records($tessaCtx, $project->id, ['ceremonyId' => 'pr2_starting_up_a_project'])['records']) === 1);
+
+    // Scoped access, tenant isolation and archived read-only behavior.
+    $outsider = $app->userService->create($adminCtx, [
+        'name' => 'Oscar Outsider ' . $tag, 'email' => 'oscar.outsider.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $standardProject->id]],
+    ]);
+    $outsiderCtx = $app->auth->contextForUser($outsider);
+    expectHttp(fn () => $app->prince2Service->workspace($outsiderCtx, $project->id), 403, 'forbidden');
+    expectHttp(fn () => $app->prince2Service->createProduct($outsiderCtx, $project->id, ['type' => 'pid', 'title' => 'Forbidden PID']), 403, 'forbidden');
+    expectHttp(fn () => $app->prince2Service->updateSettings($boardCtx, $project->id, ['tailoring' => ['size' => 'large']]), 403, 'forbidden');
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->prince2Service->workspace($ctxB, $project->id), 404, 'project_not_found');
+
+    // Export bundle carries PRINCE2 governance documents for clone/transfer.
+    $bundle = $app->tenantTransferService->export($tessaCtx, $tenantAdmin->tenantId, ['mode' => 'full', 'includeAttachments' => false]);
+    $govSection = array_values(array_filter($bundle['sections']['prince2Governance'] ?? [], static fn (array $row): bool => ($row['projectId'] ?? null) === $project->id));
+    same(1, count($govSection), 'PRINCE2 governance document included in export');
+    ok(count($govSection[0]['decisions'] ?? []) >= 2);
+    // Archived projects are read-only for governance changes.
+    $app->projectService->archive($tessaCtx, $project->id);
+    expectHttp(fn () => $app->prince2Service->updateSettings($tessaCtx, $project->id, ['tailoring' => ['size' => 'medium']]), 409, 'project_archived');
+    $app->projectService->restore($tessaCtx, $project->id);
 });
 
 

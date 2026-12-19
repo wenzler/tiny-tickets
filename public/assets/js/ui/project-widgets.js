@@ -126,6 +126,7 @@ export function projectTreeHtml(project, active = 'overview', options = {}) {
     { key: 'backlog', href: `${base}/backlog`, label: 'Backlog & Epics', iconName: 'bi-list-task' },
   ];
   if (supportsSprints) projectLinks.push({ key: 'planning', href: `${base}/planning`, label: 'Sprints', iconName: 'bi-calendar2-range' });
+  if (project.governanceFramework === 'prince2') projectLinks.push({ key: 'prince2', href: `${base}/prince2`, label: 'PRINCE2 governance', iconName: 'bi-shield-check' });
 
   const linkHtml = (link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.iconName}" aria-hidden="true"></i>${escapeHtml(link.label)}</a>`;
   const sprintLinks = [

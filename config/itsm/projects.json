@@ -798,6 +798,620 @@
           "notesLabel": "Lessons documentation"
         }
       ]
+    },
+    {
+      "id": "pr2_starting_up_a_project",
+      "label": "PRINCE2 - Starting up a project",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Appoint the project board, capture the mandate and prepare the project brief.",
+      "productHint": "project_brief",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_directing_a_project",
+      "label": "PRINCE2 - Directing a project",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Review board information, give direction and authorise the next stage or closure.",
+      "productHint": "highlight_report",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_initiating_a_project",
+      "label": "PRINCE2 - Initiating a project",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Baseline the PID, business case, plans, registers and tailoring.",
+      "productHint": "pid",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_controlling_a_stage",
+      "label": "PRINCE2 - Controlling a stage",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Review work package progress, risks, issues and tolerance status.",
+      "productHint": "highlight_report",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_managing_product_delivery",
+      "label": "PRINCE2 - Managing product delivery",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Accept work packages, confirm quality criteria and hand over products.",
+      "productHint": "product_description",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_managing_stage_boundaries",
+      "label": "PRINCE2 - Managing stage boundaries",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Review end-stage outcomes and prepare the next stage plan and reports.",
+      "productHint": "end_stage_report",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
+    },
+    {
+      "id": "pr2_closing_a_project",
+      "label": "PRINCE2 - Closing a project",
+      "governanceFramework": "prince2",
+      "projectTypes": [
+        "scrum",
+        "kanban",
+        "waterfall"
+      ],
+      "defaultMinutes": 60,
+      "description": "Confirm acceptance, handover, benefits tracking and lessons for the end-project report.",
+      "productHint": "end_project_report",
+      "steps": [
+        {
+          "id": "context",
+          "label": "Confirm inputs and governance",
+          "kind": "notes",
+          "prompt": "Review the project brief, PID, stage context, tolerances and supporting registers.",
+          "notesLabel": "Inputs and governance notes"
+        },
+        {
+          "id": "decisions",
+          "label": "Record decisions and actions",
+          "kind": "decision",
+          "prompt": "Capture board or management decisions, owners and follow-up actions.",
+          "notesLabel": "Decision and follow-up notes"
+        },
+        {
+          "id": "outcomes",
+          "label": "Confirm outcomes",
+          "kind": "notes",
+          "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
+          "notesLabel": "Outcome summary"
+        }
+      ]
     }
-  ]
+  ],
+  "prince2": {
+    "principles": [
+      {
+        "id": "continued_business_justification",
+        "label": "Continued business justification"
+      },
+      {
+        "id": "learn_from_experience",
+        "label": "Learn from experience"
+      },
+      {
+        "id": "defined_roles_and_responsibilities",
+        "label": "Defined roles and responsibilities"
+      },
+      {
+        "id": "manage_by_stages",
+        "label": "Manage by stages"
+      },
+      {
+        "id": "manage_by_exception",
+        "label": "Manage by exception"
+      },
+      {
+        "id": "focus_on_products",
+        "label": "Focus on products"
+      },
+      {
+        "id": "tailor_to_suit_environment",
+        "label": "Tailor to suit the project environment"
+      }
+    ],
+    "tailoringSizes": [
+      {
+        "id": "small",
+        "label": "Small project",
+        "description": "Lightweight products, concise board reporting and simplified stage boundaries."
+      },
+      {
+        "id": "medium",
+        "label": "Medium project",
+        "description": "Full PID, stage plans, registers and regular highlight reports."
+      },
+      {
+        "id": "large",
+        "label": "Large project",
+        "description": "Additional assurance, product breakdowns and formal change authority."
+      },
+      {
+        "id": "programme",
+        "label": "Programme-linked project",
+        "description": "Alignment to programme governance, benefits tracking and shared tolerances."
+      }
+    ],
+    "environments": [
+      {
+        "id": "standard",
+        "label": "Standard",
+        "description": "Normal internal delivery environment."
+      },
+      {
+        "id": "regulated",
+        "label": "Regulated",
+        "description": "Additional compliance, quality and audit evidence."
+      },
+      {
+        "id": "commercial",
+        "label": "Commercial",
+        "description": "Contractual milestones and supplier governance."
+      },
+      {
+        "id": "complex",
+        "label": "Complex / multi-supplier",
+        "description": "Heightened risk, assurance and escalation cadence."
+      }
+    ],
+    "roles": [
+      {
+        "id": "executive",
+        "label": "Executive (sponsor)",
+        "board": true,
+        "description": "Owns the business case and chairs the project board.",
+        "responsibilities": [
+          "Own the business case and project mandate",
+          "Chair project board decisions and exceptions",
+          "Approve stage and end-project reports"
+        ]
+      },
+      {
+        "id": "senior_user",
+        "label": "Senior user",
+        "board": true,
+        "description": "Represents user interests and benefits realisation.",
+        "responsibilities": [
+          "Represent the users and customers",
+          "Sign off product acceptance and benefits",
+          "Advise the board on user risks"
+        ]
+      },
+      {
+        "id": "senior_supplier",
+        "label": "Senior supplier",
+        "board": true,
+        "description": "Represents delivery capability and supplier interests.",
+        "responsibilities": [
+          "Represent delivery teams and suppliers",
+          "Ensure solutions are viable and quality-assured",
+          "Advise the board on supplier risk"
+        ]
+      },
+      {
+        "id": "project_manager",
+        "label": "Project manager",
+        "board": false,
+        "description": "Manages day-to-day delivery and management products.",
+        "responsibilities": [
+          "Plan and control stages",
+          "Prepare management products and reports",
+          "Maintain registers and escalate exceptions"
+        ]
+      },
+      {
+        "id": "team_manager",
+        "label": "Team manager",
+        "board": false,
+        "description": "Manages team delivery of products.",
+        "responsibilities": [
+          "Deliver products to agreed quality criteria",
+          "Report progress and issues to the project manager",
+          "Maintain team plans"
+        ]
+      },
+      {
+        "id": "project_assurance",
+        "label": "Project assurance",
+        "board": false,
+        "description": "Monitors governance and interests independently.",
+        "responsibilities": [
+          "Review governance and business case health",
+          "Check tolerances and risk/quality registers",
+          "Report assurance findings to the board"
+        ]
+      },
+      {
+        "id": "change_authority",
+        "label": "Change authority",
+        "board": true,
+        "description": "Optional delegated decision-maker for changes.",
+        "responsibilities": [
+          "Decide changes within delegated tolerance",
+          "Escalate changes beyond delegated authority",
+          "Record change decisions with rationale"
+        ]
+      }
+    ],
+    "productTypes": [
+      {
+        "id": "project_brief",
+        "label": "Project brief"
+      },
+      {
+        "id": "pid",
+        "label": "Project initiation documentation (PID)"
+      },
+      {
+        "id": "business_case",
+        "label": "Business case"
+      },
+      {
+        "id": "project_plan",
+        "label": "Project plan"
+      },
+      {
+        "id": "stage_plan",
+        "label": "Stage plan"
+      },
+      {
+        "id": "team_plan",
+        "label": "Team plan"
+      },
+      {
+        "id": "product_description",
+        "label": "Product description"
+      },
+      {
+        "id": "product_breakdown",
+        "label": "Product breakdown structure"
+      },
+      {
+        "id": "highlight_report",
+        "label": "Highlight report"
+      },
+      {
+        "id": "exception_report",
+        "label": "Exception report / plan"
+      },
+      {
+        "id": "end_stage_report",
+        "label": "End-stage report"
+      },
+      {
+        "id": "end_project_report",
+        "label": "End-project report"
+      },
+      {
+        "id": "benefits_tracking",
+        "label": "Benefits / outcome tracking"
+      }
+    ],
+    "productStatuses": [
+      "draft",
+      "in_review",
+      "approved",
+      "baselined",
+      "closed"
+    ],
+    "registerTypes": [
+      {
+        "id": "quality",
+        "label": "Quality register"
+      },
+      {
+        "id": "risk",
+        "label": "Risk register"
+      },
+      {
+        "id": "issue",
+        "label": "Issue register"
+      },
+      {
+        "id": "change",
+        "label": "Change register"
+      },
+      {
+        "id": "lesson",
+        "label": "Lessons log"
+      },
+      {
+        "id": "benefit",
+        "label": "Benefit / outcome register"
+      }
+    ],
+    "registerStatuses": [
+      "open",
+      "in_progress",
+      "deferred",
+      "closed",
+      "realised"
+    ],
+    "priorities": [
+      "low",
+      "medium",
+      "high",
+      "critical"
+    ],
+    "decisionTypes": [
+      {
+        "id": "stage_gate",
+        "label": "Stage gate / end-stage review"
+      },
+      {
+        "id": "board_decision",
+        "label": "Project board decision"
+      },
+      {
+        "id": "exception",
+        "label": "Exception report and plan"
+      }
+    ],
+    "tolerances": [
+      {
+        "id": "time",
+        "label": "Time",
+        "unit": "days",
+        "default": 5,
+        "description": "Allowed slippage against the target date."
+      },
+      {
+        "id": "cost",
+        "label": "Cost",
+        "unit": "currency",
+        "default": 500,
+        "description": "Allowed overrun against the cost baseline."
+      },
+      {
+        "id": "scope",
+        "label": "Scope",
+        "unit": "points",
+        "default": 5,
+        "description": "Allowed scope points above baseline."
+      },
+      {
+        "id": "quality",
+        "label": "Quality",
+        "unit": "open items",
+        "default": 2,
+        "description": "Allowed open quality register items."
+      },
+      {
+        "id": "risk",
+        "label": "Risk",
+        "unit": "high risks",
+        "default": 1,
+        "description": "Allowed open high or critical risks."
+      },
+      {
+        "id": "benefit",
+        "label": "Benefit",
+        "unit": "shortfall %",
+        "default": 10,
+        "description": "Allowed benefit shortfall percentage."
+      }
+    ],
+    "processes": [
+      {
+        "id": "starting_up_a_project",
+        "label": "Starting up a project",
+        "ceremonyId": "pr2_starting_up_a_project",
+        "description": "Appoint the board, capture the mandate and prepare the project brief."
+      },
+      {
+        "id": "directing_a_project",
+        "label": "Directing a project",
+        "ceremonyId": "pr2_directing_a_project",
+        "description": "Enable the project, give direction and authorise stage boundaries and closure."
+      },
+      {
+        "id": "initiating_a_project",
+        "label": "Initiating a project",
+        "ceremonyId": "pr2_initiating_a_project",
+        "description": "Establish the PID, plans, registers, tailoring and business case baseline."
+      },
+      {
+        "id": "controlling_a_stage",
+        "label": "Controlling a stage",
+        "ceremonyId": "pr2_controlling_a_stage",
+        "description": "Authorise work, monitor progress and manage tolerances and issues."
+      },
+      {
+        "id": "managing_product_delivery",
+        "label": "Managing product delivery",
+        "ceremonyId": "pr2_managing_product_delivery",
+        "description": "Accept, execute and deliver work packages with quality checks."
+      },
+      {
+        "id": "managing_stage_boundaries",
+        "label": "Managing stage boundaries",
+        "ceremonyId": "pr2_managing_stage_boundaries",
+        "description": "Review stage outcomes, reports and plans before the next stage."
+      },
+      {
+        "id": "closing_a_project",
+        "label": "Closing a project",
+        "ceremonyId": "pr2_closing_a_project",
+        "description": "Confirm acceptance, handover, benefits tracking and end-project reporting."
+      }
+    ],
+    "defaultTailoring": {
+      "size": "medium",
+      "environment": "standard",
+      "notes": ""
+    }
+  }
 }

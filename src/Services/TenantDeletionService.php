@@ -57,6 +57,7 @@ final class TenantDeletionService
         'work_items.json',
         'sprints.json',
         'project_history.json',
+        'prince2_governance.json',
         'standups.json',
         'standup_sessions.json',
         'ceremony_sessions.json',

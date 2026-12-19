@@ -496,6 +496,16 @@ export class HttpDataSource {
   async getCeremonyRecords(id, params = {}) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records`, params)).data; }
   async getCeremonyRecord(id, recordId) { return (await this.http.get(`/projects/${encodeURIComponent(id)}/ceremonies/records/${encodeURIComponent(recordId)}`)).data; }
   async getRoadmap(params = {}) { return (await this.http.get('/projects/roadmap', params)).data; }
+  async getPrince2Governance(projectId) { return (await this.http.get(`/projects/${encodeURIComponent(projectId)}/prince2`)).data; }
+  async updatePrince2Settings(projectId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2`, payload)).data; }
+  async createPrince2Product(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/products`, payload)).data; }
+  async updatePrince2Product(projectId, productId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2/products/${encodeURIComponent(productId)}`, payload)).data; }
+  async deletePrince2Product(projectId, productId) { return (await this.http.delete(`/projects/${encodeURIComponent(projectId)}/prince2/products/${encodeURIComponent(productId)}`)).data; }
+  async createPrince2RegisterEntry(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/registers`, payload)).data; }
+  async updatePrince2RegisterEntry(projectId, registerId, payload) { return (await this.http.patch(`/projects/${encodeURIComponent(projectId)}/prince2/registers/${encodeURIComponent(registerId)}`, payload)).data; }
+  async deletePrince2RegisterEntry(projectId, registerId) { return (await this.http.delete(`/projects/${encodeURIComponent(projectId)}/prince2/registers/${encodeURIComponent(registerId)}`)).data; }
+  async createPrince2Decision(projectId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/decisions`, payload)).data; }
+  async decidePrince2Decision(projectId, decisionId, payload) { return (await this.http.post(`/projects/${encodeURIComponent(projectId)}/prince2/decisions/${encodeURIComponent(decisionId)}/decide`, payload)).data; }
 
   // --- SLA calendars, policy and alerts -----------------------------------
   async listSlaCalendars(params = {}) { return (await this.http.get('/sla-calendars', params)).data; }

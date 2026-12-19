@@ -26,6 +26,7 @@ final class ProjectDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $archived = false,
+        public string $governanceFramework = 'standard',
     ) {
     }
 
@@ -66,6 +67,7 @@ final class ProjectDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             (bool) ($data['archived'] ?? false),
+            (string) ($data['governanceFramework'] ?? 'standard'),
         );
     }
 
@@ -90,6 +92,7 @@ final class ProjectDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'archived' => $this->archived,
+            'governanceFramework' => $this->governanceFramework,
         ];
     }
 }

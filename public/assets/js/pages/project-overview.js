@@ -220,6 +220,7 @@ export async function renderProjectOverviewPage(navCtx) {
   overviewLinks.push(['Daily standup', `#/projects/${encodeURIComponent(project.id)}/standup`, 'Prepare private notes and run the live round.', 'bi-people', 'Open standup']);
   overviewLinks.push(['Ceremony records', `#/projects/${encodeURIComponent(project.id)}/ceremonies/records`, 'Read, print or export completed ceremony artifacts.', 'bi-archive', 'View records']);
   if (project.capabilities?.roadmap) overviewLinks.push(['Roadmap', `#/roadmap?projectId=${encodeURIComponent(project.id)}`, 'Track epic outcomes and delivery dates.', 'bi-signpost-split', 'View roadmap']);
+  if (project.governanceFramework === 'prince2') overviewLinks.push(['PRINCE2 governance', `#/projects/${encodeURIComponent(project.id)}/prince2`, 'Tailoring, roles, tolerances, management products, registers and board decisions.', 'bi-shield-check', 'Open governance']);
 
   renderProjectSidebar(shell, project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null, recordCount: project.ceremonyRecordCount ?? null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}

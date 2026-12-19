@@ -12,6 +12,7 @@ export default {
     { path: '/projects/:id/standup', load: () => import('../pages/project-standup.js'), exportName: 'renderProjectStandupPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/projects/:id/ceremonies', load: () => import('../pages/project-ceremonies.js'), exportName: 'renderProjectCeremoniesPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/projects/:id/ceremonies/records', load: () => import('../pages/project-ceremony-records.js'), exportName: 'renderProjectCeremonyRecordsPage', permissions: ['app:scope_crepe:projects.view'] },
+    { path: '/projects/:id/prince2', load: () => import('../pages/project-prince2.js'), exportName: 'renderProjectPrince2Page', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/sprints/:id/review', load: () => import('../pages/sprint-review.js'), exportName: 'renderSprintReviewPage', permissions: ['app:scope_crepe:projects.view'] },
     { path: '/work-items/:id', load: () => import('../pages/work-item-detail.js'), exportName: 'renderWorkItemDetailPage', permissions: ['app:scope_crepe:projects.view'] },
   ],

@@ -6,6 +6,7 @@ namespace TinyTickets\Modules;
 
 use TinyTickets\App;
 use TinyTickets\Controllers\ProjectController;
+use TinyTickets\Controllers\Prince2Controller;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
@@ -36,6 +37,8 @@ final class ProjectModule implements ModuleInterface
             $app->projectInsights
         );
 
+        $prince2 = new Prince2Controller($app->prince2Service, $app->auth, $app->workspacePlugins);
+
         // Projects
         $router->get('/api/projects', fn (Request $r, array $p = []) => $controller->index($r));
         $router->post('/api/projects', fn (Request $r, array $p = []) => $controller->create($r));
@@ -48,6 +51,18 @@ final class ProjectModule implements ModuleInterface
         $router->get('/api/projects/{id}/forecast-series', fn (Request $r, array $p) => $controller->forecastSeries($r, $p));
         $router->get('/api/projects/{id}/board', fn (Request $r, array $p) => $controller->board($r, $p));
         $router->get('/api/projects/{id}/backlog', fn (Request $r, array $p) => $controller->backlog($r, $p));
+
+        // PRINCE2 v7 governance overlay
+        $router->get('/api/projects/{id}/prince2', fn (Request $r, array $p) => $prince2->workspace($r, $p));
+        $router->patch('/api/projects/{id}/prince2', fn (Request $r, array $p) => $prince2->updateSettings($r, $p));
+        $router->post('/api/projects/{id}/prince2/products', fn (Request $r, array $p) => $prince2->createProduct($r, $p));
+        $router->patch('/api/projects/{id}/prince2/products/{productId}', fn (Request $r, array $p) => $prince2->updateProduct($r, $p));
+        $router->delete('/api/projects/{id}/prince2/products/{productId}', fn (Request $r, array $p) => $prince2->deleteProduct($r, $p));
+        $router->post('/api/projects/{id}/prince2/registers', fn (Request $r, array $p) => $prince2->createRegisterEntry($r, $p));
+        $router->patch('/api/projects/{id}/prince2/registers/{registerId}', fn (Request $r, array $p) => $prince2->updateRegisterEntry($r, $p));
+        $router->delete('/api/projects/{id}/prince2/registers/{registerId}', fn (Request $r, array $p) => $prince2->deleteRegisterEntry($r, $p));
+        $router->post('/api/projects/{id}/prince2/decisions', fn (Request $r, array $p) => $prince2->createDecision($r, $p));
+        $router->post('/api/projects/{id}/prince2/decisions/{decisionId}/decide', fn (Request $r, array $p) => $prince2->decideDecision($r, $p));
 
         // Work items
         $router->get('/api/work-items', fn (Request $r, array $p = []) => $controller->listItems($r));
@@ -104,6 +119,7 @@ final class ProjectModule implements ModuleInterface
         $meta['standupChecklist'] = $catalog->standupChecklist();
         $meta['definitionOfDone'] = $catalog->definitionOfDone();
         $meta['costForecast'] = $catalog->costForecast();
+        $meta['prince2'] = $catalog->prince2Config();
 
         $tenantId = $ctx->tenant->id;
         $users = [];

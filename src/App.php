@@ -144,6 +144,7 @@ use TinyTickets\Services\ProjectService;
 use TinyTickets\Services\WorkItemService;
 use TinyTickets\Services\SprintService;
 use TinyTickets\Services\ProjectInsightsService;
+use TinyTickets\Services\Prince2Service;
 use TinyTickets\Services\StandupService;
 use TinyTickets\Services\WorkspacePluginService;
 use TinyTickets\Support\ProjectCatalog;
@@ -313,6 +314,7 @@ final class App
     public readonly CeremonyService $ceremonyService;
     public readonly ProjectService $projectService;
     public readonly ProjectInsightsService $projectInsights;
+    public readonly Prince2Service $prince2Service;
     public readonly WorkItemService $workItemService;
     public readonly SprintService $sprintService;
     public readonly StandupService $standupService;
@@ -722,6 +724,7 @@ final class App
         $projectCatalog = new ProjectCatalog($this->itsm);
         $this->projectService = new ProjectService($this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess, $this->ticketsRepo, $this->problemsRepo, $this->ceremonySessionsRepo);
         $this->projectInsights = new ProjectInsightsService($this->projectsRepo, $this->sprintsRepo, $this->workItemsRepo, $this->projectHistoryRepo, $projectCatalog, $this->projectAccess);
+        $this->prince2Service = new Prince2Service($this->store, $this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->ticketsRepo, $this->changesRepo, $this->releasesRepo, $this->usersRepo, $this->projectInsights, $this->projectAccess, $projectCatalog);
         $this->workItemService = new WorkItemService($this->workItemsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->itsm, $this->projectAccess, $this->projectInsights);
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo, $this->projectInsights);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);

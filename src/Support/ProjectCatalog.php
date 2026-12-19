@@ -167,11 +167,15 @@ final class ProjectCatalog
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function ceremoniesFor(string $typeId): array
+    public function ceremoniesFor(string $typeId, string $governanceFramework = 'standard'): array
     {
         $out = [];
         foreach ($this->ceremonyDefinitions() as $def) {
             $types = is_array($def['projectTypes'] ?? null) ? array_map('strval', $def['projectTypes']) : [];
+            $requiredFramework = trim((string) ($def['governanceFramework'] ?? ''));
+            if ($requiredFramework !== '' && $requiredFramework !== $governanceFramework) {
+                continue;
+            }
             if (in_array($typeId, $types, true)) {
                 $out[] = $def;
             }
@@ -179,9 +183,23 @@ final class ProjectCatalog
         return $out;
     }
 
-    public function ceremonyFor(string $typeId, string $id): ?array
+    public function ceremonyFor(string $typeId, string $id, string $governanceFramework = 'standard'): ?array
     {
-        return $this->find($this->ceremoniesFor($typeId), $id);
+        return $this->find($this->ceremoniesFor($typeId, $governanceFramework), $id);
+    }
+
+    /** @return array<string, mixed> */
+    public function prince2Config(): array
+    {
+        $cfg = $this->config->get('prince2', []);
+        return is_array($cfg) ? $cfg : [];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function prince2Roles(): array
+    {
+        $roles = $this->prince2Config()['roles'] ?? [];
+        return is_array($roles) ? array_values(array_filter($roles, 'is_array')) : [];
     }
 
     /** @return array<string, mixed> */

@@ -4,18 +4,147 @@
   "description": "Define a delivery project and choose its methodology. Scrum supports sprints and ceremonies; Kanban supports WIP limits; Waterfall tracks phases and gates.",
   "submitLabel": "Save project",
   "fields": [
-    { "name": "name", "label": "Project name", "type": "text", "col": 8, "required": true, "minLength": 2, "maxLength": 100 },
-    { "name": "key", "label": "Project key", "type": "text", "col": 4, "required": true, "pattern": "[A-Z][A-Z0-9]{1,9}", "placeholder": "CREPE", "help": "2-10 uppercase letters or digits, used as the work item prefix." },
-    { "name": "type", "label": "Methodology", "type": "select", "col": 4, "required": true, "optionsSource": "projectTypes", "default": "scrum" },
-    { "name": "status", "label": "Status", "type": "select", "col": 4, "required": true, "optionsSource": "projectStatuses", "default": "active" },
-    { "name": "leadId", "label": "Project lead", "type": "select", "col": 4, "optionsSource": "projectUsers", "emptyOption": "Unassigned" },
-    { "name": "memberIds", "label": "Project members", "type": "checkbox-group", "col": 12, "optionsSource": "projectUsers" },
-    { "name": "startDate", "label": "Start date", "type": "date", "col": 4 },
-    { "name": "targetDate", "label": "Target date", "type": "date", "col": 4 },
-    { "name": "sprintLengthDays", "label": "Sprint length (days)", "type": "number", "col": 4, "min": 1, "max": 60, "default": 10 },
-    { "name": "hourlyRate", "label": "Hourly rate", "type": "number", "col": 4, "min": 0, "step": 0.01, "placeholder": "75", "help": "Blended hourly rate used for this project's cost forecast. Leave empty to use the tenant default." },
-    { "name": "currentPhase", "label": "Waterfall phase", "type": "select", "col": 6, "optionsSource": "waterfallPhases", "emptyOption": "Select a phase", "visibleIf": { "field": "type", "equals": "waterfall" } },
-    { "name": "wipLimits", "label": "Kanban WIP limits per status", "type": "key-value", "col": 6, "keyOptionsSource": "workItemStatuses", "keyPlaceholder": "Select status", "keyEmptyOption": "Select status", "valueType": "number", "valueMin": 0, "valueMax": 999, "valueStep": 1, "valuePlaceholder": "Limit", "valueError": "Enter a whole-number limit between 0 and 999.", "addLabel": "Add WIP limit", "help": "Choose a known work item status and enter a whole-number limit (0 removes the limit).", "visibleIf": { "field": "type", "equals": "kanban" } },
-    { "name": "description", "label": "Description", "type": "textarea", "col": 12, "maxLength": 4000, "rows": 3 }
+    {
+      "name": "name",
+      "label": "Project name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 100
+    },
+    {
+      "name": "key",
+      "label": "Project key",
+      "type": "text",
+      "col": 4,
+      "required": true,
+      "pattern": "[A-Z][A-Z0-9]{1,9}",
+      "placeholder": "CREPE",
+      "help": "2-10 uppercase letters or digits, used as the work item prefix."
+    },
+    {
+      "name": "type",
+      "label": "Methodology",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "projectTypes",
+      "default": "scrum"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "projectStatuses",
+      "default": "active"
+    },
+    {
+      "name": "governanceFramework",
+      "label": "Governance framework",
+      "type": "select",
+      "col": 4,
+      "default": "standard",
+      "options": [
+        {
+          "value": "standard",
+          "label": "Standard delivery"
+        },
+        {
+          "value": "prince2",
+          "label": "PRINCE2 v7 governance overlay"
+        }
+      ],
+      "help": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology."
+    },
+    {
+      "name": "leadId",
+      "label": "Project lead",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "projectUsers",
+      "emptyOption": "Unassigned"
+    },
+    {
+      "name": "memberIds",
+      "label": "Project members",
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "projectUsers"
+    },
+    {
+      "name": "startDate",
+      "label": "Start date",
+      "type": "date",
+      "col": 4
+    },
+    {
+      "name": "targetDate",
+      "label": "Target date",
+      "type": "date",
+      "col": 4
+    },
+    {
+      "name": "sprintLengthDays",
+      "label": "Sprint length (days)",
+      "type": "number",
+      "col": 4,
+      "min": 1,
+      "max": 60,
+      "default": 10
+    },
+    {
+      "name": "hourlyRate",
+      "label": "Hourly rate",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "step": 0.01,
+      "placeholder": "75",
+      "help": "Blended hourly rate used for this project's cost forecast. Leave empty to use the tenant default."
+    },
+    {
+      "name": "currentPhase",
+      "label": "Waterfall phase",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "waterfallPhases",
+      "emptyOption": "Select a phase",
+      "visibleIf": {
+        "field": "type",
+        "equals": "waterfall"
+      }
+    },
+    {
+      "name": "wipLimits",
+      "label": "Kanban WIP limits per status",
+      "type": "key-value",
+      "col": 6,
+      "keyOptionsSource": "workItemStatuses",
+      "keyPlaceholder": "Select status",
+      "keyEmptyOption": "Select status",
+      "valueType": "number",
+      "valueMin": 0,
+      "valueMax": 999,
+      "valueStep": 1,
+      "valuePlaceholder": "Limit",
+      "valueError": "Enter a whole-number limit between 0 and 999.",
+      "addLabel": "Add WIP limit",
+      "help": "Choose a known work item status and enter a whole-number limit (0 removes the limit).",
+      "visibleIf": {
+        "field": "type",
+        "equals": "kanban"
+      }
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 4000,
+      "rows": 3
+    }
   ]
 }
