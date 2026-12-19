@@ -5870,6 +5870,213 @@ test('mail accounts, support queue bindings and per-queue/default notification r
     $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => $originalStrategy, 'mailAccountId' => '', 'inboundEnabled' => false]);
 });
 
+test('KPI reporting read models respect dates, timezones, filters, bounded limits, permissions and CSV export', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $ownerUser = $app->usersRepo->forTenant($tenantId)[0] ?? null;
+    ok($ownerUser !== null);
+    $service = $app->assetService->create($adminCtx, [
+        'name' => 'KPI Service ' . $tag, 'type' => 'service', 'description' => 'KPI reporting fixture service.',
+        'criticality' => 'high', 'environment' => 'production', 'ownerId' => $ownerUser->id,
+    ]);
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    ok($group !== null);
+
+    // Resolved incident with response/resolution, reopen event and CSAT.
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'KPI resolved incident ' . $tag, 'description' => 'Resolved KPI fixture incident linked to service.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    $app->ticketService->update($adminCtx, $ticket['id'], ['status' => 'in_progress']);
+    $app->ticketService->update($adminCtx, $ticket['id'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'KPI fixture resolved.']);
+    $resolved = $app->ticketsRepo->find($tenantId, $ticket['id']);
+    ok($resolved !== null);
+    $resolved->createdAt = '2026-06-15T01:00:00.000Z';
+    $resolved->resolvedAt = '2026-06-15T03:00:00.000Z';
+    $resolved->sla->firstResponseAt = '2026-06-15T01:10:00.000Z';
+    $resolved->sla->responseDueAt = '2026-06-15T01:15:00.000Z';
+    $resolved->sla->resolutionDueAt = '2026-06-15T05:00:00.000Z';
+    $resolved->sla->resolvedAt = $resolved->resolvedAt;
+    $resolved->groupId = $group->id;
+    $resolved->events[] = new \TinyTickets\Dto\TimelineEventDTO(\TinyTickets\Support\Ids::new('evt'), 'reopened', '2026-06-15T02:00:00.000Z', null, null, 'internal', 'Reopened fixture event.');
+    $app->ticketsRepo->save($resolved);
+    $fb = $app->feedbackRepo->findForTicket($tenantId, $resolved->id);
+    ok($fb !== null, 'resolved KPI fixture creates feedback invitation');
+    $app->feedbackService->submit($app->feedbackService->tokenFor($fb), ['score' => 5, 'resolved' => true, 'comment' => 'Good']);
+
+    // Aged open backlog incident linked to the same service.
+    $oldOpen = $app->ticketService->create($adminCtx, [
+        'title' => 'KPI old open incident ' . $tag, 'description' => 'Old open incident for backlog KPI.',
+        'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => 'Rita Requester', 'requesterEmail' => 'rita@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    $openTicket = $app->ticketsRepo->find($tenantId, $oldOpen['id']);
+    ok($openTicket !== null);
+    $openTicket->createdAt = '2026-01-01T00:00:00.000Z';
+    $openTicket->sla->resolutionDueAt = '2026-01-02T00:00:00.000Z';
+    $app->ticketsRepo->save($openTicket);
+
+    // Change fixture (emergency, completed on time, 24h lead).
+    $change = $app->changeService->create($adminCtx, changePayload([$service->id], '2026-12-25T10:00:00Z', '2026-12-25T12:00:00Z', ['title' => 'KPI emergency change ' . $tag, 'type' => 'emergency']));
+    $change->createdAt = '2026-06-01T00:00:00.000Z';
+    $change->startedAt = '2026-06-02T00:00:00.000Z';
+    $change->actualEndAt = '2026-06-02T01:00:00.000Z';
+    $change->plannedEnd = '2026-06-02T03:00:00.000Z';
+    $change->status = 'completed';
+    $change->outcome = 'completed';
+    $app->changesRepo->save($change);
+
+    // Problem fixture (open, known error, aged).
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'KPI problem ' . $tag, 'description' => 'Open problem for KPI reporting.',
+        'category' => 'application', 'priority' => 'high', 'assetIds' => [$service->id],
+    ]);
+    $problem->createdAt = '2026-06-01T00:00:00.000Z';
+    $problem->knownErrorAt = '2026-06-02T00:00:00.000Z';
+    $app->problemsRepo->save($problem);
+
+    // Service request fixture (fulfilled after two hours).
+    $sr = $app->serviceRequestService->create($adminCtx, [
+        'title' => 'KPI request ' . $tag, 'description' => 'Fulfilled KPI fixture service request.',
+        'catalogItem' => 'new-starter', 'priority' => 'medium', 'assetIds' => [$service->id],
+    ]);
+    $req = $app->serviceRequestsRepo->find($tenantId, $sr->id);
+    ok($req !== null);
+    $req->createdAt = '2026-06-01T00:00:00.000Z';
+    $req->fulfilledAt = '2026-06-01T02:00:00.000Z';
+    $req->status = 'fulfilled';
+    $app->serviceRequestsRepo->save($req);
+
+    // Knowledge article (published, created in range, stale update >180 days).
+    $kb = $app->knowledgeService->create($adminCtx, [
+        'title' => 'KPI runbook ' . $tag, 'summary' => 'KPI report runbook', 'body' => 'Steps to run and verify KPI reporting fixtures.',
+        'category' => 'howto', 'assetIds' => [$service->id],
+    ]);
+    $app->knowledgeService->action($adminCtx, $kb->id, ['action' => 'publish']);
+    $storedKb = $app->knowledgeRepo->find($tenantId, $kb->id);
+    ok($storedKb !== null);
+    $storedKb->createdAt = '2026-06-01T00:00:00.000Z';
+    $storedKb->updatedAt = '2025-01-01T00:00:00.000Z';
+    $app->knowledgeRepo->save($storedKb);
+
+    // PIR and improvement action.
+    $pir = $app->pirService->create($adminCtx, ['ticketId' => $resolved->id, 'title' => 'KPI PIR ' . $tag, 'status' => 'published']);
+    ok($pir->id !== '');
+    $app->improvementActionService->create($adminCtx, [
+        'title' => 'KPI improvement action ' . $tag, 'description' => 'Improve KPI reporting.', 'sourceType' => 'other',
+        'sourceLabel' => 'KPI fixture', 'priority' => 'high', 'status' => 'open', 'ownerId' => $ownerUser->id, 'dueDate' => '2020-01-01',
+        'benefit' => 'Lower MTTR.',
+    ]);
+
+    $range = ['from' => '2026-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'serviceId' => $service->id];
+    $report = $app->reportingService->kpiReport($adminCtx, $range);
+    same(true, $report['scope']['bounded']);
+    same('json', $report['scope']['driver']);
+    same(2, $report['kpis']['incidents']['volume']);
+    same(1, $report['kpis']['incidents']['open']);
+    same(1, $report['kpis']['incidents']['resolved']);
+    same(0, $report['kpis']['incidents']['majorIncidents'] ?? 0);
+    same(10.0, (float) $report['kpis']['incidents']['mttaMinutes']);
+    same(2.0, (float) $report['kpis']['incidents']['mttrHours']);
+    same(100, $report['kpis']['incidents']['firstResponseSlaPercent']);
+    same(100, $report['kpis']['incidents']['resolutionSlaPercent']);
+    same(50.0, (float) $report['kpis']['incidents']['reopenRatePercent']);
+    same(1, $report['kpis']['incidents']['backlogOver30Days']);
+    same(1, $report['kpis']['incidents']['openBreached']);
+    same(100, $report['kpis']['incidents']['satisfactionPercent']);
+    same(1, $report['kpis']['incidents']['feedbackResponses']);
+
+    same(1, $report['kpis']['service_requests']['volume']);
+    same(1, $report['kpis']['service_requests']['fulfilled']);
+    same(2.0, (float) $report['kpis']['service_requests']['averageFulfilmentHours']);
+    same(1, $report['kpis']['changes']['volume']);
+    same(1, $report['kpis']['changes']['completed']);
+    same(100.0, (float) $report['kpis']['changes']['successRatePercent']);
+    same(100.0, (float) $report['kpis']['changes']['emergencyPercent']);
+    same(24.0, (float) $report['kpis']['changes']['averageLeadHours']);
+    same(100, $report['kpis']['changes']['onTimePercent']);
+    same(1, $report['kpis']['problems']['volume']);
+    same(1, $report['kpis']['problems']['open']);
+    same(1, $report['kpis']['problems']['knownErrors']);
+    same(1, $report['kpis']['problems']['backlogOver30Days']);
+    same(1, $report['kpis']['knowledge']['total']);
+    same(1, $report['kpis']['knowledge']['published']);
+    same(1, $report['kpis']['knowledge']['staleReviews']);
+    same(1, $report['kpis']['improvement']['pirs']);
+    same(1, $report['kpis']['improvement']['publishedPirs']);
+    ok($report['kpis']['improvement']['openActions'] >= 1 && $report['kpis']['improvement']['overdueActions'] >= 1);
+    ok(isset($report['kpis']['customers']['organisations'], $report['kpis']['customers']['contracts']));
+    ok(count($report['definitions']) >= 7, 'report definitions exposed');
+
+    // Explicit tenant timezone boundaries: 2026-06-15T01:00Z is June 14 in New York.
+    $utcDay = $app->reportingService->kpiReport($adminCtx, array_merge($range, ['from' => '2026-06-14', 'to' => '2026-06-14', 'timezone' => 'UTC']));
+    same(0, $utcDay['kpis']['incidents']['volume']);
+    $nyDay = $app->reportingService->kpiReport($adminCtx, array_merge($range, ['from' => '2026-06-14', 'to' => '2026-06-14', 'timezone' => 'America/New_York']));
+    same(1, $nyDay['kpis']['incidents']['volume']);
+
+    // Filter by priority and support group (only the resolved incident matches both).
+    $priority = $app->ticketsRepo->find($tenantId, $resolved->id)->priority;
+    $priorityReport = $app->reportingService->kpiReport($adminCtx, array_merge($range, ['priority' => $priority, 'groupId' => $group->id]));
+    same(1, $priorityReport['kpis']['incidents']['volume']);
+
+    // Bounded limit marks truncation and caps rows.
+    $bounded = $app->reportingService->kpiReport($adminCtx, array_merge($range, ['limit' => 1]));
+    same(1, $bounded['scope']['rowLimit']);
+    same(true, $bounded['scope']['truncated']);
+    same(1, $bounded['kpis']['incidents']['volume']);
+
+    // Validation and permission isolation.
+    $e = expectHttp(fn () => $app->reportingService->kpiReport($adminCtx, ['from' => 'bad-date']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['from']));
+    $e = expectHttp(fn () => $app->reportingService->kpiReport($adminCtx, ['from' => '2026-12-31', 'to' => '2026-01-01']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['to']));
+    $e = expectHttp(fn () => $app->reportingService->kpiReport($adminCtx, ['timezone' => 'Mars/Olympus']), 422, 'validation_failed');
+    ok(isset($e->details['fields']['timezone']));
+    expectHttp(fn () => $app->reportingService->kpiReport($requesterCtx, $range), 403, 'forbidden');
+    expectHttp(fn () => $app->reportingService->kpiCsv($requesterCtx, $range), 403, 'forbidden');
+
+    // CSV export: safe escaping, headers and attachment filename.
+    $csv = $app->reportingService->kpiCsv($adminCtx, array_merge($range, ['serviceId' => '=SUM(1,1)']));
+    assert(str_contains($csv['content'], 'report,section,metric,value,unit,from,to,timezone'));
+    assert(str_contains($csv['content'], "'=SUM(1,1)"));
+    assert(str_contains($csv['filename'], 'tiny-tickets-kpis-2026-01-01-to-2026-12-31.csv'));
+    $token = $app->userService->createApiToken($adminCtx, $adminCtx->user->id, ['name' => 'KPI export ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $httpResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/reports/kpis/export', $range, ['authorization' => 'Bearer ' . $token]));
+    $app->auth->setRequest(null);
+    same(200, $httpResponse->status);
+    same('text/csv; charset=utf-8', $httpResponse->headers['Content-Type'] ?? null);
+    assert(str_contains((string) ($httpResponse->headers['Content-Disposition'] ?? ''), 'attachment; filename="tiny-tickets-kpis-'));
+    assert(str_contains((string) $httpResponse->data, 'report,section,metric,value,unit,from,to,timezone'));
+    $_SESSION = [];
+    $jsonResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/reports/kpis', $range, ['authorization' => 'Bearer ' . $token]));
+    $app->auth->setRequest(null);
+    same(200, $jsonResponse->status);
+    same(true, $jsonResponse->data['data']['scope']['bounded'] ?? null);
+});
+
+test('offline reporting read-model snapshots can be rebuilt and verified per tenant', function () use ($app, &$adminCtx): void {
+    $params = ['from' => '2026-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC'];
+    $missing = $app->reportingReadModelService->verify($adminCtx, $params);
+    // A previous test may have rebuilt or not; verify returns either missing or a decision, never an error.
+    ok(isset($missing['ok'], $missing['status']));
+    $snapshot = $app->reportingReadModelService->rebuild($adminCtx, $params);
+    same($adminCtx->tenant->id, $snapshot['tenantId']);
+    ok(strlen((string) $snapshot['checksum']) === 64);
+    same(64, strlen((string) $snapshot['checksum']));
+    ok(isset($snapshot['kpis']['incidents']['volume'], $snapshot['scope']['driver']));
+    $verify = $app->reportingReadModelService->verify($adminCtx, $params);
+    same(true, $verify['ok']);
+    same('verified', $verify['status']);
+    same($snapshot['checksum'], $verify['storedChecksum']);
+    same($verify['storedChecksum'], $verify['currentChecksum']);
+    $latest = $app->reportingReadModelService->latest($adminCtx->tenant->id);
+    ok($latest !== null && $latest['checksum'] === $snapshot['checksum']);
+});
+
 test('data-management changes require Data Manager approval and apply on approval', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $dataAdmin = $app->userService->create($adminCtx, [
@@ -6088,6 +6295,14 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         same(120, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
         same(3, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)));
+        // KPI read models produce identical values on JSON and SQLite backends for the same fixture.
+        $jsonCtx = $jsonApp->auth->contextForUser($demoUser);
+        $kpiParams = ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000];
+        $jsonKpi = $jsonApp->reportingService->kpiReport($jsonCtx, $kpiParams);
+        $sqlKpi = $sqlApp->reportingService->kpiReport($sqlCtx, $kpiParams);
+        same('json', $jsonKpi['scope']['driver']);
+        same('sqlite', $sqlKpi['scope']['driver']);
+        same($jsonKpi['kpis'], $sqlKpi['kpis'], 'JSON and SQLite KPI aggregates match');
 
         // Dedicated relational tables and indexed core columns exist.
         $pdo = new PDO('sqlite:' . $target);

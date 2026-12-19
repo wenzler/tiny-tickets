@@ -6,8 +6,21 @@ namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\ChangeDTO;
+use TinyTickets\Dto\ContractDTO;
+use TinyTickets\Dto\CustomerOrganisationDTO;
 use TinyTickets\Dto\FeedbackDTO;
+use TinyTickets\Dto\ImprovementActionDTO;
+use TinyTickets\Dto\KnowledgeArticleDTO;
+use TinyTickets\Dto\PirDTO;
+use TinyTickets\Dto\ProblemDTO;
+use TinyTickets\Dto\ReportQueryDTO;
+use TinyTickets\Dto\ServiceRequestDTO;
+use TinyTickets\Dto\TicketDTO;
+use TinyTickets\Core\HttpException;
 use TinyTickets\Support\Dates;
+use TinyTickets\Support\Input;
+use TinyTickets\Support\ItsmConfig;
 
 /**
  * Service-owner report read model. Service-level aggregation is delegated to
@@ -20,6 +33,8 @@ final class ReportingService
         private readonly AssetRepositoryInterface $assets,
         private readonly ServiceProfileService $serviceProfiles,
         private readonly ?VulnerabilityService $vulnerabilities = null,
+        private readonly ?ReportingQueryService $queries = null,
+        private readonly ?ItsmConfig $config = null,
     ) {
     }
 
@@ -196,4 +211,306 @@ final class ReportingService
             ],
         ];
     }
+
+    /** @return array<string, mixed> */
+    public function reportDefinitions(): array
+    {
+        $reports = $this->config?->get('reports', []);
+        if (!is_array($reports)) {
+            return ['definitions' => [], 'limits' => []];
+        }
+        return [
+            'definitions' => is_array($reports['definitions'] ?? null) ? $reports['definitions'] : [],
+            'limits' => is_array($reports['jsonModeLimits'] ?? null) ? $reports['jsonModeLimits'] : [],
+        ];
+    }
+
+    private function requireReportsView(AuthContextDTO $ctx): void
+    {
+        if (!$ctx->can('app:tiny_tickets:reports.view')) {
+            throw HttpException::forbidden('Reports are restricted to manager roles with reports.view.');
+        }
+    }
+
+    /**
+     * Bounded KPI report with explicit date range, timezone, filters and row
+     * limits. Uses ReportingQueryService so SQLite pushes predicates into SQL
+     * and JSON mode documents its bounded scan limit.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    public function kpiReport(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->requireReportsView($ctx);
+        if ($this->queries === null) {
+            throw new HttpException(500, 'reporting_unavailable', 'Reporting query service is not configured.');
+        }
+        $meta = $this->reportDefinitions();
+        $limits = is_array($meta['limits'] ?? null) ? $meta['limits'] : [];
+        $q = ReportQueryDTO::fromInput($ctx, $params, $limits);
+        $tenantId = $ctx->tenant->id;
+        $now = Dates::now();
+        $todayLocal = (new \DateTimeImmutable('now', new \DateTimeZone($q->timezone)))->format('Y-m-d');
+        $datasets = [];
+        $read = function (string $collection, bool $applyDate = true) use ($tenantId, $q, &$datasets): array {
+            $res = $this->queries->query($tenantId, $collection, $q, $q->limit, $applyDate);
+            $datasets[$collection] = ['rows' => count($res['rows']), 'matched' => $res['total'], 'truncated' => $res['truncated'], 'mode' => $res['mode'], 'scanned' => $res['scanned']];
+            return $res['rows'];
+        };
+
+        $ticketRows = $read('tickets');
+        $tickets = array_map(static fn (array $r): TicketDTO => TicketDTO::fromArray($r), $ticketRows);
+        $ticketIds = [];
+        foreach ($tickets as $ticket) { $ticketIds[$ticket->id] = true; }
+        $ticketFiltersActive = $q->serviceId !== null || $q->groupId !== null || $q->priority !== null || $q->category !== null
+            || $q->customerOrganisationId !== null || $q->contractId !== null;
+
+        $feedbackRows = $read('feedback');
+        $feedbacks = [];
+        foreach ($feedbackRows as $row) {
+            $fb = FeedbackDTO::fromArray($row);
+            if ($ticketFiltersActive && !isset($ticketIds[$fb->ticketId])) {
+                continue;
+            }
+            $feedbacks[] = $fb;
+        }
+        $changes = array_map(static fn (array $r): ChangeDTO => ChangeDTO::fromArray($r), $read('changes'));
+        $problems = array_map(static fn (array $r): ProblemDTO => ProblemDTO::fromArray($r), $read('problems'));
+        $requests = array_map(static fn (array $r): ServiceRequestDTO => ServiceRequestDTO::fromArray($r), $read('service_requests'));
+        $knowledge = array_map(static fn (array $r): KnowledgeArticleDTO => KnowledgeArticleDTO::fromArray($r), $read('knowledge'));
+        $improvementActions = array_map(static fn (array $r): ImprovementActionDTO => ImprovementActionDTO::fromArray($r), $read('improvement_actions'));
+        $pirs = array_map(static fn (array $r): PirDTO => PirDTO::fromArray($r), $read('pirs'));
+        if ($ticketFiltersActive) {
+            $pirs = array_values(array_filter($pirs, static fn (PirDTO $p): bool => $p->ticketId !== null && isset($ticketIds[$p->ticketId])));
+        }
+        $organisations = array_map(static fn (array $r): CustomerOrganisationDTO => CustomerOrganisationDTO::fromArray($r), $read('customer_organisations', false));
+        $contracts = array_map(static fn (array $r): ContractDTO => ContractDTO::fromArray($r), $read('customer_contracts', false));
+
+        $activeStatuses = ['new', 'assigned', 'in_progress', 'on_hold'];
+        $resolvedStatuses = ['resolved', 'closed'];
+        $incident = [
+            'volume' => count($tickets),
+            'open' => 0, 'resolved' => 0, 'majorIncidents' => 0,
+            'responseSamples' => 0, 'responseTotalMinutes' => 0.0,
+            'resolutionSamples' => 0, 'resolutionTotalMinutes' => 0.0,
+            'firstResponseMet' => 0, 'firstResponseTotal' => 0,
+            'resolutionMet' => 0, 'resolutionTotal' => 0,
+            'openBreached' => 0, 'backlogOver30Days' => 0,
+            'reopenCount' => 0, 'firstContactResolved' => 0,
+            'byPriority' => [], 'byCategory' => [], 'byGroup' => [],
+            'satisfactionPercent' => null, 'csatAverage' => null, 'feedbackResponses' => 0, 'pendingFeedback' => 0, 'feedbackResponseRatePercent' => null,
+        ];
+        $thirtyDaysAgo = (new \DateTimeImmutable($now))->modify('-30 days')->format('Y-m-d\TH:i:s.v\Z');
+        foreach ($tickets as $t) {
+            $isOpen = in_array($t->status, $activeStatuses, true);
+            $isResolved = in_array($t->status, $resolvedStatuses, true) || $t->resolvedAt !== null;
+            if ($isOpen) { $incident['open']++; }
+            if ($isResolved) { $incident['resolved']++; }
+            if ($t->majorIncident) { $incident['majorIncidents']++; }
+            $incident['byPriority'][$t->priority] = ($incident['byPriority'][$t->priority] ?? 0) + 1;
+            $incident['byCategory'][$t->category] = ($incident['byCategory'][$t->category] ?? 0) + 1;
+            $groupKey = $t->groupId ?? '_unrouted';
+            $incident['byGroup'][$groupKey] = ($incident['byGroup'][$groupKey] ?? 0) + 1;
+            if ($t->sla->firstResponseAt !== null) {
+                $incident['responseSamples']++;
+                $incident['responseTotalMinutes'] += max(0, Dates::diffMs($t->createdAt, $t->sla->firstResponseAt) / 60000);
+                $incident['firstResponseTotal']++;
+                if ($t->sla->firstResponseAt <= $t->sla->responseDueAt) { $incident['firstResponseMet']++; }
+            }
+            if ($t->resolvedAt !== null) {
+                $incident['resolutionSamples']++;
+                $incident['resolutionTotalMinutes'] += max(0, Dates::diffMs($t->createdAt, $t->resolvedAt) / 60000);
+                $incident['resolutionTotal']++;
+                if ($t->resolvedAt <= $t->sla->resolutionDueAt) { $incident['resolutionMet']++; }
+            }
+            if ($isOpen && Dates::isPast($t->sla->resolutionDueAt, $now)) { $incident['openBreached']++; }
+            if ($isOpen && $t->createdAt < $thirtyDaysAgo) { $incident['backlogOver30Days']++; }
+            $reopened = 0;
+            foreach ($t->events as $event) {
+                if (in_array($event->type, ['reopened', 'ticket_reopened'], true)) { $reopened++; }
+            }
+            $incident['reopenCount'] += $reopened;
+            if ($isResolved && $reopened === 0) { $incident['firstContactResolved']++; }
+        }
+        $csat = $this->summarizeFeedback($feedbacks);
+        $incident['csatAverage'] = $csat['averageScore'];
+        $incident['satisfactionPercent'] = $csat['satisfactionPercent'];
+        $incident['feedbackResponses'] = $csat['responses'];
+        $incident['pendingFeedback'] = $csat['pending'];
+        $denom = $csat['responses'] + $csat['pending'];
+        $incident['feedbackResponseRatePercent'] = $denom > 0 ? (int) round($csat['responses'] / $denom * 100) : null;
+        $incident['mttaMinutes'] = $incident['responseSamples'] > 0 ? round($incident['responseTotalMinutes'] / $incident['responseSamples'], 1) : null;
+        $incident['mttrHours'] = $incident['resolutionSamples'] > 0 ? round($incident['resolutionTotalMinutes'] / $incident['resolutionSamples'] / 60, 2) : null;
+        $incident['firstResponseSlaPercent'] = $incident['firstResponseTotal'] > 0 ? (int) round($incident['firstResponseMet'] / $incident['firstResponseTotal'] * 100) : null;
+        $incident['resolutionSlaPercent'] = $incident['resolutionTotal'] > 0 ? (int) round($incident['resolutionMet'] / $incident['resolutionTotal'] * 100) : null;
+        $incident['reopenRatePercent'] = $incident['volume'] > 0 ? round($incident['reopenCount'] / $incident['volume'] * 100, 1) : 0.0;
+        $incident['firstContactResolutionPercent'] = $incident['resolved'] > 0 ? round($incident['firstContactResolved'] / $incident['resolved'] * 100, 1) : null;
+        unset($incident['responseSamples'], $incident['responseTotalMinutes'], $incident['resolutionSamples'], $incident['resolutionTotalMinutes'], $incident['firstResponseMet'], $incident['firstResponseTotal'], $incident['resolutionMet'], $incident['resolutionTotal']);
+
+        $requestStats = ['volume' => count($requests), 'open' => 0, 'fulfilled' => 0, 'rejected' => 0, 'cancelled' => 0, 'byStatus' => [], 'fulfilSamples' => 0, 'fulfilHoursTotal' => 0.0];
+        foreach ($requests as $r) {
+            $requestStats['byStatus'][$r->status] = ($requestStats['byStatus'][$r->status] ?? 0) + 1;
+            if (in_array($r->status, ['fulfilled', 'rejected', 'cancelled'], true)) {
+                $requestStats[$r->status]++;
+            } else {
+                $requestStats['open']++;
+            }
+            if ($r->fulfilledAt !== null) {
+                $requestStats['fulfilSamples']++;
+                $requestStats['fulfilHoursTotal'] += max(0, Dates::diffMs($r->createdAt, $r->fulfilledAt) / 3600000);
+            }
+        }
+        $requestStats['averageFulfilmentHours'] = $requestStats['fulfilSamples'] > 0 ? round($requestStats['fulfilHoursTotal'] / $requestStats['fulfilSamples'], 2) : null;
+        unset($requestStats['fulfilSamples'], $requestStats['fulfilHoursTotal']);
+
+        $changeStats = ['volume' => count($changes), 'completed' => 0, 'failed' => 0, 'cancelled' => 0, 'openActive' => 0, 'emergency' => 0, 'normal' => 0, 'standard' => 0, 'leadSamples' => 0, 'leadHoursTotal' => 0.0, 'onTimeSamples' => 0, 'onTimeMet' => 0, 'byStatus' => [], 'byType' => []];
+        foreach ($changes as $c) {
+            $changeStats['byStatus'][$c->status] = ($changeStats['byStatus'][$c->status] ?? 0) + 1;
+            $changeStats['byType'][$c->type] = ($changeStats['byType'][$c->type] ?? 0) + 1;
+            if ($c->status === 'completed' || $c->outcome === 'completed') { $changeStats['completed']++; }
+            elseif ($c->status === 'failed' || $c->outcome === 'failed') { $changeStats['failed']++; }
+            elseif ($c->status === 'cancelled') { $changeStats['cancelled']++; }
+            else { $changeStats['openActive']++; }
+            if (in_array($c->type, ['emergency', 'normal', 'standard'], true)) { $changeStats[$c->type]++; }
+            if ($c->startedAt !== null) {
+                $changeStats['leadSamples']++;
+                $changeStats['leadHoursTotal'] += max(0, Dates::diffMs($c->createdAt, $c->startedAt) / 3600000);
+            }
+            if ($c->actualEndAt !== null && $c->plannedEnd !== '') {
+                $changeStats['onTimeSamples']++;
+                if ($c->actualEndAt <= $c->plannedEnd) { $changeStats['onTimeMet']++; }
+            }
+        }
+        $changeStats['averageLeadHours'] = $changeStats['leadSamples'] > 0 ? round($changeStats['leadHoursTotal'] / $changeStats['leadSamples'], 2) : null;
+        $changeStats['onTimePercent'] = $changeStats['onTimeSamples'] > 0 ? (int) round($changeStats['onTimeMet'] / $changeStats['onTimeSamples'] * 100) : null;
+        $changeStats['emergencyPercent'] = $changeStats['volume'] > 0 ? round($changeStats['emergency'] / $changeStats['volume'] * 100, 1) : 0.0;
+        $decided = $changeStats['completed'] + $changeStats['failed'];
+        $changeStats['successRatePercent'] = $decided > 0 ? round($changeStats['completed'] / $decided * 100, 1) : null;
+        $changeStats['failureRatePercent'] = $decided > 0 ? round($changeStats['failed'] / $decided * 100, 1) : null;
+        $changeStats['rollbackRatePercent'] = $changeStats['volume'] > 0 ? round($changeStats['failed'] / $changeStats['volume'] * 100, 1) : 0.0;
+        unset($changeStats['leadSamples'], $changeStats['leadHoursTotal'], $changeStats['onTimeSamples'], $changeStats['onTimeMet']);
+
+        $problemStats = ['volume' => count($problems), 'open' => 0, 'closed' => 0, 'knownErrors' => 0, 'backlogOver30Days' => 0, 'resolutionSamples' => 0, 'resolutionDaysTotal' => 0.0, 'linkedIncidents' => 0, 'byStatus' => []];
+        $linkedIncidentIds = [];
+        foreach ($problems as $p) {
+            $problemStats['byStatus'][$p->status] = ($problemStats['byStatus'][$p->status] ?? 0) + 1;
+            if (in_array($p->status, ['closed', 'cancelled'], true)) { $problemStats['closed']++; }
+            else {
+                $problemStats['open']++;
+                if ($p->createdAt < $thirtyDaysAgo) { $problemStats['backlogOver30Days']++; }
+            }
+            if ($p->knownErrorAt !== null) { $problemStats['knownErrors']++; }
+            if ($p->resolvedAt !== null) {
+                $problemStats['resolutionSamples']++;
+                $problemStats['resolutionDaysTotal'] += max(0, Dates::diffMs($p->createdAt, $p->resolvedAt) / 86400000);
+            }
+            foreach ($p->incidentIds as $incidentId) { $linkedIncidentIds[$incidentId] = true; }
+        }
+        $problemStats['linkedIncidents'] = count($linkedIncidentIds);
+        $problemStats['averageResolutionDays'] = $problemStats['resolutionSamples'] > 0 ? round($problemStats['resolutionDaysTotal'] / $problemStats['resolutionSamples'], 2) : null;
+        unset($problemStats['resolutionSamples'], $problemStats['resolutionDaysTotal']);
+
+        $staleCutoff = (new \DateTimeImmutable($now))->modify('-180 days')->format('Y-m-d\TH:i:s.v\Z');
+        $knowledgeStats = ['total' => count($knowledge), 'published' => 0, 'draft' => 0, 'inReview' => 0, 'archived' => 0, 'staleReviews' => 0];
+        foreach ($knowledge as $k) {
+            match ($k->status) {
+                'published' => $knowledgeStats['published']++,
+                'draft' => $knowledgeStats['draft']++,
+                'in_review' => $knowledgeStats['inReview']++,
+                'archived' => $knowledgeStats['archived']++,
+                default => null,
+            };
+            if ($k->status === 'published' && $k->updatedAt < $staleCutoff) { $knowledgeStats['staleReviews']++; }
+        }
+
+        $improvementStats = ['pirs' => count($pirs), 'publishedPirs' => 0, 'actions' => count($improvementActions), 'openActions' => 0, 'inProgressActions' => 0, 'doneActions' => 0, 'cancelledActions' => 0, 'overdueActions' => 0, 'actionsBySource' => []];
+        foreach ($pirs as $p) { if (in_array($p->status, ['published', 'closed'], true)) { $improvementStats['publishedPirs']++; } }
+        foreach ($improvementActions as $a) {
+            $improvementStats['actionsBySource'][$a->sourceType] = ($improvementStats['actionsBySource'][$a->sourceType] ?? 0) + 1;
+            match ($a->status) {
+                'open' => $improvementStats['openActions']++,
+                'in_progress' => $improvementStats['inProgressActions']++,
+                'done' => $improvementStats['doneActions']++,
+                'cancelled' => $improvementStats['cancelledActions']++,
+                default => null,
+            };
+            if (!in_array($a->status, ['done', 'cancelled'], true) && $a->dueDate !== null && $a->dueDate < $todayLocal) { $improvementStats['overdueActions']++; }
+        }
+
+        $customerStats = ['organisations' => count($organisations), 'activeOrganisations' => 0, 'contracts' => count($contracts), 'activeContracts' => 0, 'expiringWithin90Days' => 0, 'affectedIncidents' => 0];
+        foreach ($organisations as $o) { if ($o->status === 'active') { $customerStats['activeOrganisations']++; } }
+        $in90 = (new \DateTimeImmutable($now))->modify('+90 days')->format('Y-m-d');
+        foreach ($contracts as $c) {
+            $isActive = $c->status === 'active' && ($c->endDate === null || $c->endDate === '' || $c->endDate >= $todayLocal);
+            if ($isActive) {
+                $customerStats['activeContracts']++;
+                if ($c->endDate !== null && $c->endDate !== '' && $c->endDate <= $in90) { $customerStats['expiringWithin90Days']++; }
+            }
+        }
+        foreach ($tickets as $t) { if ($t->customerOrganisationId !== null) { $customerStats['affectedIncidents']++; } }
+
+        $truncated = false;
+        foreach ($datasets as $d) { if ($d['truncated']) { $truncated = true; break; } }
+        return [
+            'generatedAt' => $now,
+            'report' => 'kpis',
+            'filters' => $q->toApi(),
+            'scope' => [
+                'tenantId' => $tenantId,
+                'driver' => $this->queries->driver(),
+                'bounded' => true,
+                'rowLimit' => $q->limit,
+                'truncated' => $truncated,
+                'datasets' => $datasets,
+                'jsonModeLimits' => $limits,
+            ],
+            'definitions' => $meta['definitions'],
+            'kpis' => [
+                'incidents' => $incident,
+                'service_requests' => $requestStats,
+                'changes' => $changeStats,
+                'problems' => $problemStats,
+                'knowledge' => $knowledgeStats,
+                'improvement' => $improvementStats,
+                'customers' => $customerStats,
+            ],
+        ];
+    }
+
+    /** @return array{filename:string,content:string,contentType:string} */
+    public function kpiCsv(AuthContextDTO $ctx, array $params = []): array
+    {
+        $report = $this->kpiReport($ctx, $params);
+        $safe = static function (mixed $value): string {
+            $text = is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+                return "'" . $text;
+            }
+            return $text;
+        };
+        $fh = fopen('php://temp', 'r+');
+        fputcsv($fh, ['report', 'section', 'metric', 'value', 'unit', 'from', 'to', 'timezone'], ',', '"', '');
+        $f = $report['filters'];
+        $rows = [];
+        foreach (['serviceId', 'groupId', 'customerOrganisationId', 'contractId', 'priority', 'category'] as $filterKey) {
+            if (($f[$filterKey] ?? null) !== null && $f[$filterKey] !== '') {
+                $rows[] = ['filters', 'filters', $filterKey, $safe((string) $f[$filterKey]), '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
+            }
+        }
+        $units = ['mttaMinutes' => 'minutes', 'mttrHours' => 'hours', 'averageFulfilmentHours' => 'hours', 'averageLeadHours' => 'hours', 'averageResolutionDays' => 'days', 'firstResponseSlaPercent' => '%', 'resolutionSlaPercent' => '%', 'reopenRatePercent' => '%', 'successRatePercent' => '%', 'failureRatePercent' => '%', 'rollbackRatePercent' => '%', 'emergencyPercent' => '%', 'onTimePercent' => '%', 'satisfactionPercent' => '%', 'feedbackResponseRatePercent' => '%', 'firstContactResolutionPercent' => '%'];
+        foreach (($report['kpis'] ?? []) as $section => $metrics) {
+            foreach ($metrics as $metric => $value) {
+                if (is_array($value)) { $value = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
+                $rows[] = ['kpis', $section, $metric, $safe($value), $units[$metric] ?? '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
+            }
+        }
+        foreach ($rows as $row) { fputcsv($fh, $row, ',', '"', ''); }
+        rewind($fh);
+        $content = (string) stream_get_contents($fh);
+        fclose($fh);
+        $filename = sprintf('tiny-tickets-kpis-%s-to-%s.csv', preg_replace('/[^0-9-]/', '', (string) $f['from']), preg_replace('/[^0-9-]/', '', (string) $f['to']));
+        return ['filename' => $filename, 'content' => $content, 'contentType' => 'text/csv; charset=utf-8'];
+    }
+
 }

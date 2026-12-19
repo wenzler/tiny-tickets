@@ -23,7 +23,7 @@ final class JsonLayoutMigrationService
         'tenant_value_lists.json', 'sla_levels.json', 'mail_agents.json', 'change_templates.json',
         'change_calendar_windows.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',
         'customer_organisations.json', 'customer_contacts.json', 'customer_sites.json',
-        'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'view_preferences.json', 'platform_preferences.json', 'notification_settings.json', 'data_changes.json',
+        'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'view_preferences.json', 'platform_preferences.json', 'notification_settings.json', 'data_changes.json', 'reporting_read_model.json',
     ];
 
     /** Files kept at the installation root (global metadata/users). */

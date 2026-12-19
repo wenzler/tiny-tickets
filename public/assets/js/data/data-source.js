@@ -424,6 +424,11 @@ export class HttpDataSource {
 
   // --- Reporting, SLA levels, categories, change calendar ------------------
   async getServiceOwnerReport(serviceId = '') { return (await this.http.get('/reports/service-owner', serviceId ? { serviceId } : {})).data; }
+
+  // --- Reporting read models / KPI reports --------------------------------
+  async getReportDefinitions() { return (await this.http.get('/reports/definitions')).data; }
+  async getKpiReport(params = {}) { return (await this.http.get('/reports/kpis', params)).data; }
+  kpiReportExportUrl(params = {}) { return this.http.buildUrl('/reports/kpis/export', { ...params, format: 'csv' }); }
   async listWorkspacePlugins() { return (await this.http.get('/workspace/plugins')).data; }
   async updateWorkspacePlugin(id, enabled) { return (await this.http.patch(`/workspace/plugins/${encodeURIComponent(id)}`, { enabled })).data; }
   async listServiceProfiles() { return (await this.http.get('/services')).data; }

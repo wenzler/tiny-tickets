@@ -29,6 +29,9 @@ final class SlaModule implements ModuleInterface
         $router->get('/api/sla-levels', fn (Request $r, array $p = []) => $levels->index($r));
         $router->patch('/api/sla-levels/{id}', fn (Request $r, array $p) => $levels->update($r, $p));
         $router->get('/api/reports/service-owner', fn (Request $r, array $p = []) => $reports->serviceOwner($r));
+        $router->get('/api/reports/definitions', fn (Request $r, array $p = []) => $reports->definitions($r));
+        $router->get('/api/reports/kpis', fn (Request $r, array $p = []) => $reports->kpis($r));
+        $router->get('/api/reports/kpis/export', fn (Request $r, array $p = []) => $reports->export($r));
         $router->get('/api/services', fn (Request $r, array $p = []) => $profiles->index($r));
         $router->get('/api/services/{id}/profile', fn (Request $r, array $p) => $profiles->show($r, $p));
         $router->get('/api/operations/dashboard', fn (Request $r, array $p = []) => $profiles->operations($r));

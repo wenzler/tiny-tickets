@@ -5257,6 +5257,37 @@
         "service_operations_manager",
         "people_manager_team_lead"
       ]
+    },
+    {
+      "id": "DEC-027",
+      "title": "Bounded reporting read models and KPI aggregates with SQLite pushdown, CSV export and offline snapshot verification",
+      "status": "accepted",
+      "date": "2026-12-19",
+      "context": "Reporting loaded whole tenant history into memory and had no standard KPI report, date-range/timezone filters or export. SQLite storage already has dedicated indexed tenant tables that can answer bounded windows.",
+      "decision": "Add ReportingQueryService bounded collection queries with explicit tenant timezone date ranges, filters and row limits; push predicates into SQLite tenant tables via ReportingSql rows while JSON mode applies identical semantics and documents limits. Add manager-restricted KPI report endpoint, CSV export with formula-injection escaping and attachment headers, report definition config, KPI report UI under Reports, and ReportingReadModelService plus bin/reporting-read-model for offline rebuild/verify snapshots. Keep existing service-owner report output compatible.",
+      "rationale": "Gives managers standard ITIL-style KPIs across incidents, requests, changes, problems, knowledge and improvement while avoiding unbounded history scans in SQL mode and providing one consistent contract across storage backends.",
+      "alternatives": [
+        "Keep loading all tenant collections in PHP",
+        "Compute KPIs only in the frontend",
+        "Skip exports and offline verification"
+      ],
+      "consequences": [
+        "KPI reports enforce date/timezone/filter scope and row limits with truncation metadata",
+        "JSON and SQLite KPI aggregates are contract-tested for equality on fixtures",
+        "Reports are restricted to roles with reports.view",
+        "CSV export is safe and attachment-typed",
+        "Offline snapshots can be rebuilt and checksum-verified; data_changes/reporting snapshot files purged with tenant deletion"
+      ],
+      "components": [
+        "platform_core",
+        "slm_reporting",
+        "admin_governance"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ]
     }
   ]
 }

@@ -36,6 +36,8 @@ use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataChangeModule;
 use TinyTickets\Services\DataChangeService;
+use TinyTickets\Services\ReportingQueryService;
+use TinyTickets\Services\ReportingReadModelService;
 use TinyTickets\Modules\NotificationSettingsModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
@@ -248,6 +250,7 @@ final class App
     public readonly KnowledgeService $knowledgeService;
     public readonly ServiceProfileService $serviceProfileService;
     public readonly ReportingService $reportingService;
+    public readonly ReportingReadModelService $reportingReadModelService;
     public readonly DataChangeService $dataChangeService;
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly DemoSeeder $demoSeeder;
@@ -572,7 +575,8 @@ final class App
             $this->vulnerabilityService,
             $this->dataListService
         );
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm);
+        $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);

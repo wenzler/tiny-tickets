@@ -221,6 +221,58 @@ final class SqlDocumentStore implements StorageInterface
     }
 
     /** @return string[] */
+    /**
+     * Bounded reporting query over a dedicated tenant table. Date, filter and
+     * limit predicates run in SQLite so reports avoid loading whole collections.
+     *
+     * @param array<string, mixed> $criteria
+     * @return array<int, array<string, mixed>>
+     */
+    public function reportingRows(string $collectionFile, string $tenantId, array $criteria, int $limit): array
+    {
+        $spec = $this->specs()[$collectionFile] ?? null;
+        if ($spec === null) {
+            return [];
+        }
+        $table = $spec['table'];
+        $where = ['tenant_id = ?', 'archived = 0'];
+        $params = [$tenantId];
+        if (($criteria['applyDate'] ?? true) === true) {
+            $where[] = "json_extract(payload, '$.createdAt') >= ?";
+            $params[] = (string) ($criteria['dateFrom'] ?? '');
+            $where[] = "json_extract(payload, '$.createdAt') <= ?";
+            $params[] = (string) ($criteria['dateTo'] ?? '');
+        }
+        foreach (['priority' => 'priority', 'category' => 'category', 'customerOrganisationId' => 'customerOrganisationId', 'contractId' => 'contractId'] as $key => $field) {
+            if (isset($criteria[$key]) && $criteria[$key] !== null) {
+                $where[] = "json_extract(payload, '$.{$field}') = ?";
+                $params[] = (string) $criteria[$key];
+            }
+        }
+        if (isset($criteria['groupId']) && $criteria['groupId'] !== null) {
+            $field = preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', (string) ($criteria['groupField'] ?? 'groupId')) === 1 ? (string) ($criteria['groupField'] ?? 'groupId') : 'groupId';
+            $where[] = "json_extract(payload, '$.{$field}') = ?";
+            $params[] = (string) $criteria['groupId'];
+        }
+        if (isset($criteria['serviceId']) && $criteria['serviceId'] !== null) {
+            $where[] = "EXISTS (SELECT 1 FROM json_each(payload, '$.assetIds') je WHERE je.value = ?)";
+            $params[] = (string) $criteria['serviceId'];
+        }
+        $sql = 'SELECT payload FROM ' . $table . ' WHERE ' . implode(' AND ', $where)
+            . " ORDER BY COALESCE(json_extract(payload, '$.createdAt'), updated_at) DESC, id LIMIT ?";
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $index => $value) {
+            $stmt->bindValue($index + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->bindValue(count($params) + 1, max(1, $limit + 1), PDO::PARAM_INT);
+        $stmt->execute();
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $payload) {
+            $out[] = $this->decode((string) $payload, $collectionFile);
+        }
+        return $out;
+    }
+
     public function tenantIds(): array
     {
         $rows = $this->pdo->query('SELECT id FROM tenants ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);

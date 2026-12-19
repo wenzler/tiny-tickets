@@ -42,6 +42,7 @@ final class TenantDeletionService
         'views.json',
         'view_preferences.json', 'platform_preferences.json', 'notification_settings.json',
         'data_changes.json',
+        'reporting_read_model.json',
         'workspace_plugins.json',
         'projects.json',
         'work_items.json',

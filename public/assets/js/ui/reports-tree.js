@@ -4,6 +4,7 @@ import { escapeHtml } from '../core/dom.js';
 export function reportsTreeHtml(active = 'service') {
   const links = [
     { id: 'service', href: '#/reports', label: 'Service reports', icon: 'bi-diagram-3' },
+    { id: 'kpis', href: '#/reports/kpis', label: 'KPI report', icon: 'bi-bar-chart-line' },
     { id: 'operations', href: '#/reports/operations', label: 'Operations', icon: 'bi-activity' },
     { id: 'improvement', href: '#/reports/improvement', label: 'Improvement', icon: 'bi-graph-up-arrow' },
   ];

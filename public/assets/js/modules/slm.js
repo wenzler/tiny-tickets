@@ -6,6 +6,7 @@ export default {
     { path: '/services/:id', load: () => import('../pages/services.js'), exportName: 'renderServiceProfilePage' },
     { path: '/reports/operations', load: () => import('../pages/operations.js'), exportName: 'renderOperationsPage', permissions: ['app:tiny_tickets:reports.view'] },
     { path: '/reports', load: () => import('../pages/reports.js'), exportName: 'renderReportsPage', permissions: ['app:tiny_tickets:reports.view'] },
+    { path: '/reports/kpis', load: () => import('../pages/report-kpis.js'), exportName: 'renderKpiReportPage', permissions: ['app:tiny_tickets:reports.view'] },
   ],
   nav: [
     { section: 'service_management', order: 40, item: { route: '/services', label: 'Services', icon: 'bi-diagram-3', match: '/services', anyPermission: ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll'] } },

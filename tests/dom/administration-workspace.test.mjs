@@ -13,6 +13,7 @@ const { renderPlatformPage } = await import('../../public/assets/js/pages/platfo
 const { renderCategoriesPage } = await import('../../public/assets/js/pages/categories.js');
 const { renderReportsPage } = await import('../../public/assets/js/pages/reports.js');
 const { renderServicesPage } = await import('../../public/assets/js/pages/services.js');
+const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -183,6 +184,7 @@ test('Reports workspace uses tt-tree and service selector and passes serviceId t
   const tree = await waitFor(() => document.querySelector('[data-reports-tree]'));
   assert.ok(tree.querySelector('a[href="#/reports"]'));
   assert.ok(tree.querySelector('a[href="#/reports/operations"]'));
+  assert.ok(tree.querySelector('a[href="#/reports/kpis"]'));
   assert.ok(tree.querySelector('a[href="#/reports/improvement"]'));
   const select = document.querySelector('#reports-service-select');
   assert.ok(select);
@@ -191,4 +193,52 @@ test('Reports workspace uses tt-tree and service selector and passes serviceId t
   select.value = 'ast_1';
   select.dispatchEvent(new Event('change', { bubbles: true }));
   assert.equal(window.location.hash, '#/reports?serviceId=ast_1');
+});
+
+
+test('KPI report page filters by date/service/timezone, renders bounded scope and exposes CSV export', async () => {
+  store.state.permissions = ['app:tiny_tickets:reports.view'];
+  const calls = [];
+  stubDataSource({
+    getKpiReport: async (params) => {
+      calls.push(params);
+      return {
+        generatedAt: '2026-12-19T10:00:00Z',
+        filters: { ...params, from: params.from || '2026-12-01', to: params.to || '2026-12-19', timezone: params.timezone || 'Europe/London', limit: 2000 },
+        scope: { driver: 'json', bounded: true, rowLimit: 2000, truncated: true, datasets: {} },
+        definitions: [],
+        kpis: {
+          incidents: { volume: 4, open: 1, resolved: 3, mttaMinutes: 12.5, mttrHours: 3.2, satisfactionPercent: 90 },
+          service_requests: { volume: 2, fulfilled: 2 },
+          changes: { volume: 1, completed: 1, successRatePercent: 100 },
+          problems: { volume: 1, open: 1 },
+          knowledge: { total: 5, published: 4 },
+          improvement: { pirs: 1, actions: 2, overdueActions: 1 },
+          customers: { organisations: 3, contracts: 2 },
+        },
+      };
+    },
+    listServiceProfiles: async () => ({ items: [{ id: 'ast_1', ciNumber: 'CI-000010', name: 'Payments' }] }),
+  });
+  await renderKpiReportPage({ query: { from: '2026-12-01', to: '2026-12-19', timezone: 'Europe/London', serviceId: 'ast_1' }, params: {}, isCurrent: () => true });
+  const tree = await waitFor(() => document.querySelector('[data-reports-tree]'));
+  assert.ok(tree.querySelector('a[href="#/reports/kpis"].active'));
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-kpi-section="incidents"]'));
+  assert.equal(calls[0].serviceId, 'ast_1');
+  assert.equal(calls[0].timezone, 'Europe/London');
+  assert.equal(body.querySelector('#kpi-from').value, '2026-12-01');
+  assert.equal(body.querySelector('#kpi-service').value, 'ast_1');
+  assert.match(body.textContent, /Bounded limit 2000/);
+  assert.match(body.textContent, /reached the row limit/);
+  assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /12.5/);
+  const exportLink = body.querySelector('[data-action="export-kpis"]');
+  assert.ok(exportLink && exportLink.getAttribute('href').includes('/api/reports/kpis/export'));
+  assert.ok(exportLink.getAttribute('href').includes('format=csv'));
+  const form = body.querySelector('[data-kpi-filters]');
+  form.querySelector('#kpi-service').value = '';
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  assert.match(window.location.hash, /^#\/reports\/kpis\?/);
+  assert.match(window.location.hash, /from=2026-12-01/);
+  assert.match(window.location.hash, /timezone=Europe%2FLondon/);
 });

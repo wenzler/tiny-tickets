@@ -1,0 +1,110 @@
+/** Manager KPI report: bounded reporting read model with date/filter controls and CSV export. */
+import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { renderShell } from '../ui/shell.js';
+import { escapeHtml, badge } from '../core/dom.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+import { reportsTreeHtml } from '../ui/reports-tree.js';
+
+function metricValue(value) {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'object') return escapeHtml(JSON.stringify(value));
+  if (typeof value === 'number') return escapeHtml(Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2))));
+  return escapeHtml(String(value));
+}
+
+function metricRows(metrics, labels = {}) {
+  return `<table class="table table-sm tt-table mb-0"><tbody>${Object.entries(metrics || {}).map(([key, value]) => `<tr><td>${escapeHtml(labels[key] || key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()))}</td><td class="text-end fw-semibold">${metricValue(value)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+export async function renderKpiReportPage(navCtx) {
+  const query = navCtx.query || {};
+  const shell = renderShell({
+    path: '/reports/kpis',
+    title: 'KPI report',
+    subtitle: 'Standard incident, request, change, problem, knowledge, improvement and customer KPIs with explicit date range, timezone, filters and bounded read-model queries.',
+    actionsHtml: '',
+    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading KPI report…</div></div>',
+  });
+  const params = {
+    from: query.from || '', to: query.to || '', timezone: query.timezone || store.timezone() || 'UTC',
+    serviceId: query.serviceId || '', groupId: query.groupId || '',
+    priority: query.priority || '', category: query.category || '',
+  };
+  let report;
+  let profileData = { items: [] };
+  try {
+    const [kpiData, profiles] = await Promise.all([
+      dataSource.getKpiReport(params),
+      dataSource.listServiceProfiles().catch(() => ({ items: [] })),
+    ]);
+    report = kpiData;
+    profileData = profiles || { items: [] };
+  } catch (error) {
+    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load KPI report');
+    return;
+  }
+  if (!navCtx.isCurrent()) return;
+
+  const f = report.filters || {};
+  const services = profileData.items || [];
+  const groups = store.state.meta?.groups || [];
+  const priorities = store.state.meta?.priorities || [];
+  const categories = store.state.meta?.categories || [];
+  const k = report.kpis || {};
+  const scope = report.scope || {};
+  const exportUrl = dataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
+  const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${String(value) === String(selected || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  const priorityOptions = (priorities.length ? priorities.map((p) => [p.id, p.label || p.id]) : [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]);
+  const categoryOptions = Array.from(new Set([...categories.map((c) => c.id || c.value || ''), 'network', 'hardware', 'software', 'other'])).filter(Boolean);
+
+  const filterForm = `${reportsTreeHtml('kpis')}
+    <div class="tt-card mb-3">
+      <div class="tt-card-head"><div><h2 class="tt-card-title">Report filters</h2><p class="tt-card-subtitle">Dates use the selected timezone; queries are bounded to ${escapeHtml(String(scope.rowLimit ?? f.limit ?? ''))} rows per dataset (${escapeHtml(String(scope.driver || ''))} mode).</p></div><div class="d-flex gap-2"><a class="btn btn-outline-secondary btn-sm" data-action="export-kpis" href="${escapeHtml(exportUrl)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</a></div></div>
+      <div class="tt-card-body pt-1">
+        <form class="row g-2 align-items-end" data-kpi-filters>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-from">From</label><input class="form-control form-control-sm" type="date" id="kpi-from" name="from" value="${escapeHtml(f.from || params.from)}"></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-to">To</label><input class="form-control form-control-sm" type="date" id="kpi-to" name="to" value="${escapeHtml(f.to || params.to)}"></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-timezone">Timezone</label><select class="form-select form-select-sm" id="kpi-timezone" name="timezone">${Array.from(new Set([...(store.state.meta?.timezones || []), f.timezone || params.timezone || 'UTC'])).map((tz) => option(tz, tz, f.timezone || params.timezone)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-service">Service</label><select class="form-select form-select-sm" id="kpi-service" name="serviceId"><option value="">All services</option>${services.map((s) => option(s.id, `${s.ciNumber ? `${s.ciNumber} · ` : ''}${s.name}`, params.serviceId)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-group">Support group</label><select class="form-select form-select-sm" id="kpi-group" name="groupId"><option value="">All groups</option>${groups.map((g) => option(g.id, g.name || g.id, params.groupId)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-priority">Priority</label><select class="form-select form-select-sm" id="kpi-priority" name="priority"><option value="">All priorities</option>${priorityOptions.map(([v, l]) => option(v, l, params.priority)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-category">Category</label><select class="form-select form-select-sm" id="kpi-category" name="category"><option value="">All categories</option>${categoryOptions.map((v) => option(v, v, params.category)).join('')}</select></div>
+          <div class="col-sm-3 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply filters</button></div>
+        </form>
+      </div>
+    </div>
+    ${scope.truncated ? '<div class="alert alert-warning small" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>One or more datasets reached the row limit. Narrow the date range or filters for exact totals.</div>' : ''}`;
+
+  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(metrics, labels)}</div></section>`;
+
+  shell.contentEl.innerHTML = `${filterForm}
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      ${badge(`${f.from} → ${f.to} (${f.timezone})`, 'secondary', 'bi-calendar3')}
+      ${badge(`Bounded limit ${scope.rowLimit ?? f.limit ?? ''}`, 'info', 'bi-speedometer2')}
+      ${badge(String(scope.driver || 'json'), 'secondary', 'bi-database')}
+      <span class="small text-body-secondary">Generated ${escapeHtml(String(report.generatedAt || '').slice(0, 16).replace('T', ' '))} UTC</span>
+    </div>
+    <div class="row g-3">
+      <div class="col-xl-6" data-kpi-section="incidents">${sectionCard('incidents', 'Incidents', 'bi-ticket-perforated', k.incidents)}</div>
+      <div class="col-xl-6" data-kpi-section="service_requests">${sectionCard('service_requests', 'Service requests', 'bi-cart-check', k.service_requests)}</div>
+      <div class="col-xl-6" data-kpi-section="changes">${sectionCard('changes', 'Changes', 'bi-arrow-left-right', k.changes)}</div>
+      <div class="col-xl-6" data-kpi-section="problems">${sectionCard('problems', 'Problems', 'bi-life-preserver', k.problems)}</div>
+      <div class="col-xl-6" data-kpi-section="knowledge">${sectionCard('knowledge', 'Knowledge', 'bi-journal-bookmark', k.knowledge)}</div>
+      <div class="col-xl-6" data-kpi-section="improvement">${sectionCard('improvement', 'Continual improvement', 'bi-graph-up-arrow', k.improvement)}</div>
+      <div class="col-xl-6" data-kpi-section="customers">${sectionCard('customers', 'Customers & contracts', 'bi-buildings', k.customers)}</div>
+    </div>`;
+
+  const form = shell.contentEl.querySelector('[data-kpi-filters]');
+  if (form) {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const next = new URLSearchParams();
+      for (const [key, value] of data.entries()) {
+        if (String(value).trim() !== '') next.set(key, String(value).trim());
+      }
+      window.location.hash = `#/reports/kpis${next.toString() ? `?${next.toString()}` : ''}`;
+    });
+  }
+}
