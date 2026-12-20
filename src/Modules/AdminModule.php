@@ -7,6 +7,7 @@ namespace TinyTickets\Modules;
 use TinyTickets\App;
 use TinyTickets\Controllers\GroupController;
 use TinyTickets\Controllers\MailAgentController;
+use TinyTickets\Controllers\MailAgentSetupController;
 use TinyTickets\Controllers\MailQueueController;
 use TinyTickets\Controllers\NotificationController;
 use TinyTickets\Controllers\TenantController;
@@ -44,6 +45,7 @@ final class AdminModule implements ModuleInterface
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
+        $mailAgentSetupController = new MailAgentSetupController($app->mailAgentSetupService, $app->auth);
         $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth, $app->directoryProvisioning);
 
         $router->get('/api/groups', fn (Request $r, array $p = []) => $groupController->index($r));
@@ -85,6 +87,7 @@ final class AdminModule implements ModuleInterface
         $router->post('/api/mail-accounts', fn (Request $r, array $p = []) => $mailQueueController->create($r));
         $router->patch('/api/mail-accounts/{id}', fn (Request $r, array $p) => $mailQueueController->update($r, $p));
         $router->get('/api/mail-agents', fn (Request $r, array $p = []) => $mailAgentController->agents($r));
+        $router->get('/api/mail-agent/setup', fn (Request $r, array $p = []) => $mailAgentSetupController->show($r));
 
         $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));
         $router->put('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->save($r, $p));

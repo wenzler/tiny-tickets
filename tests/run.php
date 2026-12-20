@@ -10942,6 +10942,79 @@ test('mail accounts support bulk CSV/JSON export and import with validation, def
     ok(is_array($httpJson['accounts'] ?? null) && count($httpJson['accounts']) >= 3, 'HTTP export route returns account JSON download');
 });
 
+test('mail agent setup exposes non-secret config blueprint and compatible service accounts by profile', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tctx = $app->auth->contextForUser($tenantAdmin);
+    $disabled = $app->mailQueueService->create($tctx, [
+        'name' => 'Agent Disabled ' . $tag, 'email' => 'agent.disabled.' . $tag . '@northwind.example',
+        'enabled' => false, 'outboundEnabled' => true, 'inboundEnabled' => false,
+    ]);
+    $noOutbound = $app->mailQueueService->create($tctx, [
+        'name' => 'Agent No Outbound ' . $tag, 'email' => 'agent.nooutbound.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => false, 'inboundEnabled' => true,
+    ]);
+    $enabled = $app->mailQueueService->create($tctx, [
+        'name' => 'Agent Enabled ' . $tag, 'email' => 'agent.enabled.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => true,
+    ]);
+    $coreAgent = $app->userService->create($adminCtx, [
+        'name' => 'Core Gateway ' . $tag, 'email' => 'core.gateway.' . $tag . '@northwind.example',
+        'roles' => ['core:message_gateway'], 'accountType' => 'service', 'active' => true,
+    ]);
+    $sailAgent = $app->userService->create($adminCtx, [
+        'name' => 'Sale Sail Gateway ' . $tag, 'email' => 'sail.gateway.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:mail_agent'], 'accountType' => 'service', 'active' => true,
+    ]);
+    $otherAgent = $app->userService->create($adminCtx, [
+        'name' => 'Inbound Gateway ' . $tag, 'email' => 'inbound.gateway.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:inbound_agent'], 'accountType' => 'service', 'active' => true,
+    ]);
+    $personGateway = $app->userService->create($adminCtx, [
+        'name' => 'Person Gateway ' . $tag, 'email' => 'person.gateway.' . $tag . '@northwind.example',
+        'roles' => ['core:message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+
+    expectHttp(fn () => $app->mailAgentSetupService->setup($requesterCtx, 'core'), 403, 'mail_agent_setup_forbidden');
+    expectHttp(fn () => $app->mailAgentSetupService->setup($tctx, 'bogus'), 422, 'validation_failed');
+
+    $core = $app->mailAgentSetupService->setup($tctx, 'core');
+    same('core', $core['profile']);
+    ok(str_ends_with((string) $core['apiUrl'], '/api'), 'setup suggests the tenant API URL ending in /api');
+    same('mail_gateway', $core['profiles'][0]['tokenType'] ?? null);
+    same(true, $core['canManageUsers']);
+    $coreAccountEmails = array_column($core['accounts'], 'email');
+    ok(in_array($enabled->email, $coreAccountEmails, true), 'enabled outbound account is offered to the generator');
+    ok(!in_array($disabled->email, $coreAccountEmails, true), 'disabled account is excluded from agent setup');
+    ok(!in_array($noOutbound->email, $coreAccountEmails, true), 'account without outbound capability is excluded from agent setup');
+    $coreServiceIds = array_column($core['serviceAccounts'], 'id');
+    ok(in_array($coreAgent->id, $coreServiceIds, true), 'compatible core gateway service account is listed');
+    ok(!in_array($sailAgent->id, $coreServiceIds, true) && !in_array($otherAgent->id, $coreServiceIds, true), 'service accounts without the required role are excluded');
+    ok(!in_array($personGateway->id, $coreServiceIds, true), 'non-service users are not offered as gateway service accounts');
+    ok(str_starts_with((string) $core['defaults']['smtpHost'], 'smtp.'), 'setup suggests an SMTP host from mailbox domain');
+    ok(str_contains((string) $core['agentName'], 'mail-agent-'), 'setup suggests an agent name');
+    same(587, $core['defaults']['smtpPort']);
+    same(993, $core['defaults']['imapPort']);
+    ok(!array_key_exists('password', $core['defaults']), 'setup blueprint contains no SMTP password');
+
+    $sail = $app->mailAgentSetupService->setup($tctx, 'sale_sail');
+    same('sale_sail', $sail['profile']);
+    same('sale_sail_mail_gateway', $sail['profiles'][1]['tokenType'] ?? null);
+    same('sale_sail', $sail['profiles'][1]['mailProfile'] ?? null);
+    ok($sail['profiles'][1]['requiredRole'] === 'app:sale_sail:mail_agent', 'Sale Sail profile requires the Sale Sail mail agent role');
+    $sailServiceIds = array_column($sail['serviceAccounts'], 'id');
+    ok(in_array($sailAgent->id, $sailServiceIds, true) && !in_array($coreAgent->id, $sailServiceIds, true), 'Sale Sail setup lists only compatible Sale Sail gateway service accounts');
+    ok(str_starts_with((string) $sail['agentName'], 'sale-sail-mail-agent-'), 'Sale Sail setup suggests a Sale Sail agent name');
+
+    $token = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Agent setup HTTP ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $request = new \TinyTickets\Core\Request('GET', '/api/mail-agent/setup', ['profile' => 'sale_sail'], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1');
+    $response = @$app->handle($request);
+    $app->auth->setRequest(null);
+    same(200, $response->status);
+    same('sale_sail', $response->data['data']['profile'] ?? null);
+    ok(isset($response->data['data']['profiles'], $response->data['data']['defaults']), 'HTTP setup route returns profiles, accounts, service accounts and defaults');
+});
+
 test('service catalogue items define forms, eligibility and snapshots; round-trip through tenant transfer and deletion', function () use ($app, &$adminCtx, &$requesterCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;

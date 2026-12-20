@@ -348,6 +348,10 @@ export class HttpDataSource {
     return this.http.get('/mail-agents');
   }
 
+  async getMailAgentSetup(profile = 'core') {
+    return (await this.http.get('/mail-agent/setup', { profile })).data;
+  }
+
   async getNotificationSettings() {
     return (await this.http.get('/notifications/settings')).data;
   }

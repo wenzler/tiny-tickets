@@ -83,7 +83,9 @@ test('Mail delivery page uses account/agent terminology, capabilities and defaul
   const addButton = document.querySelector('[data-action="add-queue"]');
   assert.ok(addButton && addButton.textContent.includes('Add mail account'));
   assert.ok(document.querySelector('[data-action="import-queues"]'), 'bulk import button exists');
-  assert.ok(document.querySelector('[data-action="export-queues"]'), 'bulk export button exists');
+  assert.ok(document.querySelector('[data-action="export-queues"]'), 'bulk CSV export button exists');
+  assert.ok(document.querySelector('[data-action="export-queues-json"]'), 'bulk JSON export button exists');
+  assert.ok(document.querySelector('[data-action="agent-config"]'), 'mail agent config generator button exists');
 });
 
 test('Mail accounts page exports CSV and bulk imports accounts with summary and row errors', async () => {
@@ -96,7 +98,9 @@ test('Mail accounts page exports CSV and bulk imports accounts with summary and 
     listMailAgents: async () => ({ total: 0, rows: [] }),
     exportMailAccounts: async (format) => {
       exportedFormat = format;
-      return { blob: new Blob(['name,email\nNorthwind notifications,no-reply@northwind.example\n'], { type: 'text/csv' }), filename: 'mail-accounts-2026-12-20.csv' };
+      return format === 'json'
+        ? { blob: new Blob([JSON.stringify({ format: 'tiny-tickets-mail-accounts', accounts: [] })], { type: 'application/json' }), filename: 'mail-accounts-2026-12-20.json' }
+        : { blob: new Blob(['name,email\nNorthwind notifications,no-reply@northwind.example\n'], { type: 'text/csv' }), filename: 'mail-accounts-2026-12-20.csv' };
     },
     importMailAccounts: async (file) => {
       importedFile = file;
@@ -123,6 +127,9 @@ test('Mail accounts page exports CSV and bulk imports accounts with summary and 
     document.querySelector('[data-action="export-queues"]').click();
     await waitFor(() => exportedFormat === 'csv');
     await waitFor(() => clickedDownload === 'mail-accounts-2026-12-20.csv');
+    document.querySelector('[data-action="export-queues-json"]').click();
+    await waitFor(() => exportedFormat === 'json');
+    await waitFor(() => clickedDownload === 'mail-accounts-2026-12-20.json');
 
     document.querySelector('[data-action="import-queues"]').click();
     const modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -140,6 +147,150 @@ test('Mail accounts page exports CSV and bulk imports accounts with summary and 
     assert.match(resultEl.textContent, /Row 4: Enter a valid mailbox email address/);
     await waitFor(() => listCalls >= 2);
     await waitFor(() => document.querySelector('#mail-queues-table')?.textContent.includes('Imported Sales'));
+  } finally {
+    window.URL.createObjectURL = originalCreate;
+    window.URL.revokeObjectURL = originalRevoke;
+    dom.window.HTMLAnchorElement.prototype.click = anchorClick;
+  }
+});
+
+test('Mail accounts page generates a mail-agent config with gateway token, mailboxes and password placeholders', async () => {
+  const profiles = [
+    { id: 'core', label: 'Tiny Tickets notifications', description: 'Core notifications profile', tokenType: 'mail_gateway', tokenTypeLabel: 'Mail gateway', requiredRole: 'core:message_gateway', requiredRoleLabel: 'Messaging Gateway', mailProfile: null, apiEndpoint: '/api/agent/mail' },
+    { id: 'sale_sail', label: 'Sale Sail CRM mail', description: 'Sale Sail CRM profile', tokenType: 'sale_sail_mail_gateway', tokenTypeLabel: 'Sale Sail mail gateway', requiredRole: 'app:sale_sail:mail_agent', requiredRoleLabel: 'Sales Inbound Mail Agent', mailProfile: 'sale_sail', apiEndpoint: '/api/sale-sail/agent/mail' },
+  ];
+  const defaults = {
+    pollInterval: 30, leaseBatch: 20, leaseSeconds: 300, maxAttempts: 3, retryDelaySeconds: 3,
+    stateFile: '/var/lib/tiny-tickets-mail-agent/state.json', logFile: '/var/log/tiny-tickets-mail-agent.log',
+    includeImap: true, smtpHost: 'smtp.northwind.example', smtpPort: 587, smtpEncryption: 'tls', smtpTlsVerify: true,
+    smtpUsername: '', smtpTimeout: 10, imapHost: 'imap.northwind.example', imapPort: 993, imapEncryption: 'ssl',
+    imapTlsVerify: true, imapFolder: 'INBOX', imapUsername: '', imapTimeout: 10,
+  };
+  const setupFor = (profile) => ({
+    profile,
+    profiles,
+    apiUrl: 'https://tickets.northwind.example/api',
+    agentName: profile === 'sale_sail' ? 'sale-sail-mail-agent-northwind-test' : 'mail-agent-northwind-test',
+    tokenName: profile === 'sale_sail' ? 'sale-sail-mail-agent-northwind-test' : 'mail-agent-northwind-test',
+    accounts: accountRows.map((account) => ({ id: account.id, name: account.name, email: account.email, isDefault: account.isDefault, inboundEnabled: account.inboundEnabled })),
+    serviceAccounts: profile === 'sale_sail'
+      ? [{ id: 'svc_sail', name: 'Sale Sail Gateway', email: 'sail.gateway@northwind.example', roles: ['app:sale_sail:mail_agent'] }]
+      : [{ id: 'svc_core', name: 'Core Gateway', email: 'core.gateway@northwind.example', roles: ['core:message_gateway'] }],
+    canManageUsers: true,
+    defaults,
+  });
+  const setupCalls = [];
+  const tokenCalls = [];
+  let downloadedBlob = null;
+  let downloadedFilename = null;
+  stubDataSource({
+    listMailQueues: async () => ({ total: accountRows.length, rows: accountRows }),
+    listMailAgents: async () => ({ total: 0, rows: [] }),
+    getMailAgentSetup: async (profile) => {
+      setupCalls.push(profile);
+      return setupFor(profile);
+    },
+    createUserToken: async (userId, payload) => {
+      tokenCalls.push({ userId, payload });
+      return { token: payload.type === 'sale_sail_mail_gateway' ? 'tt_sale_sail_token' : 'tt_core_token', apiToken: { id: 'tok_1', ...payload } };
+    },
+  });
+  const originalCreate = window.URL.createObjectURL;
+  const originalRevoke = window.URL.revokeObjectURL;
+  window.URL.createObjectURL = (blob) => { downloadedBlob = blob; return 'blob:agent-config'; };
+  window.URL.revokeObjectURL = () => {};
+  const anchorClick = dom.window.HTMLAnchorElement.prototype.click;
+  dom.window.HTMLAnchorElement.prototype.click = function stubAnchorClick() { downloadedFilename = this.download; };
+  try {
+    await renderMailPage({ query: {}, params: {}, isCurrent: () => true });
+    await waitFor(() => document.querySelector('[data-action="agent-config"]'));
+    document.querySelector('[data-action="agent-config"]').click();
+    let modal = await waitFor(() => {
+      const open = document.querySelector('.modal.show');
+      return open && open.querySelector('[data-mail-agent-setup]') ? open : null;
+    });
+    assert.match(modal.querySelector('.modal-title').textContent, /Mail agent config/);
+    assert.deepEqual(setupCalls, ['core']);
+    assert.equal(modal.querySelector('[data-mail-agent-profile]').value, 'core');
+    assert.equal(modal.querySelector('[data-mail-agent-service-account]').value, 'svc_core');
+    assert.equal(modal.querySelectorAll('[data-mail-agent-account]:checked').length, 2);
+    assert.ok(modal.querySelector('[data-mail-agent-token-created]').classList.contains('d-none'), 'token-created notice is hidden initially');
+
+    const previewJson = () => JSON.parse(modal.querySelector('[data-mail-agent-preview]').textContent);
+    let config = previewJson();
+    assert.equal(config.apiUrl, 'https://tickets.northwind.example/api');
+    assert.equal(config.token, '<FILL_API_TOKEN>');
+    assert.equal(config.mailProfile, undefined);
+    assert.equal(config.accounts.length, 2);
+    assert.equal(config.accounts[0].email, 'no-reply@northwind.example');
+    assert.equal(config.accounts[0].fromName, 'Northwind notifications');
+    assert.equal(config.accounts[0].smtp.host, 'smtp.northwind.example');
+    assert.equal(config.accounts[0].smtp.port, 587);
+    assert.equal(config.accounts[0].smtp.username, 'no-reply@northwind.example');
+    assert.equal(config.accounts[0].smtp.password, '<FILL_SMTP_PASSWORD>');
+    assert.equal(config.accounts[0].imap.host, 'imap.northwind.example');
+    assert.equal(config.accounts[0].imap.password, '<FILL_IMAP_PASSWORD>');
+    assert.equal(config.stateFile, '/var/lib/tiny-tickets-mail-agent/state.json');
+
+    const secondAccount = modal.querySelector('[data-mail-agent-account="mq_2"]');
+    secondAccount.checked = false;
+    secondAccount.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => previewJson().accounts.length === 1);
+    config = previewJson();
+    assert.equal(config.accounts[0].email, 'no-reply@northwind.example');
+
+    modal.querySelector('[data-mail-agent-create-token]').click();
+    await waitFor(() => tokenCalls.length === 1);
+    assert.equal(tokenCalls[0].userId, 'svc_core');
+    assert.equal(tokenCalls[0].payload.type, 'mail_gateway');
+    assert.equal(tokenCalls[0].payload.name, 'mail-agent-northwind-test');
+    await waitFor(() => previewJson().token === 'tt_core_token');
+    assert.match(modal.querySelector('[data-mail-agent-token-created]').textContent, /tt_core_token/);
+    assert.equal(modal.querySelector('[data-mail-agent-token]').value, 'tt_core_token');
+
+    const includeImap = modal.querySelector('[data-mail-agent-include-imap]');
+    includeImap.checked = false;
+    includeImap.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => previewJson().accounts[0].imap === undefined);
+    assert.ok(modal.querySelector('[data-mail-agent-imap-fields]').classList.contains('d-none'));
+    includeImap.checked = true;
+    includeImap.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => previewJson().accounts[0].imap?.host === 'imap.northwind.example');
+
+    modal.querySelector('[data-mail-agent-download]').click();
+    await waitFor(() => downloadedFilename === 'mail-agent-core.json');
+    assert.ok(downloadedBlob);
+    const downloadedText = await new Promise((resolve, reject) => {
+      const reader = new dom.window.FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('Unable to read downloaded blob'));
+      reader.readAsText(downloadedBlob);
+    });
+    const downloadedConfig = JSON.parse(downloadedText);
+    assert.equal(downloadedConfig.token, 'tt_core_token');
+    assert.equal(downloadedConfig.accounts.length, 1);
+    assert.equal(downloadedConfig.accounts[0].smtp.password, '<FILL_SMTP_PASSWORD>');
+
+    const profileSelect = modal.querySelector('[data-mail-agent-profile]');
+    profileSelect.value = 'sale_sail';
+    profileSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(() => setupCalls.includes('sale_sail'));
+    modal = await waitFor(() => {
+      const open = document.querySelector('.modal.show');
+      return open && open.querySelector('[data-mail-agent-setup][data-profile="sale_sail"]') ? open : null;
+    });
+    assert.equal(modal.querySelector('[data-mail-agent-service-account]').value, 'svc_sail');
+    config = previewJson();
+    assert.equal(config.token, '<FILL_API_TOKEN>', 'profile change clears the one-time core token');
+    assert.equal(config.mailProfile, 'sale_sail');
+    assert.equal(config.agentName, 'sale-sail-mail-agent-northwind-test');
+    assert.equal(config.accounts.length, 2);
+
+    modal.querySelector('[data-mail-agent-create-token]').click();
+    await waitFor(() => tokenCalls.length === 2);
+    assert.equal(tokenCalls[1].userId, 'svc_sail');
+    assert.equal(tokenCalls[1].payload.type, 'sale_sail_mail_gateway');
+    await waitFor(() => previewJson().token === 'tt_sale_sail_token');
   } finally {
     window.URL.createObjectURL = originalCreate;
     window.URL.revokeObjectURL = originalRevoke;

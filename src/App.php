@@ -118,6 +118,7 @@ use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DemoSeeder;
 use TinyTickets\Services\DirectoryService;
 use TinyTickets\Services\MailAgentService;
+use TinyTickets\Services\MailAgentSetupService;
 use TinyTickets\Services\MailQueueService;
 use TinyTickets\Services\GroupService;
 use TinyTickets\Services\ArchiveRecordsJobHandler;
@@ -296,6 +297,7 @@ final class App
     public readonly DirectoryService $directoryService;
     public readonly MailQueueService $mailQueueService;
     public readonly MailAgentService $mailAgentService;
+    public readonly MailAgentSetupService $mailAgentSetupService;
     public readonly CategoryService $categoryService;
     public readonly DataListService $dataListService;
     public readonly SlaLevelService $slaLevelService;
@@ -551,6 +553,7 @@ final class App
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
+        $this->mailAgentSetupService = new MailAgentSetupService($this->mailQueuesRepo, $this->usersRepo, $this->itsm, $this->baseUrl);
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
