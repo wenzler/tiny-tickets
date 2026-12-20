@@ -14,61 +14,215 @@
         "id": "research_company",
         "phase": "Prepare",
         "label": "Research the company and its likely needs",
-        "hint": "Check the website, size and industry before dialling so the opener sounds relevant."
+        "hint": "Check the website, size and industry before dialling so the opener sounds relevant.",
+        "fields": [
+          {
+            "key": "company.industry",
+            "label": "Industry",
+            "type": "text",
+            "maxLength": 80,
+            "required": true,
+            "placeholder": "e.g. Software, Retail, Logistics"
+          },
+          {
+            "key": "company.website",
+            "label": "Website",
+            "type": "url",
+            "maxLength": 200,
+            "required": false,
+            "placeholder": "https://example.com"
+          },
+          {
+            "key": "company.city",
+            "label": "City",
+            "type": "text",
+            "maxLength": 80,
+            "required": true
+          },
+          {
+            "key": "company.country",
+            "label": "Country",
+            "type": "text",
+            "maxLength": 80,
+            "required": true
+          },
+          {
+            "key": "company.description",
+            "label": "What they do / likely needs",
+            "type": "textarea",
+            "maxLength": 2000,
+            "required": true,
+            "placeholder": "Products, sites, systems and likely pain points"
+          }
+        ]
       },
       {
         "id": "find_decision_maker",
         "phase": "Prepare",
         "label": "Identify the decision maker and their role",
-        "hint": "Know who can say yes and who only influences the decision."
+        "hint": "Know who can say yes and who only influences the decision.",
+        "fields": [
+          {
+            "key": "contact.jobTitle",
+            "label": "Decision maker job title",
+            "type": "text",
+            "maxLength": 100,
+            "required": true,
+            "placeholder": "e.g. Head of IT / Operations Director"
+          },
+          {
+            "key": "contact.notes",
+            "label": "Role in the decision / how to reach them",
+            "type": "textarea",
+            "maxLength": 2000,
+            "required": false
+          }
+        ]
       },
       {
         "id": "confirm_person",
         "phase": "Open",
         "label": "Confirm you are speaking to the right person and ask permission",
-        "hint": "Ask: \"Is now a good time for a short call?\""
+        "hint": "Ask: \"Is now a good time for a short call?\"",
+        "fields": [
+          {
+            "key": "contact.phone",
+            "label": "Direct phone",
+            "type": "tel",
+            "maxLength": 60,
+            "required": true,
+            "placeholder": "+44 20 7946 0000"
+          }
+        ]
       },
       {
         "id": "state_reason",
         "phase": "Open",
         "label": "State why you are calling in one sentence",
-        "hint": "Lead with the outcome you help similar companies achieve, not your product features."
+        "hint": "Lead with the outcome you help similar companies achieve, not your product features.",
+        "fields": [
+          {
+            "key": "lead.callReason",
+            "label": "Reason for calling / value proposition",
+            "type": "textarea",
+            "maxLength": 500,
+            "required": true,
+            "placeholder": "One-sentence opener and why it matters to them"
+          }
+        ]
       },
       {
         "id": "ask_pain",
         "phase": "Discover",
         "label": "Ask an open question about their current pain",
-        "hint": "Listen for the problem in the prospect's own words and write it in the lead notes."
+        "hint": "Listen for the problem in the prospect's own words and write it in the lead notes.",
+        "fields": [
+          {
+            "key": "lead.interest",
+            "label": "Pain / needs / interest",
+            "type": "textarea",
+            "maxLength": 1000,
+            "required": true
+          }
+        ]
       },
       {
         "id": "confirm_impact",
         "phase": "Discover",
         "label": "Confirm the impact and urgency of that pain",
-        "hint": "Ask what happens if nothing changes and why it matters now."
+        "hint": "Ask what happens if nothing changes and why it matters now.",
+        "fields": [
+          {
+            "key": "lead.timeline",
+            "label": "Impact / urgency / timeline",
+            "type": "text",
+            "maxLength": 200,
+            "required": true,
+            "placeholder": "e.g. Wants to decide before Q3 renewal"
+          }
+        ]
       },
       {
         "id": "qualify_bant",
         "phase": "Qualify",
         "label": "Confirm budget, authority and timeline",
-        "hint": "Do not pitch a proposal until you know who signs, the budget range and the deadline."
+        "hint": "Do not pitch a proposal until you know who signs, the budget range and the deadline.",
+        "fields": [
+          {
+            "key": "lead.budget",
+            "label": "Budget / range",
+            "type": "text",
+            "maxLength": 200,
+            "required": true,
+            "placeholder": "e.g. 15-25k EUR annual"
+          },
+          {
+            "key": "lead.estimatedValue",
+            "label": "Estimated deal value",
+            "type": "number",
+            "maxLength": 20,
+            "required": true,
+            "placeholder": "0"
+          }
+        ]
       },
       {
         "id": "agree_next_step",
         "phase": "Qualify",
         "label": "Agree a specific next step with a date",
-        "hint": "Never end on \"I'll send some information\" — book the follow-up or demo now."
+        "hint": "Never end on \"I'll send some information\" — book the follow-up or demo now.",
+        "fields": [
+          {
+            "key": "lead.nextStep",
+            "label": "Agreed next step",
+            "type": "text",
+            "maxLength": 300,
+            "required": true
+          }
+        ]
       },
       {
         "id": "send_recap",
         "phase": "Advance",
         "label": "Send a recap email and log the call",
-        "hint": "Recap the pain, agreed next step and date; log the activity on the lead."
+        "hint": "Recap the pain, agreed next step and date; log the activity on the lead.",
+        "fields": [
+          {
+            "key": "lead.notes",
+            "label": "Recap notes",
+            "type": "textarea",
+            "maxLength": 5000,
+            "required": true
+          }
+        ]
       },
       {
         "id": "update_pipeline",
         "phase": "Advance",
         "label": "Update the lead/opportunity and book follow-up",
-        "hint": "Set the next step, stage and expected close date so the pipeline stays accurate."
+        "hint": "Set the next step, stage and expected close date so the pipeline stays accurate.",
+        "fields": [
+          {
+            "key": "lead.nextActionAt",
+            "label": "Next action date & time (UTC)",
+            "type": "datetime-local",
+            "required": true
+          },
+          {
+            "key": "lead.nextActionType",
+            "label": "Next action type",
+            "type": "select",
+            "required": false,
+            "options": [
+              "call",
+              "email",
+              "info_email",
+              "meeting",
+              "offering",
+              "follow_up"
+            ]
+          }
+        ]
       }
     ],
     "stageProbabilities": {
@@ -78,6 +232,41 @@
       "negotiation": 75,
       "won": 100,
       "lost": 0
-    }
+    },
+    "actionTypes": [
+      "call",
+      "email",
+      "info_email",
+      "offering",
+      "follow_up",
+      "meeting"
+    ],
+    "onboardingChecklist": [
+      {
+        "id": "welcome_email",
+        "label": "Send welcome email and introduce the team",
+        "dueDays": 0
+      },
+      {
+        "id": "kickoff_call",
+        "label": "Book the onboarding kickoff call",
+        "dueDays": 2
+      },
+      {
+        "id": "scope_handover",
+        "label": "Hand over agreed scope, contacts and service commitments",
+        "dueDays": 5
+      },
+      {
+        "id": "contract_billing",
+        "label": "Confirm signed contract, PO and billing details",
+        "dueDays": 7
+      },
+      {
+        "id": "service_activation",
+        "label": "Activate service desk, access and monitoring",
+        "dueDays": 10
+      }
+    ]
   }
 }

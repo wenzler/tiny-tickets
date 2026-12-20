@@ -149,14 +149,85 @@ final class SaleSailService
             if (!is_array($item) || trim((string) ($item['id'] ?? '')) === '') {
                 continue;
             }
+            $fields = [];
+            foreach (($item['fields'] ?? []) as $field) {
+                if (!is_array($field) || trim((string) ($field['key'] ?? '')) === '') {
+                    continue;
+                }
+                $options = [];
+                foreach (($field['options'] ?? []) as $option) {
+                    if (is_array($option)) {
+                        $value = trim((string) ($option['value'] ?? ''));
+                        $label = trim((string) ($option['label'] ?? $value));
+                    } else {
+                        $value = trim((string) $option);
+                        $label = $value;
+                    }
+                    if ($value !== '') {
+                        $options[] = ['value' => $value, 'label' => $label];
+                    }
+                }
+                $fields[] = [
+                    'key' => (string) $field['key'],
+                    'label' => (string) ($field['label'] ?? $field['key']),
+                    'type' => (string) ($field['type'] ?? 'text'),
+                    'required' => (bool) ($field['required'] ?? false),
+                    'maxLength' => (int) ($field['maxLength'] ?? 0),
+                    'placeholder' => (string) ($field['placeholder'] ?? ''),
+                    'options' => $options,
+                ];
+            }
             $out[] = [
                 'id' => (string) $item['id'],
                 'phase' => (string) ($item['phase'] ?? 'Process'),
                 'label' => (string) ($item['label'] ?? $item['id']),
                 'hint' => (string) ($item['hint'] ?? ''),
+                'fields' => $fields,
             ];
         }
         return $out;
+    }
+
+    /** @return array<int, array{id:string,label:string,dueDays:int}> */
+    public function onboardingTemplate(): array
+    {
+        $raw = $this->config->get('saleSail', []);
+        $items = is_array($raw) && is_array($raw['onboardingChecklist'] ?? null) ? $raw['onboardingChecklist'] : [];
+        $out = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || trim((string) ($item['id'] ?? '')) === '') {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) $item['id'],
+                'label' => (string) ($item['label'] ?? $item['id']),
+                'dueDays' => max(0, (int) ($item['dueDays'] ?? 0)),
+            ];
+        }
+        if ($out === []) {
+            $out = [
+                ['id' => 'welcome_email', 'label' => 'Send welcome email and introduce the team', 'dueDays' => 0],
+                ['id' => 'kickoff_call', 'label' => 'Book the onboarding kickoff call', 'dueDays' => 2],
+                ['id' => 'scope_handover', 'label' => 'Hand over agreed scope, contacts and service commitments', 'dueDays' => 5],
+                ['id' => 'contract_billing', 'label' => 'Confirm signed contract, PO and billing details', 'dueDays' => 7],
+                ['id' => 'service_activation', 'label' => 'Activate service desk, access and monitoring', 'dueDays' => 10],
+            ];
+        }
+        return $out;
+    }
+
+    /** @return string[] */
+    private function actionTypeOptions(): array
+    {
+        $raw = $this->config->get('saleSail', []);
+        $types = is_array($raw) && is_array($raw['actionTypes'] ?? null) ? $raw['actionTypes'] : [];
+        $out = [];
+        foreach ($types as $type) {
+            if (is_string($type) && trim($type) !== '') {
+                $out[] = strtolower(trim($type));
+            }
+        }
+        return array_values(array_unique($out !== [] ? $out : ['call', 'email', 'info_email', 'offering', 'follow_up', 'meeting']));
     }
 
     /** @param array<string, mixed> $params @return array{items:array<int,array<string,mixed>>,total:int,counts:array<string,int>} */
@@ -224,6 +295,11 @@ final class SaleSailService
             updatedAt: $now,
             interest: $clean['interest'],
             callbackAt: $clean['callbackAt'],
+            callReason: $clean['callReason'],
+            timeline: $clean['timeline'],
+            budget: $clean['budget'],
+            nextActionAt: $clean['nextActionAt'],
+            nextActionType: $clean['nextActionType'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -312,7 +388,22 @@ final class SaleSailService
             updatedAt: $now,
             interest: $clean['interest'],
             callbackAt: $clean['callbackAt'],
+            callReason: $clean['callReason'],
+            timeline: $clean['timeline'],
+            budget: $clean['budget'],
+            nextActionAt: $clean['nextActionAt'],
+            nextActionType: $clean['nextActionType'],
         );
+        if ($clean['status'] !== $existing->status && $clean['status'] === 'qualified') {
+            $company = $companyId !== null ? $this->repo->findCompany($tenantId, (string) $companyId) : null;
+            $contact = $contactId !== null ? $this->repo->findContact($tenantId, (string) $contactId) : null;
+            $prep = $this->leadChecklistState($lead, $company, $contact);
+            if (!$prep['progress']['complete']) {
+                throw HttpException::validation([
+                    'status' => 'Complete every required checklist step and field before moving this lead to ' . $clean['status'] . '.',
+                ]);
+            }
+        }
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
     }
@@ -348,11 +439,47 @@ final class SaleSailService
             throw HttpException::conflict('Converted leads can no longer change their checklist.', 'lead_already_converted');
         }
         $template = $this->checklistTemplate();
-        if (!in_array($itemId, array_column($template, 'id'), true)) {
+        $item = null;
+        foreach ($template as $candidate) {
+            if ($candidate['id'] === $itemId) {
+                $item = $candidate;
+                break;
+            }
+        }
+        if ($item === null) {
             throw HttpException::validation(['itemId' => 'Select a valid checklist step.']);
         }
+        $tenantId = $ctx->tenant->id;
+        $company = $lead->companyId !== null ? $this->repo->findCompany($tenantId, $lead->companyId) : null;
+        $contact = $lead->contactId !== null ? $this->repo->findContact($tenantId, $lead->contactId) : null;
+        $hasFields = array_key_exists('fields', $input) && is_array($input['fields']);
+        if ($hasFields) {
+            $errors = [];
+            $sanitized = $this->sanitizeChecklistFields($item, $input['fields'], $errors);
+            if ($errors !== []) {
+                throw HttpException::validation($errors);
+            }
+            $this->applyChecklistFields($lead, $company, $contact, $sanitized);
+        }
+        $missing = $this->missingRequiredFieldsForItem($item, $lead, $company, $contact);
         $checklist = $lead->checklist;
-        $checklist[$itemId] = Input::bool($input['done'] ?? true, true);
+        if (array_key_exists('done', $input)) {
+            $done = Input::bool($input['done'], true);
+            if ($done && $missing !== []) {
+                $errors = [];
+                foreach ($item['fields'] as $field) {
+                    if (in_array($field['key'], $missing, true)) {
+                        $errors[$field['key']] = $field['label'] . ' is required before this checklist step can be completed.';
+                    }
+                }
+                throw HttpException::validation($errors);
+            }
+            $checklist[$itemId] = $done;
+        } elseif ($hasFields) {
+            $checklist[$itemId] = $missing === [];
+        } else {
+            $checklist[$itemId] = !empty($lead->checklist[$itemId]);
+        }
         $lead->checklist = $checklist;
         $lead->updatedAt = Dates::now();
         $this->repo->saveLead($lead);
@@ -429,6 +556,9 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $existing = $this->findOpportunityOrFail($ctx, $id);
+        if ($existing->convertedOrganisationId !== null) {
+            throw HttpException::conflict('Converted opportunities are linked to Tiny Tickets customers and can no longer be edited here.', 'opportunity_already_converted');
+        }
         $merged = array_merge($existing->toArray(), $input);
         $errors = [];
         $clean = $this->validateOpportunity($ctx, $merged, $existing, $errors);
@@ -462,6 +592,10 @@ final class SaleSailService
             closedAt: $closedAt,
             createdAt: $existing->createdAt,
             updatedAt: $now,
+            convertedOrganisationId: $existing->convertedOrganisationId,
+            convertedContactId: $existing->convertedContactId,
+            convertedContractId: $existing->convertedContractId,
+            convertedAt: $existing->convertedAt,
         );
         $this->repo->saveOpportunity($opportunity);
         return $this->opportunityDetail($opportunity);
@@ -472,6 +606,9 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $opportunity = $this->findOpportunityOrFail($ctx, $id);
+        if ($opportunity->convertedOrganisationId !== null) {
+            throw HttpException::conflict('Converted opportunities are linked to Tiny Tickets customers and must be kept as an audit trail.', 'opportunity_already_converted');
+        }
         foreach ($this->repo->leadsForTenant($ctx->tenant->id) as $lead) {
             if ($lead->convertedOpportunityId === $opportunity->id) {
                 throw HttpException::conflict('This opportunity is linked to a converted lead and must be kept as an audit trail.', 'lead_already_converted');
@@ -491,12 +628,57 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $opportunity = $this->findOpportunityOrFail($ctx, $id);
+        if ($opportunity->convertedOrganisationId !== null) {
+            throw HttpException::conflict('Converted opportunities can no longer change their checklist.', 'opportunity_already_converted');
+        }
         $template = $this->checklistTemplate();
-        if (!in_array($itemId, array_column($template, 'id'), true)) {
+        $item = null;
+        foreach ($template as $candidate) {
+            if ($candidate['id'] === $itemId) {
+                $item = $candidate;
+                break;
+            }
+        }
+        if ($item === null) {
             throw HttpException::validation(['itemId' => 'Select a valid checklist step.']);
         }
         $checklist = $opportunity->checklist;
-        $checklist[$itemId] = Input::bool($input['done'] ?? true, true);
+        $lead = $opportunity->leadId !== null ? $this->repo->findLead($ctx->tenant->id, $opportunity->leadId) : null;
+        $hasFields = array_key_exists('fields', $input) && is_array($input['fields']);
+        if ($lead !== null) {
+            $company = $lead->companyId !== null ? $this->repo->findCompany($ctx->tenant->id, $lead->companyId) : null;
+            $contact = $lead->contactId !== null ? $this->repo->findContact($ctx->tenant->id, $lead->contactId) : null;
+            if ($hasFields) {
+                $errors = [];
+                $sanitized = $this->sanitizeChecklistFields($item, $input['fields'], $errors);
+                if ($errors !== []) {
+                    throw HttpException::validation($errors);
+                }
+                $this->applyChecklistFields($lead, $company, $contact, $sanitized);
+                $lead->updatedAt = Dates::now();
+                $this->repo->saveLead($lead);
+            }
+            $missing = $this->missingRequiredFieldsForItem($item, $lead, $company, $contact);
+            if (array_key_exists('done', $input)) {
+                $done = Input::bool($input['done'], true);
+                if ($done && $missing !== []) {
+                    $errors = [];
+                    foreach ($item['fields'] as $field) {
+                        if (in_array($field['key'], $missing, true)) {
+                            $errors[$field['key']] = $field['label'] . ' is required before this checklist step can be completed.';
+                        }
+                    }
+                    throw HttpException::validation($errors);
+                }
+                $checklist[$itemId] = $done;
+            } elseif ($hasFields) {
+                $checklist[$itemId] = $missing === [];
+            } else {
+                $checklist[$itemId] = !empty($opportunity->checklist[$itemId]);
+            }
+        } else {
+            $checklist[$itemId] = Input::bool($input['done'] ?? true, true);
+        }
         $opportunity->checklist = $checklist;
         $opportunity->updatedAt = Dates::now();
         $this->repo->saveOpportunity($opportunity);
@@ -718,8 +900,11 @@ final class SaleSailService
                 if ($lead->status === 'new' && $activity->type !== 'note') {
                     $lead->status = 'working';
                 }
-                if ($activity->type === 'call' || $activity->type === 'email' || $activity->type === 'meeting') {
+                if (in_array($activity->type, ['call', 'email', 'info_email', 'offering', 'follow_up', 'meeting'], true)) {
                     $lead->lastContactAt = $now;
+                }
+                if (in_array($activity->type, ['call', 'email', 'info_email', 'offering', 'follow_up'], true) && $lead->nextActionType === '') {
+                    $lead->nextActionType = $activity->type;
                 }
                 $lead->updatedAt = $now;
                 $this->repo->saveLead($lead);
@@ -791,9 +976,9 @@ final class SaleSailService
         foreach ($this->repo->companiesForTenant($tenantId) as $company) {
             $companies[$company->id] = $company;
         }
-        $contacts = [];
+        $contactsById = [];
         foreach ($this->repo->contactsForTenant($tenantId) as $contact) {
-            $contacts[$contact->id] = $contact;
+            $contactsById[$contact->id] = $contact;
         }
         $activitiesByLead = [];
         foreach ($this->repo->activitiesForTenant($tenantId) as $activity) {
@@ -811,6 +996,7 @@ final class SaleSailService
         $waitUntil = null;
         $scheduled = 0;
         $completed = 0;
+        $searchContacts = [];
         foreach ($leads as $lead) {
             if ($lead->ownerId !== $ctx->user->id) {
                 continue;
@@ -818,6 +1004,19 @@ final class SaleSailService
             if (in_array($lead->status, ['converted', 'disqualified'], true)) {
                 continue;
             }
+            $searchContacts[] = [
+                'id' => $lead->id,
+                'contactName' => $lead->contactName,
+                'companyName' => $lead->companyName,
+                'email' => $lead->email,
+                'phone' => $lead->phone,
+                'jobTitle' => $lead->jobTitle,
+                'status' => $lead->status,
+                'rating' => $lead->rating,
+                'callbackAt' => $lead->callbackAt,
+                'lastContactAt' => $lead->lastContactAt,
+                'callbackDue' => $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0,
+            ];
             if ($lead->callbackAt !== null) {
                 if (Dates::diffMs($now, $lead->callbackAt) <= 0) {
                     $due[] = $lead;
@@ -845,11 +1044,12 @@ final class SaleSailService
             return strcmp($a->createdAt, $b->createdAt) ?: strcmp($a->id, $b->id);
         });
 
+        usort($searchContacts, static fn (array $a, array $b): int => strnatcasecmp((string) $a['companyName'], (string) $b['companyName']) ?: strnatcasecmp((string) $a['contactName'], (string) $b['contactName']));
         $items = array_map(
             fn (SaleSailLeadDTO $lead): array => $this->coldCallingLeadView(
                 $lead,
                 $companies[$lead->companyId ?? ''] ?? null,
-                $contacts[$lead->contactId ?? ''] ?? null,
+                $contactsById[$lead->contactId ?? ''] ?? null,
                 $activitiesByLead[$lead->id] ?? []
             ),
             $due
@@ -863,8 +1063,25 @@ final class SaleSailService
             'waitUntil' => $waitUntil,
             'serverNow' => $now,
             'ownerId' => $ctx->user->id,
+            'contacts' => $searchContacts,
             'permissions' => ['canManage' => $this->canManage($ctx)],
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public function coldCallingLead(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireView($ctx);
+        $lead = $this->findOwnedLeadOrFail($ctx, $id);
+        $tenantId = $ctx->tenant->id;
+        $company = $lead->companyId !== null ? $this->repo->findCompany($tenantId, $lead->companyId) : null;
+        $contact = $lead->contactId !== null ? $this->repo->findContact($tenantId, $lead->contactId) : null;
+        $activities = array_values(array_filter(
+            $this->repo->activitiesForTenant($tenantId),
+            static fn (SaleSailActivityDTO $activity): bool => $activity->leadId === $lead->id
+        ));
+        usort($activities, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
+        return $this->coldCallingLeadView($lead, $company, $contact, array_slice($activities, 0, 5));
     }
 
     /**
@@ -901,7 +1118,7 @@ final class SaleSailService
             }
         }
         $merged = $lead->toArray();
-        foreach (['interest', 'notes', 'nextStep', 'rating'] as $field) {
+        foreach (['interest', 'notes', 'nextStep', 'rating', 'nextActionAt', 'nextActionType'] as $field) {
             if (array_key_exists($field, $input)) {
                 $merged[$field] = $input[$field];
             }
@@ -919,6 +1136,8 @@ final class SaleSailService
         $lead->interest = $clean['interest'];
         $lead->notes = $clean['notes'];
         $lead->nextStep = $clean['nextStep'];
+        $lead->nextActionAt = $clean['nextActionAt'];
+        $lead->nextActionType = $clean['nextActionType'];
         $lead->lastContactAt = $now;
         $lead->callbackAt = $outcome === 'callback' ? $callbackAt : null;
         $lead->updatedAt = $now;
@@ -939,6 +1158,9 @@ final class SaleSailService
         }
         if ($lead->nextStep !== '') {
             $bodyParts[] = 'Next step: ' . $lead->nextStep;
+        }
+        if ($lead->nextActionAt !== null) {
+            $bodyParts[] = 'Next action: ' . ($lead->nextActionType !== '' ? $lead->nextActionType . ' at ' : '') . $lead->nextActionAt;
         }
         if ($callbackAt !== null) {
             $bodyParts[] = 'Callback: ' . $callbackAt;
@@ -1214,11 +1436,19 @@ final class SaleSailService
         if ($lead->status === 'disqualified') {
             throw HttpException::conflict('Disqualified leads cannot be transferred.', 'lead_disqualified');
         }
-        $progress = $this->checklistProgress($lead->checklist, $this->checklistTemplate());
+        $checklistCompany = $lead->companyId !== null ? $this->repo->findCompany($ctx->tenant->id, $lead->companyId) : null;
+        $checklistContact = $lead->contactId !== null ? $this->repo->findContact($ctx->tenant->id, $lead->contactId) : null;
+        $state = $this->leadChecklistState($lead, $checklistCompany, $checklistContact);
+        $progress = $state['progress'];
         if (!$progress['complete']) {
-            throw new HttpException(409, 'checklist_incomplete', 'Finish the cold-call checklist before converting this lead to Tiny Tickets.', [
-                'missing' => $progress['missing'],
-            ]);
+            $details = ['missing' => $progress['missing']];
+            if ($state['missingFields'] !== []) {
+                $details['missingFields'] = $state['missingFields'];
+            }
+            throw new HttpException(409, 'checklist_incomplete', 'Finish the cold-call checklist and its required preparation fields before converting this lead to Tiny Tickets.', $details);
+        }
+        if (array_key_exists('offerAccepted', $input) && Input::bool($input['offerAccepted'], false) && !array_key_exists('stage', $input)) {
+            $input['stage'] = 'won';
         }
         $errors = [];
         $transfer = $this->validateTransferInput($ctx, $lead, $input, $errors);
@@ -1300,6 +1530,7 @@ final class SaleSailService
         $lead->convertedAt = $now;
         $lead->updatedAt = $now;
         $this->repo->saveLead($lead);
+        $onboarding = $this->createOnboardingPlan($ctx, $ctx->tenant->id, $lead->id, $lead->convertedOpportunityId, $lead->companyName, $lead->contactName, $lead->ownerId, $now);
 
         return [
             'transferred' => true,
@@ -1308,7 +1539,216 @@ final class SaleSailService
             'organisation' => $transferred['organisation'],
             'contact' => $transferred['contact'],
             'contract' => $transferred['contract'] ?? null,
+            'onboarding' => $onboarding,
         ];
+    }
+
+    /**
+     * Convert a won opportunity (offer accepted) into Tiny Tickets customer
+     * records and create a lightweight onboarding task plan.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function transferOpportunity(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireManage($ctx);
+        if (!$ctx->can('app:sale_sail:transfer')) {
+            throw HttpException::forbidden('Your role cannot convert opportunities into Tiny Tickets customers.', 'sale_sail_transfer_forbidden');
+        }
+        $tenantId = $ctx->tenant->id;
+        $opportunity = $this->findOpportunityOrFail($ctx, $id);
+        if ($opportunity->convertedOrganisationId !== null) {
+            throw HttpException::conflict('This opportunity has already been converted into Tiny Tickets.', 'opportunity_already_converted');
+        }
+        if ($opportunity->stage === 'lost') {
+            throw HttpException::conflict('Lost opportunities cannot be converted into customers.', 'sale_sail_opportunity_lost');
+        }
+        if ($opportunity->stage !== 'won') {
+            throw HttpException::conflict('Move the opportunity to Won (offer accepted) before converting it into a customer.', 'opportunity_not_won');
+        }
+        $template = $this->checklistTemplate();
+        $oppProgress = $this->checklistProgress($opportunity->checklist, $template);
+        $linkedLead = $opportunity->leadId !== null ? $this->repo->findLead($tenantId, $opportunity->leadId) : null;
+        $missing = $oppProgress['missing'];
+        $missingFields = [];
+        if ($linkedLead !== null) {
+            $company = $linkedLead->companyId !== null ? $this->repo->findCompany($tenantId, $linkedLead->companyId) : null;
+            $contact = $linkedLead->contactId !== null ? $this->repo->findContact($tenantId, $linkedLead->contactId) : null;
+            $leadState = $this->leadChecklistState($linkedLead, $company, $contact, $template);
+            $missing = array_values(array_unique(array_merge($missing, $leadState['progress']['missing'])));
+            $missingFields = $leadState['missingFields'];
+        }
+        if ($missing !== [] || $missingFields !== []) {
+            $details = ['missing' => $missing];
+            if ($missingFields !== []) {
+                $details['missingFields'] = $missingFields;
+            }
+            throw new HttpException(409, 'checklist_incomplete', 'Finish the preparation checklist before converting this opportunity into a customer.', $details);
+        }
+        $now = Dates::now();
+        $validationLead = $linkedLead !== null ? clone $linkedLead : new SaleSailLeadDTO(
+            '', $tenantId, null, null, $opportunity->companyName, $opportunity->contactName, $opportunity->email,
+            '', '', 'manual', 'qualified', 'warm', $opportunity->ownerId, $opportunity->amount, $opportunity->currency,
+            $opportunity->notes, $opportunity->nextStep, $opportunity->checklist, createdAt: $now, updatedAt: $now
+        );
+        if ($linkedLead !== null) {
+            $validationLead->companyName = $opportunity->companyName !== '' ? $opportunity->companyName : $linkedLead->companyName;
+            $validationLead->contactName = $opportunity->contactName !== '' ? $opportunity->contactName : $linkedLead->contactName;
+            $validationLead->email = $opportunity->email !== '' ? $opportunity->email : $linkedLead->email;
+            $validationLead->estimatedValue = $opportunity->amount;
+            $validationLead->currency = $opportunity->currency;
+            $validationLead->ownerId = $opportunity->ownerId ?? $linkedLead->ownerId;
+        }
+        $transferInput = $input;
+        $transferInput['stage'] = 'won';
+        $errors = [];
+        $transfer = $this->validateTransferInput($ctx, $validationLead, $transferInput, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $createContract = $transfer['createContract'];
+        $companyName = $validationLead->companyName;
+        $contactName = $validationLead->contactName;
+        $email = $validationLead->email;
+        $payload = [
+            'companyName' => $companyName,
+            'contactName' => $contactName,
+            'email' => $email,
+            'phone' => $validationLead->phone,
+            'jobTitle' => $validationLead->jobTitle,
+            'notes' => $validationLead->notes !== '' ? $validationLead->notes : $opportunity->notes,
+            'description' => 'Transferred from Sale Sail opportunity ' . $opportunity->id . '.',
+            'createContract' => $createContract,
+        ];
+        if ($createContract) {
+            $payload['contractName'] = $transfer['contractName'] !== '' ? $transfer['contractName'] : $companyName . ' agreement';
+            $payload['contractReference'] = $transfer['contractReference'];
+        }
+        $transferred = $this->customers->transfer($ctx, $payload);
+        $organisationId = (string) ($transferred['organisation']['id'] ?? '');
+        $contactId = (string) ($transferred['contact']['id'] ?? '');
+        $contractId = isset($transferred['contract']['id']) ? (string) $transferred['contract']['id'] : null;
+
+        // Mark matching prospect company/contact converted (prefer the linked lead records).
+        $prospectCompany = $linkedLead?->companyId !== null ? $this->repo->findCompany($tenantId, (string) $linkedLead->companyId) : null;
+        if ($prospectCompany === null) {
+            foreach ($this->repo->companiesForTenant($tenantId) as $candidate) {
+                if (strcasecmp($candidate->name, $companyName) === 0) {
+                    $prospectCompany = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($prospectCompany !== null && $prospectCompany->convertedOrganisationId === null) {
+            $this->repo->saveCompany(new SaleSailCompanyDTO(
+                $prospectCompany->id, $prospectCompany->tenantId, $prospectCompany->name, $prospectCompany->website, $prospectCompany->industry,
+                $prospectCompany->phone, $prospectCompany->city, $prospectCompany->country, 'active', $prospectCompany->source,
+                $prospectCompany->description, $organisationId, $now, $prospectCompany->createdAt, $now
+            ));
+        }
+        $prospectContact = $linkedLead?->contactId !== null ? $this->repo->findContact($tenantId, (string) $linkedLead->contactId) : null;
+        if ($prospectContact === null) {
+            foreach ($this->repo->contactsForTenant($tenantId) as $candidate) {
+                if (strcasecmp($candidate->email, $email) === 0) {
+                    $prospectContact = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($prospectContact !== null && $prospectContact->convertedContactId === null) {
+            $this->repo->saveContact(new SaleSailContactDTO(
+                $prospectContact->id, $prospectContact->tenantId, $prospectContact->companyId, $prospectContact->name, $prospectContact->email,
+                $prospectContact->phone, $prospectContact->jobTitle, $prospectContact->notes, $prospectContact->source,
+                $contactId, $now, $prospectContact->createdAt, $now
+            ));
+        }
+
+        if ($linkedLead !== null) {
+            $linkedLead->status = 'converted';
+            $linkedLead->companyName = $companyName;
+            $linkedLead->contactName = $contactName;
+            $linkedLead->convertedOrganisationId = $organisationId;
+            $linkedLead->convertedContactId = $contactId;
+            $linkedLead->convertedContractId = $contractId;
+            $linkedLead->convertedOpportunityId = $opportunity->id;
+            $linkedLead->convertedAt = $now;
+            $linkedLead->updatedAt = $now;
+            $this->repo->saveLead($linkedLead);
+        }
+        $convertedOpportunity = new SaleSailOpportunityDTO(
+            $opportunity->id,
+            $opportunity->tenantId,
+            $opportunity->leadId,
+            $opportunity->name,
+            $companyName,
+            $contactName,
+            $email,
+            'won',
+            $transfer['amount'],
+            $opportunity->currency,
+            $transfer['probability'],
+            $transfer['expectedCloseDate'] ?? $opportunity->expectedCloseDate,
+            $opportunity->ownerId,
+            $transfer['nextStep'] !== '' ? $transfer['nextStep'] : $opportunity->nextStep,
+            $opportunity->notes !== '' ? $opportunity->notes : $validationLead->notes,
+            '',
+            $opportunity->checklist,
+            $opportunity->closedAt ?? $now,
+            $opportunity->createdAt,
+            $now,
+            $organisationId,
+            $contactId,
+            $contractId,
+            $now
+        );
+        $this->repo->saveOpportunity($convertedOpportunity);
+        $onboarding = $this->createOnboardingPlan($ctx, $tenantId, $linkedLead?->id, $opportunity->id, $companyName, $contactName, $opportunity->ownerId ?? $ctx->user->id, $now);
+        return [
+            'transferred' => true,
+            'converted' => true,
+            'opportunity' => $this->opportunityDetail($convertedOpportunity),
+            'lead' => $linkedLead !== null ? $this->leadDetail($linkedLead) : null,
+            'organisation' => $transferred['organisation'],
+            'contact' => $transferred['contact'],
+            'contract' => $transferred['contract'] ?? null,
+            'onboarding' => $onboarding,
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function createOnboardingPlan(AuthContextDTO $ctx, string $tenantId, ?string $leadId, ?string $opportunityId, string $companyName, string $contactName, ?string $ownerId, string $now): array
+    {
+        $created = [];
+        $ownerId = $ownerId ?? $ctx->user->id;
+        $leadLabels = $leadId !== null ? [$leadId => $companyName . ' · ' . $contactName] : [];
+        $opportunityLabels = $opportunityId !== null ? [$opportunityId => $companyName . ' — onboarding'] : [];
+        $key = $leadId ?? $opportunityId ?? Ids::new('ssa');
+        foreach ($this->onboardingTemplate() as $step) {
+            $dueDate = (new \DateTimeImmutable($now))
+                ->modify('+' . (int) $step['dueDays'] . ' days')
+                ->format('Y-m-d');
+            $activity = new SaleSailActivityDTO(
+                Ids::new('ssa'),
+                $tenantId,
+                $leadId,
+                $opportunityId,
+                'task',
+                'Onboarding: ' . $step['label'],
+                'Customer onboarding step for ' . $companyName . ' after the offer was accepted.',
+                '',
+                $dueDate,
+                null,
+                $ownerId,
+                'onboarding',
+                'onboarding:' . $key . ':' . $step['id'],
+                $now,
+                $now
+            );
+            $this->repo->saveActivity($activity);
+            $created[] = $this->activityView($activity, $leadLabels, $opportunityLabels);
+        }
+        return $created;
     }
 
     /** @return array<string, mixed> */
@@ -2231,6 +2671,36 @@ final class SaleSailService
         } elseif ($rawCallback !== null && !is_string($rawCallback)) {
             $errors['callbackAt'] = 'Enter a valid callback date and time.';
         }
+        $callReason = trim((string) ($input['callReason'] ?? ''));
+        if (mb_strlen($callReason) > 500) {
+            $errors['callReason'] = 'Call reason must be 500 characters or fewer.';
+        }
+        $timeline = trim((string) ($input['timeline'] ?? ''));
+        if (mb_strlen($timeline) > 200) {
+            $errors['timeline'] = 'Timeline must be 200 characters or fewer.';
+        }
+        $budget = trim((string) ($input['budget'] ?? ''));
+        if (mb_strlen($budget) > 200) {
+            $errors['budget'] = 'Budget must be 200 characters or fewer.';
+        }
+        $nextActionAt = $existing?->nextActionAt;
+        if (array_key_exists('nextActionAt', $input)) {
+            $rawNextAction = $input['nextActionAt'];
+            if ($rawNextAction === null || (is_string($rawNextAction) && trim($rawNextAction) === '')) {
+                $nextActionAt = null;
+            } elseif (is_string($rawNextAction)) {
+                $nextActionAt = $this->normaliseDateTime($rawNextAction);
+                if ($nextActionAt === null) {
+                    $errors['nextActionAt'] = 'Enter a valid next action date and time.';
+                }
+            } else {
+                $errors['nextActionAt'] = 'Enter a valid next action date and time.';
+            }
+        }
+        $nextActionType = strtolower(trim((string) ($input['nextActionType'] ?? $existing?->nextActionType ?? '')));
+        if ($nextActionType !== '' && !in_array($nextActionType, $this->actionTypeOptions(), true)) {
+            $errors['nextActionType'] = 'Select a valid next action type.';
+        }
         return [
             'companyName' => $companyName,
             'contactName' => $contactName,
@@ -2247,6 +2717,11 @@ final class SaleSailService
             'nextStep' => $nextStep,
             'interest' => $interest,
             'callbackAt' => $callbackAt,
+            'callReason' => $callReason,
+            'timeline' => $timeline,
+            'budget' => $budget,
+            'nextActionAt' => $nextActionAt,
+            'nextActionType' => $nextActionType,
         ];
     }
 
@@ -2432,7 +2907,7 @@ final class SaleSailService
     {
         $type = strtolower(trim((string) ($input['type'] ?? 'note')));
         if (!in_array($type, SaleSailActivityDTO::TYPES, true)) {
-            $errors['type'] = 'Select call, email, meeting, note or task.';
+            $errors['type'] = 'Select call, email, info email, offering, follow-up, meeting, note or task.';
         }
         $subject = trim((string) ($input['subject'] ?? ''));
         if ($subject === '') {
@@ -2500,6 +2975,8 @@ final class SaleSailService
     {
         $tenantId = $lead->tenantId;
         $template = $this->checklistTemplate();
+        $company = $lead->companyId !== null ? $this->repo->findCompany($tenantId, $lead->companyId) : null;
+        $contact = $lead->contactId !== null ? $this->repo->findContact($tenantId, $lead->contactId) : null;
         $activities = array_values(array_filter(
             $this->repo->activitiesForTenant($tenantId),
             static fn (SaleSailActivityDTO $activity): bool => $activity->leadId === $lead->id
@@ -2509,23 +2986,41 @@ final class SaleSailService
             $this->repo->opportunitiesForTenant($tenantId),
             static fn (SaleSailOpportunityDTO $o): bool => $o->leadId === $lead->id
         ));
-        $progress = $this->checklistProgress($lead->checklist, $template);
+        $state = $this->leadChecklistState($lead, $company, $contact, $template);
+        $progress = $state['progress'];
         $leadLabels = [$lead->id => $lead->companyName . ' · ' . $lead->contactName];
         $opportunityLabels = [];
         foreach ($opportunities as $opportunity) {
             $opportunityLabels[$opportunity->id] = $opportunity->name;
         }
+        $onboardingActivities = array_values(array_filter(
+            $activities,
+            static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
+        ));
+        $onboardingItems = array_map(
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels),
+            array_reverse($onboardingActivities)
+        );
+        $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
         return $this->leadView($lead) + [
-            'checklistState' => $this->checklistItems($lead->checklist, $template) + [
+            'checklistState' => ['items' => $state['items']] + [
                 'complete' => $progress['complete'],
                 'done' => $progress['done'],
                 'total' => $progress['total'],
                 'percent' => $progress['percent'],
                 'missing' => $progress['missing'],
                 'next' => $progress['next'],
+                'missingFields' => $state['missingFields'],
+                'fieldsComplete' => $state['missingFields'] === [],
             ],
             'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
             'opportunities' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o), $opportunities),
+            'onboarding' => [
+                'items' => $onboardingItems,
+                'done' => $onboardingDone,
+                'total' => count($onboardingItems),
+                'percent' => count($onboardingItems) > 0 ? (int) round($onboardingDone * 100 / count($onboardingItems)) : 0,
+            ],
             'transferReady' => $progress['complete'] && $lead->status !== 'converted' && $lead->status !== 'disqualified',
             'assistantPrompt' => $this->assistantPrompt($lead->status, $progress),
         ];
@@ -2563,8 +3058,36 @@ final class SaleSailService
             }
         }
         $opportunityLabels = [$opportunity->id => $opportunity->name];
+        $onboardingActivities = array_values(array_filter(
+            $activities,
+            static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
+        ));
+        $onboardingItems = array_map(
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels),
+            array_reverse($onboardingActivities)
+        );
+        $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
+        $items = $this->checklistItems($opportunity->checklist, $template);
+        if ($opportunity->leadId !== null) {
+            $linkedLead = $this->repo->findLead($opportunity->tenantId, $opportunity->leadId);
+            if ($linkedLead !== null) {
+                $company = $linkedLead->companyId !== null ? $this->repo->findCompany($opportunity->tenantId, $linkedLead->companyId) : null;
+                $contact = $linkedLead->contactId !== null ? $this->repo->findContact($opportunity->tenantId, $linkedLead->contactId) : null;
+                $leadItems = $this->leadChecklistState($linkedLead, $company, $contact, $template)['items'];
+                $byId = [];
+                foreach ($leadItems as $leadItem) {
+                    $byId[$leadItem['id']] = $leadItem;
+                }
+                foreach ($items['items'] as &$oppItem) {
+                    if (isset($byId[$oppItem['id']])) {
+                        $oppItem['fields'] = $byId[$oppItem['id']]['fields'];
+                    }
+                }
+                unset($oppItem);
+            }
+        }
         return $this->opportunityView($opportunity) + [
-            'checklistState' => $this->checklistItems($opportunity->checklist, $template) + [
+            'checklistState' => $items + [
                 'complete' => $progress['complete'],
                 'done' => $progress['done'],
                 'total' => $progress['total'],
@@ -2573,6 +3096,12 @@ final class SaleSailService
                 'next' => $progress['next'],
             ],
             'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
+            'onboarding' => [
+                'items' => $onboardingItems,
+                'done' => $onboardingDone,
+                'total' => count($onboardingItems),
+                'percent' => count($onboardingItems) > 0 ? (int) round($onboardingDone * 100 / count($onboardingItems)) : 0,
+            ],
             'weightedAmount' => round($opportunity->amount * $opportunity->probability / 100, 2),
         ];
     }
@@ -2589,6 +3118,8 @@ final class SaleSailService
         $row['checklistComplete'] = $progress['complete'];
         $row['checklistNext'] = $progress['next'];
         $row['weightedAmount'] = round($opportunity->amount * $opportunity->probability / 100, 2);
+        $row['converted'] = $opportunity->convertedOrganisationId !== null;
+        $row['conversionReady'] = $opportunity->stage === 'won' && $opportunity->convertedOrganisationId === null && $progress['complete'];
         return $row;
     }
 
@@ -2643,6 +3174,225 @@ final class SaleSailService
             $row['opportunityLabel'] = '';
         }
         return $row;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $template
+     * @return array{items:array<int,array<string,mixed>>,progress:array<string,mixed>,missingFields:array<string,string[]>}
+     */
+    private function leadChecklistState(SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact, ?array $template = null): array
+    {
+        $template ??= $this->checklistTemplate();
+        $items = [];
+        $effective = [];
+        $missingFields = [];
+        foreach ($template as $item) {
+            $hydrated = $item;
+            $hydrated['fields'] = [];
+            foreach (($item['fields'] ?? []) as $field) {
+                $field['value'] = $this->fieldCurrentValue($lead, $company, $contact, (string) $field['key']);
+                $hydrated['fields'][] = $field;
+            }
+            $missing = $this->missingRequiredFieldsForItem($hydrated, $lead, $company, $contact);
+            if ($missing !== []) {
+                $missingFields[(string) $item['id']] = $missing;
+            }
+            $done = !empty($lead->checklist[(string) $item['id']]) && $missing === [];
+            $hydrated['done'] = $done;
+            $items[] = $hydrated;
+            $effective[(string) $item['id']] = $done;
+        }
+        return [
+            'items' => $items,
+            'progress' => $this->checklistProgress($effective, $items),
+            'missingFields' => $missingFields,
+        ];
+    }
+
+    private function fieldCurrentValue(SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact, string $key): string
+    {
+        return match ($key) {
+            'company.industry' => $company?->industry ?? '',
+            'company.website' => $company?->website ?? '',
+            'company.city' => $company?->city ?? '',
+            'company.country' => $company?->country ?? '',
+            'company.description' => $company?->description ?? '',
+            'company.phone' => $company?->phone ?? '',
+            'contact.jobTitle' => $lead->jobTitle !== '' ? $lead->jobTitle : ($contact?->jobTitle ?? ''),
+            'contact.notes' => $contact?->notes ?? '',
+            'contact.phone' => $lead->phone !== '' ? $lead->phone : ($contact?->phone ?? ''),
+            'lead.callReason' => $lead->callReason,
+            'lead.interest' => $lead->interest,
+            'lead.timeline' => $lead->timeline,
+            'lead.budget' => $lead->budget,
+            'lead.estimatedValue' => $lead->estimatedValue > 0 ? rtrim(rtrim(number_format($lead->estimatedValue, 2, '.', ''), '0'), '.') : '',
+            'lead.nextStep' => $lead->nextStep,
+            'lead.notes' => $lead->notes,
+            'lead.nextActionAt' => $lead->nextActionAt ?? '',
+            'lead.nextActionType' => $lead->nextActionType,
+            default => '',
+        };
+    }
+
+    /** @param array<string, mixed> $item @return string[] */
+    private function missingRequiredFieldsForItem(array $item, SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact): array
+    {
+        $missing = [];
+        foreach (($item['fields'] ?? []) as $field) {
+            if (empty($field['required'])) {
+                continue;
+            }
+            $value = $this->fieldCurrentValue($lead, $company, $contact, (string) $field['key']);
+            if (trim($value) === '') {
+                $missing[] = (string) $field['key'];
+            }
+        }
+        return $missing;
+    }
+
+    /**
+     * Validate input values for one checklist step and return sanitized values.
+     *
+     * @param array<string, mixed> $item
+     * @param array<string, mixed> $fields
+     * @param array<string, string> $errors
+     * @return array<string, string>
+     */
+    private function sanitizeChecklistFields(array $item, array $fields, array &$errors): array
+    {
+        $allowed = [];
+        foreach (($item['fields'] ?? []) as $field) {
+            $allowed[(string) $field['key']] = $field;
+        }
+        $out = [];
+        foreach ($fields as $key => $raw) {
+            $key = (string) $key;
+            if (!isset($allowed[$key])) {
+                continue;
+            }
+            $field = $allowed[$key];
+            $value = is_scalar($raw) || $raw === null ? trim((string) ($raw ?? '')) : '';
+            $max = (int) ($field['maxLength'] ?? 0);
+            if ($max > 0 && mb_strlen($value) > $max) {
+                $errors[$key] = $field['label'] . ' must be ' . $max . ' characters or fewer.';
+                continue;
+            }
+            $type = (string) ($field['type'] ?? 'text');
+            if ($type === 'number' && $value !== '' && (!is_numeric($value) || (float) $value < 0)) {
+                $errors[$key] = $field['label'] . ' must be a positive number.';
+                continue;
+            }
+            if ($type === 'url' && $value !== '') {
+                $scheme = strtolower((string) (parse_url($value, PHP_URL_SCHEME) ?? ''));
+                if (filter_var($value, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], true)) {
+                    $errors[$key] = $field['label'] . ' must be a valid http(s) URL.';
+                    continue;
+                }
+            }
+            if ($type === 'select' && $value !== '' && !empty($field['options'])) {
+                $values = array_map(static fn (array $o): string => (string) $o['value'], $field['options']);
+                if (!in_array($value, $values, true)) {
+                    $errors[$key] = 'Select a valid ' . strtolower((string) $field['label']) . '.';
+                    continue;
+                }
+            }
+            if ($type === 'datetime-local' && $value !== '') {
+                $normalised = $this->normaliseDateTime($value);
+                if ($normalised === null) {
+                    $errors[$key] = $field['label'] . ' must be a valid date and time.';
+                    continue;
+                }
+                $value = $normalised;
+            }
+            $out[$key] = $value;
+        }
+        return $out;
+    }
+
+    /** @param array<string, string> $values */
+    private function applyChecklistFields(SaleSailLeadDTO $lead, ?SaleSailCompanyDTO &$company, ?SaleSailContactDTO &$contact, array $values): void
+    {
+        $now = Dates::now();
+        $companyValues = array_filter($values, static fn (string $key): bool => str_starts_with($key, 'company.'), ARRAY_FILTER_USE_KEY);
+        if ($companyValues !== []) {
+            if ($company === null) {
+                $company = $this->findOrCreateCompany($lead->tenantId, $lead->companyName, $lead->source, $now);
+                $lead->companyId = $company->id;
+            }
+            $company = new SaleSailCompanyDTO(
+                $company->id,
+                $company->tenantId,
+                $company->name,
+                $companyValues['company.website'] ?? $company->website,
+                $companyValues['company.industry'] ?? $company->industry,
+                $companyValues['company.phone'] ?? $company->phone,
+                $companyValues['company.city'] ?? $company->city,
+                $companyValues['company.country'] ?? $company->country,
+                $company->status,
+                $company->source,
+                $companyValues['company.description'] ?? $company->description,
+                $company->convertedOrganisationId,
+                $company->convertedAt,
+                $company->createdAt,
+                $now
+            );
+            $this->repo->saveCompany($company);
+        }
+        $contactValues = array_filter($values, static fn (string $key): bool => str_starts_with($key, 'contact.'), ARRAY_FILTER_USE_KEY);
+        if ($contactValues !== []) {
+            if ($contact === null) {
+                $contact = $this->findOrCreateContact($lead->tenantId, (string) $lead->companyId, $lead->contactName, $lead->email, $lead->phone, $lead->jobTitle, $lead->source, $now);
+                $lead->contactId = $contact->id;
+            }
+            $jobTitle = $contactValues['contact.jobTitle'] ?? ($lead->jobTitle !== '' ? $lead->jobTitle : $contact->jobTitle);
+            $phone = $contactValues['contact.phone'] ?? ($lead->phone !== '' ? $lead->phone : $contact->phone);
+            $notes = $contactValues['contact.notes'] ?? $contact->notes;
+            $contact = new SaleSailContactDTO(
+                $contact->id,
+                $contact->tenantId,
+                $contact->companyId,
+                $contact->name,
+                $contact->email,
+                $phone,
+                $jobTitle,
+                $notes,
+                $contact->source,
+                $contact->convertedContactId,
+                $contact->convertedAt,
+                $contact->createdAt,
+                $now
+            );
+            $this->repo->saveContact($contact);
+            $lead->jobTitle = $jobTitle;
+            $lead->phone = $phone;
+        }
+        if (array_key_exists('lead.callReason', $values)) {
+            $lead->callReason = $values['lead.callReason'];
+        }
+        if (array_key_exists('lead.interest', $values)) {
+            $lead->interest = $values['lead.interest'];
+        }
+        if (array_key_exists('lead.timeline', $values)) {
+            $lead->timeline = $values['lead.timeline'];
+        }
+        if (array_key_exists('lead.budget', $values)) {
+            $lead->budget = $values['lead.budget'];
+        }
+        if (array_key_exists('lead.estimatedValue', $values)) {
+            $lead->estimatedValue = $values['lead.estimatedValue'] === '' ? 0.0 : round((float) $values['lead.estimatedValue'], 2);
+        }
+        if (array_key_exists('lead.nextStep', $values)) {
+            $lead->nextStep = $values['lead.nextStep'];
+        }
+        if (array_key_exists('lead.notes', $values)) {
+            $lead->notes = $values['lead.notes'];
+        }
+        if (array_key_exists('lead.nextActionAt', $values)) {
+            $lead->nextActionAt = $values['lead.nextActionAt'] === '' ? null : $values['lead.nextActionAt'];
+        }
+        if (array_key_exists('lead.nextActionType', $values)) {
+            $lead->nextActionType = $values['lead.nextActionType'];
+        }
     }
 
     /**

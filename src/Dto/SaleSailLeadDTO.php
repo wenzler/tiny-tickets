@@ -42,6 +42,11 @@ final class SaleSailLeadDTO
         public string $updatedAt = '',
         public string $interest = '',
         public ?string $callbackAt = null,
+        public string $callReason = '',
+        public string $timeline = '',
+        public string $budget = '',
+        public ?string $nextActionAt = null,
+        public string $nextActionType = '',
     ) {
     }
 
@@ -87,6 +92,11 @@ final class SaleSailLeadDTO
             (string) ($data['updatedAt'] ?? ''),
             (string) ($data['interest'] ?? ''),
             $n('callbackAt'),
+            (string) ($data['callReason'] ?? ''),
+            (string) ($data['timeline'] ?? ''),
+            (string) ($data['budget'] ?? ''),
+            $n('nextActionAt'),
+            (string) ($data['nextActionType'] ?? ''),
         );
     }
 
@@ -122,6 +132,11 @@ final class SaleSailLeadDTO
             'updatedAt' => $this->updatedAt,
             'interest' => $this->interest,
             'callbackAt' => $this->callbackAt,
+            'callReason' => $this->callReason,
+            'timeline' => $this->timeline,
+            'budget' => $this->budget,
+            'nextActionAt' => $this->nextActionAt,
+            'nextActionType' => $this->nextActionType,
         ];
     }
 }

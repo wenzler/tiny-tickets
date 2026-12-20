@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace TinyTickets\Dto;
 
-/** A call, email, meeting, note or task logged against a lead or opportunity. */
+/** A call, email, info email, offer, follow-up, meeting, note or task logged against a lead or opportunity. */
 final class SaleSailActivityDTO
 {
-    public const TYPES = ['call', 'email', 'meeting', 'note', 'task'];
+    public const TYPES = ['call', 'email', 'info_email', 'offering', 'follow_up', 'meeting', 'note', 'task'];
 
     public function __construct(
         public string $id,

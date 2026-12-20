@@ -111,6 +111,12 @@ final class SaleSailController
         return Response::json(['data' => $this->saleSail->opportunityChecklist($ctx, (string) ($params['id'] ?? ''), (string) ($params['itemId'] ?? ''), $request->json())]);
     }
 
+    public function transferOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->transferOpportunity($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
     public function companies(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
@@ -205,6 +211,12 @@ final class SaleSailController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->saleSail->coldCallingQueue($ctx)]);
+    }
+
+    public function coldCallingLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->coldCallingLead($ctx, (string) ($params['id'] ?? ''))]);
     }
 
     public function coldCallingOutcome(Request $request, array $params): Response

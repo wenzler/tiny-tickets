@@ -32,6 +32,10 @@ final class SaleSailOpportunityDTO
         public ?string $closedAt = null,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public ?string $convertedOrganisationId = null,
+        public ?string $convertedContactId = null,
+        public ?string $convertedContractId = null,
+        public ?string $convertedAt = null,
     ) {
     }
 
@@ -68,6 +72,10 @@ final class SaleSailOpportunityDTO
             $n('closedAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $n('convertedOrganisationId'),
+            $n('convertedContactId'),
+            $n('convertedContractId'),
+            $n('convertedAt'),
         );
     }
 
@@ -95,6 +103,10 @@ final class SaleSailOpportunityDTO
             'closedAt' => $this->closedAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'convertedOrganisationId' => $this->convertedOrganisationId,
+            'convertedContactId' => $this->convertedContactId,
+            'convertedContractId' => $this->convertedContractId,
+            'convertedAt' => $this->convertedAt,
         ];
     }
 }

@@ -603,6 +603,153 @@ test('Sale Sail renders granted Tiny Tickets customers and reports, with clear p
   await waitFor(() => document.querySelector('#app').textContent.includes('does not include permission to view Sale Sail'));
 });
 
+test('Sale Sail lead preparation checklist fields, next action and quick activities save from the lead workspace', async () => {
+  let lead = {
+    ...makeLead(false),
+    opportunities: [],
+    nextActionAt: null,
+    nextActionType: 'call',
+    checklistState: {
+      done: 0, total: 1, percent: 0, complete: false, next: 'research_company', missing: ['research_company'],
+      items: [{
+        id: 'research_company', phase: 'Prepare', label: 'Research the company and its likely needs',
+        hint: 'Check the website, size and industry before dialling.', done: false,
+        fields: [
+          { key: 'company.industry', label: 'Industry', type: 'text', required: true, maxLength: 80, value: '' },
+          { key: 'company.city', label: 'City', type: 'text', required: true, maxLength: 80, value: '' },
+        ],
+      }],
+    },
+  };
+  const checklistCalls = [];
+  const leadUpdates = [];
+  const createdActivities = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailLead: async () => lead,
+    updateSaleSailLeadChecklist: async (id, itemId, done, fields) => {
+      checklistCalls.push({ id, itemId, done, fields });
+      const item = lead.checklistState.items[0];
+      const updatedItem = {
+        ...item, done: true,
+        fields: item.fields.map((field) => ({ ...field, value: fields?.[field.key] ?? field.value })),
+      };
+      lead = {
+        ...lead, companyIndustry: fields?.['company.industry'] || lead.companyIndustry,
+        checklistState: {
+          ...lead.checklistState, done: 1, percent: 100, complete: true, next: null, missing: [],
+          items: [updatedItem],
+        },
+      };
+      return lead;
+    },
+    updateSaleSailLead: async (id, payload) => {
+      leadUpdates.push({ id, payload });
+      lead = { ...lead, ...payload };
+      return lead;
+    },
+    createSaleSailActivity: async (payload) => {
+      createdActivities.push(payload);
+      return { id: 'ssa_quick', createdAt: '2026-12-20T09:00:00Z', ...payload };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-checklist-field="company.industry"]'));
+  assert.ok(document.querySelector('[data-sale-sail-next-action-card]'));
+  document.querySelector('[data-sale-sail-checklist-field="company.industry"]').value = 'Software';
+  document.querySelector('[data-sale-sail-checklist-field="company.city"]').value = 'Berlin';
+  document.querySelector('[data-sale-sail-checklist-save="research_company"]').click();
+  await waitFor(() => checklistCalls.length === 1);
+  assert.equal(checklistCalls[0].id, 'ssl_1');
+  assert.equal(checklistCalls[0].itemId, 'research_company');
+  assert.equal(checklistCalls[0].done, undefined);
+  assert.deepEqual(checklistCalls[0].fields, { 'company.industry': 'Software', 'company.city': 'Berlin' });
+  await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="research_company"]').checked);
+
+  document.querySelector('[data-sale-sail-next-action-type]').value = 'offering';
+  document.querySelector('[data-sale-sail-next-action-at]').value = '2030-05-01T09:30';
+  document.querySelector('[data-sale-sail-next-action-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => leadUpdates.length === 1);
+  assert.equal(leadUpdates[0].payload.nextActionType, 'offering');
+  assert.equal(leadUpdates[0].payload.nextActionAt, '2030-05-01T09:30:00.000Z');
+  await waitFor(() => document.querySelector('[data-sale-sail-next-action-summary]').textContent.includes('Send offering'));
+
+  document.querySelector('[data-sale-sail-quick-activity="info_email"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="subject"]'));
+  assert.equal(modal.querySelector('select[name="type"]').value, 'info_email');
+  assert.match(modal.querySelector('input[name="subject"]').value, /Information email — Harbour Logistics/);
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdActivities.length === 1);
+  assert.equal(createdActivities[0].leadId, 'ssl_1');
+  assert.equal(createdActivities[0].type, 'info_email');
+  assert.equal(createdActivities[0].direction, 'outbound');
+});
+
+test('Sale Sail won opportunities convert into Tiny Tickets customers with onboarding tasks', async () => {
+  let opp = {
+    id: 'sso_1', leadId: 'ssl_1', name: 'Harbour managed service', companyName: 'Harbour Logistics',
+    contactName: 'Priya Nair', email: 'priya@harbour.example', stage: 'negotiation', amount: 24000, currency: 'EUR',
+    probability: 75, weightedAmount: 18000, expectedCloseDate: '2030-06-30', ownerId: 'usr_rep',
+    nextStep: 'Confirm start date', notes: 'Pilot first', lostReason: '', closedAt: null,
+    checklistDone: 2, checklistTotal: 2, checklistPercent: 100, checklistComplete: true,
+    checklistState: {
+      done: 2, total: 2, percent: 100, complete: true, next: null, missing: [],
+      items: [
+        { id: 'confirm_impact', phase: 'Discover', label: 'Confirm impact', hint: 'Tie pain to outcomes.', done: true, fields: [] },
+        { id: 'agree_next_step', phase: 'Qualify', label: 'Agree next step', hint: 'Book follow-up.', done: true, fields: [] },
+      ],
+    },
+    activities: [], converted: false, conversionReady: false,
+  };
+  const updates = [];
+  const conversions = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailOpportunity: async () => opp,
+    updateSaleSailOpportunity: async (id, payload) => {
+      updates.push({ id, payload });
+      opp = { ...opp, ...payload, conversionReady: payload.stage === 'won' };
+      return opp;
+    },
+    transferSaleSailOpportunity: async (id, payload) => {
+      conversions.push({ id, payload });
+      opp = {
+        ...opp, converted: true, stage: 'won', convertedOrganisationId: 'org_9', convertedContactId: 'ctc_9',
+        convertedContractId: 'ctr_9', convertedAt: '2026-12-20T10:00:00Z', conversionReady: false,
+        onboarding: {
+          done: 0, total: 1, percent: 0,
+          items: [{ id: 'ssa_ob1', leadId: 'ssl_1', opportunityId: 'sso_1', type: 'task', source: 'onboarding', subject: 'Onboarding: Send welcome email', done: false, createdAt: '2026-12-20T10:00:00Z' }],
+        },
+      };
+      return { transferred: true, converted: true, opportunity: opp };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/opportunities/sso_1', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-stage-hint]'));
+  document.querySelector('[data-sale-sail-mark-opportunity-won]').click();
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].id, 'sso_1');
+  assert.equal(updates[0].payload.stage, 'won');
+  const convertPanel = await waitFor(() => document.querySelector('[data-sale-sail-convert-opportunity-panel]'));
+  assert.match(convertPanel.textContent, /Offer accepted \(Won\)/);
+  const convertButton = convertPanel.querySelector('[data-sale-sail-transfer-opportunity]');
+  assert.ok(convertButton && !convertButton.disabled);
+  convertButton.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Convert opportunity Harbour managed service — offer accepted/);
+  assert.match(modal.textContent, /creates a Tiny Tickets customer organisation and contact/i);
+  await waitFor(() => modal.querySelector('input[name="contractName"]'));
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => conversions.length === 1);
+  assert.equal(conversions[0].id, 'sso_1');
+  assert.equal(conversions[0].payload.stage, 'won');
+  const converted = await waitFor(() => document.querySelector('[data-sale-sail-opportunity-converted]'));
+  assert.match(converted.textContent, /Customer created in Tiny Tickets/);
+  assert.match(converted.textContent, /org_9/);
+  assert.match(document.querySelector('[data-sale-sail-onboarding]').textContent, /Onboarding: Send welcome email/);
+});
+
 test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/next, callbacks and import', async () => {
   assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/cold-calling'));
   const makeQueueLead = (id, overrides = {}) => ({
@@ -615,6 +762,12 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
     activities: [{ id: 'ssa_1', type: 'call', subject: 'Discovery call', createdAt: '2026-12-19T09:00:00Z' }],
     ...overrides,
   });
+  const searchLead = makeQueueLead('ssl_3', {
+    companyName: 'Zeta Corp', contactName: 'Zoe Zimmer', email: 'zoe@zeta.example', phone: '+44 20 7946 2468',
+    callbackAt: '2026-12-20T09:00:00Z', lastContactAt: '2026-12-19T08:00:00Z',
+    company: { id: 'ssc_ssl_3', name: 'Zeta Corp', website: 'https://zeta.example', industry: 'Finance', city: 'London', country: 'UK', description: 'Scheduled callback prospect' },
+    contact: { id: 'ssp_ssl_3', name: 'Zoe Zimmer', email: 'zoe@zeta.example', phone: '+44 20 7946 2468', jobTitle: 'CFO', notes: '' },
+  });
   let queue = {
     items: [
       makeQueueLead('ssl_1'),
@@ -626,12 +779,18 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
     waitUntil: null,
     serverNow: '2026-12-19T09:00:00.000Z',
     ownerId: 'usr_demo',
+    contacts: [
+      { id: 'ssl_1', contactName: 'Contact ssl_1', companyName: 'Company ssl_1', email: 'ssl_1@example.test', phone: '+44 20 7946 0000', jobTitle: 'Operations Director', status: 'working', rating: 'warm', callbackAt: null, lastContactAt: null, callbackDue: false },
+      { id: 'ssl_2', contactName: 'Contact ssl_2', companyName: 'Company ssl_2', email: 'ssl_2@example.test', phone: '+44 20 7946 0000', jobTitle: 'Operations Director', status: 'working', rating: 'hot', callbackAt: '2026-12-19T08:00:00Z', lastContactAt: null, callbackDue: true },
+      { id: 'ssl_3', contactName: 'Zoe Zimmer', companyName: 'Zeta Corp', email: 'zoe@zeta.example', phone: '+44 20 7946 2468', jobTitle: 'CFO', status: 'working', rating: 'warm', callbackAt: '2026-12-20T09:00:00Z', lastContactAt: '2026-12-19T08:00:00Z', callbackDue: false },
+    ],
     permissions: { canManage: true },
   };
   const outcomes = [];
   const importedFiles = [];
   stubDataSource({
     getSaleSailColdCallingQueue: async () => queue,
+    getSaleSailColdCallingLead: async (id) => (id === 'ssl_3' ? searchLead : queue.items.find((lead) => lead.id === id) || makeQueueLead(id)),
     postSaleSailColdCallingOutcome: async (id, payload) => {
       outcomes.push({ id, payload });
       const remaining = queue.items.filter((lead) => lead.id !== id);
@@ -653,8 +812,37 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Contact ssl_1/);
   assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Wants managed service desk/);
   assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Software/);
+  const primaryTel = document.querySelector('[data-sale-sail-cold-card] [data-cti-tel-link]');
+  assert.ok(primaryTel, 'cold-calling phone is a CTI tel link');
+  assert.equal(primaryTel.getAttribute('href'), 'tel:+442079460000');
   assert.equal(document.querySelector('[data-sale-sail-cold-prev]').disabled, true);
   assert.equal(document.querySelector('[data-sale-sail-cold-next]').disabled, false);
+
+  // Search by phone digits switches immediately to a scheduled contact and can return to the due queue.
+  const searchInput = document.querySelector('[data-sale-sail-cold-search-input]');
+  searchInput.value = '2468';
+  searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+  const searchHit = await waitFor(() => document.querySelector('[data-sale-sail-cold-search-select="ssl_3"]'));
+  assert.match(searchHit.textContent, /Zoe Zimmer/);
+  searchHit.click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_3"]'));
+  assert.ok(document.querySelector('[data-sale-sail-cold-override]'));
+  assert.match(document.querySelector('[data-sale-sail-cold-card]').textContent, /Zeta Corp/);
+  assert.equal(document.querySelector('[data-sale-sail-cold-card] [data-cti-tel-link]').getAttribute('href'), 'tel:+442079462468');
+  document.querySelector('[data-sale-sail-cold-back]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
+  const searchAgain = document.querySelector('[data-sale-sail-cold-search-input]');
+  searchAgain.value = 'zimmer';
+  searchAgain.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-search-select="ssl_3"]'));
+  document.querySelector('[data-sale-sail-cold-search-clear]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-search-results]').classList.contains('d-none'));
+  const searchCompany = document.querySelector('[data-sale-sail-cold-search-input]');
+  searchCompany.value = 'zeta corp';
+  searchCompany.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-search-select="ssl_3"]'));
+  document.querySelector('[data-sale-sail-cold-search-clear]').click();
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-search-results]').classList.contains('d-none'));
 
   document.querySelector('[data-sale-sail-cold-next]').click();
   await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_2"]'));
@@ -675,6 +863,7 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   assert.equal(outcomes[0].payload.outcome, 'callback');
   assert.equal(outcomes[0].payload.notes, 'Call back after board meeting');
   assert.equal(outcomes[0].payload.interest, 'Needs pricing approval');
+  assert.equal(outcomes[0].payload.nextActionType, 'call');
   assert.ok(Date.parse(outcomes[0].payload.callbackAt) > Date.now());
 
   await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));

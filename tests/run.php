@@ -12665,9 +12665,31 @@ test('Sale Sail manifest, permissions, checklist assistant, transfer, grants and
     same($orgsBefore, count($app->customerService->organisations($tenantId)), 'Sale Sail lead/company/contact stay isolated from Tiny Tickets customers');
     ok(!$app->saleSailService->leadShow($repCtx, $lead['id'])['transferReady']);
 
-    // Checklist walkthrough, assistant prompt, activities and opportunity.
+    // Checklist walkthrough: preparation fields must be filled before a step can complete.
+    $prepValues = [
+        'company.industry' => 'Transport', 'company.website' => 'https://harbour.example', 'company.city' => 'Bristol',
+        'company.country' => 'United Kingdom', 'company.description' => 'Regional haulier and logistics operator',
+        'contact.jobTitle' => 'Operations Director', 'contact.notes' => 'Decision maker for service desk', 'contact.phone' => '+44 7700 900110',
+        'lead.callReason' => 'Reduce triage delays and give staff a single service desk',
+        'lead.interest' => 'Shared inbox pain and slow triage', 'lead.timeline' => 'Wants to decide before the Q3 renewal',
+        'lead.budget' => '20-25k EUR annual', 'lead.estimatedValue' => '24000', 'lead.nextStep' => 'Book discovery call',
+        'lead.notes' => 'Shared inbox pain.', 'lead.nextActionAt' => '2030-01-15T10:00', 'lead.nextActionType' => 'call',
+    ];
+    $stepFields = static function (array $item) use ($prepValues): array {
+        $fields = [];
+        foreach (($item['fields'] ?? []) as $field) {
+            $key = (string) $field['key'];
+            if (array_key_exists($key, $prepValues)) {
+                $fields[$key] = $prepValues[$key];
+            }
+        }
+        return $fields;
+    };
+    $firstStep = $app->saleSailService->checklistTemplate()[0];
+    $missingField = expectHttp(fn () => $app->saleSailService->leadChecklist($repCtx, $lead['id'], $firstStep['id'], ['done' => true]), 422, 'validation_failed');
+    ok(!empty($missingField->details['fields']), 'checklist step cannot complete until required preparation fields are filled');
     foreach ($app->saleSailService->checklistTemplate() as $index => $item) {
-        $progress = $app->saleSailService->leadChecklist($repCtx, $lead['id'], $item['id'], ['done' => true]);
+        $progress = $app->saleSailService->leadChecklist($repCtx, $lead['id'], $item['id'], ['fields' => $stepFields($item)]);
         same($index + 1, $progress['checklistState']['done']);
     }
     $ready = $app->saleSailService->leadShow($repCtx, $lead['id']);
@@ -12910,8 +12932,20 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     ]);
     $leadModel = $app->saleSailRepo->findLead($src->id, $lead['id']);
     ok($leadModel !== null);
+    $clonePrep = [
+        'company.industry' => 'Retail', 'company.city' => 'Bristol', 'company.country' => 'United Kingdom', 'company.description' => 'Retail prospect',
+        'contact.jobTitle' => 'Operations Director', 'contact.phone' => '+44 20 7946 0001', 'lead.callReason' => 'Explore managed service desk',
+        'lead.interest' => 'Managed service desk', 'lead.timeline' => 'Q3', 'lead.budget' => '15k GBP', 'lead.estimatedValue' => '18000',
+        'lead.nextStep' => 'Send proposal', 'lead.notes' => 'Shared inbox pain', 'lead.nextActionAt' => '2030-02-01T09:00', 'lead.nextActionType' => 'call',
+    ];
     foreach ($app->saleSailService->checklistTemplate() as $item) {
-        $app->saleSailService->leadChecklist($srcCtx, $lead['id'], $item['id'], ['done' => true]);
+        $fields = [];
+        foreach (($item['fields'] ?? []) as $field) {
+            if (array_key_exists($field['key'], $clonePrep)) {
+                $fields[$field['key']] = $clonePrep[$field['key']];
+            }
+        }
+        $app->saleSailService->leadChecklist($srcCtx, $lead['id'], $item['id'], ['done' => true, 'fields' => $fields]);
     }
     $opportunity = $app->saleSailService->createOpportunity($srcCtx, [
         'name' => 'Clone Opportunity ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
@@ -13045,6 +13079,13 @@ test('Sale Sail cold calling queue is owner-scoped, reschedules callbacks and wa
     same($future, $repQueue['waitUntil']);
     same(1, $repQueue['scheduledCount']);
     ok(!in_array($scheduledLead['id'], array_column($repQueue['items'], 'id'), true));
+    same(2, count($repQueue['contacts']), 'queue includes a compact search index for all owned open leads');
+    ok(in_array($scheduledLead['id'], array_column($repQueue['contacts'], 'id'), true), 'future callbacks are searchable from the compact index');
+    ok(!in_array($otherLead['id'], array_column($repQueue['contacts'], 'id'), true), 'other owners are excluded from the search index');
+    $searchedLead = $app->saleSailService->coldCallingLead($repCtx, $scheduledLead['id']);
+    same($scheduledLead['id'], $searchedLead['id']);
+    ok(isset($searchedLead['company'], $searchedLead['contact']), 'searching selects full cold-calling context for a non-due owned lead');
+    expectHttp(fn () => $app->saleSailService->coldCallingLead($otherCtx, $scheduledLead['id']), 404, 'sale_sail_lead_not_found');
     $otherQueue = $app->saleSailService->coldCallingQueue($otherCtx);
     same([$otherLead['id']], array_column($otherQueue['items'], 'id'), 'each representative only sees their own cold-calling queue');
     same([], $app->saleSailService->coldCallingQueue($emptyCtx)['items']);
@@ -13080,9 +13121,12 @@ test('Sale Sail cold calling queue is owner-scoped, reschedules callbacks and wa
     same(true, $dueQueue['items'][0]['callbackDue']);
     $calledResult = $app->saleSailService->coldCallingOutcome($repCtx, $first['id'], [
         'outcome' => 'called', 'notes' => 'Spoke to the buyer', 'interest' => 'Ready for demo', 'nextStep' => 'Book demo',
+        'nextActionAt' => '2031-02-01T09:00', 'nextActionType' => 'info_email',
     ]);
     same(null, $calledResult['lead']['callbackAt']);
     same('working', $calledResult['lead']['status']);
+    same('2031-02-01T09:00:00.000Z', $calledResult['lead']['nextActionAt'], 'cold calling outcome stores the next action time');
+    same('info_email', $calledResult['lead']['nextActionType'], 'cold calling outcome stores the next action type');
     same([], $calledResult['queue']['items'], 'logged lead leaves the due queue');
     same($future, $calledResult['queue']['waitUntil'], 'waiting is only shown while a future callback exists');
 
@@ -13093,6 +13137,110 @@ test('Sale Sail cold calling queue is owner-scoped, reschedules callbacks and wa
     $app->auth->setRequest(null);
     same(200, $response->status);
     same($future, $response->data['data']['waitUntil'] ?? null);
+});
+
+test('Sale Sail preparation checklist gates progression and won opportunities convert to customers with onboarding', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Prep Rep ' . $tag, 'email' => 'prep.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Prep Manager ' . $tag, 'email' => 'prep.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $managerCtx = $app->auth->contextForUser($manager);
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Prep Prospect ' . $tag, 'contactName' => 'Alex Buyer',
+        'email' => 'alex.' . $tag . '@prep.example', 'phone' => '+44 20 7946 0400',
+        'source' => 'outbound_call', 'status' => 'new', 'ownerId' => $rep->id, 'currency' => 'EUR',
+    ]);
+    $template = $app->saleSailService->checklistTemplate();
+    $prepValues = [
+        'company.industry' => 'Logistics', 'company.website' => 'https://prep.example', 'company.city' => 'Bristol',
+        'company.country' => 'United Kingdom', 'company.description' => 'Regional logistics operator',
+        'contact.jobTitle' => 'Operations Director', 'contact.notes' => 'Decision maker', 'contact.phone' => '+44 20 7946 0400',
+        'lead.callReason' => 'Reduce triage time with a managed service desk', 'lead.interest' => 'Slow shared inbox triage',
+        'lead.timeline' => 'Decision before Q3 renewal', 'lead.budget' => '20k EUR annual', 'lead.estimatedValue' => '24000',
+        'lead.nextStep' => 'Send proposal', 'lead.notes' => 'Shared inbox pain', 'lead.nextActionAt' => '2030-03-01T10:00',
+        'lead.nextActionType' => 'offering',
+    ];
+    $completeChecklist = static function (string $leadId) use ($app, $repCtx, $template, $prepValues): void {
+        foreach ($template as $item) {
+            $fields = [];
+            foreach (($item['fields'] ?? []) as $field) {
+                if (array_key_exists($field['key'], $prepValues)) {
+                    $fields[$field['key']] = $prepValues[$field['key']];
+                }
+            }
+            $app->saleSailService->leadChecklist($repCtx, $leadId, $item['id'], ['fields' => $fields]);
+        }
+    };
+
+    // First step saves its preparation fields into the linked company and auto-completes.
+    $firstFields = [
+        'company.industry' => 'Logistics', 'company.website' => 'https://prep.example', 'company.city' => 'Bristol',
+        'company.country' => 'United Kingdom', 'company.description' => 'Regional logistics operator',
+    ];
+    $part = $app->saleSailService->leadChecklist($repCtx, $lead['id'], $template[0]['id'], ['fields' => $firstFields]);
+    same(1, $part['checklistState']['done'], 'saving required checklist fields auto-completes that preparation step');
+    $blocked = expectHttp(fn () => $app->saleSailService->updateLead($repCtx, $lead['id'], ['status' => 'qualified']), 422, 'validation_failed');
+    ok(isset($blocked->details['fields']['status']), 'lead cannot progress to qualified until preparation checklist is complete');
+    $completeChecklist($lead['id']);
+    $qualified = $app->saleSailService->updateLead($repCtx, $lead['id'], ['status' => 'qualified']);
+    same('qualified', $qualified['status']);
+    same(true, $qualified['transferReady']);
+    same('Logistics', $qualified['checklistState']['items'][0]['fields'][0]['value']);
+
+    $allDone = [];
+    foreach ($template as $item) {
+        $allDone[$item['id']] = true;
+    }
+    $opportunity = $app->saleSailService->createOpportunity($repCtx, [
+        'name' => 'Prep managed desk ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'negotiation',
+        'amount' => 24000, 'currency' => 'EUR', 'probability' => 75, 'expectedCloseDate' => '2030-04-01',
+        'ownerId' => $rep->id, 'nextStep' => 'Confirm offer acceptance', 'checklist' => $allDone,
+    ]);
+    expectHttp(fn () => $app->saleSailService->transferOpportunity($managerCtx, $opportunity['id'], []), 409, 'opportunity_not_won');
+    $won = $app->saleSailService->updateOpportunity($repCtx, $opportunity['id'], ['stage' => 'won']);
+    same(true, $won['conversionReady'], 'won opportunity is ready to convert into a Tiny Tickets customer');
+    expectHttp(fn () => $app->saleSailService->transferOpportunity($repCtx, $opportunity['id'], []), 403, 'sale_sail_transfer_forbidden');
+
+    $orgsBefore = count($app->customerService->organisations($tenantId));
+    $converted = $app->saleSailService->transferOpportunity($managerCtx, $opportunity['id'], [
+        'createContract' => true, 'contractName' => 'Managed desk agreement ' . $tag, 'contractReference' => 'ORD-' . strtoupper($tag),
+    ]);
+    ok($converted['transferred'] === true && $converted['converted'] === true);
+    same('won', $converted['opportunity']['stage']);
+    same(true, $converted['opportunity']['converted']);
+    same($converted['opportunity']['convertedOrganisationId'], $converted['organisation']['id'] ?? null);
+    same($converted['opportunity']['convertedContactId'], $converted['contact']['id'] ?? null);
+    same($converted['opportunity']['convertedContractId'], $converted['contract']['id'] ?? null);
+    same($orgsBefore + 1, count($app->customerService->organisations($tenantId)), 'won opportunity conversion creates the Tiny Tickets customer');
+    same('converted', $converted['lead']['status'], 'linked lead is marked converted when the opportunity is won and converted');
+    same(5, count($converted['onboarding']), 'conversion creates the onboarding task plan');
+    same(5, $converted['opportunity']['onboarding']['total']);
+    $leadAfter = $app->saleSailService->leadShow($repCtx, $lead['id']);
+    same(5, $leadAfter['onboarding']['total']);
+    same(0, $leadAfter['onboarding']['done']);
+    $completedTask = $app->saleSailService->completeActivity($repCtx, $converted['onboarding'][0]['id']);
+    ok($completedTask['done'] === true);
+    same(1, $app->saleSailService->leadShow($repCtx, $lead['id'])['onboarding']['done'], 'onboarding tasks can be completed after conversion');
+    expectHttp(fn () => $app->saleSailService->deleteOpportunity($repCtx, $opportunity['id']), 409, 'opportunity_already_converted');
+    expectHttp(fn () => $app->saleSailService->transferOpportunity($managerCtx, $opportunity['id'], []), 409, 'opportunity_already_converted');
+
+    $offering = $app->saleSailService->createActivity($repCtx, [
+        'leadId' => $lead['id'], 'type' => 'offering', 'direction' => 'outbound', 'subject' => 'Offering sent ' . $tag,
+    ]);
+    same('offering', $offering['type'], 'offering activity type is supported');
+    $infoEmail = $app->saleSailService->createActivity($repCtx, [
+        'leadId' => $lead['id'], 'type' => 'info_email', 'direction' => 'outbound', 'subject' => 'Info pack sent ' . $tag,
+    ]);
+    same('info_email', $infoEmail['type'], 'info email activity type is supported');
 });
 
 test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owner defaults and updates', function () use ($app, &$adminCtx): void {

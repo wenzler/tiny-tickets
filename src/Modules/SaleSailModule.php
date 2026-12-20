@@ -43,6 +43,7 @@ final class SaleSailModule implements ModuleInterface
         $router->patch('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->updateOpportunity($r, $p));
         $router->delete('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->deleteOpportunity($r, $p));
         $router->post('/api/sale-sail/opportunities/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->opportunityChecklist($r, $p));
+        $router->post('/api/sale-sail/opportunities/{id}/transfer', fn (Request $r, array $p) => $controller->transferOpportunity($r, $p));
 
         $router->get('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->companies($r));
         $router->post('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->createCompany($r));
@@ -61,6 +62,7 @@ final class SaleSailModule implements ModuleInterface
 
         $router->get('/api/sale-sail/cold-calling', fn (Request $r, array $p = []) => $controller->coldCallingQueue($r));
         $router->post('/api/sale-sail/cold-calling/import', fn (Request $r, array $p = []) => $controller->importColdCalling($r));
+        $router->get('/api/sale-sail/cold-calling/leads/{id}', fn (Request $r, array $p) => $controller->coldCallingLead($r, $p));
         $router->post('/api/sale-sail/cold-calling/leads/{id}/outcome', fn (Request $r, array $p) => $controller->coldCallingOutcome($r, $p));
         $router->get('/api/sale-sail/customers', fn (Request $r, array $p = []) => $controller->linkedCustomers($r));
         $router->get('/api/sale-sail/reports', fn (Request $r, array $p = []) => $controller->reports($r));

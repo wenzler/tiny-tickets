@@ -159,6 +159,45 @@
       "placeholder": "e.g. Book discovery call for Tuesday"
     },
     {
+      "name": "nextActionType",
+      "label": "Next action type",
+      "type": "select",
+      "col": 4,
+      "default": "call",
+      "options": [
+        {
+          "value": "call",
+          "label": "Call"
+        },
+        {
+          "value": "email",
+          "label": "Email"
+        },
+        {
+          "value": "info_email",
+          "label": "Send info email"
+        },
+        {
+          "value": "offering",
+          "label": "Send offering"
+        },
+        {
+          "value": "follow_up",
+          "label": "Follow-up"
+        },
+        {
+          "value": "meeting",
+          "label": "Meeting"
+        }
+      ]
+    },
+    {
+      "name": "nextActionAt",
+      "label": "Next action time (UTC)",
+      "type": "datetime-local",
+      "col": 8
+    },
+    {
       "name": "interest",
       "label": "Interest / needs",
       "type": "textarea",

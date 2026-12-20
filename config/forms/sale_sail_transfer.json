@@ -33,6 +33,10 @@
         {
           "value": "negotiation",
           "label": "Negotiation"
+        },
+        {
+          "value": "won",
+          "label": "Won — offer accepted"
         }
       ]
     },

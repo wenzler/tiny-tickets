@@ -29,6 +29,18 @@
         {
           "value": "task",
           "label": "Task"
+        },
+        {
+          "value": "info_email",
+          "label": "Info email"
+        },
+        {
+          "value": "offering",
+          "label": "Offering"
+        },
+        {
+          "value": "follow_up",
+          "label": "Follow-up"
         }
       ]
     },
