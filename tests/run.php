@@ -13372,6 +13372,7 @@ test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/los
 
 test('Sale Sail campaigns hold assistant context, drive lead call scripts and owner=me works', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
     $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
     $rep = $app->userService->create($adminCtx, [
         'name' => 'Campaign Rep ' . $tag, 'email' => 'campaign.rep.' . $tag . '@northwind.example',
@@ -13438,6 +13439,13 @@ test('Sale Sail campaigns hold assistant context, drive lead call scripts and ow
     $app->saleSailService->updateLead($repCtx, (string) $referred['lead']['id'], ['campaignId' => '']);
     $deleted = $app->saleSailService->deleteCampaign($repCtx, $campaign['id']);
     ok($deleted['deleted'] === true);
+    $profileLead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Profile Co ' . $tag, 'contactName' => 'Pat Profile', 'email' => 'pat.' . $tag . '@profile.example',
+        'industry' => 'Wholesale', 'website' => 'https://profile.example', 'city' => 'Leeds', 'country' => 'United Kingdom',
+        'companyDescription' => 'Regional wholesale distributor', 'ownerId' => 'me',
+    ]);
+    $profileCompany = $app->saleSailRepo->findCompany($tenantId, (string) $profileLead['companyId']);
+    ok($profileCompany !== null && $profileCompany->industry === 'Wholesale' && $profileCompany->city === 'Leeds' && $profileCompany->description === 'Regional wholesale distributor', 'new lead from directory prefills company profile fields');
 });
 
 test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owner defaults and updates', function () use ($app, &$adminCtx): void {

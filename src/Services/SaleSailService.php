@@ -560,6 +560,7 @@ final class SaleSailService
         $now = Dates::now();
         $tenantId = $ctx->tenant->id;
         $company = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now);
+        $company = $this->saveLeadCompanyProfile($company, $clean, $now);
         $contact = $this->findOrCreateContact($tenantId, $company->id, $clean['contactName'], $clean['email'], $clean['phone'], $clean['jobTitle'], $clean['source'], $now);
         $lead = new SaleSailLeadDTO(
             id: Ids::new('ssl'),
@@ -642,12 +643,18 @@ final class SaleSailService
             $companyId = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now)->id;
         } else {
             $company = $this->repo->findCompany($tenantId, $companyId);
-            if ($company !== null && ($company->name !== $clean['companyName'] || $company->status === 'prospect')) {
+            if ($company !== null) {
                 $this->repo->saveCompany(new SaleSailCompanyDTO(
-                    $company->id, $company->tenantId, $clean['companyName'], $company->website, $company->industry,
-                    $company->phone, $company->city, $company->country,
+                    $company->id, $company->tenantId, $clean['companyName'],
+                    $clean['companyWebsite'] !== '' ? $clean['companyWebsite'] : $company->website,
+                    $clean['companyIndustry'] !== '' ? $clean['companyIndustry'] : $company->industry,
+                    $company->phone,
+                    $clean['companyCity'] !== '' ? $clean['companyCity'] : $company->city,
+                    $clean['companyCountry'] !== '' ? $clean['companyCountry'] : $company->country,
                     $clean['status'] === 'qualified' ? 'active' : $company->status,
-                    $company->source, $company->description, $company->convertedOrganisationId, $company->convertedAt,
+                    $company->source,
+                    $clean['companyDescription'] !== '' ? $clean['companyDescription'] : $company->description,
+                    $company->convertedOrganisationId, $company->convertedAt,
                     $company->createdAt, $now
                 ));
             }
@@ -3223,6 +3230,22 @@ final class SaleSailService
         if (mb_strlen($companyName) < 2 || mb_strlen($companyName) > 160) {
             $errors['companyName'] = 'Company name must be between 2 and 160 characters.';
         }
+        $companyIndustry = trim((string) ($input['industry'] ?? ''));
+        if (mb_strlen($companyIndustry) > 80) { $errors['industry'] = 'Industry must be 80 characters or fewer.'; }
+        $companyWebsite = trim((string) ($input['website'] ?? ''));
+        if ($companyWebsite !== '') {
+            $scheme = strtolower((string) (parse_url($companyWebsite, PHP_URL_SCHEME) ?? ''));
+            if (filter_var($companyWebsite, FILTER_VALIDATE_URL) === false || !in_array($scheme, ['http', 'https'], true)) {
+                $errors['website'] = 'Enter a valid http(s) website URL.';
+            }
+            if (mb_strlen($companyWebsite) > 200) { $errors['website'] = 'Website must be 200 characters or fewer.'; }
+        }
+        $companyCity = trim((string) ($input['city'] ?? ''));
+        if (mb_strlen($companyCity) > 80) { $errors['city'] = 'City must be 80 characters or fewer.'; }
+        $companyCountry = trim((string) ($input['country'] ?? ''));
+        if (mb_strlen($companyCountry) > 80) { $errors['country'] = 'Country must be 80 characters or fewer.'; }
+        $companyDescription = trim((string) ($input['companyDescription'] ?? ''));
+        if (mb_strlen($companyDescription) > 2000) { $errors['companyDescription'] = 'Company description must be 2000 characters or fewer.'; }
         $contactName = trim((string) ($input['contactName'] ?? ''));
         if (mb_strlen($contactName) < 2 || mb_strlen($contactName) > 120) {
             $errors['contactName'] = 'Contact name must be between 2 and 120 characters.';
@@ -3398,6 +3421,11 @@ final class SaleSailService
             'doNotCall' => $doNotCall,
             'currentSolution' => $currentSolution,
             'stakeholders' => $stakeholders,
+            'companyIndustry' => $companyIndustry,
+            'companyWebsite' => $companyWebsite,
+            'companyCity' => $companyCity,
+            'companyCountry' => $companyCountry,
+            'companyDescription' => $companyDescription,
             'campaignId' => $campaignId !== '' ? $campaignId : null,
             'companyNotes' => $companyNotes,
             'contactNotes' => $contactNotes,
@@ -3697,6 +3725,8 @@ final class SaleSailService
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
         $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($tenantId, $lead->campaignId) : null;
         return $this->leadView($lead) + [
+            'company' => $company?->toArray(),
+            'contact' => $contact?->toArray(),
             'campaign' => $campaign?->toArray(),
             'callScript' => $this->callScriptForLead($campaign, $lead, $company, $contact),
             'checklistState' => ['items' => $state['items']] + [
@@ -4205,6 +4235,32 @@ final class SaleSailService
             $out[$company->id] = $company->name;
         }
         return $out;
+    }
+
+    /** @param array<string, mixed> $clean */
+    private function saveLeadCompanyProfile(SaleSailCompanyDTO $company, array $clean, string $now): SaleSailCompanyDTO
+    {
+        $website = (string) ($clean['companyWebsite'] ?? '');
+        $industry = (string) ($clean['companyIndustry'] ?? '');
+        $city = (string) ($clean['companyCity'] ?? '');
+        $country = (string) ($clean['companyCountry'] ?? '');
+        $description = (string) ($clean['companyDescription'] ?? '');
+        if ($website === '' && $industry === '' && $city === '' && $country === '' && $description === '') {
+            return $company;
+        }
+        $updated = new SaleSailCompanyDTO(
+            $company->id, $company->tenantId, $company->name,
+            $website !== '' ? $website : $company->website,
+            $industry !== '' ? $industry : $company->industry,
+            $company->phone,
+            $city !== '' ? $city : $company->city,
+            $country !== '' ? $country : $company->country,
+            $company->status, $company->source,
+            $description !== '' ? $description : $company->description,
+            $company->convertedOrganisationId, $company->convertedAt, $company->createdAt, $now
+        );
+        $this->repo->saveCompany($updated);
+        return $updated;
     }
 
     private function findOrCreateCompany(string $tenantId, string $name, string $source, string $now): SaleSailCompanyDTO

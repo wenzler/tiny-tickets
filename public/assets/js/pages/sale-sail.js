@@ -119,7 +119,10 @@ async function openLeadModal(lead, onSaved, presets = {}) {
     callScriptOverride: lead.callScriptOverride || '', employees: lead.employees || '', annualTurnover: lead.annualTurnover || '',
     profitTrend: lead.profitTrend || '', keyPeople: lead.keyPeople || '', referrerName: lead.referrerName || '',
     referrerEmail: lead.referrerEmail || '', referrerPhone: lead.referrerPhone || '',
-  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', ...presets };
+    industry: lead.industry || lead.company?.industry || '', website: lead.website || lead.company?.website || '',
+    city: lead.city || lead.company?.city || '', country: lead.country || lead.company?.country || '',
+    companyDescription: lead.companyDescription || lead.company?.description || '',
+  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', ...presets };
   try {
     const saved = await openFormModal({
       title: lead ? `Edit lead — ${lead.companyName}` : 'New lead',
@@ -557,12 +560,12 @@ async function renderOverview(shell, ctx) {
     </div>
     <div class="row g-3">
       <div class="col-lg-7"><div class="tt-card"><div class="tt-card-body">
-        <h2 class="tt-card-title mb-2">Recent leads</h2>
-        <div class="list-group list-group-flush">${recentLeads}</div>
-      </div></div></div>
-      <div class="col-lg-5"><div class="tt-card"><div class="tt-card-body">
         <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="tt-card-title mb-0">Recent activities</h2><a class="small" href="#/sale-sail/activities">View all</a></div>
         ${activitiesHtml(overview.recentActivities || [])}
+      </div></div></div>
+      <div class="col-lg-5"><div class="tt-card"><div class="tt-card-body">
+        <h2 class="tt-card-title mb-2">Recent leads</h2>
+        <div class="list-group list-group-flush">${recentLeads}</div>
       </div></div></div>
     </div>
   </div>`;
@@ -704,6 +707,10 @@ async function renderLeadDetail(shell, id) {
               <div class="col-md-6"><span class="text-body-secondary">Best time to call:</span> ${escapeHtml(lead.bestCallTime || 'Not set')} <span class="text-body-tertiary">· now ${escapeHtml(clockHint)}</span></div>
               <div class="col-md-6"><span class="text-body-secondary">Call attempts:</span> ${escapeHtml(String(lead.callAttempts ?? 0))}</div>
               <div class="col-12"><span class="text-body-secondary">Next step:</span> ${escapeHtml(lead.nextStep || 'Not set')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Industry:</span> ${escapeHtml(lead.company?.industry || lead.industry || '—')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Website:</span> ${(lead.company?.website || lead.website) ? `<a href="${escapeHtml(lead.company?.website || lead.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lead.company?.website || lead.website)}</a>` : '—'}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Location:</span> ${escapeHtml([lead.company?.city || lead.city, lead.company?.country || lead.country].filter(Boolean).join(', ') || '—')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Company description:</span> ${escapeHtml(lead.company?.description || lead.companyDescription || '—')}</div>
               <div class="col-md-6"><span class="text-body-secondary">Current solution / incumbent:</span> ${escapeHtml(lead.currentSolution || 'Not captured')}</div>
               <div class="col-md-6"><span class="text-body-secondary">Other stakeholders:</span> ${escapeHtml(lead.stakeholders || 'Not captured')}</div>
               <div class="col-md-6"><span class="text-body-secondary">Employees / size:</span> ${escapeHtml(lead.employees || 'Not captured')}</div>
@@ -1070,7 +1077,7 @@ async function renderCompanies(shell) {
           },
           { field: 'contactCount', title: 'Contacts', sortable: true, width: 110, formatter: (value, c) => `${escapeHtml(String(c.contactCount ?? 0))}` },
           { field: 'source', title: 'Source', sortable: true, formatter: (value, c) => escapeHtml(sourceLabel(c.source)) },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 96, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-company="${escapeHtml(c.id)}" title="Edit company"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-company="${escapeHtml(c.id)}" title="Delete company"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 190, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-company-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button> <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-company="${escapeHtml(c.id)}" title="Edit company"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-company="${escapeHtml(c.id)}" title="Delete company"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
         ],
       });
     }
@@ -1086,7 +1093,7 @@ async function renderCompanies(shell) {
             field: 'name', title: 'Contact', sortable: true,
             formatter: (value, c) => `<div data-sale-sail-contact="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${c.converted ? badge('In Tiny Tickets', 'dark', 'bi-check-circle') : ''}</div><div class="small text-body-secondary">${escapeHtml(c.jobTitle || 'Role not set')}${c.companyName ? ` · ${escapeHtml(c.companyName)}` : ' · Independent contact'}</div><div class="small text-body-secondary">${c.email ? `<a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : 'No email'}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}${c.notes ? ` · ${escapeHtml(c.notes)}` : ''}</div></div>`,
           },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 96, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-contact="${escapeHtml(c.id)}" title="Edit contact"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-contact="${escapeHtml(c.id)}" title="Delete contact"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 190, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-contact-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button> <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-contact="${escapeHtml(c.id)}" title="Edit contact"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-contact="${escapeHtml(c.id)}" title="Delete contact"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
         ],
       });
     }
@@ -1095,6 +1102,32 @@ async function renderCompanies(shell) {
     shell.actionsEl.querySelector('[data-sale-sail-new-company]')?.addEventListener('click', () => openCompanyModal(null, draw));
     shell.actionsEl.querySelector('[data-sale-sail-new-contact]')?.addEventListener('click', () => openContactModal(null, draw));
     shell.actionsEl.querySelector('[data-sale-sail-import-vcard]')?.addEventListener('click', () => openSaleSailImportModal(draw, { vcardOnly: true }));
+    const openLeadFromDirectory = (presets) => openLeadModal(null, async (lead) => {
+      if (lead?.id) window.location.hash = `#/sale-sail/leads/${encodeURIComponent(lead.id)}`;
+      else await draw();
+    }, presets);
+    shell.contentEl.querySelectorAll('[data-sale-sail-company-lead]').forEach((btn) => btn.addEventListener('click', () => {
+      const company = companyById.get(btn.getAttribute('data-sale-sail-company-lead'));
+      if (!company) return;
+      openLeadFromDirectory({
+        companyName: company.name || '', industry: company.industry || '', website: company.website || '',
+        city: company.city || '', country: company.country || '', companyDescription: company.description || '',
+        source: company.source || 'outbound_call',
+      });
+    }));
+    shell.contentEl.querySelectorAll('[data-sale-sail-contact-lead]').forEach((btn) => btn.addEventListener('click', () => {
+      const contact = contactById.get(btn.getAttribute('data-sale-sail-contact-lead'));
+      if (!contact) return;
+      const company = companyById.get(contact.companyId) || null;
+      openLeadFromDirectory({
+        companyName: company?.name || contact.companyName || '', contactName: contact.name || '',
+        email: contact.email || '', phone: contact.phone || '', jobTitle: contact.jobTitle || '',
+        contactNotes: contact.notes || '',
+        industry: company?.industry || '', website: company?.website || '', city: company?.city || '',
+        country: company?.country || '', companyDescription: company?.description || '',
+        source: company?.source || contact.source || 'outbound_call',
+      });
+    }));
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-company]').forEach((btn) => btn.addEventListener('click', () => openCompanyModal(companyById.get(btn.getAttribute('data-sale-sail-edit-company')), draw)));
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-contact]').forEach((btn) => btn.addEventListener('click', () => openContactModal(contactById.get(btn.getAttribute('data-sale-sail-edit-contact')), draw)));
     shell.contentEl.querySelectorAll('[data-sale-sail-delete-company]').forEach((btn) => btn.addEventListener('click', () => {

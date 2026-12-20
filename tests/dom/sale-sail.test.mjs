@@ -255,6 +255,61 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   await waitFor(() => !document.querySelector('.modal.show'));
 });
 
+test('Sale Sail companies and contacts prefill new leads with company profile and contact details', async () => {
+  const companies = [{
+    id: 'ssc_pref', name: 'Northstar Office Supply', status: 'prospect', website: 'https://northstar.example.test',
+    industry: 'Office Supplies', phone: '+1-202-555-0100', city: 'Denver', country: 'United States',
+    description: 'Regional office supply wholesaler', source: 'web', converted: false, contactCount: 1,
+  }];
+  const contacts = [{
+    id: 'ssp_pref', companyId: 'ssc_pref', companyName: 'Northstar Office Supply', name: 'Jordan Reed',
+    email: 'jordan.reed@northstar.example.test', phone: '+1-202-555-0101', jobTitle: 'Operations Manager',
+    notes: 'Prefers a morning call', source: 'web', converted: false,
+  }];
+  const createdLeads = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailCompanies: async () => ({ items: companies, total: 1 }),
+    listSaleSailContacts: async () => ({ items: contacts, total: 1 }),
+    createSaleSailLead: async (payload) => {
+      createdLeads.push(payload);
+      return { id: `ssl_from_dir_${createdLeads.length}`, ...payload };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-contact-lead="ssp_pref"]'));
+  document.querySelector('[data-sale-sail-contact-lead="ssp_pref"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="companyName"]'));
+  assert.equal(modal.querySelector('input[name="companyName"]').value, 'Northstar Office Supply');
+  assert.equal(modal.querySelector('input[name="contactName"]').value, 'Jordan Reed');
+  assert.equal(modal.querySelector('input[name="email"]').value, 'jordan.reed@northstar.example.test');
+  assert.equal(modal.querySelector('input[name="phone"]').value, '+1-202-555-0101');
+  assert.equal(modal.querySelector('input[name="jobTitle"]').value, 'Operations Manager');
+  assert.equal(modal.querySelector('input[name="industry"]').value, 'Office Supplies');
+  assert.equal(modal.querySelector('input[name="website"]').value, 'https://northstar.example.test');
+  assert.equal(modal.querySelector('input[name="city"]').value, 'Denver');
+  assert.equal(modal.querySelector('input[name="country"]').value, 'United States');
+  assert.equal(modal.querySelector('textarea[name="companyDescription"]').value, 'Regional office supply wholesaler');
+  assert.equal(modal.querySelector('textarea[name="contactNotes"]').value, 'Prefers a morning call');
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdLeads.length === 1);
+  assert.equal(createdLeads[0].companyName, 'Northstar Office Supply');
+  assert.equal(createdLeads[0].industry, 'Office Supplies');
+  assert.equal(createdLeads[0].city, 'Denver');
+  assert.equal(createdLeads[0].companyDescription, 'Regional office supply wholesaler');
+  await waitFor(() => window.location.hash === '#/sale-sail/leads/ssl_from_dir_1');
+
+  await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-company-lead="ssc_pref"]'));
+  document.querySelector('[data-sale-sail-company-lead="ssc_pref"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="companyName"]'));
+  assert.equal(modal.querySelector('input[name="companyName"]').value, 'Northstar Office Supply');
+  assert.equal(modal.querySelector('input[name="industry"]').value, 'Office Supplies');
+  assert.equal(modal.querySelector('input[name="contactName"]').value, '');
+});
+
 test('Sale Sail companies, contacts and activities support isolated CRUD and completion actions', async () => {
   const companies = [{
     id: 'ssc_1', name: 'Harbour Logistics', status: 'prospect', website: 'https://harbour.example', industry: 'Transport',

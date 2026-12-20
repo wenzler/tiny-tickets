@@ -14,6 +14,45 @@
       "requiredMessage": "Enter a company name."
     },
     {
+      "name": "industry",
+      "label": "Industry",
+      "type": "text",
+      "col": 4,
+      "maxLength": 80,
+      "placeholder": "e.g. Software, Retail, Logistics"
+    },
+    {
+      "name": "website",
+      "label": "Website",
+      "type": "url",
+      "col": 4,
+      "maxLength": 200,
+      "placeholder": "https://example.com"
+    },
+    {
+      "name": "city",
+      "label": "City",
+      "type": "text",
+      "col": 4,
+      "maxLength": 80
+    },
+    {
+      "name": "country",
+      "label": "Country",
+      "type": "text",
+      "col": 4,
+      "maxLength": 80
+    },
+    {
+      "name": "companyDescription",
+      "label": "Company description / what they do",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 2000,
+      "placeholder": "Products, sites, systems and likely needs"
+    },
+    {
       "name": "contactName",
       "label": "Contact name",
       "type": "text",
