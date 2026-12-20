@@ -995,9 +995,14 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   const leadUpdates = [];
   const createdActivities = [];
   const createdOpportunities = [];
+  const mailSettings = {
+    outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', isDefault: true }],
+    defaultAccountId: 'mq_sales', canSend: true,
+  };
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: mailSettings }),
     createSaleSailOpportunity: async (payload) => {
       createdOpportunities.push(payload);
       return { id: 'sso_new', ...payload };
@@ -1106,6 +1111,19 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(createdOpportunities[0].currency, 'GBP');
   assert.equal(createdOpportunities[0].ownerId, 'usr_rep');
   assert.equal(createdOpportunities[0].stage, 'qualification');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-sale-sail-quick-activity="recap"]').click();
+  const recapModal = await waitFor(() => {
+    const open = document.querySelector('.modal.show');
+    return open && open.querySelector('[data-sale-sail-mail-compose]') ? open : null;
+  });
+  assert.match(recapModal.querySelector('.modal-title').textContent, /Compose email/);
+  assert.equal(recapModal.querySelector('[data-sale-sail-mail-to]').value, 'priya@harbour.example');
+  assert.equal(recapModal.querySelector('[data-sale-sail-mail-subject]').value, 'Recap — Harbour Logistics call');
+  assert.match(recapModal.querySelector('[data-sale-sail-mail-body]').value, /Priority: Shared inbox pain\./);
+  assert.match(recapModal.querySelector('[data-sale-sail-mail-body]').value, /Agreed next step: Book discovery call/);
+  recapModal.querySelector('[data-bs-dismiss="modal"]').click();
   await waitFor(() => !document.querySelector('.modal.show'));
 });
 

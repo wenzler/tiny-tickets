@@ -1503,6 +1503,17 @@ async function renderLeadDetail(shell, id) {
         });
         return;
       }
+      if (type === 'recap') {
+        const preset = recapTemplatePreset(lead);
+        void composeSaleSailMailFromLead({
+          lead,
+          subject: preset.subject,
+          bodyText: preset.bodyText,
+          opportunityId: lead.opportunities?.[0]?.id || '',
+          onSent: draw,
+        });
+        return;
+      }
       openActivityModal(quickActivityDefaults(lead, type, lead.opportunities?.[0]?.id || ''), draw);
     }));
     shell.contentEl.querySelector('[data-sale-sail-edit-script]')?.addEventListener('click', () => openCallScriptEditor(lead, draw));
@@ -2019,6 +2030,14 @@ function quickActivityDefaults(lead, type, opportunityId = '') {
 function offeringTemplateBody(lead) {
   const template = saleSailTemplates().find((tpl) => tpl.id === 'offering' || tpl.type === 'offering');
   return template?.body ? mergeTemplate(template.body, lead) : '';
+}
+
+function recapTemplatePreset(lead) {
+  const template = saleSailTemplates().find((tpl) => tpl.id === 'recap');
+  return {
+    subject: template?.subject ? mergeTemplate(template.subject, lead) : `Recap — ${lead.companyName || 'call'}`,
+    bodyText: template?.body ? mergeTemplate(template.body, lead) : '',
+  };
 }
 
 const DEFAULT_SALE_SAIL_TEMPLATES = [
