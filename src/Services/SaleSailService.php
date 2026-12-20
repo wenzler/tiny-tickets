@@ -487,6 +487,18 @@ final class SaleSailService
         return $sections;
     }
 
+    private function ownerName(?string $ownerId, string $tenantId): string
+    {
+        if ($ownerId === null || $ownerId === '' || $this->users === null) {
+            return '';
+        }
+        $user = $this->users->findById($ownerId);
+        if ($user === null || $user->tenantId !== $tenantId) {
+            return '';
+        }
+        return $user->name;
+    }
+
     /** @return string[] */
     private function actionTypeOptions(): array
     {
@@ -2574,6 +2586,7 @@ final class SaleSailService
         $row = $lead->toArray();
         $row['callbackDue'] = $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0;
         $row += $this->leadUrgency($lead, $now);
+        $row['ownerName'] = $this->ownerName($lead->ownerId, $lead->tenantId);
         $row['company'] = $company !== null ? [
             'id' => $company->id,
             'name' => $company->name,
@@ -3766,6 +3779,7 @@ final class SaleSailService
         $row += $this->leadUrgency($lead, Dates::now());
         $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($lead->tenantId, $lead->campaignId) : null;
         $row['campaignName'] = $campaign?->name ?? '';
+        $row['ownerName'] = $this->ownerName($lead->ownerId, $lead->tenantId);
         return $row;
     }
 
@@ -3875,6 +3889,7 @@ final class SaleSailService
         $row['weightedAmount'] = round($opportunity->amount * $opportunity->probability / 100, 2);
         $row['converted'] = $opportunity->convertedOrganisationId !== null;
         $row['conversionReady'] = $opportunity->stage === 'won' && $opportunity->convertedOrganisationId === null && $progress['complete'];
+        $row['ownerName'] = $this->ownerName($opportunity->ownerId, $opportunity->tenantId);
         return $row;
     }
 

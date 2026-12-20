@@ -278,6 +278,9 @@ test('Sale Sail companies and contacts prefill new leads with company profile an
   });
   await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
   await waitFor(() => document.querySelector('[data-sale-sail-contact-lead="ssp_pref"]'));
+  const contactActions = document.querySelector('[data-sale-sail-contact-lead="ssp_pref"]').parentElement;
+  assert.ok(contactActions.classList.contains('flex-nowrap'), 'contact actions stay on one line');
+  assert.ok(contactActions.querySelector('[data-sale-sail-edit-contact]') && contactActions.querySelector('[data-sale-sail-delete-contact]'));
   document.querySelector('[data-sale-sail-contact-lead="ssp_pref"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="companyName"]'));
@@ -763,6 +766,9 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   assert.match(detailText, /2 attempts/);
   assert.match(detailText, /Company notes:[\s\S]*Two depots with a shared mailbox/);
   assert.match(detailText, /Contact notes:[\s\S]*Priya owns service operations/);
+  assert.match(detailText, /Owner:\s*Dana Rep/);
+  assert.equal(document.querySelector('[data-sale-sail-lead-detail] a[href^="mailto:"]').getAttribute('target'), '_blank');
+  assert.equal(script.querySelector('[data-sale-sail-info-package-mailto]').getAttribute('target'), '_blank');
 
   document.querySelector('[data-sale-sail-edit-script]').click();
   const scriptModal = await waitFor(() => document.querySelector('.modal.show'));
@@ -1072,6 +1078,7 @@ test('Sale Sail cold calling can edit contact details, edit a non-campaign scrip
     ownerId: 'usr_demo', estimatedValue: 5000, currency: 'USD', interest: 'Bulk pricing', notes: '', nextStep: '',
     campaignId: null, campaign: null, callbackAt: null, callbackDue: false, lastContactAt: null,
     callScriptOverride: '', callAttempts: 0, doNotCall: false, nextActionAt: null, nextActionType: 'call',
+    bestCallTime: 'Tue-Thu 09:00-11:00',
     company: { id: 'ssc_edit', name: 'Northstar Office Supply', website: 'https://northstar.example.test', industry: 'Office Supplies', phone: '', city: 'Denver', country: 'United States', description: 'Local supplier' },
     contact: { id: 'ssp_edit', name: 'Jordan Reed', email: 'jordan@example.test', phone: '+1-202-555-0101', jobTitle: 'Operations Manager', notes: '' },
     activities: [],
@@ -1106,6 +1113,13 @@ test('Sale Sail cold calling can edit contact details, edit a non-campaign scrip
   const script = document.querySelector('[data-sale-sail-cold-calling] [data-sale-sail-call-script]');
   assert.ok(script, 'non-campaign cold call has a call script card');
   assert.equal(script.open, true, 'call script is open when there is no activity yet');
+  const outcomeCard = document.querySelector('[data-sale-sail-cold-outcome]');
+  assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-suggest-next-action]'), 'suggest next action is in the outcome header');
+  assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-edit-contact]'));
+  const bestTimeButton = outcomeCard.querySelector('[data-sale-sail-callback-best-time]');
+  assert.ok(bestTimeButton, 'best-time callback preset is shown when best time to call exists');
+  assert.match(bestTimeButton.textContent, /\+1 day best time/);
+  assert.match(bestTimeButton.getAttribute('title'), /Tue-Thu 09:00-11:00/);
 
   document.querySelector('[data-sale-sail-edit-script]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));

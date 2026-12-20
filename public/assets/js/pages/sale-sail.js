@@ -699,10 +699,10 @@ async function renderLeadDetail(shell, id) {
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">${statusBadges}</div>
             <div class="row g-2 small">
               <div class="col-md-6"><span class="text-body-secondary">Contact:</span> <strong>${escapeHtml(lead.contactName)}</strong>${lead.jobTitle ? `, ${escapeHtml(lead.jobTitle)}` : ''}</div>
-              <div class="col-md-6"><span class="text-body-secondary">Email:</span> <a href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a></div>
+              <div class="col-md-6"><span class="text-body-secondary">Email:</span> <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a></div>
               <div class="col-md-6"><span class="text-body-secondary">Phone:</span> ${lead.phone ? telLink(lead.phone) : '—'}</div>
               <div class="col-md-6"><span class="text-body-secondary">Estimated value:</span> <strong>${money(lead.estimatedValue, lead.currency)}</strong></div>
-              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${escapeHtml(lead.ownerId || 'Unassigned')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${escapeHtml(ownerLabel(lead.ownerId, lead.ownerName || ''))}</div>
               <div class="col-md-6"><span class="text-body-secondary">Last contact:</span> ${safeDate(lead.lastContactAt, true)}</div>
               <div class="col-md-6"><span class="text-body-secondary">Best time to call:</span> ${escapeHtml(lead.bestCallTime || 'Not set')} <span class="text-body-tertiary">· now ${escapeHtml(clockHint)}</span></div>
               <div class="col-md-6"><span class="text-body-secondary">Call attempts:</span> ${escapeHtml(String(lead.callAttempts ?? 0))}</div>
@@ -721,7 +721,7 @@ async function renderLeadDetail(shell, id) {
               <div class="col-md-6"><span class="text-body-secondary">Call notes:</span> ${escapeHtml(lead.notes || '—')}</div>
               <div class="col-md-6"><span class="text-body-secondary">Company notes:</span> ${escapeHtml(lead.companyNotes || '—')}</div>
               <div class="col-md-6"><span class="text-body-secondary">Contact notes:</span> ${escapeHtml(lead.contactNotes || '—')}</div>
-              ${lead.referrerName ? `<div class="col-12"><span class="text-body-secondary">Referred by:</span> ${escapeHtml(lead.referrerName)}${lead.referrerEmail ? ` · <a href="mailto:${escapeHtml(lead.referrerEmail)}">${escapeHtml(lead.referrerEmail)}</a>` : ''}${lead.referrerPhone ? ` · ${telLink(lead.referrerPhone)}` : ''}</div>` : ''}
+              ${lead.referrerName ? `<div class="col-12"><span class="text-body-secondary">Referred by:</span> ${escapeHtml(lead.referrerName)}${lead.referrerEmail ? ` · <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.referrerEmail)}">${escapeHtml(lead.referrerEmail)}</a>` : ''}${lead.referrerPhone ? ` · ${telLink(lead.referrerPhone)}` : ''}</div>` : ''}
             </div>
           </div></div>
           ${lead.doNotCall ? '<div class="alert alert-danger" role="alert" data-sale-sail-lead-dnc><strong>Do not call.</strong> This lead is flagged do not call and is excluded from the calling queue. Edit the lead to remove the flag.</div>' : ''}
@@ -862,7 +862,7 @@ async function renderPipelineList(shell) {
           },
           {
             field: 'expectedCloseDate', title: 'Close / owner', sortable: true,
-            formatter: (value, opp) => `<div class="small">${opp.expectedCloseDate ? safeDate(opp.expectedCloseDate) : '<span class="text-body-secondary">No close date</span>'}<div class="text-body-secondary">${escapeHtml(opp.ownerId || 'Unassigned')}</div>${opp.nextStep ? `<div class="text-body-secondary">${escapeHtml(opp.nextStep)}</div>` : ''}</div>`,
+            formatter: (value, opp) => `<div class="small">${opp.expectedCloseDate ? safeDate(opp.expectedCloseDate) : '<span class="text-body-secondary">No close date</span>'}<div class="text-body-secondary">${escapeHtml(ownerLabel(opp.ownerId, opp.ownerName || ''))}</div>${opp.nextStep ? `<div class="text-body-secondary">${escapeHtml(opp.nextStep)}</div>` : ''}</div>`,
           },
           {
             field: 'checklistPercent', title: 'Checklist', sortable: false, width: 170,
@@ -943,12 +943,12 @@ async function renderOpportunityDetail(shell, id) {
             </div>
             <div class="row g-2 small">
               <div class="col-md-6"><span class="text-body-secondary">Company:</span> <strong>${escapeHtml(opp.companyName)}</strong></div>
-              <div class="col-md-6"><span class="text-body-secondary">Contact:</span> ${escapeHtml(opp.contactName || '—')}${opp.email ? ` · <a href="mailto:${escapeHtml(opp.email)}">${escapeHtml(opp.email)}</a>` : ''}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Contact:</span> ${escapeHtml(opp.contactName || '—')}${opp.email ? ` · <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(opp.email)}">${escapeHtml(opp.email)}</a>` : ''}</div>
               <div class="col-md-4"><span class="text-body-secondary">Amount:</span> <strong>${money(opp.amount, opp.currency)}</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">Probability:</span> <strong>${escapeHtml(String(opp.probability))}%</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">Weighted:</span> <strong>${money(opp.weightedAmount ?? 0, opp.currency)}</strong></div>
               <div class="col-md-6"><span class="text-body-secondary">Expected close:</span> ${safeDate(opp.expectedCloseDate)}</div>
-              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${escapeHtml(opp.ownerId || 'Unassigned')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${escapeHtml(ownerLabel(opp.ownerId, opp.ownerName || ''))}</div>
               ${opp.closedAt ? `<div class="col-md-6"><span class="text-body-secondary">Closed:</span> ${safeDate(opp.closedAt, true)}</div>` : ''}
               ${opp.winReason ? `<div class="col-12"><span class="text-body-secondary">Win reason:</span> ${escapeHtml(opp.winReason)}</div>` : ''}
               ${opp.lostReason ? `<div class="col-12"><span class="text-body-secondary">Lost reason:</span> ${escapeHtml(opp.lostReason)}</div>` : ''}
@@ -1077,7 +1077,7 @@ async function renderCompanies(shell) {
           },
           { field: 'contactCount', title: 'Contacts', sortable: true, width: 110, formatter: (value, c) => `${escapeHtml(String(c.contactCount ?? 0))}` },
           { field: 'source', title: 'Source', sortable: true, formatter: (value, c) => escapeHtml(sourceLabel(c.source)) },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 190, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-company-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button> <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-company="${escapeHtml(c.id)}" title="Edit company"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-company="${escapeHtml(c.id)}" title="Delete company"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 230, class: 'text-nowrap', formatter: (value, c) => (!c.converted ? `<div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1"><button type="button" class="btn btn-primary btn-sm text-nowrap" data-sale-sail-company-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-company="${escapeHtml(c.id)}" title="Edit company"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-company="${escapeHtml(c.id)}" title="Delete company"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>` : '') }] : []),
         ],
       });
     }
@@ -1091,9 +1091,9 @@ async function renderCompanies(shell) {
         columns: [
           {
             field: 'name', title: 'Contact', sortable: true,
-            formatter: (value, c) => `<div data-sale-sail-contact="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${c.converted ? badge('In Tiny Tickets', 'dark', 'bi-check-circle') : ''}</div><div class="small text-body-secondary">${escapeHtml(c.jobTitle || 'Role not set')}${c.companyName ? ` · ${escapeHtml(c.companyName)}` : ' · Independent contact'}</div><div class="small text-body-secondary">${c.email ? `<a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : 'No email'}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}${c.notes ? ` · ${escapeHtml(c.notes)}` : ''}</div></div>`,
+            formatter: (value, c) => `<div data-sale-sail-contact="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${c.converted ? badge('In Tiny Tickets', 'dark', 'bi-check-circle') : ''}</div><div class="small text-body-secondary">${escapeHtml(c.jobTitle || 'Role not set')}${c.companyName ? ` · ${escapeHtml(c.companyName)}` : ' · Independent contact'}</div><div class="small text-body-secondary">${c.email ? `<a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : 'No email'}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}${c.notes ? ` · ${escapeHtml(c.notes)}` : ''}</div></div>`,
           },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 190, formatter: (value, c) => (!c.converted ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-contact-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button> <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-contact="${escapeHtml(c.id)}" title="Edit contact"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-contact="${escapeHtml(c.id)}" title="Delete contact"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : '') }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 230, class: 'text-nowrap', formatter: (value, c) => (!c.converted ? `<div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1"><button type="button" class="btn btn-primary btn-sm text-nowrap" data-sale-sail-contact-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-contact="${escapeHtml(c.id)}" title="Edit contact"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-contact="${escapeHtml(c.id)}" title="Delete contact"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>` : '') }] : []),
         ],
       });
     }
@@ -1258,6 +1258,30 @@ function localClockHint() {
   return `${local} local · ${date.toISOString().slice(11, 16)} UTC`;
 }
 
+function ownerLabel(ownerId, ownerName = '') {
+  if (!ownerId) return 'Unassigned';
+  if (ownerName) return ownerName;
+  const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
+  const found = owners.find((owner) => String(owner.id ?? owner.value ?? '') === String(ownerId));
+  if (found) return found.label || found.name || String(ownerId);
+  if (String(ownerId) === String(store.state.user?.id || '')) return store.state.user?.name || String(ownerId);
+  return String(ownerId);
+}
+
+function bestTimeNextDayIso(bestCallTime) {
+  const now = new Date(store.nowMs ? store.nowMs() : Date.now());
+  const next = new Date(now.getTime() + 86400000);
+  const match = String(bestCallTime || '').match(/(\d{1,2})[:.](\d{2})/);
+  let hours = 9;
+  let minutes = 0;
+  if (match) {
+    hours = Math.min(23, Math.max(0, Number(match[1])));
+    minutes = Math.min(59, Math.max(0, Number(match[2])));
+  }
+  next.setUTCHours(hours, minutes, 0, 0);
+  return next.toISOString();
+}
+
 function buildCallScriptSections(lead, campaign = null, serverScript = null) {
   const customScript = String(lead.callScriptOverride || '').trim();
   const campaignScript = String(campaign?.callScript || '').trim();
@@ -1333,7 +1357,7 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
       ${materials.length ? `<div class="small mt-2"><strong>Campaign info materials:</strong> ${materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}
       <div class="d-flex flex-wrap gap-2 mt-2">
         ${editable ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-edit-script><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit call script</button>' : ''}
-        ${infoMailto ? `<a class="btn btn-outline-primary btn-sm" href="${escapeHtml(infoMailto)}" data-sale-sail-info-package-mailto><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email info package</a>` : ''}
+        ${infoMailto ? `<a class="btn btn-outline-primary btn-sm" href="${escapeHtml(infoMailto)}" target="_blank" rel="noopener noreferrer" data-sale-sail-info-package-mailto><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email info package</a>` : ''}
       </div>
     </div>
   </details>`;
@@ -1412,7 +1436,7 @@ function openTemplateModal(lead, onLogged) {
     </div>`,
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       <button type="button" class="btn btn-outline-primary" data-sale-sail-template-copy><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
-      <a class="btn btn-outline-primary" data-sale-sail-template-mailto href="#"><i class="bi bi-envelope me-1" aria-hidden="true"></i>Open email</a>
+      <a class="btn btn-outline-primary" data-sale-sail-template-mailto href="#" target="_blank" rel="noopener noreferrer"><i class="bi bi-envelope me-1" aria-hidden="true"></i>Open email</a>
       <button type="button" class="btn btn-primary" data-sale-sail-template-log><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Log as activity</button>`,
   });
   const select = controller.el.querySelector('[data-sale-sail-template-select]');
@@ -2078,7 +2102,7 @@ async function renderColdCalling(shell) {
                 <div class="col-md-6">
                   <div class="row g-2 mb-2">
                     <div class="col-12"><div class="small text-body-secondary">Phone <span class="text-body-tertiary">(click to dial / CTI)</span></div>${phone ? telLink(phone, 'fs-5 fw-semibold text-decoration-none') : '<span class="text-body-secondary">No phone</span>'}</div>
-                    <div class="col-12"><div class="small text-body-secondary">Email</div>${email ? `<a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : '<span class="text-body-secondary">No email</span>'}</div>
+                    <div class="col-12"><div class="small text-body-secondary">Email</div>${email ? `<a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : '<span class="text-body-secondary">No email</span>'}</div>
                   </div>
                   <div><span class="text-body-secondary">Industry:</span> ${escapeHtml(company?.industry || lead.companyIndustry || '—')}</div>
                   <div><span class="text-body-secondary">Location:</span> ${escapeHtml([company?.city || lead.companyCity, company?.country || lead.companyCountry].filter(Boolean).join(', ') || '—')}</div>
@@ -2111,6 +2135,7 @@ async function renderColdCalling(shell) {
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="tt-card-title mb-0"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Call outcome</h2>
                 <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-suggest-next-action ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-magic me-1" aria-hidden="true"></i>Suggest next action</button>
                   <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-edit-contact ${canManage ? '' : 'disabled'}><i class="bi bi-person-gear me-1" aria-hidden="true"></i>Edit contact</button>
                   <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-templates><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</button>
                 </div>
@@ -2134,7 +2159,6 @@ async function renderColdCalling(shell) {
                   <div class="row g-2 mb-2">
                     <div class="col-6"><label class="form-label small" for="sale-sail-cold-next-action-type">Next action</label><select class="form-select" id="sale-sail-cold-next-action-type" data-sale-sail-cold-next-action-type ${canManage ? '' : 'disabled'}>${ACTION_TYPES.map(([value, label]) => `<option value="${value}" ${(draft.nextActionType || 'call') === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></div>
                     <div class="col-6"><label class="form-label small" for="sale-sail-cold-next-action-at">Next action time (UTC)</label><input type="datetime-local" class="form-control" id="sale-sail-cold-next-action-at" data-sale-sail-cold-next-action-at value="${escapeHtml(toInputDateTime(draft.nextActionAt))}" ${canManage ? '' : 'disabled'}></div>
-                    <div class="col-12"><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-suggest-next-action ${canManage ? '' : 'disabled'}><i class="bi bi-magic me-1" aria-hidden="true"></i>Suggest next action</button></div>
                   </div>
                   <div class="d-flex flex-wrap gap-2 mb-3">
                     <button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-called ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Log call &amp; next</button>
@@ -2152,6 +2176,7 @@ async function renderColdCalling(shell) {
                         <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="60" ${canManage && !blocked ? '' : 'disabled'}>+1 hour</button>
                         <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="240" ${canManage && !blocked ? '' : 'disabled'}>+4 hours</button>
                         <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="1440" ${canManage && !blocked ? '' : 'disabled'}>+1 day</button>
+                        ${lead.bestCallTime ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-best-time="${escapeHtml(bestTimeNextDayIso(lead.bestCallTime))}" title="Queue callback for tomorrow at ${escapeHtml(lead.bestCallTime)}" ${canManage && !blocked ? '' : 'disabled'}>+1 day best time</button>` : ''}
                       </div>
                     </div>
                   </div>
@@ -2200,6 +2225,9 @@ async function renderColdCalling(shell) {
       const callbackAt = new Date(store.nowMs() + minutes * 60000).toISOString();
       applyOutcome('callback', callbackAt);
     }));
+    shell.contentEl.querySelector('[data-sale-sail-callback-best-time]')?.addEventListener('click', (event) => {
+      applyOutcome('callback', event.currentTarget.getAttribute('data-sale-sail-callback-best-time') || '');
+    });
     shell.contentEl.querySelector('[data-sale-sail-cold-suggest-next-action]')?.addEventListener('click', () => {
       const suggestion = suggestNextAction('called');
       const typeEl = shell.contentEl.querySelector('[data-sale-sail-cold-next-action-type]');
