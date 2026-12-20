@@ -1888,11 +1888,15 @@ final class DemoSeeder
             $ownerId = $this->userId('demo-sales-rep') ?? $this->userId('demo');
             $managerId = $this->userId('demo-sales-manager') ?? $ownerId;
             $campaign = new SaleSailCampaignDTO(
-                Ids::new('ssm'), $tenantId, 'Managed Service Desk — Q3 outbound', 'Managed Service Desk',
-                'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
-                'One service desk for every site; faster response; predictable pricing; UK-based support.',
-                'Already have a provider: ask what would trigger a review before renewal. No budget: ask what range makes it a clear yes and who signs it off.',
-                $now, $now
+                id: Ids::new('ssm'), tenantId: $tenantId, name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+                context: 'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
+                keyMessages: 'One service desk for every site; faster response; predictable pricing; UK-based support.',
+                objectionHandling: 'Already have a provider: ask what would trigger a review before renewal. No budget: ask what range makes it a clear yes and who signs it off.',
+                callScript: 'Hi {{firstName}}, I am calling {{company}} about {{product}}. We help teams with {{interest}} by giving them one service desk with predictable support.\n\nDiscovery: What happens today when someone has an IT issue?\n\nNext: {{nextStep}}',
+                materials: [['label' => 'Managed Service Desk one-pager', 'url' => 'https://example.invalid/one-pager'], ['label' => 'Security overview', 'url' => 'https://example.invalid/security']],
+                infoPackageSubject: 'Information pack for {{company}}',
+                infoPackageBody: 'Hi {{firstName}},\n\nAs discussed, here is the information pack for {{company}}.\n\nBest regards',
+                createdAt: $now, updatedAt: $now
             );
             $this->app->saleSailRepo->saveCampaign($campaign);
             $companyA = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Harbour Logistics Ltd', 'https://harbour-logistics.example', 'Transport & logistics', '+44 20 7946 0110', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Regional freight operator evaluating a managed service desk pilot.', null, null, $now, $now);

@@ -62,14 +62,38 @@
             "maxLength": 1000,
             "required": false,
             "placeholder": "What do they use today, and who else are they considering?"
+          },
+          {
+            "key": "lead.employees",
+            "label": "Employees / company size",
+            "type": "text",
+            "maxLength": 120,
+            "required": false,
+            "placeholder": "e.g. 40-80 employees"
+          },
+          {
+            "key": "lead.annualTurnover",
+            "label": "Annual turnover",
+            "type": "text",
+            "maxLength": 120,
+            "required": false,
+            "placeholder": "e.g. 12m EUR"
+          },
+          {
+            "key": "lead.profitTrend",
+            "label": "Declared profit trend",
+            "type": "text",
+            "maxLength": 200,
+            "required": false,
+            "placeholder": "e.g. profit increasing over last 3 years"
           }
         ]
       },
       {
         "id": "find_decision_maker",
         "phase": "Prepare",
-        "label": "Identify the decision maker and their role",
-        "hint": "Know who can say yes and who only influences the decision.",
+        "label": "Map key people and decision makers",
+        "hint": "Capture the people above the contact (CEO, COO, CFO, Head of IT etc.) and anyone who influences the decision.",
         "fields": [
           {
             "key": "contact.jobTitle",
@@ -88,11 +112,19 @@
           },
           {
             "key": "lead.stakeholders",
-            "label": "Other stakeholders / who influences the decision",
+            "label": "Other stakeholders / influencers",
             "type": "textarea",
             "maxLength": 1000,
             "required": false,
             "placeholder": "Names or roles: finance, IT, operations, procurement..."
+          },
+          {
+            "key": "lead.keyPeople",
+            "label": "Key people (CEO, COO, CFO, Head of IT etc.)",
+            "type": "textarea",
+            "maxLength": 1000,
+            "required": false,
+            "placeholder": "Name — role; name — role..."
           }
         ]
       },
@@ -184,29 +216,14 @@
         ]
       },
       {
-        "id": "agree_next_step",
-        "phase": "Qualify",
-        "label": "Agree a specific next step with a date",
-        "hint": "Never end on \"I'll send some information\" — book the follow-up or demo now.",
-        "fields": [
-          {
-            "key": "lead.nextStep",
-            "label": "Agreed next step",
-            "type": "text",
-            "maxLength": 300,
-            "required": true
-          }
-        ]
-      },
-      {
         "id": "send_recap",
         "phase": "Advance",
-        "label": "Send a recap email and log the call",
-        "hint": "Recap the pain, agreed next step and date; log the activity on the lead.",
+        "label": "Send information package and capture what was sent",
+        "hint": "Send the campaign info pack / materials and note what was sent; a recap mail belongs to the Next action.",
         "fields": [
           {
             "key": "lead.notes",
-            "label": "Recap notes",
+            "label": "Information package / notes",
             "type": "textarea",
             "maxLength": 5000,
             "required": true
@@ -216,12 +233,12 @@
       {
         "id": "update_pipeline",
         "phase": "Advance",
-        "label": "Update the lead/opportunity and book follow-up",
-        "hint": "Set the next step, stage and expected close date so the pipeline stays accurate.",
+        "label": "Book the next action and keep the pipeline updated",
+        "hint": "Set the next action type and time so the lead stays on pace.",
         "fields": [
           {
             "key": "lead.nextActionAt",
-            "label": "Next action date & time (UTC)",
+            "label": "Next action time (UTC)",
             "type": "datetime-local",
             "required": true
           },
@@ -233,10 +250,12 @@
             "options": [
               "call",
               "email",
-              "info_email",
-              "meeting",
+              "info_package",
               "offering",
-              "follow_up"
+              "follow_up",
+              "recap",
+              "transfer",
+              "meeting"
             ]
           }
         ]
@@ -254,8 +273,11 @@
       "call",
       "email",
       "info_email",
+      "info_package",
       "offering",
       "follow_up",
+      "recap",
+      "transfer",
       "meeting"
     ],
     "onboardingChecklist": [
@@ -291,7 +313,7 @@
     "templates": [
       {
         "id": "info_email",
-        "type": "info_email",
+        "type": "info_package",
         "label": "Info email",
         "subject": "Information for {{company}}",
         "body": "Hi {{firstName}},\n\nThanks for your time on the call. As discussed, I have attached a short overview of how we help teams like {{company}} with {{interest}}.\n\nWould it be worth a 20-minute follow-up to walk through the fit?\n\nBest regards,\n{{rep}}"

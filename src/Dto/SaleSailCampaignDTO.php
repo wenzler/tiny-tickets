@@ -15,6 +15,10 @@ final class SaleSailCampaignDTO
         public string $context = '',
         public string $keyMessages = '',
         public string $objectionHandling = '',
+        public string $callScript = '',
+        public array $materials = [],
+        public string $infoPackageSubject = '',
+        public string $infoPackageBody = '',
         public string $createdAt = '',
         public string $updatedAt = '',
     ) {
@@ -30,6 +34,10 @@ final class SaleSailCampaignDTO
             trim((string) ($data['context'] ?? '')),
             trim((string) ($data['keyMessages'] ?? '')),
             trim((string) ($data['objectionHandling'] ?? '')),
+            trim((string) ($data['callScript'] ?? '')),
+            is_array($data['materials'] ?? null) ? $data['materials'] : [],
+            trim((string) ($data['infoPackageSubject'] ?? '')),
+            trim((string) ($data['infoPackageBody'] ?? '')),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
         );
@@ -46,6 +54,10 @@ final class SaleSailCampaignDTO
             'context' => $this->context,
             'keyMessages' => $this->keyMessages,
             'objectionHandling' => $this->objectionHandling,
+            'callScript' => $this->callScript,
+            'materials' => $this->materials,
+            'infoPackageSubject' => $this->infoPackageSubject,
+            'infoPackageBody' => $this->infoPackageBody,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
         ];

@@ -12721,7 +12721,7 @@ test('Sale Sail manifest, permissions, checklist assistant, transfer, grants and
     same(12000.0, $opportunity['weightedAmount']);
     $updatedOpp = $app->saleSailService->updateOpportunity($repCtx, $opportunity['id'], ['probability' => 60]);
     same(14400.0, $updatedOpp['weightedAmount']);
-    $oppChecklist = $app->saleSailService->opportunityChecklist($repCtx, $opportunity['id'], 'agree_next_step', ['done' => true]);
+    $oppChecklist = $app->saleSailService->opportunityChecklist($repCtx, $opportunity['id'], 'update_pipeline', ['done' => true]);
     ok(($oppChecklist['checklistState']['done'] ?? 0) >= 1, 'opportunity shares the checklist assistant');
     expectHttp(fn () => $app->saleSailService->deleteLead($repCtx, $lead['id']), 409, 'sale_sail_lead_in_use');
     expectHttp(fn () => $app->saleSailService->deleteContact($repCtx, $contact['id']), 409, 'sale_sail_contact_in_use');
@@ -13383,8 +13383,15 @@ test('Sale Sail campaigns hold assistant context, drive lead call scripts and ow
         'context' => 'Call operations leaders about slow shared-inbox triage.',
         'keyMessages' => 'One service desk; predictable per-user support.',
         'objectionHandling' => 'We already have a provider: ask what would trigger a review.',
+        'callScript' => 'Hi {{firstName}}, calling {{company}} about {{product}} for {{interest}}.',
+        'materials' => "Managed desk one-pager | https://example.invalid/one-pager\nSecurity overview | https://example.invalid/security",
+        'infoPackageSubject' => 'Information pack for {{company}}',
+        'infoPackageBody' => 'Hi {{firstName}}, here is the pack.',
     ]);
     same('Managed Service Desk', $campaign['product']);
+    same(2, count($campaign['materials']), 'campaign stores info materials');
+    same('Managed desk one-pager', $campaign['materials'][0]['label'] ?? null);
+    ok(str_contains((string) ($campaign['callScript'] ?? ''), '{{firstName}}'), 'campaign owns the base call script');
     $updatedCampaign = $app->saleSailService->updateCampaign($repCtx, $campaign['id'], ['product' => 'Managed Service Desk Plus']);
     same('Managed Service Desk Plus', $updatedCampaign['product']);
     same(1, count($app->saleSailService->campaigns($repCtx)['items']));
@@ -13401,18 +13408,34 @@ test('Sale Sail campaigns hold assistant context, drive lead call scripts and ow
     same('Personal note about Jordan.', $lead['contactNotes']);
     same($campaign['id'], $lead['campaign']['id']);
     $scriptLabels = array_column($lead['callScript'], 'label');
-    ok(in_array('Opener', $scriptLabels, true) && in_array('Key messages', $scriptLabels, true), 'lead call script is built from the campaign');
+    ok(in_array('Campaign call script', $scriptLabels, true) && in_array('Key messages', $scriptLabels, true), 'lead call script uses the campaign-owned script');
     $scriptText = implode("\n", array_column($lead['callScript'], 'text'));
-    ok(str_contains($scriptText, 'Managed Service Desk Plus') && str_contains($scriptText, 'slow shared-inbox triage') && str_contains($scriptText, 'Personal note about Jordan.'), 'call script combines campaign context with company/person details');
+    ok(str_contains($scriptText, 'calling Campaign Prospect') && str_contains($scriptText, 'Managed Service Desk Plus') && str_contains($scriptText, 'Personal note about Jordan.'), 'campaign call script merges placeholders and includes company/person details');
+    $overridden = $app->saleSailService->updateLead($repCtx, $lead['id'], ['callScriptOverride' => 'Override for {{company}} and {{firstName}}.']);
+    same('Custom call script', $overridden['callScript'][0]['label'] ?? null, 'lead call script override replaces campaign script');
+    same('Override for Campaign Prospect ' . $tag . ' and Jordan.', $overridden['callScript'][0]['text'] ?? null);
+    $queue = $app->saleSailService->coldCallingQueue($repCtx);
+    $row = array_values(array_filter($queue['items'], static fn (array $item): bool => $item['id'] === $lead['id']))[0] ?? null;
+    ok($row !== null && ($row['campaign']['id'] ?? null) === $campaign['id'] && !empty($row['callScript']), 'cold-calling queue includes campaign and call script');
+    $referred = $app->saleSailService->referColdCall($repCtx, $lead['id'], [
+        'contactName' => 'Morgan Referred', 'email' => 'morgan.' . $tag . '@campaign.example',
+        'phone' => '+44 20 7946 0999', 'jobTitle' => 'Head of Operations', 'notes' => 'Better contact for this topic.',
+    ]);
+    same('Morgan Referred', $referred['lead']['contactName'] ?? null);
+    same('Jordan Reed', $referred['lead']['referrerName'] ?? null, 'old contact is stored as referrer');
+    same($lead['id'], $referred['lead']['referredFromLeadId'] ?? null);
+    same($campaign['id'], $referred['lead']['campaignId'] ?? null, 'referred lead keeps the campaign');
+    same($lead['email'], $referred['lead']['referrerEmail'] ?? null);
+    ok(($referred['referredFrom']['lastContactAt'] ?? null) !== null, 'old lead has a completion timestamp after referral');
+    $referredQueueIds = array_column($referred['queue']['items'], 'id');
+    ok(in_array($referred['lead']['id'], $referredQueueIds, true), 'referred lead appears in the cold-calling queue');
     expectHttp(fn () => $app->saleSailService->createLead($repCtx, [
         'companyName' => 'Bad Campaign ' . $tag, 'contactName' => 'Bad Campaign', 'email' => 'bad.'.$tag.'@campaign.example',
         'campaignId' => 'ssm_missing_' . $tag,
     ]), 422, 'validation_failed');
     expectHttp(fn () => $app->saleSailService->deleteCampaign($repCtx, $campaign['id']), 409, 'sale_sail_campaign_in_use');
-    $queue = $app->saleSailService->coldCallingQueue($repCtx);
-    $row = array_values(array_filter($queue['items'], static fn (array $item): bool => $item['id'] === $lead['id']))[0] ?? null;
-    ok($row !== null && ($row['campaign']['id'] ?? null) === $campaign['id'] && !empty($row['callScript']), 'cold-calling queue includes campaign and call script');
     $app->saleSailService->updateLead($repCtx, $lead['id'], ['campaignId' => '']);
+    $app->saleSailService->updateLead($repCtx, (string) $referred['lead']['id'], ['campaignId' => '']);
     $deleted = $app->saleSailService->deleteCampaign($repCtx, $campaign['id']);
     ok($deleted['deleted'] === true);
 });

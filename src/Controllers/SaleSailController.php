@@ -249,6 +249,12 @@ final class SaleSailController
         return Response::json(['data' => $this->saleSail->coldCallingLead($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function referColdCall(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->referColdCall($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
     public function coldCallingOutcome(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();

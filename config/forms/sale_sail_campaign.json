@@ -48,6 +48,41 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": "Common objections and helpful responses"
+    },
+    {
+      "name": "callScript",
+      "label": "Call script (owned by campaign)",
+      "type": "textarea",
+      "col": 12,
+      "rows": 6,
+      "maxLength": 5000,
+      "placeholder": "Base script with placeholders: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}..."
+    },
+    {
+      "name": "materials",
+      "label": "Info materials (one per line: Label | URL)",
+      "type": "textarea",
+      "col": 6,
+      "rows": 3,
+      "maxLength": 5000,
+      "placeholder": "Managed service one-pager | https://example.com/one-pager\nSecurity overview | https://example.com/security"
+    },
+    {
+      "name": "infoPackageSubject",
+      "label": "Info package email subject",
+      "type": "text",
+      "col": 6,
+      "maxLength": 200,
+      "placeholder": "Information pack for {{company}}"
+    },
+    {
+      "name": "infoPackageBody",
+      "label": "Info package email body",
+      "type": "textarea",
+      "col": 12,
+      "rows": 4,
+      "maxLength": 5000,
+      "placeholder": "Hi {{firstName}}, as discussed here is the information pack..."
     }
   ]
 }

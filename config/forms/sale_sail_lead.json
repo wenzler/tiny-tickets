@@ -285,6 +285,66 @@
       "rows": 2,
       "maxLength": 1000,
       "placeholder": "Finance, IT, operations, procurement, names/roles"
+    },
+    {
+      "name": "employees",
+      "label": "Employees / company size",
+      "type": "text",
+      "col": 4,
+      "maxLength": 120
+    },
+    {
+      "name": "annualTurnover",
+      "label": "Annual turnover",
+      "type": "text",
+      "col": 4,
+      "maxLength": 120
+    },
+    {
+      "name": "profitTrend",
+      "label": "Declared profit trend",
+      "type": "text",
+      "col": 4,
+      "maxLength": 200
+    },
+    {
+      "name": "keyPeople",
+      "label": "Key people / decision makers",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 1000,
+      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name"
+    },
+    {
+      "name": "callScriptOverride",
+      "label": "Call script override (optional)",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 5000,
+      "placeholder": "Leave empty to use the campaign call script"
+    },
+    {
+      "name": "referrerName",
+      "label": "Referred by",
+      "type": "text",
+      "col": 4,
+      "maxLength": 160
+    },
+    {
+      "name": "referrerEmail",
+      "label": "Referrer email",
+      "type": "email",
+      "col": 4,
+      "maxLength": 190
+    },
+    {
+      "name": "referrerPhone",
+      "label": "Referrer phone",
+      "type": "tel",
+      "col": 4,
+      "maxLength": 60
     }
   ]
 }

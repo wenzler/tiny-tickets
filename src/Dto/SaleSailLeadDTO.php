@@ -55,6 +55,15 @@ final class SaleSailLeadDTO
         public ?string $campaignId = null,
         public string $companyNotes = '',
         public string $contactNotes = '',
+        public string $callScriptOverride = '',
+        public string $employees = '',
+        public string $annualTurnover = '',
+        public string $profitTrend = '',
+        public string $keyPeople = '',
+        public string $referrerName = '',
+        public string $referrerEmail = '',
+        public string $referrerPhone = '',
+        public ?string $referredFromLeadId = null,
     ) {
     }
 
@@ -113,6 +122,15 @@ final class SaleSailLeadDTO
             $n('campaignId'),
             (string) ($data['companyNotes'] ?? ''),
             (string) ($data['contactNotes'] ?? ''),
+            (string) ($data['callScriptOverride'] ?? ''),
+            (string) ($data['employees'] ?? ''),
+            (string) ($data['annualTurnover'] ?? ''),
+            (string) ($data['profitTrend'] ?? ''),
+            (string) ($data['keyPeople'] ?? ''),
+            (string) ($data['referrerName'] ?? ''),
+            (string) ($data['referrerEmail'] ?? ''),
+            (string) ($data['referrerPhone'] ?? ''),
+            $n('referredFromLeadId'),
         );
     }
 
@@ -161,6 +179,15 @@ final class SaleSailLeadDTO
             'campaignId' => $this->campaignId,
             'companyNotes' => $this->companyNotes,
             'contactNotes' => $this->contactNotes,
+            'callScriptOverride' => $this->callScriptOverride,
+            'employees' => $this->employees,
+            'annualTurnover' => $this->annualTurnover,
+            'profitTrend' => $this->profitTrend,
+            'keyPeople' => $this->keyPeople,
+            'referrerName' => $this->referrerName,
+            'referrerEmail' => $this->referrerEmail,
+            'referrerPhone' => $this->referrerPhone,
+            'referredFromLeadId' => $this->referredFromLeadId,
         ];
     }
 }

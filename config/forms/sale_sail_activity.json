@@ -41,6 +41,18 @@
         {
           "value": "follow_up",
           "label": "Follow-up"
+        },
+        {
+          "value": "info_package",
+          "label": "Info package"
+        },
+        {
+          "value": "recap",
+          "label": "Recap email"
+        },
+        {
+          "value": "transfer",
+          "label": "Transfer lead"
         }
       ]
     },

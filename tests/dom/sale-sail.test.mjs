@@ -15,7 +15,7 @@ const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.j
 const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
-const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign'];
+const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign', 'sale_sail_referral'];
 const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
 
 const originalMethods = {};
@@ -239,7 +239,7 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
   await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="leads"].active'));
-  assert.ok(document.querySelector('[data-sale-sail-transfer-lead]').disabled, 'transfer stays disabled until the checklist is complete');
+  assert.equal(document.querySelector('[data-sale-sail-transfer-lead]'), null, 'lead detail no longer offers direct customer conversion');
   assert.match(document.querySelector('[data-sale-sail-assistant]').textContent, /1\/2/);
 
   document.querySelector('[data-sale-sail-complete-activity="ssa_1"]').click();
@@ -256,35 +256,6 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   assert.equal(checklistCalls[0].itemId, 'agree_next_step');
   assert.equal(checklistCalls[0].done, undefined);
   await waitFor(() => !document.querySelector('.modal.show'));
-  await waitFor(() => !document.querySelector('[data-sale-sail-transfer-lead]').disabled);
-
-  document.querySelector('[data-sale-sail-transfer-lead]').click();
-  const modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /Convert & transfer Harbour Logistics/);
-  assert.match(modal.textContent, /creates a Tiny Tickets customer organisation and contact/i);
-  await waitFor(() => modal.querySelector('input[name="contractName"]'));
-  assert.equal(modal.querySelector('input[name="opportunityName"]').value, 'Harbour Logistics — Priya Nair');
-  modal.querySelector('select[name="stage"]').value = 'proposal';
-  modal.querySelector('input[name="amount"]').value = '24000';
-  modal.querySelector('input[name="probability"]').value = '60';
-  const contractToggle = modal.querySelector('input[name="createContract"]');
-  contractToggle.checked = true;
-  contractToggle.dispatchEvent(new Event('change', { bubbles: true }));
-  modal.querySelector('input[name="contractName"]').value = 'Managed service desk agreement';
-  modal.querySelector('input[name="contractReference"]').value = 'CTR-2026-014';
-  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await waitFor(() => transfers.length === 1);
-  assert.equal(transfers[0].id, 'ssl_1');
-  assert.equal(transfers[0].payload.stage, 'proposal');
-  assert.equal(transfers[0].payload.amount, 24000);
-  assert.equal(transfers[0].payload.probability, 60);
-  assert.equal(transfers[0].payload.createContract, true);
-  assert.equal(transfers[0].payload.contractName, 'Managed service desk agreement');
-  assert.equal(transfers[0].payload.contractReference, 'CTR-2026-014');
-  const converted = await waitFor(() => document.querySelector('[data-sale-sail-converted]'));
-  assert.match(converted.textContent, /Transferred into Tiny Tickets/);
-  assert.match(converted.textContent, /org_new/);
-  assert.match(converted.textContent, /ctr_new/);
 });
 
 test('Sale Sail companies, contacts and activities support isolated CRUD and completion actions', async () => {
@@ -686,15 +657,15 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(leadUpdates[0].payload.nextActionAt, '2030-05-01T09:30:00.000Z');
   await waitFor(() => document.querySelector('[data-sale-sail-next-action-summary]').textContent.includes('Send offering'));
 
-  document.querySelector('[data-sale-sail-quick-activity="info_email"]').click();
+  document.querySelector('[data-sale-sail-quick-activity="info_package"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="subject"]'));
-  assert.equal(modal.querySelector('select[name="type"]').value, 'info_email');
-  assert.match(modal.querySelector('input[name="subject"]').value, /Information email — Harbour Logistics/);
+  assert.equal(modal.querySelector('select[name="type"]').value, 'info_package');
+  assert.match(modal.querySelector('input[name="subject"]').value, /Information package — Harbour Logistics/);
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdActivities.length === 1);
   assert.equal(createdActivities[0].leadId, 'ssl_1');
-  assert.equal(createdActivities[0].type, 'info_email');
+  assert.equal(createdActivities[0].type, 'info_package');
   assert.equal(createdActivities[0].direction, 'outbound');
 });
 
@@ -711,12 +682,22 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
       context: 'Lead with slow triage and predictable per-user support.',
       keyMessages: 'One service desk for every site; UK-based support.',
       objectionHandling: 'We already have a provider: ask what would trigger a review before renewal.',
+      callScript: 'Hi {{firstName}}, this is a campaign-owned script for {{company}} about {{product}}.',
+      materials: [{ label: 'Managed desk one-pager', url: 'https://example.test/one-pager' }],
+      infoPackageSubject: 'Information pack for {{company}}',
+      infoPackageBody: 'Hi {{firstName}}, here is the pack for {{company}}.',
     },
   };
   const createdActivities = [];
+  const leadUpdates = [];
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
+    updateSaleSailLead: async (id, payload) => {
+      leadUpdates.push({ id, payload });
+      lead = { ...lead, ...payload };
+      return lead;
+    },
     createSaleSailActivity: async (payload) => {
       createdActivities.push(payload);
       return { id: 'ssa_tpl', createdAt: '2026-12-20T09:00:00Z', ...payload };
@@ -727,17 +708,29 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   const script = document.querySelector('[data-sale-sail-call-script]');
   assert.equal(script.open, false, 'call script is collapsed when the lead already has activity');
   assert.match(script.textContent, /Call script — Managed Service Desk — Q3 outbound/);
-  assert.match(script.textContent, /Lead with slow triage and predictable per-user support/);
+  assert.match(script.textContent, /campaign-owned script for Harbour Logistics about Managed Service Desk/);
   assert.match(script.textContent, /Shared inbox pain and slow triage/);
   assert.match(script.textContent, /Shared mailbox and spreadsheets/);
   assert.match(script.textContent, /Two depots with a shared mailbox/);
   assert.match(script.textContent, /Priya owns service operations/);
-  assert.match(script.textContent, /We already have a provider/);
+  assert.match(script.textContent, /Managed desk one-pager/);
+  assert.ok(script.querySelector('[data-sale-sail-info-package-mailto]'), 'info package opens a mailto link');
   const detailText = document.querySelector('[data-sale-sail-lead-detail]').textContent;
   assert.match(detailText, /Best time to call[\s\S]*Tue-Thu 09:00-11:00/);
   assert.match(detailText, /2 attempts/);
   assert.match(detailText, /Company notes:[\s\S]*Two depots with a shared mailbox/);
   assert.match(detailText, /Contact notes:[\s\S]*Priya owns service operations/);
+
+  document.querySelector('[data-sale-sail-edit-script]').click();
+  const scriptModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => scriptModal.querySelector('[data-sale-sail-script-override]'));
+  scriptModal.querySelector('[data-sale-sail-script-override]').value = 'Custom script for {{company}} and {{firstName}}.';
+  scriptModal.querySelector('[data-sale-sail-script-save]').click();
+  await waitFor(() => leadUpdates.length === 1);
+  assert.equal(leadUpdates[0].payload.callScriptOverride, 'Custom script for {{company}} and {{firstName}}.');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-sale-sail-call-script]').textContent.includes('Custom call script'));
+  assert.match(document.querySelector('[data-sale-sail-call-script]').textContent, /Custom script for Harbour Logistics and Priya/);
 
   document.querySelector('[data-sale-sail-suggest-next-action]').click();
   assert.equal(document.querySelector('[data-sale-sail-next-action-type]').value, 'follow_up');
@@ -1027,6 +1020,86 @@ test('Sale Sail campaigns page creates and edits campaign briefs', async () => {
   confirm.click();
   await waitFor(() => deleted.length === 1);
   assert.equal(deleted[0], 'ssm_new');
+});
+
+test('Sale Sail cold calling can edit contact details, edit a non-campaign script and refer to another person', async () => {
+  let lead = {
+    id: 'ssl_edit', companyName: 'Northstar Office Supply', contactName: 'Jordan Reed', email: 'jordan@example.test',
+    phone: '+1-202-555-0101', jobTitle: 'Operations Manager', source: 'outbound_call', status: 'new', rating: 'warm',
+    ownerId: 'usr_demo', estimatedValue: 5000, currency: 'USD', interest: 'Bulk pricing', notes: '', nextStep: '',
+    campaignId: null, campaign: null, callbackAt: null, callbackDue: false, lastContactAt: null,
+    callScriptOverride: '', callAttempts: 0, doNotCall: false, nextActionAt: null, nextActionType: 'call',
+    company: { id: 'ssc_edit', name: 'Northstar Office Supply', website: 'https://northstar.example.test', industry: 'Office Supplies', phone: '', city: 'Denver', country: 'United States', description: 'Local supplier' },
+    contact: { id: 'ssp_edit', name: 'Jordan Reed', email: 'jordan@example.test', phone: '+1-202-555-0101', jobTitle: 'Operations Manager', notes: '' },
+    activities: [],
+  };
+  const makeContactIndex = () => [{ id: lead.id, contactName: lead.contactName, companyName: lead.companyName, email: lead.email, phone: lead.phone, jobTitle: lead.jobTitle, campaignId: lead.campaignId, campaignName: '', callbackAt: null, lastContactAt: null, nextActionAt: null, nextActionType: 'call', doNotCall: false, callbackDue: false }];
+  let queue = { items: [lead], total: 1, scheduledCount: 0, completedCount: 0, waitUntil: null, serverNow: '2026-12-20T09:00:00.000Z', ownerId: 'usr_demo', contacts: makeContactIndex(), permissions: { canManage: true } };
+  const updates = [];
+  const referrals = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailCampaigns: async () => ({ items: [] }),
+    getSaleSailColdCallingQueue: async () => queue,
+    getSaleSailColdCallingLead: async () => lead,
+    updateSaleSailLead: async (id, payload) => {
+      updates.push({ id, payload });
+      lead = { ...lead, ...payload };
+      queue = { ...queue, items: [lead], contacts: makeContactIndex() };
+      return lead;
+    },
+    referSaleSailColdCallingLead: async (id, payload) => {
+      referrals.push({ id, payload });
+      const newLead = {
+        ...lead, id: 'ssl_referred', contactName: payload.contactName, email: payload.email, phone: payload.phone, jobTitle: payload.jobTitle,
+        referrerName: lead.contactName, referrerEmail: lead.email, referrerPhone: lead.phone, activities: [],
+      };
+      queue = { ...queue, items: [newLead, { ...lead, lastContactAt: '2026-12-20T09:05:00.000Z' }], contacts: makeContactIndex() };
+      return { lead: newLead, queue };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/cold-calling', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_edit"]'));
+  const script = document.querySelector('[data-sale-sail-cold-calling] [data-sale-sail-call-script]');
+  assert.ok(script, 'non-campaign cold call has a call script card');
+  assert.equal(script.open, true, 'call script is open when there is no activity yet');
+
+  document.querySelector('[data-sale-sail-edit-script]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-sale-sail-script-override]'));
+  modal.querySelector('[data-sale-sail-script-override]').value = 'Ask about their Denver office supplier needs.';
+  modal.querySelector('[data-sale-sail-script-save]').click();
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].payload.callScriptOverride, 'Ask about their Denver office supplier needs.');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-calling] [data-sale-sail-call-script]').textContent.includes('Custom call script'));
+
+  document.querySelector('[data-sale-sail-cold-edit-contact]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit lead — Northstar Office Supply/);
+  await waitFor(() => modal.querySelector('input[name="jobTitle"]'));
+  modal.querySelector('input[name="jobTitle"]').value = 'COO';
+  modal.querySelector('input[name="phone"]').value = '+1-202-555-0199';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updates.length === 2);
+  assert.equal(updates[1].payload.jobTitle, 'COO');
+  assert.equal(updates[1].payload.phone, '+1-202-555-0199');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-sale-sail-cold-refer]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Refer Jordan Reed to someone else/);
+  await waitFor(() => modal.querySelector('input[name="contactName"]'));
+  modal.querySelector('input[name="contactName"]').value = 'Morgan Referred';
+  modal.querySelector('input[name="jobTitle"]').value = 'Head of Operations';
+  modal.querySelector('input[name="email"]').value = 'morgan@example.test';
+  modal.querySelector('input[name="phone"]').value = '+1-202-555-0188';
+  modal.querySelector('textarea[name="notes"]').value = 'Better person for supplier discussions.';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => referrals.length === 1);
+  assert.equal(referrals[0].id, 'ssl_edit');
+  assert.equal(referrals[0].payload.contactName, 'Morgan Referred');
+  await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_referred"]'));
 });
 
 test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/next, callbacks and import', async () => {

@@ -1,0 +1,49 @@
+{
+  "id": "sale_sail_referral",
+  "title": "Referred to another person",
+  "submitLabel": "Create referred lead",
+  "fields": [
+    {
+      "name": "contactName",
+      "label": "Referred person name",
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter the referred contact name."
+    },
+    {
+      "name": "jobTitle",
+      "label": "Role",
+      "type": "text",
+      "col": 6,
+      "maxLength": 100
+    },
+    {
+      "name": "email",
+      "label": "Email",
+      "type": "email",
+      "col": 6,
+      "required": true,
+      "maxLength": 190,
+      "requiredMessage": "Enter an email address."
+    },
+    {
+      "name": "phone",
+      "label": "Phone",
+      "type": "tel",
+      "col": 6,
+      "maxLength": 60
+    },
+    {
+      "name": "notes",
+      "label": "Referral notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "placeholder": "What were you told about the person and the opportunity?"
+    }
+  ]
+}

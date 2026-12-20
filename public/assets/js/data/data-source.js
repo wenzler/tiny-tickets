@@ -708,6 +708,7 @@ export class HttpDataSource {
   async getSaleSailColdCallingQueue() { return (await this.http.get('/sale-sail/cold-calling')).data; }
   async getSaleSailColdCallingLead(id) { return (await this.http.get(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}`)).data; }
   async postSaleSailColdCallingOutcome(id, payload) { return (await this.http.post(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}/outcome`, payload)).data; }
+  async referSaleSailColdCallingLead(id, payload) { return (await this.http.post(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}/refer`, payload)).data; }
   async importSaleSailContacts(file) {
     const fd = new FormData();
     fd.append('file', file, file.name || 'contacts.csv');

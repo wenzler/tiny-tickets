@@ -273,7 +273,8 @@ final class SaleSailService
         $now = Dates::now();
         $campaign = new SaleSailCampaignDTO(
             Ids::new('ssm'), $ctx->tenant->id, $clean['name'], $clean['product'], $clean['context'],
-            $clean['keyMessages'], $clean['objectionHandling'], $now, $now
+            $clean['keyMessages'], $clean['objectionHandling'], $clean['callScript'], $clean['materials'],
+            $clean['infoPackageSubject'], $clean['infoPackageBody'], $now, $now
         );
         $this->repo->saveCampaign($campaign);
         return $this->campaignView($campaign);
@@ -292,7 +293,8 @@ final class SaleSailService
         }
         $campaign = new SaleSailCampaignDTO(
             $existing->id, $existing->tenantId, $clean['name'], $clean['product'], $clean['context'],
-            $clean['keyMessages'], $clean['objectionHandling'], $existing->createdAt, Dates::now()
+            $clean['keyMessages'], $clean['objectionHandling'], $clean['callScript'], $clean['materials'],
+            $clean['infoPackageSubject'], $clean['infoPackageBody'], $existing->createdAt, Dates::now()
         );
         $this->repo->saveCampaign($campaign);
         return $this->campaignView($campaign);
@@ -312,7 +314,7 @@ final class SaleSailService
         return ['deleted' => true, 'id' => $campaign->id];
     }
 
-    /** @param array<string, mixed> $input @param array<string,string> $errors @return array{name:string,product:string,context:string,keyMessages:string,objectionHandling:string} */
+    /** @param array<string, mixed> $input @param array<string,string> $errors @return array<string, mixed> */
     private function validateCampaign(array $input, array &$errors): array
     {
         $name = trim((string) ($input['name'] ?? ''));
@@ -335,7 +337,43 @@ final class SaleSailService
         if (mb_strlen($objectionHandling) > 5000) {
             $errors['objectionHandling'] = 'Objection handling must be 5000 characters or fewer.';
         }
-        return ['name' => $name, 'product' => $product, 'context' => $context, 'keyMessages' => $keyMessages, 'objectionHandling' => $objectionHandling];
+        $callScript = trim((string) ($input['callScript'] ?? ''));
+        if (mb_strlen($callScript) > 5000) {
+            $errors['callScript'] = 'Call script must be 5000 characters or fewer.';
+        }
+        $infoPackageSubject = trim((string) ($input['infoPackageSubject'] ?? ''));
+        if (mb_strlen($infoPackageSubject) > 200) {
+            $errors['infoPackageSubject'] = 'Info package subject must be 200 characters or fewer.';
+        }
+        $infoPackageBody = trim((string) ($input['infoPackageBody'] ?? ''));
+        if (mb_strlen($infoPackageBody) > 5000) {
+            $errors['infoPackageBody'] = 'Info package body must be 5000 characters or fewer.';
+        }
+        $rawMaterials = $input['materials'] ?? [];
+        $materials = [];
+        if (is_string($rawMaterials)) {
+            foreach (preg_split('/\r\n|\n|\r/', $rawMaterials) ?: [] as $line) {
+                $line = trim($line);
+                if ($line === '') { continue; }
+                $parts = array_map('trim', explode('|', $line, 2));
+                $materials[] = ['label' => $parts[0], 'url' => $parts[1] ?? ''];
+            }
+        } elseif (is_array($rawMaterials)) {
+            foreach ($rawMaterials as $row) {
+                if (is_string($row)) {
+                    $parts = array_map('trim', explode('|', $row, 2));
+                    if ($parts[0] !== '') { $materials[] = ['label' => $parts[0], 'url' => $parts[1] ?? '']; }
+                } elseif (is_array($row)) {
+                    $label = trim((string) ($row['label'] ?? ''));
+                    if ($label !== '') { $materials[] = ['label' => $label, 'url' => trim((string) ($row['url'] ?? ''))]; }
+                }
+            }
+        }
+        return [
+            'name' => $name, 'product' => $product, 'context' => $context, 'keyMessages' => $keyMessages,
+            'objectionHandling' => $objectionHandling, 'callScript' => $callScript, 'materials' => array_slice($materials, 0, 30),
+            'infoPackageSubject' => $infoPackageSubject, 'infoPackageBody' => $infoPackageBody,
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -354,48 +392,79 @@ final class SaleSailService
         return $campaign->toArray() + ['leadCount' => $total, 'openLeadCount' => $open];
     }
 
+    private function mergeScriptPlaceholders(string $text, ?SaleSailCampaignDTO $campaign, SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact): string
+    {
+        $contactName = trim($lead->contactName) !== '' ? trim($lead->contactName) : ($contact?->name ?? '');
+        $firstName = $contactName !== '' ? (explode(' ', $contactName)[0] ?? 'there') : 'there';
+        $map = [
+            'company' => $lead->companyName, 'contact' => $contactName, 'firstName' => $firstName,
+            'email' => $lead->email, 'product' => $campaign?->product ?? '', 'context' => $campaign?->context ?? '',
+            'interest' => $lead->interest, 'currentSolution' => $lead->currentSolution, 'keyPeople' => $lead->keyPeople,
+            'stakeholders' => $lead->stakeholders, 'budget' => $lead->budget, 'timeline' => $lead->timeline,
+            'nextStep' => $lead->nextStep, 'employees' => $lead->employees, 'annualTurnover' => $lead->annualTurnover,
+            'profitTrend' => $lead->profitTrend, 'callReason' => $lead->callReason, 'industry' => $company?->industry ?? '',
+            'city' => $company?->city ?? '', 'country' => $company?->country ?? '',
+        ];
+        return (string) preg_replace_callback('/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/', static fn (array $m): string => (string) ($map[$m[1]] ?? ''), $text);
+    }
+
     /** @return array<int, array{label:string,text:string}> */
     private function callScriptForLead(?SaleSailCampaignDTO $campaign, SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact): array
     {
         $sections = [];
-        $firstName = trim(explode(' ', trim($lead->contactName) !== '' ? trim($lead->contactName) : 'there')[0] ?? 'there');
-        $product = $campaign?->product ?? '';
-        $opener = 'Hi ' . ($firstName !== '' ? $firstName : 'there') . ', ';
-        if ($product !== '') {
-            $opener .= 'I am reaching out about ' . $product . ' for ' . $lead->companyName . '.';
-        } elseif ($lead->callReason !== '') {
-            $opener .= $lead->callReason;
-        } else {
-            $opener .= 'I would like to ask a quick question about ' . $lead->companyName . '.';
+        $contactName = trim($lead->contactName) !== '' ? trim($lead->contactName) : ($contact?->name ?? '');
+        $firstName = $contactName !== '' ? (explode(' ', $contactName)[0] ?? 'there') : 'there';
+        $customScript = trim($lead->callScriptOverride);
+        $campaignScript = trim($campaign?->callScript ?? '');
+        $scriptText = $customScript !== '' ? $customScript : $campaignScript;
+        if ($scriptText !== '') {
+            $sections[] = [
+                'label' => $customScript !== '' ? 'Custom call script' : 'Campaign call script',
+                'text' => $this->mergeScriptPlaceholders($scriptText, $campaign, $lead, $company, $contact),
+            ];
         }
-        $sections[] = ['label' => 'Opener', 'text' => $opener];
-        $why = trim(($campaign?->context ?? '') . (($campaign?->context ?? '') !== '' && $lead->callReason !== '' ? "
-" : '') . $lead->callReason);
-        if ($why !== '') {
-            $sections[] = ['label' => 'Why we are calling', 'text' => $why];
+        if ($scriptText === '') {
+            $product = $campaign?->product ?? '';
+            $opener = 'Hi ' . ($firstName !== '' ? $firstName : 'there') . ', ';
+            if ($product !== '') {
+                $opener .= 'I am reaching out about ' . $product . ' for ' . $lead->companyName . '.';
+            } elseif ($lead->callReason !== '') {
+                $opener .= $lead->callReason;
+            } else {
+                $opener .= 'I would like to ask a quick question about ' . $lead->companyName . '.';
+            }
+            $sections[] = ['label' => 'Opener', 'text' => $opener];
+            $why = trim(($campaign?->context ?? '') . (($campaign?->context ?? '') !== '' && $lead->callReason !== '' ? "\n" : '') . $lead->callReason);
+            if ($why !== '') {
+                $sections[] = ['label' => 'Why we are calling', 'text' => $why];
+            }
         }
         $companyBits = [];
         if (($company?->industry ?? '') !== '') { $companyBits[] = 'Industry: ' . $company->industry; }
+        if ($lead->employees !== '') { $companyBits[] = 'Employees / size: ' . $lead->employees; }
+        if ($lead->annualTurnover !== '') { $companyBits[] = 'Annual turnover: ' . $lead->annualTurnover; }
+        if ($lead->profitTrend !== '') { $companyBits[] = 'Profit trend: ' . $lead->profitTrend; }
         if (($company?->city ?? '') !== '' || ($company?->country ?? '') !== '') {
             $companyBits[] = 'Location: ' . trim(($company?->city ?? '') . ', ' . ($company?->country ?? ''), ', ');
         }
         if (($company?->description ?? '') !== '') { $companyBits[] = $company->description; }
-        if ($lead->currentSolution !== '') { $companyBits[] = 'Current solution: ' . $lead->currentSolution; }
+        if ($lead->companyNotes !== '') { $companyBits[] = 'Company notes: ' . $lead->companyNotes; }
+        if ($lead->currentSolution !== '') { $companyBits[] = 'Current solution / competitor: ' . $lead->currentSolution; }
+        if ($lead->keyPeople !== '') { $companyBits[] = 'Key people: ' . $lead->keyPeople; }
         if ($lead->stakeholders !== '') { $companyBits[] = 'Other stakeholders: ' . $lead->stakeholders; }
         if ($companyBits !== []) {
-            $sections[] = ['label' => 'Company context', 'text' => implode("
-", $companyBits)];
+            $sections[] = ['label' => 'Company profile', 'text' => implode("\n", $companyBits)];
         }
         $personBits = [];
         if (($lead->jobTitle ?: ($contact?->jobTitle ?? '')) !== '') { $personBits[] = 'Role: ' . ($lead->jobTitle ?: $contact?->jobTitle); }
         if (($lead->contactNotes ?: ($contact?->notes ?? '')) !== '') { $personBits[] = 'Contact notes: ' . ($lead->contactNotes ?: $contact?->notes); }
         if ($lead->interest !== '') { $personBits[] = 'Pain / interest: ' . $lead->interest; }
-        if ($lead->timeline !== '') { $personBits[] = 'Timeline: ' . $lead->timeline; }
+        if ($lead->timeline !== '') { $personBits[] = 'Urgency / impact: ' . $lead->timeline; }
         if ($lead->budget !== '') { $personBits[] = 'Budget: ' . $lead->budget; }
         if ($lead->bestCallTime !== '') { $personBits[] = 'Best time to call: ' . $lead->bestCallTime; }
+        if ($lead->referrerName !== '') { $personBits[] = 'Referred by: ' . $lead->referrerName . ($lead->referrerEmail !== '' ? ' (' . $lead->referrerEmail . ')' : ''); }
         if ($personBits !== []) {
-            $sections[] = ['label' => 'Person context', 'text' => implode("
-", $personBits)];
+            $sections[] = ['label' => 'Person context', 'text' => implode("\n", $personBits)];
         }
         if (($campaign?->keyMessages ?? '') !== '') {
             $sections[] = ['label' => 'Key messages', 'text' => $campaign->keyMessages];
@@ -520,6 +589,15 @@ final class SaleSailService
             campaignId: $clean['campaignId'],
             companyNotes: $clean['companyNotes'],
             contactNotes: $clean['contactNotes'],
+            callScriptOverride: $clean['callScriptOverride'],
+            employees: $clean['employees'],
+            annualTurnover: $clean['annualTurnover'],
+            profitTrend: $clean['profitTrend'],
+            keyPeople: $clean['keyPeople'],
+            referrerName: $clean['referrerName'],
+            referrerEmail: $clean['referrerEmail'],
+            referrerPhone: $clean['referrerPhone'],
+            referredFromLeadId: $clean['referredFromLeadId'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -621,6 +699,15 @@ final class SaleSailService
             campaignId: $clean['campaignId'],
             companyNotes: $clean['companyNotes'],
             contactNotes: $clean['contactNotes'],
+            callScriptOverride: $clean['callScriptOverride'],
+            employees: $clean['employees'],
+            annualTurnover: $clean['annualTurnover'],
+            profitTrend: $clean['profitTrend'],
+            keyPeople: $clean['keyPeople'],
+            referrerName: $clean['referrerName'],
+            referrerEmail: $clean['referrerEmail'],
+            referrerPhone: $clean['referrerPhone'],
+            referredFromLeadId: $clean['referredFromLeadId'],
         );
         if ($clean['status'] !== $existing->status && $clean['status'] === 'qualified') {
             $company = $companyId !== null ? $this->repo->findCompany($tenantId, (string) $companyId) : null;
@@ -1439,6 +1526,82 @@ final class SaleSailService
     }
 
     /**
+     * Capture a referral from a cold call: creates a new lead for the referred
+     * person under the same company/campaign and stores the old contact as referrer.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function referColdCall(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireManage($ctx);
+        $old = $this->findOwnedLeadOrFail($ctx, $id);
+        if (in_array($old->status, ['converted', 'disqualified'], true)) {
+            throw HttpException::conflict('Only active cold-call leads can be referred.', 'sale_sail_lead_not_found');
+        }
+        $errors = [];
+        $contactName = trim((string) ($input['contactName'] ?? ''));
+        if (mb_strlen($contactName) < 2 || mb_strlen($contactName) > 120) {
+            $errors['contactName'] = 'Referred contact name must be between 2 and 120 characters.';
+        }
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        if (!Input::isEmail($email)) {
+            $errors['email'] = 'Enter a valid email address for the referred person.';
+        }
+        $phone = trim((string) ($input['phone'] ?? ''));
+        if (mb_strlen($phone) > 60) { $errors['phone'] = 'Phone must be 60 characters or fewer.'; }
+        $jobTitle = trim((string) ($input['jobTitle'] ?? ''));
+        if (mb_strlen($jobTitle) > 100) { $errors['jobTitle'] = 'Role must be 100 characters or fewer.'; }
+        $notes = trim((string) ($input['notes'] ?? ''));
+        if (mb_strlen($notes) > 5000) { $errors['notes'] = 'Referral notes must be 5000 characters or fewer.'; }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $created = $this->createLead($ctx, [
+            'companyName' => $old->companyName, 'contactName' => $contactName, 'email' => $email,
+            'phone' => $phone, 'jobTitle' => $jobTitle, 'source' => 'referral', 'status' => 'new',
+            'rating' => $old->rating, 'ownerId' => $old->ownerId ?: $ctx->user->id,
+            'estimatedValue' => $old->estimatedValue, 'currency' => $old->currency,
+            'campaignId' => $old->campaignId ?? '', 'interest' => $old->interest,
+            'notes' => $notes !== '' ? $notes : ('Referred by ' . $old->contactName . '.'),
+            'bestCallTime' => $old->bestCallTime, 'currentSolution' => $old->currentSolution,
+            'stakeholders' => $old->stakeholders, 'keyPeople' => $old->keyPeople,
+            'employees' => $old->employees, 'annualTurnover' => $old->annualTurnover, 'profitTrend' => $old->profitTrend,
+            'callScriptOverride' => $old->callScriptOverride,
+            'referrerName' => $old->contactName, 'referrerEmail' => $old->email, 'referrerPhone' => $old->phone,
+            'referredFromLeadId' => $old->id,
+        ]);
+        $newLead = $this->repo->findLead($ctx->tenant->id, (string) $created['id']);
+        if ($newLead !== null) {
+            $newLead->referrerName = $old->contactName;
+            $newLead->referrerEmail = $old->email;
+            $newLead->referrerPhone = $old->phone;
+            $newLead->referredFromLeadId = $old->id;
+            $newLead->updatedAt = Dates::now();
+            $this->repo->saveLead($newLead);
+        }
+        $now = Dates::now();
+        $old->lastContactAt = $now;
+        $old->callbackAt = null;
+        $old->nextActionAt = null;
+        $old->nextActionType = '';
+        $old->callAttempts = $old->callAttempts + 1;
+        $old->status = $old->status === 'new' ? 'working' : $old->status;
+        $old->updatedAt = $now;
+        $this->repo->saveLead($old);
+        $this->repo->saveActivity(new SaleSailActivityDTO(
+            Ids::new('ssa'), $ctx->tenant->id, $old->id, null, 'call', 'Referred to ' . $contactName,
+            trim('Referred to ' . $contactName . ($jobTitle !== '' ? ' (' . $jobTitle . ')' : '') . ($phone !== '' ? ' · ' . $phone : '') . ($notes !== '' ? "\n" . $notes : '')),
+            'outbound', null, $now, $ctx->user->id, 'manual', null, $now, $now
+        ));
+        return [
+            'lead' => $newLead !== null ? $this->leadDetail($newLead) : $created,
+            'referredFrom' => $this->leadDetail($old),
+            'queue' => $this->coldCallingQueue($ctx),
+        ];
+    }
+
+    /**
      * Record a cold-call outcome (called, no_answer, callback, not_interested)
      * for one lead in the caller's queue. Callback requires a future callbackAt
      * and removes the lead from the due queue until that time.
@@ -1768,6 +1931,15 @@ final class SaleSailService
                 $existingLead->campaignId = $clean['campaignId'];
                 $existingLead->companyNotes = $clean['companyNotes'];
                 $existingLead->contactNotes = $clean['contactNotes'];
+                $existingLead->callScriptOverride = $clean['callScriptOverride'];
+                $existingLead->employees = $clean['employees'];
+                $existingLead->annualTurnover = $clean['annualTurnover'];
+                $existingLead->profitTrend = $clean['profitTrend'];
+                $existingLead->keyPeople = $clean['keyPeople'];
+                $existingLead->referrerName = $clean['referrerName'];
+                $existingLead->referrerEmail = $clean['referrerEmail'];
+                $existingLead->referrerPhone = $clean['referrerPhone'];
+                $existingLead->referredFromLeadId = $clean['referredFromLeadId'];
                 $existingLead->updatedAt = $now;
                 $this->repo->saveLead($existingLead);
                 $leadsByEmail[$existingLead->email] = $existingLead;
@@ -1799,6 +1971,15 @@ final class SaleSailService
                     campaignId: $clean['campaignId'],
                     companyNotes: $clean['companyNotes'],
                     contactNotes: $clean['contactNotes'],
+                    callScriptOverride: $clean['callScriptOverride'],
+                    employees: $clean['employees'],
+                    annualTurnover: $clean['annualTurnover'],
+                    profitTrend: $clean['profitTrend'],
+                    keyPeople: $clean['keyPeople'],
+                    referrerName: $clean['referrerName'],
+                    referrerEmail: $clean['referrerEmail'],
+                    referrerPhone: $clean['referrerPhone'],
+                    referredFromLeadId: $clean['referredFromLeadId'],
                 );
                 $this->repo->saveLead($lead);
                 $leadsByEmail[$lead->email] = $lead;
@@ -3177,6 +3358,28 @@ final class SaleSailService
         if (mb_strlen($contactNotes) > 5000) {
             $errors['contactNotes'] = 'Contact notes must be 5000 characters or fewer.';
         }
+        $callScriptOverride = trim((string) ($input['callScriptOverride'] ?? $existing?->callScriptOverride ?? ''));
+        if (mb_strlen($callScriptOverride) > 5000) {
+            $errors['callScriptOverride'] = 'Call script override must be 5000 characters or fewer.';
+        }
+        $employees = trim((string) ($input['employees'] ?? $existing?->employees ?? ''));
+        if (mb_strlen($employees) > 120) { $errors['employees'] = 'Employees must be 120 characters or fewer.'; }
+        $annualTurnover = trim((string) ($input['annualTurnover'] ?? $existing?->annualTurnover ?? ''));
+        if (mb_strlen($annualTurnover) > 120) { $errors['annualTurnover'] = 'Annual turnover must be 120 characters or fewer.'; }
+        $profitTrend = trim((string) ($input['profitTrend'] ?? $existing?->profitTrend ?? ''));
+        if (mb_strlen($profitTrend) > 200) { $errors['profitTrend'] = 'Profit trend must be 200 characters or fewer.'; }
+        $keyPeople = trim((string) ($input['keyPeople'] ?? $existing?->keyPeople ?? ''));
+        if (mb_strlen($keyPeople) > 1000) { $errors['keyPeople'] = 'Key people must be 1000 characters or fewer.'; }
+        $referrerName = trim((string) ($input['referrerName'] ?? $existing?->referrerName ?? ''));
+        if (mb_strlen($referrerName) > 160) { $errors['referrerName'] = 'Referrer name must be 160 characters or fewer.'; }
+        $referrerEmail = strtolower(trim((string) ($input['referrerEmail'] ?? $existing?->referrerEmail ?? '')));
+        if ($referrerEmail !== '' && !Input::isEmail($referrerEmail)) { $errors['referrerEmail'] = 'Enter a valid referrer email address.'; }
+        $referrerPhone = trim((string) ($input['referrerPhone'] ?? $existing?->referrerPhone ?? ''));
+        if (mb_strlen($referrerPhone) > 60) { $errors['referrerPhone'] = 'Referrer phone must be 60 characters or fewer.'; }
+        $referredFromLeadId = array_key_exists('referredFromLeadId', $input)
+            ? trim((string) ($input['referredFromLeadId'] ?? ''))
+            : ($existing?->referredFromLeadId ?? '');
+        $referredFromLeadId = $referredFromLeadId !== '' ? $referredFromLeadId : null;
         return [
             'companyName' => $companyName,
             'contactName' => $contactName,
@@ -3206,6 +3409,15 @@ final class SaleSailService
             'campaignId' => $campaignId !== '' ? $campaignId : null,
             'companyNotes' => $companyNotes,
             'contactNotes' => $contactNotes,
+            'callScriptOverride' => $callScriptOverride,
+            'employees' => $employees,
+            'annualTurnover' => $annualTurnover,
+            'profitTrend' => $profitTrend,
+            'keyPeople' => $keyPeople,
+            'referrerName' => $referrerName,
+            'referrerEmail' => $referrerEmail,
+            'referrerPhone' => $referrerPhone,
+            'referredFromLeadId' => $referredFromLeadId,
         ];
     }
 
@@ -3753,6 +3965,10 @@ final class SaleSailService
             'lead.nextActionType' => $lead->nextActionType,
             'lead.currentSolution' => $lead->currentSolution,
             'lead.stakeholders' => $lead->stakeholders,
+            'lead.employees' => $lead->employees,
+            'lead.annualTurnover' => $lead->annualTurnover,
+            'lead.profitTrend' => $lead->profitTrend,
+            'lead.keyPeople' => $lead->keyPeople,
             default => '',
         };
     }
@@ -3922,6 +4138,10 @@ final class SaleSailService
         if (array_key_exists('lead.stakeholders', $values)) {
             $lead->stakeholders = $values['lead.stakeholders'];
         }
+        if (array_key_exists('lead.employees', $values)) { $lead->employees = $values['lead.employees']; }
+        if (array_key_exists('lead.annualTurnover', $values)) { $lead->annualTurnover = $values['lead.annualTurnover']; }
+        if (array_key_exists('lead.profitTrend', $values)) { $lead->profitTrend = $values['lead.profitTrend']; }
+        if (array_key_exists('lead.keyPeople', $values)) { $lead->keyPeople = $values['lead.keyPeople']; }
     }
 
     /**
