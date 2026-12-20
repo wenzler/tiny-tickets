@@ -1412,15 +1412,34 @@ test('change rejection, resubmission, cancellation, self-approval and overview h
     ok(in_array($chgA->reference, $upcomingRefs, true), 'owner sees A via her own CI B');
     ok(!in_array($chgD->reference, $upcomingRefs, true), 'cancelled changes are hidden from the basic overview');
 
-    // F: a change manager cannot approve or reject their own change; a master admin can.
+    // F: sole eligible change manager may self-approve with audit; a peer change manager blocks it.
     $chgF = $app->changeService->create($changeManagerCtx, changePayload([$changeCiB->id], '2027-04-01T10:00:00Z', '2027-04-01T11:00:00Z', ['title' => 'Database backup retention change', 'type' => 'standard', 'risk' => 'low']));
     $chgF = $app->changeService->submit($changeManagerCtx, $chgF->id);
-    expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgF->id, []), 403, 'cannot_approve_own_change');
-    expectHttp(fn () => $app->changeService->reject($changeManagerCtx, $chgF->id, ['reason' => 'Trying to reject own change']), 403, 'cannot_approve_own_change');
-    $chgF = $app->changeService->approve($adminCtx, $chgF->id, []);
+    $chgF = $app->changeService->approve($changeManagerCtx, $chgF->id, ['note' => 'Sole change manager approval']);
     same('approved', $chgF->status);
-    same($adminCtx->user->id, $chgF->decidedById);
+    same($changeManagerUser->id, $chgF->decidedById);
+    $chgFDetail = $app->changeService->show($changeManagerCtx, $chgF->id);
+    same(true, $chgFDetail['selfApproved'] ?? null, 'sole change manager self-approval is flagged in the change detail');
+    $approvedEvent = array_values(array_filter($chgFDetail['events'], static fn (array $e): bool => ($e['type'] ?? '') === 'change_approved'))[0] ?? null;
+    ok($approvedEvent !== null && ($approvedEvent['meta']['selfApproved'] ?? false) === true && ($approvedEvent['meta']['soleApprover'] ?? false) === true, 'change approval event records sole-approver self-approval metadata');
     expectHttp(fn () => $app->changeService->reject($changeManagerCtx, $chgF->id, ['reason' => 'Too late now']), 409, 'change_not_pending_approval');
+
+    // Add a second active change manager: self-approval is now blocked, self-rejection stays allowed.
+    $secondManager = $app->userService->create($adminCtx, [
+        'name' => 'Nadia Change Manager', 'email' => 'nadia@northwind.example', 'title' => 'Change Manager',
+        'role' => 'app:tiny_tickets:change_manager', 'password' => 'Str0ngPassword!123',
+    ]);
+    $secondManagerCtx = $app->auth->contextForUser($secondManager);
+    $chgG = $app->changeService->create($changeManagerCtx, changePayload([$changeCiB->id], '2027-04-02T10:00:00Z', '2027-04-02T11:00:00Z', ['title' => 'Second manager peer review', 'type' => 'standard', 'risk' => 'low']));
+    $chgG = $app->changeService->submit($changeManagerCtx, $chgG->id);
+    expectHttp(fn () => $app->changeService->approve($changeManagerCtx, $chgG->id, []), 403, 'cannot_approve_own_change');
+    $ownRejected = $app->changeService->create($changeManagerCtx, changePayload([$changeCiB->id], '2027-04-03T10:00:00Z', '2027-04-03T11:00:00Z', ['title' => 'Self reject allowed', 'type' => 'standard', 'risk' => 'low']));
+    $ownRejected = $app->changeService->submit($changeManagerCtx, $ownRejected->id);
+    $ownRejected = $app->changeService->reject($changeManagerCtx, $ownRejected->id, ['reason' => 'Withdrawing my own request']);
+    same('rejected', $ownRejected->status, 'requesters may reject their own change');
+    $chgG = $app->changeService->approve($adminCtx, $chgG->id, []);
+    same('approved', $chgG->status);
+    same($adminCtx->user->id, $chgG->decidedById);
 
     // A starts now and completes; it moves from upcoming to past.
     $chgA = $app->changeService->start($changeAgentCtx, $chgA->id);
@@ -1431,8 +1450,8 @@ test('change rejection, resubmission, cancellation, self-approval and overview h
     $overview = $app->changeService->overview($changeAgentCtx);
     same('full', $overview['scope']);
     same(0, $overview['counts']['current']);
-    same(2, $overview['counts']['upcoming']);
-    same(4, $overview['counts']['past']);
+    same(3, $overview['counts']['upcoming']);
+    same(5, $overview['counts']['past']);
     $upcomingRefs = array_column($overview['upcoming'], 'reference');
     $pastRefs = array_column($overview['past'], 'reference');
     ok(in_array($chgE->reference, $upcomingRefs, true) && in_array($chgF->reference, $upcomingRefs, true));
@@ -9488,7 +9507,7 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
     $rejected = $app->drawerService->workflow($erinCtx, $pageId, ['action' => 'reject', 'note' => 'Needs more detail']);
     same('changes_requested', $rejected['revision']['status']);
 
-    // Publisher self-approval is not allowed for normal content; drawer admin self-approval is allowed and audited.
+    // Publisher self-approval is not allowed; a drawer admin with another eligible admin peer is also blocked.
     $bobPage = $app->drawerService->createNode($bobCtx, $drawer['id'], [
         'type' => 'page', 'title' => 'Publisher self test', 'markdown' => 'Publisher draft',
     ]);
@@ -9502,12 +9521,13 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
     ]);
     $carolPageId = $carolPage['node']['id'];
     $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'submit']);
-    $selfApproved = $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'approve', 'note' => 'My own page']);
-    same(true, $selfApproved['revision']['approval']['selfApproved']);
+    expectHttp(fn () => $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'approve']), 403, 'forbidden');
+    $selfApproved = $app->drawerService->workflow($tessaCtx, $carolPageId, ['action' => 'approve', 'note' => 'Approved by another admin']);
+    same(false, $selfApproved['revision']['approval']['selfApproved']);
     $carolPublished = $app->drawerService->workflow($carolCtx, $carolPageId, ['action' => 'publish']);
     same('published', $carolPublished['revision']['status']);
 
-    // Restricted content: only drawer admin/higher can approve; admin author may self-approve.
+    // Restricted content: only drawer admin/higher can approve; admin self-approval is blocked while another admin exists.
     $restrictedPage = $app->drawerService->createNode($aliceCtx, $drawer['id'], [
         'type' => 'page', 'title' => 'Restricted content', 'markdown' => 'Restricted draft', 'restricted' => true,
     ]);
@@ -9523,8 +9543,9 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
         'type' => 'page', 'title' => 'Admin restricted self', 'markdown' => 'Admin restricted draft', 'restricted' => true,
     ]);
     $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'submit']);
-    $adminSelf = $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'approve', 'note' => 'Owner sign-off']);
-    same(true, $adminSelf['revision']['approval']['selfApproved']);
+    expectHttp(fn () => $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'approve']), 403, 'forbidden');
+    $adminSelf = $app->drawerService->workflow($tessaCtx, $adminRestricted['node']['id'], ['action' => 'approve', 'note' => 'Second admin sign-off']);
+    same(false, $adminSelf['revision']['approval']['selfApproved']);
     $adminPublished = $app->drawerService->workflow($carolCtx, $adminRestricted['node']['id'], ['action' => 'publish']);
     same('published', $adminPublished['revision']['status']);
 
@@ -9595,7 +9616,7 @@ test('Doc Drawer node ACL overrides enforce restrict-only inheritance, effective
     $rootPageId = $rootPage['node']['id'];
     foreach ([$childId, $rootPageId] as $publishId) {
         $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'submit', 'note' => 'Publish for node ACL test']);
-        $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'approve', 'note' => 'Approved fixture']);
+        $app->drawerService->workflow($adminCtxU, $publishId, ['action' => 'approve', 'note' => 'Approved fixture']);
         $app->drawerService->workflow($tessaCtx, $publishId, ['action' => 'publish']);
     }
 
@@ -9919,9 +9940,13 @@ test('shared tasks/checklists and approval chains work across parent records', f
     same('approved', $step2['approval']['status']);
     $selfReq = $app->approvalService->create($tctx, [
         'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Self approval check', 'mode' => 'single',
+        'allowSelfApproval' => true,
         'steps' => [['name' => 'Tenant admin self', 'approverType' => 'user', 'approverId' => $tenantAdmin->id]],
     ]);
-    expectHttp(fn () => $app->approvalService->decide($tctx, $selfReq['approval']['id'], ['action' => 'approve']), 403, 'forbidden');
+    same(false, $selfReq['approval']['allowSelfApproval'], 'requester cannot opt out of the self-approval policy');
+    $selfApproval = $app->approvalService->decide($tctx, $selfReq['approval']['id'], ['action' => 'approve', 'note' => 'Sole user-step approver']);
+    same('approved', $selfApproval['approval']['status']);
+    same(true, $selfApproval['approval']['steps'][0]['selfApproved'] ?? false, 'sole approver self-approval is flagged on the approval step');
 
     $reject = $app->approvalService->create($tctx, [
         'parentType' => 'ticket', 'parentId' => $ticketId, 'chainName' => 'Rejection check', 'mode' => 'all',
@@ -14401,6 +14426,245 @@ test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owne
             @unlink($path);
         }
     }
+});
+
+test('approval policy allows audited sole-approver self-approval, blocks peers and honours strict four-eyes', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Policy Workspace ' . $tag, 'slug' => 'policy-' . strtolower($tag),
+        'supportEmail' => 'desk@policy.example', 'timezone' => 'UTC',
+    ]);
+    same(false, $tenant->strictFourEyes, 'strict four-eyes defaults to off for new tenants');
+    $ctxT = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    foreach (['tiny_tickets', 'sale_sail', 'doc_drawer'] as $plugin) {
+        $app->workspacePlugins->setEnabled($ctxT, $plugin, true);
+    }
+    $policyGroup = $app->groupService->create($ctxT, ['name' => 'Policy Service Desk ' . $tag, 'description' => 'Policy verification queue']);
+    $mkUser = function (string $key, array $roles, array $extra = []) use ($app, $ctxT, $tag): \TinyTickets\Dto\UserDTO {
+        return $app->userService->create($ctxT, array_merge([
+            'name' => ucfirst($key) . ' Policy ' . $tag,
+            'email' => strtolower($key) . '.policy.' . strtolower($tag) . '@policy.example',
+            'password' => 'Str0ngPassword!123',
+            'roles' => $roles,
+            'active' => true,
+        ], $extra));
+    };
+    $manager = $mkUser('manager', ['app:sale_sail:sales_manager']);
+    $managerCtx = $app->auth->contextForUser($manager);
+    $serviceManager = $mkUser('svcmanager', ['app:sale_sail:sales_manager'], ['accountType' => 'service']);
+    $changeManager = $mkUser('change', ['app:tiny_tickets:change_manager']);
+    $changeCtx = $app->auth->contextForUser($changeManager);
+    $drawerAdmin = $mkUser('drawer', ['app:doc_drawer:drawer_admin']);
+    $drawerCtx = $app->auth->contextForUser($drawerAdmin);
+    $serviceRequestManager = $mkUser('srmgr', ['app:tiny_tickets:service_request_manager']);
+    $srMgrCtx = $app->auth->contextForUser($serviceRequestManager);
+    $staff = $mkUser('staff', ['app:tiny_tickets:incident_coordinator']);
+    $staffCtx = $app->auth->contextForUser($staff);
+    $refresh = static function (string $userId) use ($app): \TinyTickets\Dto\AuthContextDTO {
+        $user = $app->usersRepo->findById($userId);
+        if ($user === null) {
+            throw new RuntimeException('Policy test user missing: ' . $userId);
+        }
+        return $app->auth->contextForUser($user);
+    };
+
+    // Tenant strict four-eyes setting persists, is exposed and travels in tenant bundles.
+    $tenant = $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    same(true, $tenant->strictFourEyes);
+    same(true, $app->tenantsRepo->find($tenant->id)?->strictFourEyes);
+    same(true, (new \TinyTickets\Transformers\TenantTransformer())->toApi($tenant, true)['strictFourEyes'] ?? null);
+    $export = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'blueprint']);
+    same(true, $export['sections']['tenant']['strictFourEyes'] ?? null, 'tenant export carries the strict four-eyes setting');
+    $tenant = $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    same(false, $tenant->strictFourEyes);
+
+    // --- Sale Sail offers: sole human manager (service account excluded) may self-approve; strict and peers block it.
+    $lead = $app->saleSailService->createLead($managerCtx, [
+        'companyName' => 'Policy Prospect ' . $tag, 'contactName' => 'Alex Policy',
+        'email' => 'alex.' . $tag . '@prospect.example', 'source' => 'outbound_call', 'status' => 'new',
+    ]);
+    $opportunity = $app->saleSailService->createOpportunity($managerCtx, [
+        'name' => 'Policy managed desk ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'proposal',
+        'amount' => 12000, 'currency' => 'EUR', 'probability' => 50,
+    ]);
+    $offer = $app->saleSailService->createOffer($managerCtx, [
+        'title' => 'Sole offer ' . $tag, 'amount' => 12000, 'currency' => 'EUR', 'offerType' => 'preliminary',
+        'bodyText' => 'Offer wording for sole manager self-approval.', 'opportunityId' => $opportunity['id'],
+    ]);
+    $app->saleSailService->submitOffer($managerCtx, $offer['id']);
+    $offers = $app->saleSailService->offers($managerCtx, ['opportunityId' => $opportunity['id']])['items'];
+    $pendingOffer = firstById($offers, $offer['id']);
+    same(true, $pendingOffer['permissions']['canApprove'] ?? null, 'sole manager sees Approve on their own offer');
+    same(true, $pendingOffer['permissions']['selfApprovalSole'] ?? null);
+    $approvedOffer = $app->saleSailService->approveOffer($managerCtx, $offer['id'], ['decisionNote' => 'Sole approver self approval']);
+    same('prepared', $approvedOffer['status']);
+    same($manager->id, $approvedOffer['decidedById']);
+    same(true, $approvedOffer['selfApproved'] ?? null, 'sale sail offer view flags sole-approver self-approval');
+    $offerActivities = array_values(array_filter($app->saleSailService->leadShow($managerCtx, $lead['id'])['activities'] ?? [], static fn (array $a): bool => ($a['source'] ?? '') === 'offer_approval' && str_contains((string) ($a['body'] ?? ''), 'Self-approved as the sole eligible approver')));
+    ok(count($offerActivities) >= 1, 'sale sail approval activity records sole-approver self-approval');
+
+    $strictOffer = $app->saleSailService->createOffer($managerCtx, [
+        'title' => 'Strict offer ' . $tag, 'amount' => 13000, 'currency' => 'EUR', 'offerType' => 'preliminary',
+        'bodyText' => 'Strict policy offer wording.', 'opportunityId' => $opportunity['id'],
+    ]);
+    $app->saleSailService->submitOffer($managerCtx, $strictOffer['id']);
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    $managerCtx = $refresh($manager->id);
+    $strictView = firstById($app->saleSailService->offers($managerCtx, ['opportunityId' => $opportunity['id']])['items'], $strictOffer['id']);
+    same(false, $strictView['permissions']['canApprove'] ?? null, 'strict four-eyes hides Approve even for the sole manager');
+    same(true, $strictView['permissions']['selfApprovalBlocked'] ?? null);
+    expectHttp(fn () => $app->saleSailService->approveOffer($managerCtx, $strictOffer['id'], []), 409, 'offer_self_approval_forbidden');
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    $managerCtx = $refresh($manager->id);
+    $manager2 = $mkUser('manager2', ['app:sale_sail:sales_manager']);
+    $manager2Ctx = $app->auth->contextForUser($manager2);
+    expectHttp(fn () => $app->saleSailService->approveOffer($managerCtx, $strictOffer['id'], []), 409, 'offer_self_approval_forbidden');
+    same('prepared', $app->saleSailService->approveOffer($manager2Ctx, $strictOffer['id'], [])['status'], 'another sales manager approves once strict mode is off');
+
+    // --- Tiny Tickets changes: sole change manager may self-approve; strict and peers block it.
+    $ci = $app->assetService->create($ctxT, [
+        'name' => 'Policy Change CI ' . $tag, 'type' => 'service', 'criticality' => 'medium', 'environment' => 'test',
+    ]);
+    $chg = $app->changeService->create($changeCtx, changePayload([$ci->id], '2030-05-01T10:00:00Z', '2030-05-01T11:00:00Z', ['title' => 'Sole policy change ' . $tag]));
+    $chg = $app->changeService->submit($changeCtx, $chg->id);
+    $approvedChange = $app->changeService->approve($changeCtx, $chg->id, ['note' => 'Sole change manager self approval']);
+    same('approved', $approvedChange->status);
+    same($changeManager->id, $approvedChange->decidedById);
+    same(true, $app->changeService->show($changeCtx, $chg->id)['selfApproved'] ?? null);
+
+    $strictChg = $app->changeService->create($changeCtx, changePayload([$ci->id], '2030-05-02T10:00:00Z', '2030-05-02T11:00:00Z', ['title' => 'Strict policy change ' . $tag]));
+    $strictChg = $app->changeService->submit($changeCtx, $strictChg->id);
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    $changeCtx = $refresh($changeManager->id);
+    expectHttp(fn () => $app->changeService->approve($changeCtx, $strictChg->id, []), 403, 'cannot_approve_own_change');
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    $changeCtx = $refresh($changeManager->id);
+    $changePeer = $mkUser('changepeer', ['app:tiny_tickets:change_manager']);
+    $changePeerCtx = $app->auth->contextForUser($changePeer);
+    expectHttp(fn () => $app->changeService->approve($changeCtx, $strictChg->id, []), 403, 'cannot_approve_own_change');
+    same('approved', $app->changeService->approve($changePeerCtx, $strictChg->id, ['note' => 'Peer change manager approval'])->status);
+
+    // --- Doc Drawer: sole drawer admin may self-approve; strict and peers block it.
+    $drawer = $app->drawerService->createDrawer($drawerCtx, [
+        'key' => 'P' . strtoupper($tag), 'name' => 'Policy Drawer ' . $tag, 'visibility' => 'tenant',
+    ]);
+    $page = $app->drawerService->createNode($drawerCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Sole drawer page ' . $tag, 'markdown' => '# Sole drawer page',
+    ]);
+    $app->drawerService->workflow($drawerCtx, $page['node']['id'], ['action' => 'submit']);
+    $drawerApproved = $app->drawerService->workflow($drawerCtx, $page['node']['id'], ['action' => 'approve', 'note' => 'Sole drawer admin approval']);
+    same('approved', $drawerApproved['revision']['status'] ?? null);
+    same(true, $drawerApproved['revision']['approval']['selfApproved'] ?? null, 'drawer sole admin self-approval is audited');
+
+    $strictDrawerPage = $app->drawerService->createNode($drawerCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Strict drawer page ' . $tag, 'markdown' => '# Strict drawer page',
+    ]);
+    $app->drawerService->workflow($drawerCtx, $strictDrawerPage['node']['id'], ['action' => 'submit']);
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    $drawerCtx = $refresh($drawerAdmin->id);
+    expectHttp(fn () => $app->drawerService->workflow($drawerCtx, $strictDrawerPage['node']['id'], ['action' => 'approve']), 403, 'forbidden');
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    $drawerCtx = $refresh($drawerAdmin->id);
+    $drawerPublisher = $mkUser('drawerpub', ['app:doc_drawer:drawer_publisher']);
+    $drawerPublisherCtx = $app->auth->contextForUser($drawerPublisher);
+    expectHttp(fn () => $app->drawerService->workflow($drawerCtx, $strictDrawerPage['node']['id'], ['action' => 'approve']), 403, 'forbidden');
+    same('approved', $app->drawerService->workflow($drawerPublisherCtx, $strictDrawerPage['node']['id'], ['action' => 'approve', 'note' => 'Publisher approval'])['revision']['status'] ?? null);
+
+    // --- Approval chains: step-level eligibility, requester flag cannot opt out, strict blocks sole approver.
+    $ticket = $app->ticketService->create($staffCtx, [
+        'title' => 'Policy approval ticket ' . $tag, 'description' => 'Ticket used for approval chain policy verification.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+    ]);
+    $roleApproval = $app->approvalService->create($changeCtx, [
+        'parentType' => 'change', 'parentId' => $chg->id, 'chainName' => 'Change manager role policy ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Change manager role', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:change_manager']],
+    ]);
+    expectHttp(fn () => $app->approvalService->decide($changeCtx, $roleApproval['approval']['id'], ['action' => 'approve']), 403, 'forbidden');
+    same('approved', $app->approvalService->decide($changePeerCtx, $roleApproval['approval']['id'], ['action' => 'approve'])['approval']['status'] ?? null, 'peer change manager decides role-step approval');
+
+    $userApproval = $app->approvalService->create($changeCtx, [
+        'parentType' => 'change', 'parentId' => $chg->id, 'chainName' => 'Sole user-step policy ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Sole user step', 'approverType' => 'user', 'approverId' => $changeManager->id]],
+    ]);
+    $userStepDecided = $app->approvalService->decide($changeCtx, $userApproval['approval']['id'], ['action' => 'approve', 'note' => 'Sole user-step approval']);
+    same('approved', $userStepDecided['approval']['status']);
+    same(true, $userStepDecided['approval']['steps'][0]['selfApproved'] ?? null, 'sole user-step self-approval is flagged');
+    $reloadedApproval = $app->approvalsRepo->find($tenant->id, $userApproval['approval']['id']);
+    ok($reloadedApproval !== null && (($reloadedApproval->steps[0]['selfApproved'] ?? false) === true), 'self-approved step flag persists across reload');
+
+    $strictApproval = $app->approvalService->create($changeCtx, [
+        'parentType' => 'change', 'parentId' => $chg->id, 'chainName' => 'Strict user-step policy ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Strict sole user step', 'approverType' => 'user', 'approverId' => $changeManager->id]],
+    ]);
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    $changeCtx = $refresh($changeManager->id);
+    expectHttp(fn () => $app->approvalService->decide($changeCtx, $strictApproval['approval']['id'], ['action' => 'approve']), 403, 'forbidden');
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    $changeCtx = $refresh($changeManager->id);
+    same('approved', $app->approvalService->decide($changeCtx, $strictApproval['approval']['id'], ['action' => 'approve'])['approval']['status'] ?? null);
+
+    $staff2 = $mkUser('staff2', ['app:tiny_tickets:incident_coordinator']);
+    $roleOptOut = $app->approvalService->create($staffCtx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'chainName' => 'Requester opt-out attempt ' . $tag, 'mode' => 'single',
+        'allowSelfApproval' => true,
+        'steps' => [['name' => 'Incident coordinator role', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_coordinator']],
+    ]);
+    same(false, $roleOptOut['approval']['allowSelfApproval'], 'requester cannot opt out of the approval policy');
+    expectHttp(fn () => $app->approvalService->decide($staffCtx, $roleOptOut['approval']['id'], ['action' => 'approve']), 403, 'forbidden');
+
+    // --- Service requests direct approval: sole manager self-approval allowed and audited; strict and peers block it.
+    $request = $app->serviceRequestService->create($srMgrCtx, [
+        'title' => 'Policy service request ' . $tag, 'description' => 'Request used to verify direct approval self-approval policy.',
+        'catalogItem' => 'other', 'priority' => 'low', 'supportGroupId' => $policyGroup->id,
+    ]);
+    $approvedRequest = $app->serviceRequestService->action($srMgrCtx, $request->id, ['action' => 'approve', 'note' => 'Sole service manager approval']);
+    same('approved', $approvedRequest->status);
+    $requestEvents = array_column($app->serviceRequestService->show($srMgrCtx, $request->id)['events'] ?? [], null, 'type');
+    ok(($requestEvents['service_request_approved']['meta']['selfApproved'] ?? false) === true, 'sole service request self-approval is audited');
+
+    $strictRequest = $app->serviceRequestService->create($srMgrCtx, [
+        'title' => 'Strict policy service request ' . $tag, 'description' => 'Request used to verify strict four-eyes blocks direct self-approval.',
+        'catalogItem' => 'other', 'priority' => 'low', 'supportGroupId' => $policyGroup->id,
+    ]);
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => true]);
+    $srMgrCtx = $refresh($serviceRequestManager->id);
+    expectHttp(fn () => $app->serviceRequestService->action($srMgrCtx, $strictRequest->id, ['action' => 'approve', 'note' => 'Blocked']), 403, 'cannot_approve_own_request');
+    $app->tenantService->update($adminCtx, $tenant->id, ['strictFourEyes' => false]);
+    $srMgrCtx = $refresh($serviceRequestManager->id);
+    $srManager2 = $mkUser('srmgr2', ['app:tiny_tickets:service_request_manager']);
+    $srMgr2Ctx = $app->auth->contextForUser($srManager2);
+    expectHttp(fn () => $app->serviceRequestService->action($srMgrCtx, $strictRequest->id, ['action' => 'approve', 'note' => 'Blocked']), 403, 'cannot_approve_own_request');
+    same('approved', $app->serviceRequestService->action($srMgr2Ctx, $strictRequest->id, ['action' => 'approve', 'note' => 'Peer manager approval'])->status);
+
+    // Offline migration adds strictFourEyes and normalises legacy approval self-approval flags.
+    $migDir = sys_get_temp_dir() . '/tt-approval-migration-' . bin2hex(random_bytes(4));
+    mkdir($migDir . '/tenants/ten_legacy', 0770, true);
+    file_put_contents($migDir . '/tenants.json', json_encode(['version' => 1, 'items' => [['id' => 'ten_legacy', 'name' => 'Legacy Tenant', 'slug' => 'legacy']]]));
+    file_put_contents($migDir . '/tenants/ten_legacy/approvals.json', json_encode(['version' => 1, 'items' => [['id' => 'apr_legacy', 'preventSelfApproval' => false, 'allowSelfApproval' => true, 'steps' => []]]]));
+    $script = dirname(__DIR__) . '/bin/migrate-tenant-approval-policy';
+    $migOut = [];
+    $migCode = 0;
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($migDir) . ' --dry-run 2>&1', $migOut, $migCode);
+    same(0, $migCode, 'approval policy migration dry-run exits cleanly');
+    ok(str_contains(implode("\n", $migOut), 'Tenant records changed: 1') && str_contains(implode("\n", $migOut), 'Approval records changed: 1'), 'dry-run reports pending tenant and approval changes');
+    ok(!array_key_exists('strictFourEyes', json_decode((string) file_get_contents($migDir . '/tenants.json'), true)['items'][0] ?? []), 'dry-run leaves tenants.json untouched');
+    $migOut = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut, $migCode);
+    same(0, $migCode, 'approval policy migration applies cleanly');
+    same(false, json_decode((string) file_get_contents($migDir . '/tenants.json'), true)['items'][0]['strictFourEyes'] ?? null, 'migration adds strictFourEyes false to legacy tenant rows');
+    $migratedApproval = json_decode((string) file_get_contents($migDir . '/tenants/ten_legacy/approvals.json'), true)['items'][0] ?? [];
+    same(true, $migratedApproval['preventSelfApproval'] ?? null, 'migration enables preventSelfApproval');
+    same(false, $migratedApproval['allowSelfApproval'] ?? null, 'migration removes requester self-approval opt-out');
+    $migOut2 = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($migDir) . ' 2>&1', $migOut2, $migCode);
+    same(0, $migCode, 'approval policy migration is idempotent');
+    ok(str_contains(implode("\n", $migOut2), 'Tenant records changed: 0') && str_contains(implode("\n", $migOut2), 'Approval records changed: 0'), 'second migration run changes nothing');
+    @unlink($migDir . '/tenants/ten_legacy/approvals.json');
+    @rmdir($migDir . '/tenants/ten_legacy');
+    @rmdir($migDir . '/tenants');
+    @unlink($migDir . '/tenants.json');
+    @rmdir($migDir);
 });
 
 echo "\n----------------------------------------\n";

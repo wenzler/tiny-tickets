@@ -40,6 +40,7 @@ final class SaleSailService
         private readonly ?SaleSailMailService $mail = null,
         private readonly ?WorkspacePluginService $plugins = null,
         private readonly ?AttachmentService $attachments = null,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {
     }
 
@@ -1305,8 +1306,9 @@ final class SaleSailService
         if ($offer->status !== 'pending_approval') {
             throw new HttpException(409, 'offer_not_pending_approval', 'Only offers waiting for approval can be approved.');
         }
-        if ($offer->submittedById !== null && $offer->submittedById === $ctx->user->id) {
-            throw new HttpException(409, 'offer_self_approval_forbidden', 'You cannot approve an offer you submitted yourself.');
+        $verdict = $this->offerSelfApprovalVerdict($ctx, $offer);
+        if ($verdict['self'] && $verdict['blocked']) {
+            throw new HttpException(409, 'offer_self_approval_forbidden', 'You cannot approve an offer you submitted yourself. Another sales manager or approver must review it.');
         }
         $note = trim((string) ($input['decisionNote'] ?? $input['note'] ?? ''));
         if (mb_strlen($note) > 1000) {
@@ -1319,7 +1321,7 @@ final class SaleSailService
         $offer->decisionNote = $note;
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
-        $this->recordOfferApprovalActivity($ctx, $offer, 'approved', $now, $note);
+        $this->recordOfferApprovalActivity($ctx, $offer, 'approved', $now, $note, $verdict['self'] && $verdict['soleApprover']);
         return $this->offerView($offer, $ctx);
     }
 
@@ -4650,18 +4652,30 @@ final class SaleSailService
             }
         }
         $row['attachments'] = $attachmentRows;
+        $row['selfApproved'] = $offer->decidedById !== null
+            && $offer->submittedById !== null
+            && $offer->decidedById === $offer->submittedById;
         if ($ctx !== null) {
             $isApprover = $this->canApproveOffers($ctx);
             $manageable = $this->offerManageableBy($ctx, $offer);
             $editable = $manageable && in_array($offer->status, ['draft', 'changes_requested'], true);
+            $selfBlocked = false;
+            $selfSole = false;
+            if ($isApprover && $offer->status === 'pending_approval'
+                && $offer->submittedById !== null && $offer->submittedById === $ctx->user->id) {
+                $verdict = $this->offerSelfApprovalVerdict($ctx, $offer);
+                $selfBlocked = $verdict['blocked'];
+                $selfSole = $verdict['soleApprover'];
+            }
             $row['permissions'] = [
                 'canEdit' => $editable,
                 'canDelete' => $manageable && $offer->status !== 'pending_approval'
                     && ($isApprover || in_array($offer->status, ['draft', 'changes_requested'], true)),
                 'canSubmit' => $manageable && in_array($offer->status, ['draft', 'changes_requested'], true),
-                'canApprove' => $isApprover && $offer->status === 'pending_approval'
-                    && ($offer->submittedById === null || $offer->submittedById !== $ctx->user->id),
+                'canApprove' => $isApprover && $offer->status === 'pending_approval' && !$selfBlocked,
                 'canRequestChanges' => $isApprover && $offer->status === 'pending_approval',
+                'selfApprovalSole' => $selfSole,
+                'selfApprovalBlocked' => $selfBlocked,
                 'canSendOffer' => ($manageable || $isApprover) && $offer->status === 'prepared',
                 'canMarkAccepted' => ($manageable || $isApprover) && $offer->status === 'sent',
                 'canMarkDeclined' => ($manageable || $isApprover) && in_array($offer->status, ['prepared', 'sent'], true),
@@ -5499,6 +5513,24 @@ final class SaleSailService
         return $ctx->can('app:sale_sail:offers.approve');
     }
 
+    /** @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */
+    private function offerSelfApprovalVerdict(AuthContextDTO $ctx, SaleSailOfferDTO $offer): array
+    {
+        $isSelf = $offer->submittedById !== null && $offer->submittedById === $ctx->user->id;
+        if ($this->approvalPolicy !== null) {
+            return $this->approvalPolicy->verdict($ctx, $isSelf, 'app:sale_sail:offers.approve');
+        }
+        $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
+        return [
+            'self' => $isSelf,
+            'allowed' => !$isSelf,
+            'blocked' => $isSelf,
+            'soleApprover' => false,
+            'strict' => $strict,
+            'peerCount' => 0,
+        ];
+    }
+
     private function requireAssign(AuthContextDTO $ctx): void
     {
         if (!$this->canAssignRecords($ctx)) {
@@ -5828,7 +5860,7 @@ final class SaleSailService
         ));
     }
 
-    private function recordOfferApprovalActivity(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $action, string $now, string $note): void
+    private function recordOfferApprovalActivity(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $action, string $now, string $note, bool $selfApproved = false): void
     {
         if ($offer->leadId === null && $offer->opportunityId === null) {
             return;
@@ -5836,6 +5868,9 @@ final class SaleSailService
         $labels = ['submitted' => 'Offer submitted for approval', 'approved' => 'Offer approved', 'changes_requested' => 'Offer changes requested'];
         $subject = ($labels[$action] ?? 'Offer approval') . ' — ' . $offer->title;
         $body = sprintf('%s %s %s for “%s” by %s.', ucfirst($action), number_format($offer->amount, 2, '.', ''), $offer->currency, $offer->title, $ctx->user->name);
+        if ($selfApproved) {
+            $body .= ' Self-approved as the sole eligible approver.';
+        }
         if ($note !== '') {
             $body .= "
 " . $note;

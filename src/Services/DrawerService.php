@@ -400,7 +400,8 @@ final class DrawerService
         $node = $this->findNodeOrFail($ctx, $nodeId);
         $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
         $this->access->requireView($ctx, $drawer);
-        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node, $nodes);
         if ($node->archived) {
             throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
         }
@@ -2292,7 +2293,8 @@ final class DrawerService
         $node = $this->findNodeOrFail($ctx, $nodeId);
         $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
         $this->access->requireView($ctx, $drawer);
-        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node, $nodes);
         if ($node->archived) {
             throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
         }
@@ -2356,12 +2358,18 @@ final class DrawerService
                 if ($revision->status !== 'in_review') {
                     throw HttpException::conflict('Only revisions in review can be approved.', 'revision_not_in_review');
                 }
-                if ((!$nodePerms['publish'] && !$nodePerms['manage']) || !$this->access->canApprove($ctx, $drawer, $node->restricted, $revision->authorId)) {
+                $verdict = $this->access->approvalVerdict($ctx, $drawer, $nodes, $node, $revision->authorId);
+                if (!$verdict['authorized']) {
                     throw HttpException::forbidden($node->restricted
                         ? 'Restricted content requires approval by a drawer admin (or higher tenant-wide admin).'
-                        : 'Approval requires a publisher/admin other than the author (drawer admins may self-approve).');
+                        : 'Approval requires a publisher or drawer admin.');
                 }
-                $selfApproved = $revision->authorId === $ctx->user->id;
+                if ($verdict['self'] && $verdict['blocked']) {
+                    throw HttpException::forbidden($verdict['strict']
+                        ? 'This workspace enforces strict four-eyes approvals; another eligible approver must approve this revision.'
+                        : 'Another eligible publisher or drawer admin must approve this revision.');
+                }
+                $selfApproved = $verdict['self'] && $verdict['soleApprover'];
                 $revision->status = 'approved';
                 $event('approved', $ctx, $note, $selfApproved);
                 break;
@@ -2828,9 +2836,16 @@ final class DrawerService
             if ($canSeeDrafts && $current !== null) {
                 $detail['permissions']['canSubmit'] = $canEdit && in_array($current->status, ['draft', 'changes_requested'], true);
                 $detail['permissions']['canWithdraw'] = $canEdit && $current->status === 'in_review' && ($current->authorId === $ctx->user->id || $canManage);
-                $detail['permissions']['canApprove'] = $current->status === 'in_review'
-                    && ($nodePerms['publish'] || $nodePerms['manage'])
-                    && $this->access->canApprove($ctx, $drawer, $node->restricted, $current->authorId);
+                $approvalVerdict = $current->status === 'in_review'
+                    ? $this->access->approvalVerdict($ctx, $drawer, $nodes, $node, $current->authorId)
+                    : null;
+                $detail['permissions']['canApprove'] = $approvalVerdict !== null
+                    && $approvalVerdict['authorized']
+                    && !($approvalVerdict['self'] && $approvalVerdict['blocked']);
+                $detail['permissions']['selfApprovalSole'] = $approvalVerdict !== null
+                    && $approvalVerdict['self'] && $approvalVerdict['soleApprover'];
+                $detail['permissions']['selfApprovalBlocked'] = $approvalVerdict !== null
+                    && $approvalVerdict['self'] && $approvalVerdict['blocked'];
                 $detail['permissions']['canReject'] = $current->status === 'in_review' && ($canReview || $canManage);
                 $detail['permissions']['canPublish'] = $current->status === 'approved' && ($canPublish || $canManage);
                 $workflow = [

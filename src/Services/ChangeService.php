@@ -73,6 +73,7 @@ final class ChangeService
         private readonly ?CustomerService $customers = null,
         private readonly ?ReleaseRepositoryInterface $releases = null,
         private readonly ?SlaService $sla = null,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {
     }
 
@@ -210,7 +211,14 @@ final class ChangeService
             $freezes = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->freezeConflicts($change, $refs['assetsById'])
                 : [];
-            return $this->transformer->toApi($change, $ctx, $refs, $collisions, $freezes);
+            $data = $this->transformer->toApi($change, $ctx, $refs, $collisions, $freezes);
+            $canDecide = $this->canActOnScope($ctx, 'app:tiny_tickets:changes.approve', $change->assetIds);
+            $verdict = $this->selfApprovalVerdict($ctx, $change);
+            $data['permissions']['canApprove'] = $canDecide && $change->status === 'submitted'
+                && !($verdict['self'] && $verdict['blocked']);
+            $data['permissions']['canReject'] = $canDecide && $change->status === 'submitted';
+            $data['selfApproved'] = $change->decidedById !== null && $change->decidedById === $change->createdById;
+            return $data;
         }
 
         if (in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
@@ -650,7 +658,16 @@ final class ChangeService
         if ($change->status !== 'submitted') {
             throw HttpException::conflict('Only changes awaiting approval can be approved.', 'change_not_pending_approval');
         }
-        $this->assertCanDecide($ctx, $change);
+        $verdict = $this->selfApprovalVerdict($ctx, $change);
+        if ($verdict['self'] && $verdict['blocked']) {
+            throw HttpException::forbidden(
+                $verdict['strict']
+                    ? 'This workspace enforces strict four-eyes approvals; another change manager must review this change.'
+                    : 'You cannot approve or reject your own change. Another change manager must review it.',
+                'cannot_approve_own_change'
+            );
+        }
+        $selfApproved = $verdict['self'] && $verdict['soleApprover'];
 
         $note = Input::str($input, 'note', '') ?? '';
         if (mb_strlen($note) > 500) {
@@ -684,7 +701,7 @@ final class ChangeService
             'change_approved',
             $ctx,
             'Change approved.' . ($note !== '' ? ' Note: ' . $note : ''),
-            ['note' => $note !== '' ? $note : null],
+            ['note' => $note !== '' ? $note : null, 'selfApproved' => $selfApproved, 'soleApprover' => $selfApproved],
             $now
         );
         $this->changes->save($change);
@@ -698,7 +715,6 @@ final class ChangeService
         if ($change->status !== 'submitted') {
             throw HttpException::conflict('Only changes awaiting approval can be rejected.', 'change_not_pending_approval');
         }
-        $this->assertCanDecide($ctx, $change);
 
         $reason = Input::str($input, 'reason', '') ?? '';
         if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
@@ -1018,14 +1034,39 @@ final class ChangeService
         return $queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds);
     }
 
-    private function assertCanDecide(AuthContextDTO $ctx, ChangeDTO $change): void
+    /** @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */
+    private function selfApprovalVerdict(AuthContextDTO $ctx, ChangeDTO $change): array
     {
-        if ($change->createdById === $ctx->user->id) {
-            throw HttpException::forbidden(
-                'You cannot approve or reject your own change. Another change manager must review it.',
-                'cannot_approve_own_change'
-            );
+        $isSelf = $change->createdById === $ctx->user->id;
+        if ($this->approvalPolicy !== null) {
+            return $this->approvalPolicy->verdict($ctx, $isSelf, 'app:tiny_tickets:changes.approve', $this->changeScopes($change));
         }
+        $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
+        return [
+            'self' => $isSelf,
+            'allowed' => !$isSelf,
+            'blocked' => $isSelf,
+            'soleApprover' => false,
+            'strict' => $strict,
+            'peerCount' => 0,
+        ];
+    }
+
+    /** @return array<string, string[]> */
+    private function changeScopes(ChangeDTO $change): array
+    {
+        $scopes = ['ci' => array_values($change->assetIds)];
+        $queueIds = [];
+        foreach ($change->assetIds as $assetId) {
+            $asset = $this->assets->find($change->tenantId, $assetId);
+            if ($asset !== null && $asset->supportGroupId !== null) {
+                $queueIds[] = $asset->supportGroupId;
+            }
+        }
+        if ($queueIds !== []) {
+            $scopes['queue'] = array_values(array_unique($queueIds));
+        }
+        return $scopes;
     }
 
     /**

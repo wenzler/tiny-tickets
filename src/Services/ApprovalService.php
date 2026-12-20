@@ -9,6 +9,7 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApprovalDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\TimelineEventDTO;
+use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
@@ -23,6 +24,7 @@ final class ApprovalService
         private readonly UserRepositoryInterface $users,
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {
     }
 
@@ -35,7 +37,7 @@ final class ApprovalService
         $view = [];
         foreach ($rows as $approval) {
             $this->expireIfDue($approval);
-            $view[] = $this->transform($ctx, $approval);
+            $view[] = $this->transform($ctx, $approval, $parent);
         }
         return [
             'parent' => $parent,
@@ -80,7 +82,7 @@ final class ApprovalService
         $approval = $this->findOrFail($ctx, $id);
         $parent = $this->parents->assertView($ctx, $approval->parentType, $approval->parentId);
         $this->expireIfDue($approval);
-        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
     /** @return array<string, mixed> */
@@ -167,11 +169,11 @@ final class ApprovalService
         if ($dueAt !== '' && strtotime($dueAt) === false) {
             $errors['dueAt'] = 'Enter a valid due date or date-time.';
         }
-        $allowSelf = Input::bool($input['allowSelfApproval'] ?? false, false);
-        $preventSelf = array_key_exists('preventSelfApproval', $input) ? Input::bool($input['preventSelfApproval'], true) : !$allowSelf;
-        if (!$preventSelf) {
-            $allowSelf = true;
-        }
+        // Self-approval is governed by the tenant approval policy at decision
+        // time (four-eyes when peers exist, audited sole-approver fallback and
+        // the strict four-eyes setting). The requester cannot opt out of it.
+        $preventSelf = true;
+        $allowSelf = false;
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -183,7 +185,7 @@ final class ApprovalService
             $preventSelf, $allowSelf, $now, $now
         );
         $this->approvals->save($approval);
-        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
     /** @return array<string, mixed> */
@@ -228,14 +230,19 @@ final class ApprovalService
             $this->addEvent($approval, 'approval_delegated', $ctx, 'Approval step delegated to ' . $delegate->name . '.', ['stepId' => $step['id'], 'toUserId' => $delegate->id, 'note' => $note], $now);
             $approval->updatedAt = $now;
             $this->approvals->save($approval);
-            return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+            return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
         }
-        $selfApproval = $approval->preventSelfApproval && (
-            $ctx->user->id === $approval->requestedById
-            || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
-        );
-        if ($selfApproval) {
-            throw HttpException::forbidden('You cannot approve or reject an approval request you created.');
+        $isSelf = $ctx->user->id === $approval->requestedById
+            || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById']);
+        $selfApproved = false;
+        if ($action === 'approve' && $isSelf) {
+            $verdict = $this->selfApprovalVerdict($ctx, $step);
+            if ($verdict['blocked']) {
+                throw HttpException::forbidden($verdict['strict']
+                    ? 'This workspace enforces strict four-eyes approvals; another eligible approver must decide this request.'
+                    : 'You cannot approve an approval request you created. Another eligible approver must decide it.');
+            }
+            $selfApproved = $verdict['soleApprover'];
         }
         if ($action === 'reject') {
             if (mb_strlen($note) < 3) {
@@ -259,7 +266,15 @@ final class ApprovalService
             $approval->steps[$stepIndex]['decidedByName'] = $ctx->user->name;
             $approval->steps[$stepIndex]['decidedAt'] = $now;
             $approval->steps[$stepIndex]['decisionNote'] = $note;
-            $this->addEvent($approval, 'approval_step_approved', $ctx, 'Approval step “' . $step['name'] . '” approved.', ['stepId' => $step['id'], 'note' => $note], $now);
+            if ($selfApproved) {
+                $approval->steps[$stepIndex]['selfApproved'] = true;
+            }
+            $stepMeta = ['stepId' => $step['id'], 'note' => $note];
+            if ($selfApproved) {
+                $stepMeta['selfApproved'] = true;
+                $stepMeta['soleApprover'] = true;
+            }
+            $this->addEvent($approval, 'approval_step_approved', $ctx, 'Approval step “' . $step['name'] . '” approved.' . ($selfApproved ? ' (self-approved as sole eligible approver)' : ''), $stepMeta, $now);
             $pendingLeft = 0;
             foreach ($approval->steps as $candidate) {
                 if ($candidate['status'] === 'pending') $pendingLeft++;
@@ -277,7 +292,7 @@ final class ApprovalService
         }
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
-        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
     /** @return array<string, mixed> */
@@ -304,7 +319,7 @@ final class ApprovalService
         $this->addEvent($approval, 'approval_cancelled', $ctx, 'Approval request cancelled.' . ($note !== '' ? ' ' . $note : ''), ['note' => $note], $now);
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
-        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval)];
+        return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
     private function expireIfDue(ApprovalDTO $approval): bool
@@ -328,11 +343,12 @@ final class ApprovalService
     }
 
     /** @return array<string, mixed> */
-    private function transform(AuthContextDTO $ctx, ApprovalDTO $approval): array
+    private function transform(AuthContextDTO $ctx, ApprovalDTO $approval, ?array $parent = null): array
     {
-        $steps = array_map(function (array $step) use ($ctx, $approval): array {
+        $steps = array_map(function (array $step) use ($ctx, $approval, $parent): array {
             $status = (string) ($step['status'] ?? 'pending');
-            $step['canDecide'] = $this->stepCanDecide($ctx, $approval, $step);
+            $step['canDecide'] = $this->stepCanDecide($ctx, $approval, $step, $parent);
+            $step['selfApproved'] = (bool) ($step['selfApproved'] ?? false);
             if (($step['approverType'] ?? '') === 'user' && !empty($step['approverId'])) {
                 $u = $this->users->findById((string) $step['approverId']);
                 if ($u !== null && ($step['approverLabel'] ?? '') === '') $step['approverLabel'] = $u->name;
@@ -361,20 +377,53 @@ final class ApprovalService
             'createdAt' => $approval->createdAt,
             'updatedAt' => $approval->updatedAt,
             'permissions' => [
-                'canDecide' => $approval->status === 'pending' && $this->matchingStepIndex($ctx, $approval) !== null,
+                'canDecide' => $approval->status === 'pending' && in_array(true, array_column($steps, 'canDecide'), true),
                 'canCancel' => $approval->status === 'pending' && ($ctx->user->id === $approval->requestedById || $ctx->can('app:tiny_tickets:approvals.manage')),
                 'isRequester' => $ctx->user->id === $approval->requestedById,
             ],
         ];
     }
 
-    private function stepCanDecide(AuthContextDTO $ctx, ApprovalDTO $approval, array $step): bool
+    private function stepCanDecide(AuthContextDTO $ctx, ApprovalDTO $approval, array $step, ?array $parent = null): bool
     {
-        if ($approval->preventSelfApproval && $ctx->user->id === $approval->requestedById) {
+        $index = $this->matchingStepIndex($ctx, $approval);
+        if ($index === null || ($approval->steps[$index]['id'] ?? null) !== ($step['id'] ?? null)) {
             return false;
         }
-        $index = $this->matchingStepIndex($ctx, $approval);
-        return $index !== null && ($approval->steps[$index]['id'] ?? null) === ($step['id'] ?? null);
+        $parentCreator = $parent['createdById'] ?? null;
+        $isSelf = $ctx->user->id === $approval->requestedById
+            || ($parentCreator !== null && $ctx->user->id === $parentCreator);
+        if (!$isSelf) {
+            return true;
+        }
+        return $this->selfApprovalVerdict($ctx, $approval->steps[$index])['allowed'];
+    }
+
+    /** @param array<string, mixed> $step @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */
+    private function selfApprovalVerdict(AuthContextDTO $ctx, array $step): array
+    {
+        if ($this->approvalPolicy === null) {
+            $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
+            return [
+                'self' => true,
+                'allowed' => false,
+                'blocked' => true,
+                'soleApprover' => false,
+                'strict' => $strict,
+                'peerCount' => 0,
+            ];
+        }
+        $type = (string) ($step['approverType'] ?? 'user');
+        $id = (string) ($step['approverId'] ?? '');
+        $eligible = static function (UserDTO $user) use ($type, $id): bool {
+            return match ($type) {
+                'user' => $id !== '' && $user->id === $id,
+                'role' => $id !== '' && $user->hasRole($id),
+                'group' => $id !== '' && in_array($id, $user->groupIds, true),
+                default => false,
+            };
+        };
+        return $this->approvalPolicy->verdict($ctx, true, '', [], $eligible);
     }
 
     /** @return array<string, mixed>|null */

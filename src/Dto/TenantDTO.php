@@ -15,6 +15,7 @@ final class TenantDTO
         public string $brandColor,
         public string $createdAt,
         public string $updatedAt,
+        public bool $strictFourEyes = false,
     ) {
     }
 
@@ -29,6 +30,7 @@ final class TenantDTO
             (string) ($data['brandColor'] ?? '#4f8cff'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            (bool) ($data['strictFourEyes'] ?? false),
         );
     }
 
@@ -43,6 +45,7 @@ final class TenantDTO
             'brandColor' => $this->brandColor,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'strictFourEyes' => $this->strictFourEyes,
         ];
     }
 }

@@ -3,12 +3,14 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\DrawerRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\DrawerDTO;
 use TinyTickets\Dto\DrawerNodeDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Support\ItsmConfig;
 use TinyTickets\Support\Roles;
 
 /**
@@ -35,8 +37,12 @@ final class DrawerAccessService
         'manage' => 'app:doc_drawer:drawer.manage',
     ];
 
-    public function __construct(private readonly ?DrawerRepositoryInterface $drawers = null)
-    {
+    public function __construct(
+        private readonly ?DrawerRepositoryInterface $drawers = null,
+        private readonly ?UserRepositoryInterface $users = null,
+        private readonly ?ItsmConfig $config = null,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
+    ) {
     }
 
     public function rolePermissions(): array
@@ -299,22 +305,108 @@ final class DrawerAccessService
     }
 
     /**
-     * Can this actor approve the given revision? Normal content: publisher or
-     * admin, with self-approval only for drawer admins. Restricted content:
-     * drawer admin (or higher tenant-wide admin) only; admin authors may
-     * self-approve with audit.
+     * Evaluate whether the actor may approve the given revision.
+     * Normal content: publisher or drawer admin; restricted content: drawer
+     * admin (or higher tenant-wide admin). Self-approval follows the tenant
+     * approval policy (four-eyes when a peer exists, audited sole-approver
+     * self-approval otherwise, always blocked when strict four-eyes is on).
+     *
+     * @param DrawerNodeDTO[] $nodes
+     * @return array{authorized:bool,self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int}
+     */
+    public function approvalVerdict(
+        AuthContextDTO $ctx,
+        DrawerDTO $drawer,
+        array $nodes,
+        DrawerNodeDTO $node,
+        string $authorId,
+    ): array {
+        $isSelf = $ctx->user->id === $authorId;
+        $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
+        $drawerPerms = $this->drawerPermissions($ctx, $drawer);
+        $nodePerms = $this->nodePermissions($ctx, $drawer, $nodes, $node);
+        $nodeAllowed = $nodePerms['publish'] || $nodePerms['manage'];
+        $authorized = $nodeAllowed && ($node->restricted
+            ? $drawerPerms['manage']
+            : ($drawerPerms['manage'] || $drawerPerms['publish']));
+        if (!$authorized) {
+            return [
+                'authorized' => false,
+                'self' => $isSelf,
+                'allowed' => false,
+                'blocked' => false,
+                'soleApprover' => false,
+                'strict' => $strict,
+                'peerCount' => 0,
+            ];
+        }
+        if (!$isSelf) {
+            return [
+                'authorized' => true,
+                'self' => false,
+                'allowed' => true,
+                'blocked' => false,
+                'soleApprover' => false,
+                'strict' => $strict,
+                'peerCount' => 0,
+            ];
+        }
+        if ($this->approvalPolicy === null || $this->users === null || $this->config === null) {
+            $allowed = $drawerPerms['manage'];
+            return [
+                'authorized' => true,
+                'self' => true,
+                'allowed' => $allowed,
+                'blocked' => !$allowed,
+                'soleApprover' => $allowed,
+                'strict' => $strict,
+                'peerCount' => 0,
+            ];
+        }
+        $rolePermissionsByRole = [];
+        foreach ($this->config->roleIds() as $roleId) {
+            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
+        }
+        $eligible = function (UserDTO $user) use ($drawer, $nodes, $node, $rolePermissionsByRole): bool {
+            $base = $this->permissionsForUser($user, $drawer, $rolePermissionsByRole, null, true);
+            $candidateNode = $this->nodePermissionsForUser($user, $drawer, $nodes, $node, $rolePermissionsByRole);
+            if (!($candidateNode['publish'] || $candidateNode['manage'])) {
+                return false;
+            }
+            return $node->restricted
+                ? $base['manage']
+                : ($base['manage'] || $base['publish']);
+        };
+        $verdict = $this->approvalPolicy->verdict($ctx, true, '', [], $eligible);
+        return ['authorized' => true, ...$verdict];
+    }
+
+    /**
+     * Backwards-compatible drawer-level check (without node-specific ACLs).
      */
     public function canApprove(AuthContextDTO $ctx, DrawerDTO $drawer, bool $restricted, string $authorId): bool
     {
-        $isAdmin = $this->canManage($ctx, $drawer->id);
         $isSelf = $ctx->user->id === $authorId;
-        if ($restricted) {
-            return $isAdmin;
+        $perms = $this->drawerPermissions($ctx, $drawer);
+        $authorized = $restricted ? $perms['manage'] : ($perms['manage'] || $perms['publish']);
+        if (!$authorized) {
+            return false;
         }
-        if ($isSelf) {
-            return $isAdmin;
+        if (!$isSelf) {
+            return true;
         }
-        return $isAdmin || $this->canPublish($ctx, $drawer->id);
+        if ($this->approvalPolicy === null || $this->users === null || $this->config === null) {
+            return $perms['manage'];
+        }
+        $rolePermissionsByRole = [];
+        foreach ($this->config->roleIds() as $roleId) {
+            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
+        }
+        $eligible = function (UserDTO $user) use ($drawer, $restricted, $rolePermissionsByRole): bool {
+            $candidate = $this->permissionsForUser($user, $drawer, $rolePermissionsByRole, null, true);
+            return $restricted ? $candidate['manage'] : ($candidate['manage'] || $candidate['publish']);
+        };
+        return $this->approvalPolicy->verdict($ctx, true, '', [], $eligible)['allowed'];
     }
 
     public function requireView(AuthContextDTO $ctx, DrawerDTO $drawer): void

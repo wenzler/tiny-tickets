@@ -1205,7 +1205,7 @@ final class DemoSeeder
                     'parentType' => 'change', 'parentId' => $change->id,
                     'chainName' => 'Change advisory board (verification)',
                     'title' => 'CAB verification approval', 'mode' => 'ordered',
-                    'dueAt' => $this->date(7), 'allowSelfApproval' => true,
+                    'dueAt' => $this->date(7),
                     'steps' => [
                         ['name' => 'Change manager review', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:change_manager'],
                         ['name' => 'Tenant administrator sign-off', 'approverType' => 'role', 'approverId' => 'core:tenant_administrator'],
@@ -1239,11 +1239,10 @@ final class DemoSeeder
                 $approval = $this->app->approvalService->create($ctx, [
                     'parentType' => 'service_request', 'parentId' => $serviceRequest->id,
                     'chainName' => 'Service request approval (verification)', 'mode' => 'any',
-                    'allowSelfApproval' => true,
                     'steps' => [['name' => 'Incident manager approval', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_manager']],
                 ]);
                 $approvalId = $approval['approval']['id'];
-                $this->app->approvalService->decide($ctx, $approvalId, ['action' => 'approve', 'note' => 'Approved in verification fixture']);
+                $this->app->approvalService->decide($this->roleContext('alex'), $approvalId, ['action' => 'approve', 'note' => 'Approved in verification fixture']);
             }
             if ($pir !== null) {
                 $this->app->taskService->create($ctx, [
@@ -1256,7 +1255,6 @@ final class DemoSeeder
                 $this->app->approvalService->create($ctx, [
                     'parentType' => 'pir', 'parentId' => $pir->id,
                     'chainName' => 'PIR publication approval (verification)', 'mode' => 'all',
-                    'allowSelfApproval' => true,
                     'steps' => [
                         ['name' => 'Incident manager review', 'approverType' => 'role', 'approverId' => 'app:tiny_tickets:incident_manager'],
                         ['name' => 'Tenant administrator review', 'approverType' => 'role', 'approverId' => 'core:tenant_administrator'],
@@ -1277,6 +1275,10 @@ final class DemoSeeder
     {
         try {
             $ctx = $this->ctx;
+            $approverCtx = $this->roleContext('demo-tenant-admin');
+            if ($approverCtx->user->id === $ctx->user->id) {
+                $approverCtx = $this->roleContext('demo-drawer-owner');
+            }
             $drawer = $this->app->drawerService->createDrawer($ctx, [
                 'key' => 'VER',
                 'name' => 'Feature verification documentation',
@@ -1321,9 +1323,9 @@ final class DemoSeeder
             ]);
             $folderId = $workflowFolder['node']['id'];
 
-            $publish = function (string $pageId, bool $approveNote = false) use ($ctx): void {
+            $publish = function (string $pageId, bool $approveNote = false) use ($ctx, $approverCtx): void {
                 $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'submit', 'note' => 'Verification fixture ready for review']);
-                $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'approve', 'note' => $approveNote ? 'Approved during verification fixture seeding' : '']);
+                $this->app->drawerService->workflow($approverCtx, $pageId, ['action' => 'approve', 'note' => $approveNote ? 'Approved during verification fixture seeding' : '']);
                 $this->app->drawerService->workflow($ctx, $pageId, ['action' => 'publish']);
             };
 
@@ -1362,7 +1364,7 @@ final class DemoSeeder
                 'message' => 'Approved fixture',
             ]);
             $this->app->drawerService->workflow($ctx, $approved['node']['id'], ['action' => 'submit', 'note' => 'Ready for approval']);
-            $this->app->drawerService->workflow($ctx, $approved['node']['id'], ['action' => 'approve', 'note' => 'Approved by drawer admin (self-approval audit fixture)']);
+            $this->app->drawerService->workflow($approverCtx, $approved['node']['id'], ['action' => 'approve', 'note' => 'Approved by another drawer admin (four-eyes fixture)']);
 
             // 5) Changes requested.
             $changes = $this->app->drawerService->createNode($ctx, $drawer['id'], [
@@ -1395,7 +1397,7 @@ final class DemoSeeder
                 'message' => 'Restricted page fixture',
             ]);
             $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'submit', 'note' => 'Restricted verification page']);
-            $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'approve', 'note' => 'Restricted content approved by drawer admin']);
+            $this->app->drawerService->workflow($approverCtx, $restricted['node']['id'], ['action' => 'approve', 'note' => 'Restricted content approved by another drawer admin']);
             $this->app->drawerService->workflow($ctx, $restricted['node']['id'], ['action' => 'publish']);
 
             // 8) Versioned text file node.
@@ -1522,6 +1524,7 @@ final class DemoSeeder
                 'inheritAccess' => true,
                 'access' => [
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'app:doc_drawer:drawer_admin'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('demo-tenant-admin'), 'role' => 'app:doc_drawer:drawer_admin'],
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:doc_drawer:drawer_author'],
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('oliver'), 'role' => 'app:doc_drawer:drawer_reviewer'],
                 ],
@@ -1536,6 +1539,7 @@ final class DemoSeeder
                 'inheritAccess' => false,
                 'access' => [
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('demo'), 'role' => 'app:doc_drawer:drawer_admin'],
+                    ['principalType' => 'user', 'principalId' => (string) $this->userId('demo-tenant-admin'), 'role' => 'app:doc_drawer:drawer_admin'],
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('maya'), 'role' => 'app:doc_drawer:drawer_author'],
                     ['principalType' => 'user', 'principalId' => (string) $this->userId('sofia'), 'role' => 'app:doc_drawer:drawer_publisher'],
                 ],
@@ -1749,9 +1753,13 @@ final class DemoSeeder
                 'markdown' => "# VPN maintenance summary\n\n## Summary\n\nRemote access concentrator firmware was upgraded during the scheduled maintenance window.\n\n## Verification\n\n- Reconnect test from representative clients\n- Health checks on both gateways\n- Updated KCS article linked from the service desk\n\nSee also the Core service handover page for escalation contacts.\n",
                 'message' => 'Maintenance summary draft',
             ]);
+            $approverCtx = $this->roleContext('demo-tenant-admin');
+            if ($approverCtx->user->id === $this->ctx->user->id) {
+                $approverCtx = $this->roleContext('demo-drawer-owner');
+            }
             foreach ([$handover['node']['id'], $vpn['node']['id']] as $demoPageId) {
                 $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'submit', 'note' => 'Demo content ready for review']);
-                $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'approve', 'note' => 'Approved demo content']);
+                $this->app->drawerService->workflow($approverCtx, $demoPageId, ['action' => 'approve', 'note' => 'Approved demo content']);
                 $this->app->drawerService->workflow($this->ctx, $demoPageId, ['action' => 'publish']);
             }
         } catch (\Throwable $e) {
@@ -2153,6 +2161,16 @@ final class DemoSeeder
             'drawers' => count($this->app->drawersRepo->drawersForTenant($this->tenantId)),
             'appCredentials' => count($this->app->appCredentials->credentialsForTenant($this->tenantId, 'work_plaza')),
         ];
+    }
+
+    private function roleContext(string $key): AuthContextDTO
+    {
+        $user = $this->users[$key] ?? null;
+        if ($user === null) {
+            $id = $this->userId($key);
+            $user = $id !== null ? $this->app->usersRepo->findById($id) : null;
+        }
+        return $user !== null ? $this->app->auth->contextForUser($user) : $this->ctx;
     }
 
     private function uniqueEmail(string $preferred): string
@@ -3607,6 +3625,7 @@ final class DemoSeeder
 
     private function seedServiceRequests(): void
     {
+        $approverCtx = $this->roleContext('alex');
         $catalogIds = ['access-request', 'new-laptop', 'software-install', 'new-starter', 'standard-change', 'other'];
         $categories = ['access', 'hardware', 'software', 'service', 'change', 'information', 'other'];
         $requesters = [
@@ -3657,13 +3676,13 @@ final class DemoSeeder
             $desired = $statusPlan[$i % count($statusPlan)];
             try {
                 if ($desired === 'approved') {
-                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'approve', 'note' => 'Approved; fulfilment team to proceed.']);
+                    $this->app->serviceRequestService->action($approverCtx, $request->id, ['action' => 'approve', 'note' => 'Approved; fulfilment team to proceed.']);
                 } elseif ($desired === 'rejected') {
-                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'reject', 'reason' => 'This request is not covered by the current service catalogue; please contact the service desk for options.']);
+                    $this->app->serviceRequestService->action($approverCtx, $request->id, ['action' => 'reject', 'reason' => 'This request is not covered by the current service catalogue; please contact the service desk for options.']);
                 } elseif ($desired === 'cancelled') {
                     $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'cancel', 'reason' => 'Raised in error; duplicate of an existing request.']);
                 } elseif (in_array($desired, ['in_progress', 'fulfilled'], true)) {
-                    $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'approve', 'note' => 'Approved for fulfilment.']);
+                    $this->app->serviceRequestService->action($approverCtx, $request->id, ['action' => 'approve', 'note' => 'Approved for fulfilment.']);
                     $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'start', 'assigneeId' => $this->userId($i % 2 === 0 ? 'sofia' : 'emma')]);
                     if ($desired === 'fulfilled') {
                         $this->app->serviceRequestService->action($this->ctx, $request->id, ['action' => 'fulfill', 'note' => 'Completed and confirmed with the requester.']);

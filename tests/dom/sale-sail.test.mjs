@@ -618,7 +618,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     },
     approveSaleSailOffer: async (id, payload) => {
       approvedOffers.push({ id, payload });
-      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } } : offer) };
+      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', selfApproved: true, permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } } : offer) };
       return lead.offers.find((offer) => offer.id === id);
     },
     requestChangesSaleSailOffer: async (id, payload) => {
@@ -702,6 +702,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.equal(approvedOffers[0].id, 'ssf_2');
   assert.equal(approvedOffers[0].payload.decisionNote, 'Good negotiated price');
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_2"]').textContent.includes('Prepared'));
+  assert.match(document.querySelector('[data-sale-sail-offer="ssf_2"]').textContent, /Self-approved — sole eligible approver/);
 
   document.querySelector('[data-sale-sail-request-changes-offer="ssf_1"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));

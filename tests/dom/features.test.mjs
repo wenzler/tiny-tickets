@@ -644,6 +644,40 @@ test('workspace settings page no longer mixes directory or role-mapping controls
   assert.match(document.body.textContent, /Authentication/);
 });
 
+test('workspace settings strict four-eyes toggle updates the current tenant', async () => {
+  store.state.meta = baseMeta();
+  store.state.user = { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@example.test', roles: ['core:tenant_administrator'], roleLabel: 'Tenant Administrator' };
+  store.state.permissions = ['core:admin.tenant'];
+  store.state.tenant = { id: 'ten_demo', name: 'Northwind Demo', slug: 'northwind-demo', timezone: 'UTC', brandColor: '#4f8cff', strictFourEyes: false };
+  let currentTenant = store.state.tenant;
+  const updates = [];
+  const context = () => ({ user: store.state.user, tenant: currentTenant, tenants: [], permissions: ['core:admin.tenant'], meta: baseMeta(), csrfToken: 'csrf-test' });
+  stubDataSource({
+    listTenants: async () => ({ total: 1, rows: [{ ...currentTenant, isCurrent: true, supportEmail: '', timezoneLabel: 'UTC', createdLabel: 'Today' }] }),
+    updateTenant: async (id, payload) => { updates.push({ id, payload }); currentTenant = { ...currentTenant, ...payload }; return currentTenant; },
+    getContext: async () => context(),
+    listWorkspacePlugins: async () => ({ canManage: false, plugins: [] }),
+  });
+  await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
+  const button = await waitFor(() => document.querySelector('[data-action="toggle-strict-four-eyes"]'));
+  assert.match(button.textContent, /Strict four-eyes: Off/);
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.match(document.body.textContent, /When off \(default\), self-approval is blocked whenever another active human approver/);
+  button.click();
+  await waitFor(() => updates.length === 1);
+  assert.deepEqual(updates[0], { id: 'ten_demo', payload: { strictFourEyes: true } });
+  await waitFor(() => {
+    const next = document.querySelector('[data-action="toggle-strict-four-eyes"]');
+    return next && /Strict four-eyes: On/.test(next.textContent);
+  });
+  const toggled = document.querySelector('[data-action="toggle-strict-four-eyes"]');
+  assert.equal(toggled.getAttribute('aria-pressed'), 'true');
+  assert.equal(store.state.tenant.strictFourEyes, true);
+  toggled.click();
+  await waitFor(() => updates.length === 2);
+  assert.deepEqual(updates[1], { id: 'ten_demo', payload: { strictFourEyes: false } });
+});
+
 test('DCIM empty slots create a new CI or place an existing/unracked CI from outside the rack', async () => {
   const assets = [
     { id: 'room_1', ciNumber: 'CI-000001', name: 'London DC1', type: 'room', country: 'United Kingdom', location: 'London DC1', isDecommissioned: false },

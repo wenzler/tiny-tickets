@@ -171,6 +171,11 @@ final class TenantService
             }
         }
 
+        $strictFourEyes = $existing?->strictFourEyes ?? false;
+        if (Input::has($input, 'strictFourEyes')) {
+            $strictFourEyes = Input::bool($input['strictFourEyes'], false);
+        }
+
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -184,6 +189,7 @@ final class TenantService
             brandColor: $brandColor,
             createdAt: $existing?->createdAt ?? $now,
             updatedAt: $now,
+            strictFourEyes: $strictFourEyes,
         );
     }
 }

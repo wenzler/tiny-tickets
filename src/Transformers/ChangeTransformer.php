@@ -105,7 +105,8 @@ final class ChangeTransformer
             return $user?->name;
         };
         $canManage = $actor->can('app:tiny_tickets:changes.manage');
-        $canApprove = $actor->can('app:tiny_tickets:changes.approve') && $change->status === 'submitted' && $change->createdById !== $actor->user->id;
+        // ChangeService::show() applies the shared approval policy (peers, sole approver and strict four-eyes) and scope checks.
+        $canApprove = $actor->can('app:tiny_tickets:changes.approve') && $change->status === 'submitted';
 
         $data['description'] = $change->description;
         $data['reason'] = $change->reason;

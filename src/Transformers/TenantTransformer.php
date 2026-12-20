@@ -18,6 +18,7 @@ final class TenantTransformer
             'supportEmail' => $tenant->supportEmail,
             'timezone' => $tenant->timezone,
             'brandColor' => $tenant->brandColor,
+            'strictFourEyes' => $tenant->strictFourEyes,
             'isCurrent' => $isCurrent,
             'createdAt' => $tenant->createdAt,
             'updatedAt' => $tenant->updatedAt,

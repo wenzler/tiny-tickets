@@ -124,6 +124,7 @@ final class TenantTransferService
                 'supportEmail' => $tenant->supportEmail,
                 'timezone' => $tenant->timezone,
                 'brandColor' => $tenant->brandColor,
+                'strictFourEyes' => $tenant->strictFourEyes,
             ],
             'users' => $users,
             'groups' => array_map(static fn (GroupDTO $g): array => $g->toArray(), $this->app->groupsRepo->forTenant($tenantId)),
@@ -364,6 +365,7 @@ final class TenantTransferService
             'supportEmail' => $sourceTenant['supportEmail'] ?? null,
             'timezone' => $sourceTenant['timezone'] ?? 'UTC',
             'brandColor' => $sourceTenant['brandColor'] ?? '#4f8cff',
+            'strictFourEyes' => (bool) ($sourceTenant['strictFourEyes'] ?? false),
         ];
 
         if ($dryRun) {

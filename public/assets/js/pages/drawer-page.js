@@ -189,7 +189,7 @@ export async function renderDrawerPagePage(navCtx) {
         : 'This document is not published yet. Submit it for review and publish the approved revision before readers can see it.'}</span>
     </div>`;
   }
-  const approvalHtml = revision?.approval ? `<div class="small text-body-secondary mt-2" data-approval-info><i class="bi bi-patch-check me-1" aria-hidden="true"></i>Approved by ${escapeHtml(revision.approval.byName || 'Unknown')}${revision.approval.selfApproved ? ' (self-approved by drawer admin)' : ''} - ${escapeHtml(String(revision.approval.at || '').slice(0, 16).replace('T', ' '))} UTC${revision.approval.note ? ` - ${escapeHtml(revision.approval.note)}` : ''}</div>` : '';
+  const approvalHtml = revision?.approval ? `<div class="small text-body-secondary mt-2" data-approval-info><i class="bi bi-patch-check me-1" aria-hidden="true"></i>Approved by ${escapeHtml(revision.approval.byName || 'Unknown')}${revision.approval.selfApproved ? ' (self-approved — sole eligible approver)' : ''} - ${escapeHtml(String(revision.approval.at || '').slice(0, 16).replace('T', ' '))} UTC${revision.approval.note ? ` - ${escapeHtml(revision.approval.note)}` : ''}</div>` : '';
   shell.contentEl.innerHTML = `<div class="tt-drawer-page-wrap">${crumbsHtml(data)}
     ${workflowNotice}
     <div class="row g-4 tt-drawer-print-grid">

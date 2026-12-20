@@ -97,7 +97,6 @@ function openRequestApprovalModal(parentType, parentId, onDone) {
         <div class="col-md-3"><label class="form-label fw-semibold" for="wf-approval-mode">Mode</label><select class="form-select" id="wf-approval-mode"><option value="single">Single approver</option><option value="all" selected>All approvers</option><option value="any">Any one approver</option><option value="ordered">Ordered chain</option></select></div>
         <div class="col-md-3"><label class="form-label fw-semibold" for="wf-approval-due">Due (optional)</label><input class="form-control" id="wf-approval-due" placeholder="YYYY-MM-DD"></div>
       </div>
-      <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="wf-approval-self"><label class="form-check-label" for="wf-approval-self">Allow the requester to approve their own request (not recommended)</label></div>
       <div class="d-flex justify-content-between align-items-center mb-2"><span class="form-label fw-semibold mb-0">Approval steps</span><button type="button" class="btn btn-sm btn-outline-secondary" data-wf-add-step><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add step</button></div>
       <div data-wf-steps>${stepRowHtml()}</div>`,
     footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-wf-create-approval>Request approval</button>',
@@ -133,7 +132,6 @@ function openRequestApprovalModal(parentType, parentId, onDone) {
         chainName: modal.el.querySelector('#wf-approval-chain').value.trim(),
         mode: modal.el.querySelector('#wf-approval-mode').value,
         dueAt: modal.el.querySelector('#wf-approval-due').value.trim(),
-        allowSelfApproval: modal.el.querySelector('#wf-approval-self').checked,
         steps,
       });
       modal.hide();
@@ -223,7 +221,7 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
     const steps = (approval.steps || []).map((step) => `<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-2 border-bottom" data-wf-approval-step="${escapeHtml(step.id)}">
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip">${escapeHtml(String(step.order))}</span><strong>${escapeHtml(step.name)}</strong>${stepStatusBadge(step.status)}</div>
-        <div class="small text-body-secondary mt-1">Approver: ${escapeHtml(step.approverLabel || step.approverId)} (${escapeHtml(step.approverType)})${step.decidedByName ? ` · Decided by ${escapeHtml(step.decidedByName)}` : ''}${step.decidedAt ? ` · ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` · ${escapeHtml(step.decisionNote)}` : ''}</div>
+        <div class="small text-body-secondary mt-1">Approver: ${escapeHtml(step.approverLabel || step.approverId)} (${escapeHtml(step.approverType)})${step.decidedByName ? ` · Decided by ${escapeHtml(step.decidedByName)}` : ''}${step.selfApproved ? ' (self-approved — sole approver)' : ''}${step.decidedAt ? ` · ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` · ${escapeHtml(step.decisionNote)}` : ''}</div>
       </div>
       ${step.canDecide ? `<div class="d-flex flex-wrap gap-1">
         <button type="button" class="btn btn-sm btn-success" data-wf-action="decide" data-wf-decision="approve" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">Approve</button>
@@ -235,7 +233,7 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
         <div>
           <div class="d-flex flex-wrap align-items-center gap-2">${approvalStatusBadge(approval.status)}<strong>${escapeHtml(approval.chainName)}</strong><span class="tt-chip">${escapeHtml(approvalModesLabel(approval.mode))}</span></div>
-          <div class="small text-body-secondary mt-1">Requested by ${escapeHtml(approval.requestedByName || 'Unknown')} · ${escapeHtml(String(approval.requestedAt || '').slice(0, 16).replace('T', ' '))} UTC${approval.dueAt ? ` · Due ${escapeHtml(approval.dueAt)}` : ''}${approval.preventSelfApproval ? ' · Self-approval blocked' : ' · Self-approval allowed'}</div>
+          <div class="small text-body-secondary mt-1">Requested by ${escapeHtml(approval.requestedByName || 'Unknown')} · ${escapeHtml(String(approval.requestedAt || '').slice(0, 16).replace('T', ' '))} UTC${approval.dueAt ? ` · Due ${escapeHtml(approval.dueAt)}` : ''} · Four-eyes policy (sole eligible approver may self-approve unless strict)</div>
         </div>
         ${approval.permissions?.canCancel ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="cancel-approval" data-wf-approval="${escapeHtml(approval.id)}">Cancel request</button>` : ''}
       </div>

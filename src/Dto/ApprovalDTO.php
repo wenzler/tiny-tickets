@@ -54,6 +54,7 @@ final class ApprovalDTO
                 'decidedAt' => isset($step['decidedAt']) && $step['decidedAt'] !== '' ? (string) $step['decidedAt'] : null,
                 'decisionNote' => (string) ($step['decisionNote'] ?? ''),
                 'delegatedFromId' => isset($step['delegatedFromId']) && $step['delegatedFromId'] !== '' ? (string) $step['delegatedFromId'] : null,
+                'selfApproved' => (bool) ($step['selfApproved'] ?? false),
             ];
         }
         $events = [];

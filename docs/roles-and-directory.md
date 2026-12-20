@@ -12,7 +12,7 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 | `tenant_administrator` | Tenant | A normal tenant user (local in local tenants, LDAP in LDAP tenants). Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings and directory/authentication configuration for their own tenant (`admin.auth`). Cannot create tenants or grant tenant/master administrator. |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
-| `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes: creators cannot approve their own), manages change process and full change visibility. |
+| `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes; sole eligible change manager self-approval is audited, strict four-eyes blocks it), manages change process and full change visibility. |
 | `change_coordinator` | Tenant / queue / CI | Creates/coordinates changes in scope, submits for approval, records implementation; full change visibility without approval rights. |
 | `asset_manager` | Tenant / queue / CI | Registers, updates, decommissions and reactivates CIs in scope. |
 | `security_manager` | Tenant | Vulnerability management: imports vulnerability data via the API and reviews matched CI findings; has `vulnerabilities.view`/`vulnerabilities.manage` and `assets.view` but not `assets.manage`. |
@@ -34,10 +34,19 @@ Examples:
 
 - `incident_coordinator` at `queue:Network Team` — can view/update/comment on incidents routed to Network Team only; cannot see another queue's incidents.
 - `asset_manager` at `ci:CI-000001` — can update/decommission that CI only; other CIs are 404/hidden.
-- `change_manager` at `ci:CI-000001` — approves changes affecting that CI in scope, still blocked from approving their own change.
+- `change_manager` at `ci:CI-000001` — approves changes affecting that CI in scope; self-approval follows the tenant approval policy (blocked while another eligible approver exists or strict four-eyes is enabled).
 - `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` — combines self-service creation with queue management.
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
+
+## Approval policy and strict four-eyes
+
+`ApprovalPolicyService` (`src/Services/ApprovalPolicyService.php`) applies one rule across Sale Sail offers, Tiny Tickets changes, Tiny Tickets service requests/approval chains and Doc Drawer revisions:
+
+- **Automatic sole-approver rule:** self-approval is blocked when another active human user is eligible to perform the same approval on the record and scope (effective permission/role assignment plus CI/queue/project/drawer/node scope, or matching the same approval-chain step principal such as role/group membership). If the actor is the only eligible approver, self-approval is allowed and audited (`selfApproved: true`, sole-approver metadata on events/activities/steps).
+- **Not counted as peers:** inactive users, service/API-only accounts and global master administrators. Effective capability is used rather than a hard-coded role name, so custom role combinations and scoped assignments are respected. Tenant administrators count as approvers when their role grants the relevant permission (for example `app:sale_sail:offers.approve`).
+- **Per-tenant strict toggle:** `strictFourEyes` on the tenant (Administration → Workspace settings, `PATCH /api/tenants/{id}`) always blocks self-approval, even when the actor is the sole eligible approver. It is exported/cloned with tenant bundles and defaults to off for new/existing tenants.
+- **Decisions:** approval is the guarded action; rejecting/withdrawing your own request remains allowed. The requester-controlled self-approval opt-out on generic approval chains is removed/ignored.
 
 ## Cross-app grants are not roles
 

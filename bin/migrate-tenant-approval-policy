@@ -1,0 +1,147 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for the tenant approval policy generation.
+ *
+ * - Adds `strictFourEyes: false` to tenant rows in tenants.json that predate
+ *   the per-tenant strict four-eyes toggle.
+ * - Normalises legacy tenant approval chain flags so stored data reflects the
+ *   current shared self-approval policy (`preventSelfApproval: true`,
+ *   `allowSelfApproval: false`); requesters can no longer opt out.
+ *
+ * Run once while the app is stopped (or after taking a backup). The current
+ * app generation reads only current shapes; the script is idempotent.
+ *
+ * Usage:
+ *   php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]\n";
+        echo "Adds strictFourEyes to tenant rows and normalises legacy tenant approval self-approval flags.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Tenant approval policy migration ({$mode}) in {$dataDir}\n";
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        return false;
+    }
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+$tenantsChanged = 0;
+$approvalsChanged = 0;
+$filesChanged = 0;
+$errors = [];
+
+$tenantsPath = $dataDir . '/tenants.json';
+$tenantsDoc = $readDoc($tenantsPath);
+if ($tenantsDoc === null && is_file($tenantsPath)) {
+    $errors[] = "Invalid JSON: {$tenantsPath}";
+}
+if ($tenantsDoc !== null) {
+    $changed = false;
+    $items = is_array($tenantsDoc['items'] ?? null) ? $tenantsDoc['items'] : [];
+    foreach ($items as &$row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        if (!array_key_exists('strictFourEyes', $row) || !is_bool($row['strictFourEyes'])) {
+            $row['strictFourEyes'] = (bool) ($row['strictFourEyes'] ?? false);
+            $tenantsChanged++;
+            $changed = true;
+        }
+    }
+    unset($row);
+    if ($changed) {
+        $tenantsDoc['items'] = $items;
+        if (!$dryRun && !$writeDoc($tenantsPath, $tenantsDoc)) {
+            $errors[] = "Unable to write: {$tenantsPath}";
+        } elseif (!$dryRun) {
+            $filesChanged++;
+        }
+    }
+}
+
+$tenantsDir = $dataDir . '/tenants';
+$tenantDirs = is_dir($tenantsDir) ? (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: []) : [];
+foreach ($tenantDirs as $tenantDir) {
+    $approvalsPath = $tenantDir . '/approvals.json';
+    $approvalsDoc = $readDoc($approvalsPath);
+    if ($approvalsDoc === null) {
+        if (is_file($approvalsPath)) {
+            $errors[] = "Invalid JSON: {$approvalsPath}";
+        }
+        continue;
+    }
+    $changed = false;
+    $items = is_array($approvalsDoc['items'] ?? null) ? $approvalsDoc['items'] : [];
+    foreach ($items as &$approval) {
+        if (!is_array($approval)) {
+            continue;
+        }
+        if (($approval['preventSelfApproval'] ?? null) !== true || ($approval['allowSelfApproval'] ?? null) !== false) {
+            $approval['preventSelfApproval'] = true;
+            $approval['allowSelfApproval'] = false;
+            $approvalsChanged++;
+            $changed = true;
+        }
+    }
+    unset($approval);
+    if ($changed) {
+        $approvalsDoc['items'] = $items;
+        if (!$dryRun && !$writeDoc($approvalsPath, $approvalsDoc)) {
+            $errors[] = "Unable to write: {$approvalsPath}";
+        } elseif (!$dryRun) {
+            $filesChanged++;
+        }
+    }
+}
+
+echo "Tenant records changed: {$tenantsChanged}\n";
+echo "Approval records changed: {$approvalsChanged}\n";
+echo "Files written: {$filesChanged}\n";
+foreach ($errors as $error) {
+    fwrite(STDERR, $error . "\n");
+}
+if ($errors !== []) {
+    exit(1);
+}
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

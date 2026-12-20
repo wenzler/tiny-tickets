@@ -53,6 +53,15 @@
       "col": 4,
       "default": "#4f8cff",
       "help": "Used for buttons, links and highlights in this tenant's workspace."
+    },
+    {
+      "name": "strictFourEyes",
+      "label": "Strict four-eyes approvals",
+      "type": "checkbox",
+      "switch": true,
+      "col": 12,
+      "default": false,
+      "help": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved."
     }
   ]
 }

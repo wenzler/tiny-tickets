@@ -12,6 +12,11 @@ import { toTenantRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
+function approvalPolicyControlHtml(strict) {
+  const enabled = Boolean(strict);
+  return `<button type="button" class="btn ${enabled ? 'btn-primary' : 'btn-outline-secondary'}" data-action="toggle-strict-four-eyes" data-strict="${enabled ? '1' : '0'}" aria-pressed="${enabled ? 'true' : 'false'}"><i class="bi ${enabled ? 'bi-shield-check' : 'bi-shield-slash'} me-1" aria-hidden="true"></i>Strict four-eyes: ${enabled ? 'On' : 'Off'}</button>`;
+}
+
 export async function renderTenantsPage(navCtx) {
   const isMaster = store.isMasterAdmin();
   const currentTenant = store.state.tenant || {};
@@ -35,6 +40,18 @@ export async function renderTenantsPage(navCtx) {
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
         <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-plugins-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins</h2><p class="tt-card-subtitle">Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.</p></div></div>
         <div class="tt-card-body" id="workspace-plugins-host"></div>
+      </section>
+      <section class="tt-card mb-4" aria-labelledby="workspace-approval-policy-title" id="workspace-approval-policy-card">
+        <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-approval-policy-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Approval policy</h2><p class="tt-card-subtitle">Control whether a sole eligible approver may approve their own submission.</p></div></div>
+        <div class="tt-card-body">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div class="small text-body-secondary" style="max-width:62rem">
+              <strong class="text-body">Strict four-eyes approvals</strong><br>
+              When off (default), self-approval is blocked whenever another active human approver is eligible for the same record and scope. If you are the only eligible approver, self-approval is allowed and recorded as <em>self-approved — sole approver</em> in the audit trail. When on, self-approval is always blocked — even when only one eligible approver exists — so another change manager, sales manager/approver, drawer admin/publisher or approval-chain approver must review it. Applies to Sale Sail offers, Tiny Tickets changes and service requests/approval chains, and Doc Drawer revisions.
+            </div>
+            <div id="workspace-approval-policy-control">${approvalPolicyControlHtml(currentTenant.strictFourEyes)}</div>
+          </div>
+        </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
         <div class="tt-card-head">
@@ -136,7 +153,7 @@ export async function renderTenantsPage(navCtx) {
       const created = await openFormModal({
         title: 'Add tenant',
         formName: 'tenant',
-        values: { supportEmail: '', timezone: 'UTC', brandColor: '#4f8cff' },
+        values: { supportEmail: '', timezone: 'UTC', brandColor: '#4f8cff', strictFourEyes: false },
         context: { isCreate: true },
         submitLabel: 'Create tenant',
         busyLabel: 'Creating tenant…',
@@ -163,6 +180,7 @@ export async function renderTenantsPage(navCtx) {
           supportEmail: tenant.supportEmail || '',
           timezone: tenant.timezone,
           brandColor: tenant.brandColor || '#4f8cff',
+          strictFourEyes: Boolean(tenant.strictFourEyes),
         },
         context: { isCreate: false },
         submitLabel: 'Save tenant',
@@ -548,11 +566,29 @@ export async function renderTenantsPage(navCtx) {
     }
   }
 
+  async function toggleStrictFourEyes(button) {
+    const tenantId = button.dataset.tenantId || store.state.tenant?.id || currentTenant.id || '';
+    if (!tenantId) return;
+    const enable = button.dataset.strict !== '1';
+    setButtonLoading(button, true, enable ? 'Enabling…' : 'Disabling…');
+    try {
+      const updated = await dataSource.updateTenant(tenantId, { strictFourEyes: enable });
+      const control = shell.app.querySelector('#workspace-approval-policy-control');
+      if (control) control.innerHTML = approvalPolicyControlHtml(Boolean(updated?.strictFourEyes ?? enable));
+      await refreshContext();
+      toast(`Strict four-eyes approvals ${enable ? 'enabled' : 'disabled'} for this workspace.`, { type: 'success', title: 'Approval policy updated' });
+    } catch (error) {
+      toast(error.message || 'Unable to update the approval policy.', { type: 'danger', title: 'Approval policy failed' });
+      setButtonLoading(button, false);
+    }
+  }
+
   shell.app.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
     if (action === 'toggle-plugin') { togglePlugin(button); return; }
+    if (action === 'toggle-strict-four-eyes') { toggleStrictFourEyes(button); return; }
     if (action === 'add-tenant') openCreate();
     else if (action === 'add-demo-tenant') openCreateDemo();
     else if (action === 'clone-bundle') openTransferModal('clone');

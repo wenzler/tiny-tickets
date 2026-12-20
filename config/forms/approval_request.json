@@ -36,12 +36,6 @@
       "type": "text",
       "col": 6,
       "placeholder": "YYYY-MM-DD or date-time"
-    },
-    {
-      "name": "allowSelfApproval",
-      "label": "Allow requester self-approval",
-      "type": "checkbox",
-      "col": 6
     }
   ]
 }

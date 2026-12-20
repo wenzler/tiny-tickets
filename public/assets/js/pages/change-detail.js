@@ -154,7 +154,7 @@ function fullDetailHtml(vm) {
     vm.templateName ? infoRow('Template', `${escapeHtml(vm.templateName)} <span class="tt-chip">v${escapeHtml(String(vm.templateVersion || 1))}</span>${vm.preApproved ? ' ' + badge('Pre-approved standard change', 'success', 'bi-shield-check') : ''}`) : '',
     infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + contactButton(vm.createdById, vm.createdByName) : ''}`),
     vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + contactButton(vm.submittedById, vm.submittedByName) : ''}`) : '',
-    vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}`) : '',
+    vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}${vm.selfApproved ? ' ' + badge('Self-approved — sole approver', 'warning', 'bi-person-check') : ''}`) : '',
     vm.decidedAt && vm.decisionNote ? infoRow(vm.status === 'rejected' ? 'Rejection reason' : 'Approval note', escapeHtml(vm.decisionNote)) : '',
     vm.startedAt ? infoRow('Implementation started', `${escapeHtml(vm.startedLabel)}${vm.startedByName ? ' by ' + contactButton(vm.startedById, vm.startedByName) : ''}`) : '',
     vm.actualEndAt ? infoRow(vm.status === 'failed' ? 'Failed / rolled back' : 'Completed', escapeHtml(vm.actualEndLabel)) : '',
@@ -211,7 +211,7 @@ function fullDetailHtml(vm) {
           <div class="tt-card-head">
             <div>
               <h2 class="tt-card-title" id="change-approval-title"><i class="bi bi-patch-check" aria-hidden="true"></i>Approval &amp; implementation</h2>
-              <p class="tt-card-subtitle">Four-eyes approval by a change manager; creators cannot approve or reject their own changes.</p>
+              <p class="tt-card-subtitle">Four-eyes approval by a change manager. Another eligible change manager must review your change; a sole eligible change manager may self-approve with an audit flag, unless strict four-eyes is enabled for the workspace.</p>
             </div>
           </div>
           <div class="tt-card-body pt-1">

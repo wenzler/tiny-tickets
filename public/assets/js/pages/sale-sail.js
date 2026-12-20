@@ -690,6 +690,9 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
     if (offer.submittedByName) approvalBits.push(`Submitted by ${escapeHtml(offer.submittedByName)}${offer.submittedAt ? ` · ${safeDate(offer.submittedAt, true)}` : ''}`);
     if (offer.decidedByName) approvalBits.push(`${status === 'changes_requested' ? 'Changes requested' : 'Decided'} by ${escapeHtml(offer.decidedByName)}${offer.decidedAt ? ` · ${safeDate(offer.decidedAt, true)}` : ''}`);
     if (offer.sentAt) approvalBits.push(`Emailed${offer.recipientEmail ? ` to ${escapeHtml(offer.recipientEmail)}` : ''}${offer.sentByName ? ` by ${escapeHtml(offer.sentByName)}` : ''} · ${safeDate(offer.sentAt, true)}`);
+    if (offer.selfApproved) approvalBits.push('Self-approved — sole eligible approver');
+    if (status === 'pending_approval' && offer.permissions?.selfApprovalSole) approvalBits.push('You are the sole eligible approver; approving your own offer will be recorded as self-approved');
+    if (status === 'pending_approval' && offer.permissions?.selfApprovalBlocked) approvalBits.push('Another eligible approver must review this offer');
     return `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-offer="${escapeHtml(offer.id)}" data-offer-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
@@ -3557,7 +3560,7 @@ async function renderApprovals(shell) {
   shell.contentEl.innerHTML = `<div data-sale-sail-approvals>
     <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div><strong>Offer approval queue.</strong> Offers prepared by sales reps wait here until a sales manager reviews the pricing, wording and attached PDF, then approves the offer or requests changes. Approvers cannot approve an offer they submitted themselves. Sales mail is sent directly from the mailbox and is not queued for approval.</div>
+      <div><strong>Offer approval queue.</strong> Offers prepared by sales reps wait here until a sales manager reviews the pricing, wording and attached PDF, then approves the offer or requests changes. Approvers cannot approve an offer they submitted themselves unless they are the only eligible approver (audited self-approval); strict four-eyes workspaces always require another approver. Sales mail is sent directly from the mailbox and is not queued for approval.</div>
     </div>
     <div data-sale-sail-approvals-offers>
       ${canApproveOffers ? offersCardHtml(offers, { canManage: false, canApprove: true, heading: 'Pending offer approvals', showNew: false }) : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-4 text-body-secondary">Your role cannot review offer approvals.</div></div>'}

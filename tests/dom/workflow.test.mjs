@@ -145,7 +145,7 @@ test('workflow panel approval modal approves a pending step and requests approva
     listApprovals: async () => ({ parent: { type: 'ticket', id: 'tkt_1' }, approvals, total: approvals.length, permissions: { canRequest: true, canManage: true } }),
     decideApproval: async (id, payload) => {
       decisions.push({ id, payload });
-      approvals = [approvalPayload({ status: 'approved', steps: [{ ...approvalPayload().steps[0], status: 'approved', canDecide: false, decidedByName: 'Dana Demo', decisionNote: payload.note }] })];
+      approvals = [approvalPayload({ status: 'approved', steps: [{ ...approvalPayload().steps[0], status: 'approved', canDecide: false, decidedByName: 'Dana Demo', decisionNote: payload.note, selfApproved: true }] })];
       return { approval: approvals[0] };
     },
     createApproval: async (payload) => { requests.push(payload); return { approval: approvalPayload({ chainName: payload.chainName }) }; },
@@ -156,7 +156,7 @@ test('workflow panel approval modal approves a pending step and requests approva
   const panel = await waitFor(() => shell.contentEl.querySelector('[data-workflow-panel]'));
   await waitFor(() => panel.querySelector('[data-wf-approval-id]'));
   assert.match(panel.textContent, /Incident approval chain/);
-  assert.match(panel.textContent, /Self-approval blocked/);
+  assert.match(panel.textContent, /Four-eyes policy/);
   panel.querySelector('[data-wf-action="decide"][data-wf-decision="approve"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.textContent, /Approve revision|Approve step/);
@@ -165,6 +165,7 @@ test('workflow panel approval modal approves a pending step and requests approva
   await waitFor(() => decisions.length === 1);
   assert.deepEqual(decisions[0], { id: 'apr_1', payload: { action: 'approve', note: 'Approved in test' } });
   await waitFor(() => panel.querySelector('[data-wf-approval-status="approved"]'));
+  assert.match(panel.textContent, /self-approved — sole approver/);
 
   // Request approval modal collects step principal and mode.
   panel.querySelector('[data-wf-action="request-approval"]').click();
@@ -187,6 +188,7 @@ test('workflow panel approval modal approves a pending step and requests approva
   assert.equal(requests[0].parentId, 'tkt_1');
   assert.equal(requests[0].chainName, 'Ordered verification chain');
   assert.equal(requests[0].mode, 'ordered');
+  assert.equal('allowSelfApproval' in requests[0], false, 'requesters cannot opt out of the approval policy');
   assert.deepEqual(requests[0].steps, [
     { approverType: 'user', approverId: 'usr_maya' },
     { approverType: 'user', approverId: 'usr_demo' },

@@ -20,6 +20,7 @@ final class ServiceRequestService
         private readonly ?ApprovalRepositoryInterface $approvals = null,
         private readonly ?SlaService $sla = null,
         private readonly ?FulfilmentHookRegistry $fulfilmentHooks = null,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {}
     private function canViewAll(AuthContextDTO $ctx): bool { return $ctx->tenantCan('app:tiny_tickets:service_requests.viewAll'); }
     private function canView(AuthContextDTO $ctx,ServiceRequestDTO $r): bool {
@@ -236,7 +237,11 @@ final class ServiceRequestService
         $decision=strtolower(trim($decision));
         $now=Dates::now();
         if($decision==='approved' || $decision==='approve'){
-            $r->status='approved'; $r->decisionNote=trim($note); $this->event($r,'service_request_approved',$ctx,'Service request approved.');
+            $verdict=$this->selfApprovalVerdict($ctx,$r);
+            if($verdict['self'] && $verdict['blocked']) throw HttpException::forbidden('You cannot approve your own service request. Another eligible approver must review it.','cannot_approve_own_request');
+            $selfApproved=$verdict['self'] && $verdict['soleApprover'];
+            $r->status='approved'; $r->decisionNote=trim($note);
+            $this->event($r,'service_request_approved',$ctx,'Service request approved.'.($selfApproved ? ' Self-approved as the sole eligible approver.' : ''),$selfApproved ? ['selfApproved'=>true,'soleApprover'=>true] : []);
         } elseif($decision==='rejected' || $decision==='reject'){
             if(mb_strlen(trim($note))<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']);
             $r->status='rejected'; $r->decisionNote=trim($note); $this->event($r,'service_request_rejected',$ctx,'Service request rejected.');
@@ -249,7 +254,7 @@ final class ServiceRequestService
         $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $manage=$ctx->can('app:tiny_tickets:service_requests.manage'); $fromStatus=$r->status;
         $isOwner=$this->isRequester($ctx,$r) || $this->canViewAll($ctx);
         switch($action){
-            case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); $this->assertNoPendingApprovalChain($r); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'); break;
+            case 'approve': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can approve requests.'); $this->assertNoPendingApprovalChain($r); if($r->status!=='new') throw HttpException::conflict('Only new requests can be approved.','service_request_invalid_transition'); $verdict=$this->selfApprovalVerdict($ctx,$r); if($verdict['self'] && $verdict['blocked']) throw HttpException::forbidden($verdict['strict'] ? 'This workspace enforces strict four-eyes approvals; another eligible approver must review this request.' : 'You cannot approve your own service request. Another eligible approver must review it.','cannot_approve_own_request'); $selfApproved=$verdict['self'] && $verdict['soleApprover']; $r->status='approved'; $r->decisionNote=$note; $this->event($r,'service_request_approved',$ctx,'Service request approved.'.($selfApproved ? ' Self-approved as the sole eligible approver.' : ''),$selfApproved ? ['selfApproved'=>true,'soleApprover'=>true] : []); break;
             case 'reject': if(!$ctx->can('app:tiny_tickets:service_requests.approve')) throw HttpException::forbidden('Only service request managers can reject requests.'); $this->assertNoPendingApprovalChain($r); if($r->status!=='new') throw HttpException::conflict('Only new requests can be rejected.','service_request_invalid_transition'); if(mb_strlen($note)<3) throw HttpException::validation(['reason'=>'Enter a rejection reason.']); $r->status='rejected'; $r->decisionNote=$note; $this->event($r,'service_request_rejected',$ctx,'Service request rejected.'); break;
             case 'start': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['new','approved'],true)) throw HttpException::conflict('Only new or approved requests can start.','service_request_invalid_transition'); if($this->approvalBlocksStart($r)) throw HttpException::conflict('This request requires approval before fulfilment can start.','service_request_not_approved'); $r->status='in_progress'; $assigneeId=isset($input['assigneeId'])&&is_string($input['assigneeId'])?trim($input['assigneeId']):''; if($assigneeId!==''){ $u=$this->users->findById($assigneeId); if($u===null||$u->tenantId!==$ctx->tenant->id) throw HttpException::validation(['assigneeId'=>'Select a user from this tenant.']); if($r->supportGroupId!==null && !in_array($r->supportGroupId,$u->groupIds,true)) throw HttpException::validation(['assigneeId'=>'Assignee must belong to the owning support queue.']); $r->assigneeId=$u->id; } elseif($r->assigneeId===null && $r->supportGroupId!==null && in_array($r->supportGroupId,$ctx->user->groupIds,true)) { $r->assigneeId=$ctx->user->id; } $this->event($r,'service_request_started',$ctx,'Service request fulfilment started.'); break;
             case 'fulfill': if(!$manage) throw HttpException::forbidden('You do not have permission to fulfil service requests.'); if(!in_array($r->status,['approved','in_progress'],true)) throw HttpException::conflict('Only approved or in-progress requests can be fulfilled.','service_request_invalid_transition'); if($this->approvalBlocksStart($r)) throw HttpException::conflict('This request requires approval before fulfilment can complete.','service_request_not_approved'); $r->status='fulfilled'; $r->fulfilledAt=$now; $r->fulfillmentNotes=$note; $this->event($r,'service_request_fulfilled',$ctx,'Service request fulfilled.'); break;
@@ -311,5 +316,15 @@ final class ServiceRequestService
         if($result['paused']) $this->event($r,'sla_paused',$ctx,'Service request SLA clock paused.');
         if($result['resumed']) $this->event($r,'sla_resumed',$ctx,'Service request SLA clock resumed; paused time added to the fulfilment due date.');
     }
-    private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,[]); }
+    /** @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */
+    private function selfApprovalVerdict(AuthContextDTO $ctx, ServiceRequestDTO $r): array
+    {
+        $isSelf = $this->isRequester($ctx, $r);
+        if ($this->approvalPolicy !== null) {
+            return $this->approvalPolicy->verdict($ctx, $isSelf, 'app:tiny_tickets:service_requests.approve');
+        }
+        $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
+        return ['self'=>$isSelf,'allowed'=>!$isSelf,'blocked'=>$isSelf,'soleApprover'=>false,'strict'=>$strict,'peerCount'=>0];
+    }
+    private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg,array $meta=[]): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,$meta); }
 }

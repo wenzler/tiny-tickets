@@ -190,6 +190,7 @@ use TinyTickets\Services\AppTokenService;
 use TinyTickets\Modules\TinyTicketsPortalModule;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\ApprovalPolicyService;
 use TinyTickets\Services\NotificationSettingsService;
 use TinyTickets\Services\SupportQueueService;
 use TinyTickets\Services\WorkflowParentService;
@@ -291,6 +292,7 @@ final class App
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
+    public readonly ApprovalPolicyService $approvalPolicyService;
     public readonly NotificationSettingsService $notificationSettingsService;
     public readonly SupportQueueService $supportQueueService;
     public readonly MetaService $metaService;
@@ -550,6 +552,7 @@ final class App
             $this->readOnly,
             $this->appTokens
         );
+        $this->approvalPolicyService = new ApprovalPolicyService($this->usersRepo, $this->itsm);
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
         $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
@@ -587,7 +590,8 @@ final class App
             $this->calendarWindowService,
             $this->customerService,
             $this->releasesRepo,
-            $this->sla
+            $this->sla,
+            $this->approvalPolicyService
         );
         $this->releaseService = new ReleaseService(
             $this->releasesRepo,
@@ -699,14 +703,14 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
             $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
         );
         $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo);
-        $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm);
+        $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->approvalPolicyService);
         // Work Plaza is an API consumer: its facade only knows the client
         // contract. The in-shell adapter calls the Tiny Tickets portal API
         // boundary where tenant grants and actor permissions are enforced.
@@ -782,7 +786,8 @@ final class App
             $this->usersRepo,
             $this->saleSailMailService,
             $this->workspacePlugins,
-            $this->attachmentService
+            $this->attachmentService,
+            $this->approvalPolicyService
         );
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);
@@ -799,7 +804,7 @@ final class App
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo, $this->projectInsights);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
-        $this->drawerAccess = new DrawerAccessService($this->drawersRepo);
+        $this->drawerAccess = new DrawerAccessService($this->drawersRepo, $this->usersRepo, $this->itsm, $this->approvalPolicyService);
         $this->drawerConnectors = new DrawerConnectorService(
             $this->store,
             $this->itsm,
