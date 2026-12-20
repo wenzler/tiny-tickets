@@ -397,14 +397,22 @@ final class SaleSailService
         $contactName = trim($lead->contactName) !== '' ? trim($lead->contactName) : ($contact?->name ?? '');
         $firstName = $contactName !== '' ? (explode(' ', $contactName)[0] ?? 'there') : 'there';
         $map = [
-            'company' => $lead->companyName, 'contact' => $contactName, 'firstName' => $firstName,
+            'company' => $lead->companyName !== '' ? $lead->companyName : 'your company',
+            'contact' => $contactName !== '' ? $contactName : 'there',
+            'firstName' => $firstName !== '' ? $firstName : 'there',
             'email' => $lead->email, 'product' => $campaign?->product ?? '', 'context' => $campaign?->context ?? '',
-            'interest' => $lead->interest, 'currentSolution' => $lead->currentSolution, 'keyPeople' => $lead->keyPeople,
-            'stakeholders' => $lead->stakeholders, 'budget' => $lead->budget, 'timeline' => $lead->timeline,
-            'nextStep' => $lead->nextStep, 'employees' => $lead->employees, 'annualTurnover' => $lead->annualTurnover,
+            'interest' => $lead->interest !== '' ? $lead->interest : ($lead->notes !== '' ? $lead->notes : 'their current challenges'),
+            'currentSolution' => $lead->currentSolution !== '' ? $lead->currentSolution : 'their current provider',
+            'keyPeople' => $lead->keyPeople !== '' ? $lead->keyPeople : ($lead->stakeholders !== '' ? $lead->stakeholders : 'the key decision makers'),
+            'stakeholders' => $lead->stakeholders !== '' ? $lead->stakeholders : 'key stakeholders',
+            'budget' => $lead->budget !== '' ? $lead->budget : 'to confirm',
+            'timeline' => $lead->timeline !== '' ? $lead->timeline : 'to confirm',
+            'nextStep' => $lead->nextStep !== '' ? $lead->nextStep : 'agree the next step',
+            'employees' => $lead->employees, 'annualTurnover' => $lead->annualTurnover,
             'profitTrend' => $lead->profitTrend, 'callReason' => $lead->callReason, 'industry' => $company?->industry ?? '',
             'city' => $company?->city ?? '', 'country' => $company?->country ?? '',
         ];
+        $text = str_replace(['\\n', '\\r'], ["\n", ''], $text);
         return (string) preg_replace_callback('/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/', static fn (array $m): string => (string) ($map[$m[1]] ?? ''), $text);
     }
 
@@ -2145,25 +2153,9 @@ final class SaleSailService
         if ($opportunity->stage !== 'won') {
             throw HttpException::conflict('Move the opportunity to Won (offer accepted) before converting it into a customer.', 'opportunity_not_won');
         }
-        $template = $this->checklistTemplate();
-        $oppProgress = $this->checklistProgress($opportunity->checklist, $template);
+        // Opportunities are already past preparation when an offer is won; do not block
+        // customer conversion on the lead/prep checklist UI.
         $linkedLead = $opportunity->leadId !== null ? $this->repo->findLead($tenantId, $opportunity->leadId) : null;
-        $missing = $oppProgress['missing'];
-        $missingFields = [];
-        if ($linkedLead !== null) {
-            $company = $linkedLead->companyId !== null ? $this->repo->findCompany($tenantId, $linkedLead->companyId) : null;
-            $contact = $linkedLead->contactId !== null ? $this->repo->findContact($tenantId, $linkedLead->contactId) : null;
-            $leadState = $this->leadChecklistState($linkedLead, $company, $contact, $template);
-            $missing = array_values(array_unique(array_merge($missing, $leadState['progress']['missing'])));
-            $missingFields = $leadState['missingFields'];
-        }
-        if ($missing !== [] || $missingFields !== []) {
-            $details = ['missing' => $missing];
-            if ($missingFields !== []) {
-                $details['missingFields'] = $missingFields;
-            }
-            throw new HttpException(409, 'checklist_incomplete', 'Finish the preparation checklist before converting this opportunity into a customer.', $details);
-        }
         $now = Dates::now();
         $validationLead = $linkedLead !== null ? clone $linkedLead : new SaleSailLeadDTO(
             '', $tenantId, null, null, $opportunity->companyName, $opportunity->contactName, $opportunity->email,

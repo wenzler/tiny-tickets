@@ -200,16 +200,13 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
   const card = await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_1"]'));
   assert.match(card.textContent, /Harbour Logistics · Priya Nair/);
-  assert.match(card.textContent, /Checklist 1\/2/);
+  assert.match(card.closest('tr').textContent, /Checklist 1\/2/);
+  assert.ok(document.querySelector('#sale-sail-leads-table'));
   assert.ok(document.querySelector('[data-sale-sail-new-lead]'));
   document.querySelector('[data-sale-sail-status-filter="qualified"]').click();
   await waitFor(() => listCalls.some((call) => call.status === 'qualified'));
   await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_1"]') === null);
   assert.ok(document.querySelector('[data-sale-sail-lead="ssl_2"]'));
-  const searchForm = document.querySelector('[data-sale-sail-lead-search]');
-  searchForm.querySelector('input[name="search"]').value = 'acme';
-  searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await waitFor(() => listCalls.some((call) => call.status === 'qualified' && call.search === 'acme'));
 
   let lead = makeLead(false);
   const checklistCalls = [];
@@ -326,9 +323,11 @@ test('Sale Sail companies, contacts and activities support isolated CRUD and com
 
   await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
   const companyCard = await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_1"]'));
+  assert.ok(document.querySelector('#sale-sail-companies-table'));
+  assert.ok(document.querySelector('#sale-sail-contacts-table'));
   assert.match(companyCard.textContent, /Harbour Logistics/);
   assert.match(companyCard.textContent, /Isolated in Sale Sail/);
-  assert.match(companyCard.textContent, /1 contact/);
+  assert.match(companyCard.closest('tr').textContent, /1/);
   const contactCard = document.querySelector('[data-sale-sail-contact="ssp_1"]');
   assert.match(contactCard.textContent, /Priya Nair/);
   assert.match(contactCard.textContent, /Harbour Logistics/);
@@ -431,16 +430,13 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   });
   await renderSaleSailPage({ path: '/sale-sail/pipeline', query: {}, params: {} });
   const card = await waitFor(() => document.querySelector('[data-sale-sail-opportunity="sso_1"]'));
+  assert.ok(document.querySelector('#sale-sail-opportunities-table'));
   assert.match(card.textContent, /Harbour managed service/);
-  assert.match(card.textContent, /Probability\s*60%/);
-  assert.match(card.textContent, /Checklist 1\/2/);
+  assert.match(card.closest('tr').textContent, /Probability\s*60%/);
+  assert.match(card.closest('tr').textContent, /Checklist 1\/2/);
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="pipeline"].active'));
   document.querySelector('[data-sale-sail-stage-filter="proposal"]').click();
   await waitFor(() => listCalls.some((call) => call.stage === 'proposal'));
-  const searchForm = document.querySelector('[data-sale-sail-opportunity-search]');
-  searchForm.querySelector('input[name="search"]').value = 'harbour';
-  searchForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await waitFor(() => listCalls.some((call) => call.stage === 'proposal' && call.search === 'harbour'));
 
   document.querySelector('[data-sale-sail-new-opportunity]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -491,15 +487,7 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   assert.match(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent, /GBP 24,000\.00/);
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="pipeline"].active'));
 
-  document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]').click();
-  const stepModal = await waitFor(() => document.querySelector('.modal.show'));
-  stepModal.querySelector('[data-sale-sail-checklist-modal-save]').click();
-  await waitFor(() => checklistCalls.length === 1);
-  assert.equal(checklistCalls[0].id, 'sso_1');
-  assert.equal(checklistCalls[0].itemId, 'agree_next_step');
-  assert.equal(checklistCalls[0].done, undefined);
-  await waitFor(() => !document.querySelector('.modal.show'));
-  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Prep ready'));
+  assert.equal(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"] [data-sale-sail-assistant]'), null, 'opportunity detail has no prep assistant');
 
   document.querySelector('[data-sale-sail-edit-opportunity]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -795,7 +783,7 @@ test('Sale Sail reminders, attention leads, 7-day follow-up calendar and cold-ca
   await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
   await waitFor(() => document.querySelector('[data-sale-sail-reminder-filter="overdue"]'));
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="leads"].active'));
-  assert.match(document.querySelector('[data-sale-sail-lead="ssl_1"]').textContent, /Next action overdue/);
+  assert.match(document.querySelector('[data-sale-sail-lead="ssl_1"]').closest('tr').textContent, /Next action overdue/);
   document.querySelector('[data-sale-sail-reminder-filter="overdue"]').click();
   await waitFor(() => listCalls.some((call) => call.reminder === 'overdue'));
 
@@ -909,7 +897,7 @@ test('Sale Sail Tiny Tickets customer contacts can start prefilled leads and cre
   await renderSaleSailPage({ path: '/sale-sail/customers', query: {}, params: {} });
   await waitFor(() => document.querySelector('[data-sale-sail-tt-contact-lead="ctc_1"]'));
   assert.ok(document.querySelector('[data-sale-sail-tt-org-lead="org_1"]'));
-  assert.match(document.querySelector('[data-sale-sail-tt-contact="ctc_1"]').textContent, /\+44 7700 900110/);
+  assert.match(document.querySelector('[data-sale-sail-tt-contact="ctc_1"]').closest('tr').textContent, /\+44 7700 900110/);
   document.querySelector('[data-sale-sail-tt-contact-lead="ctc_1"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /New lead/);

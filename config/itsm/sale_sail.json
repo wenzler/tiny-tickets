@@ -145,22 +145,6 @@
         ]
       },
       {
-        "id": "state_reason",
-        "phase": "Open",
-        "label": "State why you are calling in one sentence",
-        "hint": "Lead with the outcome you help similar companies achieve, not your product features.",
-        "fields": [
-          {
-            "key": "lead.callReason",
-            "label": "Reason for calling / value proposition",
-            "type": "textarea",
-            "maxLength": 500,
-            "required": true,
-            "placeholder": "One-sentence opener and why it matters to them"
-          }
-        ]
-      },
-      {
         "id": "ask_pain",
         "phase": "Discover",
         "label": "Ask an open question about their current pain",

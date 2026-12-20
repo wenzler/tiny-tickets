@@ -1892,10 +1892,10 @@ final class DemoSeeder
                 context: 'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
                 keyMessages: 'One service desk for every site; faster response; predictable pricing; UK-based support.',
                 objectionHandling: 'Already have a provider: ask what would trigger a review before renewal. No budget: ask what range makes it a clear yes and who signs it off.',
-                callScript: 'Hi {{firstName}}, I am calling {{company}} about {{product}}. We help teams with {{interest}} by giving them one service desk with predictable support.\n\nDiscovery: What happens today when someone has an IT issue?\n\nNext: {{nextStep}}',
+                callScript: "Hi {{firstName}}, I am calling {{company}} about {{product}}. We help teams with {{interest}} by giving them one service desk with predictable support.\n\nDiscovery: What happens today when someone has an IT issue?\n\nNext: {{nextStep}}",
                 materials: [['label' => 'Managed Service Desk one-pager', 'url' => 'https://example.invalid/one-pager'], ['label' => 'Security overview', 'url' => 'https://example.invalid/security']],
                 infoPackageSubject: 'Information pack for {{company}}',
-                infoPackageBody: 'Hi {{firstName}},\n\nAs discussed, here is the information pack for {{company}}.\n\nBest regards',
+                infoPackageBody: "Hi {{firstName}},\n\nAs discussed, here is the information pack for {{company}}.\n\nBest regards",
                 createdAt: $now, updatedAt: $now
             );
             $this->app->saleSailRepo->saveCampaign($campaign);
@@ -1904,7 +1904,7 @@ final class DemoSeeder
             $this->app->saleSailRepo->saveCompany($companyA);
             $this->app->saleSailRepo->saveContact($contactA);
             $checklistNew = ['research_company' => true, 'find_decision_maker' => true, 'confirm_person' => true];
-            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now, '', null, 'Cut triage delays and give staff a single service desk', 'Before the Q3 renewal', '', $this->date(2) . 'T09:30:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Regional freight operator with two depots using a shared mailbox.', 'Priya owns service operations and is the main decision maker.');
+            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now, 'Slow triage and shared inbox pain', null, 'Cut triage delays and give staff a single service desk', 'Before the Q3 renewal', '', $this->date(2) . 'T09:30:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Regional freight operator with two depots using a shared mailbox.', 'Priya owns service operations and is the main decision maker.');
             $this->app->saleSailRepo->saveLead($leadNew);
 
             $companyB = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Meadow Retail Group', 'https://meadow-retail.example', 'Retail', '+44 20 7946 0120', 'Manchester', 'United Kingdom', 'active', 'referral', 'Existing customer expansion: interested in a service desk uplift.', null, null, $now, $now);
