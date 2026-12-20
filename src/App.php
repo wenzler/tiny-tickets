@@ -778,7 +778,8 @@ final class App
             new LocalSaleSailCustomerApiClient($this->tinyTicketsCustomerApi),
             $this->usersRepo,
             $this->saleSailMailService,
-            $this->workspacePlugins
+            $this->workspacePlugins,
+            $this->attachmentService
         );
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);

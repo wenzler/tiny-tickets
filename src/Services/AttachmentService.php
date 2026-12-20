@@ -77,6 +77,34 @@ final class AttachmentService
         ];
     }
 
+    /** @return string[]|null */
+    private function allowedExtensionsFor(string $entityType): ?array
+    {
+        $entities = $this->entityTypes();
+        $entity = $entities[$entityType] ?? null;
+        if (!is_array($entity) || !is_array($entity['extensions'] ?? null)) {
+            return null;
+        }
+        $exts = [];
+        foreach ($entity['extensions'] as $ext) {
+            if (is_string($ext) && trim($ext) !== '') {
+                $exts[] = strtolower(ltrim(trim($ext), '.'));
+            }
+        }
+        return $exts !== [] ? array_values(array_unique($exts)) : null;
+    }
+
+    /** @param array<string,string> $errors */
+    private function enforceEntityExtension(string $entityType, string $extension, array &$errors): bool
+    {
+        $allowed = $this->allowedExtensionsFor($entityType);
+        if ($allowed === null || in_array($extension, $allowed, true)) {
+            return true;
+        }
+        $errors['file'] = 'This record accepts only ' . strtoupper(implode('/', $allowed)) . ' files.';
+        return false;
+    }
+
     /** @return array<string, mixed> */
     public function list(AuthContextDTO $ctx, string $entityType, string $entityId): array
     {
@@ -112,11 +140,23 @@ final class AttachmentService
             if ($message === null) {
                 throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
             }
-            if (!in_array($message->status, ['draft', 'changes_requested'], true)) {
-                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be added to draft or change-requested Sale Sail mail.');
+            if ($message->status !== 'draft') {
+                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be added to draft Sale Sail mail.');
             }
             if (!self::saleSailMessageManageable($ctx, $message)) {
                 throw new HttpException(403, 'sale_sail_record_forbidden', 'This mail message belongs to another sales owner.');
+            }
+        }
+        if ($entityType === 'sale_sail_offer') {
+            $offer = $this->saleSail?->findOffer($ctx->tenant->id, $entityId);
+            if ($offer === null) {
+                throw HttpException::notFound('The related offer was not found.', 'attachment_entity_not_found');
+            }
+            if (!$this->saleSailOfferManageable($ctx, $offer)) {
+                throw new HttpException(403, 'sale_sail_record_forbidden', 'This offer belongs to another sales owner.');
+            }
+            if (!in_array($offer->status, ['draft', 'changes_requested'], true)) {
+                throw new HttpException(409, 'offer_locked', 'Offer attachments can only be changed while the offer is a draft or has changes requested.');
             }
         }
 
@@ -165,6 +205,9 @@ final class AttachmentService
         $spec = $this->allowedSpecForExtension($extension);
         if ($spec === null) {
             throw HttpException::validation(['file' => 'This file type is not allowed. Allowed: PDF, images (PNG/JPEG/GIF/WebP), text/CSV/JSON, Office documents and ZIP archives.']);
+        }
+        if (!$this->enforceEntityExtension($entityType, $extension, $errors)) {
+            throw HttpException::validation($errors);
         }
         $this->verifyContent($bytes, $extension, $spec, $errors);
         if ($errors !== []) {
@@ -217,6 +260,11 @@ final class AttachmentService
                 throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
             }
         }
+        if ($this->saleSail !== null && $entityType === 'sale_sail_offer') {
+            if ($this->saleSail->findOffer($ctx->tenant->id, $entityId) === null) {
+                throw HttpException::notFound('The related offer was not found.', 'attachment_entity_not_found');
+            }
+        }
         $limits = $this->limitsFor($entityType);
         if (count($this->attachments->forEntity($ctx->tenant->id, $entityType, $entityId)) >= $limits['maxPerEntity']) {
             throw HttpException::validation(['file' => sprintf('This record already has the maximum of %d attachments.', $limits['maxPerEntity'])]);
@@ -238,6 +286,9 @@ final class AttachmentService
         $spec = $this->allowedSpecForExtension($extension);
         if ($spec === null) {
             throw HttpException::validation(['file' => 'This file type is not allowed. Allowed: PDF, images (PNG/JPEG/GIF/WebP), text/CSV/JSON, Office documents and ZIP archives.']);
+        }
+        if (!$this->enforceEntityExtension($entityType, $extension, $errors)) {
+            throw HttpException::validation($errors);
         }
         $this->verifyContent($bytes, $extension, $spec, $errors);
         if ($errors !== []) {
@@ -327,8 +378,32 @@ final class AttachmentService
         if ($attachment->uploadedById !== $ctx->user->id && !$this->canManageEntity($ctx, $attachment->entityType)) {
             throw HttpException::forbidden('You do not have permission to remove this attachment.');
         }
+        if ($attachment->entityType === 'sale_sail_offer' && $this->saleSail !== null) {
+            $offer = $this->saleSail->findOffer($ctx->tenant->id, $attachment->entityId);
+            if ($offer === null) {
+                throw HttpException::notFound('The related offer was not found.', 'attachment_entity_not_found');
+            }
+            if (!$this->saleSailOfferManageable($ctx, $offer)) {
+                throw new HttpException(403, 'sale_sail_record_forbidden', 'This offer belongs to another sales owner.');
+            }
+            if (!in_array($offer->status, ['draft', 'changes_requested'], true)) {
+                throw new HttpException(409, 'offer_locked', 'Offer attachments can only be changed while the offer is a draft or has changes requested.');
+            }
+        }
         $this->attachments->delete($ctx->tenant->id, $attachment->id);
         $this->storage->delete($attachment->id);
+    }
+
+    /** Remove every attachment metadata row and stored blob for an entity (e.g. cascade deletion). */
+    public function purgeForEntity(string $tenantId, string $entityType, string $entityId): int
+    {
+        $removed = 0;
+        foreach ($this->attachments->forEntity($tenantId, $entityType, $entityId) as $attachment) {
+            $this->attachments->delete($tenantId, $attachment->id);
+            $this->storage->delete($attachment->id);
+            $removed++;
+        }
+        return $removed;
     }
 
     private function findOrFail(AuthContextDTO $ctx, string $id): AttachmentDTO
@@ -465,6 +540,7 @@ final class AttachmentService
                 'knowledge' => $this->knowledge->show($ctx, $entityId),
                 'asset' => $this->assets->get($ctx, $entityId),
                 'sale_sail_mail_message' => $this->assertSaleSailMessageAccess($ctx, $entityId),
+                'sale_sail_offer' => $this->assertSaleSailOfferAccess($ctx, $entityId),
                 default => throw HttpException::validation(['entityType' => 'Select a valid workspace entity type.']),
             };
         } catch (HttpException $e) {
@@ -485,6 +561,7 @@ final class AttachmentService
             'knowledge' => $ctx->can('app:tiny_tickets:knowledge.manage'),
             'asset' => $ctx->can('app:tiny_tickets:assets.manage') || $ctx->can('app:tiny_tickets:ci.updateAny'),
             'sale_sail_mail_message' => $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
+            'sale_sail_offer' => $ctx->can('app:sale_sail:manage'),
             default => false,
         };
     }
@@ -501,6 +578,62 @@ final class AttachmentService
         if (!$this->saleSailMessageVisible($ctx, $message)) {
             throw HttpException::notFound('Mail message not found.');
         }
+    }
+
+    private function assertSaleSailOfferAccess(AuthContextDTO $ctx, string $entityId): void
+    {
+        $offer = $this->saleSail?->findOffer($ctx->tenant->id, $entityId);
+        if ($this->saleSail === null || $offer === null) {
+            throw HttpException::notFound('Offer not found.', 'sale_sail_offer_not_found');
+        }
+        if (!$ctx->can('app:sale_sail:view') && !$ctx->can('app:sale_sail:manage')) {
+            throw HttpException::forbidden('You do not have permission to view this offer.');
+        }
+        if ($ctx->can('app:sale_sail:viewAll')) {
+            return;
+        }
+        $visible = false;
+        $linked = false;
+        if ($offer->leadId !== null) {
+            $linked = true;
+            $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
+            if ($lead !== null && ($lead->ownerId === null || $lead->ownerId === $ctx->user->id)) {
+                $visible = true;
+            }
+        }
+        if ($offer->opportunityId !== null) {
+            $linked = true;
+            $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
+            if ($opportunity !== null && ($opportunity->ownerId === null || $opportunity->ownerId === $ctx->user->id)) {
+                $visible = true;
+            }
+        }
+        if (!$linked || !$visible) {
+            throw HttpException::notFound('Offer not found.', 'sale_sail_offer_not_found');
+        }
+    }
+
+    private function saleSailOfferManageable(AuthContextDTO $ctx, \TinyTickets\Dto\SaleSailOfferDTO $offer): bool
+    {
+        if (!$ctx->can('app:sale_sail:manage')) {
+            return false;
+        }
+        if ($ctx->can('app:sale_sail:viewAll')) {
+            return true;
+        }
+        if ($offer->leadId !== null && $this->saleSail !== null) {
+            $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
+            if ($lead !== null && $lead->ownerId === $ctx->user->id) {
+                return true;
+            }
+        }
+        if ($offer->opportunityId !== null && $this->saleSail !== null) {
+            $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
+            if ($opportunity !== null && $opportunity->ownerId === $ctx->user->id) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function saleSailMessageVisible(AuthContextDTO $ctx, \TinyTickets\Dto\SaleSailMailMessageDTO $message): bool
@@ -550,6 +683,7 @@ final class AttachmentService
             'service_request' => $ctx->can('app:tiny_tickets:service_requests.create'),
             'knowledge' => $ctx->can('app:tiny_tickets:knowledge.create'),
             'sale_sail_mail_message' => $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
+            'sale_sail_offer' => $ctx->can('app:sale_sail:manage'),
             default => false,
         };
     }

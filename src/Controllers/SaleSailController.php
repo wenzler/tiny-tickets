@@ -352,21 +352,6 @@ final class SaleSailController
         return Response::json(['data' => $this->mail->retryMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
     }
 
-    public function submitMailMessage(Request $request, array $params): Response
-    {
-        return Response::json(['data' => $this->mail->submitMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
-    }
-
-    public function approveMailMessage(Request $request, array $params): Response
-    {
-        return Response::json(['data' => $this->mail->approveMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
-    }
-
-    public function requestChangesMailMessage(Request $request, array $params): Response
-    {
-        return Response::json(['data' => $this->mail->requestChangesMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
-    }
-
     public function mailAgentQueues(Request $request): Response
     {
         return Response::json(['data' => ['queues' => $this->mail->agentQueues($this->auth->requireContext())]]);

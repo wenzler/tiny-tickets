@@ -357,7 +357,7 @@ export function renderWorkPlazaSidebar(shell, active = 'offerings') {
 
 /** Sale Sail CRM app navigation tree. */
 export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '', leadLabel = '' } = {}) {
-  const canApprove = store.can('app:sale_sail:offers.approve') || store.can('app:sale_sail:mail.approve');
+  const canApprove = store.can('app:sale_sail:offers.approve');
   const groups = [
     { label: 'Pipeline', icon: 'bi-briefcase', links: [
       { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },

@@ -4,13 +4,18 @@
 declare(strict_types=1);
 
 /**
- * Offline migration for Sale Sail approval workflow fields.
+ * Offline migration for Sale Sail offer approval generation.
  *
- * Adds the submitted/decided approval metadata fields to existing tenant
- * sale_sail_offers.json and sale_sail_mail_messages.json records. The current
- * app generation reads only the current shapes; run this once while the app is
- * stopped (or after taking a backup), before enabling the approval workflow on
- * existing tenant data.
+ * - Adds the offer approval metadata fields (submittedById, submittedAt,
+ *   decidedById, decidedAt, decisionNote) and offer wording (bodyText) to
+ *   existing tenant sale_sail_offers.json records.
+ * - Normalises legacy sale_sail_mail_messages.json records back to the
+ *   current direct-send model: pending_approval/changes_requested/approved
+ *   become draft and obsolete approval metadata fields are removed.
+ *
+ * Run this once while the app is stopped (or after taking a backup). The
+ * current app generation reads only the current shapes; the script is
+ * idempotent.
  *
  * Usage:
  *   php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]
@@ -21,7 +26,7 @@ $options = [];
 foreach (array_slice($argv ?? [], 1) as $arg) {
     if ($arg === '--help' || $arg === '-h') {
         echo "Usage: php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]\n";
-        echo "Adds approval metadata fields to Sale Sail offers and mail messages for all tenants.\n";
+        echo "Adds Sale Sail offer approval/wording fields and removes legacy mail approval data.\n";
         exit(0);
     }
     if ($arg === '--dry-run') {
@@ -43,14 +48,31 @@ if (!is_dir($tenantsDir)) {
     exit(0);
 }
 
-$fields = static function (array $row): array {
+$offerFields = static function (array $row): array {
     $row['submittedById'] ??= null;
     $row['submittedAt'] ??= null;
     $row['decidedById'] ??= null;
     $row['decidedAt'] ??= null;
     $row['decisionNote'] ??= '';
+    $row['bodyText'] ??= '';
     return $row;
 };
+
+$mailFields = static function (array $row): array {
+    $status = strtolower(trim((string) ($row['status'] ?? 'draft')));
+    if (in_array($status, ['pending_approval', 'changes_requested', 'approved'], true)) {
+        $row['status'] = 'draft';
+    }
+    foreach (['submittedById', 'submittedAt', 'decidedById', 'decidedAt', 'decisionNote'] as $obsolete) {
+        unset($row[$obsolete]);
+    }
+    return $row;
+};
+
+$tenantFiles = [
+    'sale_sail_offers.json' => $offerFields,
+    'sale_sail_mail_messages.json' => $mailFields,
+];
 
 $tenants = 0;
 $filesChanged = 0;
@@ -58,7 +80,7 @@ $recordsChanged = 0;
 $errors = [];
 foreach (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [] as $tenantDir) {
     $tenants++;
-    foreach (['sale_sail_offers.json', 'sale_sail_mail_messages.json'] as $file) {
+    foreach ($tenantFiles as $file => $normalise) {
         $path = $tenantDir . '/' . $file;
         if (!is_file($path)) {
             continue;
@@ -75,7 +97,7 @@ foreach (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [] as $tenantDir) {
             if (!is_array($item)) {
                 continue;
             }
-            $next = $fields($item);
+            $next = $normalise($item);
             if ($next !== $item) {
                 $items[$index] = $next;
                 $changed++;

@@ -10,7 +10,7 @@ namespace TinyTickets\Dto;
  */
 final class SaleSailMailMessageDTO
 {
-    public const STATUSES = ['draft', 'pending_approval', 'changes_requested', 'approved', 'queued', 'leased', 'sent', 'failed', 'received'];
+    public const STATUSES = ['draft', 'queued', 'leased', 'sent', 'failed', 'received'];
     public const DIRECTIONS = ['outbound', 'inbound'];
 
     /**
@@ -45,11 +45,6 @@ final class SaleSailMailMessageDTO
         public ?string $receivedAt,
         public string $createdAt,
         public string $updatedAt,
-        public ?string $submittedById = null,
-        public ?string $submittedAt = null,
-        public ?string $decidedById = null,
-        public ?string $decidedAt = null,
-        public string $decisionNote = '',
     ) {
     }
 
@@ -89,11 +84,6 @@ final class SaleSailMailMessageDTO
             $n('receivedAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
-            $n('submittedById'),
-            $n('submittedAt'),
-            $n('decidedById'),
-            $n('decidedAt'),
-            (string) ($data['decisionNote'] ?? ''),
         );
     }
 
@@ -128,11 +118,6 @@ final class SaleSailMailMessageDTO
             'receivedAt' => $this->receivedAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
-            'submittedById' => $this->submittedById,
-            'submittedAt' => $this->submittedAt,
-            'decidedById' => $this->decidedById,
-            'decidedAt' => $this->decidedAt,
-            'decisionNote' => $this->decisionNote,
         ];
     }
 }

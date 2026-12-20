@@ -42,7 +42,7 @@
     {
       "id": "app:sale_sail:sales_manager",
       "label": "Sales Manager",
-      "description": "Owns the sale pipeline team view: sees and assigns all tenant Sale Sail records, approves agent-prepared offers and outbound mail, reviews conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts.",
+      "description": "Owns the sale pipeline team view: sees and assigns all tenant Sale Sail records, approves rep-prepared offers and requests changes, reviews conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts.",
       "rank": 40,
       "color": "primary",
       "permission": "app:sale_sail:transfer"
@@ -130,7 +130,7 @@
     {
       "id": "app:sale_sail:sales_rep",
       "label": "Sales Representative",
-      "description": "Works their own Sale Sail leads, opportunities and plain-text mail: records calls, emails and meetings, updates checklist steps, prepares priced offers and drafts outbound mail for manager approval, and can transfer a lead to another rep.",
+      "description": "Works their own Sale Sail leads, opportunities and plain-text mail: records calls, emails and meetings, updates checklist steps, prepares priced offers with wording and PDF for manager approval, sends CRM mail directly, and can transfer a lead to another rep.",
       "rank": 29,
       "color": "success",
       "permission": "app:sale_sail:manage"

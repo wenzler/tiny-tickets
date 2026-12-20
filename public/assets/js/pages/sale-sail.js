@@ -194,19 +194,66 @@ async function openOfferModal(offer, onSaved, presets = {}) {
   const values = offer ? {
     title: offer.title || '', amount: offer.amount,
     currency: offer.currency || 'EUR', opportunityId: offer.opportunityId || '',
-    leadId: offer.leadId || '', notes: offer.notes || '',
-  } : { currency: 'EUR', ...presets };
+    leadId: offer.leadId || '', bodyText: offer.bodyText || '', notes: offer.notes || '',
+  } : { currency: 'EUR', bodyText: '', ...presets };
+  const existingAttachments = offer && Array.isArray(offer.attachments) ? offer.attachments : [];
+  let selectedPdf = null;
+  let savedOfferId = offer?.id || '';
   try {
     const saved = await openFormModal({
       title: offer ? `Edit offer — ${offer.title}` : 'New price offer',
       formName: 'sale_sail_offer',
       values,
-      onSubmit: async (payload) => (offer
-        ? dataSource.updateSaleSailOffer(offer.id, payload)
-        : dataSource.createSaleSailOffer(payload)),
+      onRenderer: (renderer) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'row g-2 mt-1';
+        const existingHtml = existingAttachments.length
+          ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-existing-files>Current attachments: ${existingAttachments.map((attachment) => escapeHtml(attachment.filename || 'attachment')).join(', ')}</div>`
+          : '';
+        wrap.innerHTML = `<div class="col-12">
+          <label class="form-label tt-label" for="sale-sail-offer-pdf">Offer PDF <span class="text-body-secondary fw-normal">(${existingAttachments.length ? 'replaces the current PDF on save' : 'attach the offer PDF'})</span></label>
+          <input class="form-control form-control-sm" type="file" id="sale-sail-offer-pdf" accept="application/pdf,.pdf" data-sale-sail-offer-pdf>
+          ${existingHtml}
+          <div class="form-text">PDF only, checked for type and integrity. A PDF is required before the offer can be submitted to a sales manager for approval.</div>
+        </div>`;
+        renderer.formEl.appendChild(wrap);
+        const input = wrap.querySelector('[data-sale-sail-offer-pdf]');
+        input?.addEventListener('change', () => {
+          const file = input.files?.[0] || null;
+          if (file && !/\.pdf$/i.test(file.name || '')) {
+            toast('Choose a PDF file for the offer.', { type: 'warning', title: 'Sale Sail offers' });
+            input.value = '';
+            selectedPdf = null;
+            return;
+          }
+          selectedPdf = file;
+        });
+      },
+      onSubmit: async (payload) => {
+        const savedOffer = savedOfferId
+          ? await dataSource.updateSaleSailOffer(savedOfferId, payload)
+          : await dataSource.createSaleSailOffer(payload);
+        savedOfferId = savedOffer?.id || savedOfferId;
+        if (selectedPdf && savedOfferId) {
+          await dataSource.uploadAttachment('sale_sail_offer', savedOfferId, selectedPdf);
+          selectedPdf = null;
+          for (const existing of existingAttachments) {
+            const isPdf = String(existing.extension || '').toLowerCase() === 'pdf'
+              || String(existing.mime || '').toLowerCase() === 'application/pdf';
+            if (isPdf && existing.id) {
+              try {
+                await dataSource.deleteAttachment(existing.id);
+              } catch {
+                // The new PDF is already attached; keep the offer saved if an old PDF could not be removed.
+              }
+            }
+          }
+        }
+        return savedOffer;
+      },
     });
     if (saved) {
-      toast(offer ? 'Offer updated.' : 'Offer recorded.', { type: 'success', title: 'Sale Sail' });
+      toast(offer ? 'Offer updated.' : 'Offer saved.', { type: 'success', title: 'Sale Sail' });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
@@ -574,6 +621,8 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
         <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
+        ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">Wording:</span> <span style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
+        ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
         ${offer.notes ? `<div class="small text-body-secondary mt-1" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
         ${approvalBits.length ? `<div class="small text-body-secondary mt-1">${approvalBits.join(' · ')}</div>` : ''}
         ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
@@ -589,7 +638,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
         <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` <span class="tt-chip">Latest ${money(latest.amount, latest.currency)}</span>` : ''}</h2>
         ${canManage && showNew ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New offer</button>` : ''}
       </div>
-      <p class="small text-body-secondary mb-2">Priced offer snapshots for this lead${opportunityId ? ' and opportunity' : ''}. Reps prepare drafts and submit them to a sales manager; approved offers stay visible as negotiation and audit history.</p>
+      <p class="small text-body-secondary mb-2">Priced offers with wording and the offer PDF for this lead${opportunityId ? ' and opportunity' : ''}. Reps prepare drafts and submit them to a sales manager; approved offers stay visible as negotiation and audit history.</p>
       ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-offers-empty>No priced offers yet. Record an offer to track its monetary value and approval history.</div>'}
     </div>
   </div>`;
@@ -656,6 +705,25 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
       },
     });
   }));
+  shell.contentEl.querySelectorAll('[data-sale-sail-offer-attachment]').forEach((button) => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const { blob, filename } = await dataSource.downloadAttachment(button.getAttribute('data-sale-sail-offer-attachment'));
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || 'attachment';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showError(error, 'Download failed');
+    } finally {
+      button.disabled = false;
+    }
+  }));
   shell.contentEl.querySelectorAll('[data-sale-sail-offer-status]').forEach((btn) => btn.addEventListener('click', async () => {
     const id = btn.getAttribute('data-sale-sail-offer-id');
     const status = btn.getAttribute('data-sale-sail-offer-status') || '';
@@ -675,8 +743,8 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
 // --- Sale Sail mail ---------------------------------------------------------
 
 function mailStatusBadge(status) {
-  const tones = { draft: 'secondary', pending_approval: 'warning', changes_requested: 'danger', approved: 'info', queued: 'warning', leased: 'info', sent: 'success', failed: 'danger', received: 'primary' };
-  const icons = { draft: 'bi-pencil', pending_approval: 'bi-hourglass-split', changes_requested: 'bi-arrow-counterclockwise', approved: 'bi-check2-circle', queued: 'bi-hourglass-split', leased: 'bi-send', sent: 'bi-check2-circle', failed: 'bi-exclamation-octagon', received: 'bi-inbox' };
+  const tones = { draft: 'secondary', queued: 'warning', leased: 'info', sent: 'success', failed: 'danger', received: 'primary' };
+  const icons = { draft: 'bi-pencil', queued: 'bi-hourglass-split', leased: 'bi-send', sent: 'bi-check2-circle', failed: 'bi-exclamation-octagon', received: 'bi-inbox' };
   return badge(titleCase(status || 'draft'), tones[status] || 'secondary', icons[status] || 'bi-envelope');
 }
 
@@ -689,10 +757,7 @@ function mailMessagePermissions(message, canSend = false) {
   const status = String(message?.status || 'draft');
   return {
     canEdit: false,
-    canSubmit: false,
-    canApprove: false,
-    canRequestChanges: false,
-    canSend: canSend && status === 'approved',
+    canSend: canSend && status === 'draft',
     canRetry: canSend && status === 'failed',
   };
 }
@@ -706,24 +771,16 @@ function mailMessageHtml(message, { canSend = false } = {}) {
   const status = String(message.status || 'draft');
   const actions = [];
   if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-edit-draft="${escapeHtml(message.id || '')}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit draft</button>`);
-  if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-mail-submit="${escapeHtml(message.id || '')}"><i class="bi bi-send-check me-1" aria-hidden="true"></i>Submit for approval</button>`);
-  if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success btn-sm" data-sale-sail-mail-approve="${escapeHtml(message.id || '')}"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Approve</button>`);
-  if (perms.canRequestChanges) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-mail-request-changes="${escapeHtml(message.id || '')}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Request changes</button>`);
-  if (perms.canSend) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-mail-send-approved="${escapeHtml(message.id || '')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Send approved email</button>`);
+  if (perms.canSend) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-mail-send="${escapeHtml(message.id || '')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>`);
   if (perms.canRetry || (canSend && message.status === 'failed' && direction === 'outbound')) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-mail-retry="${escapeHtml(message.id || '')}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry delivery</button>`);
-  const approvalBits = [];
-  if (message.submittedByName) approvalBits.push(`Submitted by ${escapeHtml(message.submittedByName)}${message.submittedAt ? ` · ${safeDate(message.submittedAt, true)}` : ''}`);
-  if (message.decidedByName) approvalBits.push(`${status === 'changes_requested' ? 'Changes requested' : 'Decided'} by ${escapeHtml(message.decidedByName)}${message.decidedAt ? ` · ${safeDate(message.decidedAt, true)}` : ''}`);
   return `<article class="border rounded p-2 mb-2${direction === 'inbound' ? ' bg-body-tertiary' : ''}" data-sale-sail-mail-message="${escapeHtml(message.id || '')}" data-mail-direction="${escapeHtml(direction)}" data-mail-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
-      <div class="small"><span class="fw-semibold">${direction === 'inbound' ? 'Received' : (status === 'draft' ? 'Draft' : (status === 'approved' ? 'Approved' : 'Sent'))}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
+      <div class="small"><span class="fw-semibold">${direction === 'inbound' ? 'Received' : titleCase(status === 'draft' ? 'draft' : (status === 'queued' || status === 'leased' ? 'queued' : (status === 'failed' ? 'failed' : 'sent')))}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
       <div class="d-flex flex-wrap align-items-center gap-1">${mailStatusBadge(status)}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
     </div>
     ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
     <div class="small mb-1" style="white-space:pre-wrap" data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
     ${message.error ? `<div class="alert alert-danger py-1 px-2 small mb-2" role="alert">${escapeHtml(message.error)}</div>` : ''}
-    ${approvalBits.length ? `<div class="small text-body-secondary mb-1">${approvalBits.join(' · ')}</div>` : ''}
-    ${message.decisionNote ? `<div class="small mb-2 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-mail-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(message.decisionNote))}</div>` : ''}
     ${attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-mail-attachments>${attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
     ${actions.length ? `<div class="d-flex flex-wrap gap-1 mt-2">${actions.join('')}</div>` : ''}
   </article>`;
@@ -758,10 +815,8 @@ function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode
   const bodyDefault = draft ? (draft.bodyText || '') : (prefillBody !== '' ? prefillBody : (mode === 'forward' && replyMessage ? `\n\n---------- Forwarded message ----------\nFrom: ${replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail}\nSubject: ${replyMessage.subject || ''}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\nOn ${formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone())}, ${replyMessage.fromEmail || ''} wrote:\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : '')));
   const existingAttachments = draft && Array.isArray(draft.attachments) ? draft.attachments : [];
   const meEmail = String(store.state.user?.email || '').trim();
-  const message = draft?.decisionNote ? `<div class="alert ${draft.status === 'changes_requested' ? 'alert-warning' : 'alert-info'} small" role="note"><strong>Manager note:</strong> ${escapeHtml(normaliseMultiline(draft.decisionNote))}</div>` : '';
   return `<div data-sale-sail-mail-compose>
-    <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked. Agent drafts go to a sales manager for approval before sending.</p>
-    ${message}
+    <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked. Sending queues the message through your shared mail account and external mail agent.</p>
     ${accounts.length ? '' : '<div class="alert alert-warning small" role="alert">No enabled outbound mail account is configured. Add one under <a href="#/admin/mail">Administration → Mail accounts</a> or set the default under <a href="#/admin/sale-sail/mail">Sale Sail mail</a>.</div>'}
     <form data-sale-sail-mail-compose-form novalidate>
       <div class="row g-2">
@@ -779,11 +834,8 @@ function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode
 }
 
 function openMailComposeModal({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null, prefillSubject = '', prefillBody = '', opportunityId = '', onSent = null } = {}) {
-  const canApprove = store.can('app:sale_sail:mail.approve');
   const title = draft ? 'Edit email draft' : (mode === 'reply' ? 'Reply (plain text)' : (mode === 'forward' ? 'Forward (plain text)' : 'Compose email'));
-  const primary = canApprove
-    ? '<button type="button" class="btn btn-primary" data-sale-sail-mail-send><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>'
-    : '<button type="button" class="btn btn-primary" data-sale-sail-mail-submit><i class="bi bi-send-check me-1" aria-hidden="true"></i>Submit for approval</button>';
+  const primary = '<button type="button" class="btn btn-primary" data-sale-sail-mail-send><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>';
   const controller = openModal({
     title,
     size: 'modal-lg',
@@ -854,9 +906,6 @@ function openMailComposeModal({ lead = null, thread = null, replyMessage = null,
       if (action === 'send') {
         await dataSource.sendSaleSailMailMessage(saved.id);
         toast('Email queued for delivery.', { type: 'success', title: 'Sale Sail mail' });
-      } else if (action === 'submit') {
-        await dataSource.submitSaleSailMailMessage(saved.id);
-        toast('Email submitted to a sales manager for approval.', { type: 'success', title: 'Sale Sail mail' });
       } else {
         toast('Draft saved.', { type: 'success', title: 'Sale Sail mail' });
       }
@@ -869,7 +918,6 @@ function openMailComposeModal({ lead = null, thread = null, replyMessage = null,
   };
   controller.el.querySelector('[data-sale-sail-mail-save-draft]')?.addEventListener('click', (event) => { void run('draft', event.currentTarget); });
   controller.el.querySelector('[data-sale-sail-mail-send]')?.addEventListener('click', (event) => { void run('send', event.currentTarget); });
-  controller.el.querySelector('[data-sale-sail-mail-submit]')?.addEventListener('click', (event) => { void run('submit', event.currentTarget); });
   controller.show();
 }
 
@@ -945,45 +993,9 @@ function bindMailThreadControls(root, { threads = [], settings = {}, lead = null
     if (!entry) return;
     openMailComposeModal({ lead, thread: entry.thread, settings, draft: entry.message, mode: 'draft', onSent: onChanged });
   }));
-  root.querySelectorAll('[data-sale-sail-mail-submit]').forEach((button) => button.addEventListener('click', () => {
-    const id = button.getAttribute('data-sale-sail-mail-submit');
-    void messageAction(button, () => dataSource.submitSaleSailMailMessage(id), 'Email submitted to a sales manager for approval.');
-  }));
-  root.querySelectorAll('[data-sale-sail-mail-send-approved]').forEach((button) => button.addEventListener('click', () => {
-    const id = button.getAttribute('data-sale-sail-mail-send-approved');
+  root.querySelectorAll('[data-sale-sail-mail-send]').forEach((button) => button.addEventListener('click', () => {
+    const id = button.getAttribute('data-sale-sail-mail-send');
     void messageAction(button, () => dataSource.sendSaleSailMailMessage(id), 'Email queued for delivery.');
-  }));
-  root.querySelectorAll('[data-sale-sail-mail-approve]').forEach((button) => button.addEventListener('click', () => {
-    const entry = messageById.get(button.getAttribute('data-sale-sail-mail-approve'));
-    if (!entry) return;
-    openApprovalDecisionModal({
-      title: `Approve email — ${entry.message.subject || '(no subject)'}`,
-      intro: 'Approve this plain-text email so the owner can send it through the shared mail account.',
-      noteLabel: 'Approval note',
-      requireNote: false,
-      submitLabel: 'Approve email',
-      onSubmit: async (note) => {
-        await dataSource.approveSaleSailMailMessage(entry.message.id, { decisionNote: note });
-        toast('Email approved.', { type: 'success', title: 'Sale Sail mail' });
-        if (typeof onChanged === 'function') await onChanged();
-      },
-    });
-  }));
-  root.querySelectorAll('[data-sale-sail-mail-request-changes]').forEach((button) => button.addEventListener('click', () => {
-    const entry = messageById.get(button.getAttribute('data-sale-sail-mail-request-changes'));
-    if (!entry) return;
-    openApprovalDecisionModal({
-      title: `Request changes — ${entry.message.subject || '(no subject)'}`,
-      intro: 'Return this email draft to its owner with a clear change request.',
-      noteLabel: 'What needs to change?',
-      requireNote: true,
-      submitLabel: 'Request changes',
-      onSubmit: async (note) => {
-        await dataSource.requestChangesSaleSailMailMessage(entry.message.id, { decisionNote: note });
-        toast('Changes requested from the email owner.', { type: 'info', title: 'Sale Sail mail' });
-        if (typeof onChanged === 'function') await onChanged();
-      },
-    });
   }));
   root.querySelectorAll('[data-sale-sail-mail-retry]').forEach((button) => button.addEventListener('click', () => {
     const id = button.getAttribute('data-sale-sail-mail-retry');
@@ -1023,7 +1035,7 @@ async function hydrateLeadMailCard(shell, lead, canSend) {
         <h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2>
         ${canCompose ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : ''}
       </div>
-      <div class="small text-body-secondary mb-2">Plain-text messages, protected attachments and approval/delivery status are stored in Sale Sail; delivery runs through the external mail agent.</div>
+      <div class="small text-body-secondary mb-2">Plain-text messages, protected attachments and delivery status are stored in Sale Sail; delivery runs through the external mail agent.</div>
       ${mailThreadsHtml(threads, { canSend: canCompose })}`;
     bindMailThreadControls(host, { threads, settings, lead, onChanged: () => hydrateLeadMailCard(shell, lead, canSend) });
   } catch (error) {
@@ -1034,13 +1046,13 @@ async function hydrateLeadMailCard(shell, lead, canSend) {
 
 async function renderMailbox(shell, state = { status: '', ownerId: '' }) {
   const canManage = store.can('app:sale_sail:manage');
-  const canApprove = store.can('app:sale_sail:mail.approve');
+  const canApproveOffers = store.can('app:sale_sail:offers.approve');
   const canUse = store.can('app:sale_sail:mail.use') || canManage || store.can('app:sale_sail:mail.manage');
   const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
   const draw = async () => {
     shell.setHeader({
       title: 'Mail',
-      subtitle: 'Plain-text CRM email threads, approval/delivery status and protected attachments',
+      subtitle: 'Plain-text CRM email threads, delivery status and protected attachments',
       actionsHtml: canUse ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose-global><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : '',
     });
     let data;
@@ -1052,11 +1064,11 @@ async function renderMailbox(shell, state = { status: '', ownerId: '' }) {
     }
     const threads = Array.isArray(data?.items) ? data.items : [];
     const settings = data?.settings || {};
-    const statusOptions = [['', 'All statuses'], ['draft', 'Drafts'], ['pending_approval', 'Pending approval'], ['changes_requested', 'Changes requested'], ['approved', 'Approved'], ['queued', 'Queued'], ['sent', 'Sent'], ['failed', 'Failed'], ['received', 'Received']];
+    const statusOptions = [['', 'All statuses'], ['draft', 'Drafts'], ['queued', 'Queued'], ['sent', 'Sent'], ['failed', 'Failed'], ['received', 'Received']];
     shell.contentEl.innerHTML = `<div data-sale-sail-mailbox>
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-envelope-paper mt-1" aria-hidden="true"></i>
-        <div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Sales reps submit drafts; sales managers approve them before sending. ${canApprove ? '<a href="#/sale-sail/approvals">Open approvals queue</a>.' : ''} Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>
+        <div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Reps send their own drafts directly; offers use the separate approvals queue. ${canApproveOffers ? '<a href="#/sale-sail/approvals">Open offer approvals</a>.' : ''} Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>
       </div>
       <div class="tt-card mb-3"><div class="tt-card-body py-2"><div class="d-flex flex-wrap gap-2 align-items-center">
         <label class="small text-body-secondary" for="sale-sail-mail-status-filter">Status</label>
@@ -1148,14 +1160,13 @@ async function renderOverview(shell, ctx) {
   </a>`).join('') || '<div class="tt-empty text-center py-4 text-body-secondary">No leads yet. Create the first lead to start calling.</div>';
   const unassignedLeads = Number(counts.unassignedLeads || 0);
   const pendingOfferApprovals = Number(counts.pendingOfferApprovals || 0);
-  const pendingMailApprovals = Number(counts.pendingMailApprovals || 0);
-  const canApproveWork = Boolean(overview.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve')) || Boolean(overview.permissions?.canApproveMail ?? store.can('app:sale_sail:mail.approve'));
-  const workflowNotice = (unassignedLeads > 0 || pendingOfferApprovals + pendingMailApprovals > 0)
+  const canApproveOffers = Boolean(overview.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
+  const workflowNotice = (unassignedLeads > 0 || pendingOfferApprovals > 0)
     ? `<div class="tt-card mb-3" data-sale-sail-workflow-notice><div class="tt-card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <span class="fw-semibold"><i class="bi bi-inboxes me-1" aria-hidden="true"></i>Team workflow</span>
           ${unassignedLeads > 0 ? `<a class="btn btn-outline-warning btn-sm" href="#/sale-sail/leads?ownerId=unassigned"><i class="bi bi-person-exclamation me-1" aria-hidden="true"></i>${unassignedLeads} unassigned lead${unassignedLeads === 1 ? '' : 's'}</a>` : ''}
-          ${canApproveWork && pendingOfferApprovals + pendingMailApprovals > 0 ? `<a class="btn btn-outline-primary btn-sm" href="#/sale-sail/approvals"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${pendingOfferApprovals + pendingMailApprovals} pending approval${pendingOfferApprovals + pendingMailApprovals === 1 ? '' : 's'} (${pendingOfferApprovals} offer${pendingOfferApprovals === 1 ? '' : 's'}, ${pendingMailApprovals} mail)</a>` : ''}
+          ${canApproveOffers && pendingOfferApprovals > 0 ? `<a class="btn btn-outline-primary btn-sm" href="#/sale-sail/approvals"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${pendingOfferApprovals} pending offer approval${pendingOfferApprovals === 1 ? '' : 's'}</a>` : ''}
         </div>
         <a class="small" href="#/sale-sail/leads?ownerId=unassigned">Review unassigned pool</a>
       </div></div>`
@@ -1425,6 +1436,7 @@ async function renderLeadDetail(shell, id) {
         title: `${lead.companyName} — offer`,
         amount: lead.estimatedValue,
         currency: lead.currency || 'EUR',
+        bodyText: offeringTemplateBody(lead),
       },
     });
     void hydrateLeadMailCard(shell, lead, canManage && (store.can('app:sale_sail:mail.use') || store.can('app:sale_sail:mail.manage')));
@@ -1460,6 +1472,17 @@ async function renderLeadDetail(shell, id) {
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
+      if (type === 'offering') {
+        void openOfferModal(null, draw, {
+          leadId: lead.id,
+          opportunityId: lead.opportunities?.[0]?.id || '',
+          title: `${lead.companyName} — offer`,
+          amount: lead.estimatedValue,
+          currency: lead.currency || 'EUR',
+          bodyText: offeringTemplateBody(lead),
+        });
+        return;
+      }
       openActivityModal(quickActivityDefaults(lead, type, lead.opportunities?.[0]?.id || ''), draw);
     }));
     shell.contentEl.querySelector('[data-sale-sail-edit-script]')?.addEventListener('click', () => openCallScriptEditor(lead, draw));
@@ -1666,7 +1689,7 @@ async function renderOpportunityDetail(shell, id) {
     const onboarding = onboardingCardHtml(opp.onboarding);
     const canApproveOffers = Boolean(opp.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
     const offersCard = offersCardHtml(opp.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: opp.leadId || '', opportunityId: opp.id });
-    const quickLead = { id: opp.leadId || '', companyName: opp.companyName, contactName: opp.contactName, email: opp.email, interest: opp.notes };
+    const quickLead = { id: opp.leadId || '', companyName: opp.companyName, contactName: opp.contactName, email: opp.email, interest: opp.notes, estimatedValue: opp.amount, currency: opp.currency };
     shell.contentEl.innerHTML = `<div data-sale-sail-opportunity-detail="${escapeHtml(opp.id)}">
       <div class="row g-3">
         <div class="col-lg-8">
@@ -1723,6 +1746,7 @@ async function renderOpportunityDetail(shell, id) {
         title: `${opp.name} — offer`,
         amount: opp.amount,
         currency: opp.currency || 'EUR',
+        bodyText: offeringTemplateBody(quickLead),
       },
     });
     bindChecklistControls(shell, {
@@ -1733,6 +1757,17 @@ async function renderOpportunityDetail(shell, id) {
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
+      if (type === 'offering') {
+        void openOfferModal(null, draw, {
+          leadId: opp.leadId || '',
+          opportunityId: opp.id,
+          title: `${opp.name} — offer`,
+          amount: opp.amount,
+          currency: opp.currency || 'EUR',
+          bodyText: offeringTemplateBody(quickLead),
+        });
+        return;
+      }
       openActivityModal(quickActivityDefaults(quickLead, type, opp.id), draw);
     }));
     shell.contentEl.querySelector('[data-sale-sail-mark-opportunity-won]')?.addEventListener('click', async (event) => {
@@ -1971,6 +2006,11 @@ function quickActivityDefaults(lead, type, opportunityId = '') {
     subject,
     body,
   };
+}
+
+function offeringTemplateBody(lead) {
+  const template = saleSailTemplates().find((tpl) => tpl.id === 'offering' || tpl.type === 'offering');
+  return template?.body ? mergeTemplate(template.body, lead) : '';
 }
 
 const DEFAULT_SALE_SAIL_TEMPLATES = [
@@ -3400,46 +3440,32 @@ async function renderReports(shell, ctx = {}) {
 
 async function renderApprovals(shell) {
   const canApproveOffers = store.can('app:sale_sail:offers.approve');
-  const canApproveMail = store.can('app:sale_sail:mail.approve');
   shell.setHeader({
     title: 'Approvals',
-    subtitle: 'Agent-prepared offers and outbound emails waiting for a sales manager decision',
-    actionsHtml: '<a class="btn btn-outline-secondary btn-sm" href="#/sale-sail/mail"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Open mailbox</a>',
+    subtitle: 'Rep-prepared offers waiting for a sales manager to review the pricing, wording and PDF',
+    actionsHtml: '',
   });
   let offerData = { items: [] };
-  let mailData = { items: [], settings: {} };
   try {
-    const [offersResult, mailResult] = await Promise.all([
-      canApproveOffers ? dataSource.listSaleSailOffers({ status: 'pending_approval' }) : Promise.resolve({ items: [] }),
-      canApproveMail ? dataSource.listSaleSailMailThreads({ status: 'pending_approval' }) : Promise.resolve({ items: [], settings: {} }),
-    ]);
-    offerData = offersResult || { items: [] };
-    mailData = mailResult || { items: [], settings: {} };
+    offerData = canApproveOffers
+      ? await dataSource.listSaleSailOffers({ status: 'pending_approval' })
+      : { items: [] };
   } catch (error) {
     shell.contentEl.innerHTML = pageErrorHtml(error, 'Approvals unavailable');
     return;
   }
-  const offers = Array.isArray(offerData.items) ? offerData.items : [];
-  const threads = Array.isArray(mailData.items) ? mailData.items : [];
-  const settings = mailData.settings || {};
+  const offers = Array.isArray(offerData?.items) ? offerData.items : [];
   shell.contentEl.innerHTML = `<div data-sale-sail-approvals>
     <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div><strong>Approval queue.</strong> Offers and outbound emails prepared by sales reps wait here until a sales manager approves them or requests changes. Approvers cannot approve their own submitted item.</div>
+      <div><strong>Offer approval queue.</strong> Offers prepared by sales reps wait here until a sales manager reviews the pricing, wording and attached PDF, then approves the offer or requests changes. Approvers cannot approve an offer they submitted themselves. Sales mail is sent directly from the mailbox and is not queued for approval.</div>
     </div>
     <div data-sale-sail-approvals-offers>
-      ${canApproveOffers ? offersCardHtml(offers, { canManage: false, canApprove: true, heading: 'Pending offer approvals', showNew: false }) : ''}
+      ${canApproveOffers ? offersCardHtml(offers, { canManage: false, canApprove: true, heading: 'Pending offer approvals', showNew: false }) : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-4 text-body-secondary">Your role cannot review offer approvals.</div></div>'}
     </div>
-    ${canApproveMail ? `<div class="tt-card" data-sale-sail-approvals-mail><div class="tt-card-body">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h2 class="tt-card-title mb-0"><i class="bi bi-envelope-check me-1" aria-hidden="true"></i>Pending email approvals (${threads.length})</h2>
-      </div>
-      ${mailThreadsHtml(threads, { canSend: false, showLinks: true })}
-    </div></div>` : ''}
   </div>`;
   const redraw = () => renderApprovals(shell);
   bindOfferControls(shell, offers, { redraw, canManage: false });
-  bindMailThreadControls(shell.contentEl, { threads, settings, lead: null, onChanged: redraw });
 }
 
 /** Single page entry used by every Sale Sail route. */

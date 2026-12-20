@@ -95,9 +95,6 @@ final class SaleSailModule implements ModuleInterface
         $router->patch('/api/sale-sail/mail/messages/{id}', fn (Request $r, array $p) => $controller->updateMailDraft($r, $p));
         $router->post('/api/sale-sail/mail/messages/{id}/send', fn (Request $r, array $p) => $controller->sendMailMessage($r, $p));
         $router->post('/api/sale-sail/mail/messages/{id}/retry', fn (Request $r, array $p) => $controller->retryMailMessage($r, $p));
-        $router->post('/api/sale-sail/mail/messages/{id}/submit', fn (Request $r, array $p) => $controller->submitMailMessage($r, $p));
-        $router->post('/api/sale-sail/mail/messages/{id}/approve', fn (Request $r, array $p) => $controller->approveMailMessage($r, $p));
-        $router->post('/api/sale-sail/mail/messages/{id}/request-changes', fn (Request $r, array $p) => $controller->requestChangesMailMessage($r, $p));
         $router->get('/api/sale-sail/agent/mail/queues', fn (Request $r, array $p = []) => $controller->mailAgentQueues($r));
         $router->post('/api/sale-sail/agent/mail/lease', fn (Request $r, array $p = []) => $controller->leaseMail($r));
         $router->post('/api/sale-sail/agent/mail/messages/{id}/ack', fn (Request $r, array $p) => $controller->ackMail($r, $p));
@@ -116,7 +113,7 @@ final class SaleSailModule implements ModuleInterface
         $tenantId = $ctx->tenant->id;
         $owners = [];
         foreach ($app->usersRepo->forTenant($tenantId) as $user) {
-            if ($user->active) {
+            if ($user->active && $app->saleSailService->isSalesUser($user)) {
                 $owners[] = ['id' => $user->id, 'label' => $user->name];
             }
         }

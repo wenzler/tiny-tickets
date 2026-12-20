@@ -39,6 +39,7 @@ final class SaleSailService
         private readonly ?UserRepositoryInterface $users = null,
         private readonly ?SaleSailMailService $mail = null,
         private readonly ?WorkspacePluginService $plugins = null,
+        private readonly ?AttachmentService $attachments = null,
     ) {
     }
 
@@ -59,7 +60,6 @@ final class SaleSailService
         $activities = $ownerFilter === '' ? $visibleActivities : array_values(array_filter($visibleActivities, fn (SaleSailActivityDTO $activity): bool => $this->ownerMatchesFilter($activity->ownerId, $ctx, $ownerFilter)));
         $allOffers = $this->repo->offersForTenant($tenantId);
         $pendingOfferApprovals = count(array_filter($allOffers, fn (SaleSailOfferDTO $offer): bool => $offer->status === 'pending_approval' && $this->offerVisibleTo($ctx, $offer)));
-        $pendingMailApprovals = $this->mail?->pendingApprovalCount($ctx) ?? 0;
         $unassignedLeads = count(array_filter($visibleLeads, static fn (SaleSailLeadDTO $lead): bool => $lead->ownerId === null && !in_array($lead->status, ['converted', 'disqualified'], true)));
 
         $leadCounts = array_fill_keys(SaleSailLeadDTO::STATUSES, 0);
@@ -153,7 +153,6 @@ final class SaleSailService
                 'activities' => count($activities),
                 'unassignedLeads' => $unassignedLeads,
                 'pendingOfferApprovals' => $pendingOfferApprovals,
-                'pendingMailApprovals' => $pendingMailApprovals,
             ],
             'ownerFilter' => $ownerFilter,
             'leadsByStatus' => $leadCounts,
@@ -188,7 +187,6 @@ final class SaleSailService
                 'canViewAll' => $this->canViewAll($ctx),
                 'canAssign' => $this->canAssignRecords($ctx),
                 'canApproveOffers' => $this->canApproveOffers($ctx),
-                'canApproveMail' => $ctx->can('app:sale_sail:mail.approve'),
             ],
         ];
     }
@@ -835,6 +833,7 @@ final class SaleSailService
                 $this->repo->saveOffer($offer);
             } else {
                 $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+                $this->purgeOfferAttachments($ctx->tenant->id, $offer->id);
             }
         }
         $this->repo->deleteLead($ctx->tenant->id, $lead->id);
@@ -1057,6 +1056,7 @@ final class SaleSailService
                 $this->repo->saveOffer($offer);
             } else {
                 $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+                $this->purgeOfferAttachments($ctx->tenant->id, $offer->id);
             }
         }
         $this->repo->deleteOpportunity($ctx->tenant->id, $opportunity->id);
@@ -1114,6 +1114,7 @@ final class SaleSailService
             currency: $clean['currency'],
             status: $clean['status'],
             notes: $clean['notes'],
+            bodyText: $clean['bodyText'],
             createdAt: $now,
             updatedAt: $now,
         );
@@ -1174,6 +1175,7 @@ final class SaleSailService
             currency: $clean['currency'],
             status: $clean['status'],
             notes: $clean['notes'],
+            bodyText: $clean['bodyText'],
             createdAt: $existing->createdAt,
             updatedAt: Dates::now(),
             submittedById: $existing->submittedById,
@@ -1199,6 +1201,7 @@ final class SaleSailService
             throw new HttpException(409, 'offer_locked', 'Approved offers are kept as history; ask a sales manager to remove them.');
         }
         $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+        $this->purgeOfferAttachments($ctx->tenant->id, $offer->id);
         return ['deleted' => true, 'id' => $offer->id];
     }
 
@@ -1210,6 +1213,16 @@ final class SaleSailService
         $this->assertOfferManageable($ctx, $offer);
         if (!in_array($offer->status, ['draft', 'changes_requested'], true)) {
             throw new HttpException(409, 'offer_not_submittable', 'Only draft or change-requested offers can be submitted for approval.');
+        }
+        $submitErrors = [];
+        if (trim($offer->bodyText) === '') {
+            $submitErrors['bodyText'] = 'Enter the offer wording before submitting it for approval.';
+        }
+        if ($this->offerPdfAttachments($offer->tenantId, $offer->id) === []) {
+            $submitErrors['attachments'] = 'Attach the offer PDF before submitting it for approval.';
+        }
+        if ($submitErrors !== []) {
+            throw HttpException::validation($submitErrors);
         }
         $now = Dates::now();
         $offer->status = 'pending_approval';
@@ -3540,15 +3553,15 @@ final class SaleSailService
         }
         if ($ownerEmail !== '') {
             $user = $this->users->findByEmail($ownerEmail);
-            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active) {
+            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active && $this->isSalesUser($user)) {
                 return $user->id;
             }
-            // Unknown/unavailable owner on import is a convenience fallback to the importing rep.
+            // Unknown/unavailable sales owner on import falls back to the importing rep.
             return $ctx->user->id;
         }
         if ($ownerId !== '') {
             $user = $this->users->findById($ownerId);
-            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active) {
+            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active && $this->isSalesUser($user)) {
                 return $user->id;
             }
             return $ctx->user->id;
@@ -4329,7 +4342,7 @@ final class SaleSailService
     /**
      * @param array<string, mixed> $input
      * @param array<string, string> $errors
-     * @return array{title:string,amount:float,currency:string,status:string,notes:string,leadId:?string,opportunityId:?string}
+     * @return array{title:string,amount:float,currency:string,status:string,notes:string,bodyText:string,leadId:?string,opportunityId:?string}
      */
     private function validateOffer(AuthContextDTO $ctx, array $input, ?SaleSailOfferDTO $existing, array &$errors): array
     {
@@ -4360,6 +4373,10 @@ final class SaleSailService
         if (mb_strlen($notes) > 5000) {
             $errors['notes'] = 'Offer notes must be 5000 characters or fewer.';
         }
+        $bodyText = trim((string) ($input['bodyText'] ?? ''));
+        if (mb_strlen($bodyText) < 2 || mb_strlen($bodyText) > 10000) {
+            $errors['bodyText'] = 'Offer wording must be between 2 and 10000 characters.';
+        }
         $opportunityId = trim((string) ($input['opportunityId'] ?? ''));
         $opportunityId = $opportunityId !== '' ? $opportunityId : null;
         $leadId = trim((string) ($input['leadId'] ?? ''));
@@ -4384,6 +4401,7 @@ final class SaleSailService
             'currency' => $currency,
             'status' => $status,
             'notes' => $notes,
+            'bodyText' => $bodyText,
             'leadId' => $leadId,
             'opportunityId' => $opportunityId,
         ];
@@ -4428,6 +4446,23 @@ final class SaleSailService
         $row['ownerName'] = $this->ownerName($row['ownerId'] ?? null, $offer->tenantId);
         $row['submittedByName'] = $this->ownerName($offer->submittedById, $offer->tenantId);
         $row['decidedByName'] = $this->ownerName($offer->decidedById, $offer->tenantId);
+        $attachmentRows = [];
+        if ($this->attachments !== null) {
+            foreach ($this->attachments->itemsForEntity($offer->tenantId, 'sale_sail_offer', $offer->id) as $attachment) {
+                $attachmentRows[] = [
+                    'id' => $attachment->id,
+                    'filename' => $attachment->filename,
+                    'mime' => $attachment->mime,
+                    'extension' => $attachment->extension,
+                    'sizeBytes' => $attachment->sizeBytes,
+                    'description' => $attachment->description,
+                    'uploadedById' => $attachment->uploadedById,
+                    'uploadedByName' => $attachment->uploadedByName,
+                    'uploadedAt' => $attachment->uploadedAt,
+                ];
+            }
+        }
+        $row['attachments'] = $attachmentRows;
         if ($ctx !== null) {
             $isApprover = $this->canApproveOffers($ctx);
             $manageable = $this->offerManageableBy($ctx, $offer);
@@ -4499,6 +4534,24 @@ final class SaleSailService
             createdAt: $now,
             updatedAt: $now,
         ));
+    }
+
+    /** @return \TinyTickets\Dto\AttachmentDTO[] */
+    private function offerPdfAttachments(string $tenantId, string $offerId): array
+    {
+        if ($this->attachments === null) {
+            return [];
+        }
+        return array_values(array_filter(
+            $this->attachments->itemsForEntity($tenantId, 'sale_sail_offer', $offerId),
+            static fn (\TinyTickets\Dto\AttachmentDTO $attachment): bool => strtolower($attachment->extension) === 'pdf'
+                || strtolower($attachment->mime) === 'application/pdf'
+        ));
+    }
+
+    private function purgeOfferAttachments(string $tenantId, string $offerId): void
+    {
+        $this->attachments?->purgeForEntity($tenantId, 'sale_sail_offer', $offerId);
     }
 
     private function findOfferOrFail(AuthContextDTO $ctx, string $id): SaleSailOfferDTO
@@ -5101,8 +5154,39 @@ final class SaleSailService
                 $errors['ownerId'] = 'Select an active user from this tenant.';
                 return null;
             }
+            if (!$allowInactiveExisting && !$this->isSalesUser($owner)) {
+                $errors['ownerId'] = 'Select an active sales user from this tenant.';
+                return null;
+            }
         }
         return $ownerId;
+    }
+
+    /** @return string[] */
+    private function salesRoles(): array
+    {
+        $raw = $this->config->get('saleSail', []);
+        $roles = is_array($raw) && is_array($raw['salesRoles'] ?? null) ? $raw['salesRoles'] : [];
+        $out = [];
+        foreach ($roles as $role) {
+            if (is_string($role) && trim($role) !== '') {
+                $out[] = trim($role);
+            }
+        }
+        return array_values(array_unique($out !== [] ? $out : ['app:sale_sail:sales_rep', 'app:sale_sail:sales_manager']));
+    }
+
+    public function isSalesUser(?\TinyTickets\Dto\UserDTO $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+        foreach ($this->salesRoles() as $role) {
+            if ($user->hasRole($role)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @param array<string, string> $errors */
@@ -5485,11 +5569,11 @@ final class SaleSailService
             return null;
         }
         if ($this->users === null) {
-            throw HttpException::validation(['ownerId' => 'Select an active user from this tenant.']);
+            throw HttpException::validation(['ownerId' => 'Select an active sales user from this tenant.']);
         }
         $owner = $this->users->findById($ownerId);
-        if ($owner === null || $owner->tenantId !== $ctx->tenant->id || !$owner->active) {
-            throw HttpException::validation(['ownerId' => 'Select an active user from this tenant.']);
+        if ($owner === null || $owner->tenantId !== $ctx->tenant->id || !$owner->active || !$this->isSalesUser($owner)) {
+            throw HttpException::validation(['ownerId' => 'Select an active sales user from this tenant.']);
         }
         return $owner->id;
     }

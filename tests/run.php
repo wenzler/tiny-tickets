@@ -13126,18 +13126,10 @@ test('Sale Sail plain-text mail, attachments, HTML-to-text inbound routing, leas
     } finally {
         @unlink($tmpFile);
     }
-    expectHttp(fn () => $app->saleSailMailService->sendMessage($repCtx, $draft['id']), 409, 'mail_not_approved');
-    $submitted = $app->saleSailMailService->submitMessage($repCtx, $draft['id']);
-    same('pending_approval', $submitted['status']);
-    same($rep->id, $submitted['submittedById']);
-    expectHttp(fn () => $app->saleSailMailService->updateDraft($repCtx, $draft['id'], ['subject' => 'Tampered']), 409, 'mail_not_draft');
-    expectHttp(fn () => $app->saleSailMailService->approveMessage($repCtx, $draft['id'], []), 403, 'sale_sail_mail_approval_forbidden');
-    $approved = $app->saleSailMailService->approveMessage($managerCtx, $draft['id'], ['decisionNote' => 'Approved for sending']);
-    same('approved', $approved['status']);
-    same($manager->id, $approved['decidedById']);
-    same('Approved for sending', $approved['decisionNote']);
     $sent = $app->saleSailMailService->sendMessage($repCtx, $draft['id']);
-    same('queued', $sent['status']);
+    same('queued', $sent['status'], 'sales rep sends their own draft directly through the queue');
+    expectHttp(fn () => $app->saleSailMailService->updateDraft($repCtx, $draft['id'], ['subject' => 'Tampered']), 409, 'mail_not_draft');
+    expectHttp(fn () => $app->saleSailMailService->sendMessage($repCtx, $draft['id']), 409, 'mail_not_draft');
     ok(str_starts_with($sent['messageId'], '<') && str_ends_with($sent['messageId'], '>'), 'send assigns an RFC Message-ID');
     same(1, count($sent['attachments'] ?? []));
     $threads = $app->saleSailMailService->threads($repCtx, ['leadId' => $lead['id']]);
@@ -13175,8 +13167,6 @@ test('Sale Sail plain-text mail, attachments, HTML-to-text inbound routing, leas
     $draft2 = $app->saleSailMailService->createDraft($repCtx, [
         'leadId' => $lead['id'], 'toEmails' => [$contact['email']], 'subject' => 'Retry test', 'bodyText' => 'Retry body', 'accountId' => $account->id,
     ]);
-    $app->saleSailMailService->submitMessage($repCtx, $draft2['id']);
-    $app->saleSailMailService->approveMessage($managerCtx, $draft2['id'], []);
     $app->saleSailMailService->sendMessage($repCtx, $draft2['id']);
     $lease2 = $app->saleSailMailService->lease($agentCtx, ['accountEmails' => [$account->email], 'limit' => 20]);
     $row2 = null;
@@ -13297,8 +13287,10 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     ]);
     $offer = $app->saleSailService->createOffer($srcCtx, [
         'title' => 'Clone price offer ' . $tag, 'status' => 'prepared', 'amount' => 18500, 'currency' => 'GBP',
+        'bodyText' => 'Clone offer wording for ' . $tag,
         'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'],
     ]);
+    $app->attachmentService->storeBytes($srcCtx, 'sale_sail_offer', $offer['id'], 'clone-offer.pdf', "%PDF-1.4\n% Clone offer PDF\n%%EOF\n", 'Offer PDF');
     $app->saleSailRepo->saveLead(new \TinyTickets\Dto\SaleSailLeadDTO(
         id: $lead['id'], tenantId: $src->id, companyId: $company['id'], contactId: $contact['id'],
         companyName: $lead['companyName'], contactName: $lead['contactName'], email: $lead['email'], phone: $lead['phone'],
@@ -13310,7 +13302,9 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
 
     $blueprint = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'blueprint']);
     ok(!array_key_exists('saleSailLeads', $blueprint['sections']), 'blueprint export omits transactional Sale Sail prospect records');
-    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => true]);
+    $offerAttachmentRows = array_values(array_filter($bundle['sections']['attachments'] ?? [], static fn (array $a): bool => ($a['entityType'] ?? '') === 'sale_sail_offer' && ($a['entityId'] ?? '') === $offer['id']));
+    same(1, count($offerAttachmentRows), 'full export includes Sale Sail offer PDF attachments');
     same(1, count($bundle['sections']['saleSailLeads'] ?? []));
     same(1, count($bundle['sections']['saleSailCompanies'] ?? []));
     same(2, count($bundle['sections']['saleSailActivities'] ?? []), 'full export includes activity and offer timeline records');
@@ -13370,6 +13364,9 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     ok($cloneOffers[0]->id !== $offer['id'], 'cloned Sale Sail offers receive fresh ids');
     same($cloneLeads[0]->id, $cloneOffers[0]->leadId, 'cloned offers reference cloned leads');
     same($cloneOpps[0]->id, $cloneOffers[0]->opportunityId, 'cloned offers reference cloned opportunities');
+    $clonedOfferAttachments = $app->attachmentsRepo->forEntity($cloneTenant->id, 'sale_sail_offer', $cloneOffers[0]->id);
+    same(1, count($clonedOfferAttachments), 'cloned offer PDF attachment is remapped to the cloned offer');
+    same('clone-offer.pdf', $clonedOfferAttachments[0]->filename ?? null);
     ok($cloneLeads[0]->ownerId !== $owner->id && in_array($cloneLeads[0]->ownerId, array_map(static fn ($u) => $u->id, $app->usersRepo->forTenant($cloneTenant->id)), true), 'cloned Sale Sail owner references a cloned tenant user');
     same($src->id, $company['tenantId']);
     same(1, count($app->saleSailRepo->leadsForTenant($src->id)), 'source Sale Sail records remain untouched');
@@ -13597,7 +13594,7 @@ test('Sale Sail preparation checklist gates progression and won opportunities co
     same('info_email', $infoEmail['type'], 'info email activity type is supported');
 });
 
-test('Sale Sail price offers track monetary value and history on leads and opportunities', function () use ($app, &$adminCtx, &$tenantB): void {
+test('Sale Sail price offers track monetary value and history on leads and opportunities', function () use ($app, &$adminCtx, &$tenantB, $tmp): void {
     $tag = bin2hex(random_bytes(3));
     $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
     $rep = $app->userService->create($adminCtx, [
@@ -13629,15 +13626,17 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
 
     expectHttp(fn () => $app->saleSailService->createOffer($repCtx, [
         'title' => 'Bypass approval ' . $tag, 'status' => 'prepared', 'amount' => 22000, 'currency' => 'GBP',
-        'leadId' => $lead['id'],
+        'bodyText' => 'Bypass wording', 'leadId' => $lead['id'],
     ]), 422, 'validation_failed');
     $first = $app->saleSailService->createOffer($repCtx, [
         'title' => 'Initial offer ' . $tag, 'amount' => 22000, 'currency' => 'GBP',
+        'bodyText' => 'Initial offer wording without out-of-hours cover.',
         'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'], 'notes' => 'Initial scope without out-of-hours cover.',
     ]);
     usleep(3000);
     $second = $app->saleSailService->createOffer($repCtx, [
         'title' => 'Revised offer ' . $tag, 'amount' => 24500.5, 'currency' => 'GBP',
+        'bodyText' => 'Revised offer wording with out-of-hours cover and quarterly reviews.',
         'opportunityId' => $opportunity['id'], 'notes' => 'Adds out-of-hours cover and quarterly reviews.',
     ]);
     same($lead['id'], $second['leadId'], 'offer linked to an opportunity inherits its lead when omitted');
@@ -13646,6 +13645,33 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same('draft', $second['status']);
     same('Revised offer ' . $tag, $second['title']);
     same($opportunity['name'], $second['opportunityName']);
+    same('Revised offer wording with out-of-hours cover and quarterly reviews.', $second['bodyText']);
+    $missingSubmit = expectHttp(fn () => $app->saleSailService->submitOffer($repCtx, $second['id']), 422, 'validation_failed');
+    ok(isset($missingSubmit->details['fields']['attachments']), 'submitting an offer requires its PDF attachment');
+    $badOfferFilePath = $tmp . '/offer-' . $tag . '.txt';
+    file_put_contents($badOfferFilePath, 'Not a PDF');
+    try {
+        $badOfferFile = expectHttp(fn () => $app->attachmentService->upload($repCtx, 'sale_sail_offer', $second['id'], [
+            'name' => 'offer.txt', 'type' => 'text/plain', 'tmp_name' => $badOfferFilePath,
+            'error' => UPLOAD_ERR_OK, 'size' => filesize($badOfferFilePath),
+        ]), 422, 'validation_failed');
+        ok(isset($badOfferFile->details['fields']['file']), 'Sale Sail offers accept PDF attachments only');
+    } finally {
+        @unlink($badOfferFilePath);
+    }
+    $offerPdfPath = $tmp . '/offer-' . $tag . '.pdf';
+    file_put_contents($offerPdfPath, "%PDF-1.4\n% Offer summary " . $tag . "\n%%EOF\n");
+    try {
+        $app->attachmentService->upload($repCtx, 'sale_sail_offer', $second['id'], [
+            'name' => 'revised-offer.pdf', 'type' => 'application/pdf', 'tmp_name' => $offerPdfPath,
+            'error' => UPLOAD_ERR_OK, 'size' => filesize($offerPdfPath),
+        ]);
+    } finally {
+        @unlink($offerPdfPath);
+    }
+    $repOffers = $app->saleSailService->offers($repCtx, ['opportunityId' => $opportunity['id']]);
+    $secondView = firstById($repOffers['items'], $second['id']);
+    ok($secondView !== null && ($secondView['attachments'][0]['filename'] ?? null) === 'revised-offer.pdf', 'offer view includes the attached PDF');
 
     $leadDetail = $app->saleSailService->leadShow($repCtx, $lead['id']);
     same(2, count($leadDetail['offers'] ?? []), 'lead detail includes the full price offer history');
@@ -13660,7 +13686,8 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same('offering', $offerActivities[0]['type'] ?? null);
 
     $updated = $app->saleSailService->updateOffer($repCtx, $second['id'], [
-        'title' => 'Negotiated offer ' . $tag, 'amount' => 25000, 'notes' => 'Final negotiated scope.',
+        'title' => 'Negotiated offer ' . $tag, 'amount' => 25000,
+        'bodyText' => 'Negotiated offer wording with final scope.', 'notes' => 'Final negotiated scope.',
     ]);
     same('Negotiated offer ' . $tag, $updated['title']);
     same(25000.0, (float) $updated['amount']);
@@ -13671,6 +13698,17 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     $submitted = $app->saleSailService->submitOffer($repCtx, $second['id']);
     same('pending_approval', $submitted['status']);
     same($rep->id, $submitted['submittedById']);
+    $lockedOfferPath = $tmp . '/offer-locked-' . $tag . '.pdf';
+    file_put_contents($lockedOfferPath, "%PDF-1.4\n% Locked offer " . $tag . "\n%%EOF\n");
+    try {
+        $lockedUpload = expectHttp(fn () => $app->attachmentService->upload($repCtx, 'sale_sail_offer', $second['id'], [
+            'name' => 'replacement.pdf', 'type' => 'application/pdf', 'tmp_name' => $lockedOfferPath,
+            'error' => UPLOAD_ERR_OK, 'size' => filesize($lockedOfferPath),
+        ]), 409, 'offer_locked');
+        ok($lockedUpload->getMessage() !== '', 'pending offers lock their PDF attachment');
+    } finally {
+        @unlink($lockedOfferPath);
+    }
     expectHttp(fn () => $app->saleSailService->updateOffer($repCtx, $second['id'], ['title' => 'Edit while pending']), 409, 'offer_pending_approval');
     expectHttp(fn () => $app->saleSailService->deleteOffer($repCtx, $second['id']), 409, 'offer_pending_approval');
     expectHttp(fn () => $app->saleSailService->updateOffer($repCtx, $second['id'], ['status' => 'sent']), 409, 'offer_pending_approval');
@@ -13679,7 +13717,7 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     $changes = $app->saleSailService->requestChangesOffer($managerCtx, $second['id'], ['decisionNote' => 'Clarify out-of-hours scope']);
     same('changes_requested', $changes['status']);
     same('Clarify out-of-hours scope', $changes['decisionNote']);
-    $editedAgain = $app->saleSailService->updateOffer($repCtx, $second['id'], ['notes' => 'Out-of-hours scope clarified.']);
+    $editedAgain = $app->saleSailService->updateOffer($repCtx, $second['id'], ['bodyText' => 'Clarified offer wording.', 'notes' => 'Out-of-hours scope clarified.']);
     same('changes_requested', $editedAgain['status'], 'rep can edit a change-requested offer without self-approving');
     $app->saleSailService->submitOffer($repCtx, $second['id']);
     $approvedOffer = $app->saleSailService->approveOffer($managerCtx, $second['id'], ['decisionNote' => 'Approved']);
@@ -13690,12 +13728,16 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same('accepted', $app->saleSailService->updateOffer($repCtx, $second['id'], ['status' => 'accepted'])['status']);
 
     $managerOffer = $app->saleSailService->createOffer($managerCtx, [
-        'title' => 'Manager draft ' . $tag, 'amount' => 21000, 'currency' => 'GBP', 'leadId' => $lead['id'],
+        'title' => 'Manager draft ' . $tag, 'amount' => 21000, 'currency' => 'GBP',
+        'bodyText' => 'Manager offer wording for ' . $tag, 'leadId' => $lead['id'],
     ]);
+    $app->attachmentService->storeBytes($managerCtx, 'sale_sail_offer', $managerOffer['id'], 'manager-offer.pdf', "%PDF-1.4\n% Manager offer\n%%EOF\n", 'Offer PDF');
     $app->saleSailService->submitOffer($managerCtx, $managerOffer['id']);
     expectHttp(fn () => $app->saleSailService->approveOffer($managerCtx, $managerOffer['id'], []), 409, 'offer_self_approval_forbidden');
     same('prepared', $app->saleSailService->approveOffer($adminCtx, $managerOffer['id'], [])['status'], 'another approver can approve a manager-submitted offer');
+    same(1, count($app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id'])), 'approved offer keeps its PDF attachment for history');
     $app->saleSailService->deleteOffer($managerCtx, $managerOffer['id']);
+    same([], $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id']), 'deleting an offer purges its attachments');
 
     $filtered = $app->saleSailService->offers($repCtx, ['leadId' => $lead['id'], 'opportunityId' => $opportunity['id']]);
     same(2, $filtered['total'], 'offer listing filters by lead and opportunity');
@@ -13745,6 +13787,14 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     $managerCtx = $app->auth->contextForUser($manager);
     ok(!$repACtx->can('app:sale_sail:viewAll') && !$repACtx->can('app:sale_sail:assign'), 'sales rep has no all-record or assignment permission');
     ok($managerCtx->can('app:sale_sail:viewAll') && $managerCtx->can('app:sale_sail:assign'), 'sales manager can view all records and assign owners');
+    $sailMeta = $app->modules->get('sale_sail')->contributeMeta($managerCtx, [], $app);
+    $ownerIds = array_column($sailMeta['saleSailOwners'] ?? [], 'id');
+    ok(in_array($repA->id, $ownerIds, true) && in_array($repB->id, $ownerIds, true) && in_array($manager->id, $ownerIds, true), 'saleSailOwners lists active sales reps and managers');
+    ok(!in_array($adminCtx->user->id, $ownerIds, true), 'saleSailOwners excludes non-sales tenant users');
+    $nonSales = $app->userService->create($adminCtx, [
+        'name' => 'Not Sales ' . $tag, 'email' => 'not.sales.' . $tag . '@northwind.example',
+        'roles' => ['app:tiny_tickets:support_agent'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
 
     $leadA = $app->saleSailService->createLead($repACtx, [
         'companyName' => 'Owner Prospect A ' . $tag, 'contactName' => 'Alice A',
@@ -13841,14 +13891,16 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     $assignedOpp = $app->saleSailService->assignOpportunity($managerCtx, $oppB['id'], ['ownerId' => $repA->id]);
     same($repA->id, $assignedOpp['ownerId']);
     $offerA = $app->saleSailService->createOffer($repACtx, [
-        'title' => 'Owned offer A ' . $tag, 'amount' => 12000, 'currency' => 'GBP', 'leadId' => $leadA['id'],
+        'title' => 'Owned offer A ' . $tag, 'amount' => 12000, 'currency' => 'GBP',
+        'bodyText' => 'Owned offer wording for ' . $tag, 'leadId' => $leadA['id'],
     ]);
+    expectHttp(fn () => $app->saleSailService->assignLead($managerCtx, $leadA['id'], ['ownerId' => $nonSales->id]), 422, 'validation_failed');
     ok(in_array($offerA['id'], array_column($app->saleSailService->offers($repACtx)['items'], 'id'), true), 'rep sees offers for their own lead');
     ok(!in_array($offerA['id'], array_column($app->saleSailService->offers($repBCtx)['items'], 'id'), true), 'other rep does not see offers on a colleague lead');
     expectHttp(fn () => $app->saleSailService->updateOffer($repBCtx, $offerA['id'], ['title' => 'Other rep edit']), 404, 'sale_sail_offer_not_found');
     ok(in_array($offerA['id'], array_column($app->saleSailService->offers($managerCtx)['items'], 'id'), true), 'manager sees all offers');
 
-    // Mail ownership is also scoped; managers can see and approve all.
+    // Mail ownership is also scoped; reps send their own drafts directly and managers can see all.
     $threadDraft = $app->saleSailMailService->createDraft($repACtx, [
         'leadId' => $leadA['id'], 'toEmails' => [$leadA['email']], 'subject' => 'Ownership mail ' . $tag,
         'bodyText' => 'Hello from rep A.',
@@ -13856,23 +13908,14 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     ok(!in_array($threadDraft['threadId'], array_column($app->saleSailMailService->threads($repBCtx)['items'], 'id'), true), 'colleague rep does not see another rep mail thread');
     expectHttp(fn () => $app->saleSailMailService->threadShow($repBCtx, $threadDraft['threadId']), 404, 'sale_sail_mail_thread_not_found');
     expectHttp(fn () => $app->saleSailMailService->updateDraft($repBCtx, $threadDraft['id'], ['subject' => 'Cross edit']), 404, 'sale_sail_mail_message_not_found');
-    $mailSubmit = $app->saleSailMailService->submitMessage($repACtx, $threadDraft['id']);
-    $mailChanges = $app->saleSailMailService->requestChangesMessage($managerCtx, $threadDraft['id'], ['decisionNote' => 'Add pricing paragraph']);
-    same('changes_requested', $mailChanges['status']);
-    same('Add pricing paragraph', $mailChanges['decisionNote']);
     $mailEdited = $app->saleSailMailService->updateDraft($repACtx, $threadDraft['id'], ['bodyText' => 'Hello from rep A with pricing.']);
-    same('changes_requested', $mailEdited['status']);
-    $app->saleSailMailService->submitMessage($repACtx, $threadDraft['id']);
-    $app->saleSailMailService->approveMessage($managerCtx, $threadDraft['id'], []);
+    same('draft', $mailEdited['status']);
+    same('queued', $app->saleSailMailService->sendMessage($repACtx, $threadDraft['id'])['status'], 'sales rep sends their own mail directly without approval');
     $managerDraft = $app->saleSailMailService->createDraft($managerCtx, [
-        'leadId' => $leadA['id'], 'toEmails' => [$leadA['email']], 'subject' => 'Manager own draft ' . $tag, 'bodyText' => 'Manager body.',
-    ]);
-    $app->saleSailMailService->submitMessage($managerCtx, $managerDraft['id']);
-    expectHttp(fn () => $app->saleSailMailService->approveMessage($managerCtx, $managerDraft['id'], []), 409, 'mail_self_approval_forbidden');
-    $directManagerDraft = $app->saleSailMailService->createDraft($managerCtx, [
         'leadId' => $leadA['id'], 'toEmails' => [$leadA['email']], 'subject' => 'Manager direct send ' . $tag, 'bodyText' => 'Direct manager body.',
     ]);
-    same('queued', $app->saleSailMailService->sendMessage($managerCtx, $directManagerDraft['id'])['status'], 'approver can directly send their own draft with self-authorisation recorded');
+    same('queued', $app->saleSailMailService->sendMessage($managerCtx, $managerDraft['id'])['status'], 'sales manager also sends drafts directly');
+    same(2, count($app->saleSailMailService->threads($managerCtx, ['leadId' => $leadA['id']])['items']), 'manager sees rep and own mail threads');
 
     // Manager reports filter by owner and include per-owner performance plus forecast months.
     $activityB = $app->saleSailService->createActivity($repBCtx, [
@@ -13909,7 +13952,9 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
         'id' => 'ssf_legacy', 'tenantId' => 'ten_mig', 'status' => 'draft', 'title' => 'Legacy', 'amount' => 1, 'currency' => 'EUR',
     ]]], JSON_PRETTY_PRINT));
     file_put_contents($tenantDir . '/sale_sail_mail_messages.json', json_encode(['version' => 1, 'items' => [[
-        'id' => 'sse_legacy', 'tenantId' => 'ten_mig', 'status' => 'draft', 'subject' => 'Legacy',
+        'id' => 'sse_legacy', 'tenantId' => 'ten_mig', 'status' => 'pending_approval', 'subject' => 'Legacy',
+        'submittedById' => 'usr_old', 'submittedAt' => '2026-01-01T00:00:00Z', 'decidedById' => 'usr_old',
+        'decidedAt' => '2026-01-02T00:00:00Z', 'decisionNote' => 'Old approval',
     ]]], JSON_PRETTY_PRINT));
     $script = dirname(__DIR__) . '/bin/migrate-sale-sail-approvals';
     $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($migrationDir) . ' 2>&1';
@@ -13917,8 +13962,9 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     same(0, $migrationCode, 'approval migration script exits cleanly');
     $migratedOffers = json_decode((string) file_get_contents($tenantDir . '/sale_sail_offers.json'), true);
     $migratedMail = json_decode((string) file_get_contents($tenantDir . '/sale_sail_mail_messages.json'), true);
-    ok(array_key_exists('submittedById', $migratedOffers['items'][0]) && $migratedOffers['items'][0]['decisionNote'] === '', 'offer approval metadata migrated');
-    ok(array_key_exists('approvedById', $migratedMail['items'][0]) === false && array_key_exists('decidedById', $migratedMail['items'][0]), 'mail approval metadata migrated');
+    ok(array_key_exists('submittedById', $migratedOffers['items'][0]) && $migratedOffers['items'][0]['decisionNote'] === '' && array_key_exists('bodyText', $migratedOffers['items'][0]) && $migratedOffers['items'][0]['bodyText'] === '', 'offer approval metadata and wording migrated');
+    same('draft', $migratedMail['items'][0]['status'], 'legacy pending mail is normalised to draft');
+    ok(!array_key_exists('submittedById', $migratedMail['items'][0]) && !array_key_exists('decidedById', $migratedMail['items'][0]) && !array_key_exists('decisionNote', $migratedMail['items'][0]), 'legacy mail approval metadata is removed');
     exec($cmd, $migrationOut2, $migrationCode2);
     same(0, $migrationCode2);
     ok(str_contains(implode("\n", $migrationOut2), 'Records changed: 0'), 'approval migration is idempotent');

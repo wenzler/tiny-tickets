@@ -744,24 +744,24 @@
       "id": "app:sale_sail:sales_manager",
       "type": "sale_sail",
       "scope": "tenant",
-      "purpose": "Owns the Sale Sail pipeline: reviews conversion/forecast reports and transfers qualified leads into Tiny Tickets customers and draft contracts.",
+      "purpose": "Owns the Sale Sail pipeline: sees/assigns tenant records, reviews offer wording/PDF and approves or requests changes, reviews conversion/forecast reports and transfers qualified leads into Tiny Tickets customers and draft contracts.",
       "mapsToOrgRoles": [
         "service_manager",
         "service_operations_manager"
       ],
       "label": "Sales Manager",
-      "description": "Owns the Sale Sail pipeline: reviews lead conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts."
+      "description": "Owns the Sale Sail pipeline: sees and assigns all tenant records, approves or requests changes on rep-prepared offers (pricing, wording and PDF), reviews lead conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts."
     },
     {
       "id": "app:sale_sail:sales_rep",
       "type": "sale_sail",
       "scope": "tenant",
-      "purpose": "Works Sale Sail leads and opportunities, logs activities and completes cold-call checklists.",
+      "purpose": "Works own Sale Sail leads and opportunities, logs activities, completes cold-call checklists, sends plain-text CRM mail directly and prepares offers with wording and PDF for manager approval.",
       "mapsToOrgRoles": [
         "service_operations_manager"
       ],
       "label": "Sales Representative",
-      "description": "Works Sale Sail leads and opportunities: records calls, emails and meetings, updates checklist steps and advances pipeline stages."
+      "description": "Works own Sale Sail leads and opportunities: records calls, emails and meetings, updates checklist steps, advances pipeline stages, sends CRM mail drafts directly and prepares priced offers with wording and PDF for manager approval."
     },
     {
       "id": "app:sale_sail:inbound_agent",
@@ -3510,7 +3510,7 @@
       "label": "Sale Sail sales CRM workspace (plugin app)",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Tenant-toggleable built-in sales CRM app with isolated prospect companies/contacts, leads, opportunities, activities, a configurable cold-call-to-sale checklist assistant, a focused owner-scoped Cold calling workbench (one contact at a time, previous/next, condensed company/contact/interest context, callback rescheduling with due-time queue and wait-until state, CSV/JSON/vCard import), ownership-scoped leads/opportunities/offers/mail with manager view-all, claims, assignment transfers, an unassigned inbound pool and no cold-call redistribution, manager-approved offer/mail drafts with an approvals queue, plain-text CRM mail threads with shared framework mail accounts, protected attachments, inbound HTML-to-text conversion and known-prospect-domain matching, app-contributed Sale Sail mail administration under /admin, owner/team filters, currency-grouped pipeline reports with per-owner performance and expected-close forecasts, priced offer history with monetary value on leads/opportunities and an explicit qualified-lead transfer into Tiny Tickets customers, contacts and draft contracts behind a cross-app grant boundary with narrow provider permissions (gracefully disabled when Tiny Tickets is disabled).",
+      "summary": "Tenant-toggleable built-in sales CRM app with isolated prospect companies/contacts, leads, opportunities, activities, a configurable cold-call-to-sale checklist assistant, a focused owner-scoped Cold calling workbench (one contact at a time, previous/next, condensed company/contact/interest context, callback rescheduling with due-time queue and wait-until state, CSV/JSON/vCard import), ownership-scoped leads/opportunities/offers/mail with manager view-all, claims, assignment transfers, an unassigned inbound pool and no cold-call redistribution, manager-approved offer drafts (pricing, wording and PDF) with an offer approvals queue, direct-send plain-text CRM mail, plain-text CRM mail threads with shared framework mail accounts, protected attachments, inbound HTML-to-text conversion and known-prospect-domain matching, app-contributed Sale Sail mail administration under /admin, owner/team filters, currency-grouped pipeline reports with per-owner performance and expected-close forecasts, priced offer history with monetary value on leads/opportunities and an explicit qualified-lead transfer into Tiny Tickets customers, contacts and draft contracts behind a cross-app grant boundary with narrow provider permissions (gracefully disabled when Tiny Tickets is disabled).",
       "roles": [
         "service_manager",
         "service_operations_manager",

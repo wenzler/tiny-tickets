@@ -578,12 +578,12 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
 });
 
 test('Sale Sail price offers show monetary history and approval workflow on lead and opportunity workspaces', async () => {
-  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics · Priya Nair' };
+  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', bodyText: 'Offer wording for Harbour Logistics.', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics · Priya Nair' };
   let lead = {
     ...makeLead(false),
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
     offers: [
-      { ...offerBase, id: 'ssf_2', title: 'Revised managed desk offer', amount: 24500.5, status: 'pending_approval', notes: 'Adds out-of-hours cover.', submittedByName: 'Dana Rep', submittedAt: '2026-12-20T08:00:00Z', permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true } },
+      { ...offerBase, id: 'ssf_2', title: 'Revised managed desk offer', amount: 24500.5, status: 'pending_approval', notes: 'Adds out-of-hours cover.', attachments: [{ id: 'att_pdf_2', filename: 'revised-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], submittedByName: 'Dana Rep', submittedAt: '2026-12-20T08:00:00Z', permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true } },
       { ...offerBase, id: 'ssf_1', title: 'Initial managed desk offer', amount: 22000, status: 'draft', notes: 'Earlier scope.', permissions: { canEdit: true, canDelete: true, canSubmit: true, canApprove: false, canRequestChanges: false } },
     ],
   };
@@ -593,9 +593,13 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   const submittedOffers = [];
   const approvedOffers = [];
   const changeRequests = [];
+  const offerUploads = [];
+  const deletedAttachments = [];
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
+    uploadAttachment: async (entityType, entityId, file) => { offerUploads.push({ entityType, entityId, file }); return { id: 'att_new', filename: file.name }; },
+    deleteAttachment: async (id) => { deletedAttachments.push(id); return { deleted: true, id }; },
     createSaleSailOffer: async (payload) => {
       createdOffers.push(payload);
       const offer = { ...offerBase, id: 'ssf_new', status: 'draft', ...payload, amount: Number(payload.amount), permissions: { canEdit: true, canDelete: true, canSubmit: true } };
@@ -635,6 +639,8 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   const pendingOffer = leadOffers.querySelector('[data-sale-sail-offer="ssf_2"]');
   assert.match(pendingOffer.textContent, /Pending Approval/);
   assert.match(pendingOffer.textContent, /Submitted by Dana Rep/);
+  assert.match(pendingOffer.querySelector('[data-sale-sail-offer-wording]').textContent, /Offer wording for Harbour Logistics\./);
+  assert.ok(pendingOffer.querySelector('[data-sale-sail-offer-attachment="att_pdf_2"]'), 'offer card exposes the offer PDF download');
   assert.ok(pendingOffer.querySelector('[data-sale-sail-approve-offer="ssf_2"]'));
   assert.ok(pendingOffer.querySelector('[data-sale-sail-request-changes-offer="ssf_2"]'));
   const draftOffer = leadOffers.querySelector('[data-sale-sail-offer="ssf_1"]');
@@ -648,9 +654,18 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.equal(modal.querySelector('input[name="title"]').value, 'Harbour Logistics — offer');
   assert.equal(modal.querySelector('select[name="currency"]').value, 'GBP');
   assert.equal(modal.querySelector('select[name="status"]'), null, 'offer form relies on the approval workflow instead of a free status field');
+  const wordingInput = modal.querySelector('textarea[name="bodyText"]');
+  assert.ok(wordingInput, 'offer modal includes the wording field');
+  assert.match(wordingInput.value, /Harbour Logistics/, 'offering wording is prefilled from the offering template');
   modal.querySelector('input[name="title"]').value = 'Final managed desk offer';
   modal.querySelector('input[name="amount"]').value = '25250';
+  wordingInput.value = 'Final offer wording for Priya.';
   modal.querySelector('textarea[name="notes"]').value = 'Final scope for signature.';
+  const newPdfInput = modal.querySelector('[data-sale-sail-offer-pdf]');
+  assert.ok(newPdfInput, 'offer modal includes the PDF attachment input');
+  const newPdf = new File(['%PDF-1.4 final offer'], 'final-offer.pdf', { type: 'application/pdf' });
+  Object.defineProperty(newPdfInput, 'files', { value: [newPdf], configurable: true });
+  newPdfInput.dispatchEvent(new Event('change', { bubbles: true }));
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdOffers.length === 1);
   assert.equal(createdOffers[0].leadId, 'ssl_1');
@@ -658,7 +673,12 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.equal(createdOffers[0].title, 'Final managed desk offer');
   assert.equal(createdOffers[0].amount, 25250);
   assert.equal(createdOffers[0].currency, 'GBP');
+  assert.equal(createdOffers[0].bodyText, 'Final offer wording for Priya.');
   assert.equal(createdOffers[0].status, undefined);
+  await waitFor(() => offerUploads.length === 1);
+  assert.equal(offerUploads[0].entityType, 'sale_sail_offer');
+  assert.equal(offerUploads[0].entityId, 'ssf_new');
+  assert.equal(offerUploads[0].file.name, 'final-offer.pdf');
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_new"]'));
 
   document.querySelector('[data-sale-sail-submit-offer="ssf_1"]').click();
@@ -699,12 +719,14 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
     offers: [
       { ...offerBase, id: 'ssf_prepared', title: 'Approved managed desk offer', amount: 25250, status: 'prepared', notes: 'Approved scope.', permissions: { canMarkSent: true, canSupersede: true, canEdit: false, canDelete: false } },
-      { ...offerBase, id: 'ssf_draft', title: 'Draft managed desk offer', amount: 22000, status: 'draft', notes: 'Draft scope.', permissions: { canEdit: true, canDelete: true, canSubmit: true } },
+      { ...offerBase, id: 'ssf_draft', title: 'Draft managed desk offer', amount: 22000, status: 'draft', notes: 'Draft scope.', attachments: [{ id: 'att_draft_old', filename: 'draft-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], permissions: { canEdit: true, canDelete: true, canSubmit: true } },
     ],
   };
+  const oppOfferUploads = [];
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailOpportunity: async () => opp,
+    uploadAttachment: async (entityType, entityId, file) => { oppOfferUploads.push({ entityType, entityId, file }); return { id: 'att_new', filename: file.name }; },
     updateSaleSailOffer: async (id, payload) => {
       updatedOffers.push({ id, payload });
       opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, ...payload, amount: payload.amount === undefined ? offer.amount : Number(payload.amount) } : offer)) };
@@ -725,10 +747,21 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.match(modal.querySelector('.modal-title').textContent, /Edit offer — Draft managed desk offer/);
   await waitFor(() => modal.querySelector('input[name="amount"]'));
   assert.equal(modal.querySelector('input[name="amount"]').value, '22000');
+  assert.equal(modal.querySelector('textarea[name="bodyText"]').value, 'Offer wording for Harbour Logistics.');
   assert.equal(modal.querySelector('select[name="opportunityId"]').value, 'sso_1');
   modal.querySelector('input[name="amount"]').value = '21500';
+  modal.querySelector('textarea[name="bodyText"]').value = 'Updated offer wording.';
+  const replacePdfInput = modal.querySelector('[data-sale-sail-offer-pdf]');
+  const replacementPdf = new File(['%PDF-1.4 replacement offer'], 'updated-offer.pdf', { type: 'application/pdf' });
+  Object.defineProperty(replacePdfInput, 'files', { value: [replacementPdf], configurable: true });
+  replacePdfInput.dispatchEvent(new Event('change', { bubbles: true }));
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => updatedOffers.some((row) => row.id === 'ssf_draft' && row.payload.amount === 21500));
+  assert.equal(updatedOffers.find((row) => row.id === 'ssf_draft').payload.bodyText, 'Updated offer wording.');
+  await waitFor(() => oppOfferUploads.length === 1);
+  assert.equal(oppOfferUploads[0].entityType, 'sale_sail_offer');
+  assert.equal(oppOfferUploads[0].entityId, 'ssf_draft');
+  await waitFor(() => deletedAttachments.includes('att_draft_old'));
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_draft"]').textContent.includes('GBP 21,500\.00'));
 
   document.querySelector('[data-sale-sail-offer-status="sent"]').click();
@@ -811,25 +844,15 @@ test('Sale Sail ownership scopes lists and detail, exposes unassigned claim/assi
   await waitFor(() => opportunityCalls.some((call) => call.ownerId === 'unassigned'));
 });
 
-test('Sale Sail manager approvals queue and reports owner/team filters render and act', async () => {
+test('Sale Sail manager approvals queue lists only offers and reports owner/team filters render and act', async () => {
   const approvedOffers = [];
-  const mailApproved = [];
   const reportCalls = [];
   const pendingOffer = {
     id: 'ssf_pending', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Pending offer', amount: 25000, currency: 'GBP',
-    status: 'pending_approval', notes: 'Waiting', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z',
-    submittedByName: 'Dana Rep', submittedAt: '2026-12-20T09:00:00Z',
+    bodyText: 'Offer wording the manager must review.', status: 'pending_approval', notes: 'Waiting',
+    createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', submittedByName: 'Dana Rep', submittedAt: '2026-12-20T09:00:00Z',
+    attachments: [{ id: 'att_pending', filename: 'pending-offer.pdf', mime: 'application/pdf', extension: 'pdf' }],
     permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true },
-  };
-  const pendingThread = {
-    id: 'sst_pending', subject: 'Pending customer email', lastMessageAt: '2026-12-20T09:30:00Z', ownerId: null,
-    permissions: { canCompose: false, canViewAll: true },
-    messages: [{
-      id: 'sse_pending', threadId: 'sst_pending', direction: 'outbound', status: 'pending_approval',
-      fromEmail: 'sales@northwind.example', fromName: 'Sale Sail', toEmails: ['priya@harbour.example'], ccEmails: [],
-      subject: 'Pending customer email', bodyText: 'Please review this draft.', createdAt: '2026-12-20T09:30:00Z', attachments: [],
-      submittedByName: 'Dana Rep', permissions: { canApprove: true, canRequestChanges: true, canSend: false, canEdit: false },
-    }],
   };
   const reportsPayload = {
     leads: { total: 4, converted: 2, conversionRate: 50, bySource: [{ source: 'outbound_call', total: 4, converted: 2 }] },
@@ -847,7 +870,7 @@ test('Sale Sail manager approvals queue and reports owner/team filters render an
   };
   stubDataSource({
     listSaleSailOffers: async (params) => ({ items: params.status === 'pending_approval' ? [pendingOffer] : [], total: 1 }),
-    listSaleSailMailThreads: async (params) => ({ items: params.status === 'pending_approval' ? [pendingThread] : [pendingThread], total: 1, settings: { outboundAccounts: [], canSend: true } }),
+    listSaleSailMailThreads: async () => { throw new Error('The offer approvals queue must not load mail.'); },
     approveSaleSailOffer: async (id, payload) => {
       approvedOffers.push({ id, payload });
       pendingOffer.status = 'prepared';
@@ -858,11 +881,6 @@ test('Sale Sail manager approvals queue and reports owner/team filters render an
     submitSaleSailOffer: async () => pendingOffer,
     deleteSaleSailOffer: async () => ({ deleted: true }),
     updateSaleSailOffer: async () => pendingOffer,
-    approveSaleSailMailMessage: async (id, payload) => { mailApproved.push({ id, payload }); pendingThread.messages[0].status = 'approved'; return pendingThread.messages[0]; },
-    requestChangesSaleSailMailMessage: async () => pendingThread.messages[0],
-    submitSaleSailMailMessage: async () => pendingThread.messages[0],
-    sendSaleSailMailMessage: async () => pendingThread.messages[0],
-    retrySaleSailMailMessage: async () => pendingThread.messages[0],
     getSaleSailReports: async (params) => {
       reportCalls.push(params);
       return { ...reportsPayload, ownerFilter: params.ownerId || '' };
@@ -871,9 +889,13 @@ test('Sale Sail manager approvals queue and reports owner/team filters render an
 
   await renderSaleSailPage({ path: '/sale-sail/approvals', query: {}, params: {} });
   const approvals = await waitFor(() => document.querySelector('[data-sale-sail-approvals]'));
-  assert.ok(approvals.querySelector('[data-sale-sail-offer="ssf_pending"]'));
+  const offerCard = approvals.querySelector('[data-sale-sail-offer="ssf_pending"]');
+  assert.ok(offerCard);
+  assert.match(offerCard.querySelector('[data-sale-sail-offer-wording]').textContent, /Offer wording the manager must review\./);
+  assert.ok(offerCard.querySelector('[data-sale-sail-offer-attachment="att_pending"]'), 'approver can download the offer PDF');
   assert.ok(approvals.querySelector('[data-sale-sail-approve-offer="ssf_pending"]'));
-  assert.ok(approvals.querySelector('[data-sale-sail-mail-approve="sse_pending"]'));
+  assert.equal(approvals.querySelector('[data-sale-sail-approvals-mail]'), null, 'approvals queue has no mail section');
+  assert.equal(approvals.querySelector('[data-sale-sail-mail-approve]'), null, 'mail is not approved from the offers queue');
   approvals.querySelector('[data-sale-sail-approve-offer="ssf_pending"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   modal.querySelector('[data-sale-sail-decision-note]').value = 'Looks good';
@@ -881,15 +903,6 @@ test('Sale Sail manager approvals queue and reports owner/team filters render an
   await waitFor(() => approvedOffers.length === 1);
   assert.equal(approvedOffers[0].id, 'ssf_pending');
   assert.equal(approvedOffers[0].payload.decisionNote, 'Looks good');
-  await waitFor(() => document.querySelector('[data-sale-sail-mail-approve="sse_pending"]'));
-  document.querySelector('[data-sale-sail-mail-approve="sse_pending"]').click();
-  modal = await waitFor(() => {
-    const open = Array.from(document.querySelectorAll('.modal.show'));
-    return open.find((el) => /Approve email/.test(el.querySelector('.modal-title')?.textContent || '')) || null;
-  });
-  assert.match(modal.querySelector('.modal-title').textContent, /Approve email/);
-  modal.querySelector('[data-sale-sail-decision-submit]').click();
-  await waitFor(() => mailApproved.length === 1);
 
   await renderSaleSailPage({ path: '/sale-sail/reports', query: {}, params: {} });
   const reports = await waitFor(() => document.querySelector('[data-sale-sail-reports]'));
@@ -1047,6 +1060,18 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(createdActivities[0].leadId, 'ssl_1');
   assert.equal(createdActivities[0].type, 'info_package');
   assert.equal(createdActivities[0].direction, 'outbound');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-sale-sail-quick-activity="offering"]').click();
+  const offeringModal = await waitFor(() => {
+    const open = document.querySelector('.modal.show');
+    return open && open.querySelector('textarea[name="bodyText"]') ? open : null;
+  });
+  assert.match(offeringModal.querySelector('.modal-title').textContent, /New price offer/, 'Offering opens the offer form with wording and PDF');
+  assert.match(offeringModal.querySelector('textarea[name="bodyText"]').value, /Harbour Logistics/);
+  assert.ok(offeringModal.querySelector('[data-sale-sail-offer-pdf]'));
+  offeringModal.querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
 });
 
 test('Sale Sail lead workspace shows campaign call script, templates and next-action suggestions, and flags do-not-call', async () => {
@@ -1766,14 +1791,14 @@ test('Sale Sail lead mail threads compose plain-text email with attachments, ret
   assert.match(mailbox.textContent, /Plain-text CRM mail/);
 });
 
-test('Sale Sail rep mail compose saves drafts or submits them for manager approval instead of sending directly', async () => {
+test('Sale Sail rep mail compose sends drafts directly and keeps the CC me toggle', async () => {
   const lead = { ...makeLead(false), permissions: { canManage: true, canAssign: false, canClaim: false } };
   const settings = {
     outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', isDefault: true }],
     defaultAccountId: 'mq_sales', canSend: true,
   };
   const drafts = [];
-  const submitted = [];
+  const sent = [];
   const uploads = [];
   stubDataSource({
     getForm: async (name) => forms[name],
@@ -1781,8 +1806,7 @@ test('Sale Sail rep mail compose saves drafts or submits them for manager approv
     listSaleSailMailThreads: async () => ({ items: [], total: 0, settings }),
     createSaleSailMailDraft: async (payload) => { drafts.push(payload); return { id: 'sse_rep_draft', status: 'draft', threadId: 'sst_rep' }; },
     uploadAttachment: async (entityType, entityId, file) => { uploads.push({ entityType, entityId, file }); return { id: 'att_rep', filename: file.name }; },
-    submitSaleSailMailMessage: async (id) => { submitted.push(id); return { id, status: 'pending_approval' }; },
-    sendSaleSailMailMessage: async () => { throw new Error('Rep must not send unapproved mail directly'); },
+    sendSaleSailMailMessage: async (id) => { sent.push(id); return { id, status: 'queued' }; },
   });
   store.state.permissions = ['app:sale_sail:view', 'app:sale_sail:manage', 'app:sale_sail:mail.use'];
   store.state.user = { id: 'usr_rep', name: 'Dana Rep', email: 'rep@example.test', roles: ['app:sale_sail:sales_rep'], roleLabel: 'Sales Representative', assignments: [] };
@@ -1790,12 +1814,12 @@ test('Sale Sail rep mail compose saves drafts or submits them for manager approv
   const compose = await waitFor(() => document.querySelector('[data-sale-sail-mail-card] [data-sale-sail-mail-compose]'));
   compose.click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.equal(modal.querySelector('[data-sale-sail-mail-send]'), null, 'rep compose modal has no direct send action');
+  assert.ok(modal.querySelector('[data-sale-sail-mail-send]'), 'rep compose modal sends directly without manager approval');
+  assert.equal(modal.querySelector('[data-sale-sail-mail-submit]'), null, 'no submit-for-approval action exists for mail');
   assert.ok(modal.querySelector('[data-sale-sail-mail-save-draft]'));
-  assert.ok(modal.querySelector('[data-sale-sail-mail-submit]'));
   modal.querySelector('[data-sale-sail-mail-to]').value = 'priya@harbour.example';
-  modal.querySelector('[data-sale-sail-mail-subject]').value = 'Draft for approval';
-  modal.querySelector('[data-sale-sail-mail-body]').value = 'Hello Priya, please approve sending this.';
+  modal.querySelector('[data-sale-sail-mail-subject]').value = 'Direct rep email';
+  modal.querySelector('[data-sale-sail-mail-body]').value = 'Hello Priya, this sends directly from the rep.';
   const ccInput = modal.querySelector('[data-sale-sail-mail-cc]');
   const ccMe = modal.querySelector('[data-sale-sail-mail-cc-me]');
   assert.ok(ccMe, 'CC me button exists in the composer');
@@ -1811,8 +1835,8 @@ test('Sale Sail rep mail compose saves drafts or submits them for manager approv
   const fileInput = modal.querySelector('[data-sale-sail-mail-files]');
   const file = new File(['Draft attachment'], 'draft.txt', { type: 'text/plain' });
   Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
-  modal.querySelector('[data-sale-sail-mail-submit]').click();
-  await waitFor(() => submitted.includes('sse_rep_draft'));
+  modal.querySelector('[data-sale-sail-mail-send]').click();
+  await waitFor(() => sent.includes('sse_rep_draft'));
   assert.equal(drafts.length, 1);
   assert.equal(drafts[0].leadId, 'ssl_1');
   assert.deepEqual(drafts[0].ccEmails, ['rep@example.test'], 'CC me is saved into the outgoing Cc recipients');

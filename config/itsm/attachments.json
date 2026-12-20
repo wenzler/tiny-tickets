@@ -24,7 +24,8 @@
       "service_request": { "label": "Service request", "maxBytes": 10485760, "maxPerEntity": 20 },
       "knowledge": { "label": "Knowledge article", "maxBytes": 10485760, "maxPerEntity": 20 },
       "asset": { "label": "Configuration item", "maxBytes": 20971520, "maxPerEntity": 30 },
-      "sale_sail_mail_message": { "label": "Sale Sail mail message", "maxBytes": 10485760, "maxPerEntity": 20 }
+      "sale_sail_mail_message": { "label": "Sale Sail mail message", "maxBytes": 10485760, "maxPerEntity": 20 },
+      "sale_sail_offer": { "label": "Sale Sail offer", "maxBytes": 10485760, "maxPerEntity": 5, "extensions": ["pdf"] }
     }
   }
 }

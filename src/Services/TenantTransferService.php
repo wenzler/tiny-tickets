@@ -1102,12 +1102,6 @@ final class TenantTransferService
                         }
                         $raw['leaseToken'] = null;
                         $raw['leaseExpiresAt'] = null;
-                        if (array_key_exists('submittedById', $raw)) {
-                            $raw['submittedById'] = $this->mapId($raw['submittedById'], $userMap);
-                        }
-                        if (array_key_exists('decidedById', $raw)) {
-                            $raw['decidedById'] = $this->mapId($raw['decidedById'], $userMap);
-                        }
                         break;
                 }
                 $rows[] = $raw;
@@ -2485,6 +2479,7 @@ final class TenantTransferService
             'knowledge' => $knowledgeMap,
             'asset' => $assetMap,
             'sale_sail_mail_message' => $sailIdMaps['saleSailMailMessages'] ?? [],
+            'sale_sail_offer' => $sailIdMaps['saleSailOffers'] ?? [],
         ];
         foreach (($sections['attachments'] ?? []) as $raw) {
             if (!is_array($raw)) {

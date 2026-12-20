@@ -1927,20 +1927,35 @@ final class DemoSeeder
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
                 title: 'Meadow Retail — pilot offer', amount: 36000.0, currency: 'EUR', status: 'prepared',
                 notes: 'Six-month managed service desk pilot; quarterly service review included.',
+                bodyText: "Hi Tom,\n\nThank you for reviewing our proposal. This offer covers a six-month managed service desk pilot across your stores, including quarterly service reviews and predictable per-user pricing.\n\nPlease confirm the start date and we will schedule kick-off.\n\nBest regards",
                 createdAt: $now, updatedAt: $now
             ));
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
                 title: 'Meadow Retail — initial indication', amount: 33000.0, currency: 'EUR', status: 'superseded',
                 notes: 'Earlier indication before adding out-of-hours cover and quarterly reviews.',
+                bodyText: "Hi Tom,\n\nHere is the initial indication for the managed service desk pilot before out-of-hours cover and quarterly reviews were added.\n\nBest regards",
                 createdAt: $now, updatedAt: $now
             ));
-            $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
+            $pendingOffer = new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadNew->id, opportunityId: null,
                 title: 'Harbour Logistics — discovery offer', amount: 24000.0, currency: 'EUR', status: 'pending_approval',
                 notes: 'Prepared by the demo sales rep for manager approval.',
+                bodyText: "Hi Priya,\n\nThanks for the discovery call. Based on your priorities around slow triage and shared-inbox pain, this offer covers a managed service desk for both depots with predictable per-user pricing.\n\nThe attached PDF summarises scope, assumptions and validity.\n\nBest regards",
                 createdAt: $now, updatedAt: $now, submittedById: $ownerId, submittedAt: $now,
-            ));
+            );
+            $this->app->saleSailRepo->saveOffer($pendingOffer);
+            try {
+                $this->app->attachmentService->storeBytes(
+                    $this->ctx,
+                    'sale_sail_offer',
+                    $pendingOffer->id,
+                    'harbour-logistics-discovery-offer.pdf',
+                    "%PDF-1.4\n% Sale Sail demo offer PDF fixture\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n",
+                    'Demo Sale Sail offer PDF awaiting approval'
+                );
+            } catch (\Throwable) {
+            }
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
@@ -1991,19 +2006,18 @@ final class DemoSeeder
                 leaseToken: null, leaseExpiresAt: null, sentAt: $now, receivedAt: null, createdAt: $now, updatedAt: $now
             );
             $this->app->saleSailRepo->saveMailMessage($outboundMessage);
-            $pendingMessage = new SaleSailMailMessageDTO(
+            $draftMessage = new SaleSailMailMessageDTO(
                 id: Ids::new('sse'), tenantId: $tenantId, threadId: $mailThread->id,
                 accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
-                direction: 'outbound', status: 'pending_approval', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                direction: 'outbound', status: 'draft', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
                 fromName: $mailAccount?->name ?? 'Sale Sail', toEmails: [$contactA->email], ccEmails: [],
                 subject: 'Re: Discovery follow-up — Harbour Logistics',
                 bodyText: "Hi Priya,\n\nThe information pack is attached. Would Thursday morning work for a short follow-up call?\n\nBest regards",
                 messageId: '', inReplyTo: $inboundMessage->messageId, references: $inboundMessage->messageId,
                 ownerId: $ownerId, source: 'manual', error: null, transport: null, attempts: 0,
                 leaseToken: null, leaseExpiresAt: null, sentAt: null, receivedAt: null, createdAt: $now, updatedAt: $now,
-                submittedById: $ownerId, submittedAt: $now,
             );
-            $this->app->saleSailRepo->saveMailMessage($pendingMessage);
+            $this->app->saleSailRepo->saveMailMessage($draftMessage);
             $mailThread->messageCount = 3;
             $mailThread->lastMessageAt = $now;
             $mailThread->updatedAt = $now;

@@ -298,8 +298,8 @@ final class SaleSailMailService
     {
         $this->requireMailUse($ctx);
         $message = $this->findMessageForWorkOrFail($ctx, $id);
-        if (!in_array($message->status, ['draft', 'changes_requested'], true)) {
-            throw new HttpException(409, 'mail_not_draft', 'Only draft or change-requested messages can be edited.');
+        if ($message->status !== 'draft') {
+            throw new HttpException(409, 'mail_not_draft', 'Only draft messages can be edited.');
         }
         $errors = [];
         if (array_key_exists('accountId', $input)) {
@@ -338,26 +338,8 @@ final class SaleSailMailService
         if ($message->direction !== 'outbound') {
             throw new HttpException(409, 'mail_not_draft', 'Only outbound messages can be sent.');
         }
-        $isApprover = $this->canApproveMail($ctx);
-        if ($message->status === 'draft' && $isApprover) {
-            $message->status = 'approved';
-            $message->decidedById = $ctx->user->id;
-            $message->decidedAt = Dates::now();
-            if ($message->decisionNote === '') {
-                $message->decisionNote = 'Direct send by approver';
-            }
-        }
-        if ($message->status !== 'approved') {
-            if ($message->status === 'pending_approval') {
-                throw new HttpException(409, 'mail_not_approved', 'This message is waiting for sales manager approval and cannot be sent yet.');
-            }
-            if ($message->status === 'changes_requested') {
-                throw new HttpException(409, 'mail_not_approved', 'This message needs changes and must be resubmitted for approval before sending.');
-            }
-            if ($message->status === 'draft') {
-                throw new HttpException(409, 'mail_not_approved', 'Submit this draft for sales manager approval before sending it.');
-            }
-            throw new HttpException(409, 'mail_not_draft', 'Only approved messages can be sent.');
+        if ($message->status !== 'draft') {
+            throw new HttpException(409, 'mail_not_draft', 'Only draft outbound messages can be sent.');
         }
         $errors = [];
         $account = $this->resolveAccount($ctx, $message->accountId ?? '', $errors);
@@ -402,89 +384,6 @@ final class SaleSailMailService
         $this->repo->saveMailMessage($message);
         $this->refreshThread($thread, $message);
         $this->recordOutboundActivity($ctx, $thread, $message, $now);
-        return $this->messageView($ctx, $message);
-    }
-
-    /** @return array<string, mixed> */
-    public function submitMessage(AuthContextDTO $ctx, string $id): array
-    {
-        $this->requireMailUse($ctx);
-        $message = $this->findMessageForWorkOrFail($ctx, $id);
-        if ($message->direction !== 'outbound' || !in_array($message->status, ['draft', 'changes_requested'], true)) {
-            throw new HttpException(409, 'mail_not_submittable', 'Only draft or change-requested messages can be submitted for approval.');
-        }
-        if ($message->toEmails === []) {
-            throw HttpException::validation(['toEmails' => 'Enter at least one recipient email address before submitting for approval.']);
-        }
-        if (trim($message->bodyText) === '') {
-            throw HttpException::validation(['bodyText' => 'Enter the plain-text message body before submitting for approval.']);
-        }
-        if ($message->subject === '') {
-            $message->subject = '(no subject)';
-        }
-        $now = Dates::now();
-        $message->status = 'pending_approval';
-        $message->submittedById = $ctx->user->id;
-        $message->submittedAt = $now;
-        $message->decidedById = null;
-        $message->decidedAt = null;
-        $message->updatedAt = $now;
-        $this->repo->saveMailMessage($message);
-        $this->recordMailApprovalActivity($ctx, $message, 'submitted', $now, '');
-        return $this->messageView($ctx, $message);
-    }
-
-    /** @param array<string, mixed> $input @return array<string, mixed> */
-    public function approveMessage(AuthContextDTO $ctx, string $id, array $input = []): array
-    {
-        $this->requireMailUse($ctx);
-        $this->requireMailApproval($ctx);
-        $message = $this->findMessageForWorkOrFail($ctx, $id);
-        if ($message->direction !== 'outbound' || $message->status !== 'pending_approval') {
-            throw new HttpException(409, 'mail_not_pending_approval', 'Only messages waiting for approval can be approved.');
-        }
-        if ($message->submittedById !== null && $message->submittedById === $ctx->user->id) {
-            throw new HttpException(409, 'mail_self_approval_forbidden', 'You cannot approve a message you submitted yourself.');
-        }
-        $note = trim((string) ($input['decisionNote'] ?? $input['note'] ?? ''));
-        if (mb_strlen($note) > 1000) {
-            throw HttpException::validation(['decisionNote' => 'Approval note must be 1000 characters or fewer.']);
-        }
-        $now = Dates::now();
-        $message->status = 'approved';
-        $message->decidedById = $ctx->user->id;
-        $message->decidedAt = $now;
-        $message->decisionNote = $note;
-        $message->updatedAt = $now;
-        $this->repo->saveMailMessage($message);
-        $this->recordMailApprovalActivity($ctx, $message, 'approved', $now, $note);
-        return $this->messageView($ctx, $message);
-    }
-
-    /** @param array<string, mixed> $input @return array<string, mixed> */
-    public function requestChangesMessage(AuthContextDTO $ctx, string $id, array $input = []): array
-    {
-        $this->requireMailUse($ctx);
-        $this->requireMailApproval($ctx);
-        $message = $this->findMessageForWorkOrFail($ctx, $id);
-        if ($message->direction !== 'outbound' || $message->status !== 'pending_approval') {
-            throw new HttpException(409, 'mail_not_pending_approval', 'Only messages waiting for approval can be returned for changes.');
-        }
-        $note = trim((string) ($input['decisionNote'] ?? $input['note'] ?? ''));
-        if ($note === '') {
-            throw HttpException::validation(['decisionNote' => 'Explain what needs to change before the message can be approved.']);
-        }
-        if (mb_strlen($note) > 1000) {
-            throw HttpException::validation(['decisionNote' => 'Review note must be 1000 characters or fewer.']);
-        }
-        $now = Dates::now();
-        $message->status = 'changes_requested';
-        $message->decidedById = $ctx->user->id;
-        $message->decidedAt = $now;
-        $message->decisionNote = $note;
-        $message->updatedAt = $now;
-        $this->repo->saveMailMessage($message);
-        $this->recordMailApprovalActivity($ctx, $message, 'changes_requested', $now, $note);
         return $this->messageView($ctx, $message);
     }
 
@@ -1122,22 +1021,14 @@ final class SaleSailMailService
             ];
         }
         $manageable = $this->messageManageableBy($ctx, $message);
-        $isApprover = $this->canApproveMail($ctx);
         $outbound = $message->direction === 'outbound';
         $permissions = [
-            'canEdit' => $manageable && $outbound && in_array($message->status, ['draft', 'changes_requested'], true),
-            'canSubmit' => $manageable && $outbound && in_array($message->status, ['draft', 'changes_requested'], true),
-            'canApprove' => $isApprover && $outbound && $message->status === 'pending_approval'
-                && ($message->submittedById === null || $message->submittedById !== $ctx->user->id),
-            'canRequestChanges' => $isApprover && $outbound && $message->status === 'pending_approval',
-            'canSend' => $manageable && $outbound && ($message->status === 'approved'
-                || ($message->status === 'draft' && $isApprover)),
+            'canEdit' => $manageable && $outbound && $message->status === 'draft',
+            'canSend' => $manageable && $outbound && $message->status === 'draft',
             'canRetry' => $manageable && $outbound && $message->status === 'failed',
         ];
         return $message->toArray() + [
             'attachments' => $attachments,
-            'submittedByName' => $this->userName($message->submittedById, $tenantId) ?? '',
-            'decidedByName' => $this->userName($message->decidedById, $tenantId) ?? '',
             'permissions' => $permissions,
         ];
     }
@@ -1529,17 +1420,6 @@ final class SaleSailMailService
         return $message;
     }
 
-    public function pendingApprovalCount(AuthContextDTO $ctx): int
-    {
-        $count = 0;
-        foreach ($this->repo->mailMessagesForTenant($ctx->tenant->id) as $message) {
-            if ($message->direction === 'outbound' && $message->status === 'pending_approval' && $this->messageVisibleTo($ctx, $message)) {
-                $count++;
-            }
-        }
-        return $count;
-    }
-
     public function canAccessMessage(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
         return $this->messageVisibleTo($ctx, $message);
@@ -1553,18 +1433,6 @@ final class SaleSailMailService
     private function canViewAllMail(AuthContextDTO $ctx): bool
     {
         return $ctx->can('app:sale_sail:viewAll');
-    }
-
-    private function canApproveMail(AuthContextDTO $ctx): bool
-    {
-        return $ctx->can('app:sale_sail:mail.approve');
-    }
-
-    private function requireMailApproval(AuthContextDTO $ctx): void
-    {
-        if (!$this->canApproveMail($ctx)) {
-            throw HttpException::forbidden('Your role cannot approve Sale Sail mail.', 'sale_sail_mail_approval_forbidden');
-        }
     }
 
     private function recordVisibleTo(AuthContextDTO $ctx, ?string $ownerId): bool
@@ -1659,37 +1527,6 @@ final class SaleSailMailService
         }
         $user = $this->users->findById($userId);
         return $user !== null && $user->tenantId === $tenantId ? $user->name : null;
-    }
-
-    private function recordMailApprovalActivity(AuthContextDTO $ctx, SaleSailMailMessageDTO $message, string $action, string $now, string $note): void
-    {
-        $thread = $this->repo->findMailThread($ctx->tenant->id, $message->threadId);
-        if ($thread === null || ($thread->leadId === null && $thread->opportunityId === null)) {
-            return;
-        }
-        $labels = ['submitted' => 'Mail submitted for approval', 'approved' => 'Mail approved', 'changes_requested' => 'Mail changes requested'];
-        $subject = ($labels[$action] ?? 'Mail approval') . ' — ' . ($message->subject !== '' ? $message->subject : '(no subject)');
-        $body = sprintf('%s by %s.', $subject, $ctx->user->name);
-        if ($note !== '') {
-            $body .= "\n" . $note;
-        }
-        $this->repo->saveActivity(new SaleSailActivityDTO(
-            id: Ids::new('ssa'),
-            tenantId: $ctx->tenant->id,
-            leadId: $thread->leadId,
-            opportunityId: $thread->opportunityId,
-            type: 'note',
-            subject: mb_substr($subject, 0, 200),
-            body: mb_substr($body, 0, 5000),
-            direction: '',
-            dueAt: null,
-            completedAt: $now,
-            ownerId: $ctx->user->id,
-            source: 'mail_approval',
-            externalId: null,
-            createdAt: $now,
-            updatedAt: $now,
-        ));
     }
 
     private function requireMailView(AuthContextDTO $ctx): void

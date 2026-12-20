@@ -1,6 +1,10 @@
 {
   "saleSail": {
     "defaultCurrency": "EUR",
+    "salesRoles": [
+      "app:sale_sail:sales_rep",
+      "app:sale_sail:sales_manager"
+    ],
     "sources": [
       "outbound_call",
       "inbound_email",

@@ -1,7 +1,7 @@
 {
   "id": "sale_sail_offer",
   "title": "Price offer",
-  "description": "Record a priced offer snapshot for this lead/opportunity. Drafts are prepared by reps and submitted to a sales manager for approval; the full price history stays visible.",
+  "description": "Prepare a price offer with pricing, wording and the offer PDF. Drafts are submitted to a sales manager for approval; the full price history stays visible.",
   "submitLabel": "Save offer",
   "fields": [
     {
@@ -48,8 +48,19 @@
       "emptyOption": "No lead"
     },
     {
+      "name": "bodyText",
+      "label": "Offer wording",
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 10000,
+      "rows": 5,
+      "placeholder": "Wording the customer will see in the offer…"
+    },
+    {
       "name": "notes",
-      "label": "Offer notes",
+      "label": "Internal offer notes",
       "type": "textarea",
       "col": 12,
       "rows": 3,
