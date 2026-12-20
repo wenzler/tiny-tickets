@@ -360,9 +360,10 @@ export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '' } = {
   const groups = [
     { label: 'Pipeline', icon: 'bi-briefcase', links: [
       { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },
+      { key: 'campaigns', href: '#/sale-sail/campaigns', label: 'Campaigns', icon: 'bi-megaphone' },
       { key: 'cold-calling', href: '#/sale-sail/cold-calling', label: 'Cold calling', icon: 'bi-telephone-outbound-fill' },
       { key: 'follow-ups', href: '#/sale-sail/follow-ups', label: 'Follow-ups', icon: 'bi-calendar-week' },
-      { key: 'leads', href: '#/sale-sail/leads', label: 'Leads & assistant', icon: 'bi-person-lines-fill' },
+      { key: 'leads', href: '#/sale-sail/leads', label: 'Leads', icon: 'bi-person-lines-fill' },
       { key: 'pipeline', href: '#/sale-sail/pipeline', label: 'Opportunities', icon: 'bi-graph-up-arrow' },
       { key: 'companies', href: '#/sale-sail/companies', label: 'Companies & contacts', icon: 'bi-buildings' },
       { key: 'activities', href: '#/sale-sail/activities', label: 'Activities', icon: 'bi-activity' },
@@ -417,6 +418,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     const leadMatch = /^\/sale-sail\/leads\/([^/]+)/.exec(path);
     let active = 'overview';
     if (leadMatch) active = 'leads';
+    else if (path.startsWith('/sale-sail/campaigns')) active = 'campaigns';
     else if (path.startsWith('/sale-sail/cold-calling')) active = 'cold-calling';
     else if (path.startsWith('/sale-sail/follow-ups')) active = 'follow-ups';
     else if (path.startsWith('/sale-sail/leads')) active = 'leads';

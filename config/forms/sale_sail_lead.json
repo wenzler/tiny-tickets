@@ -47,6 +47,32 @@
       "maxLength": 100
     },
     {
+      "name": "campaignId",
+      "label": "Campaign",
+      "type": "select",
+      "col": 12,
+      "optionsSource": "saleSailCampaigns",
+      "emptyOption": "No campaign"
+    },
+    {
+      "name": "companyNotes",
+      "label": "Company notes (personal)",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 5000,
+      "placeholder": "Your personal notes about the company"
+    },
+    {
+      "name": "contactNotes",
+      "label": "Contact notes (personal)",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 5000,
+      "placeholder": "Your personal notes about the person you are calling"
+    },
+    {
       "name": "source",
       "label": "Lead source",
       "type": "select",

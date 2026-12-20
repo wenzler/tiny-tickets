@@ -10,6 +10,7 @@ use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
@@ -247,6 +248,168 @@ final class SaleSailService
         return $out;
     }
 
+    /** @return array{items:array<int,array<string,mixed>>,total:int} */
+    public function campaigns(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->requireView($ctx);
+        $items = $this->repo->campaignsForTenant($ctx->tenant->id);
+        $search = mb_strtolower(trim((string) ($params['search'] ?? $params['q'] ?? '')));
+        if ($search !== '') {
+            $items = array_values(array_filter($items, static fn (SaleSailCampaignDTO $c): bool => str_contains(mb_strtolower($c->name . ' ' . $c->product . ' ' . $c->context), $search)));
+        }
+        usort($items, static fn (SaleSailCampaignDTO $a, SaleSailCampaignDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return ['items' => array_map(fn (SaleSailCampaignDTO $c): array => $this->campaignView($c), $items), 'total' => count($items)];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function createCampaign(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireManage($ctx);
+        $errors = [];
+        $clean = $this->validateCampaign($input, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $campaign = new SaleSailCampaignDTO(
+            Ids::new('ssm'), $ctx->tenant->id, $clean['name'], $clean['product'], $clean['context'],
+            $clean['keyMessages'], $clean['objectionHandling'], $now, $now
+        );
+        $this->repo->saveCampaign($campaign);
+        return $this->campaignView($campaign);
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function updateCampaign(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireManage($ctx);
+        $existing = $this->findCampaignOrFail($ctx, $id);
+        $merged = array_merge($existing->toArray(), $input);
+        $errors = [];
+        $clean = $this->validateCampaign($merged, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $campaign = new SaleSailCampaignDTO(
+            $existing->id, $existing->tenantId, $clean['name'], $clean['product'], $clean['context'],
+            $clean['keyMessages'], $clean['objectionHandling'], $existing->createdAt, Dates::now()
+        );
+        $this->repo->saveCampaign($campaign);
+        return $this->campaignView($campaign);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteCampaign(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireManage($ctx);
+        $campaign = $this->findCampaignOrFail($ctx, $id);
+        foreach ($this->repo->leadsForTenant($ctx->tenant->id) as $lead) {
+            if ($lead->campaignId === $campaign->id) {
+                throw HttpException::conflict('Reassign or remove the leads linked to this campaign first.', 'sale_sail_campaign_in_use');
+            }
+        }
+        $this->repo->deleteCampaign($ctx->tenant->id, $campaign->id);
+        return ['deleted' => true, 'id' => $campaign->id];
+    }
+
+    /** @param array<string, mixed> $input @param array<string,string> $errors @return array{name:string,product:string,context:string,keyMessages:string,objectionHandling:string} */
+    private function validateCampaign(array $input, array &$errors): array
+    {
+        $name = trim((string) ($input['name'] ?? ''));
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            $errors['name'] = 'Campaign name must be between 2 and 120 characters.';
+        }
+        $product = trim((string) ($input['product'] ?? ''));
+        if (mb_strlen($product) > 200) {
+            $errors['product'] = 'Product / portfolio must be 200 characters or fewer.';
+        }
+        $context = trim((string) ($input['context'] ?? ''));
+        if (mb_strlen($context) > 5000) {
+            $errors['context'] = 'Campaign context must be 5000 characters or fewer.';
+        }
+        $keyMessages = trim((string) ($input['keyMessages'] ?? ''));
+        if (mb_strlen($keyMessages) > 5000) {
+            $errors['keyMessages'] = 'Key messages must be 5000 characters or fewer.';
+        }
+        $objectionHandling = trim((string) ($input['objectionHandling'] ?? ''));
+        if (mb_strlen($objectionHandling) > 5000) {
+            $errors['objectionHandling'] = 'Objection handling must be 5000 characters or fewer.';
+        }
+        return ['name' => $name, 'product' => $product, 'context' => $context, 'keyMessages' => $keyMessages, 'objectionHandling' => $objectionHandling];
+    }
+
+    /** @return array<string, mixed> */
+    private function campaignView(SaleSailCampaignDTO $campaign): array
+    {
+        $total = 0;
+        $open = 0;
+        foreach ($this->repo->leadsForTenant($campaign->tenantId) as $lead) {
+            if ($lead->campaignId === $campaign->id) {
+                $total++;
+                if (!in_array($lead->status, ['converted', 'disqualified'], true)) {
+                    $open++;
+                }
+            }
+        }
+        return $campaign->toArray() + ['leadCount' => $total, 'openLeadCount' => $open];
+    }
+
+    /** @return array<int, array{label:string,text:string}> */
+    private function callScriptForLead(?SaleSailCampaignDTO $campaign, SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact): array
+    {
+        $sections = [];
+        $firstName = trim(explode(' ', trim($lead->contactName) !== '' ? trim($lead->contactName) : 'there')[0] ?? 'there');
+        $product = $campaign?->product ?? '';
+        $opener = 'Hi ' . ($firstName !== '' ? $firstName : 'there') . ', ';
+        if ($product !== '') {
+            $opener .= 'I am reaching out about ' . $product . ' for ' . $lead->companyName . '.';
+        } elseif ($lead->callReason !== '') {
+            $opener .= $lead->callReason;
+        } else {
+            $opener .= 'I would like to ask a quick question about ' . $lead->companyName . '.';
+        }
+        $sections[] = ['label' => 'Opener', 'text' => $opener];
+        $why = trim(($campaign?->context ?? '') . (($campaign?->context ?? '') !== '' && $lead->callReason !== '' ? "
+" : '') . $lead->callReason);
+        if ($why !== '') {
+            $sections[] = ['label' => 'Why we are calling', 'text' => $why];
+        }
+        $companyBits = [];
+        if (($company?->industry ?? '') !== '') { $companyBits[] = 'Industry: ' . $company->industry; }
+        if (($company?->city ?? '') !== '' || ($company?->country ?? '') !== '') {
+            $companyBits[] = 'Location: ' . trim(($company?->city ?? '') . ', ' . ($company?->country ?? ''), ', ');
+        }
+        if (($company?->description ?? '') !== '') { $companyBits[] = $company->description; }
+        if ($lead->currentSolution !== '') { $companyBits[] = 'Current solution: ' . $lead->currentSolution; }
+        if ($lead->stakeholders !== '') { $companyBits[] = 'Other stakeholders: ' . $lead->stakeholders; }
+        if ($companyBits !== []) {
+            $sections[] = ['label' => 'Company context', 'text' => implode("
+", $companyBits)];
+        }
+        $personBits = [];
+        if (($lead->jobTitle ?: ($contact?->jobTitle ?? '')) !== '') { $personBits[] = 'Role: ' . ($lead->jobTitle ?: $contact?->jobTitle); }
+        if (($lead->contactNotes ?: ($contact?->notes ?? '')) !== '') { $personBits[] = 'Contact notes: ' . ($lead->contactNotes ?: $contact?->notes); }
+        if ($lead->interest !== '') { $personBits[] = 'Pain / interest: ' . $lead->interest; }
+        if ($lead->timeline !== '') { $personBits[] = 'Timeline: ' . $lead->timeline; }
+        if ($lead->budget !== '') { $personBits[] = 'Budget: ' . $lead->budget; }
+        if ($lead->bestCallTime !== '') { $personBits[] = 'Best time to call: ' . $lead->bestCallTime; }
+        if ($personBits !== []) {
+            $sections[] = ['label' => 'Person context', 'text' => implode("
+", $personBits)];
+        }
+        if (($campaign?->keyMessages ?? '') !== '') {
+            $sections[] = ['label' => 'Key messages', 'text' => $campaign->keyMessages];
+        }
+        if (($campaign?->objectionHandling ?? '') !== '') {
+            $sections[] = ['label' => 'Objection handling', 'text' => $campaign->objectionHandling];
+        }
+        $next = trim($lead->nextStep);
+        if ($next !== '') {
+            $sections[] = ['label' => 'Suggested next step', 'text' => $next];
+        }
+        return $sections;
+    }
+
     /** @return string[] */
     private function actionTypeOptions(): array
     {
@@ -354,6 +517,9 @@ final class SaleSailService
             doNotCall: $clean['doNotCall'],
             currentSolution: $clean['currentSolution'],
             stakeholders: $clean['stakeholders'],
+            campaignId: $clean['campaignId'],
+            companyNotes: $clean['companyNotes'],
+            contactNotes: $clean['contactNotes'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -452,6 +618,9 @@ final class SaleSailService
             doNotCall: $clean['doNotCall'],
             currentSolution: $clean['currentSolution'],
             stakeholders: $clean['stakeholders'],
+            campaignId: $clean['campaignId'],
+            companyNotes: $clean['companyNotes'],
+            contactNotes: $clean['contactNotes'],
         );
         if ($clean['status'] !== $existing->status && $clean['status'] === 'qualified') {
             $company = $companyId !== null ? $this->repo->findCompany($tenantId, (string) $companyId) : null;
@@ -1055,6 +1224,10 @@ final class SaleSailService
             $activities = array_slice($activities, 0, 5);
         }
         unset($activities);
+        $campaignsById = [];
+        foreach ($this->repo->campaignsForTenant($tenantId) as $campaign) {
+            $campaignsById[$campaign->id] = $campaign;
+        }
 
         $due = [];
         $waitUntil = null;
@@ -1087,6 +1260,8 @@ final class SaleSailService
                 'doNotCall' => $lead->doNotCall,
                 'currentSolution' => $lead->currentSolution,
                 'stakeholders' => $lead->stakeholders,
+                'campaignId' => $lead->campaignId,
+                'campaignName' => $lead->campaignId !== null ? ($campaignsById[$lead->campaignId]->name ?? '') : '',
                 'callbackDue' => $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0,
                 'nextActionOverdue' => $urgency['nextActionOverdue'],
                 'stale' => $urgency['stale'],
@@ -1519,6 +1694,21 @@ final class SaleSailService
                     $leadInput['jobTitle'] = $existingLead->jobTitle;
                 }
             }
+            $campaignValue = trim((string) ($record['campaign'] ?? ''));
+            if ($campaignValue !== '') {
+                $campaignId = null;
+                foreach ($this->repo->campaignsForTenant($tenantId) as $campaign) {
+                    if ($campaign->id === $campaignValue || strcasecmp($campaign->name, $campaignValue) === 0) {
+                        $campaignId = $campaign->id;
+                        break;
+                    }
+                }
+                if ($campaignId === null) {
+                    $rowErrors['campaign'] = 'Select an existing campaign.';
+                } else {
+                    $leadInput['campaignId'] = $campaignId;
+                }
+            }
             $leadInput['email'] = strtolower(trim((string) ($leadInput['email'] ?? '')));
             $clean = $this->validateLead($ctx, $leadInput, $existingLead, $rowErrors);
             $companyInput = [
@@ -1575,6 +1765,9 @@ final class SaleSailService
                 $existingLead->nextStep = $clean['nextStep'];
                 $existingLead->interest = $clean['interest'];
                 $existingLead->callbackAt = $clean['callbackAt'];
+                $existingLead->campaignId = $clean['campaignId'];
+                $existingLead->companyNotes = $clean['companyNotes'];
+                $existingLead->contactNotes = $clean['contactNotes'];
                 $existingLead->updatedAt = $now;
                 $this->repo->saveLead($existingLead);
                 $leadsByEmail[$existingLead->email] = $existingLead;
@@ -1603,6 +1796,9 @@ final class SaleSailService
                     updatedAt: $now,
                     interest: $clean['interest'],
                     callbackAt: $clean['callbackAt'],
+                    campaignId: $clean['campaignId'],
+                    companyNotes: $clean['companyNotes'],
+                    contactNotes: $clean['contactNotes'],
                 );
                 $this->repo->saveLead($lead);
                 $leadsByEmail[$lead->email] = $lead;
@@ -2221,7 +2417,10 @@ final class SaleSailService
         $row['companyCity'] = $company?->city ?? '';
         $row['companyCountry'] = $company?->country ?? '';
         $row['companyDescription'] = $company?->description ?? '';
-        $row['contactNotes'] = $contact?->notes ?? '';
+        $row['contactRecordNotes'] = $contact?->notes ?? '';
+        $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($lead->tenantId, $lead->campaignId) : null;
+        $row['campaign'] = $campaign?->toArray();
+        $row['callScript'] = $this->callScriptForLead($campaign, $lead, $company, $contact);
         $row['activities'] = array_map(
             fn (SaleSailActivityDTO $activity): array => $this->activityView(
                 $activity,
@@ -2620,6 +2819,7 @@ final class SaleSailService
         [$notes, $hasNotes] = $pick(['notes', 'note', 'comments', 'remarks']);
         [$nextStep, $hasNextStep] = $pick(['nextStep', 'nextAction', 'followUp', 'followUpAction']);
         [$callbackAt, $hasCallback] = $pick(['callbackAt', 'callback', 'callbackTime', 'remindAt', 'reminderTime']);
+        [$campaign, $hasCampaign] = $pick(['campaign', 'campaignName', 'campaignId']);
         [$ownerEmail, $hasOwner] = $pick(['ownerEmail', 'owner', 'ownerEmailAddress']);
         [$ownerId] = $pick(['ownerId']);
 
@@ -2639,13 +2839,34 @@ final class SaleSailService
         $sourceKey = $this->normaliseImportKey($sourceRaw);
         $sourceMap = [
             'coldcall' => 'outbound_call', 'coldcalling' => 'outbound_call', 'outboundcall' => 'outbound_call',
-            'outbound' => 'outbound_call', 'inbound' => 'inbound_email', 'inboundemail' => 'inbound_email',
-            'website' => 'web', 'web' => 'web', 'referral' => 'referral',
-            'event' => 'event', 'tradeshow' => 'event', 'other' => 'manual', 'othermanual' => 'manual', 'manual' => 'manual',
+            'outboundcoldcall' => 'outbound_call', 'outbound' => 'outbound_call', 'inbound' => 'inbound_email',
+            'inboundemail' => 'inbound_email', 'website' => 'web', 'web' => 'web', 'companywebsite' => 'web',
+            'companysite' => 'web', 'websiteinbound' => 'web', 'referral' => 'referral',
+            'event' => 'event', 'tradeshow' => 'event', 'other' => 'manual', 'othermanual' => 'manual',
+            'manual' => 'manual', 'existingcustomer' => 'existing_customer', 'existingttcustomer' => 'existing_customer',
         ];
         $source = $sourceRaw === '' ? 'manual' : ($sourceMap[$sourceKey] ?? $sourceRaw);
-        $status = strtolower(trim($status)) ?: 'new';
-        $rating = strtolower(trim($rating)) ?: 'warm';
+        $statusRaw = strtolower(trim($status));
+        $status = match ($statusRaw) {
+            '', 'new' => 'new',
+            'contacted', 'working', 'inprogress', 'in progress', 'open', 'active' => 'working',
+            'qualified', 'qualification' => 'qualified',
+            'disqualified', 'notinterested', 'not interested', 'lost' => 'disqualified',
+            default => $statusRaw,
+        };
+        $ratingRaw = strtolower(trim($rating));
+        if ($ratingRaw === '') {
+            $rating = 'warm';
+        } elseif (is_numeric($ratingRaw)) {
+            $score = (int) round((float) $ratingRaw);
+            $rating = $score >= 4 ? 'hot' : ($score >= 3 ? 'warm' : 'cold');
+        } else {
+            $rating = match ($ratingRaw) {
+                'hot', 'high', 'a' => 'hot',
+                'cold', 'low', 'c' => 'cold',
+                default => 'warm',
+            };
+        }
         $currency = strtoupper(trim($currency));
         if (is_string($estimatedValue)) {
             $estimatedValue = str_replace([',', ' '], '', trim($estimatedValue));
@@ -2661,6 +2882,7 @@ final class SaleSailService
         if ($hasNextStep) { $provided[] = 'nextStep'; }
         if ($hasCallback) { $provided[] = 'callbackAt'; }
         if ($hasOwner || $ownerId !== '') { $provided[] = 'owner'; }
+        if ($hasCampaign) { $provided[] = 'campaign'; }
         if ($phone !== '') { $provided[] = 'phone'; }
         if ($jobTitle !== '') { $provided[] = 'jobTitle'; }
         if ($contactNotes !== '') { $provided[] = 'contactNotes'; }
@@ -2686,6 +2908,7 @@ final class SaleSailService
             'notes' => $notes,
             'nextStep' => $nextStep,
             'callbackAt' => $callbackAt,
+            'campaign' => $campaign,
             'ownerEmail' => $ownerEmail,
             'ownerId' => $ownerId,
             '_provided' => $provided,
@@ -2702,19 +2925,18 @@ final class SaleSailService
         }
         if ($ownerEmail !== '') {
             $user = $this->users->findByEmail($ownerEmail);
-            if ($user === null || $user->tenantId !== $ctx->tenant->id || !$user->active) {
-                $errors['ownerEmail'] = 'Select an active tenant user as the lead owner.';
-                return $ctx->user->id;
+            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active) {
+                return $user->id;
             }
-            return $user->id;
+            // Unknown/unavailable owner on import is a convenience fallback to the importing rep.
+            return $ctx->user->id;
         }
         if ($ownerId !== '') {
             $user = $this->users->findById($ownerId);
-            if ($user === null || $user->tenantId !== $ctx->tenant->id || !$user->active) {
-                $errors['ownerEmail'] = 'Select an active tenant user as the lead owner.';
-                return $ctx->user->id;
+            if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active) {
+                return $user->id;
             }
-            return $user->id;
+            return $ctx->user->id;
         }
         return $ctx->user->id;
     }
@@ -2940,6 +3162,21 @@ final class SaleSailService
         if (mb_strlen($stakeholders) > 1000) {
             $errors['stakeholders'] = 'Stakeholders must be 1000 characters or fewer.';
         }
+        $campaignId = array_key_exists('campaignId', $input)
+            ? trim((string) ($input['campaignId'] ?? ''))
+            : ($existing?->campaignId ?? '');
+        if ($campaignId !== '' && $this->repo->findCampaign($ctx->tenant->id, $campaignId) === null) {
+            $errors['campaignId'] = 'Select an existing campaign.';
+            $campaignId = $existing?->campaignId ?? '';
+        }
+        $companyNotes = trim((string) ($input['companyNotes'] ?? $existing?->companyNotes ?? ''));
+        if (mb_strlen($companyNotes) > 5000) {
+            $errors['companyNotes'] = 'Company notes must be 5000 characters or fewer.';
+        }
+        $contactNotes = trim((string) ($input['contactNotes'] ?? $existing?->contactNotes ?? ''));
+        if (mb_strlen($contactNotes) > 5000) {
+            $errors['contactNotes'] = 'Contact notes must be 5000 characters or fewer.';
+        }
         return [
             'companyName' => $companyName,
             'contactName' => $contactName,
@@ -2966,6 +3203,9 @@ final class SaleSailService
             'doNotCall' => $doNotCall,
             'currentSolution' => $currentSolution,
             'stakeholders' => $stakeholders,
+            'campaignId' => $campaignId !== '' ? $campaignId : null,
+            'companyNotes' => $companyNotes,
+            'contactNotes' => $contactNotes,
         ];
     }
 
@@ -3251,7 +3491,10 @@ final class SaleSailService
             array_reverse($onboardingActivities)
         );
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
+        $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($tenantId, $lead->campaignId) : null;
         return $this->leadView($lead) + [
+            'campaign' => $campaign?->toArray(),
+            'callScript' => $this->callScriptForLead($campaign, $lead, $company, $contact),
             'checklistState' => ['items' => $state['items']] + [
                 'complete' => $progress['complete'],
                 'done' => $progress['done'],
@@ -3287,6 +3530,8 @@ final class SaleSailService
         $row['checklistComplete'] = $progress['complete'];
         $row['checklistNext'] = $progress['next'];
         $row += $this->leadUrgency($lead, Dates::now());
+        $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($lead->tenantId, $lead->campaignId) : null;
+        $row['campaignName'] = $campaign?->name ?? '';
         return $row;
     }
 
@@ -3918,6 +4163,9 @@ final class SaleSailService
         if ($ownerId === '') {
             return null;
         }
+        if (strtolower($ownerId) === 'me' || $ownerId === $ctx->user->id) {
+            return $ctx->user->id;
+        }
         if (mb_strlen($ownerId) > 80) {
             $errors['ownerId'] = 'Select a valid owner.';
             return null;
@@ -3992,6 +4240,15 @@ final class SaleSailService
             throw HttpException::notFound('Lead not found.', 'sale_sail_lead_not_found');
         }
         return $lead;
+    }
+
+    private function findCampaignOrFail(AuthContextDTO $ctx, string $id): SaleSailCampaignDTO
+    {
+        $campaign = $this->repo->findCampaign($ctx->tenant->id, $id);
+        if ($campaign === null) {
+            throw HttpException::notFound('Campaign not found.', 'sale_sail_campaign_not_found');
+        }
+        return $campaign;
     }
 
     private function findOpportunityOrFail(AuthContextDTO $ctx, string $id): SaleSailOpportunityDTO

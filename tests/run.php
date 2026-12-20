@@ -13370,6 +13370,53 @@ test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/los
     ok(in_array('lead.currentSolution', $fieldKeys, true) && in_array('lead.stakeholders', $fieldKeys, true), 'preparation checklist includes incumbent and stakeholder hints');
 });
 
+test('Sale Sail campaigns hold assistant context, drive lead call scripts and owner=me works', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Campaign Rep ' . $tag, 'email' => 'campaign.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $campaign = $app->saleSailService->createCampaign($repCtx, [
+        'name' => 'Managed Service Desk Q3 ' . $tag, 'product' => 'Managed Service Desk',
+        'context' => 'Call operations leaders about slow shared-inbox triage.',
+        'keyMessages' => 'One service desk; predictable per-user support.',
+        'objectionHandling' => 'We already have a provider: ask what would trigger a review.',
+    ]);
+    same('Managed Service Desk', $campaign['product']);
+    $updatedCampaign = $app->saleSailService->updateCampaign($repCtx, $campaign['id'], ['product' => 'Managed Service Desk Plus']);
+    same('Managed Service Desk Plus', $updatedCampaign['product']);
+    same(1, count($app->saleSailService->campaigns($repCtx)['items']));
+
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Campaign Prospect ' . $tag, 'contactName' => 'Jordan Reed',
+        'email' => 'jordan.' . $tag . '@campaign.example', 'ownerId' => 'me', 'currency' => 'EUR',
+        'campaignId' => $campaign['id'], 'companyNotes' => 'Personal note about the company.',
+        'contactNotes' => 'Personal note about Jordan.', 'interest' => 'Faster triage',
+    ]);
+    same($rep->id, $lead['ownerId'], 'ownerId me resolves to the signed-in user');
+    same($campaign['id'], $lead['campaignId']);
+    same('Personal note about the company.', $lead['companyNotes']);
+    same('Personal note about Jordan.', $lead['contactNotes']);
+    same($campaign['id'], $lead['campaign']['id']);
+    $scriptLabels = array_column($lead['callScript'], 'label');
+    ok(in_array('Opener', $scriptLabels, true) && in_array('Key messages', $scriptLabels, true), 'lead call script is built from the campaign');
+    $scriptText = implode("\n", array_column($lead['callScript'], 'text'));
+    ok(str_contains($scriptText, 'Managed Service Desk Plus') && str_contains($scriptText, 'slow shared-inbox triage') && str_contains($scriptText, 'Personal note about Jordan.'), 'call script combines campaign context with company/person details');
+    expectHttp(fn () => $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Bad Campaign ' . $tag, 'contactName' => 'Bad Campaign', 'email' => 'bad.'.$tag.'@campaign.example',
+        'campaignId' => 'ssm_missing_' . $tag,
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->saleSailService->deleteCampaign($repCtx, $campaign['id']), 409, 'sale_sail_campaign_in_use');
+    $queue = $app->saleSailService->coldCallingQueue($repCtx);
+    $row = array_values(array_filter($queue['items'], static fn (array $item): bool => $item['id'] === $lead['id']))[0] ?? null;
+    ok($row !== null && ($row['campaign']['id'] ?? null) === $campaign['id'] && !empty($row['callScript']), 'cold-calling queue includes campaign and call script');
+    $app->saleSailService->updateLead($repCtx, $lead['id'], ['campaignId' => '']);
+    $deleted = $app->saleSailService->deleteCampaign($repCtx, $campaign['id']);
+    ok($deleted['deleted'] === true);
+});
+
 test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owner defaults and updates', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;
@@ -13450,6 +13497,22 @@ test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owne
         ok($marcoCompany !== null && $marcoCompany->city === 'Milan' && $marcoCompany->country === 'Italy' && $marcoCompany->website === 'https://contoso.example');
         $marcoContact = $app->saleSailRepo->findContact($tenantId, (string) $marco->contactId);
         ok($marcoContact !== null && $marcoContact->jobTitle === 'Operations Manager' && $marcoContact->phone === '+39 333 1234567');
+
+        // Common Salesforce-style CSV: unknown owner email falls back to the importer, numeric ratings and status/source labels are normalised.
+        $commonCsv = "Company,Contact,Email,Phone,Title,Website,Industry,City,Country,Interest,Notes,Next step,Source,Rating,Status,Currency,Estimated value,Owner email,Callback at\n"
+            . "Northstar Office Supply {$tag},Jordan Reed,jordan.reed.{$tag}@example.invalid,+1-202-555-0101,Operations Manager,https://northstar.example.invalid,Office Supplies,Denver,United States,Bulk pricing,Asked about pricing for a larger order,Send introductory pricing sheet,Trade show,4,New,USD,5000,sales@example.invalid,2030-12-22 14:00\n"
+            . "Maple Street Dental {$tag},Casey Nguyen,casey.nguyen.{$tag}@example.invalid,+1-202-555-0102,Practice Manager,https://maplestreet.example.invalid,Healthcare,Portland,United States,Vendor options,Reviewing vendors this quarter,Call to schedule a brief overview,Company website,3,Contacted,USD,2400,sales@example.invalid,2030-12-23 10:30\n"
+            . "Harborlight Design {$tag},Taylor Brooks,taylor.brooks.{$tag}@example.invalid,+1-202-555-0103,Studio Director,https://harborlight.example.invalid,Design,Boston,United States,Product overview,Requested information about available plans,Email overview and follow up,Referral,5,Qualified,USD,7200,sales@example.invalid,2030-12-28 13:00\n";
+        $commonResult = $app->saleSailService->importContacts($repCtx, $upload('common-contacts.csv', 'text/csv', $commonCsv));
+        same(3, $commonResult['imported'], 'common CSV with unknown owner email, numeric ratings and label statuses imports all rows');
+        same(0, $commonResult['skipped']);
+        $jordan = $app->saleSailRepo->findLeadByEmail($tenantId, "jordan.reed.{$tag}@example.invalid");
+        ok($jordan !== null && $jordan->ownerId === $rep->id && $jordan->rating === 'hot' && $jordan->status === 'new' && $jordan->source === 'event');
+        same(\TinyTickets\Support\Dates::normalize('2030-12-22T14:00:00Z'), $jordan->callbackAt);
+        $casey = $app->saleSailRepo->findLeadByEmail($tenantId, "casey.nguyen.{$tag}@example.invalid");
+        ok($casey !== null && $casey->rating === 'warm' && $casey->status === 'working' && $casey->source === 'web');
+        $taylor = $app->saleSailRepo->findLeadByEmail($tenantId, "taylor.brooks.{$tag}@example.invalid");
+        ok($taylor !== null && $taylor->rating === 'hot' && $taylor->status === 'qualified' && $taylor->source === 'referral');
 
         expectHttp(fn () => $app->saleSailService->importContacts($repCtx, ['name' => 'contacts.txt', 'tmp_name' => $writeTemp('contacts.txt', 'hello'), 'error' => UPLOAD_ERR_OK, 'size' => 5]), 422, 'validation_failed');
         expectHttp(fn () => $app->saleSailService->importContacts($repCtx, ['name' => 'contacts.csv', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0]), 422, 'validation_failed');

@@ -123,7 +123,7 @@ final class WorkspacePluginService
             $ids[] = self::DOC_DRAWER;
         }
         if (isset($this->catalog[self::SALE_SAIL])) {
-            foreach (['sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_activities.json'] as $file) {
+            foreach (['sale_sail_campaigns.json', 'sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_activities.json'] as $file) {
                 if ($this->store->tenantFileExists($tenantId, $file)) {
                     $ids[] = self::SALE_SAIL;
                     break;

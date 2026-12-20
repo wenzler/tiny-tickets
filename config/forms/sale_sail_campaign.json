@@ -1,0 +1,53 @@
+{
+  "id": "sale_sail_campaign",
+  "title": "Campaign",
+  "submitLabel": "Save campaign",
+  "fields": [
+    {
+      "name": "name",
+      "label": "Campaign name",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "requiredMessage": "Enter a campaign name.",
+      "placeholder": "e.g. Managed Service Desk — Q3 outbound"
+    },
+    {
+      "name": "product",
+      "label": "Product / portfolio",
+      "type": "text",
+      "col": 4,
+      "maxLength": 200,
+      "placeholder": "e.g. Managed Service Desk"
+    },
+    {
+      "name": "context",
+      "label": "Why we call / campaign context",
+      "type": "textarea",
+      "col": 12,
+      "rows": 4,
+      "maxLength": 5000,
+      "placeholder": "Campaign brief: target pain, reason for calling, what to lead with..."
+    },
+    {
+      "name": "keyMessages",
+      "label": "Key messages / pitch",
+      "type": "textarea",
+      "col": 6,
+      "rows": 3,
+      "maxLength": 5000,
+      "placeholder": "The 2-3 messages the rep should land"
+    },
+    {
+      "name": "objectionHandling",
+      "label": "Objection handling / notes",
+      "type": "textarea",
+      "col": 6,
+      "rows": 3,
+      "maxLength": 5000,
+      "placeholder": "Common objections and helpful responses"
+    }
+  ]
+}

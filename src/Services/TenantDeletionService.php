@@ -78,6 +78,7 @@ final class TenantDeletionService
         'major_incident_updates.json',
         'privacy_requests.json',
         'privacy_restrictions.json',
+        'sale_sail_campaigns.json',
         'sale_sail_companies.json',
         'sale_sail_contacts.json',
         'sale_sail_leads.json',

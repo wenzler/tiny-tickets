@@ -661,6 +661,10 @@ export class HttpDataSource {
   // --- Sale Sail CRM app ---------------------------------------------------
   async getSaleSailOverview() { return (await this.http.get('/sale-sail/overview')).data; }
   async listSaleSailChecklist() { return (await this.http.get('/sale-sail/checklist')).data; }
+  async listSaleSailCampaigns(params = {}) { return (await this.http.get('/sale-sail/campaigns', params)).data; }
+  async createSaleSailCampaign(payload) { return (await this.http.post('/sale-sail/campaigns', payload)).data; }
+  async updateSaleSailCampaign(id, payload) { return (await this.http.patch(`/sale-sail/campaigns/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailCampaign(id) { return (await this.http.delete(`/sale-sail/campaigns/${encodeURIComponent(id)}`)).data; }
   async listSaleSailLeads(params = {}) { return (await this.http.get('/sale-sail/leads', params)).data; }
   async getSaleSailLead(id) { return (await this.http.get(`/sale-sail/leads/${encodeURIComponent(id)}`)).data; }
   async createSaleSailLead(payload) { return (await this.http.post('/sale-sail/leads', payload)).data; }

@@ -5,6 +5,7 @@ export default {
   brand: 'Sale Sail',
   routes: [
     { path: '/sale-sail', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
+    { path: '/sale-sail/campaigns', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/cold-calling', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/follow-ups', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/leads', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },

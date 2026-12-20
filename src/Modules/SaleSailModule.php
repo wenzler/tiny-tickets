@@ -29,6 +29,11 @@ final class SaleSailModule implements ModuleInterface
         $router->get('/api/sale-sail/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/sale-sail/checklist', fn (Request $r, array $p = []) => $controller->checklist($r));
 
+        $router->get('/api/sale-sail/campaigns', fn (Request $r, array $p = []) => $controller->campaigns($r));
+        $router->post('/api/sale-sail/campaigns', fn (Request $r, array $p = []) => $controller->createCampaign($r));
+        $router->patch('/api/sale-sail/campaigns/{id}', fn (Request $r, array $p) => $controller->updateCampaign($r, $p));
+        $router->delete('/api/sale-sail/campaigns/{id}', fn (Request $r, array $p) => $controller->deleteCampaign($r, $p));
+
         $router->get('/api/sale-sail/leads', fn (Request $r, array $p = []) => $controller->leads($r));
         $router->post('/api/sale-sail/leads', fn (Request $r, array $p = []) => $controller->createLead($r));
         $router->get('/api/sale-sail/leads/{id}', fn (Request $r, array $p) => $controller->showLead($r, $p));
@@ -91,6 +96,10 @@ final class SaleSailModule implements ModuleInterface
         $meta['saleSailContacts'] = array_map(
             static fn (SaleSailContactDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->email !== '' ? ' · ' . $c->email : '')],
             $app->saleSailRepo->contactsForTenant($tenantId)
+        );
+        $meta['saleSailCampaigns'] = array_map(
+            static fn (\TinyTickets\Dto\SaleSailCampaignDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->product !== '' ? ' · ' . $c->product : '')],
+            $app->saleSailRepo->campaignsForTenant($tenantId)
         );
         $meta['saleSailLeads'] = array_map(
             static fn (SaleSailLeadDTO $l): array => ['id' => $l->id, 'name' => $l->contactName, 'label' => $l->companyName . ' · ' . $l->contactName],

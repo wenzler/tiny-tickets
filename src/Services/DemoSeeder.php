@@ -16,6 +16,7 @@ use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
@@ -1886,12 +1887,20 @@ final class DemoSeeder
             $now = Dates::now();
             $ownerId = $this->userId('demo-sales-rep') ?? $this->userId('demo');
             $managerId = $this->userId('demo-sales-manager') ?? $ownerId;
+            $campaign = new SaleSailCampaignDTO(
+                Ids::new('ssm'), $tenantId, 'Managed Service Desk — Q3 outbound', 'Managed Service Desk',
+                'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
+                'One service desk for every site; faster response; predictable pricing; UK-based support.',
+                'Already have a provider: ask what would trigger a review before renewal. No budget: ask what range makes it a clear yes and who signs it off.',
+                $now, $now
+            );
+            $this->app->saleSailRepo->saveCampaign($campaign);
             $companyA = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Harbour Logistics Ltd', 'https://harbour-logistics.example', 'Transport & logistics', '+44 20 7946 0110', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Regional freight operator evaluating a managed service desk pilot.', null, null, $now, $now);
             $contactA = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyA->id, 'Priya Nair', 'priya.nair@harbour-logistics.example', '+44 7700 900110', 'Operations Director', 'Decision maker for service operations.', 'outbound_call', null, null, $now, $now);
             $this->app->saleSailRepo->saveCompany($companyA);
             $this->app->saleSailRepo->saveContact($contactA);
             $checklistNew = ['research_company' => true, 'find_decision_maker' => true, 'confirm_person' => true];
-            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now, '', null, 'Cut triage delays and give staff a single service desk', 'Before the Q3 renewal', '', $this->date(2) . 'T09:30:00.000Z', 'call');
+            $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now, '', null, 'Cut triage delays and give staff a single service desk', 'Before the Q3 renewal', '', $this->date(2) . 'T09:30:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Regional freight operator with two depots using a shared mailbox.', 'Priya owns service operations and is the main decision maker.');
             $this->app->saleSailRepo->saveLead($leadNew);
 
             $companyB = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Meadow Retail Group', 'https://meadow-retail.example', 'Retail', '+44 20 7946 0120', 'Manchester', 'United Kingdom', 'active', 'referral', 'Existing customer expansion: interested in a service desk uplift.', null, null, $now, $now);
@@ -1902,7 +1911,7 @@ final class DemoSeeder
             foreach ($this->app->saleSailService->checklistTemplate() as $item) {
                 $allDone[$item['id']] = true;
             }
-            $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $managerId, 36000.0, 'EUR', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now, 'Wants a six-month managed service desk pilot with quarterly review.', null, 'Wants a six-month managed service desk pilot with quarterly review.', 'Q3 pilot start after budget approval', '35-40k EUR annual', $this->date(3) . 'T14:00:00.000Z', 'call');
+            $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $managerId, 36000.0, 'EUR', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now, 'Wants a six-month managed service desk pilot with quarterly review.', null, 'Wants a six-month managed service desk pilot with quarterly review.', 'Q3 pilot start after budget approval', '35-40k EUR annual', $this->date(3) . 'T14:00:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Retail group expanding service desk to stores.', 'Tom is technical evaluator and budget holder.');
             $this->app->saleSailRepo->saveLead($leadQualified);
 
             $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
@@ -1933,7 +1942,8 @@ final class DemoSeeder
                     currency: 'EUR', notes: 'Sample test contact for cold-call practice.', nextStep: 'Ask about current pain and agree a next step.',
                     checklist: $coldChecklist, createdAt: $now, updatedAt: $now, interest: $row[5], callbackAt: $row[10],
                     callReason: $row[6], timeline: 'Next 1-3 months', budget: '', nextActionAt: $row[10], nextActionType: 'call',
-                    callAttempts: 0, bestCallTime: $row[9], doNotCall: false, currentSolution: $row[7], stakeholders: $row[8]
+                    callAttempts: 0, bestCallTime: $row[9], doNotCall: false, currentSolution: $row[7], stakeholders: $row[8],
+                    campaignId: $campaign->id, companyNotes: 'Demo cold-call test company note.', contactNotes: 'Demo cold-call test contact note.'
                 );
                 $this->app->saleSailRepo->saveLead($coldLead);
             }

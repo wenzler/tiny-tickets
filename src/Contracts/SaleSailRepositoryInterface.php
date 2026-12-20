@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Contracts;
 
 use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
@@ -13,6 +14,15 @@ use TinyTickets\Dto\SaleSailOpportunityDTO;
 /** Tenant-scoped persistence for the Sale Sail app's isolated records. */
 interface SaleSailRepositoryInterface
 {
+    /** @return SaleSailCampaignDTO[] */
+    public function campaignsForTenant(string $tenantId): array;
+
+    public function findCampaign(string $tenantId, string $id): ?SaleSailCampaignDTO;
+
+    public function saveCampaign(SaleSailCampaignDTO $campaign): void;
+
+    public function deleteCampaign(string $tenantId, string $id): void;
+
     /** @return SaleSailCompanyDTO[] */
     public function companiesForTenant(string $tenantId): array;
 

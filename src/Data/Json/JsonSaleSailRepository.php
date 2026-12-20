@@ -7,6 +7,7 @@ namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\SaleSailRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SaleSailActivityDTO;
+use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
@@ -15,6 +16,7 @@ use TinyTickets\Dto\SaleSailOpportunityDTO;
 /** JSON document store implementation for Sale Sail's five record types. */
 final class JsonSaleSailRepository implements SaleSailRepositoryInterface
 {
+    private const CAMPAIGNS = 'sale_sail_campaigns.json';
     private const COMPANIES = 'sale_sail_companies.json';
     private const CONTACTS = 'sale_sail_contacts.json';
     private const LEADS = 'sale_sail_leads.json';
@@ -24,6 +26,26 @@ final class JsonSaleSailRepository implements SaleSailRepositoryInterface
 
     public function __construct(private readonly StorageInterface $store)
     {
+    }
+
+    public function campaignsForTenant(string $tenantId): array
+    {
+        return $this->all($tenantId, self::CAMPAIGNS, SaleSailCampaignDTO::fromArray(...));
+    }
+
+    public function findCampaign(string $tenantId, string $id): ?SaleSailCampaignDTO
+    {
+        return $this->findIn($this->campaignsForTenant($tenantId), $id);
+    }
+
+    public function saveCampaign(SaleSailCampaignDTO $campaign): void
+    {
+        $this->upsert($campaign->tenantId, self::CAMPAIGNS, $campaign->id, $campaign->toArray());
+    }
+
+    public function deleteCampaign(string $tenantId, string $id): void
+    {
+        $this->remove($tenantId, self::CAMPAIGNS, $id);
     }
 
     public function companiesForTenant(string $tenantId): array

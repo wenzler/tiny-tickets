@@ -190,6 +190,7 @@ final class TenantTransferService
 
             // Sale Sail CRM records (isolated pre-contract prospect data).
             foreach ([
+                'saleSailCampaigns' => 'sale_sail_campaigns.json',
                 'saleSailCompanies' => 'sale_sail_companies.json',
                 'saleSailContacts' => 'sale_sail_contacts.json',
                 'saleSailLeads' => 'sale_sail_leads.json',
@@ -963,13 +964,14 @@ final class TenantTransferService
         // records and links to Tiny Tickets customers/users are remapped.
         // Transactional CRM records are skipped when transactions are excluded.
         if (!$includeTransactions) {
-            foreach (['saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities'] as $sectionName) {
+            foreach (['saleSailCampaigns', 'saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities'] as $sectionName) {
                 if (array_key_exists($sectionName, $sections)) {
                     $counts[$sectionName] = 0;
                 }
             }
         }
         $sailSections = $includeTransactions ? [
+            'saleSailCampaigns' => ['file' => 'sale_sail_campaigns.json', 'prefix' => 'ssm'],
             'saleSailCompanies' => ['file' => 'sale_sail_companies.json', 'prefix' => 'ssc'],
             'saleSailContacts' => ['file' => 'sale_sail_contacts.json', 'prefix' => 'ssp'],
             'saleSailLeads' => ['file' => 'sale_sail_leads.json', 'prefix' => 'ssl'],
@@ -1017,6 +1019,9 @@ final class TenantTransferService
                         }
                         break;
                     case 'saleSailLeads':
+                        if (array_key_exists('campaignId', $raw) && $raw['campaignId'] !== null && $raw['campaignId'] !== '') {
+                            $raw['campaignId'] = $sailMap($raw['campaignId'], $sailIdMaps['saleSailCampaigns']);
+                        }
                         if (array_key_exists('companyId', $raw)) {
                             $raw['companyId'] = $sailMap($raw['companyId'], $sailIdMaps['saleSailCompanies']);
                         }

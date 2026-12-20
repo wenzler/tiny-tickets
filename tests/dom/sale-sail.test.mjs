@@ -15,7 +15,7 @@ const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.j
 const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
-const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason'];
+const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign'];
 const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
 
 const originalMethods = {};
@@ -218,9 +218,9 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
-    updateSaleSailLeadChecklist: async (id, itemId, done) => {
-      checklistCalls.push({ id, itemId, done });
-      lead = makeLead(done);
+    updateSaleSailLeadChecklist: async (id, itemId, done, fields) => {
+      checklistCalls.push({ id, itemId, done, fields });
+      lead = makeLead(true);
     },
     completeSaleSailActivity: async (id) => {
       activityCompletions.push(id);
@@ -240,18 +240,22 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="leads"].active'));
   assert.ok(document.querySelector('[data-sale-sail-transfer-lead]').disabled, 'transfer stays disabled until the checklist is complete');
-  assert.match(document.querySelector('[data-sale-sail-assistant-prompt]').textContent, /1 of 2 steps done/);
+  assert.match(document.querySelector('[data-sale-sail-assistant]').textContent, /1\/2/);
 
   document.querySelector('[data-sale-sail-complete-activity="ssa_1"]').click();
   await waitFor(() => activityCompletions.length === 1);
   assert.equal(activityCompletions[0], 'ssa_1');
   await waitFor(() => !document.querySelector('[data-sale-sail-complete-activity="ssa_1"]'));
 
-  const checkbox = await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]'));
-  checkbox.checked = true;
-  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+  const stepButton = await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]'));
+  stepButton.click();
+  const stepModal = await waitFor(() => document.querySelector('.modal.show'));
+  stepModal.querySelector('[data-sale-sail-checklist-modal-save]').click();
   await waitFor(() => checklistCalls.length === 1);
-  assert.deepEqual(checklistCalls[0], { id: 'ssl_1', itemId: 'agree_next_step', done: true });
+  assert.equal(checklistCalls[0].id, 'ssl_1');
+  assert.equal(checklistCalls[0].itemId, 'agree_next_step');
+  assert.equal(checklistCalls[0].done, undefined);
+  await waitFor(() => !document.querySelector('.modal.show'));
   await waitFor(() => !document.querySelector('[data-sale-sail-transfer-lead]').disabled);
 
   document.querySelector('[data-sale-sail-transfer-lead]').click();
@@ -490,8 +494,8 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailOpportunity: async () => opp,
-    updateSaleSailOpportunityChecklist: async (id, itemId, done) => {
-      checklistCalls.push({ id, itemId, done });
+    updateSaleSailOpportunityChecklist: async (id, itemId, done, fields) => {
+      checklistCalls.push({ id, itemId, done, fields });
       opp = {
         ...opp, checklistDone: 2, checklistPercent: 100, checklistComplete: true,
         checklistState: { ...opp.checklistState, done: 2, percent: 100, complete: true, next: null, missing: [],
@@ -516,11 +520,14 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   assert.match(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent, /GBP 24,000\.00/);
   assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="pipeline"].active'));
 
-  const checkbox = document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]');
-  checkbox.checked = true;
-  checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+  document.querySelector('[data-sale-sail-checklist-item="agree_next_step"]').click();
+  const stepModal = await waitFor(() => document.querySelector('.modal.show'));
+  stepModal.querySelector('[data-sale-sail-checklist-modal-save]').click();
   await waitFor(() => checklistCalls.length === 1);
-  assert.deepEqual(checklistCalls[0], { id: 'sso_1', itemId: 'agree_next_step', done: true });
+  assert.equal(checklistCalls[0].id, 'sso_1');
+  assert.equal(checklistCalls[0].itemId, 'agree_next_step');
+  assert.equal(checklistCalls[0].done, undefined);
+  await waitFor(() => !document.querySelector('.modal.show'));
   await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Prep ready'));
 
   document.querySelector('[data-sale-sail-edit-opportunity]').click();
@@ -656,7 +663,7 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
   await waitFor(() => document.querySelector('[data-sale-sail-checklist-edit="research_company"]'));
   assert.ok(document.querySelector('[data-sale-sail-next-action-card]'));
-  assert.match(document.querySelector('[data-sale-sail-checklist-step="research_company"]').textContent, /Missing: Industry, City/);
+  assert.match(document.querySelector('[data-sale-sail-checklist-step="research_company"]').textContent, /Research the company/);
   document.querySelector('[data-sale-sail-checklist-edit="research_company"]').click();
   const stepModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => stepModal.querySelector('[data-sale-sail-checklist-field="company.industry"]'));
@@ -668,7 +675,7 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(checklistCalls[0].itemId, 'research_company');
   assert.equal(checklistCalls[0].done, undefined);
   assert.deepEqual(checklistCalls[0].fields, { 'company.industry': 'Software', 'company.city': 'Berlin' });
-  await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="research_company"]').checked);
+  await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="research_company"]').classList.contains('btn-success'));
   await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-next-action-type]').value = 'offering';
@@ -691,13 +698,20 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(createdActivities[0].direction, 'outbound');
 });
 
-test('Sale Sail lead workspace shows talking points, templates and next-action suggestions, and flags do-not-call', async () => {
+test('Sale Sail lead workspace shows campaign call script, templates and next-action suggestions, and flags do-not-call', async () => {
   let lead = {
     ...makeLead(false),
     callReason: 'Reduce triage time with a managed service desk', interest: 'Shared inbox pain and slow triage',
     currentSolution: 'Shared mailbox and spreadsheets', stakeholders: 'CFO and Head of IT',
     timeline: 'Before the Q3 renewal', budget: '20-25k EUR', bestCallTime: 'Tue-Thu 09:00-11:00', callAttempts: 2,
     doNotCall: false, nextActionAt: null, nextActionType: 'call', opportunities: [],
+    companyNotes: 'Two depots with a shared mailbox', contactNotes: 'Priya owns service operations',
+    campaign: {
+      id: 'ssm_1', name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+      context: 'Lead with slow triage and predictable per-user support.',
+      keyMessages: 'One service desk for every site; UK-based support.',
+      objectionHandling: 'We already have a provider: ask what would trigger a review before renewal.',
+    },
   };
   const createdActivities = [];
   stubDataSource({
@@ -709,16 +723,21 @@ test('Sale Sail lead workspace shows talking points, templates and next-action s
     },
   });
   await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
-  await waitFor(() => document.querySelector('[data-sale-sail-talking-points]'));
-  const script = document.querySelector('[data-sale-sail-talking-points]');
-  assert.match(script.textContent, /Call script & objection cheat-sheet/);
+  await waitFor(() => document.querySelector('[data-sale-sail-call-script]'));
+  const script = document.querySelector('[data-sale-sail-call-script]');
+  assert.equal(script.open, false, 'call script is collapsed when the lead already has activity');
+  assert.match(script.textContent, /Call script — Managed Service Desk — Q3 outbound/);
+  assert.match(script.textContent, /Lead with slow triage and predictable per-user support/);
   assert.match(script.textContent, /Shared inbox pain and slow triage/);
   assert.match(script.textContent, /Shared mailbox and spreadsheets/);
-  assert.match(script.textContent, /CFO and Head of IT/);
+  assert.match(script.textContent, /Two depots with a shared mailbox/);
+  assert.match(script.textContent, /Priya owns service operations/);
   assert.match(script.textContent, /We already have a provider/);
   const detailText = document.querySelector('[data-sale-sail-lead-detail]').textContent;
   assert.match(detailText, /Best time to call[\s\S]*Tue-Thu 09:00-11:00/);
   assert.match(detailText, /2 attempts/);
+  assert.match(detailText, /Company notes:[\s\S]*Two depots with a shared mailbox/);
+  assert.match(detailText, /Contact notes:[\s\S]*Priya owns service operations/);
 
   document.querySelector('[data-sale-sail-suggest-next-action]').click();
   assert.equal(document.querySelector('[data-sale-sail-next-action-type]').value, 'follow_up');
@@ -938,6 +957,78 @@ test('Sale Sail Tiny Tickets customer contacts can start prefilled leads and cre
   assert.ok(document.querySelector('[data-sale-sail-import-vcard]'));
 });
 
+test('Sale Sail campaigns page creates and edits campaign briefs', async () => {
+  const campaigns = [{
+    id: 'ssm_1', name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+    context: 'Call operations leaders about slow shared-inbox triage.',
+    keyMessages: 'One service desk; predictable per-user support.',
+    objectionHandling: 'We already have a provider: ask what would trigger a review.',
+    leadCount: 4, openLeadCount: 3,
+  }];
+  const created = [];
+  const updated = [];
+  const deleted = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    listSaleSailCampaigns: async () => ({ items: campaigns, total: campaigns.length }),
+    createSaleSailCampaign: async (payload) => {
+      created.push(payload);
+      const row = { id: 'ssm_new', leadCount: 0, openLeadCount: 0, ...payload };
+      campaigns.push(row);
+      return row;
+    },
+    updateSaleSailCampaign: async (id, payload) => {
+      updated.push({ id, payload });
+      const index = campaigns.findIndex((campaign) => campaign.id === id);
+      campaigns[index] = { ...campaigns[index], ...payload };
+      return campaigns[index];
+    },
+    deleteSaleSailCampaign: async (id) => {
+      deleted.push(id);
+      const index = campaigns.findIndex((campaign) => campaign.id === id);
+      if (index >= 0) campaigns.splice(index, 1);
+      return { deleted: true, id };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/campaigns', query: {}, params: {} });
+  const card = await waitFor(() => document.querySelector('[data-sale-sail-campaign="ssm_1"]'));
+  assert.ok(document.querySelector('.tt-sidebar [data-sale-sail-nav="campaigns"].active'));
+  assert.match(card.textContent, /Managed Service Desk/);
+  assert.match(card.textContent, /slow shared-inbox triage/);
+  assert.match(card.textContent, /4 open ?\/ ?4 leads|3 open \/ 4 leads/);
+
+  document.querySelector('[data-sale-sail-new-campaign]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New campaign/);
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="name"]').value = 'Cloud Migration outbound';
+  modal.querySelector('input[name="product"]').value = 'Cloud Migration';
+  modal.querySelector('textarea[name="context"]').value = 'Target IT leads planning a datacentre move.';
+  modal.querySelector('textarea[name="keyMessages"]').value = 'Low-risk migration in phases.';
+  modal.querySelector('textarea[name="objectionHandling"]').value = 'Already cloud: ask about cost controls.';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Cloud Migration outbound');
+  assert.equal(created[0].product, 'Cloud Migration');
+  await waitFor(() => document.querySelector('[data-sale-sail-campaign="ssm_new"]'));
+
+  document.querySelector('[data-sale-sail-edit-campaign="ssm_1"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('input[name="name"]'));
+  modal.querySelector('input[name="product"]').value = 'Managed Service Desk Plus';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updated.length === 1);
+  assert.equal(updated[0].id, 'ssm_1');
+  assert.equal(updated[0].payload.product, 'Managed Service Desk Plus');
+  await waitFor(() => document.querySelector('[data-sale-sail-campaign="ssm_1"]').textContent.includes('Managed Service Desk Plus'));
+
+  document.querySelector('[data-sale-sail-delete-campaign="ssm_new"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deleted.length === 1);
+  assert.equal(deleted[0], 'ssm_new');
+});
+
 test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/next, callbacks and import', async () => {
   assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/cold-calling'));
   const makeQueueLead = (id, overrides = {}) => ({
@@ -958,7 +1049,7 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   });
   let queue = {
     items: [
-      makeQueueLead('ssl_1'),
+      makeQueueLead('ssl_1', { campaignId: 'ssm_1', campaign: { id: 'ssm_1', name: 'Managed Desk Campaign', product: 'Managed Service Desk', context: 'Campaign context from assistant input.', keyMessages: 'Key campaign message.', objectionHandling: 'Objection response.' } }),
       makeQueueLead('ssl_2', { callbackAt: '2026-12-19T08:00:00Z', callbackDue: true, rating: 'hot' }),
     ],
     total: 2,
@@ -982,6 +1073,7 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
       createdLeads.push(payload);
       return { id: `ssl_new_${createdLeads.length}`, ...payload };
     },
+    listSaleSailCampaigns: async () => ({ items: [{ id: 'ssm_1', name: 'Managed Desk Campaign', product: 'Managed Service Desk', context: 'Context', keyMessages: 'Key', objectionHandling: 'Objection' }] }),
     getSaleSailColdCallingQueue: async () => queue,
     getSaleSailColdCallingLead: async (id) => (id === 'ssl_3' ? searchLead : queue.items.find((lead) => lead.id === id) || makeQueueLead(id)),
     postSaleSailColdCallingOutcome: async (id, payload) => {
@@ -1014,6 +1106,14 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   assert.ok(upcoming.querySelector('[data-sale-sail-cold-reschedule="ssl_3"]'));
   assert.equal(document.querySelector('[data-sale-sail-cold-prev]').disabled, true);
   assert.equal(document.querySelector('[data-sale-sail-cold-next]').disabled, false);
+  const campaignSelect = document.querySelector('[data-sale-sail-cold-campaign]');
+  assert.ok(campaignSelect, 'cold calling has a campaign selector');
+  assert.match(campaignSelect.textContent, /Managed Desk Campaign/);
+  const coldScript = document.querySelector('[data-sale-sail-cold-calling] [data-sale-sail-call-script]');
+  assert.ok(coldScript, 'cold calling shows the lead campaign call script');
+  assert.match(coldScript.textContent, /Campaign context from assistant input/);
+  assert.match(coldScript.textContent, /Key campaign message/);
+  assert.equal(coldScript.open, false, 'cold-call script is collapsed when activity exists');
 
   // Search by phone digits switches immediately to a scheduled contact and can return to the due queue.
   const searchInput = document.querySelector('[data-sale-sail-cold-search-input]');
@@ -1079,7 +1179,7 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   sampleConfirm.click();
   await waitFor(() => createdLeads.length === 5);
   assert.equal(createdLeads[0].companyName, 'Northwind Manufacturing');
-  assert.equal(createdLeads[0].ownerId, 'usr_demo');
+  assert.equal(createdLeads[0].ownerId, 'me');
   await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-cold-import]').click();

@@ -52,6 +52,9 @@ final class SaleSailLeadDTO
         public bool $doNotCall = false,
         public string $currentSolution = '',
         public string $stakeholders = '',
+        public ?string $campaignId = null,
+        public string $companyNotes = '',
+        public string $contactNotes = '',
     ) {
     }
 
@@ -107,6 +110,9 @@ final class SaleSailLeadDTO
             !empty($data['doNotCall']),
             (string) ($data['currentSolution'] ?? ''),
             (string) ($data['stakeholders'] ?? ''),
+            $n('campaignId'),
+            (string) ($data['companyNotes'] ?? ''),
+            (string) ($data['contactNotes'] ?? ''),
         );
     }
 
@@ -152,6 +158,9 @@ final class SaleSailLeadDTO
             'doNotCall' => $this->doNotCall,
             'currentSolution' => $this->currentSolution,
             'stakeholders' => $this->stakeholders,
+            'campaignId' => $this->campaignId,
+            'companyNotes' => $this->companyNotes,
+            'contactNotes' => $this->contactNotes,
         ];
     }
 }

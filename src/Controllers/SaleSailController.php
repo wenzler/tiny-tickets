@@ -33,6 +33,30 @@ final class SaleSailController
         return Response::json(['data' => ['items' => $this->saleSail->checklistTemplate()]]);
     }
 
+    public function campaigns(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->campaigns($ctx, $this->query($request, ['search', 'q']))]);
+    }
+
+    public function createCampaign(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->createCampaign($ctx, $request->json())], 201);
+    }
+
+    public function updateCampaign(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->updateCampaign($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteCampaign(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->deleteCampaign($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function leads(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
