@@ -190,6 +190,22 @@ async function openOpportunityModal(opportunity, onSaved, presets = {}) {
   }
 }
 
+function opportunityPresetsFromLead(lead) {
+  return {
+    leadId: lead.id || '',
+    name: `${lead.companyName || 'Prospect'} — ${lead.contactName || 'Contact'}`,
+    companyName: lead.companyName || '',
+    contactName: lead.contactName || '',
+    email: lead.email || lead.contact?.email || '',
+    amount: lead.estimatedValue,
+    currency: lead.currency || 'EUR',
+    ownerId: lead.ownerId || '',
+    nextStep: lead.nextStep || '',
+    notes: lead.notes || '',
+    stage: 'qualification',
+  };
+}
+
 async function openOfferModal(offer, onSaved, presets = {}) {
   const values = offer ? {
     title: offer.title || '', amount: offer.amount,
@@ -1472,6 +1488,10 @@ async function renderLeadDetail(shell, id) {
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
+      if (type === 'opportunity') {
+        void openOpportunityModal(null, draw, opportunityPresetsFromLead(lead));
+        return;
+      }
       if (type === 'offering') {
         void openOfferModal(null, draw, {
           leadId: lead.id,
@@ -1498,19 +1518,7 @@ async function renderLeadDetail(shell, id) {
       });
     });
     shell.contentEl.querySelector('[data-sale-sail-log-activity]')?.addEventListener('click', () => openActivityModal({ leadId: lead.id, opportunityId: lead.opportunities?.[0]?.id || '', subject: '', type: 'call' }, draw));
-    shell.contentEl.querySelector('[data-sale-sail-create-opportunity-from-lead]')?.addEventListener('click', () => openOpportunityModal(null, draw, {
-      leadId: lead.id,
-      name: `${lead.companyName} — ${lead.contactName}`,
-      companyName: lead.companyName,
-      contactName: lead.contactName,
-      email: lead.email,
-      amount: lead.estimatedValue,
-      currency: lead.currency,
-      ownerId: lead.ownerId || '',
-      nextStep: lead.nextStep,
-      notes: lead.notes,
-      stage: 'qualification',
-    }));
+    shell.contentEl.querySelector('[data-sale-sail-create-opportunity-from-lead]')?.addEventListener('click', () => openOpportunityModal(null, draw, opportunityPresetsFromLead(lead)));
     shell.actionsEl.querySelector('[data-sale-sail-edit-lead]')?.addEventListener('click', () => openLeadModal(lead, draw));
     shell.actionsEl.querySelector('[data-sale-sail-delete-lead]')?.addEventListener('click', () => {
       confirmAndDelete({ title: 'Delete lead', message: 'Delete this lead and its activities?', action: () => dataSource.deleteSaleSailLead(lead.id), done: async () => { window.location.hash = '#/sale-sail/leads'; } });
@@ -2343,6 +2351,7 @@ function nextActionCardHtml(lead, { canManage = false, converted = false } = {})
       <div class="d-flex flex-wrap gap-2 mt-2" data-sale-sail-quick-actions>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-suggest-next-action><i class="bi bi-magic me-1" aria-hidden="true"></i>Suggest next action</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="info_package"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>Info package</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="opportunity"><i class="bi bi-briefcase me-1" aria-hidden="true"></i>Opportunity</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="offering"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Offering</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="follow_up"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Follow-up</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="recap"><i class="bi bi-envelope-check me-1" aria-hidden="true"></i>Recap email</button>

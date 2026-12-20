@@ -994,9 +994,14 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   const checklistCalls = [];
   const leadUpdates = [];
   const createdActivities = [];
+  const createdOpportunities = [];
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
+    createSaleSailOpportunity: async (payload) => {
+      createdOpportunities.push(payload);
+      return { id: 'sso_new', ...payload };
+    },
     updateSaleSailLeadChecklist: async (id, itemId, done, fields) => {
       checklistCalls.push({ id, itemId, done, fields });
       const item = lead.checklistState.items[0];
@@ -1071,6 +1076,36 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.match(offeringModal.querySelector('textarea[name="bodyText"]').value, /Harbour Logistics/);
   assert.ok(offeringModal.querySelector('[data-sale-sail-offer-pdf]'));
   offeringModal.querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  const quickRow = document.querySelector('[data-sale-sail-quick-actions]');
+  const quickKeys = Array.from(quickRow.querySelectorAll('[data-sale-sail-quick-activity]')).map((button) => button.getAttribute('data-sale-sail-quick-activity'));
+  assert.ok(quickKeys.indexOf('opportunity') >= 0, 'lead page has a quick Opportunity button');
+  assert.equal(quickKeys.indexOf('opportunity'), quickKeys.indexOf('offering') - 1, 'Opportunity button sits left of Offering');
+  quickRow.querySelector('[data-sale-sail-quick-activity="opportunity"]').click();
+  const opportunityModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(opportunityModal.querySelector('.modal-title').textContent, /New opportunity/);
+  await waitFor(() => opportunityModal.querySelector('input[name="name"]'));
+  assert.equal(opportunityModal.querySelector('input[name="name"]').value, 'Harbour Logistics — Priya Nair');
+  assert.equal(opportunityModal.querySelector('select[name="leadId"]').value, 'ssl_1');
+  assert.equal(opportunityModal.querySelector('input[name="companyName"]').value, 'Harbour Logistics');
+  assert.equal(opportunityModal.querySelector('input[name="contactName"]').value, 'Priya Nair');
+  assert.equal(opportunityModal.querySelector('input[name="email"]').value, 'priya@harbour.example');
+  assert.equal(opportunityModal.querySelector('input[name="amount"]').value, '24000');
+  assert.equal(opportunityModal.querySelector('input[name="currency"]').value, 'GBP');
+  assert.equal(opportunityModal.querySelector('select[name="ownerId"]').value, 'usr_rep');
+  assert.equal(opportunityModal.querySelector('select[name="stage"]').value, 'qualification');
+  assert.equal(opportunityModal.querySelector('input[name="nextStep"]').value, 'Book discovery call');
+  opportunityModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdOpportunities.length === 1);
+  assert.equal(createdOpportunities[0].leadId, 'ssl_1');
+  assert.equal(createdOpportunities[0].companyName, 'Harbour Logistics');
+  assert.equal(createdOpportunities[0].contactName, 'Priya Nair');
+  assert.equal(createdOpportunities[0].email, 'priya@harbour.example');
+  assert.equal(createdOpportunities[0].amount, 24000);
+  assert.equal(createdOpportunities[0].currency, 'GBP');
+  assert.equal(createdOpportunities[0].ownerId, 'usr_rep');
+  assert.equal(createdOpportunities[0].stage, 'qualification');
   await waitFor(() => !document.querySelector('.modal.show'));
 });
 
