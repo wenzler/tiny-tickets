@@ -1841,6 +1841,7 @@ test('Sale Sail lead mail threads compose plain-text email with attachments, ret
   });
   await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
   const card = await waitFor(() => document.querySelector('[data-sale-sail-mail-card] [data-sale-sail-mail-thread="sst_1"]'));
+  assert.ok(document.querySelector('[data-sale-sail-mail-card] > .tt-card-body [data-sale-sail-mail-thread="sst_1"]'), 'lead email threads stay inside the padded card body');
   assert.match(card.textContent, /Please send the information pack/);
   assert.match(card.textContent, /overview\.txt/);
   assert.ok(card.querySelector('[data-sale-sail-mail-retry="sse_failed"]'), 'failed outbound mail exposes a retry action');

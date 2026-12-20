@@ -1123,7 +1123,7 @@ function bindMailThreadControls(root, { threads = [], settings = {}, lead = null
 }
 
 async function hydrateLeadMailCard(shell, lead, canSend) {
-  const host = shell.contentEl.querySelector('[data-sale-sail-mail-card]');
+  const host = shell.contentEl.querySelector('[data-sale-sail-mail-card] .tt-card-body');
   if (!host) return;
   try {
     const data = await dataSource.listSaleSailMailThreads({ leadId: lead.id });
