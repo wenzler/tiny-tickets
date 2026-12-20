@@ -702,8 +702,9 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   document.querySelector('[data-sale-sail-next-action-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => leadUpdates.length === 1);
   assert.equal(leadUpdates[0].payload.nextActionType, 'offering');
-  assert.equal(leadUpdates[0].payload.nextActionAt, '2030-05-01T09:30:00.000Z');
+  assert.equal(leadUpdates[0].payload.nextActionAt, new Date('2030-05-01T09:30').toISOString(), 'local datetime input is stored as UTC');
   await waitFor(() => document.querySelector('[data-sale-sail-next-action-summary]').textContent.includes('Send offering'));
+  assert.equal(document.querySelector('[data-sale-sail-next-action-at]').value, '2030-05-01T09:30', 'stored UTC timestamp is shown in browser local time');
 
   document.querySelector('[data-sale-sail-quick-activity="info_package"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -762,6 +763,11 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   assert.match(script.textContent, /Two depots with a shared mailbox/);
   assert.match(script.textContent, /Priya owns service operations/);
   assert.match(script.textContent, /Managed desk one-pager/);
+  const materialsBox = script.querySelector('[data-sale-sail-call-materials]');
+  assert.ok(materialsBox, 'campaign info materials render in a call-script box');
+  assert.ok(materialsBox.classList.contains('border') && materialsBox.classList.contains('rounded') && materialsBox.classList.contains('h-100'));
+  assert.match(materialsBox.textContent, /Campaign info materials/);
+  assert.equal(materialsBox.querySelector('a').getAttribute('href'), 'https://example.test/one-pager');
   assert.ok(script.querySelector('[data-sale-sail-info-package-mailto]'), 'info package opens a mailto link');
   const detailText = document.querySelector('[data-sale-sail-lead-detail]').textContent;
   assert.match(detailText, /Best time to call[\s\S]*Tue-Thu 09:00-11:00/);

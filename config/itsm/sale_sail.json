@@ -222,7 +222,7 @@
         "fields": [
           {
             "key": "lead.nextActionAt",
-            "label": "Next action time (UTC)",
+            "label": "Next action time",
             "type": "datetime-local",
             "required": true
           },

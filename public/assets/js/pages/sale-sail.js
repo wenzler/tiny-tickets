@@ -8,7 +8,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog } from '../core/dom.js';
+import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
 import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
@@ -48,7 +48,9 @@ function money(amount, currency = '') {
 
 function safeDate(value, withTime = false) {
   if (!value) return '—';
-  return escapeHtml(withTime ? formatDateTime(value, store.timezone()) : formatDate(value, store.timezone()));
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(value));
+  const timezone = dateOnly ? 'UTC' : browserTimeZone();
+  return escapeHtml(withTime && !dateOnly ? formatDateTime(value, timezone) : formatDate(value, timezone));
 }
 
 /** Build a CTI-friendly tel: URI (keeps a leading + and digits only). */
@@ -128,6 +130,7 @@ async function openLeadModal(lead, onSaved, presets = {}) {
       title: lead ? `Edit lead — ${lead.companyName}` : 'New lead',
       formName: 'sale_sail_lead',
       values,
+      localDateTime: true,
       onChange: null,
       onSubmit: async (payload) => (lead
         ? dataSource.updateSaleSailLead(lead.id, payload)
@@ -320,12 +323,6 @@ function actionTypeLabel(value) {
   return match ? match[1] : titleCase(value || 'Next action');
 }
 
-function toInputDateTime(value) {
-  const text = String(value || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) return text.slice(0, 16);
-  return '';
-}
-
 function checklistFieldHtml(item, field, readonly, prefix) {
   const safePrefix = String(prefix || 'x').replace(/[^a-z0-9_-]/gi, '');
   const safeKey = String(field.key || '').replace(/[^a-z0-9_-]/gi, '-');
@@ -400,7 +397,7 @@ function openChecklistStepModal({ item, attrs = '', onSave, onReopen = null }) {
   saveBtn?.addEventListener('click', async () => {
     const payload = {};
     controller.el.querySelectorAll('[data-sale-sail-checklist-field]').forEach((input) => {
-      payload[input.getAttribute('data-sale-sail-checklist-field')] = input.value;
+      payload[input.getAttribute('data-sale-sail-checklist-field')] = input.type === 'datetime-local' ? localInputToIso(input.value) : input.value;
     });
     saveBtn.disabled = true;
     try {
@@ -774,7 +771,7 @@ async function renderLeadDetail(shell, id) {
       const atEl = shell.contentEl.querySelector('[data-sale-sail-next-action-at]');
       if (typeEl) typeEl.value = suggestion.type;
       if (atEl) atEl.value = suggestion.at;
-      toast('Suggested follow-up for tomorrow 09:00 UTC.', { type: 'info', title: 'Next action' });
+      toast('Suggested follow-up for tomorrow 09:00 local time.', { type: 'info', title: 'Next action' });
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
@@ -1243,14 +1240,15 @@ function mergeTemplate(text, lead) {
 function suggestNextAction(kind = 'called') {
   const now = new Date(store.nowMs ? store.nowMs() : Date.now());
   if (kind === 'no_answer') {
-    return { type: 'call', at: new Date(now.getTime() + 4 * 3600000).toISOString().slice(0, 16) };
+    return { type: 'call', at: toInputDateTime(new Date(now.getTime() + 4 * 3600000)) };
   }
   if (kind === 'callback') {
-    return { type: 'call', at: new Date(now.getTime() + 3600000).toISOString().slice(0, 16) };
+    return { type: 'call', at: toInputDateTime(new Date(now.getTime() + 3600000)) };
   }
-  const next = new Date(now.getTime() + 86400000);
-  next.setUTCHours(9, 0, 0, 0);
-  return { type: 'follow_up', at: next.toISOString().slice(0, 16) };
+  const next = new Date(now.getTime());
+  next.setDate(next.getDate() + 1);
+  next.setHours(9, 0, 0, 0);
+  return { type: 'follow_up', at: toInputDateTime(next) };
 }
 
 function localClockHint() {
@@ -1271,7 +1269,8 @@ function ownerLabel(ownerId, ownerName = '') {
 
 function bestTimeNextDayIso(bestCallTime) {
   const now = new Date(store.nowMs ? store.nowMs() : Date.now());
-  const next = new Date(now.getTime() + 86400000);
+  const next = new Date(now.getTime());
+  next.setDate(next.getDate() + 1);
   const match = String(bestCallTime || '').match(/(\d{1,2})[:.](\d{2})/);
   let hours = 9;
   let minutes = 0;
@@ -1279,7 +1278,7 @@ function bestTimeNextDayIso(bestCallTime) {
     hours = Math.min(23, Math.max(0, Number(match[1])));
     minutes = Math.min(59, Math.max(0, Number(match[2])));
   }
-  next.setUTCHours(hours, minutes, 0, 0);
+  next.setHours(hours, minutes, 0, 0);
   return next.toISOString();
 }
 
@@ -1346,6 +1345,10 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
   const infoBody = campaign?.infoPackageBody || 'Hi {{firstName}},\n\nAs discussed, please find the information pack for {{company}} attached / linked below.\n\nBest regards';
   const infoMailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(mergeTemplate(infoSubject, lead))}&body=${encodeURIComponent(mergeTemplate(infoBody, lead))}` : '';
   const materials = Array.isArray(campaign?.materials) ? campaign.materials : [];
+  const sectionBoxes = sections.map((section) => `<div class="col-md-6"><div class="border rounded p-2 h-100"><div class="text-uppercase text-body-secondary small mb-1">${escapeHtml(section.label || '')}</div><div style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(section.text || ''))}</div></div></div>`).join('');
+  const materialsBox = materials.length
+    ? `<div class="col-md-6"><div class="border rounded p-2 h-100" data-sale-sail-call-materials><div class="text-uppercase text-body-secondary small mb-1">Campaign info materials</div><div class="d-flex flex-wrap gap-2">${materials.map((m) => m.url ? `<a href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span>${escapeHtml(m.label || '')}</span>`).join('')}</div></div></div>`
+    : '';
   return `<details class="tt-card mb-3" data-sale-sail-call-script ${hasActivity ? '' : 'open'}>
     <summary class="tt-card-body py-2 fw-semibold" style="cursor:pointer">
       <i class="bi bi-chat-square-quote me-1" aria-hidden="true"></i>${escapeHtml(title)}
@@ -1354,8 +1357,7 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
       <span class="small fw-normal text-body-secondary ms-1">${hasActivity ? 'collapsed — click to open' : 'no activity yet'}</span>
     </summary>
     <div class="tt-card-body pt-0">
-      ${sections.length ? `<div class="row g-2 small">${sections.map((section) => `<div class="col-md-6"><div class="border rounded p-2 h-100"><div class="text-uppercase text-body-secondary small mb-1">${escapeHtml(section.label || '')}</div><div style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(section.text || ''))}</div></div></div>`).join('')}</div>` : '<div class="small text-body-secondary">Pick a campaign or edit the script to add call guidance.</div>'}
-      ${materials.length ? `<div class="small mt-2"><strong>Campaign info materials:</strong> ${materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}
+      ${(sections.length || materials.length) ? `<div class="row g-2 small">${sectionBoxes}${materialsBox}</div>` : '<div class="small text-body-secondary">Pick a campaign or edit the script to add call guidance.</div>'}
       <div class="d-flex flex-wrap gap-2 mt-2">
         ${editable ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-edit-script><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit call script</button>' : ''}
         ${infoMailto ? `<a class="btn btn-outline-primary btn-sm" href="${escapeHtml(infoMailto)}" target="_blank" rel="noopener noreferrer" data-sale-sail-info-package-mailto><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email info package</a>` : ''}
@@ -1496,7 +1498,7 @@ function nextActionCardHtml(lead, { canManage = false, converted = false } = {})
   const type = lead.nextActionType || 'call';
   const at = toInputDateTime(lead.nextActionAt);
   const summary = lead.nextActionAt
-    ? `${actionTypeLabel(type)} · ${formatDateTime(lead.nextActionAt, store.timezone())}`
+    ? `${actionTypeLabel(type)} · ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
     : 'Not scheduled yet — pick the next call, email or offering to keep this moving.';
   const typeOptions = ACTION_TYPES.map(([value, label]) => `<option value="${value}" ${type === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
   const editable = canManage && !converted;
@@ -1509,7 +1511,7 @@ function nextActionCardHtml(lead, { canManage = false, converted = false } = {})
       <div class="small ${lead.nextActionOverdue ? 'text-danger fw-semibold' : 'text-body-secondary'} mt-1 mb-2" data-sale-sail-next-action-summary>${escapeHtml(summary)}${lead.nextActionOverdue ? ' · overdue' : ''}</div>
       ${editable ? `<form class="row g-2 align-items-end" data-sale-sail-next-action-form>
         <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-type">Type</label><select class="form-select form-select-sm" id="sale-sail-next-action-type" data-sale-sail-next-action-type>${typeOptions}</select></div>
-        <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-at">Time (UTC)</label><input class="form-control form-control-sm" id="sale-sail-next-action-at" type="datetime-local" data-sale-sail-next-action-at value="${escapeHtml(at)}"></div>
+        <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-at">Time</label><input class="form-control form-control-sm" id="sale-sail-next-action-at" type="datetime-local" data-sale-sail-next-action-at value="${escapeHtml(at)}"></div>
         <div class="col-12 col-md-4"><button type="submit" class="btn btn-outline-primary btn-sm w-100" data-sale-sail-next-action-save><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Save next action</button></div>
       </form>
       <div class="d-flex flex-wrap gap-2 mt-2" data-sale-sail-quick-actions>
@@ -1612,13 +1614,6 @@ async function renderActivities(shell) {
 }
 
 // --- Cold calling focus queue -----------------------------------------------
-
-function localInputToIso(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return `${raw}:00.000Z`;
-  return raw;
-}
 
 function openSaleSailImportModal(onImported, { vcardOnly = false } = {}) {
   const title = vcardOnly ? 'Import contacts from vCard' : 'Import cold-calling contacts';
@@ -1842,7 +1837,7 @@ async function renderColdCalling(shell) {
       if (contact.id === currentId) stateBits.push('current');
       if (contact.doNotCall) stateBits.push('do not call');
       if (contact.callbackDue) stateBits.push('callback due');
-      else if (contact.callbackAt) stateBits.push(`callback ${formatDateTime(contact.callbackAt, store.timezone())}`);
+      else if (contact.callbackAt) stateBits.push(`callback ${formatDateTime(contact.callbackAt, browserTimeZone())}`);
       if (contact.nextActionOverdue) stateBits.push('next action overdue');
       else if (contact.stale) stateBits.push(`stale ${contact.staleDays}d`);
       if (!contact.callbackAt && !contact.lastContactAt) stateBits.push('first call');
@@ -2067,7 +2062,7 @@ async function renderColdCalling(shell) {
     const contact = lead.contact || null;
     const latestActivities = (Array.isArray(lead.activities) ? lead.activities : []).slice(0, 5).map((a) => `<div class="small py-1 border-bottom"><strong>${escapeHtml(titleCase(a.type))}</strong> · ${escapeHtml(a.subject || '')} <span class="text-body-secondary">${safeDate(a.createdAt, true)}</span></div>`).join('');
     const nextActionSummary = lead.nextActionAt
-      ? `${actionTypeLabel(lead.nextActionType || 'call')} · ${formatDateTime(lead.nextActionAt, store.timezone())}`
+      ? `${actionTypeLabel(lead.nextActionType || 'call')} · ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
       : (lead.nextActionType ? actionTypeLabel(lead.nextActionType) : 'Not scheduled');
     const blocked = Boolean(lead.doNotCall);
     const scriptCampaign = lead.campaign || (campaignFilter ? campaigns.find((c) => c.id === campaignFilter) : null) || null;
@@ -2124,8 +2119,8 @@ async function renderColdCalling(shell) {
                     <div><span class="text-body-secondary">Notes:</span> ${escapeHtml(lead.notes || '—')}</div>
                     <div><span class="text-body-secondary">Next action:</span> ${escapeHtml(nextActionSummary)}</div>
                     ${lead.nextStep ? `<div><span class="text-body-secondary">Next step:</span> ${escapeHtml(lead.nextStep)}</div>` : ''}
-                    ${lead.lastContactAt ? `<div><span class="text-body-secondary">Last contact:</span> ${escapeHtml(formatDateTime(lead.lastContactAt, store.timezone()))}</div>` : ''}
-                    ${lead.callbackAt ? `<div><span class="text-body-secondary">Callback:</span> ${escapeHtml(formatDateTime(lead.callbackAt, store.timezone()))}</div>` : ''}
+                    ${lead.lastContactAt ? `<div><span class="text-body-secondary">Last contact:</span> ${escapeHtml(formatDateTime(lead.lastContactAt, browserTimeZone()))}</div>` : ''}
+                    ${lead.callbackAt ? `<div><span class="text-body-secondary">Callback:</span> ${escapeHtml(formatDateTime(lead.callbackAt, browserTimeZone()))}</div>` : ''}
                   </div>
                 </div>
               </div>
@@ -2158,7 +2153,7 @@ async function renderColdCalling(shell) {
                   </div>
                   <div class="row g-2 mb-3">
                     <div class="col-6"><label class="form-label small mb-1" for="sale-sail-cold-next-action-type">Next action</label><select class="form-select" id="sale-sail-cold-next-action-type" data-sale-sail-cold-next-action-type ${canManage ? '' : 'disabled'}>${ACTION_TYPES.map(([value, label]) => `<option value="${value}" ${(draft.nextActionType || 'call') === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></div>
-                    <div class="col-6"><label class="form-label small mb-1" for="sale-sail-cold-next-action-at">Next action time (UTC)</label><input type="datetime-local" class="form-control" id="sale-sail-cold-next-action-at" data-sale-sail-cold-next-action-at value="${escapeHtml(toInputDateTime(draft.nextActionAt))}" ${canManage ? '' : 'disabled'}></div>
+                    <div class="col-6"><label class="form-label small mb-1" for="sale-sail-cold-next-action-at">Next action time</label><input type="datetime-local" class="form-control" id="sale-sail-cold-next-action-at" data-sale-sail-cold-next-action-at value="${escapeHtml(toInputDateTime(draft.nextActionAt))}" ${canManage ? '' : 'disabled'}></div>
                   </div>
                   <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-called ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Log call &amp; next</button>
@@ -2168,7 +2163,7 @@ async function renderColdCalling(shell) {
                   </div>
                   <hr class="my-3">
                   <div data-sale-sail-cold-deferred>
-                    <label class="form-label small mb-1" for="sale-sail-cold-callback-at">Callback time (UTC)</label>
+                    <label class="form-label small mb-1" for="sale-sail-cold-callback-at">Callback time</label>
                     <input type="datetime-local" class="form-control form-control-sm" id="sale-sail-cold-callback-at" data-sale-sail-cold-callback-at ${canManage && !blocked ? '' : 'disabled'}>
                     <div class="d-flex flex-wrap gap-2 mt-2">
                       <button type="button" class="btn btn-warning btn-sm" data-sale-sail-cold-callback-submit ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Schedule callback &amp; next</button>
@@ -2232,7 +2227,7 @@ async function renderColdCalling(shell) {
       const atEl = shell.contentEl.querySelector('[data-sale-sail-cold-next-action-at]');
       if (typeEl) typeEl.value = suggestion.type;
       if (atEl) atEl.value = suggestion.at;
-      toast('Suggested follow-up for tomorrow 09:00 UTC.', { type: 'info', title: 'Next action' });
+      toast('Suggested follow-up for tomorrow 09:00 local time.', { type: 'info', title: 'Next action' });
     });
     shell.contentEl.querySelector('[data-sale-sail-cold-templates]')?.addEventListener('click', () => openTemplateModal(lead, () => load()));
     shell.contentEl.querySelector('[data-sale-sail-edit-script]')?.addEventListener('click', () => openCallScriptEditor(lead, async (saved) => {

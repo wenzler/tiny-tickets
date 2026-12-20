@@ -57,6 +57,49 @@ function normalizeTimeZone(tz) {
   }
 }
 
+/** IANA timezone of the current browser runtime (falls back to UTC). */
+export function browserTimeZone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return normalizeTimeZone(zone);
+  } catch (error) {
+    return 'UTC';
+  }
+}
+
+function pad2(value) {
+  return String(value).padStart(2, '0');
+}
+
+/** Format an ISO/Date value for a datetime-local input in the browser's local timezone. */
+export function toDateTimeLocalInput(value) {
+  if (value === null || value === undefined || value === '') return '';
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    return `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}T${pad2(value.getHours())}:${pad2(value.getMinutes())}`;
+  }
+  const text = String(value).trim();
+  if (!text) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return text;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    const match = text.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    return match ? match[0] : '';
+  }
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+/** Convert a zone-less datetime-local input (browser local time) to a UTC ISO timestamp. */
+export function dateTimeLocalInputToIso(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(text)) {
+    const date = new Date(text);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  return text;
+}
+
 export function formatDateTime(iso, timezone = 'UTC', options = {}) {
   if (!iso) return '—';
   const date = new Date(iso);

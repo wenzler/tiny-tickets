@@ -108,6 +108,7 @@ export async function openFormModal({
   onSubmit,
   intro = null,
   onRenderer = null,
+  localDateTime = false,
 }) {
   const template = await dataSource.getForm(formName);
   const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
@@ -135,6 +136,7 @@ export async function openFormModal({
       values,
       context,
       formId,
+      localDateTime,
       showSubmit: false,
       onSubmit: async (payload, instance) => {
         const result = await onSubmit(payload, instance);

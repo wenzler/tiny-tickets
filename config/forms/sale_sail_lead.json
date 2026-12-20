@@ -262,7 +262,7 @@
     },
     {
       "name": "nextActionAt",
-      "label": "Next action time (UTC)",
+      "label": "Next action time",
       "type": "datetime-local",
       "col": 8
     },

@@ -8,7 +8,7 @@
  */
 import { ApiError } from '../core/http.js';
 import { store } from '../core/store.js';
-import { badge, escapeHtml, icon } from '../core/dom.js';
+import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,6 +33,7 @@ export class FormRenderer {
     this.meta = options.meta || store.state.meta || {};
     this.permissions = options.permissions || store.state.permissions || [];
     this.context = options.context || {};
+    this.localDateTime = Boolean(options.localDateTime);
     this.onSubmit = options.onSubmit || (async () => {});
     this.formId = options.formId || `tt-form-${this.uid}`;
     this.submitLabel = options.submitLabel || this.form.submitLabel || 'Save';
@@ -102,6 +103,7 @@ export class FormRenderer {
     }
     if (field.type === 'computed') return '';
     if (field.type === 'datetime-local') {
+      if (this.localDateTime) return toDateTimeLocalInput(value);
       const text = value === null || value === undefined ? '' : String(value);
       return text ? text.slice(0, 16) : '';
     }
@@ -786,7 +788,9 @@ export class FormRenderer {
       }
       const text = rawValue === null || rawValue === undefined
         ? ''
-        : (field.type === 'datetime-local' ? String(rawValue).slice(0, 16) : String(rawValue));
+        : (field.type === 'datetime-local'
+          ? (this.localDateTime ? toDateTimeLocalInput(rawValue) : String(rawValue).slice(0, 16))
+          : String(rawValue));
       if (field.type === 'select' || field.type === 'ci-select') {
         this.values[name] = text;
         this.refreshDependentOptions(field);
@@ -959,8 +963,12 @@ export class FormRenderer {
         out[field.name] = value === '' || value === null || value === undefined ? null : Number(value);
       } else if (field.type === 'datetime-local') {
         const raw = value === undefined || value === null ? '' : String(value);
-        // The change/asset APIs store UTC. Treat the zone-less input value as UTC.
-        out[field.name] = raw === '' ? '' : (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00.000Z` : raw);
+        if (this.localDateTime) {
+          out[field.name] = dateTimeLocalInputToIso(raw);
+        } else {
+          // The change/asset APIs store UTC. Treat the zone-less input value as UTC.
+          out[field.name] = raw === '' ? '' : (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00.000Z` : raw);
+        }
       } else {
         out[field.name] = value === undefined || value === null ? '' : String(value);
       }
