@@ -13,6 +13,7 @@ use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
 use TinyTickets\Dto\SaleSailMailMessageDTO;
 use TinyTickets\Dto\SaleSailMailThreadDTO;
+use TinyTickets\Dto\SaleSailOfferDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 
 /** JSON document store implementation for Sale Sail's five record types. */
@@ -27,6 +28,7 @@ final class JsonSaleSailRepository implements SaleSailRepositoryInterface
     private const MAIL_THREADS = 'sale_sail_mail_threads.json';
     private const MAIL_MESSAGES = 'sale_sail_mail_messages.json';
     private const MAIL_SETTINGS = 'sale_sail_mail_settings.json';
+    private const OFFERS = 'sale_sail_offers.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(private readonly StorageInterface $store)
@@ -250,6 +252,26 @@ final class JsonSaleSailRepository implements SaleSailRepositoryInterface
         $this->store->mutateTenant($tenantId, self::MAIL_SETTINGS, static function (array &$doc) use ($settings): void {
             $doc = $settings;
         }, ['version' => 1, 'tenantId' => $tenantId]);
+    }
+
+    public function offersForTenant(string $tenantId): array
+    {
+        return $this->all($tenantId, self::OFFERS, SaleSailOfferDTO::fromArray(...));
+    }
+
+    public function findOffer(string $tenantId, string $id): ?SaleSailOfferDTO
+    {
+        return $this->findIn($this->offersForTenant($tenantId), $id);
+    }
+
+    public function saveOffer(SaleSailOfferDTO $offer): void
+    {
+        $this->upsert($offer->tenantId, self::OFFERS, $offer->id, $offer->toArray());
+    }
+
+    public function deleteOffer(string $tenantId, string $id): void
+    {
+        $this->remove($tenantId, self::OFFERS, $id);
     }
 
     /**

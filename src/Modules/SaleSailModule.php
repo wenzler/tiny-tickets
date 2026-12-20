@@ -50,6 +50,11 @@ final class SaleSailModule implements ModuleInterface
         $router->post('/api/sale-sail/opportunities/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->opportunityChecklist($r, $p));
         $router->post('/api/sale-sail/opportunities/{id}/transfer', fn (Request $r, array $p) => $controller->transferOpportunity($r, $p));
 
+        $router->get('/api/sale-sail/offers', fn (Request $r, array $p = []) => $controller->offers($r));
+        $router->post('/api/sale-sail/offers', fn (Request $r, array $p = []) => $controller->createOffer($r));
+        $router->patch('/api/sale-sail/offers/{id}', fn (Request $r, array $p) => $controller->updateOffer($r, $p));
+        $router->delete('/api/sale-sail/offers/{id}', fn (Request $r, array $p) => $controller->deleteOffer($r, $p));
+
         $router->get('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->companies($r));
         $router->post('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->createCompany($r));
         $router->patch('/api/sale-sail/companies/{id}', fn (Request $r, array $p) => $controller->updateCompany($r, $p));
@@ -94,6 +99,7 @@ final class SaleSailModule implements ModuleInterface
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
         $meta['saleSail'] = $app->itsm->get('saleSail', []);
+        $meta['saleSailCurrencies'] = $app->saleSailService->currencyOptions();
         if (!$ctx->can('app:sale_sail:view')) {
             return $meta;
         }

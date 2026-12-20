@@ -439,6 +439,8 @@ test('tenants page exports bundles and validates/clones a pasted bundle from the
   });
   await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-action="export-tenant"]'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Tenants & workspaces/);
+  assert.match(document.querySelector('[data-page-subtitle]').textContent, /Current workspace: Northwind Technology Group \(northwind-tech\)/);
   assert.ok(document.querySelector('[data-action="clone-bundle"]'));
   assert.ok(document.querySelector('[data-action="import-tenant"]'));
   assert.ok(document.querySelector('[data-action="add-demo-tenant"]'));

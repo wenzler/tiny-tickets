@@ -14,11 +14,15 @@ import { pageErrorHtml } from '../ui/page-error.js';
 
 export async function renderTenantsPage(navCtx) {
   const isMaster = store.isMasterAdmin();
+  const currentTenant = store.state.tenant || {};
+  const currentLabel = currentTenant.name
+    ? `${currentTenant.name}${currentTenant.slug ? ` (${currentTenant.slug})` : ''}`
+    : '';
   const shell = renderShell({
     path: '/admin/tenants',
-    title: isMaster ? 'Tenants' : 'Workspace settings',
+    title: isMaster ? 'Tenants & workspaces' : 'Workspace settings',
     subtitle: isMaster
-      ? 'Installation tenant management: create, clone, import/export or delete isolated workspaces, and open a tenant for administration.'
+      ? `${currentLabel ? `Current workspace: ${currentLabel}. ` : ''}Installation tenant management: create, clone, import/export or delete isolated workspaces, and open a tenant for administration.`
       : 'Branding, timezone and service desk contact details for your workspace.',
     actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>Clone from bundle</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
     contentHtml: `

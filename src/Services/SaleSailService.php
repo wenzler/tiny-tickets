@@ -14,6 +14,7 @@ use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailOfferDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -218,6 +219,29 @@ final class SaleSailService
                 'hint' => (string) ($item['hint'] ?? ''),
                 'fields' => $fields,
             ];
+        }
+        return $out;
+    }
+
+    /** @return array<int, array{id:string,label:string}> */
+    public function currencyOptions(): array
+    {
+        $labels = [];
+        $rows = $this->config->get('currencies', []);
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $code = strtoupper(trim((string) ($row['code'] ?? $row['value'] ?? $row['id'] ?? '')));
+                if ($code !== '' && isset($row['label'])) {
+                    $labels[$code] = (string) $row['label'];
+                }
+            }
+        }
+        $out = [];
+        foreach ($this->currencyCodes() as $code) {
+            $out[] = ['id' => $code, 'label' => $labels[$code] ?? $code];
         }
         return $out;
     }
@@ -770,6 +794,18 @@ final class SaleSailService
                 $this->repo->deleteActivity($ctx->tenant->id, $activity->id);
             }
         }
+        foreach ($this->repo->offersForTenant($ctx->tenant->id) as $offer) {
+            if ($offer->leadId !== $lead->id) {
+                continue;
+            }
+            if ($offer->opportunityId !== null) {
+                $offer->leadId = null;
+                $offer->updatedAt = Dates::now();
+                $this->repo->saveOffer($offer);
+            } else {
+                $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+            }
+        }
         $this->repo->deleteLead($ctx->tenant->id, $lead->id);
         return ['deleted' => true, 'id' => $lead->id];
     }
@@ -965,8 +1001,100 @@ final class SaleSailService
                 $this->repo->deleteActivity($ctx->tenant->id, $activity->id);
             }
         }
+        foreach ($this->repo->offersForTenant($ctx->tenant->id) as $offer) {
+            if ($offer->opportunityId !== $opportunity->id) {
+                continue;
+            }
+            if ($offer->leadId !== null) {
+                $offer->opportunityId = null;
+                $offer->updatedAt = Dates::now();
+                $this->repo->saveOffer($offer);
+            } else {
+                $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+            }
+        }
         $this->repo->deleteOpportunity($ctx->tenant->id, $opportunity->id);
         return ['deleted' => true, 'id' => $opportunity->id];
+    }
+
+    /** @param array<string, string> $params @return array{items:array<int,array<string,mixed>>,total:int} */
+    public function offers(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->requireView($ctx);
+        $items = $this->repo->offersForTenant($ctx->tenant->id);
+        if (!empty($params['leadId'])) {
+            $items = array_values(array_filter($items, static fn (SaleSailOfferDTO $offer): bool => $offer->leadId === $params['leadId']));
+        }
+        if (!empty($params['opportunityId'])) {
+            $items = array_values(array_filter($items, static fn (SaleSailOfferDTO $offer): bool => $offer->opportunityId === $params['opportunityId']));
+        }
+        usort($items, static fn (SaleSailOfferDTO $a, SaleSailOfferDTO $b): int => strcmp($b->createdAt, $a->createdAt));
+        return ['items' => array_map(fn (SaleSailOfferDTO $offer): array => $this->offerView($offer), $items), 'total' => count($items)];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function createOffer(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireManage($ctx);
+        $errors = [];
+        $clean = $this->validateOffer($ctx, $input, null, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $offer = new SaleSailOfferDTO(
+            id: Ids::new('ssf'),
+            tenantId: $ctx->tenant->id,
+            leadId: $clean['leadId'],
+            opportunityId: $clean['opportunityId'],
+            title: $clean['title'],
+            amount: $clean['amount'],
+            currency: $clean['currency'],
+            status: $clean['status'],
+            notes: $clean['notes'],
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->saveOffer($offer);
+        $this->recordOfferActivity($ctx, $offer, $now);
+        return $this->offerView($offer);
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function updateOffer(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireManage($ctx);
+        $existing = $this->findOfferOrFail($ctx, $id);
+        $merged = array_merge($existing->toArray(), $input);
+        $errors = [];
+        $clean = $this->validateOffer($ctx, $merged, $existing, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $offer = new SaleSailOfferDTO(
+            id: $existing->id,
+            tenantId: $existing->tenantId,
+            leadId: $clean['leadId'],
+            opportunityId: $clean['opportunityId'],
+            title: $clean['title'],
+            amount: $clean['amount'],
+            currency: $clean['currency'],
+            status: $clean['status'],
+            notes: $clean['notes'],
+            createdAt: $existing->createdAt,
+            updatedAt: Dates::now(),
+        );
+        $this->repo->saveOffer($offer);
+        return $this->offerView($offer);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteOffer(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireManage($ctx);
+        $offer = $this->findOfferOrFail($ctx, $id);
+        $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+        return ['deleted' => true, 'id' => $offer->id];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -3399,7 +3527,7 @@ final class SaleSailService
         $rawAmount = $input['amount'] ?? 0;
         if ($rawAmount !== '' && $rawAmount !== null) {
             if (!is_numeric($rawAmount) || (float) $rawAmount < 0 || (float) $rawAmount > 1_000_000_000_000) {
-                $errors['amount'] = 'Amount must be a positive number.';
+                $errors['amount'] = 'Amount must be zero or a positive number.';
             } else {
                 $amount = round((float) $rawAmount, 2);
             }
@@ -3671,6 +3799,7 @@ final class SaleSailService
                 'fieldsComplete' => $state['missingFields'] === [],
             ],
             'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
+            'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o), $this->offersForLead($tenantId, $lead->id)),
             'opportunities' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o), $opportunities),
             'onboarding' => [
                 'items' => $onboardingItems,
@@ -3783,6 +3912,7 @@ final class SaleSailService
                 'next' => $progress['next'],
             ],
             'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
+            'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o), $this->offersForOpportunity($opportunity)),
             'onboarding' => [
                 'items' => $onboardingItems,
                 'done' => $onboardingDone,
@@ -3791,6 +3921,163 @@ final class SaleSailService
             ],
             'weightedAmount' => round($opportunity->amount * $opportunity->probability / 100, 2),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, string> $errors
+     * @return array{title:string,amount:float,currency:string,status:string,notes:string,leadId:?string,opportunityId:?string}
+     */
+    private function validateOffer(AuthContextDTO $ctx, array $input, ?SaleSailOfferDTO $existing, array &$errors): array
+    {
+        $title = trim((string) ($input['title'] ?? ''));
+        if (mb_strlen($title) < 2 || mb_strlen($title) > 160) {
+            $errors['title'] = 'Offer title must be between 2 and 160 characters.';
+        }
+        $rawAmount = $input['amount'] ?? null;
+        if ($rawAmount === null || $rawAmount === '' || !is_numeric($rawAmount)) {
+            $errors['amount'] = 'Enter a valid offer amount.';
+            $amount = 0.0;
+        } elseif ((float) $rawAmount < 0 || (float) $rawAmount > 1_000_000_000_000) {
+            $errors['amount'] = 'Amount must be a positive number.';
+            $amount = 0.0;
+        } else {
+            $amount = round((float) $rawAmount, 2);
+        }
+        $currency = $this->validateCurrency($input['currency'] ?? ($existing?->currency ?? ''), $errors);
+        $statuses = $this->offerStatusOptions();
+        $status = strtolower(trim((string) ($input['status'] ?? ($existing?->status ?? 'draft'))));
+        if ($status === '') {
+            $status = 'draft';
+        }
+        if (!in_array($status, $statuses, true)) {
+            $errors['status'] = 'Select a valid offer status.';
+        }
+        $notes = trim((string) ($input['notes'] ?? ''));
+        if (mb_strlen($notes) > 5000) {
+            $errors['notes'] = 'Offer notes must be 5000 characters or fewer.';
+        }
+        $opportunityId = trim((string) ($input['opportunityId'] ?? ''));
+        $opportunityId = $opportunityId !== '' ? $opportunityId : null;
+        $leadId = trim((string) ($input['leadId'] ?? ''));
+        $leadId = $leadId !== '' ? $leadId : null;
+        if ($opportunityId !== null) {
+            $opportunity = $this->repo->findOpportunity($ctx->tenant->id, $opportunityId);
+            if ($opportunity === null) {
+                $errors['opportunityId'] = 'Select a valid opportunity.';
+            } elseif ($leadId === null) {
+                $leadId = $opportunity->leadId;
+            }
+        }
+        if ($leadId !== null && $this->repo->findLead($ctx->tenant->id, $leadId) === null) {
+            $errors['leadId'] = 'Select a valid lead.';
+        }
+        if ($leadId === null && $opportunityId === null) {
+            $errors['leadId'] = 'Link the offer to a lead or opportunity.';
+        }
+        return [
+            'title' => $title,
+            'amount' => $amount,
+            'currency' => $currency,
+            'status' => $status,
+            'notes' => $notes,
+            'leadId' => $leadId,
+            'opportunityId' => $opportunityId,
+        ];
+    }
+
+    /** @return string[] */
+    private function offerStatusOptions(): array
+    {
+        $raw = $this->config->get('saleSail', []);
+        $statuses = is_array($raw) && is_array($raw['offerStatuses'] ?? null) ? $raw['offerStatuses'] : [];
+        $out = [];
+        foreach ($statuses as $status) {
+            if (is_string($status) && trim($status) !== '') {
+                $out[] = strtolower(trim($status));
+            }
+        }
+        return array_values(array_unique($out !== [] ? $out : SaleSailOfferDTO::STATUSES));
+    }
+
+    /** @return array<string, mixed> */
+    private function offerView(SaleSailOfferDTO $offer): array
+    {
+        $row = $offer->toArray();
+        $row['statusLabel'] = ucfirst($offer->status);
+        if ($offer->leadId !== null) {
+            $lead = $this->repo->findLead($offer->tenantId, $offer->leadId);
+            $row['leadLabel'] = $lead !== null ? $lead->companyName . ' · ' . $lead->contactName : '';
+        } else {
+            $row['leadLabel'] = '';
+        }
+        if ($offer->opportunityId !== null) {
+            $opportunity = $this->repo->findOpportunity($offer->tenantId, $offer->opportunityId);
+            $row['opportunityName'] = $opportunity?->name ?? '';
+        } else {
+            $row['opportunityName'] = '';
+        }
+        return $row;
+    }
+
+    /** @return SaleSailOfferDTO[] */
+    private function offersForLead(string $tenantId, string $leadId): array
+    {
+        $items = array_values(array_filter(
+            $this->repo->offersForTenant($tenantId),
+            static fn (SaleSailOfferDTO $offer): bool => $offer->leadId === $leadId
+        ));
+        usort($items, static fn (SaleSailOfferDTO $a, SaleSailOfferDTO $b): int => strcmp($b->createdAt, $a->createdAt));
+        return $items;
+    }
+
+    /** @return SaleSailOfferDTO[] */
+    private function offersForOpportunity(SaleSailOpportunityDTO $opportunity): array
+    {
+        $items = array_values(array_filter(
+            $this->repo->offersForTenant($opportunity->tenantId),
+            static fn (SaleSailOfferDTO $offer): bool => $offer->opportunityId === $opportunity->id
+                || ($opportunity->leadId !== null && $offer->leadId === $opportunity->leadId)
+        ));
+        usort($items, static fn (SaleSailOfferDTO $a, SaleSailOfferDTO $b): int => strcmp($b->createdAt, $a->createdAt));
+        return $items;
+    }
+
+    private function recordOfferActivity(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $now): void
+    {
+        if ($offer->leadId === null && $offer->opportunityId === null) {
+            return;
+        }
+        $body = sprintf('Price offer: %s %s · %s', number_format($offer->amount, 2, '.', ''), $offer->currency, ucfirst($offer->status));
+        if ($offer->notes !== '') {
+            $body .= "\n" . $offer->notes;
+        }
+        $this->repo->saveActivity(new SaleSailActivityDTO(
+            id: Ids::new('ssa'),
+            tenantId: $ctx->tenant->id,
+            leadId: $offer->leadId,
+            opportunityId: $offer->opportunityId,
+            type: 'offering',
+            subject: mb_substr('Price offer — ' . $offer->title, 0, 200),
+            body: mb_substr($body, 0, 5000),
+            direction: 'outbound',
+            dueAt: null,
+            completedAt: $now,
+            ownerId: $ctx->user->id,
+            source: 'offer',
+            externalId: null,
+            createdAt: $now,
+            updatedAt: $now,
+        ));
+    }
+
+    private function findOfferOrFail(AuthContextDTO $ctx, string $id): SaleSailOfferDTO
+    {
+        $offer = $this->repo->findOffer($ctx->tenant->id, $id);
+        if ($offer === null) {
+            throw HttpException::notFound('Offer not found.', 'sale_sail_offer_not_found');
+        }
+        return $offer;
     }
 
     /** @return array<string, mixed> */

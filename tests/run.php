@@ -3224,6 +3224,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(in_array('sale_sail', $enabledDemoPlugins, true), 'demo tenant has Sale Sail plugin enabled');
     same(6, count($app->saleSailRepo->leadsForTenant($tenant->id)), 'demo Sale Sail leads including prefilled cold-call test table seeded');
     same(1, count($app->saleSailRepo->opportunitiesForTenant($tenant->id)), 'demo Sale Sail opportunity seeded');
+    same(2, count($app->saleSailRepo->offersForTenant($tenant->id)), 'demo Sale Sail price offer history seeded');
     same(6, count($app->saleSailRepo->companiesForTenant($tenant->id)), 'demo Sale Sail prospect companies seeded');
     $demoSalesRep = $app->usersRepo->findByEmail('demo-sales-rep@northwind.example');
     ok($demoSalesRep !== null, 'demo sales rep exists for cold-call test table');
@@ -13173,6 +13174,10 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
         'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'], 'type' => 'call',
         'direction' => 'outbound', 'subject' => 'Clone discovery call',
     ]);
+    $offer = $app->saleSailService->createOffer($srcCtx, [
+        'title' => 'Clone price offer ' . $tag, 'status' => 'prepared', 'amount' => 18500, 'currency' => 'GBP',
+        'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'],
+    ]);
     $app->saleSailRepo->saveLead(new \TinyTickets\Dto\SaleSailLeadDTO(
         id: $lead['id'], tenantId: $src->id, companyId: $company['id'], contactId: $contact['id'],
         companyName: $lead['companyName'], contactName: $lead['contactName'], email: $lead['email'], phone: $lead['phone'],
@@ -13187,7 +13192,8 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     $bundle = $app->tenantTransferService->export($adminCtx, $src->id, ['mode' => 'full', 'includeAttachments' => false]);
     same(1, count($bundle['sections']['saleSailLeads'] ?? []));
     same(1, count($bundle['sections']['saleSailCompanies'] ?? []));
-    same(1, count($bundle['sections']['saleSailActivities'] ?? []));
+    same(2, count($bundle['sections']['saleSailActivities'] ?? []), 'full export includes activity and offer timeline records');
+    same(1, count($bundle['sections']['saleSailOffers'] ?? []), 'full export includes Sale Sail price offers');
 
     $portable = $bundle;
     foreach ($portable['sections']['users'] as &$userRow) {
@@ -13212,6 +13218,8 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     ok($skipTenant !== null);
     same([], $app->saleSailRepo->leadsForTenant($skipTenant->id), 'includeTransactions=false skips Sale Sail CRM records');
     same(0, $skipClone['counts']['saleSailLeads'] ?? null, 'skipped Sale Sail counts are zero');
+    same(0, $skipClone['counts']['saleSailOffers'] ?? null, 'skipped Sale Sail offer counts are zero');
+    same([], $app->saleSailRepo->offersForTenant($skipTenant->id), 'includeTransactions=false skips Sale Sail offers');
     $app->tenantService->delete($adminCtx, $skipTenant->id, ['confirmSlug' => $skipTenant->slug]);
     $clone = $app->tenantTransferService->cloneTenant($adminCtx, $portable, ['name' => 'Sale Sail Clone ' . $tag, 'slug' => 'sale-sail-clone-' . strtolower($tag)]);
     $cloneTenant = $app->tenantsRepo->find((string) $clone['tenant']['id']);
@@ -13221,25 +13229,32 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     $cloneLeads = $app->saleSailRepo->leadsForTenant($cloneTenant->id);
     $cloneOpps = $app->saleSailRepo->opportunitiesForTenant($cloneTenant->id);
     $cloneActivities = $app->saleSailRepo->activitiesForTenant($cloneTenant->id);
+    $cloneOffers = $app->saleSailRepo->offersForTenant($cloneTenant->id);
     same(1, count($cloneCompanies));
     same(1, count($cloneContacts));
     same(1, count($cloneLeads));
     same(1, count($cloneOpps));
-    same(1, count($cloneActivities));
+    same(2, count($cloneActivities), 'cloned activities include the original activity and the offer timeline activity');
+    same(1, count($cloneOffers));
     ok($cloneCompanies[0]->id !== $company['id'] && $cloneLeads[0]->id !== $lead['id'] && $cloneOpps[0]->id !== $opportunity['id'] && $cloneActivities[0]->id !== $activity['id'], 'cloned Sale Sail records receive fresh ids');
     same($cloneCompanies[0]->id, $cloneContacts[0]->companyId, 'cloned contacts reference cloned companies');
     same($cloneCompanies[0]->id, $cloneLeads[0]->companyId, 'cloned leads reference cloned companies');
     same($cloneContacts[0]->id, $cloneLeads[0]->contactId, 'cloned leads reference cloned contacts');
     same($cloneLeads[0]->id, $cloneOpps[0]->leadId, 'cloned opportunities reference cloned leads');
-    same($cloneLeads[0]->id, $cloneActivities[0]->leadId, 'cloned activities reference cloned leads');
-    same($cloneOpps[0]->id, $cloneActivities[0]->opportunityId, 'cloned activities reference cloned opportunities');
+    foreach ($cloneActivities as $cloneActivityRow) {
+        same($cloneLeads[0]->id, $cloneActivityRow->leadId, 'cloned activities reference cloned leads');
+        same($cloneOpps[0]->id, $cloneActivityRow->opportunityId, 'cloned activities reference cloned opportunities');
+    }
     same($cloneOpps[0]->id, $cloneLeads[0]->convertedOpportunityId, 'cloned converted-lead opportunity link is remapped');
+    ok($cloneOffers[0]->id !== $offer['id'], 'cloned Sale Sail offers receive fresh ids');
+    same($cloneLeads[0]->id, $cloneOffers[0]->leadId, 'cloned offers reference cloned leads');
+    same($cloneOpps[0]->id, $cloneOffers[0]->opportunityId, 'cloned offers reference cloned opportunities');
     ok($cloneLeads[0]->ownerId !== $owner->id && in_array($cloneLeads[0]->ownerId, array_map(static fn ($u) => $u->id, $app->usersRepo->forTenant($cloneTenant->id)), true), 'cloned Sale Sail owner references a cloned tenant user');
     same($src->id, $company['tenantId']);
     same(1, count($app->saleSailRepo->leadsForTenant($src->id)), 'source Sale Sail records remain untouched');
 
     $app->tenantService->delete($adminCtx, $cloneTenant->id, ['confirmSlug' => $cloneTenant->slug]);
-    foreach (['sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_activities.json'] as $file) {
+    foreach (['sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_offers.json', 'sale_sail_activities.json'] as $file) {
         ok(!$app->store->tenantFileExists($cloneTenant->id, $file), 'cloned CRM file removed with tenant: ' . $file);
     }
     same([], $app->saleSailRepo->leadsForTenant($cloneTenant->id));
@@ -13247,6 +13262,7 @@ test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant
     same([], $app->saleSailRepo->companiesForTenant($src->id));
     same([], $app->saleSailRepo->leadsForTenant($src->id));
     same([], $app->saleSailRepo->opportunitiesForTenant($src->id));
+    same([], $app->saleSailRepo->offersForTenant($src->id));
     same([], $app->saleSailRepo->activitiesForTenant($src->id));
 });
 
@@ -13458,6 +13474,94 @@ test('Sale Sail preparation checklist gates progression and won opportunities co
         'leadId' => $lead['id'], 'type' => 'info_email', 'direction' => 'outbound', 'subject' => 'Info pack sent ' . $tag,
     ]);
     same('info_email', $infoEmail['type'], 'info email activity type is supported');
+});
+
+test('Sale Sail price offers track monetary value and history on leads and opportunities', function () use ($app, &$adminCtx, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Offer Rep ' . $tag, 'email' => 'offer.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Offer Prospect ' . $tag, 'contactName' => 'Alex Offer',
+        'email' => 'alex.' . $tag . '@offer.example', 'phone' => '+44 20 7946 0600',
+        'source' => 'outbound_call', 'status' => 'new', 'ownerId' => $rep->id,
+        'estimatedValue' => 24000, 'currency' => 'GBP',
+    ]);
+    $opportunity = $app->saleSailService->createOpportunity($repCtx, [
+        'name' => 'Offer managed desk ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'proposal',
+        'amount' => 24000, 'currency' => 'GBP', 'probability' => 50, 'ownerId' => $rep->id,
+    ]);
+
+    $invalid = expectHttp(fn () => $app->saleSailService->createOffer($repCtx, [
+        'title' => 'X', 'amount' => 'not-a-number', 'currency' => 'ZZZ', 'status' => 'maybe',
+    ]), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['title'], $invalid->details['fields']['amount'], $invalid->details['fields']['currency'], $invalid->details['fields']['status'], $invalid->details['fields']['leadId']), 'offer validation reports field errors');
+
+    $first = $app->saleSailService->createOffer($repCtx, [
+        'title' => 'Initial offer ' . $tag, 'status' => 'superseded', 'amount' => 22000, 'currency' => 'GBP',
+        'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'], 'notes' => 'Initial scope without out-of-hours cover.',
+    ]);
+    usleep(3000);
+    $second = $app->saleSailService->createOffer($repCtx, [
+        'title' => 'Revised offer ' . $tag, 'status' => 'draft', 'amount' => 24500.5, 'currency' => 'GBP',
+        'opportunityId' => $opportunity['id'], 'notes' => 'Adds out-of-hours cover and quarterly reviews.',
+    ]);
+    same($lead['id'], $second['leadId'], 'offer linked to an opportunity inherits its lead when omitted');
+    same(24500.5, $second['amount']);
+    same('GBP', $second['currency']);
+    same('draft', $second['status']);
+    same('Revised offer ' . $tag, $second['title']);
+    same($opportunity['name'], $second['opportunityName']);
+
+    $leadDetail = $app->saleSailService->leadShow($repCtx, $lead['id']);
+    same(2, count($leadDetail['offers'] ?? []), 'lead detail includes the full price offer history');
+    same($second['id'], $leadDetail['offers'][0]['id'], 'newest offer appears first in lead history');
+    same($first['id'], $leadDetail['offers'][1]['id']);
+    same(22000.0, (float) $leadDetail['offers'][1]['amount']);
+    $oppDetail = $app->saleSailService->opportunityShow($repCtx, $opportunity['id']);
+    same(2, count($oppDetail['offers'] ?? []), 'opportunity detail includes offers for its lead even when linked only by lead');
+    same($second['id'], $oppDetail['offers'][0]['id']);
+    $offerActivities = array_values(array_filter($leadDetail['activities'] ?? [], static fn (array $a): bool => ($a['source'] ?? '') === 'offer'));
+    same(2, count($offerActivities), 'recording an offer adds offering activities to the lead timeline');
+    same('offering', $offerActivities[0]['type'] ?? null);
+
+    $updated = $app->saleSailService->updateOffer($repCtx, $second['id'], [
+        'title' => 'Negotiated offer ' . $tag, 'status' => 'prepared', 'amount' => 25000, 'notes' => 'Final negotiated scope.',
+    ]);
+    same('Negotiated offer ' . $tag, $updated['title']);
+    same(25000.0, (float) $updated['amount']);
+    same('prepared', $updated['status']);
+    same($lead['id'], $updated['leadId'], 'updating an offer preserves its lead link');
+    same($opportunity['id'], $updated['opportunityId'], 'updating an offer preserves its opportunity link');
+
+    $filtered = $app->saleSailService->offers($repCtx, ['leadId' => $lead['id'], 'opportunityId' => $opportunity['id']]);
+    same(2, $filtered['total'], 'offer listing filters by lead and opportunity');
+    $token = $app->userService->createApiToken($adminCtx, $rep->id, ['name' => 'Offers HTTP ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $request = new \TinyTickets\Core\Request('GET', '/api/sale-sail/offers', ['leadId' => $lead['id']], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1');
+    $response = @$app->handle($request);
+    $app->auth->setRequest(null);
+    same(200, $response->status);
+    same(2, $response->data['data']['total'] ?? null, 'offers HTTP route lists the lead price history');
+
+    $otherCtx = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    expectHttp(fn () => $app->saleSailService->updateOffer($otherCtx, $second['id'], ['title' => 'Cross tenant']), 404, 'sale_sail_offer_not_found');
+    expectHttp(fn () => $app->saleSailService->deleteOffer($otherCtx, $second['id']), 404, 'sale_sail_offer_not_found');
+
+    $deleted = $app->saleSailService->deleteOffer($repCtx, $first['id']);
+    same(true, $deleted['deleted']);
+    same(1, count($app->saleSailService->leadShow($repCtx, $lead['id'])['offers'] ?? []), 'deleting an offer removes it from history');
+
+    $app->saleSailService->deleteOpportunity($repCtx, $opportunity['id']);
+    $afterOpp = $app->saleSailRepo->findOffer($adminCtx->tenant->id, $second['id']);
+    ok($afterOpp !== null && $afterOpp->opportunityId === null && $afterOpp->leadId === $lead['id'], 'deleting an opportunity unlinks its offers while keeping lead price history');
+    $app->saleSailService->deleteLead($repCtx, $lead['id']);
+    $remainingOffers = array_values(array_filter($app->saleSailRepo->offersForTenant($adminCtx->tenant->id), static fn ($offer): bool => $offer->leadId === $lead['id']));
+    same([], $remainingOffers, 'deleting a lead removes its unused offers');
 });
 
 test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/loss reasons work', function () use ($app, &$adminCtx): void {

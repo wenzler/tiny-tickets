@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Dto;
+
+/** A priced offer snapshot linked to a Sale Sail lead and/or opportunity. */
+final class SaleSailOfferDTO
+{
+    public const STATUSES = ['draft', 'prepared', 'sent', 'accepted', 'declined', 'superseded'];
+
+    public function __construct(
+        public string $id,
+        public string $tenantId,
+        public ?string $leadId,
+        public ?string $opportunityId,
+        public string $title,
+        public float $amount,
+        public string $currency,
+        public string $status,
+        public string $notes,
+        public string $createdAt,
+        public string $updatedAt,
+    ) {
+    }
+
+    public static function fromArray(array $data): self
+    {
+        $n = static fn (string $k): ?string => isset($data[$k]) && $data[$k] !== '' ? (string) $data[$k] : null;
+        $status = (string) ($data['status'] ?? 'draft');
+        return new self(
+            (string) ($data['id'] ?? ''),
+            (string) ($data['tenantId'] ?? ''),
+            $n('leadId'),
+            $n('opportunityId'),
+            (string) ($data['title'] ?? ''),
+            isset($data['amount']) && is_numeric($data['amount']) ? (float) $data['amount'] : 0.0,
+            strtoupper(trim((string) ($data['currency'] ?? 'EUR'))) ?: 'EUR',
+            in_array($status, self::STATUSES, true) ? $status : 'draft',
+            (string) ($data['notes'] ?? ''),
+            (string) ($data['createdAt'] ?? ''),
+            (string) ($data['updatedAt'] ?? ''),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'tenantId' => $this->tenantId,
+            'leadId' => $this->leadId,
+            'opportunityId' => $this->opportunityId,
+            'title' => $this->title,
+            'amount' => $this->amount,
+            'currency' => $this->currency,
+            'status' => $this->status,
+            'notes' => $this->notes,
+            'createdAt' => $this->createdAt,
+            'updatedAt' => $this->updatedAt,
+        ];
+    }
+}

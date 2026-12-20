@@ -689,6 +689,10 @@ export class HttpDataSource {
     return (await this.http.post(`/sale-sail/opportunities/${encodeURIComponent(id)}/checklist/${encodeURIComponent(itemId)}`, payload)).data;
   }
   async transferSaleSailOpportunity(id, payload = {}) { return (await this.http.post(`/sale-sail/opportunities/${encodeURIComponent(id)}/transfer`, payload)).data; }
+  async listSaleSailOffers(params = {}) { return (await this.http.get('/sale-sail/offers', params)).data; }
+  async createSaleSailOffer(payload) { return (await this.http.post('/sale-sail/offers', payload)).data; }
+  async updateSaleSailOffer(id, payload) { return (await this.http.patch(`/sale-sail/offers/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSaleSailOffer(id) { return (await this.http.delete(`/sale-sail/offers/${encodeURIComponent(id)}`)).data; }
   async listSaleSailCompanies(params = {}) { return (await this.http.get('/sale-sail/companies', params)).data; }
   async createSaleSailCompany(payload) { return (await this.http.post('/sale-sail/companies', payload)).data; }
   async updateSaleSailCompany(id, payload) { return (await this.http.patch(`/sale-sail/companies/${encodeURIComponent(id)}`, payload)).data; }

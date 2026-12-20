@@ -16,6 +16,7 @@ import { initDataTable } from '../ui/table.js';
 const LEAD_STATUS_TONES = { new: 'info', working: 'primary', qualified: 'success', converted: 'dark', disqualified: 'secondary' };
 const LEAD_RATING_TONES = { hot: 'danger', warm: 'warning', cold: 'info' };
 const STAGE_TONES = { prospecting: 'info', qualification: 'primary', proposal: 'warning', negotiation: 'primary', won: 'success', lost: 'secondary' };
+const OFFER_STATUS_TONES = { draft: 'secondary', prepared: 'info', sent: 'primary', accepted: 'success', declined: 'danger', superseded: 'warning' };
 const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
 const ACTION_TYPES = [['call', 'Call'], ['email', 'Email'], ['info_package', 'Send info package'], ['offering', 'Send offering'], ['follow_up', 'Follow-up'], ['recap', 'Recap email'], ['transfer', 'Transfer lead'], ['meeting', 'Meeting']];
@@ -170,6 +171,30 @@ async function openOpportunityModal(opportunity, onSaved, presets = {}) {
     }
   } catch (error) {
     showError(error, 'Opportunity not saved');
+  }
+}
+
+async function openOfferModal(offer, onSaved, presets = {}) {
+  const values = offer ? {
+    title: offer.title || '', status: offer.status || 'draft', amount: offer.amount,
+    currency: offer.currency || 'EUR', opportunityId: offer.opportunityId || '',
+    leadId: offer.leadId || '', notes: offer.notes || '',
+  } : { status: 'draft', currency: 'EUR', ...presets };
+  try {
+    const saved = await openFormModal({
+      title: offer ? `Edit offer — ${offer.title}` : 'New price offer',
+      formName: 'sale_sail_offer',
+      values,
+      onSubmit: async (payload) => (offer
+        ? dataSource.updateSaleSailOffer(offer.id, payload)
+        : dataSource.createSaleSailOffer(payload)),
+    });
+    if (saved) {
+      toast(offer ? 'Offer updated.' : 'Offer recorded.', { type: 'success', title: 'Sale Sail' });
+      if (typeof onSaved === 'function') await onSaved(saved);
+    }
+  } catch (error) {
+    showError(error, 'Offer not saved');
   }
 }
 
@@ -453,6 +478,59 @@ function activitiesHtml(activities, { showLinks = true } = {}) {
       </div>
     </article>`;
   }).join('')}</div>`;
+}
+
+function offersCardHtml(offers, { canManage = false, leadId = '', opportunityId = '', heading = 'Offers & price history' } = {}) {
+  const items = Array.isArray(offers) ? offers : [];
+  const latest = items[0] || null;
+  const list = items.map((offer) => `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-offer="${escapeHtml(offer.id)}">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div class="min-w-0">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="fw-semibold">${escapeHtml(offer.title || 'Price offer')}</span>
+          ${badge(titleCase(offer.status || 'draft'), OFFER_STATUS_TONES[offer.status] || 'secondary', 'bi-file-earmark-text')}
+          ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
+        </div>
+        <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
+        ${offer.notes ? `<div class="small text-body-secondary mt-1" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
+        <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.leadLabel && !leadId ? ` · ${escapeHtml(offer.leadLabel)}` : ''}</div>
+      </div>
+      ${canManage ? `<div class="d-flex flex-wrap gap-1 align-items-start">
+        <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-offer="${escapeHtml(offer.id)}" title="Edit offer" aria-label="Edit offer ${escapeHtml(offer.title || '')}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-offer="${escapeHtml(offer.id)}" title="Delete offer" aria-label="Delete offer ${escapeHtml(offer.title || '')}"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+      </div>` : ''}
+    </div>
+  </article>`).join('');
+  return `<div class="tt-card mb-3" data-sale-sail-offers>
+    <div class="tt-card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` <span class="tt-chip">Latest ${money(latest.amount, latest.currency)}</span>` : ''}</h2>
+        ${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New offer</button>` : ''}
+      </div>
+      <p class="small text-body-secondary mb-2">Priced offer snapshots for this lead${opportunityId ? ' and opportunity' : ''}. New offers add to the history; earlier offers stay visible for negotiation and audit.</p>
+      ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-offers-empty>No priced offers yet. Record an offer to track its monetary value and negotiation history.</div>'}
+    </div>
+  </div>`;
+}
+
+function bindOfferControls(shell, offers, { redraw, canManage = false, createPresets = {} } = {}) {
+  if (!canManage) return;
+  const byId = new Map((Array.isArray(offers) ? offers : []).map((offer) => [offer.id, offer]));
+  shell.contentEl.querySelector('[data-sale-sail-new-offer]')?.addEventListener('click', () => openOfferModal(null, redraw, createPresets));
+  shell.contentEl.querySelectorAll('[data-sale-sail-edit-offer]').forEach((btn) => btn.addEventListener('click', () => {
+    const offer = byId.get(btn.getAttribute('data-sale-sail-edit-offer'));
+    if (offer) void openOfferModal(offer, redraw);
+  }));
+  shell.contentEl.querySelectorAll('[data-sale-sail-delete-offer]').forEach((btn) => btn.addEventListener('click', () => {
+    const offer = byId.get(btn.getAttribute('data-sale-sail-delete-offer'));
+    if (!offer) return;
+    confirmAndDelete({
+      title: 'Delete offer',
+      message: `Delete “${offer.title || 'price offer'}” (${offer.currency || ''} ${Number(offer.amount ?? 0).toFixed(2)}) from this price history?`,
+      action: () => dataSource.deleteSaleSailOffer(offer.id),
+      done: redraw,
+    });
+  }));
 }
 
 // --- Sale Sail mail ---------------------------------------------------------
@@ -917,6 +995,7 @@ async function renderLeadDetail(shell, id) {
         ${opportunities ? `<div class="list-group list-group-flush">${opportunities}</div>` : '<div class="text-body-secondary small">No opportunity yet — create one when the lead is qualified and ready for an offer.</div>'}
       </div>
     </div>`;
+    const offersCard = offersCardHtml(lead.offers || [], { canManage: canManage && !converted, leadId: lead.id });
     const nextAction = nextActionCardHtml(lead, { canManage, converted });
     const onboarding = onboardingCardHtml(lead.onboarding);
     const callScript = callScriptHtml(lead, null, lead.callScript || [], canManage && !converted);
@@ -968,6 +1047,7 @@ async function renderLeadDetail(shell, id) {
             ${activitiesHtml(lead.activities || [], { showLinks: false })}
           </div></div>
           ${opportunitiesCard}
+          ${offersCard}
         </div>
         <div class="col-lg-4">
           ${watchlist}
@@ -977,6 +1057,17 @@ async function renderLeadDetail(shell, id) {
       </div>
     </div>`;
     bindActivityButtons(shell, draw);
+    bindOfferControls(shell, lead.offers || [], {
+      redraw: draw,
+      canManage: canManage && !converted,
+      createPresets: {
+        leadId: lead.id,
+        opportunityId: lead.opportunities?.length === 1 ? lead.opportunities[0].id : '',
+        title: `${lead.companyName} — offer`,
+        amount: lead.estimatedValue,
+        currency: lead.currency || 'EUR',
+      },
+    });
     void hydrateLeadMailCard(shell, lead, store.can('app:sale_sail:mail.use') || canManage || store.can('app:sale_sail:mail.manage'));
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailLeadChecklist(lead.id, itemId, done, fields),
@@ -1163,6 +1254,7 @@ async function renderOpportunityDetail(shell, id) {
           ${canManage ? `<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-mark-opportunity-won><i class="bi bi-trophy me-1" aria-hidden="true"></i>Mark Won (offer accepted)</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-mark-opportunity-lost><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Mark Lost</button></div>` : ''}
         </div>`) : '';
     const onboarding = onboardingCardHtml(opp.onboarding);
+    const offersCard = offersCardHtml(opp.offers || [], { canManage, leadId: opp.leadId || '', opportunityId: opp.id });
     const quickLead = { id: opp.leadId || '', companyName: opp.companyName, contactName: opp.contactName, email: opp.email, interest: opp.notes };
     shell.contentEl.innerHTML = `<div data-sale-sail-opportunity-detail="${escapeHtml(opp.id)}">
       <div class="row g-3">
@@ -1191,6 +1283,7 @@ async function renderOpportunityDetail(shell, id) {
           </div></div>
           ${convertedPanel}
           ${conversionPanel}
+          ${offersCard}
           <div class="tt-card"><div class="tt-card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <h2 class="tt-card-title mb-0"><i class="bi bi-activity me-1" aria-hidden="true"></i>Activity log</h2>
@@ -1210,6 +1303,17 @@ async function renderOpportunityDetail(shell, id) {
       </div>
     </div>`;
     bindActivityButtons(shell, draw);
+    bindOfferControls(shell, opp.offers || [], {
+      redraw: draw,
+      canManage,
+      createPresets: {
+        leadId: opp.leadId || '',
+        opportunityId: opp.id,
+        title: `${opp.name} — offer`,
+        amount: opp.amount,
+        currency: opp.currency || 'EUR',
+      },
+    });
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailOpportunityChecklist(opp.id, itemId, done, fields),
       redraw: draw,

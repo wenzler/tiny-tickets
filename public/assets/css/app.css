@@ -280,6 +280,13 @@ a:hover {
   color: var(--tt-muted);
 }
 
+.tt-chip-wrap {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 /* ---------- Avatars --------------------------------------------------------- */
 .tt-avatar {
   display: inline-flex;
@@ -2890,7 +2897,8 @@ a.tt-asset-linked:hover {
 .tt-tree-link:hover { background: var(--tt-surface); color: var(--bs-primary); text-decoration: none; }
 .tt-tree-link.active { background: rgba(79, 140, 255, .14); border-color: rgba(79, 140, 255, .32); color: var(--bs-primary); }
 .tt-plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; }
-.tt-plugin-card { border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); padding: .8rem; background: var(--tt-surface-2); }
+.tt-plugin-card { min-width: 0; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); padding: .8rem; background: var(--tt-surface-2); }
+.tt-plugin-card .tt-chip-wrap { display: inline-flex; }
 .tt-standup-stage-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; }
 .tt-standup-speaker { font-size: 1.55rem; font-weight: 700; line-height: 1.15; margin: .15rem 0; }
 .tt-standup-timer-box { text-align: center; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-sm); padding: .75rem 1rem; background: var(--tt-surface-2); }

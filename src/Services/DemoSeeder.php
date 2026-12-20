@@ -22,6 +22,7 @@ use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
 use TinyTickets\Dto\SaleSailMailMessageDTO;
 use TinyTickets\Dto\SaleSailMailThreadDTO;
+use TinyTickets\Dto\SaleSailOfferDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
@@ -1922,6 +1923,18 @@ final class DemoSeeder
 
             $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
             $this->app->saleSailRepo->saveOpportunity($opportunity);
+            $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
+                id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
+                title: 'Meadow Retail — pilot offer', amount: 36000.0, currency: 'EUR', status: 'prepared',
+                notes: 'Six-month managed service desk pilot; quarterly service review included.',
+                createdAt: $now, updatedAt: $now
+            ));
+            $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
+                id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
+                title: 'Meadow Retail — initial indication', amount: 33000.0, currency: 'EUR', status: 'superseded',
+                notes: 'Earlier indication before adding out-of-hours cover and quarterly reviews.',
+                createdAt: $now, updatedAt: $now
+            ));
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));

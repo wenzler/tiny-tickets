@@ -83,6 +83,7 @@ final class TenantDeletionService
         'sale_sail_contacts.json',
         'sale_sail_leads.json',
         'sale_sail_opportunities.json',
+        'sale_sail_offers.json',
         'sale_sail_activities.json',
         'sale_sail_mail_threads.json',
         'sale_sail_mail_messages.json',

@@ -16,7 +16,7 @@ const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.j
 const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
-const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign', 'sale_sail_referral'];
+const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_offer', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign', 'sale_sail_referral'];
 const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
 
 const originalMethods = {};
@@ -40,6 +40,7 @@ function baseMeta() {
     platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     saleSailOwners: [{ id: 'usr_rep', label: 'Dana Rep' }],
+    saleSailCurrencies: [{ id: 'GBP', label: 'British pound (GBP)' }, { id: 'EUR', label: 'Euro (EUR)' }, { id: 'USD', label: 'US dollar (USD)' }],
     saleSailCompanies: [{ id: 'ssc_1', label: 'Harbour Logistics' }],
     saleSailContacts: [{ id: 'ssp_1', label: 'Priya Nair' }],
     saleSailLeads: [{ id: 'ssl_1', label: 'Harbour Logistics · Priya Nair' }],
@@ -573,6 +574,121 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   await waitFor(() => deleted.length === 1);
   assert.equal(deleted[0], 'sso_1');
   await waitFor(() => window.location.hash === '#/sale-sail/pipeline');
+});
+
+test('Sale Sail price offers show monetary history on lead and opportunity workspaces and support CRUD', async () => {
+  let lead = {
+    ...makeLead(false),
+    offers: [
+      { id: 'ssf_2', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Revised managed desk offer', amount: 24500.5, currency: 'GBP', status: 'draft', notes: 'Adds out-of-hours cover.', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service' },
+      { id: 'ssf_1', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Initial managed desk offer', amount: 22000, currency: 'GBP', status: 'superseded', notes: 'Earlier scope.', createdAt: '2026-12-18T10:00:00Z', updatedAt: '2026-12-18T10:00:00Z', opportunityName: 'Harbour managed service' },
+    ],
+  };
+  const createdOffers = [];
+  const updatedOffers = [];
+  const deletedOffers = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailLead: async () => lead,
+    createSaleSailOffer: async (payload) => {
+      createdOffers.push(payload);
+      const offer = { id: 'ssf_new', createdAt: '2026-12-20T11:00:00Z', updatedAt: '2026-12-20T11:00:00Z', leadLabel: 'Harbour Logistics · Priya Nair', opportunityName: 'Harbour managed service', ...payload, amount: Number(payload.amount) };
+      lead = { ...lead, offers: [offer, ...lead.offers] };
+      return offer;
+    },
+    updateSaleSailOffer: async (id, payload) => {
+      updatedOffers.push({ id, payload });
+      lead = { ...lead, offers: lead.offers.map((offer) => (offer.id === id ? { ...offer, ...payload, amount: Number(payload.amount) } : offer)) };
+      return lead.offers.find((offer) => offer.id === id);
+    },
+    deleteSaleSailOffer: async (id) => {
+      deletedOffers.push(id);
+      lead = { ...lead, offers: lead.offers.filter((offer) => offer.id !== id) };
+      return { deleted: true, id };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  const leadOffers = await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"] [data-sale-sail-offers]'));
+  assert.match(leadOffers.textContent, /Offers & price history/);
+  assert.match(leadOffers.textContent, /Latest GBP 24,500\.50/);
+  assert.match(leadOffers.querySelector('[data-sale-sail-offer="ssf_2"]').textContent, /Revised managed desk offer[\s\S]*Draft[\s\S]*GBP 24,500\.50/);
+  assert.match(leadOffers.querySelector('[data-sale-sail-offer="ssf_1"]').textContent, /Initial managed desk offer[\s\S]*Superseded[\s\S]*GBP 22,000\.00/);
+  assert.match(leadOffers.textContent, /Adds out-of-hours cover/);
+
+  leadOffers.querySelector('[data-sale-sail-new-offer]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New price offer/);
+  await waitFor(() => modal.querySelector('input[name="title"]'));
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Harbour Logistics — offer');
+  assert.equal(modal.querySelector('select[name="currency"]').value, 'GBP');
+  assert.equal(modal.querySelector('select[name="status"]').value, 'draft');
+  modal.querySelector('input[name="title"]').value = 'Final managed desk offer';
+  modal.querySelector('input[name="amount"]').value = '25250';
+  modal.querySelector('select[name="status"]').value = 'prepared';
+  modal.querySelector('textarea[name="notes"]').value = 'Final scope for signature.';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdOffers.length === 1);
+  assert.equal(createdOffers[0].leadId, 'ssl_1');
+  assert.equal(createdOffers[0].opportunityId, 'sso_1');
+  assert.equal(createdOffers[0].title, 'Final managed desk offer');
+  assert.equal(createdOffers[0].amount, 25250);
+  assert.equal(createdOffers[0].currency, 'GBP');
+  assert.equal(createdOffers[0].status, 'prepared');
+  await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_new"]'));
+
+  // Opportunity detail shows its own price history and edits/deletes offers.
+  let opp = {
+    id: 'sso_1', leadId: 'ssl_1', name: 'Harbour managed service', companyName: 'Harbour Logistics',
+    contactName: 'Priya Nair', email: 'priya@harbour.example', stage: 'proposal', amount: 24000, currency: 'GBP',
+    probability: 60, weightedAmount: 14400, expectedCloseDate: '2030-06-30', ownerId: 'usr_rep',
+    nextStep: 'Send proposal', notes: 'Pilot first', lostReason: '', closedAt: null,
+    checklistDone: 1, checklistTotal: 2, checklistPercent: 50, checklistComplete: false,
+    checklistState: { done: 1, total: 2, percent: 50, complete: false, next: 'agree_next_step', missing: ['agree_next_step'], items: [] },
+    activities: [], converted: false,
+    offers: [
+      { id: 'ssf_new', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Final managed desk offer', amount: 25250, currency: 'GBP', status: 'prepared', notes: 'Final scope for signature.', createdAt: '2026-12-20T11:00:00Z', updatedAt: '2026-12-20T11:00:00Z' },
+      { id: 'ssf_1', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Initial managed desk offer', amount: 22000, currency: 'GBP', status: 'superseded', notes: 'Earlier scope.', createdAt: '2026-12-18T10:00:00Z', updatedAt: '2026-12-18T10:00:00Z' },
+    ],
+  };
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailOpportunity: async () => opp,
+    updateSaleSailOffer: async (id, payload) => {
+      updatedOffers.push({ id, payload });
+      opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, ...payload, amount: Number(payload.amount) } : offer)) };
+      return opp.offers.find((offer) => offer.id === id);
+    },
+    deleteSaleSailOffer: async (id) => {
+      deletedOffers.push(id);
+      opp = { ...opp, offers: opp.offers.filter((offer) => offer.id !== id) };
+      return { deleted: true, id };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/opportunities/sso_1', query: {}, params: {} });
+  const oppOffers = await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"] [data-sale-sail-offers]'));
+  assert.match(oppOffers.textContent, /Latest GBP 25,250\.00/);
+  assert.match(oppOffers.textContent, /GBP 25,250\.00[\s\S]*GBP 22,000\.00/);
+  assert.match(oppOffers.querySelector('[data-sale-sail-offer="ssf_new"]').textContent, /Prepared/);
+  oppOffers.querySelector('[data-sale-sail-edit-offer="ssf_new"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit offer — Final managed desk offer/);
+  await waitFor(() => modal.querySelector('input[name="amount"]'));
+  assert.equal(modal.querySelector('input[name="amount"]').value, '25250');
+  assert.equal(modal.querySelector('select[name="opportunityId"]').value, 'sso_1');
+  modal.querySelector('select[name="status"]').value = 'sent';
+  modal.querySelector('input[name="amount"]').value = '24900';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updatedOffers.length === 1);
+  assert.equal(updatedOffers[0].id, 'ssf_new');
+  assert.equal(updatedOffers[0].payload.status, 'sent');
+  assert.equal(updatedOffers[0].payload.amount, 24900);
+  await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_new"]').textContent.includes('Sent'));
+
+  document.querySelector('[data-sale-sail-delete-offer="ssf_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deletedOffers.includes('ssf_1'));
+  await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_1"]') === null);
 });
 
 test('Sale Sail renders granted Tiny Tickets customers and reports, with clear permission and grant errors', async () => {
@@ -1437,6 +1553,9 @@ test('Sale Sail mail admin settings page renders known prospect domains and save
   assert.match(host.textContent, /prospect\.example/);
   assert.match(host.textContent, /Prospect Ltd/);
   assert.match(host.textContent, /sale-sail-mail-1/);
+  const accountRow = host.querySelector('[data-sale-sail-mail-accounts] .list-group-item');
+  assert.ok(accountRow.classList.contains('align-items-center'), 'shared account rows vertically centre their badge group');
+  assert.ok(accountRow.lastElementChild.classList.contains('align-items-center'), 'shared account badges are not stretched by the row flex layout');
   assert.equal(host.querySelector('[data-sale-sail-mail-default-account]').value, 'mq_sales');
   assert.equal(host.querySelector('[data-sale-sail-mail-unknown-policy]').value, 'ignore');
   host.querySelector('[data-sale-sail-mail-allowed-domains]').value = 'partner.example\nextra.example';

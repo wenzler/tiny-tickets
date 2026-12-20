@@ -343,6 +343,14 @@
       "allowedDomains": [],
       "maxBodyLength": 100000,
       "maxInboundBytes": 10485760
-    }
+    },
+    "offerStatuses": [
+      "draft",
+      "prepared",
+      "sent",
+      "accepted",
+      "declined",
+      "superseded"
+    ]
   }
 }

@@ -88,8 +88,8 @@ function manifestHtml(app) {
       ${manifest.authModel ? `<span class="tt-chip"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(String(manifest.authModel))}</span>` : ''}
       ${manifest.runtime ? `<span class="tt-chip"><i class="bi bi-box" aria-hidden="true"></i>${escapeHtml(String(manifest.runtime))}</span>` : ''}
     </div>
-    ${scopes.length ? `<div class="small text-body-secondary mt-2"><strong>Exposed API scopes:</strong> ${scopes.map((s) => `<span class="tt-chip me-1">${escapeHtml(s)}</span>`).join('')}</div>` : ''}
-    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>Requested cross-app grants:</strong> ${grants.map((g) => `<span class="tt-chip me-1">${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}</span>`).join('')}</div>` : ''}`;
+    ${scopes.length ? `<div class="small text-body-secondary mt-2"><strong>Exposed API scopes:</strong> <div class="d-flex flex-wrap gap-1 mt-1">${scopes.map((s) => `<span class="tt-chip tt-chip-wrap">${escapeHtml(s)}</span>`).join('')}</div></div>` : ''}
+    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>Requested cross-app grants:</strong> <div class="d-flex flex-wrap gap-1 mt-1" data-requested-grants>${grants.map((g) => `<span class="tt-chip tt-chip-wrap">${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}</span>`).join('')}</div></div>` : ''}`;
 }
 
 function appGrantsHtml(app) {

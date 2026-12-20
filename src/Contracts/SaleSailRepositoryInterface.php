@@ -11,6 +11,7 @@ use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
 use TinyTickets\Dto\SaleSailMailMessageDTO;
 use TinyTickets\Dto\SaleSailMailThreadDTO;
+use TinyTickets\Dto\SaleSailOfferDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 
 /** Tenant-scoped persistence for the Sale Sail app's isolated records. */
@@ -99,4 +100,13 @@ interface SaleSailRepositoryInterface
 
     /** @param array<string, mixed> $settings */
     public function saveMailSettings(string $tenantId, array $settings): void;
+
+    /** @return SaleSailOfferDTO[] */
+    public function offersForTenant(string $tenantId): array;
+
+    public function findOffer(string $tenantId, string $id): ?SaleSailOfferDTO;
+
+    public function saveOffer(SaleSailOfferDTO $offer): void;
+
+    public function deleteOffer(string $tenantId, string $id): void;
 }

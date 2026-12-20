@@ -199,6 +199,7 @@ final class TenantTransferService
                 'saleSailContacts' => 'sale_sail_contacts.json',
                 'saleSailLeads' => 'sale_sail_leads.json',
                 'saleSailOpportunities' => 'sale_sail_opportunities.json',
+                'saleSailOffers' => 'sale_sail_offers.json',
                 'saleSailActivities' => 'sale_sail_activities.json',
                 'saleSailMailThreads' => 'sale_sail_mail_threads.json',
                 'saleSailMailMessages' => 'sale_sail_mail_messages.json',
@@ -970,7 +971,7 @@ final class TenantTransferService
         // records and links to Tiny Tickets customers/users are remapped.
         // Transactional CRM records are skipped when transactions are excluded.
         if (!$includeTransactions) {
-            foreach (['saleSailCampaigns', 'saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities', 'saleSailMailThreads', 'saleSailMailMessages'] as $sectionName) {
+            foreach (['saleSailCampaigns', 'saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailOffers', 'saleSailActivities', 'saleSailMailThreads', 'saleSailMailMessages'] as $sectionName) {
                 if (array_key_exists($sectionName, $sections)) {
                     $counts[$sectionName] = 0;
                 }
@@ -982,6 +983,7 @@ final class TenantTransferService
             'saleSailContacts' => ['file' => 'sale_sail_contacts.json', 'prefix' => 'ssp'],
             'saleSailLeads' => ['file' => 'sale_sail_leads.json', 'prefix' => 'ssl'],
             'saleSailOpportunities' => ['file' => 'sale_sail_opportunities.json', 'prefix' => 'sso'],
+            'saleSailOffers' => ['file' => 'sale_sail_offers.json', 'prefix' => 'ssf'],
             'saleSailActivities' => ['file' => 'sale_sail_activities.json', 'prefix' => 'ssa'],
             'saleSailMailThreads' => ['file' => 'sale_sail_mail_threads.json', 'prefix' => 'sst'],
             'saleSailMailMessages' => ['file' => 'sale_sail_mail_messages.json', 'prefix' => 'sse'],
@@ -1052,6 +1054,14 @@ final class TenantTransferService
                     case 'saleSailOpportunities':
                         if (array_key_exists('leadId', $raw)) {
                             $raw['leadId'] = $sailMap($raw['leadId'], $sailIdMaps['saleSailLeads']);
+                        }
+                        break;
+                    case 'saleSailOffers':
+                        if (array_key_exists('leadId', $raw)) {
+                            $raw['leadId'] = $sailMap($raw['leadId'], $sailIdMaps['saleSailLeads']);
+                        }
+                        if (array_key_exists('opportunityId', $raw)) {
+                            $raw['opportunityId'] = $sailMap($raw['opportunityId'], $sailIdMaps['saleSailOpportunities']);
                         }
                         break;
                     case 'saleSailActivities':

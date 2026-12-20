@@ -1,0 +1,75 @@
+{
+  "id": "sale_sail_offer",
+  "title": "Price offer",
+  "description": "Record a priced offer snapshot for this lead/opportunity and keep the price history visible.",
+  "submitLabel": "Save offer",
+  "fields": [
+    {
+      "name": "title",
+      "label": "Offer title",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 160,
+      "placeholder": "Managed Service Desk — initial offer"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "draft",
+      "options": [
+        { "value": "draft", "label": "Draft" },
+        { "value": "prepared", "label": "Prepared" },
+        { "value": "sent", "label": "Sent" },
+        { "value": "accepted", "label": "Accepted" },
+        { "value": "declined", "label": "Declined" },
+        { "value": "superseded", "label": "Superseded" }
+      ]
+    },
+    {
+      "name": "amount",
+      "label": "Amount",
+      "type": "number",
+      "col": 4,
+      "required": true,
+      "min": 0,
+      "step": "0.01"
+    },
+    {
+      "name": "currency",
+      "label": "Currency",
+      "type": "select",
+      "col": 4,
+      "default": "EUR",
+      "optionsSource": "saleSailCurrencies"
+    },
+    {
+      "name": "opportunityId",
+      "label": "Opportunity",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "saleSailOpportunities",
+      "emptyOption": "No opportunity"
+    },
+    {
+      "name": "leadId",
+      "label": "Lead",
+      "type": "select",
+      "col": 6,
+      "optionsSource": "saleSailLeads",
+      "emptyOption": "No lead"
+    },
+    {
+      "name": "notes",
+      "label": "Offer notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 5000,
+      "placeholder": "Scope, assumptions, validity, discount rationale…"
+    }
+  ]
+}

@@ -173,6 +173,9 @@ test('Setup apps page shows manifests and toggles workspace plugins with refresh
   assert.match(body.textContent, /incidents:read/);
   assert.match(body.textContent, /Requested cross-app grants/);
   assert.match(body.textContent, /requested.*grants/i);
+  const requestedGrants = body.querySelector('[data-requested-grants]');
+  assert.ok(requestedGrants && requestedGrants.classList.contains('flex-wrap'), 'requested cross-app grant chips wrap inside the app card');
+  assert.ok(requestedGrants.querySelector('.tt-chip-wrap'), 'long grant chips can wrap instead of overflowing the plugin card');
   const toggle = body.querySelector('[data-platform-action="toggle-plugin"][data-plugin-id="doc_drawer"]');
   assert.ok(toggle, 'optional plugin toggle button');
   assert.match(toggle.textContent, /Enable/);
