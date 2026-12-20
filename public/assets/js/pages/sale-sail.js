@@ -658,6 +658,7 @@ async function renderLeadDetail(shell, id) {
   const canManage = store.can('app:sale_sail:manage');
   const draw = async () => {
     const lead = await dataSource.getSaleSailLead(id);
+    renderSaleSailSidebar(shell, 'leads', lead.id || id, `${lead.companyName || ''} · ${lead.contactName || ''}`.replace(/^ · | · $/g, ''));
     const converted = lead.status === 'converted';
     shell.setHeader({
       title: `${lead.companyName} · ${lead.contactName}`,
@@ -1508,10 +1509,11 @@ function nextActionCardHtml(lead, { canManage = false, converted = false } = {})
       <div class="small ${lead.nextActionOverdue ? 'text-danger fw-semibold' : 'text-body-secondary'} mt-1 mb-2" data-sale-sail-next-action-summary>${escapeHtml(summary)}${lead.nextActionOverdue ? ' · overdue' : ''}</div>
       ${editable ? `<form class="row g-2 align-items-end" data-sale-sail-next-action-form>
         <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-type">Type</label><select class="form-select form-select-sm" id="sale-sail-next-action-type" data-sale-sail-next-action-type>${typeOptions}</select></div>
-        <div class="col-6 col-md-5"><label class="form-label small" for="sale-sail-next-action-at">Time (UTC)</label><input class="form-control form-control-sm" id="sale-sail-next-action-at" type="datetime-local" data-sale-sail-next-action-at value="${escapeHtml(at)}"></div>
-        <div class="col-12 col-md-3 d-flex flex-column gap-1"><button type="submit" class="btn btn-outline-primary btn-sm w-100" data-sale-sail-next-action-save><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Save next action</button><button type="button" class="btn btn-outline-secondary btn-sm w-100" data-sale-sail-suggest-next-action><i class="bi bi-magic me-1" aria-hidden="true"></i>Suggest next action</button></div>
+        <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-at">Time (UTC)</label><input class="form-control form-control-sm" id="sale-sail-next-action-at" type="datetime-local" data-sale-sail-next-action-at value="${escapeHtml(at)}"></div>
+        <div class="col-12 col-md-4"><button type="submit" class="btn btn-outline-primary btn-sm w-100" data-sale-sail-next-action-save><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Save next action</button></div>
       </form>
       <div class="d-flex flex-wrap gap-2 mt-2" data-sale-sail-quick-actions>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-suggest-next-action><i class="bi bi-magic me-1" aria-hidden="true"></i>Suggest next action</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="info_package"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>Info package</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="offering"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Offering</button>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="follow_up"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Follow-up</button>
@@ -2140,45 +2142,47 @@ async function renderColdCalling(shell) {
                   <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-templates><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</button>
                 </div>
               </div>
+              <div class="mb-3">
+                <label class="form-label small" for="sale-sail-cold-interest">Interest / needs</label>
+                <textarea class="form-control" id="sale-sail-cold-interest" rows="2" data-sale-sail-cold-interest ${canManage ? '' : 'disabled'} maxlength="1000">${escapeHtml(draft.interest)}</textarea>
+              </div>
               <div class="row g-3 align-items-stretch">
-                <div class="col-md-6 d-flex flex-column">
-                  <div class="mb-2">
-                    <label class="form-label small" for="sale-sail-cold-interest">Interest / needs</label>
-                    <textarea class="form-control" id="sale-sail-cold-interest" rows="3" data-sale-sail-cold-interest ${canManage ? '' : 'disabled'} maxlength="1000">${escapeHtml(draft.interest)}</textarea>
-                  </div>
-                  <div class="flex-grow-1 d-flex flex-column">
-                    <label class="form-label small" for="sale-sail-cold-notes">Call notes</label>
-                    <textarea class="form-control flex-grow-1" id="sale-sail-cold-notes" rows="12" style="min-height:360px" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
-                  </div>
+                <div class="col-lg-7 d-flex flex-column">
+                  <label class="form-label small mb-1" for="sale-sail-cold-notes">Call notes</label>
+                  <textarea class="form-control flex-grow-1" id="sale-sail-cold-notes" rows="12" style="min-height:320px" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
                 </div>
-                <div class="col-md-6">
+                <div class="col-lg-5 d-flex flex-column">
                   <div class="row g-2 mb-2">
-                    <div class="col-8"><label class="form-label small" for="sale-sail-cold-next-step">Next step</label><input class="form-control" id="sale-sail-cold-next-step" data-sale-sail-cold-next-step value="${escapeHtml(draft.nextStep)}" maxlength="300" ${canManage ? '' : 'disabled'}></div>
-                    <div class="col-4"><label class="form-label small" for="sale-sail-cold-rating">Rating</label><select class="form-select" id="sale-sail-cold-rating" data-sale-sail-cold-rating ${canManage ? '' : 'disabled'}>${['hot', 'warm', 'cold'].map((r) => `<option value="${r}" ${draft.rating === r ? 'selected' : ''}>${titleCase(r)}</option>`).join('')}</select></div>
+                    <div class="col-8"><label class="form-label small mb-1" for="sale-sail-cold-next-step">Next step</label><input class="form-control" id="sale-sail-cold-next-step" data-sale-sail-cold-next-step value="${escapeHtml(draft.nextStep)}" maxlength="300" ${canManage ? '' : 'disabled'}></div>
+                    <div class="col-4"><label class="form-label small mb-1" for="sale-sail-cold-rating">Rating</label><select class="form-select" id="sale-sail-cold-rating" data-sale-sail-cold-rating ${canManage ? '' : 'disabled'}>${['hot', 'warm', 'cold'].map((r) => `<option value="${r}" ${draft.rating === r ? 'selected' : ''}>${titleCase(r)}</option>`).join('')}</select></div>
                   </div>
-                  <div class="row g-2 mb-2">
-                    <div class="col-6"><label class="form-label small" for="sale-sail-cold-next-action-type">Next action</label><select class="form-select" id="sale-sail-cold-next-action-type" data-sale-sail-cold-next-action-type ${canManage ? '' : 'disabled'}>${ACTION_TYPES.map(([value, label]) => `<option value="${value}" ${(draft.nextActionType || 'call') === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></div>
-                    <div class="col-6"><label class="form-label small" for="sale-sail-cold-next-action-at">Next action time (UTC)</label><input type="datetime-local" class="form-control" id="sale-sail-cold-next-action-at" data-sale-sail-cold-next-action-at value="${escapeHtml(toInputDateTime(draft.nextActionAt))}" ${canManage ? '' : 'disabled'}></div>
+                  <div class="row g-2 mb-3">
+                    <div class="col-6"><label class="form-label small mb-1" for="sale-sail-cold-next-action-type">Next action</label><select class="form-select" id="sale-sail-cold-next-action-type" data-sale-sail-cold-next-action-type ${canManage ? '' : 'disabled'}>${ACTION_TYPES.map(([value, label]) => `<option value="${value}" ${(draft.nextActionType || 'call') === value ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></div>
+                    <div class="col-6"><label class="form-label small mb-1" for="sale-sail-cold-next-action-at">Next action time (UTC)</label><input type="datetime-local" class="form-control" id="sale-sail-cold-next-action-at" data-sale-sail-cold-next-action-at value="${escapeHtml(toInputDateTime(draft.nextActionAt))}" ${canManage ? '' : 'disabled'}></div>
                   </div>
-                  <div class="d-flex flex-wrap gap-2 mb-3">
+                  <div class="d-flex flex-wrap gap-2 mb-2">
                     <button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-called ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Log call &amp; next</button>
                     <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-no-answer ${canManage && !blocked ? '' : 'disabled'}>No answer &amp; next</button>
                     <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-cold-disqualify ${canManage && !blocked ? '' : 'disabled'}>Not interested</button>
                     <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-cold-refer ${canManage ? '' : 'disabled'}><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Referred to someone else</button>
                   </div>
-                  <div class="border-top pt-2">
-                    <div class="fw-semibold mb-1">Deferred — call back later</div>
-                    <div class="small text-body-secondary mb-2">Schedules this lead for your queue; it disappears now and reappears at the callback time.</div>
-                    <div class="row g-2 align-items-end">
-                      <div class="col-12"><label class="form-label small" for="sale-sail-cold-callback-at">Callback time (UTC)</label><input type="datetime-local" class="form-control form-control-sm" id="sale-sail-cold-callback-at" data-sale-sail-cold-callback-at ${canManage && !blocked ? '' : 'disabled'}></div>
-                      <div class="col-12 d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-warning btn-sm" data-sale-sail-cold-callback-submit ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Queue callback &amp; next</button>
-                        <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="60" ${canManage && !blocked ? '' : 'disabled'}>+1 hour</button>
-                        <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="240" ${canManage && !blocked ? '' : 'disabled'}>+4 hours</button>
-                        <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="1440" ${canManage && !blocked ? '' : 'disabled'}>+1 day</button>
-                        ${lead.bestCallTime ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-best-time="${escapeHtml(bestTimeNextDayIso(lead.bestCallTime))}" title="Queue callback for tomorrow at ${escapeHtml(lead.bestCallTime)}" ${canManage && !blocked ? '' : 'disabled'}>+1 day best time</button>` : ''}
-                      </div>
-                    </div>
+                </div>
+              </div>
+              <div class="border rounded bg-body-tertiary p-3 mt-3" data-sale-sail-cold-deferred>
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                  <div>
+                    <div class="fw-semibold"><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Call back later</div>
+                    <div class="small text-body-secondary">Queue a callback for this lead; it leaves the due queue and reappears at the scheduled time.</div>
+                  </div>
+                </div>
+                <div class="row g-2 align-items-end">
+                  <div class="col-12 col-lg-4"><label class="form-label small mb-1" for="sale-sail-cold-callback-at">Callback time (UTC)</label><input type="datetime-local" class="form-control form-control-sm" id="sale-sail-cold-callback-at" data-sale-sail-cold-callback-at ${canManage && !blocked ? '' : 'disabled'}></div>
+                  <div class="col-12 col-lg-8 d-flex flex-wrap gap-2 align-items-end">
+                    <button type="button" class="btn btn-warning btn-sm" data-sale-sail-cold-callback-submit ${canManage && !blocked ? '' : 'disabled'}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Queue callback &amp; next</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="60" ${canManage && !blocked ? '' : 'disabled'}>+1 hour</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="240" ${canManage && !blocked ? '' : 'disabled'}>+4 hours</button>
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-preset="1440" ${canManage && !blocked ? '' : 'disabled'}>+1 day</button>
+                    ${lead.bestCallTime ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-callback-best-time="${escapeHtml(bestTimeNextDayIso(lead.bestCallTime))}" title="Queue callback for tomorrow at ${escapeHtml(lead.bestCallTime)}" ${canManage && !blocked ? '' : 'disabled'}>+1 day best time</button>` : ''}
                   </div>
                 </div>
               </div>

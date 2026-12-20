@@ -141,7 +141,9 @@ test('Sale Sail is a manifest plugin app with its own module, sidebar tree and o
   assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="overview"].active'));
   assert.ok(hydratePluginSidebar(shell, '/sale-sail/leads/ssl_1', 'sale_sail'));
   assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="leads"].active'));
-  assert.match(shell.sidebarBodyEl.textContent, /Current lead[\s\S]*ssl_1/);
+  assert.match(shell.sidebarBodyEl.textContent, /Current lead[\s\S]*Harbour Logistics · Priya Nair/);
+  assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-current-lead] a[href="#/sale-sail/leads/ssl_1"]'));
+  assert.ok(!shell.sidebarBodyEl.textContent.includes('ssl_1'), 'sidebar shows a label, not the raw lead id');
 
   const created = [];
   stubDataSource({
@@ -1114,6 +1116,9 @@ test('Sale Sail cold calling can edit contact details, edit a non-campaign scrip
   assert.ok(script, 'non-campaign cold call has a call script card');
   assert.equal(script.open, true, 'call script is open when there is no activity yet');
   const outcomeCard = document.querySelector('[data-sale-sail-cold-outcome]');
+  assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-deferred]'), 'deferred callback scheduling is a full-width panel under the outcome fields');
+  assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-interest]'));
+  assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-notes]'));
   assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-suggest-next-action]'), 'suggest next action is in the outcome header');
   assert.ok(outcomeCard.querySelector('[data-sale-sail-cold-edit-contact]'));
   const bestTimeButton = outcomeCard.querySelector('[data-sale-sail-callback-best-time]');

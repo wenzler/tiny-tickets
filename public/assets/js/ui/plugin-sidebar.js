@@ -356,7 +356,7 @@ export function renderWorkPlazaSidebar(shell, active = 'offerings') {
 }
 
 /** Sale Sail CRM app navigation tree. */
-export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '' } = {}) {
+export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '', leadLabel = '' } = {}) {
   const groups = [
     { label: 'Pipeline', icon: 'bi-briefcase', links: [
       { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },
@@ -374,18 +374,21 @@ export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '' } = {
     ] },
   ];
   const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-sale-sail-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('');
+  const leads = Array.isArray(store.state.meta?.saleSailLeads) ? store.state.meta.saleSailLeads : [];
+  const metaLead = leadId ? leads.find((lead) => String(lead.id ?? lead.value ?? '') === String(leadId)) : null;
+  const resolvedLeadLabel = leadLabel || metaLead?.label || metaLead?.name || '';
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="Sale Sail navigation" data-sale-sail-sidebar>
     ${groups.map((group) => `<div class="tt-tree-group">
       <div class="tt-tree-label"><i class="bi ${group.icon}" aria-hidden="true"></i>${escapeHtml(group.label)}</div>
       <div class="tt-tree-links">${linksHtml(group.links)}</div>
     </div>`).join('')}
-    ${leadId ? `<div class="tt-tree-group"><div class="tt-tree-label"><i class="bi bi-list-check" aria-hidden="true"></i>Current lead</div><div class="small text-body-secondary tt-mono">${escapeHtml(leadId)}</div></div>` : ''}
+    ${leadId ? `<div class="tt-tree-group" data-sale-sail-current-lead><div class="tt-tree-label"><i class="bi bi-list-check" aria-hidden="true"></i>Current lead</div><div class="tt-tree-links"><a class="tt-tree-link active" href="#/sale-sail/leads/${encodeURIComponent(leadId)}" aria-current="page"><i class="bi bi-person-vcard" aria-hidden="true"></i><span>${escapeHtml(resolvedLeadLabel || 'Lead details')}</span></a></div></div>` : ''}
   </nav>`;
 }
 
-export function renderSaleSailSidebar(shell, active = 'overview', leadId = '') {
+export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', leadLabel = '') {
   if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId });
+  shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId, leadLabel });
 }
 
 export function hydratePluginSidebar(shell, path = '', pluginId = '') {
