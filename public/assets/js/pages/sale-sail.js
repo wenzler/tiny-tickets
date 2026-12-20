@@ -2064,9 +2064,7 @@ async function renderColdCalling(shell) {
           </div>
         </div>
       </div></div>
-      <div class="row g-3">
-        <div class="col-lg-7">
-          <div class="tt-card mb-3" data-sale-sail-cold-card="${escapeHtml(lead.id)}">
+      <div class="tt-card mb-3" data-sale-sail-cold-card="${escapeHtml(lead.id)}">
             <div class="tt-card-body">
               <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                 <div>
@@ -2107,10 +2105,8 @@ async function renderColdCalling(shell) {
               </div>
               ${latestActivities ? `<div class="mt-3"><div class="small text-uppercase text-body-secondary mb-1">Recent activity</div>${latestActivities}</div>` : ''}
             </div>
-          </div>
-        </div>
-        <div class="col-lg-5">
-          <div class="tt-card">
+      </div>
+      <div class="tt-card mb-3" data-sale-sail-cold-outcome>
             <div class="tt-card-body">
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <h2 class="tt-card-title mb-0"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Call outcome</h2>
@@ -2119,15 +2115,15 @@ async function renderColdCalling(shell) {
                   <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-templates><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</button>
                 </div>
               </div>
-              <div class="row g-3">
-                <div class="col-md-6">
+              <div class="row g-3 align-items-stretch">
+                <div class="col-md-6 d-flex flex-column">
                   <div class="mb-2">
                     <label class="form-label small" for="sale-sail-cold-interest">Interest / needs</label>
-                    <textarea class="form-control" id="sale-sail-cold-interest" rows="4" data-sale-sail-cold-interest ${canManage ? '' : 'disabled'} maxlength="1000">${escapeHtml(draft.interest)}</textarea>
+                    <textarea class="form-control" id="sale-sail-cold-interest" rows="3" data-sale-sail-cold-interest ${canManage ? '' : 'disabled'} maxlength="1000">${escapeHtml(draft.interest)}</textarea>
                   </div>
-                  <div>
+                  <div class="flex-grow-1 d-flex flex-column">
                     <label class="form-label small" for="sale-sail-cold-notes">Call notes</label>
-                    <textarea class="form-control" id="sale-sail-cold-notes" rows="8" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
+                    <textarea class="form-control flex-grow-1" id="sale-sail-cold-notes" rows="12" style="min-height:360px" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
                   </div>
                 </div>
                 <div class="col-md-6">
@@ -2162,8 +2158,6 @@ async function renderColdCalling(shell) {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
       </div>
       ${callScript}
       <div data-sale-sail-cold-upcoming-slot></div>
