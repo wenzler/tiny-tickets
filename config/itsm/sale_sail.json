@@ -346,6 +346,8 @@
     },
     "offerStatuses": [
       "draft",
+      "pending_approval",
+      "changes_requested",
       "prepared",
       "sent",
       "accepted",

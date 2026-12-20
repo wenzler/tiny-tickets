@@ -10,7 +10,7 @@ Tiny Tickets supports protected file attachments on all workspace records:
 | Service requests | `service_request` | Requesters who created/can view the request (`service_requests.create`) or managers (`service_requests.manage`) |
 | Knowledge articles | `knowledge` | Knowledge authors/coordinators (`knowledge.create` / `knowledge.manage`) who can view the article |
 | Configuration items | `asset` | Asset managers (`assets.manage`) or CI discovery update tokens (`ci.updateAny`) with CI access |
-| Sale Sail mail messages | `sale_sail_mail_message` | Sale Sail users with `mail.use`/`manage` when editing a draft; inbound agent attachments are stored via the trusted server path with the same validation rules; view follows Sale Sail view/mail permissions |
+| Sale Sail mail messages | `sale_sail_mail_message` | Sale Sail users with `mail.use`/`manage` when editing a draft/change-requested message (owner or view-all manager); inbound agent attachments are stored via the trusted server path with the same validation rules; view follows Sale Sail view/mail permissions |
 
 Attachments are available in the incident detail page, change detail page, problem detail page, service request dialog, knowledge article dialog, CI detail dialog and Sale Sail mail messages (including compose uploads and inbound MIME attachments).
 

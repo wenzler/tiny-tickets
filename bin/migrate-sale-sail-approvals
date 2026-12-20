@@ -1,0 +1,116 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for Sale Sail approval workflow fields.
+ *
+ * Adds the submitted/decided approval metadata fields to existing tenant
+ * sale_sail_offers.json and sale_sail_mail_messages.json records. The current
+ * app generation reads only the current shapes; run this once while the app is
+ * stopped (or after taking a backup), before enabling the approval workflow on
+ * existing tenant data.
+ *
+ * Usage:
+ *   php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]\n";
+        echo "Adds approval metadata fields to Sale Sail offers and mail messages for all tenants.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$tenantsDir = $dataDir . '/tenants';
+if (!is_dir($tenantsDir)) {
+    echo "No tenant data tree found at {$tenantsDir}; nothing to migrate.\n";
+    exit(0);
+}
+
+$fields = static function (array $row): array {
+    $row['submittedById'] ??= null;
+    $row['submittedAt'] ??= null;
+    $row['decidedById'] ??= null;
+    $row['decidedAt'] ??= null;
+    $row['decisionNote'] ??= '';
+    return $row;
+};
+
+$tenants = 0;
+$filesChanged = 0;
+$recordsChanged = 0;
+$errors = [];
+foreach (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [] as $tenantDir) {
+    $tenants++;
+    foreach (['sale_sail_offers.json', 'sale_sail_mail_messages.json'] as $file) {
+        $path = $tenantDir . '/' . $file;
+        if (!is_file($path)) {
+            continue;
+        }
+        $raw = file_get_contents($path);
+        $doc = $raw === false ? null : json_decode($raw, true);
+        if (!is_array($doc)) {
+            $errors[] = "Invalid JSON: {$path}";
+            continue;
+        }
+        $changed = 0;
+        $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+        foreach ($items as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $next = $fields($item);
+            if ($next !== $item) {
+                $items[$index] = $next;
+                $changed++;
+            }
+        }
+        if ($changed === 0) {
+            continue;
+        }
+        $doc['items'] = array_values($items);
+        $filesChanged++;
+        $recordsChanged += $changed;
+        echo sprintf("  %s/%s: %d record(s)%s\n", basename($tenantDir), $file, $changed, $dryRun ? ' (dry run)' : '');
+        if ($dryRun) {
+            continue;
+        }
+        $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($encoded === false) {
+            $errors[] = "Could not encode: {$path}";
+            continue;
+        }
+        $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+        if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+            @unlink($tmp);
+            $errors[] = "Could not write: {$path}";
+        }
+    }
+}
+
+echo ($dryRun ? 'Migration dry run' : 'Migration complete') . "\n";
+echo "  Tenants scanned: {$tenants}\n";
+echo "  Files changed:   {$filesChanged}\n";
+echo "  Records changed: {$recordsChanged}\n";
+if ($errors !== []) {
+    foreach ($errors as $error) {
+        fwrite(STDERR, "  Error: {$error}\n");
+    }
+    exit(1);
+}

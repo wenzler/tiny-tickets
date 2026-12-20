@@ -15,6 +15,7 @@ export default {
     { path: '/sale-sail/companies', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/activities', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/mail', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
+    { path: '/sale-sail/approvals', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/customers', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/sale-sail/reports', load: () => import('../pages/sale-sail.js'), exportName: 'renderSaleSailPage', permissions: [] },
     { path: '/admin/sale-sail/mail', app: 'sale_sail', load: () => import('../pages/sale-sail-mail-settings.js'), exportName: 'renderSaleSailMailSettingsPage', permissions: ['app:sale_sail:mail.manage', 'core:admin.tenant'] },

@@ -112,8 +112,11 @@ final class AttachmentService
             if ($message === null) {
                 throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
             }
-            if ($message->status !== 'draft') {
-                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be added to draft Sale Sail mail.');
+            if (!in_array($message->status, ['draft', 'changes_requested'], true)) {
+                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be added to draft or change-requested Sale Sail mail.');
+            }
+            if (!self::saleSailMessageManageable($ctx, $message)) {
+                throw new HttpException(403, 'sale_sail_record_forbidden', 'This mail message belongs to another sales owner.');
             }
         }
 
@@ -488,12 +491,52 @@ final class AttachmentService
 
     private function assertSaleSailMessageAccess(AuthContextDTO $ctx, string $entityId): void
     {
-        if ($this->saleSail === null || $this->saleSail->findMailMessage($ctx->tenant->id, $entityId) === null) {
+        $message = $this->saleSail?->findMailMessage($ctx->tenant->id, $entityId);
+        if ($this->saleSail === null || $message === null) {
             throw HttpException::notFound('Mail message not found.');
         }
         if (!$ctx->can('app:sale_sail:view') && !$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
             throw HttpException::forbidden('You do not have permission to view this mail message.');
         }
+        if (!$this->saleSailMessageVisible($ctx, $message)) {
+            throw HttpException::notFound('Mail message not found.');
+        }
+    }
+
+    private function saleSailMessageVisible(AuthContextDTO $ctx, \TinyTickets\Dto\SaleSailMailMessageDTO $message): bool
+    {
+        if ($ctx->can('app:sale_sail:viewAll')) {
+            return true;
+        }
+        if ($this->saleSail === null) {
+            return false;
+        }
+        $ownerVisible = static fn (?string $ownerId): bool => $ownerId === null || $ownerId === $ctx->user->id;
+        $thread = $this->saleSail->findMailThread($ctx->tenant->id, $message->threadId);
+        if ($thread !== null) {
+            if ($thread->leadId !== null) {
+                $lead = $this->saleSail->findLead($ctx->tenant->id, $thread->leadId);
+                if ($lead !== null) {
+                    return $ownerVisible($lead->ownerId);
+                }
+            }
+            if ($thread->opportunityId !== null) {
+                $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $thread->opportunityId);
+                if ($opportunity !== null) {
+                    return $ownerVisible($opportunity->ownerId);
+                }
+            }
+            return $ownerVisible($thread->ownerId);
+        }
+        return $ownerVisible($message->ownerId);
+    }
+
+    private static function saleSailMessageManageable(AuthContextDTO $ctx, \TinyTickets\Dto\SaleSailMailMessageDTO $message): bool
+    {
+        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+            return false;
+        }
+        return $ctx->can('app:sale_sail:viewAll') || ($message->ownerId !== null && $message->ownerId === $ctx->user->id);
     }
 
     private function canUploadEntity(AuthContextDTO $ctx, string $entityType): bool

@@ -133,6 +133,17 @@ final class SaleSailMailService
         }
         $threads = [];
         foreach ($this->repo->mailThreadsForTenant($tenantId) as $thread) {
+            if (!$this->threadVisibleTo($ctx, $thread)) {
+                continue;
+            }
+            if (isset($params['ownerId']) && $params['ownerId'] !== '' && $params['ownerId'] !== 'all') {
+                $ownerFilter = strtolower(trim((string) $params['ownerId']));
+                $ownerOk = $ownerFilter === 'me' ? $thread->ownerId === $ctx->user->id
+                    : ($ownerFilter === 'unassigned' ? $thread->ownerId === null : $thread->ownerId === $ownerFilter);
+                if (!$ownerOk) {
+                    continue;
+                }
+            }
             if (isset($params['leadId']) && $params['leadId'] !== '' && $thread->leadId !== $params['leadId']) {
                 continue;
             }
@@ -146,7 +157,7 @@ final class SaleSailMailService
                 continue;
             }
             $messages = $messagesByThread[$thread->id] ?? [];
-            $view = $this->threadView($thread, $messages);
+            $view = $this->threadView($ctx, $thread, $messages);
             $status = strtolower(trim((string) ($params['status'] ?? '')));
             if ($status !== '' && $status !== 'all') {
                 $statuses = array_map(static fn (array $m): string => (string) $m['status'], $view['messages']);
@@ -166,11 +177,11 @@ final class SaleSailMailService
         $this->requireMailView($ctx);
         $tenantId = $ctx->tenant->id;
         $thread = $this->repo->findMailThread($tenantId, $id);
-        if ($thread === null) {
+        if ($thread === null || !$this->threadVisibleTo($ctx, $thread)) {
             throw HttpException::notFound('Mail thread not found.', 'sale_sail_mail_thread_not_found');
         }
         $messages = array_values(array_filter($this->repo->mailMessagesForTenant($tenantId), static fn (SaleSailMailMessageDTO $m): bool => $m->threadId === $thread->id));
-        return $this->threadView($thread, $messages);
+        return $this->threadView($ctx, $thread, $messages);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -189,8 +200,10 @@ final class SaleSailMailService
         $thread = null;
         if ($threadId !== '') {
             $thread = $this->repo->findMailThread($tenantId, $threadId);
-            if ($thread === null) {
+            if ($thread === null || !$this->threadVisibleTo($ctx, $thread)) {
                 $errors['threadId'] = 'Select a valid mail thread.';
+            } elseif (!$this->threadManageableBy($ctx, $thread)) {
+                throw new HttpException(403, 'sale_sail_claim_required', 'Claim the linked lead or opportunity before composing on this mail thread.');
             }
         }
         $leadId = $this->optionalId($input['leadId'] ?? null);
@@ -200,8 +213,10 @@ final class SaleSailMailService
         if ($thread === null) {
             if ($leadId !== null) {
                 $lead = $this->repo->findLead($tenantId, $leadId);
-                if ($lead === null) {
+                if ($lead === null || !$this->recordVisibleTo($ctx, $lead->ownerId)) {
                     $errors['leadId'] = 'Select a valid lead.';
+                } elseif (!$this->recordManageableBy($ctx, $lead->ownerId)) {
+                    throw new HttpException(403, 'sale_sail_claim_required', 'Claim this lead before composing a new email thread.');
                 } else {
                     $companyId = $companyId ?? $lead->companyId;
                     $contactId = $contactId ?? $lead->contactId;
@@ -215,8 +230,10 @@ final class SaleSailMailService
             }
             if ($opportunityId !== null) {
                 $opp = $this->repo->findOpportunity($tenantId, $opportunityId);
-                if ($opp === null) {
+                if ($opp === null || !$this->recordVisibleTo($ctx, $opp->ownerId)) {
                     $errors['opportunityId'] = 'Select a valid opportunity.';
+                } elseif (!$this->recordManageableBy($ctx, $opp->ownerId)) {
+                    throw new HttpException(403, 'sale_sail_claim_required', 'Claim this opportunity before composing a new email thread.');
                 } elseif ($leadId === null) {
                     $leadId = $opp->leadId;
                 }
@@ -280,9 +297,9 @@ final class SaleSailMailService
     public function updateDraft(AuthContextDTO $ctx, string $id, array $input): array
     {
         $this->requireMailUse($ctx);
-        $message = $this->findMessageOrFail($ctx, $id);
-        if ($message->status !== 'draft') {
-            throw new HttpException(409, 'mail_not_draft', 'Only draft messages can be edited.');
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
+        if (!in_array($message->status, ['draft', 'changes_requested'], true)) {
+            throw new HttpException(409, 'mail_not_draft', 'Only draft or change-requested messages can be edited.');
         }
         $errors = [];
         if (array_key_exists('accountId', $input)) {
@@ -317,9 +334,30 @@ final class SaleSailMailService
     {
         $this->requireMailUse($ctx);
         $tenantId = $ctx->tenant->id;
-        $message = $this->findMessageOrFail($ctx, $id);
-        if ($message->direction !== 'outbound' || $message->status !== 'draft') {
-            throw new HttpException(409, 'mail_not_draft', 'Only draft outbound messages can be sent.');
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
+        if ($message->direction !== 'outbound') {
+            throw new HttpException(409, 'mail_not_draft', 'Only outbound messages can be sent.');
+        }
+        $isApprover = $this->canApproveMail($ctx);
+        if ($message->status === 'draft' && $isApprover) {
+            $message->status = 'approved';
+            $message->decidedById = $ctx->user->id;
+            $message->decidedAt = Dates::now();
+            if ($message->decisionNote === '') {
+                $message->decisionNote = 'Direct send by approver';
+            }
+        }
+        if ($message->status !== 'approved') {
+            if ($message->status === 'pending_approval') {
+                throw new HttpException(409, 'mail_not_approved', 'This message is waiting for sales manager approval and cannot be sent yet.');
+            }
+            if ($message->status === 'changes_requested') {
+                throw new HttpException(409, 'mail_not_approved', 'This message needs changes and must be resubmitted for approval before sending.');
+            }
+            if ($message->status === 'draft') {
+                throw new HttpException(409, 'mail_not_approved', 'Submit this draft for sales manager approval before sending it.');
+            }
+            throw new HttpException(409, 'mail_not_draft', 'Only approved messages can be sent.');
         }
         $errors = [];
         $account = $this->resolveAccount($ctx, $message->accountId ?? '', $errors);
@@ -368,10 +406,93 @@ final class SaleSailMailService
     }
 
     /** @return array<string, mixed> */
+    public function submitMessage(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireMailUse($ctx);
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
+        if ($message->direction !== 'outbound' || !in_array($message->status, ['draft', 'changes_requested'], true)) {
+            throw new HttpException(409, 'mail_not_submittable', 'Only draft or change-requested messages can be submitted for approval.');
+        }
+        if ($message->toEmails === []) {
+            throw HttpException::validation(['toEmails' => 'Enter at least one recipient email address before submitting for approval.']);
+        }
+        if (trim($message->bodyText) === '') {
+            throw HttpException::validation(['bodyText' => 'Enter the plain-text message body before submitting for approval.']);
+        }
+        if ($message->subject === '') {
+            $message->subject = '(no subject)';
+        }
+        $now = Dates::now();
+        $message->status = 'pending_approval';
+        $message->submittedById = $ctx->user->id;
+        $message->submittedAt = $now;
+        $message->decidedById = null;
+        $message->decidedAt = null;
+        $message->updatedAt = $now;
+        $this->repo->saveMailMessage($message);
+        $this->recordMailApprovalActivity($ctx, $message, 'submitted', $now, '');
+        return $this->messageView($ctx, $message);
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function approveMessage(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireMailUse($ctx);
+        $this->requireMailApproval($ctx);
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
+        if ($message->direction !== 'outbound' || $message->status !== 'pending_approval') {
+            throw new HttpException(409, 'mail_not_pending_approval', 'Only messages waiting for approval can be approved.');
+        }
+        if ($message->submittedById !== null && $message->submittedById === $ctx->user->id) {
+            throw new HttpException(409, 'mail_self_approval_forbidden', 'You cannot approve a message you submitted yourself.');
+        }
+        $note = trim((string) ($input['decisionNote'] ?? $input['note'] ?? ''));
+        if (mb_strlen($note) > 1000) {
+            throw HttpException::validation(['decisionNote' => 'Approval note must be 1000 characters or fewer.']);
+        }
+        $now = Dates::now();
+        $message->status = 'approved';
+        $message->decidedById = $ctx->user->id;
+        $message->decidedAt = $now;
+        $message->decisionNote = $note;
+        $message->updatedAt = $now;
+        $this->repo->saveMailMessage($message);
+        $this->recordMailApprovalActivity($ctx, $message, 'approved', $now, $note);
+        return $this->messageView($ctx, $message);
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function requestChangesMessage(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireMailUse($ctx);
+        $this->requireMailApproval($ctx);
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
+        if ($message->direction !== 'outbound' || $message->status !== 'pending_approval') {
+            throw new HttpException(409, 'mail_not_pending_approval', 'Only messages waiting for approval can be returned for changes.');
+        }
+        $note = trim((string) ($input['decisionNote'] ?? $input['note'] ?? ''));
+        if ($note === '') {
+            throw HttpException::validation(['decisionNote' => 'Explain what needs to change before the message can be approved.']);
+        }
+        if (mb_strlen($note) > 1000) {
+            throw HttpException::validation(['decisionNote' => 'Review note must be 1000 characters or fewer.']);
+        }
+        $now = Dates::now();
+        $message->status = 'changes_requested';
+        $message->decidedById = $ctx->user->id;
+        $message->decidedAt = $now;
+        $message->decisionNote = $note;
+        $message->updatedAt = $now;
+        $this->repo->saveMailMessage($message);
+        $this->recordMailApprovalActivity($ctx, $message, 'changes_requested', $now, $note);
+        return $this->messageView($ctx, $message);
+    }
+
+    /** @return array<string, mixed> */
     public function retryMessage(AuthContextDTO $ctx, string $id): array
     {
         $this->requireMailUse($ctx);
-        $message = $this->findMessageOrFail($ctx, $id);
+        $message = $this->findMessageForWorkOrFail($ctx, $id);
         if ($message->status !== 'failed') {
             throw new HttpException(409, 'mail_not_failed', 'Only failed messages can be retried.');
         }
@@ -965,26 +1086,27 @@ final class SaleSailMailService
         }
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function threadView(SaleSailMailThreadDTO $thread, array $messages): array
+    /** @return array<string, mixed> */
+    private function threadView(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread, array $messages): array
     {
-        $rows = array_values(array_map(fn (SaleSailMailMessageDTO $m): array => $this->messageViewFromTenant($thread->tenantId, $m), $messages));
+        $rows = array_values(array_map(fn (SaleSailMailMessageDTO $m): array => $this->messageView($ctx, $m), $messages));
         usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['createdAt'], (string) $b['createdAt']));
-        return $thread->toArray() + [
+        $view = $thread->toArray() + [
             'messages' => $rows,
             'lastMessageAt' => $rows !== [] ? (string) end($rows)['createdAt'] : $thread->lastMessageAt,
+            'ownerName' => $thread->ownerId !== null ? ($this->userName($thread->ownerId, $thread->tenantId) ?? '') : '',
         ];
+        $view['permissions'] = [
+            'canCompose' => $this->threadManageableBy($ctx, $thread) && $ctx->can('app:sale_sail:mail.use'),
+            'canViewAll' => $this->canViewAllMail($ctx),
+        ];
+        return $view;
     }
 
     /** @return array<string, mixed> */
     private function messageView(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): array
     {
-        return $this->messageViewFromTenant($ctx->tenant->id, $message);
-    }
-
-    /** @return array<string, mixed> */
-    private function messageViewFromTenant(string $tenantId, SaleSailMailMessageDTO $message): array
-    {
+        $tenantId = $ctx->tenant->id;
         $attachments = [];
         foreach ($this->attachments->itemsForEntity($tenantId, 'sale_sail_mail_message', $message->id) as $attachment) {
             $attachments[] = [
@@ -999,7 +1121,25 @@ final class SaleSailMailService
                 'uploadedAt' => $attachment->uploadedAt,
             ];
         }
-        return $message->toArray() + ['attachments' => $attachments];
+        $manageable = $this->messageManageableBy($ctx, $message);
+        $isApprover = $this->canApproveMail($ctx);
+        $outbound = $message->direction === 'outbound';
+        $permissions = [
+            'canEdit' => $manageable && $outbound && in_array($message->status, ['draft', 'changes_requested'], true),
+            'canSubmit' => $manageable && $outbound && in_array($message->status, ['draft', 'changes_requested'], true),
+            'canApprove' => $isApprover && $outbound && $message->status === 'pending_approval'
+                && ($message->submittedById === null || $message->submittedById !== $ctx->user->id),
+            'canRequestChanges' => $isApprover && $outbound && $message->status === 'pending_approval',
+            'canSend' => $manageable && $outbound && ($message->status === 'approved'
+                || ($message->status === 'draft' && $isApprover)),
+            'canRetry' => $manageable && $outbound && $message->status === 'failed',
+        ];
+        return $message->toArray() + [
+            'attachments' => $attachments,
+            'submittedByName' => $this->userName($message->submittedById, $tenantId) ?? '',
+            'decidedByName' => $this->userName($message->decidedById, $tenantId) ?? '',
+            'permissions' => $permissions,
+        ];
     }
 
     private function refreshThread(SaleSailMailThreadDTO $thread, ?SaleSailMailMessageDTO $latest): void
@@ -1387,6 +1527,169 @@ final class SaleSailMailService
             throw new HttpException(409, 'mail_lease_expired', 'The message lease has expired.');
         }
         return $message;
+    }
+
+    public function pendingApprovalCount(AuthContextDTO $ctx): int
+    {
+        $count = 0;
+        foreach ($this->repo->mailMessagesForTenant($ctx->tenant->id) as $message) {
+            if ($message->direction === 'outbound' && $message->status === 'pending_approval' && $this->messageVisibleTo($ctx, $message)) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    public function canAccessMessage(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
+    {
+        return $this->messageVisibleTo($ctx, $message);
+    }
+
+    public function canManageMessage(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
+    {
+        return $this->messageManageableBy($ctx, $message);
+    }
+
+    private function canViewAllMail(AuthContextDTO $ctx): bool
+    {
+        return $ctx->can('app:sale_sail:viewAll');
+    }
+
+    private function canApproveMail(AuthContextDTO $ctx): bool
+    {
+        return $ctx->can('app:sale_sail:mail.approve');
+    }
+
+    private function requireMailApproval(AuthContextDTO $ctx): void
+    {
+        if (!$this->canApproveMail($ctx)) {
+            throw HttpException::forbidden('Your role cannot approve Sale Sail mail.', 'sale_sail_mail_approval_forbidden');
+        }
+    }
+
+    private function recordVisibleTo(AuthContextDTO $ctx, ?string $ownerId): bool
+    {
+        return $this->canViewAllMail($ctx) || $ownerId === null || $ownerId === $ctx->user->id;
+    }
+
+    private function recordManageableBy(AuthContextDTO $ctx, ?string $ownerId): bool
+    {
+        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+            return false;
+        }
+        return $this->canViewAllMail($ctx) || ($ownerId !== null && $ownerId === $ctx->user->id);
+    }
+
+    private function threadVisibleTo(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
+    {
+        if ($this->canViewAllMail($ctx)) {
+            return true;
+        }
+        if ($thread->leadId !== null) {
+            $lead = $this->repo->findLead($thread->tenantId, $thread->leadId);
+            if ($lead !== null) {
+                return $this->recordVisibleTo($ctx, $lead->ownerId);
+            }
+        }
+        if ($thread->opportunityId !== null) {
+            $opportunity = $this->repo->findOpportunity($thread->tenantId, $thread->opportunityId);
+            if ($opportunity !== null) {
+                return $this->recordVisibleTo($ctx, $opportunity->ownerId);
+            }
+        }
+        return $thread->ownerId === null || $thread->ownerId === $ctx->user->id;
+    }
+
+    private function threadManageableBy(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
+    {
+        if ($this->canViewAllMail($ctx)) {
+            return true;
+        }
+        if ($thread->leadId !== null) {
+            $lead = $this->repo->findLead($thread->tenantId, $thread->leadId);
+            if ($lead !== null) {
+                return $this->recordManageableBy($ctx, $lead->ownerId);
+            }
+        }
+        if ($thread->opportunityId !== null) {
+            $opportunity = $this->repo->findOpportunity($thread->tenantId, $thread->opportunityId);
+            if ($opportunity !== null) {
+                return $this->recordManageableBy($ctx, $opportunity->ownerId);
+            }
+        }
+        return $this->recordManageableBy($ctx, $thread->ownerId);
+    }
+
+    private function messageVisibleTo(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
+    {
+        if ($this->canViewAllMail($ctx)) {
+            return true;
+        }
+        $thread = $this->repo->findMailThread($message->tenantId, $message->threadId);
+        if ($thread !== null) {
+            return $this->threadVisibleTo($ctx, $thread);
+        }
+        return $message->ownerId === null || $message->ownerId === $ctx->user->id;
+    }
+
+    private function messageManageableBy(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
+    {
+        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+            return false;
+        }
+        return $this->canViewAllMail($ctx) || ($message->ownerId !== null && $message->ownerId === $ctx->user->id);
+    }
+
+    private function findMessageForWorkOrFail(AuthContextDTO $ctx, string $id): SaleSailMailMessageDTO
+    {
+        $message = $this->repo->findMailMessage($ctx->tenant->id, $id);
+        if ($message === null || !$this->messageVisibleTo($ctx, $message)) {
+            throw HttpException::notFound('Mail message not found.', 'sale_sail_mail_message_not_found');
+        }
+        if (!$this->messageManageableBy($ctx, $message)) {
+            throw new HttpException(403, 'sale_sail_record_forbidden', 'This mail message belongs to another sales owner.');
+        }
+        return $message;
+    }
+
+    private function userName(?string $userId, string $tenantId): ?string
+    {
+        if ($userId === null || $userId === '' || $this->users === null) {
+            return null;
+        }
+        $user = $this->users->findById($userId);
+        return $user !== null && $user->tenantId === $tenantId ? $user->name : null;
+    }
+
+    private function recordMailApprovalActivity(AuthContextDTO $ctx, SaleSailMailMessageDTO $message, string $action, string $now, string $note): void
+    {
+        $thread = $this->repo->findMailThread($ctx->tenant->id, $message->threadId);
+        if ($thread === null || ($thread->leadId === null && $thread->opportunityId === null)) {
+            return;
+        }
+        $labels = ['submitted' => 'Mail submitted for approval', 'approved' => 'Mail approved', 'changes_requested' => 'Mail changes requested'];
+        $subject = ($labels[$action] ?? 'Mail approval') . ' — ' . ($message->subject !== '' ? $message->subject : '(no subject)');
+        $body = sprintf('%s by %s.', $subject, $ctx->user->name);
+        if ($note !== '') {
+            $body .= "\n" . $note;
+        }
+        $this->repo->saveActivity(new SaleSailActivityDTO(
+            id: Ids::new('ssa'),
+            tenantId: $ctx->tenant->id,
+            leadId: $thread->leadId,
+            opportunityId: $thread->opportunityId,
+            type: 'note',
+            subject: mb_substr($subject, 0, 200),
+            body: mb_substr($body, 0, 5000),
+            direction: '',
+            dueAt: null,
+            completedAt: $now,
+            ownerId: $ctx->user->id,
+            source: 'mail_approval',
+            externalId: null,
+            createdAt: $now,
+            updatedAt: $now,
+        ));
     }
 
     private function requireMailView(AuthContextDTO $ctx): void

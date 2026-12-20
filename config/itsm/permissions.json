@@ -71,7 +71,11 @@
       "core:admin.users",
       "app:sale_sail:mail.agent",
       "app:sale_sail:mail.manage",
-      "app:sale_sail:mail.use"
+      "app:sale_sail:mail.use",
+      "app:sale_sail:viewAll",
+      "app:sale_sail:assign",
+      "app:sale_sail:offers.approve",
+      "app:sale_sail:mail.approve"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -405,7 +409,11 @@
       "app:tiny_tickets:customers.sale_sail.read",
       "app:tiny_tickets:customers.sale_sail.transfer",
       "app:sale_sail:mail.manage",
-      "app:sale_sail:mail.use"
+      "app:sale_sail:mail.use",
+      "app:sale_sail:viewAll",
+      "app:sale_sail:assign",
+      "app:sale_sail:offers.approve",
+      "app:sale_sail:mail.approve"
     ],
     "app:sale_sail:inbound_agent": [
       "app:sale_sail:inbound.receive"

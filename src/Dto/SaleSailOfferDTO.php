@@ -7,7 +7,7 @@ namespace TinyTickets\Dto;
 /** A priced offer snapshot linked to a Sale Sail lead and/or opportunity. */
 final class SaleSailOfferDTO
 {
-    public const STATUSES = ['draft', 'prepared', 'sent', 'accepted', 'declined', 'superseded'];
+    public const STATUSES = ['draft', 'pending_approval', 'changes_requested', 'prepared', 'sent', 'accepted', 'declined', 'superseded'];
 
     public function __construct(
         public string $id,
@@ -21,6 +21,11 @@ final class SaleSailOfferDTO
         public string $notes,
         public string $createdAt,
         public string $updatedAt,
+        public ?string $submittedById = null,
+        public ?string $submittedAt = null,
+        public ?string $decidedById = null,
+        public ?string $decidedAt = null,
+        public string $decisionNote = '',
     ) {
     }
 
@@ -40,6 +45,11 @@ final class SaleSailOfferDTO
             (string) ($data['notes'] ?? ''),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $n('submittedById'),
+            $n('submittedAt'),
+            $n('decidedById'),
+            $n('decidedAt'),
+            (string) ($data['decisionNote'] ?? ''),
         );
     }
 
@@ -58,6 +68,11 @@ final class SaleSailOfferDTO
             'notes' => $this->notes,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'submittedById' => $this->submittedById,
+            'submittedAt' => $this->submittedAt,
+            'decidedById' => $this->decidedById,
+            'decidedAt' => $this->decidedAt,
+            'decisionNote' => $this->decisionNote,
         ];
     }
 }

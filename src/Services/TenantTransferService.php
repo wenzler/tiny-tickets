@@ -1063,6 +1063,12 @@ final class TenantTransferService
                         if (array_key_exists('opportunityId', $raw)) {
                             $raw['opportunityId'] = $sailMap($raw['opportunityId'], $sailIdMaps['saleSailOpportunities']);
                         }
+                        if (array_key_exists('submittedById', $raw)) {
+                            $raw['submittedById'] = $this->mapId($raw['submittedById'], $userMap);
+                        }
+                        if (array_key_exists('decidedById', $raw)) {
+                            $raw['decidedById'] = $this->mapId($raw['decidedById'], $userMap);
+                        }
                         break;
                     case 'saleSailActivities':
                         if (array_key_exists('leadId', $raw)) {
@@ -1096,6 +1102,12 @@ final class TenantTransferService
                         }
                         $raw['leaseToken'] = null;
                         $raw['leaseExpiresAt'] = null;
+                        if (array_key_exists('submittedById', $raw)) {
+                            $raw['submittedById'] = $this->mapId($raw['submittedById'], $userMap);
+                        }
+                        if (array_key_exists('decidedById', $raw)) {
+                            $raw['decidedById'] = $this->mapId($raw['decidedById'], $userMap);
+                        }
                         break;
                 }
                 $rows[] = $raw;

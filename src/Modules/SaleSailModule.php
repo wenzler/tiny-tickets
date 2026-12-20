@@ -41,6 +41,8 @@ final class SaleSailModule implements ModuleInterface
         $router->delete('/api/sale-sail/leads/{id}', fn (Request $r, array $p) => $controller->deleteLead($r, $p));
         $router->post('/api/sale-sail/leads/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->leadChecklist($r, $p));
         $router->post('/api/sale-sail/leads/{id}/transfer', fn (Request $r, array $p) => $controller->transferLead($r, $p));
+        $router->post('/api/sale-sail/leads/{id}/claim', fn (Request $r, array $p) => $controller->claimLead($r, $p));
+        $router->post('/api/sale-sail/leads/{id}/assign', fn (Request $r, array $p) => $controller->assignLead($r, $p));
 
         $router->get('/api/sale-sail/opportunities', fn (Request $r, array $p = []) => $controller->opportunities($r));
         $router->post('/api/sale-sail/opportunities', fn (Request $r, array $p = []) => $controller->createOpportunity($r));
@@ -49,11 +51,16 @@ final class SaleSailModule implements ModuleInterface
         $router->delete('/api/sale-sail/opportunities/{id}', fn (Request $r, array $p) => $controller->deleteOpportunity($r, $p));
         $router->post('/api/sale-sail/opportunities/{id}/checklist/{itemId}', fn (Request $r, array $p) => $controller->opportunityChecklist($r, $p));
         $router->post('/api/sale-sail/opportunities/{id}/transfer', fn (Request $r, array $p) => $controller->transferOpportunity($r, $p));
+        $router->post('/api/sale-sail/opportunities/{id}/claim', fn (Request $r, array $p) => $controller->claimOpportunity($r, $p));
+        $router->post('/api/sale-sail/opportunities/{id}/assign', fn (Request $r, array $p) => $controller->assignOpportunity($r, $p));
 
         $router->get('/api/sale-sail/offers', fn (Request $r, array $p = []) => $controller->offers($r));
         $router->post('/api/sale-sail/offers', fn (Request $r, array $p = []) => $controller->createOffer($r));
         $router->patch('/api/sale-sail/offers/{id}', fn (Request $r, array $p) => $controller->updateOffer($r, $p));
         $router->delete('/api/sale-sail/offers/{id}', fn (Request $r, array $p) => $controller->deleteOffer($r, $p));
+        $router->post('/api/sale-sail/offers/{id}/submit', fn (Request $r, array $p) => $controller->submitOffer($r, $p));
+        $router->post('/api/sale-sail/offers/{id}/approve', fn (Request $r, array $p) => $controller->approveOffer($r, $p));
+        $router->post('/api/sale-sail/offers/{id}/request-changes', fn (Request $r, array $p) => $controller->requestChangesOffer($r, $p));
 
         $router->get('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->companies($r));
         $router->post('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->createCompany($r));
@@ -88,6 +95,9 @@ final class SaleSailModule implements ModuleInterface
         $router->patch('/api/sale-sail/mail/messages/{id}', fn (Request $r, array $p) => $controller->updateMailDraft($r, $p));
         $router->post('/api/sale-sail/mail/messages/{id}/send', fn (Request $r, array $p) => $controller->sendMailMessage($r, $p));
         $router->post('/api/sale-sail/mail/messages/{id}/retry', fn (Request $r, array $p) => $controller->retryMailMessage($r, $p));
+        $router->post('/api/sale-sail/mail/messages/{id}/submit', fn (Request $r, array $p) => $controller->submitMailMessage($r, $p));
+        $router->post('/api/sale-sail/mail/messages/{id}/approve', fn (Request $r, array $p) => $controller->approveMailMessage($r, $p));
+        $router->post('/api/sale-sail/mail/messages/{id}/request-changes', fn (Request $r, array $p) => $controller->requestChangesMailMessage($r, $p));
         $router->get('/api/sale-sail/agent/mail/queues', fn (Request $r, array $p = []) => $controller->mailAgentQueues($r));
         $router->post('/api/sale-sail/agent/mail/lease', fn (Request $r, array $p = []) => $controller->leaseMail($r));
         $router->post('/api/sale-sail/agent/mail/messages/{id}/ack', fn (Request $r, array $p) => $controller->ackMail($r, $p));

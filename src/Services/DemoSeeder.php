@@ -1935,6 +1935,12 @@ final class DemoSeeder
                 notes: 'Earlier indication before adding out-of-hours cover and quarterly reviews.',
                 createdAt: $now, updatedAt: $now
             ));
+            $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
+                id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadNew->id, opportunityId: null,
+                title: 'Harbour Logistics — discovery offer', amount: 24000.0, currency: 'EUR', status: 'pending_approval',
+                notes: 'Prepared by the demo sales rep for manager approval.',
+                createdAt: $now, updatedAt: $now, submittedById: $ownerId, submittedAt: $now,
+            ));
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
@@ -1985,6 +1991,23 @@ final class DemoSeeder
                 leaseToken: null, leaseExpiresAt: null, sentAt: $now, receivedAt: null, createdAt: $now, updatedAt: $now
             );
             $this->app->saleSailRepo->saveMailMessage($outboundMessage);
+            $pendingMessage = new SaleSailMailMessageDTO(
+                id: Ids::new('sse'), tenantId: $tenantId, threadId: $mailThread->id,
+                accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                direction: 'outbound', status: 'pending_approval', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                fromName: $mailAccount?->name ?? 'Sale Sail', toEmails: [$contactA->email], ccEmails: [],
+                subject: 'Re: Discovery follow-up — Harbour Logistics',
+                bodyText: "Hi Priya,\n\nThe information pack is attached. Would Thursday morning work for a short follow-up call?\n\nBest regards",
+                messageId: '', inReplyTo: $inboundMessage->messageId, references: $inboundMessage->messageId,
+                ownerId: $ownerId, source: 'manual', error: null, transport: null, attempts: 0,
+                leaseToken: null, leaseExpiresAt: null, sentAt: null, receivedAt: null, createdAt: $now, updatedAt: $now,
+                submittedById: $ownerId, submittedAt: $now,
+            );
+            $this->app->saleSailRepo->saveMailMessage($pendingMessage);
+            $mailThread->messageCount = 3;
+            $mailThread->lastMessageAt = $now;
+            $mailThread->updatedAt = $now;
+            $this->app->saleSailRepo->saveMailThread($mailThread);
             try {
                 $this->app->attachmentService->storeBytes(
                     $this->ctx,

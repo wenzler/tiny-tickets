@@ -23,7 +23,8 @@ final class SaleSailController
 
     public function overview(Request $request): Response
     {
-        return Response::json(['data' => $this->saleSail->overview($this->auth->requireContext())]);
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->overview($ctx, $this->query($request, ['ownerId', 'owner']))]);
     }
 
     public function checklist(Request $request): Response
@@ -62,7 +63,7 @@ final class SaleSailController
     public function leads(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->leads($ctx, $this->query($request, ['status', 'search', 'q']))]);
+        return Response::json(['data' => $this->saleSail->leads($ctx, $this->query($request, ['status', 'search', 'q', 'reminder', 'ownerId', 'owner']))]);
     }
 
     public function createLead(Request $request): Response
@@ -104,7 +105,7 @@ final class SaleSailController
     public function opportunities(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->opportunities($ctx, $this->query($request, ['stage', 'search', 'q']))]);
+        return Response::json(['data' => $this->saleSail->opportunities($ctx, $this->query($request, ['stage', 'search', 'q', 'ownerId', 'owner']))]);
     }
 
     public function createOpportunity(Request $request): Response
@@ -165,6 +166,48 @@ final class SaleSailController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->saleSail->deleteOffer($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function submitOffer(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->submitOffer($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function approveOffer(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->approveOffer($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function requestChangesOffer(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->requestChangesOffer($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function claimLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->claimLead($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function assignLead(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->assignLead($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function claimOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->claimOpportunity($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function assignOpportunity(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->assignOpportunity($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function companies(Request $request): Response
@@ -254,7 +297,7 @@ final class SaleSailController
     public function reports(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->reports($ctx)]);
+        return Response::json(['data' => $this->saleSail->reports($ctx, $this->query($request, ['ownerId', 'owner']))]);
     }
 
     public function inbound(Request $request): Response
@@ -281,7 +324,7 @@ final class SaleSailController
     public function mailThreads(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->mail->threads($ctx, $this->query($request, ['leadId', 'opportunityId', 'companyId', 'contactId', 'status']))]);
+        return Response::json(['data' => $this->mail->threads($ctx, $this->query($request, ['leadId', 'opportunityId', 'companyId', 'contactId', 'status', 'ownerId', 'owner']))]);
     }
 
     public function showMailThread(Request $request, array $params): Response
@@ -307,6 +350,21 @@ final class SaleSailController
     public function retryMailMessage(Request $request, array $params): Response
     {
         return Response::json(['data' => $this->mail->retryMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function submitMailMessage(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->submitMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function approveMailMessage(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->approveMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function requestChangesMailMessage(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->requestChangesMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function mailAgentQueues(Request $request): Response

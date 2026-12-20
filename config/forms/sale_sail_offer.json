@@ -1,33 +1,18 @@
 {
   "id": "sale_sail_offer",
   "title": "Price offer",
-  "description": "Record a priced offer snapshot for this lead/opportunity and keep the price history visible.",
+  "description": "Record a priced offer snapshot for this lead/opportunity. Drafts are prepared by reps and submitted to a sales manager for approval; the full price history stays visible.",
   "submitLabel": "Save offer",
   "fields": [
     {
       "name": "title",
       "label": "Offer title",
       "type": "text",
-      "col": 8,
+      "col": 12,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
       "placeholder": "Managed Service Desk — initial offer"
-    },
-    {
-      "name": "status",
-      "label": "Status",
-      "type": "select",
-      "col": 4,
-      "default": "draft",
-      "options": [
-        { "value": "draft", "label": "Draft" },
-        { "value": "prepared", "label": "Prepared" },
-        { "value": "sent", "label": "Sent" },
-        { "value": "accepted", "label": "Accepted" },
-        { "value": "declined", "label": "Declined" },
-        { "value": "superseded", "label": "Superseded" }
-      ]
     },
     {
       "name": "amount",

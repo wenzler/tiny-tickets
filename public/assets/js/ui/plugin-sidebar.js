@@ -357,6 +357,7 @@ export function renderWorkPlazaSidebar(shell, active = 'offerings') {
 
 /** Sale Sail CRM app navigation tree. */
 export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '', leadLabel = '' } = {}) {
+  const canApprove = store.can('app:sale_sail:offers.approve') || store.can('app:sale_sail:mail.approve');
   const groups = [
     { label: 'Pipeline', icon: 'bi-briefcase', links: [
       { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },
@@ -367,6 +368,7 @@ export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '', lead
       { key: 'pipeline', href: '#/sale-sail/pipeline', label: 'Opportunities', icon: 'bi-graph-up-arrow' },
       { key: 'companies', href: '#/sale-sail/companies', label: 'Companies & contacts', icon: 'bi-buildings' },
       { key: 'mail', href: '#/sale-sail/mail', label: 'Mail', icon: 'bi-envelope-paper' },
+      ...(canApprove ? [{ key: 'approvals', href: '#/sale-sail/approvals', label: 'Approvals', icon: 'bi-check2-square' }] : []),
       { key: 'activities', href: '#/sale-sail/activities', label: 'Activities', icon: 'bi-activity' },
     ] },
     { label: 'Tiny Tickets & insight', icon: 'bi-ticket-perforated', links: [
@@ -429,6 +431,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     else if (path.startsWith('/sale-sail/pipeline') || path.startsWith('/sale-sail/opportunities')) active = 'pipeline';
     else if (path.startsWith('/sale-sail/companies')) active = 'companies';
     else if (path.startsWith('/sale-sail/mail')) active = 'mail';
+    else if (path.startsWith('/sale-sail/approvals')) active = 'approvals';
     else if (path.startsWith('/sale-sail/activities')) active = 'activities';
     else if (path.startsWith('/sale-sail/customers')) active = 'customers';
     else if (path.startsWith('/sale-sail/reports')) active = 'reports';
