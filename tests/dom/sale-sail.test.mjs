@@ -1293,6 +1293,8 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
   document.querySelector('[data-sale-sail-cold-next]').click();
   await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_2"]'));
+  const scrollCalls = [];
+  window.scrollTo = (...args) => scrollCalls.push(args);
   document.querySelector('[data-sale-sail-cold-notes]').value = 'Call back after board meeting';
   document.querySelector('[data-sale-sail-cold-interest]').value = 'Needs pricing approval';
   document.querySelector('[data-sale-sail-callback-preset="60"]').click();
@@ -1303,6 +1305,8 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   assert.equal(outcomes[0].payload.interest, 'Needs pricing approval');
   assert.equal(outcomes[0].payload.nextActionType, 'call');
   assert.ok(Date.parse(outcomes[0].payload.callbackAt) > Date.now());
+  await waitFor(() => scrollCalls.length === 1);
+  assert.deepEqual(scrollCalls[0], [0, 0], 'moving to the next cold-call contact scrolls back to the top');
 
   await waitFor(() => document.querySelector('[data-sale-sail-cold-lead="ssl_1"]'));
   document.querySelector('[data-sale-sail-cold-called]').click();

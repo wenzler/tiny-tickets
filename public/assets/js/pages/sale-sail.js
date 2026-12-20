@@ -1710,6 +1710,13 @@ async function renderColdCalling(shell) {
     if (!Number.isFinite(waitMs) || waitMs < 0 || waitMs > 15 * 60 * 1000) return;
     waitTimer = window.setTimeout(() => { void load(); }, Math.max(1000, waitMs + 800));
   };
+  const scrollToTop = () => {
+    try {
+      window.scrollTo(0, 0);
+    } catch {
+      // Non-browser DOM test environments may not implement scrolling.
+    }
+  };
   const captureDraft = (leadId) => {
     const card = shell.contentEl.querySelector('[data-sale-sail-cold-calling]');
     if (!card) return;
@@ -1772,9 +1779,11 @@ async function renderColdCalling(shell) {
         const count = (queue.items || []).length;
         index = wasOverride ? 0 : Math.max(0, Math.min(index, Math.max(0, count - 1)));
         draw();
+        scrollToTop();
         scheduleWaitRefresh();
       } else {
         await load(wasOverride ? 0 : null);
+        scrollToTop();
       }
     } catch (error) {
       showError(error, 'Call not saved');
