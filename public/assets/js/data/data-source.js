@@ -334,6 +334,16 @@ export class HttpDataSource {
     return (await this.http.patch(`/mail-queues/${encodeURIComponent(id)}`, payload)).data;
   }
 
+  async exportMailAccounts(format = 'csv') {
+    return this.http.download(`/mail-accounts/export?format=${encodeURIComponent(format)}`);
+  }
+
+  async importMailAccounts(file) {
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'mail-accounts.csv');
+    return (await this.http.upload('/mail-accounts/import', fd)).data;
+  }
+
   async listMailAgents() {
     return this.http.get('/mail-agents');
   }

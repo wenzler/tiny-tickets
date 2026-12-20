@@ -60,7 +60,7 @@ The same provider contract is available over HTTP so a standalone Work Plaza bac
 
 Administration is master/tenant-admin only. Tenant administration covers Users & roles, Authentication (local/LDAP backend switching, directory connection/test, AD group → role mappings), Workspace settings, Apps & enablement and Messaging:
 
-- **Messaging → Mail accounts & delivery agents** — central sender/mailbox identities, capabilities, default flags and agent heartbeats.
+- **Messaging → Mail accounts & delivery agents** — central sender/mailbox identities, capabilities, default flags, bulk CSV/JSON import/export and agent heartbeats.
 - **Messaging → Outbox & email log** — delivery queue, attempts, failures, bounces and retries.
 - **Messaging → Notification bindings** — Tiny Tickets default mail account and support-queue mail/inbound bindings ([`/admin/notification-settings`], Tiny Tickets app-owned route in Administration shell).
 - **Messaging → Sale Sail mail** — Sale Sail-contributed setup section (`#/admin/sale-sail/mail`) for the default shared mail account, allowed inbound domains, unknown-sender policy, known prospect domains/companies and Sale Sail mail-agent heartbeats.

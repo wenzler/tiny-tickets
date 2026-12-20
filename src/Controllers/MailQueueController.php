@@ -38,4 +38,27 @@ final class MailQueueController
         $queue = $this->queues->update($ctx, (string) $params['id'], $request->json());
         return Response::json(['data' => $queue->toArray()]);
     }
+
+    public function export(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $format = strtolower(trim((string) ($request->queryString('format', 'csv') ?? 'csv')));
+        $result = $this->queues->export($ctx, $format);
+        return new Response(200, [
+            'Content-Type' => $result['contentType'],
+            'Content-Disposition' => 'attachment; filename="' . $result['filename'] . '"',
+            'Cache-Control' => 'no-store',
+        ], $result['content']);
+    }
+
+    public function import(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $file = $request->file('file');
+        if ($file === null) {
+            throw \TinyTickets\Core\HttpException::validation(['file' => 'Choose a CSV or JSON file to import.']);
+        }
+        $dryRun = $request->formValue('dryRun', '') === '1';
+        return Response::json(['data' => $this->queues->import($ctx, $file, $dryRun)]);
+    }
 }

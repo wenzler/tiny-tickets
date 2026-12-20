@@ -10833,6 +10833,115 @@ test('mail accounts, support queue bindings and per-queue/default notification r
     $app->supportQueueService->update($tctx, $networkGroup->id, ['routingStrategy' => $originalStrategy, 'mailAccountId' => '', 'inboundEnabled' => false]);
 });
 
+test('mail accounts support bulk CSV/JSON export and import with validation, defaults and permissions', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tctx = $app->auth->contextForUser($tenantAdmin);
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $tctx->tenant->id;
+    $existing = $app->mailQueueService->create($tctx, [
+        'name' => 'Bulk Existing ' . $tag,
+        'email' => 'bulk.existing.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => false, 'isDefault' => false,
+    ]);
+    $csv = "name,email,enabled,isDefault,outboundEnabled,inboundEnabled\n"
+        . "Bulk Imported One {$tag},bulk.one.{$tag}@northwind.example,yes,false,true,true\n"
+        . "Bulk Updated Existing {$tag},bulk.existing.{$tag}@northwind.example,true,false,1,1\n"
+        . "Bulk Imported Default {$tag},bulk.default.{$tag}@northwind.example,1,1,1,0\n"
+        . "Broken Row,not-an-email,true,false,true,false\n";
+    expectHttp(fn () => $app->mailQueueService->importContents($requesterCtx, $csv), 403, 'forbidden');
+    expectHttp(fn () => $app->mailQueueService->export($requesterCtx, 'csv'), 403, 'forbidden');
+    expectHttp(fn () => $app->mailQueueService->export($tctx, 'xml'), 422, 'validation_failed');
+    expectHttp(fn () => $app->mailQueueService->importContents($tctx, ''), 422, 'validation_failed');
+    expectHttp(fn () => $app->mailQueueService->importContents($tctx, "name,enabled\nNo email,true\n"), 422, 'validation_failed');
+    expectHttp(fn () => $app->mailQueueService->importContents($tctx, '{bad json'), 422, 'validation_failed');
+
+    $imported = $app->mailQueueService->importContents($tctx, $csv, 'accounts.csv');
+    same('csv', $imported['format']);
+    same(4, $imported['total']);
+    same(2, $imported['created'], 'two new accounts created from CSV');
+    same(1, $imported['updated'], 'existing account matched by email updated');
+    same(1, $imported['skipped'], 'invalid row skipped');
+    same(1, $imported['errorCount']);
+    same(5, $imported['errors'][0]['row'] ?? null, 'CSV row error reports source line number');
+    ok(isset($imported['errors'][0]['fields']['email']));
+    $rows = [];
+    foreach ($app->mailQueuesRepo->forTenant($tenantId) as $row) {
+        $rows[$row->email] = $row;
+    }
+    $one = $rows['bulk.one.' . $tag . '@northwind.example'] ?? null;
+    ok($one !== null && $one->enabled && $one->outboundEnabled && $one->inboundEnabled && !$one->isDefault, 'CSV import creates account with parsed flags');
+    $updated = $rows['bulk.existing.' . $tag . '@northwind.example'] ?? null;
+    ok($updated !== null && $updated->id === $existing->id && $updated->name === 'Bulk Updated Existing ' . $tag && $updated->inboundEnabled, 'CSV import updates existing account by email preserving id');
+    $default = $rows['bulk.default.' . $tag . '@northwind.example'] ?? null;
+    ok($default !== null && $default->isDefault, 'imported account can become default');
+    same(1, count(array_filter($app->mailQueuesRepo->forTenant($tenantId), static fn ($q): bool => $q->isDefault)), 'import keeps a single default account');
+
+    $csvExport = $app->mailQueueService->export($tctx, 'csv');
+    same('text/csv; charset=utf-8', $csvExport['contentType']);
+    ok(str_starts_with($csvExport['filename'], 'mail-accounts-'));
+    ok(str_ends_with($csvExport['filename'], '.csv'));
+    $exportLines = preg_split('/\r\n|\n|\r/', trim($csvExport['content'])) ?: [];
+    same('name,email,enabled,isDefault,outboundEnabled,inboundEnabled', $exportLines[0] ?? null, 'CSV export has portable header');
+    ok(count($exportLines) >= 3, 'CSV export includes tenant mail accounts');
+    ok(str_contains($csvExport['content'], 'bulk.one.' . $tag . '@northwind.example'), 'CSV export includes imported account');
+    ok(!str_contains($csvExport['content'], 'password') && !str_contains($csvExport['content'], $tenantId), 'CSV export omits credentials and internal ids');
+
+    $jsonExport = $app->mailQueueService->export($tctx, 'json');
+    same('application/json; charset=utf-8', $jsonExport['contentType']);
+    $decodedExport = json_decode($jsonExport['content'], true);
+    same('tiny-tickets-mail-accounts', $decodedExport['format'] ?? null);
+    ok(is_array($decodedExport['accounts'] ?? null) && count($decodedExport['accounts']) >= 3, 'JSON export lists accounts');
+    $exportedOne = null;
+    foreach ($decodedExport['accounts'] as $accountRow) {
+        if (($accountRow['email'] ?? '') === 'bulk.one.' . $tag . '@northwind.example') { $exportedOne = $accountRow; break; }
+    }
+    ok($exportedOne !== null && $exportedOne['inboundEnabled'] === true && array_key_exists('isDefault', $exportedOne), 'JSON export uses portable boolean fields');
+
+    $reimport = $app->mailQueueService->importContents($tctx, $csv, 'accounts.csv');
+    same(0, $reimport['created'], 're-import creates no duplicates');
+    same(3, $reimport['updated']);
+    same(1, $reimport['skipped']);
+
+    $jsonImport = json_encode(['accounts' => [
+        ['name' => 'Bulk One Updated ' . $tag, 'email' => 'bulk.one.' . $tag . '@northwind.example', 'enabled' => false, 'isDefault' => false, 'outboundEnabled' => true, 'inboundEnabled' => false],
+        ['name' => 'Bulk JSON New ' . $tag, 'email' => 'bulk.json.' . $tag . '@northwind.example', 'enabled' => 'yes', 'outboundEnabled' => 'on', 'inboundEnabled' => 'no'],
+    ]]);
+    $fromJson = $app->mailQueueService->importContents($tctx, (string) $jsonImport, 'accounts.json');
+    same('json', $fromJson['format']);
+    same(1, $fromJson['created']);
+    same(1, $fromJson['updated']);
+    same(0, $fromJson['skipped']);
+    $updatedOne = $app->mailQueuesRepo->findByEmail($tenantId, 'bulk.one.' . $tag . '@northwind.example');
+    ok($updatedOne !== null && $updatedOne->enabled === false && $updatedOne->name === 'Bulk One Updated ' . $tag, 'JSON import updates flags and name');
+    $jsonNew = $app->mailQueuesRepo->findByEmail($tenantId, 'bulk.json.' . $tag . '@northwind.example');
+    ok($jsonNew !== null && $jsonNew->enabled && $jsonNew->outboundEnabled && !$jsonNew->inboundEnabled, 'JSON import parses string booleans');
+
+    $dry = $app->mailQueueService->importContents($tctx, "name,email\nDry Run {$tag},bulk.dry.{$tag}@northwind.example\n", 'dry.csv', true);
+    same(true, $dry['dryRun']);
+    same(1, $dry['created']);
+    same(null, $app->mailQueuesRepo->findByEmail($tenantId, 'bulk.dry.' . $tag . '@northwind.example'), 'dry run does not write accounts');
+
+    $tmpImport = sys_get_temp_dir() . '/tt-mail-import-' . $tag . '.csv';
+    file_put_contents($tmpImport, "name,email\nFile Import {$tag},bulk.file.{$tag}@northwind.example\n");
+    try {
+        expectHttp(fn () => $app->mailQueueService->import($tctx, ['name' => 'accounts.csv', 'tmp_name' => $tmpImport, 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0]), 422, 'validation_failed');
+        $fileResult = $app->mailQueueService->import($tctx, ['name' => 'accounts.csv', 'tmp_name' => $tmpImport, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpImport)]);
+        same(1, $fileResult['created'], 'uploaded file import creates account');
+        ok($app->mailQueuesRepo->findByEmail($tenantId, 'bulk.file.' . $tag . '@northwind.example') !== null);
+    } finally {
+        @unlink($tmpImport);
+    }
+
+    $token = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Mail export ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $exportHttp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/mail-accounts/export', ['format' => 'json'], ['authorization' => 'Bearer ' . $token]));
+    $app->auth->setRequest(null);
+    same(200, $exportHttp->status);
+    ok(str_contains((string) ($exportHttp->headers['Content-Type'] ?? ''), 'application/json'));
+    ok(str_contains((string) ($exportHttp->headers['Content-Disposition'] ?? ''), 'attachment; filename="mail-accounts-'));
+    $httpJson = json_decode((string) $exportHttp->data, true);
+    ok(is_array($httpJson['accounts'] ?? null) && count($httpJson['accounts']) >= 3, 'HTTP export route returns account JSON download');
+});
+
 test('service catalogue items define forms, eligibility and snapshots; round-trip through tenant transfer and deletion', function () use ($app, &$adminCtx, &$requesterCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;

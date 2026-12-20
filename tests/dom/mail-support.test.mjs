@@ -82,6 +82,69 @@ test('Mail delivery page uses account/agent terminology, capabilities and defaul
   assert.match(text, /Default/);
   const addButton = document.querySelector('[data-action="add-queue"]');
   assert.ok(addButton && addButton.textContent.includes('Add mail account'));
+  assert.ok(document.querySelector('[data-action="import-queues"]'), 'bulk import button exists');
+  assert.ok(document.querySelector('[data-action="export-queues"]'), 'bulk export button exists');
+});
+
+test('Mail accounts page exports CSV and bulk imports accounts with summary and row errors', async () => {
+  let listCalls = 0;
+  let exportedFormat = null;
+  let importedFile = null;
+  const rows = [...accountRows];
+  stubDataSource({
+    listMailQueues: async () => { listCalls++; return { total: rows.length, rows: [...rows] }; },
+    listMailAgents: async () => ({ total: 0, rows: [] }),
+    exportMailAccounts: async (format) => {
+      exportedFormat = format;
+      return { blob: new Blob(['name,email\nNorthwind notifications,no-reply@northwind.example\n'], { type: 'text/csv' }), filename: 'mail-accounts-2026-12-20.csv' };
+    },
+    importMailAccounts: async (file) => {
+      importedFile = file;
+      rows.push({ id: 'mq_imported', name: 'Imported Sales', email: 'sales@northwind.example', enabled: true, isDefault: false, outboundEnabled: true, inboundEnabled: true });
+      return {
+        format: 'csv', total: 3, created: 1, updated: 1, skipped: 1,
+        errors: [{ row: 4, fields: { email: 'Enter a valid mailbox email address.' }, message: 'Enter a valid mailbox email address.' }],
+        errorCount: 1, dryRun: false,
+      };
+    },
+  });
+  const originalCreate = window.URL.createObjectURL;
+  const originalRevoke = window.URL.revokeObjectURL;
+  window.URL.createObjectURL = () => 'blob:mail-export';
+  window.URL.revokeObjectURL = () => {};
+  const anchorClick = dom.window.HTMLAnchorElement.prototype.click;
+  let clickedDownload = null;
+  dom.window.HTMLAnchorElement.prototype.click = function stubAnchorClick() { clickedDownload = this.download; };
+  try {
+    await renderMailPage({ query: {}, params: {}, isCurrent: () => true });
+    await waitFor(() => document.querySelector('#mail-queues-table'));
+    assert.equal(listCalls, 1);
+
+    document.querySelector('[data-action="export-queues"]').click();
+    await waitFor(() => exportedFormat === 'csv');
+    await waitFor(() => clickedDownload === 'mail-accounts-2026-12-20.csv');
+
+    document.querySelector('[data-action="import-queues"]').click();
+    const modal = await waitFor(() => document.querySelector('.modal.show'));
+    assert.match(modal.textContent, /Upload a CSV or JSON file of mail accounts/);
+    assert.match(modal.textContent, /name, email, enabled, isDefault, outboundEnabled, inboundEnabled/);
+    const file = new File(['name,email\nImported Sales,sales@northwind.example\n'], 'accounts.csv', { type: 'text/csv' });
+    Object.defineProperty(modal.querySelector('[data-mail-import-file]'), 'files', { value: [file], configurable: true });
+    modal.querySelector('[data-mail-import-submit]').click();
+    await waitFor(() => importedFile === file);
+    const resultEl = await waitFor(() => {
+      const el = modal.querySelector('[data-mail-import-result]');
+      return el && /Processed 3 rows/.test(el.textContent) ? el : null;
+    });
+    assert.match(resultEl.textContent, /1 created, 1 updated, 1 skipped/);
+    assert.match(resultEl.textContent, /Row 4: Enter a valid mailbox email address/);
+    await waitFor(() => listCalls >= 2);
+    await waitFor(() => document.querySelector('#mail-queues-table')?.textContent.includes('Imported Sales'));
+  } finally {
+    window.URL.createObjectURL = originalCreate;
+    window.URL.revokeObjectURL = originalRevoke;
+    dom.window.HTMLAnchorElement.prototype.click = anchorClick;
+  }
 });
 
 test('Teams & groups page edits shared identity via team form without routing strategy/mail fields', async () => {
