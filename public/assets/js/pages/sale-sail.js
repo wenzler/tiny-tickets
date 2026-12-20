@@ -15,9 +15,17 @@ import { pageErrorHtml } from '../ui/page-error.js';
 const LEAD_STATUS_TONES = { new: 'info', working: 'primary', qualified: 'success', converted: 'dark', disqualified: 'secondary' };
 const LEAD_RATING_TONES = { hot: 'danger', warm: 'warning', cold: 'info' };
 const STAGE_TONES = { prospecting: 'info', qualification: 'primary', proposal: 'warning', negotiation: 'primary', won: 'success', lost: 'secondary' };
-const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other' };
+const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
 const ACTION_TYPES = [['call', 'Call'], ['email', 'Email'], ['info_email', 'Send info email'], ['offering', 'Send offering'], ['follow_up', 'Follow-up'], ['meeting', 'Meeting']];
+let pendingPrepLeadId = '';
+const SAMPLE_COLD_CALL_TABLE = [
+  { companyName: 'Northwind Manufacturing', contactName: 'Elena Fischer', email: 'elena.fischer@northwind-mfg.example', phone: '+44 20 7946 0301', jobTitle: 'Head of IT', interest: 'Slow ticket triage across two sites', callReason: 'Show how a shared service desk cuts response time', currentSolution: 'Shared mailbox and spreadsheets', stakeholders: 'CFO and Site Manager', bestCallTime: 'Tue-Thu 09:00-11:00', notes: 'Sample test contact for cold-call practice.' },
+  { companyName: 'Blue Harbour Clinics', contactName: 'Marcus Webb', email: 'marcus.webb@blueharbour.example', phone: '+44 20 7946 0302', jobTitle: 'Operations Manager', interest: 'Needs after-hours support cover', callReason: 'Discuss out-of-hours service desk cover', currentSolution: 'In-house IT generalist', stakeholders: 'Practice Manager', bestCallTime: 'Mon-Wed 14:00-16:00', notes: 'Sample test contact for cold-call practice.' },
+  { companyName: 'Kestrel Freight', contactName: 'Aisha Rahman', email: 'aisha.rahman@kestrel.example', phone: '+44 20 7946 0303', jobTitle: 'IT Manager', interest: 'Wants to compare managed service providers', callReason: 'Offer a quick comparison for their current support', currentSolution: 'Regional MSP contract due for renewal', stakeholders: 'Procurement and Finance', bestCallTime: 'Thu-Fri 10:00-12:00', notes: 'Sample test contact for cold-call practice.' },
+  { companyName: 'Orchard & Vale Legal', contactName: 'Tom Bennett', email: 'tom.bennett@orchardvale.example', phone: '+44 20 7946 0304', jobTitle: 'Practice Director', interest: 'Concerned about document and email security', callReason: 'Talk through secure managed IT for legal teams', currentSolution: 'Break-fix IT provider', stakeholders: 'Managing Partner', bestCallTime: 'Tue 08:30-10:00', notes: 'Sample test contact for cold-call practice.' },
+  { companyName: 'Cedar Retail Group', contactName: 'Sofia Martins', email: 'sofia.martins@cedarretail.example', phone: '+44 20 7946 0305', jobTitle: 'Finance Director', interest: 'Budget planning for next year IT support', callReason: 'Share predictable per-user support pricing', currentSolution: 'Ad-hoc support invoices', stakeholders: 'CEO and Store Ops', bestCallTime: 'Wed 11:00-13:00', notes: 'Sample test contact for cold-call practice.' },
+];
 
 function titleCase(value) {
   return String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -92,7 +100,7 @@ function resolveRoute(ctx) {
 
 // --- Modals & actions -------------------------------------------------------
 
-async function openLeadModal(lead, onSaved) {
+async function openLeadModal(lead, onSaved, presets = {}) {
   const values = lead ? {
     companyName: lead.companyName, contactName: lead.contactName, email: lead.email, phone: lead.phone,
     jobTitle: lead.jobTitle, source: lead.source, status: lead.status === 'converted' ? 'qualified' : lead.status,
@@ -101,7 +109,7 @@ async function openLeadModal(lead, onSaved) {
     nextActionAt: toInputDateTime(lead.nextActionAt), notes: lead.notes, interest: lead.interest || '',
     bestCallTime: lead.bestCallTime || '', callAttempts: lead.callAttempts ?? 0, doNotCall: Boolean(lead.doNotCall),
     currentSolution: lead.currentSolution || '', stakeholders: lead.stakeholders || '',
-  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0 };
+  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, ...presets };
   try {
     const saved = await openFormModal({
       title: lead ? `Edit lead — ${lead.companyName}` : 'New lead',
@@ -113,6 +121,7 @@ async function openLeadModal(lead, onSaved) {
         : dataSource.createSaleSailLead(payload)),
     });
     if (saved) {
+      if (!lead && saved.id) pendingPrepLeadId = saved.id;
       toast(lead ? 'Lead updated.' : 'Lead created.', { type: 'success', title: 'Sale Sail' });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
@@ -261,7 +270,16 @@ function checklistFieldHtml(item, field, readonly, prefix) {
   return `<div class="col-md-6 ${type === 'textarea' || type === 'url' ? 'col-12' : ''}"><div>${label}${control}</div></div>`;
 }
 
-function checklistHtml(state, { readonly = false, attrs = '', label = 'Cold-call-to-sale assistant' } = {}) {
+function checklistSummaryText(item) {
+  const fields = Array.isArray(item.fields) ? item.fields : [];
+  if (!fields.length) return item.hint || 'Click to view';
+  const filled = fields.filter((field) => String(field.value ?? '').trim() !== '').map((field) => `${field.label || field.key}: ${field.value}`);
+  if (filled.length) return filled.join(' · ');
+  const missing = fields.filter((field) => field.required).map((field) => field.label || field.key);
+  return missing.length ? `Missing: ${missing.join(', ')}` : 'Optional details not filled';
+}
+
+function checklistHtml(state, { readonly = false, attrs = '', label = 'Prep assistant', prompt = '' } = {}) {
   const items = Array.isArray(state?.items) ? state.items : [];
   const phases = [];
   for (const item of items) {
@@ -274,40 +292,65 @@ function checklistHtml(state, { readonly = false, attrs = '', label = 'Cold-call
   const done = Number(state?.done ?? 0);
   const total = Number(state?.total ?? items.length);
   const complete = Boolean(state?.complete);
-  const phaseHtml = phases.map((group) => `<div class="mb-3">
+  const phaseHtml = phases.map((group) => `<div class="mb-2">
     <div class="tt-tree-label small text-uppercase text-body-secondary mb-1">${escapeHtml(group.phase)}</div>
     ${group.items.map((item) => {
       const id = `sale-step-${String(attrs || 'x').replace(/[^a-z0-9_-]/gi, '')}-${item.id}`;
       const fields = Array.isArray(item.fields) ? item.fields : [];
-      const fieldsHtml = fields.length ? `<div class="row g-2 ms-1 ms-md-4 mt-1" data-sale-sail-step-fields>${fields.map((field) => checklistFieldHtml(item, field, readonly, `${attrs}-${item.id}`)).join('')}</div>
-        ${readonly ? '' : `<div class="ms-1 ms-md-4 mt-2 d-flex flex-wrap align-items-center gap-2"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-checklist-save="${escapeHtml(item.id)}"><i class="bi bi-save me-1" aria-hidden="true"></i>Save step</button><span class="small text-body-secondary">Saving fills the lead/company/contact and ticks the step when required fields are complete.</span></div>`}` : '';
-      return `<div class="tt-sale-step border rounded p-2 p-md-3 mb-2${item.done ? ' is-done' : ''}" data-sale-sail-checklist-step="${escapeHtml(item.id)}">
-        <div class="form-check">
-          <input class="form-check-input" type="checkbox" id="${escapeHtml(id)}" data-sale-sail-checklist-item="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
-          <label class="form-check-label" for="${escapeHtml(id)}">
-            <span class="fw-semibold">${escapeHtml(item.label)}</span>
-            ${item.id === state.next && !complete ? '<span class="badge text-bg-primary ms-1">Next</span>' : ''}
-            <span class="d-block small text-body-secondary">${escapeHtml(item.hint || '')}</span>
-          </label>
-        </div>
-        ${fieldsHtml}
+      const summary = checklistSummaryText(item);
+      const summaryHtml = (!readonly && fields.length)
+        ? `<button type="button" class="btn btn-link btn-sm p-0 flex-grow-1 text-start text-decoration-none text-body-secondary text-truncate" data-sale-sail-checklist-edit="${escapeHtml(item.id)}" title="${escapeHtml(summary)}">${escapeHtml(summary)}</button>`
+        : `<span class="small text-body-secondary flex-grow-1 text-truncate" data-sale-sail-checklist-summary title="${escapeHtml(summary)}">${escapeHtml(summary)}</span>`;
+      return `<div class="d-flex align-items-center gap-2 py-1 border-bottom tt-sale-step${item.done ? ' is-done' : ''}" data-sale-sail-checklist-step="${escapeHtml(item.id)}">
+        <input class="form-check-input flex-shrink-0 m-0" type="checkbox" id="${escapeHtml(id)}" data-sale-sail-checklist-item="${escapeHtml(item.id)}" ${item.done ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
+        <label class="form-check-label small fw-semibold text-nowrap text-truncate mb-0" style="max-width:48%" for="${escapeHtml(id)}" title="${escapeHtml(item.label + (item.hint ? ' — ' + item.hint : ''))}">${escapeHtml(item.label)}${item.id === state.next && !complete ? ' <span class="badge text-bg-primary ms-1">Next</span>' : ''}</label>
+        ${summaryHtml}
       </div>`;
     }).join('')}
   </div>`).join('');
   return `<section class="tt-card mb-3" data-sale-sail-assistant>
-    <div class="tt-card-body">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-        <div>
-          <h2 class="tt-card-title mb-1"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(label)}</h2>
-          <p class="tt-card-subtitle mb-1">Preparation hints and the information you need before moving a lead or opportunity forward or converting a won offer.</p>
-        </div>
-        ${badge(complete ? 'Checklist complete' : `${done}/${total} done`, complete ? 'success' : 'primary', complete ? 'bi-check-circle' : 'bi-list-check')}
+    <div class="tt-card-body py-2">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+        <h2 class="tt-card-title mb-0"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(label)}</h2>
+        ${badge(complete ? 'Complete' : `${done}/${total} done`, complete ? 'success' : 'primary', complete ? 'bi-check-circle' : 'bi-list-check')}
       </div>
       ${progressBar(percent, complete)}
-      <div class="small text-body-secondary mt-1 mb-3" data-sale-sail-checklist-progress>${done} of ${total} steps complete (${percent}%)</div>
-      <div data-sale-sail-checklist>${phaseHtml || '<div class="text-body-secondary">No checklist steps configured.</div>'}</div>
+      <div class="small text-body-secondary mt-1" data-sale-sail-checklist-progress>${done} of ${total} steps complete — tick an item or click its summary to fill details.</div>
+      ${prompt ? `<div class="small text-body-secondary mt-1" data-sale-sail-assistant-prompt><i class="bi bi-stars me-1" aria-hidden="true"></i>${escapeHtml(prompt)}</div>` : ''}
+      <div class="mt-2" data-sale-sail-checklist>${phaseHtml || '<div class="text-body-secondary small">No checklist steps configured.</div>'}</div>
     </div>
   </section>`;
+}
+
+function openChecklistStepModal({ item, attrs = '', onSave }) {
+  const fields = Array.isArray(item.fields) ? item.fields : [];
+  const controller = openModal({
+    title: item.label || 'Preparation step',
+    size: 'modal-lg',
+    bodyHtml: `<div data-sale-sail-checklist-modal>
+      ${item.hint ? `<p class="small text-body-secondary">${escapeHtml(item.hint)}</p>` : ''}
+      ${fields.length ? `<div class="row g-2">${fields.map((field) => checklistFieldHtml(item, field, false, `modal-${attrs}-${item.id}`)).join('')}</div>` : '<p class="small text-body-secondary">No extra details to fill for this step.</p>'}
+      <div class="form-text mt-2">Saving updates the lead/company/contact and completes the step when its required fields are filled.</div>
+    </div>`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      <button type="button" class="btn btn-primary" data-sale-sail-checklist-modal-save><i class="bi bi-save me-1" aria-hidden="true"></i>Save step</button>`,
+  });
+  const saveBtn = controller.el.querySelector('[data-sale-sail-checklist-modal-save]');
+  saveBtn?.addEventListener('click', async () => {
+    const payload = {};
+    controller.el.querySelectorAll('[data-sale-sail-checklist-field]').forEach((input) => {
+      payload[input.getAttribute('data-sale-sail-checklist-field')] = input.value;
+    });
+    saveBtn.disabled = true;
+    try {
+      await onSave(payload);
+      controller.hide();
+    } catch (error) {
+      saveBtn.disabled = false;
+      showError(error, 'Checklist step not saved');
+    }
+  });
+  controller.show();
 }
 
 function activitiesHtml(activities, { showLinks = true } = {}) {
@@ -356,7 +399,7 @@ async function renderOverview(shell, ctx) {
   shell.setHeader({
     title: 'Sale Sail',
     subtitle: 'CRM pipeline and cold-call-to-sale assistant',
-    actionsHtml: canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button>' : '',
+    actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-import-vcard><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Import vCard</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button>' : '',
   });
   const statCard = (label, value, icon, href, tone = 'primary') => `<div class="col-6 col-xl-3">
     <a class="tt-card h-100 d-block text-decoration-none text-reset" href="${href}" data-sale-sail-stat="${escapeHtml(label.toLowerCase().replace(/\s+/g, '-'))}">
@@ -458,6 +501,7 @@ async function renderOverview(shell, ctx) {
   shell.actionsEl.querySelector('[data-sale-sail-new-lead]')?.addEventListener('click', () => openLeadModal(null, async (lead) => {
     if (lead?.id) window.location.hash = `#/sale-sail/leads/${encodeURIComponent(lead.id)}`;
   }));
+  shell.actionsEl.querySelector('[data-sale-sail-import-vcard]')?.addEventListener('click', () => openSaleSailImportModal(() => renderOverview(shell, ctx), { vcardOnly: true }));
   if (String(ctx?.query?.new || '') === '1' && canManage) {
     openLeadModal(null, async (lead) => {
       if (lead?.id) window.location.hash = `#/sale-sail/leads/${encodeURIComponent(lead.id)}`;
@@ -478,7 +522,7 @@ async function renderLeads(shell) {
     shell.setHeader({
       title: 'Leads',
       subtitle: 'Isolated prospects until they become Won opportunities and are converted into Tiny Tickets customers',
-      actionsHtml: canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button>' : '',
+      actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-import-vcard><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Import vCard</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button>' : '',
     });
     const rows = (data.items || []).map((lead) => `<article class="tt-card mb-2" data-sale-sail-lead="${escapeHtml(lead.id)}">
       <div class="tt-card-body">
@@ -528,6 +572,7 @@ async function renderLeads(shell) {
       <div data-sale-sail-lead-list>${rows || '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No leads match your filters.</div></div>'}</div>
     </div>`;
     shell.actionsEl.querySelector('[data-sale-sail-new-lead]')?.addEventListener('click', () => openLeadModal(null, draw));
+    shell.actionsEl.querySelector('[data-sale-sail-import-vcard]')?.addEventListener('click', () => openSaleSailImportModal(draw, { vcardOnly: true }));
     shell.contentEl.querySelectorAll('[data-sale-sail-status-filter]').forEach((btn) => btn.addEventListener('click', async () => { state.status = btn.getAttribute('data-sale-sail-status-filter') || ''; await draw(); }));
     shell.contentEl.querySelectorAll('[data-sale-sail-reminder-filter]').forEach((btn) => btn.addEventListener('click', async () => {
       const value = btn.getAttribute('data-sale-sail-reminder-filter') || '';
@@ -586,9 +631,15 @@ async function renderLeadDetail(shell, id) {
     const onboarding = onboardingCardHtml(lead.onboarding);
     const talkingPoints = talkingPointsHtml(lead);
     const clockHint = localClockHint();
+    const convertAction = !converted
+      ? `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2" data-sale-sail-convert-panel>
+          <span class="small text-body-secondary">Opportunities are the usual path; direct lead conversion is a shortcut.</span>
+          <button type="button" class="btn btn-primary btn-sm" data-sale-sail-transfer-lead ${canTransfer ? '' : 'disabled'} title="${escapeHtml(canTransfer ? 'Create Tiny Tickets customer records and start onboarding; opportunities are the usual path once the offer is won' : 'Complete the checklist and required fields; transfer permission is also required')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Convert &amp; transfer</button>
+        </div>`
+      : '';
     shell.contentEl.innerHTML = `<div data-sale-sail-lead-detail="${escapeHtml(lead.id)}">
       <div class="row g-3">
-        <div class="col-lg-7">
+        <div class="col-lg-8">
           <div class="tt-card mb-3"><div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">${statusBadges}</div>
             <div class="row g-2 small">
@@ -609,23 +660,20 @@ async function renderLeadDetail(shell, id) {
           ${lead.doNotCall ? '<div class="alert alert-danger" role="alert" data-sale-sail-lead-dnc><strong>Do not call.</strong> This lead is flagged do not call and is excluded from the calling queue. Edit the lead to remove the flag.</div>' : ''}
           ${convertedLinks}
           ${nextAction}
-          ${talkingPoints}
-          <div class="alert ${lead.transferReady ? 'alert-success' : 'alert-info'} d-flex flex-wrap justify-content-between align-items-center gap-2" role="status" data-sale-sail-assistant-prompt>
-            <div><i class="bi bi-stars me-1" aria-hidden="true"></i><strong>Assistant:</strong> ${escapeHtml(lead.assistantPrompt || '')}</div>
-            ${!converted ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-transfer-lead ${canTransfer ? '' : 'disabled'} title="${escapeHtml(canTransfer ? 'Create Tiny Tickets customer records and start onboarding; opportunities are the usual path once the offer is won' : 'Complete the checklist and required fields; transfer permission is also required')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Convert &amp; transfer</button>` : ''}
-          </div>
-          ${checklistHtml(lead.checklistState || {}, { readonly: converted || !canManage, attrs: lead.id, label: 'Preparation & qualification checklist' })}
-          ${opportunitiesCard}
-        </div>
-        <div class="col-lg-5">
-          ${onboarding}
           <div class="tt-card"><div class="tt-card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <h2 class="tt-card-title mb-0"><i class="bi bi-activity me-1" aria-hidden="true"></i>Activity log</h2>
               ${canManage && !converted ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-log-activity><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Log activity</button>' : ''}
             </div>
             ${activitiesHtml(lead.activities || [], { showLinks: false })}
           </div></div>
+        </div>
+        <div class="col-lg-4">
+          ${checklistHtml(lead.checklistState || {}, { readonly: converted || !canManage, attrs: lead.id, label: 'Prep assistant', prompt: lead.assistantPrompt || '' })}
+          ${convertAction}
+          ${onboarding}
+          ${opportunitiesCard}
+          ${talkingPoints}
         </div>
       </div>
     </div>`;
@@ -633,6 +681,8 @@ async function renderLeadDetail(shell, id) {
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailLeadChecklist(lead.id, itemId, done, fields),
       redraw: draw,
+      items: lead.checklistState?.items || [],
+      attrs: lead.id,
     });
     const nextActionForm = shell.contentEl.querySelector('[data-sale-sail-next-action-form]');
     nextActionForm?.addEventListener('submit', async (event) => {
@@ -707,6 +757,23 @@ async function renderLeadDetail(shell, id) {
         showError(error, 'Transfer failed');
       }
     });
+    if (pendingPrepLeadId === lead.id) {
+      pendingPrepLeadId = '';
+      if (canManage && !converted) {
+        const nextItem = (lead.checklistState?.items || []).find((item) => !item.done && Array.isArray(item.fields) && item.fields.length);
+        if (nextItem) {
+          openChecklistStepModal({
+            item: nextItem,
+            attrs: `kick-${lead.id}`,
+            onSave: async (fields) => {
+              await dataSource.updateSaleSailLeadChecklist(lead.id, nextItem.id, undefined, fields);
+              toast('Prep assistant started — first step saved.', { type: 'success', title: 'Sale Sail' });
+              await draw();
+            },
+          });
+        }
+      }
+    }
   };
   await draw();
 }
@@ -824,12 +891,12 @@ async function renderOpportunityDetail(shell, id) {
     const quickLead = { id: opp.leadId || '', companyName: opp.companyName, contactName: opp.contactName, email: opp.email, interest: opp.notes };
     shell.contentEl.innerHTML = `<div data-sale-sail-opportunity-detail="${escapeHtml(opp.id)}">
       <div class="row g-3">
-        <div class="col-lg-7">
+        <div class="col-lg-8">
           <div class="tt-card mb-3"><div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
               ${badge(titleCase(opp.stage), STAGE_TONES[opp.stage] || 'secondary', 'bi-briefcase')}
               ${opp.leadId ? `<a class="small" href="#/sale-sail/leads/${encodeURIComponent(opp.leadId)}">View source lead</a>` : ''}
-              ${badge(opp.checklistComplete ? 'Checklist complete' : 'Checklist in progress', opp.checklistComplete ? 'success' : 'warning')}
+              ${badge(opp.checklistComplete ? 'Prep ready' : 'Prep in progress', opp.checklistComplete ? 'success' : 'warning')}
               ${converted ? badge('Customer created', 'dark', 'bi-check-circle') : ''}
             </div>
             <div class="row g-2 small">
@@ -849,12 +916,8 @@ async function renderOpportunityDetail(shell, id) {
           </div></div>
           ${convertedPanel}
           ${conversionPanel}
-          ${checklistHtml(opp.checklistState || {}, { readonly: converted || !canManage, attrs: `opp-${opp.id}`, label: 'Opportunity preparation checklist' })}
-        </div>
-        <div class="col-lg-5">
-          ${onboarding}
           <div class="tt-card"><div class="tt-card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
               <h2 class="tt-card-title mb-0"><i class="bi bi-activity me-1" aria-hidden="true"></i>Activity log</h2>
               ${canManage && !converted ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-log-activity><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Log activity</button>' : ''}
             </div>
@@ -866,12 +929,18 @@ async function renderOpportunityDetail(shell, id) {
             ${activitiesHtml(opp.activities || [], { showLinks: false })}
           </div></div>
         </div>
+        <div class="col-lg-4">
+          ${checklistHtml(opp.checklistState || {}, { readonly: converted || !canManage, attrs: `opp-${opp.id}`, label: 'Prep assistant' })}
+          ${onboarding}
+        </div>
       </div>
     </div>`;
     bindActivityButtons(shell, draw);
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailOpportunityChecklist(opp.id, itemId, done, fields),
       redraw: draw,
+      items: opp.checklistState?.items || [],
+      attrs: `opp-${opp.id}`,
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
@@ -934,7 +1003,7 @@ async function renderCompanies(shell) {
     shell.setHeader({
       title: 'Prospect companies & contacts',
       subtitle: 'Isolated pre-contract records owned by Sale Sail. They only enter Tiny Tickets when a qualified lead is transferred.',
-      actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-contact><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New contact</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-company><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New company</button>' : '',
+      actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-import-vcard><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Import vCard</button><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-contact><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New contact</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-company><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New company</button>' : '',
     });
     const companies = (companyData.items || []).map((c) => `<article class="tt-card mb-2" data-sale-sail-company="${escapeHtml(c.id)}">
       <div class="tt-card-body">
@@ -981,6 +1050,7 @@ async function renderCompanies(shell) {
     const contactById = new Map((contactData.items || []).map((c) => [c.id, c]));
     shell.actionsEl.querySelector('[data-sale-sail-new-company]')?.addEventListener('click', () => openCompanyModal(null, draw));
     shell.actionsEl.querySelector('[data-sale-sail-new-contact]')?.addEventListener('click', () => openContactModal(null, draw));
+    shell.actionsEl.querySelector('[data-sale-sail-import-vcard]')?.addEventListener('click', () => openSaleSailImportModal(draw, { vcardOnly: true }));
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-company]').forEach((btn) => btn.addEventListener('click', () => openCompanyModal(companyById.get(btn.getAttribute('data-sale-sail-edit-company')), draw)));
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-contact]').forEach((btn) => btn.addEventListener('click', () => openContactModal(contactById.get(btn.getAttribute('data-sale-sail-edit-contact')), draw)));
     shell.contentEl.querySelectorAll('[data-sale-sail-delete-company]').forEach((btn) => btn.addEventListener('click', () => {
@@ -995,24 +1065,13 @@ async function renderCompanies(shell) {
   await draw();
 }
 
-function collectChecklistFields(shell, itemId) {
-  const step = Array.from(shell.contentEl.querySelectorAll('[data-sale-sail-checklist-step]'))
-    .find((el) => el.getAttribute('data-sale-sail-checklist-step') === itemId);
-  if (!step) return null;
-  const fields = {};
-  step.querySelectorAll('[data-sale-sail-checklist-field]').forEach((input) => {
-    fields[input.getAttribute('data-sale-sail-checklist-field')] = input.value;
-  });
-  return Object.keys(fields).length ? fields : null;
-}
-
-function bindChecklistControls(shell, { update, redraw }) {
+function bindChecklistControls(shell, { update, redraw, items = [], attrs = '' }) {
+  const byId = new Map((Array.isArray(items) ? items : []).map((item) => [item.id, item]));
   shell.contentEl.querySelectorAll('[data-sale-sail-checklist-item]').forEach((input) => input.addEventListener('change', async () => {
     const itemId = input.getAttribute('data-sale-sail-checklist-item');
     input.disabled = true;
     try {
-      const fields = input.checked ? collectChecklistFields(shell, itemId) : null;
-      await update(itemId, input.checked, fields);
+      await update(itemId, input.checked, null);
       toast(input.checked ? 'Checklist step completed.' : 'Checklist step reopened.', { type: 'success', title: 'Sale Sail' });
       await redraw();
     } catch (error) {
@@ -1021,19 +1080,18 @@ function bindChecklistControls(shell, { update, redraw }) {
       showError(error, 'Checklist not updated');
     }
   }));
-  shell.contentEl.querySelectorAll('[data-sale-sail-checklist-save]').forEach((button) => button.addEventListener('click', async () => {
-    const itemId = button.getAttribute('data-sale-sail-checklist-save');
-    const fields = collectChecklistFields(shell, itemId);
-    if (!fields) return;
-    button.disabled = true;
-    try {
-      await update(itemId, undefined, fields);
-      toast('Checklist step saved.', { type: 'success', title: 'Sale Sail' });
-      await redraw();
-    } catch (error) {
-      button.disabled = false;
-      showError(error, 'Checklist fields not saved');
-    }
+  shell.contentEl.querySelectorAll('[data-sale-sail-checklist-edit]').forEach((button) => button.addEventListener('click', () => {
+    const itemId = button.getAttribute('data-sale-sail-checklist-edit');
+    const item = byId.get(itemId);
+    if (!item) return;
+    openChecklistStepModal({
+      item, attrs,
+      onSave: async (fields) => {
+        await update(itemId, undefined, fields);
+        toast('Checklist step saved.', { type: 'success', title: 'Sale Sail' });
+        await redraw();
+      },
+    });
   }));
 }
 
@@ -1315,25 +1373,33 @@ function localInputToIso(value) {
   return raw;
 }
 
-function openSaleSailImportModal(onImported) {
-  const controller = openModal({
-    title: 'Import cold-calling contacts',
-    size: 'modal-lg',
-    bodyHtml: `<div data-sale-sail-import>
-      <p class="small text-body-secondary">Upload CSV, JSON or vCard (<code>.vcf</code>) contacts. Valid rows become Sale Sail leads owned by you and enter your cold-calling queue. Existing non-converted leads with the same email are updated instead of duplicated.</p>
-      <div class="mb-3">
-        <label class="form-label fw-semibold" for="sale-sail-import-file">Contacts file</label>
-        <input class="form-control" id="sale-sail-import-file" type="file" accept=".csv,.json,.vcf,.vcard,text/csv,application/json,text/vcard" data-sale-sail-import-file>
-        <div class="form-text">Maximum 5 MB / 5000 rows. CSV supports comma, semicolon or tab separation.</div>
-      </div>
-      <details class="small text-body-secondary">
+function openSaleSailImportModal(onImported, { vcardOnly = false } = {}) {
+  const title = vcardOnly ? 'Import contacts from vCard' : 'Import cold-calling contacts';
+  const intro = vcardOnly
+    ? 'Upload vCard (<code>.vcf</code> / <code>.vcard</code>) contacts. Valid cards create or update Sale Sail leads owned by you and add their companies and contacts.'
+    : 'Upload CSV, JSON or vCard (<code>.vcf</code>) contacts. Valid rows become Sale Sail leads owned by you and enter your cold-calling queue. Existing non-converted leads with the same email are updated instead of duplicated.';
+  const accept = vcardOnly ? '.vcf,.vcard,text/vcard' : '.csv,.json,.vcf,.vcard,text/csv,application/json,text/vcard';
+  const details = vcardOnly ? '' : `<details class="small text-body-secondary">
         <summary class="fw-semibold">Supported CSV / JSON fields</summary>
         <p class="mt-2 mb-1"><code>Company, Contact, Email, Phone, Title, Website, Industry, City, Country, Interest, Notes, Next step, Source, Rating, Status, Currency, Estimated value, Owner email, Callback at</code>. JSON accepts an array, <code>{ "leads": [...] }</code> or objects with nested <code>company</code>, <code>contact</code> and <code>lead</code> blocks. vCard maps <code>FN</code>/<code>N</code>, <code>ORG</code>, <code>TITLE</code>, <code>TEL</code>, <code>EMAIL</code>, <code>URL</code>, <code>ADR</code>, <code>NOTE</code> and <code>CATEGORIES</code>.</p>
-      </details>
+      </details>`;
+  const submitLabel = vcardOnly ? '<i class="bi bi-upload me-1" aria-hidden="true"></i>Import vCard' : '<i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts';
+  const controller = openModal({
+    title,
+    size: 'modal-lg',
+    bodyHtml: `<div data-sale-sail-import>
+      <p class="small text-body-secondary">${intro}</p>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="sale-sail-import-file">${vcardOnly ? 'vCard file' : 'Contacts file'}</label>
+        <input class="form-control" id="sale-sail-import-file" type="file" accept="${accept}" data-sale-sail-import-file>
+        <div class="form-text">Maximum 5 MB / 5000 rows.${vcardOnly ? ' Supports folded lines and QUOTED-PRINTABLE values.' : ' CSV supports comma, semicolon or tab separation.'}</div>
+      </div>
+      ${details}
+      ${vcardOnly ? '<p class="small text-body-secondary mb-0">vCard maps <code>FN</code>/<code>N</code>, <code>ORG</code>, <code>TITLE</code>, <code>TEL</code>, <code>EMAIL</code>, <code>URL</code>, <code>ADR</code>, <code>NOTE</code> and <code>CATEGORIES</code>.</p>' : ''}
       <div class="mt-3 d-none" data-sale-sail-import-result></div>
     </div>`,
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-      <button type="button" class="btn btn-primary" data-sale-sail-import-submit><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>`,
+      <button type="button" class="btn btn-primary" data-sale-sail-import-submit>${submitLabel}</button>`,
   });
   const resultEl = controller.el.querySelector('[data-sale-sail-import-result]');
   const submitBtn = controller.el.querySelector('[data-sale-sail-import-submit]');
@@ -1366,7 +1432,7 @@ function openSaleSailImportModal(onImported) {
       showResult(escapeHtml(errorMessage(error)), 'danger');
     } finally {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = '<i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts';
+      submitBtn.innerHTML = submitLabel;
     }
   });
   controller.show();
@@ -1634,13 +1700,32 @@ async function renderColdCalling(shell) {
     performSearch();
   };
 
+  const loadSampleColdCalls = async () => {
+    const ok = await confirmDialog({
+      title: 'Load test cold-call table',
+      message: 'Add 5 sample test contacts to your cold-calling queue?',
+      confirmLabel: 'Load test calls',
+    });
+    if (!ok) return;
+    const ownerId = store.state.user?.id || '';
+    try {
+      for (const sample of SAMPLE_COLD_CALL_TABLE) {
+        await dataSource.createSaleSailLead({ ...sample, ownerId, source: 'outbound_call', status: 'new', rating: 'warm', currency: 'EUR', estimatedValue: 12000 });
+      }
+      toast('Sample cold-call test table loaded into your queue.', { type: 'success', title: 'Cold calling' });
+      await load(0);
+    } catch (error) {
+      showError(error, 'Test cold-call table not loaded');
+    }
+  };
+
   const draw = () => {
     const items = Array.isArray(queue?.items) ? queue.items : [];
     const lead = overrideLead || items[index] || null;
     const isOverride = Boolean(overrideLead);
     const total = items.length;
     const headerActions = `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-cold-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh</button>
-      ${canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-import><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>' : ''}`;
+      ${canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-cold-sample title="Add 5 sample test contacts to your cold-calling queue"><i class="bi bi-table me-1" aria-hidden="true"></i>Test calls</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-cold-import><i class="bi bi-upload me-1" aria-hidden="true"></i>Import contacts</button>' : ''}`;
     shell.setHeader({
       title: 'Cold calling',
       subtitle: 'One contact at a time: call, capture interest, schedule callbacks and keep moving.',
@@ -1674,6 +1759,7 @@ async function renderColdCalling(shell) {
       shell.actionsEl.querySelector('[data-sale-sail-cold-refresh]')?.addEventListener('click', () => load());
       shell.contentEl.querySelectorAll('[data-sale-sail-cold-import]').forEach((btn) => btn.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); })));
       shell.actionsEl.querySelector('[data-sale-sail-cold-import]')?.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); }));
+      shell.actionsEl.querySelector('[data-sale-sail-cold-sample]')?.addEventListener('click', () => void loadSampleColdCalls());
       return;
     }
 
@@ -1804,6 +1890,7 @@ async function renderColdCalling(shell) {
     bindUpcoming();
     shell.actionsEl.querySelector('[data-sale-sail-cold-refresh]')?.addEventListener('click', () => load());
     shell.actionsEl.querySelector('[data-sale-sail-cold-import]')?.addEventListener('click', () => openSaleSailImportModal(async () => { await load(0); }));
+    shell.actionsEl.querySelector('[data-sale-sail-cold-sample]')?.addEventListener('click', () => void loadSampleColdCalls());
     shell.contentEl.querySelector('[data-sale-sail-cold-back]')?.addEventListener('click', () => {
       overrideLead = null;
       draw();
@@ -1873,17 +1960,18 @@ async function renderCustomers(shell) {
     shell.contentEl.innerHTML = `<div class="alert alert-warning" role="alert" data-sale-sail-customers-error><strong>Tiny Tickets customer data is unavailable.</strong> ${escapeHtml(errorMessage(error))}</div>`;
     return;
   }
+  const canManage = store.can('app:sale_sail:manage');
   shell.setHeader({
     title: 'Tiny Tickets customers',
-    subtitle: 'Read-only current Tiny Tickets customers, contacts and contracts shared with Sale Sail through cross-app grants',
+    subtitle: 'Read-only Tiny Tickets customers, contacts and contracts — start a new lead/deal for an existing customer',
   });
-  const organisations = (data.organisations || []).map((o) => `<tr data-sale-sail-tt-organisation="${escapeHtml(o.id)}"><td><span class="fw-semibold">${escapeHtml(o.name || '')}</span>${o.code ? ` <span class="tt-mono small text-body-secondary">${escapeHtml(o.code)}</span>` : ''}</td><td>${escapeHtml(o.status || '')}</td><td>${escapeHtml(o.accountManagerName || o.accountManagerId || '—')}</td><td>${escapeHtml(o.primaryContactName || '—')}</td></tr>`).join('') || '<tr><td colspan="4" class="text-body-secondary">No Tiny Tickets organisations are visible to your role.</td></tr>';
-  const contacts = (data.contacts || []).map((c) => `<tr data-sale-sail-tt-contact="${escapeHtml(c.id)}"><td>${escapeHtml(c.name || '')}</td><td>${escapeHtml(c.email || '')}</td><td>${escapeHtml(c.organisationName || '—')}</td></tr>`).join('') || '<tr><td colspan="3" class="text-body-secondary">No Tiny Tickets contacts are visible to your role.</td></tr>';
+  const organisations = (data.organisations || []).map((o) => `<tr data-sale-sail-tt-organisation="${escapeHtml(o.id)}"><td><span class="fw-semibold">${escapeHtml(o.name || '')}</span>${o.code ? ` <span class="tt-mono small text-body-secondary">${escapeHtml(o.code)}</span>` : ''}</td><td>${escapeHtml(o.status || '')}</td><td>${escapeHtml(o.accountManagerName || o.accountManagerId || '—')}</td><td>${escapeHtml(o.primaryContactName || '—')}</td>${canManage ? `<td class="text-end"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-tt-org-lead="${escapeHtml(o.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${canManage ? 5 : 4}" class="text-body-secondary">No Tiny Tickets organisations are visible to your role.</td></tr>`;
+  const contacts = (data.contacts || []).map((c) => `<tr data-sale-sail-tt-contact="${escapeHtml(c.id)}"><td><span class="fw-semibold">${escapeHtml(c.name || '')}</span>${c.jobTitle ? `<div class="small text-body-secondary">${escapeHtml(c.jobTitle)}</div>` : ''}</td><td>${escapeHtml(c.email || '')}</td><td>${c.phone ? escapeHtml(c.phone) : '—'}</td><td>${escapeHtml(c.organisationName || '—')}</td>${canManage ? `<td class="text-end"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-tt-contact-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${canManage ? 5 : 4}" class="text-body-secondary">No Tiny Tickets contacts are visible to your role.</td></tr>`;
   const contracts = (data.contracts || []).map((c) => `<tr data-sale-sail-tt-contract="${escapeHtml(c.id)}"><td><span class="fw-semibold">${escapeHtml(c.name || '')}</span> <span class="tt-mono small text-body-secondary">${escapeHtml(c.reference || '')}</span></td><td>${escapeHtml(c.organisationName || '—')}</td><td>${badge(titleCase(c.status || 'draft'), c.status === 'active' ? 'success' : (c.status === 'draft' ? 'info' : 'secondary'))}</td><td>${safeDate(c.endDate)}</td></tr>`).join('') || '<tr><td colspan="4" class="text-body-secondary">No Tiny Tickets contracts are visible to your role.</td></tr>';
   shell.contentEl.innerHTML = `<div data-sale-sail-customers>
     <div class="alert alert-info d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div class="small"><strong>Source: Tiny Tickets.</strong> These records are read through Sale Sail's cross-app grant and are owned by Tiny Tickets. Transferring a qualified lead creates new customer records there.</div>
+      <div class="small"><strong>Source: Tiny Tickets.</strong> These records are read-only and owned by Tiny Tickets. Use <strong>New lead</strong> on an organisation or contact to open a Sale Sail lead/deal for an existing customer; converting a Won opportunity creates/updates the customer records there.</div>
     </div>
     <div class="row g-3 mb-3">
       <div class="col-4"><div class="tt-card"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(data.counts?.organisations ?? 0))}</div><div class="small text-body-secondary">Organisations</div></div></div></div>
@@ -1892,12 +1980,12 @@ async function renderCustomers(shell) {
     </div>
     <div class="tt-card mb-3"><div class="tt-card-body">
       <h2 class="tt-card-title mb-2"><i class="bi bi-buildings me-1" aria-hidden="true"></i>Customer organisations</h2>
-      <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-tt-organisations><thead><tr><th scope="col">Organisation</th><th scope="col">Status</th><th scope="col">Account manager</th><th scope="col">Primary contact</th></tr></thead><tbody>${organisations}</tbody></table></div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-tt-organisations><thead><tr><th scope="col">Organisation</th><th scope="col">Status</th><th scope="col">Account manager</th><th scope="col">Primary contact</th>${canManage ? '<th scope="col" class="text-end">Action</th>' : ''}</tr></thead><tbody>${organisations}</tbody></table></div>
     </div></div>
     <div class="row g-3">
       <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-people me-1" aria-hidden="true"></i>Customer contacts</h2>
-        <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-tt-contacts><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Organisation</th></tr></thead><tbody>${contacts}</tbody></table></div>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-tt-contacts><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Organisation</th>${canManage ? '<th scope="col" class="text-end">Action</th>' : ''}</tr></thead><tbody>${contacts}</tbody></table></div>
       </div></div></div>
       <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Customer contracts</h2>
@@ -1905,6 +1993,33 @@ async function renderCustomers(shell) {
       </div></div></div>
     </div>
   </div>`;
+  const orgById = new Map((data.organisations || []).map((o) => [o.id, o]));
+  const contactById = new Map((data.contacts || []).map((c) => [c.id, c]));
+  const openFromCustomer = (presets) => openLeadModal(null, async (lead) => {
+    if (lead?.id) window.location.hash = `#/sale-sail/leads/${encodeURIComponent(lead.id)}`;
+  }, presets);
+  shell.contentEl.querySelectorAll('[data-sale-sail-tt-org-lead]').forEach((btn) => btn.addEventListener('click', () => {
+    const org = orgById.get(btn.getAttribute('data-sale-sail-tt-org-lead'));
+    if (!org) return;
+    openFromCustomer({
+      companyName: org.name || '',
+      source: 'existing_customer',
+      notes: `Existing Tiny Tickets customer organisation${org.code ? ' (' + org.code + ')' : ''}.`,
+    });
+  }));
+  shell.contentEl.querySelectorAll('[data-sale-sail-tt-contact-lead]').forEach((btn) => btn.addEventListener('click', () => {
+    const contact = contactById.get(btn.getAttribute('data-sale-sail-tt-contact-lead'));
+    if (!contact) return;
+    openFromCustomer({
+      companyName: contact.organisationName || '',
+      contactName: contact.name || '',
+      email: contact.email || '',
+      phone: contact.phone || '',
+      jobTitle: contact.jobTitle || '',
+      source: 'existing_customer',
+      notes: `Existing Tiny Tickets contact${contact.organisationName ? ' at ' + contact.organisationName : ''}.`,
+    });
+  }));
 }
 
 async function renderFollowUps(shell) {

@@ -1910,6 +1910,33 @@ final class DemoSeeder
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
+
+            // Prefilled cold-call test table for the demo sales rep: three due leads plus one scheduled callback.
+            $coldTable = [
+                ['Brightwater Dental', 'Dr Lena Ortiz', 'lena.ortiz@brightwater-dental.example', '+44 20 7946 0311', 'Practice Owner', 'Wants predictable IT support for two clinics', 'Explain managed service desk cover for clinics', 'Shared mailbox and part-time IT helper', 'Practice Manager and Dentists', 'Tue-Thu 09:00-11:00', null],
+                ['Kestrel Freight', 'Aisha Rahman', 'aisha.rahman@kestrel-freight.example', '+44 20 7946 0312', 'IT Manager', 'Comparing managed service providers before renewal', 'Offer a quick comparison for their support contract', 'Regional MSP contract due for renewal', 'Procurement and Finance', 'Thu-Fri 10:00-12:00', null],
+                ['Orchard & Vale Legal', 'Tom Bennett', 'tom.bennett@orchardvale-legal.example', '+44 20 7946 0313', 'Practice Director', 'Concerned about document and email security', 'Talk through secure managed IT for legal teams', 'Break-fix IT provider', 'Managing Partner', 'Tue 08:30-10:00', null],
+                ['Cedar Retail Group', 'Sofia Martins', 'sofia.martins@cedar-retail.example', '+44 20 7946 0314', 'Finance Director', 'Budget planning for next year IT support', 'Share predictable per-user support pricing', 'Ad-hoc support invoices', 'CEO and Store Ops', 'Wed 11:00-13:00', $this->date(1) . 'T10:00:00.000Z'],
+            ];
+            foreach ($coldTable as $index => $row) {
+                $coldCompany = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, $row[0], 'https://' . strtolower(str_replace([' ', '&'], ['', ''], $row[0])) . '.example', 'Professional services', '', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Demo cold-call test contact.', null, null, $now, $now);
+                $coldContact = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $coldCompany->id, $row[1], $row[2], $row[3], $row[4], 'Demo cold-call test contact.', 'outbound_call', null, null, $now, $now);
+                $this->app->saleSailRepo->saveCompany($coldCompany);
+                $this->app->saleSailRepo->saveContact($coldContact);
+                $coldChecklist = ['research_company' => true, 'find_decision_maker' => $index % 2 === 0];
+                $coldLead = new SaleSailLeadDTO(
+                    id: Ids::new('ssl'), tenantId: $tenantId, companyId: $coldCompany->id, contactId: $coldContact->id,
+                    companyName: $coldCompany->name, contactName: $coldContact->name, email: $coldContact->email,
+                    phone: $coldContact->phone, jobTitle: $coldContact->jobTitle, source: 'outbound_call',
+                    status: $index === 0 ? 'new' : 'working', rating: ['warm', 'hot', 'warm', 'hot'][$index] ?? 'warm',
+                    ownerId: $ownerId, estimatedValue: [18000.0, 24000.0, 16000.0, 30000.0][$index] ?? 15000.0,
+                    currency: 'EUR', notes: 'Sample test contact for cold-call practice.', nextStep: 'Ask about current pain and agree a next step.',
+                    checklist: $coldChecklist, createdAt: $now, updatedAt: $now, interest: $row[5], callbackAt: $row[10],
+                    callReason: $row[6], timeline: 'Next 1-3 months', budget: '', nextActionAt: $row[10], nextActionType: 'call',
+                    callAttempts: 0, bestCallTime: $row[9], doNotCall: false, currentSolution: $row[7], stakeholders: $row[8]
+                );
+                $this->app->saleSailRepo->saveLead($coldLead);
+            }
         } catch (\Throwable $e) {
             error_log('[tiny-tickets] Sale Sail demo fixture skipped: ' . $e->getMessage());
         }

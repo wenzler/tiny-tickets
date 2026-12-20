@@ -3222,9 +3222,13 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $enabledDemoPlugins = $app->workspacePlugins->enabledIds($tenant->id);
     ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
     ok(in_array('sale_sail', $enabledDemoPlugins, true), 'demo tenant has Sale Sail plugin enabled');
-    same(2, count($app->saleSailRepo->leadsForTenant($tenant->id)), 'demo Sale Sail leads seeded');
+    same(6, count($app->saleSailRepo->leadsForTenant($tenant->id)), 'demo Sale Sail leads including prefilled cold-call test table seeded');
     same(1, count($app->saleSailRepo->opportunitiesForTenant($tenant->id)), 'demo Sale Sail opportunity seeded');
-    same(2, count($app->saleSailRepo->companiesForTenant($tenant->id)), 'demo Sale Sail prospect companies seeded');
+    same(6, count($app->saleSailRepo->companiesForTenant($tenant->id)), 'demo Sale Sail prospect companies seeded');
+    $demoSalesRep = $app->usersRepo->findByEmail('demo-sales-rep@northwind.example');
+    ok($demoSalesRep !== null, 'demo sales rep exists for cold-call test table');
+    $demoQueue = $app->saleSailService->coldCallingQueue($app->auth->contextForUser($demoSalesRep));
+    ok(count($demoQueue['items']) >= 4, 'demo cold-calling queue is prefilled with test contacts');
     $demoCredentials = $app->appCredentials->credentialsForTenant($tenant->id, 'work_plaza');
     ok(count($demoCredentials) >= 1 && $demoCredentials[0]['active'] === true && $demoCredentials[0]['serviceUserName'] !== null, 'demo Work Plaza service-principal credential fixture seeded');
     ok(!array_key_exists('secretHash', $demoCredentials[0]) && !array_key_exists('clientSecret', $demoCredentials[0]), 'credential listings never expose secret material');
@@ -13304,7 +13308,9 @@ test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/los
     $stale = $app->saleSailService->createLead($repCtx, [
         'companyName' => 'Stale Prospect ' . $tag, 'contactName' => 'Old Contact',
         'email' => 'stale.' . $tag . '@helper.example', 'ownerId' => $rep->id, 'status' => 'working', 'currency' => 'EUR',
+        'source' => 'existing_customer',
     ]);
+    same('existing_customer', $stale['source'], 'existing Tiny Tickets customer is a valid lead source');
     $staleModel = $app->saleSailRepo->findLead($tenantId, $stale['id']);
     ok($staleModel !== null);
     $staleModel->createdAt = \TinyTickets\Support\Dates::normalize(gmdate('Y-m-d\TH:i:s\Z', time() - 30 * 86400));

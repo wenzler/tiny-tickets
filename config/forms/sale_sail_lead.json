@@ -76,6 +76,10 @@
         {
           "value": "manual",
           "label": "Other / manual"
+        },
+        {
+          "value": "existing_customer",
+          "label": "Existing Tiny Tickets customer"
         }
       ]
     },

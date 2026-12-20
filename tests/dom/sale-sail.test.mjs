@@ -521,7 +521,7 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
   checkbox.dispatchEvent(new Event('change', { bubbles: true }));
   await waitFor(() => checklistCalls.length === 1);
   assert.deepEqual(checklistCalls[0], { id: 'sso_1', itemId: 'agree_next_step', done: true });
-  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Checklist complete'));
+  await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"]').textContent.includes('Prep ready'));
 
   document.querySelector('[data-sale-sail-edit-opportunity]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -654,17 +654,22 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
     },
   });
   await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
-  await waitFor(() => document.querySelector('[data-sale-sail-checklist-field="company.industry"]'));
+  await waitFor(() => document.querySelector('[data-sale-sail-checklist-edit="research_company"]'));
   assert.ok(document.querySelector('[data-sale-sail-next-action-card]'));
-  document.querySelector('[data-sale-sail-checklist-field="company.industry"]').value = 'Software';
-  document.querySelector('[data-sale-sail-checklist-field="company.city"]').value = 'Berlin';
-  document.querySelector('[data-sale-sail-checklist-save="research_company"]').click();
+  assert.match(document.querySelector('[data-sale-sail-checklist-step="research_company"]').textContent, /Missing: Industry, City/);
+  document.querySelector('[data-sale-sail-checklist-edit="research_company"]').click();
+  const stepModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => stepModal.querySelector('[data-sale-sail-checklist-field="company.industry"]'));
+  stepModal.querySelector('[data-sale-sail-checklist-field="company.industry"]').value = 'Software';
+  stepModal.querySelector('[data-sale-sail-checklist-field="company.city"]').value = 'Berlin';
+  stepModal.querySelector('[data-sale-sail-checklist-modal-save]').click();
   await waitFor(() => checklistCalls.length === 1);
   assert.equal(checklistCalls[0].id, 'ssl_1');
   assert.equal(checklistCalls[0].itemId, 'research_company');
   assert.equal(checklistCalls[0].done, undefined);
   assert.deepEqual(checklistCalls[0].fields, { 'company.industry': 'Software', 'company.city': 'Berlin' });
   await waitFor(() => document.querySelector('[data-sale-sail-checklist-item="research_company"]').checked);
+  await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-next-action-type]').value = 'offering';
   document.querySelector('[data-sale-sail-next-action-at]').value = '2030-05-01T09:30';
@@ -863,6 +868,76 @@ test('Sale Sail won opportunities convert into Tiny Tickets customers with onboa
   assert.match(document.querySelector('[data-sale-sail-onboarding]').textContent, /Onboarding: Send welcome email/);
 });
 
+test('Sale Sail Tiny Tickets customer contacts can start prefilled leads and create buttons include vCard import', async () => {
+  const createdLeads = [];
+  const importedFiles = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailOverview: async () => baseOverview(),
+    getSaleSailCustomers: async () => ({
+      source: 'tiny_tickets',
+      organisations: [{ id: 'org_1', name: 'Harbour Logistics', code: 'HARB', status: 'active', accountManagerName: 'Alex Morgan', primaryContactName: 'Priya Nair' }],
+      contacts: [{ id: 'ctc_1', name: 'Priya Nair', email: 'priya@harbour.example', phone: '+44 7700 900110', jobTitle: 'Operations Director', organisationName: 'Harbour Logistics' }],
+      contracts: [],
+      counts: { organisations: 1, contacts: 1, contracts: 0 },
+    }),
+    createSaleSailLead: async (payload) => {
+      createdLeads.push(payload);
+      return { id: 'ssl_new', ...payload };
+    },
+    listSaleSailLeads: async () => ({ items: [], counts: {}, reminderCounts: { overdue: 0, stale: 0 } }),
+    listSaleSailCompanies: async () => ({ items: [], total: 0 }),
+    listSaleSailContacts: async () => ({ items: [], total: 0 }),
+    importSaleSailContacts: async (file) => {
+      importedFiles.push(file);
+      return { format: 'vcard', total: 1, imported: 1, updated: 0, skipped: 0, errors: [], errorCount: 0 };
+    },
+  });
+
+  await renderSaleSailPage({ path: '/sale-sail/customers', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-tt-contact-lead="ctc_1"]'));
+  assert.ok(document.querySelector('[data-sale-sail-tt-org-lead="org_1"]'));
+  assert.match(document.querySelector('[data-sale-sail-tt-contact="ctc_1"]').textContent, /\+44 7700 900110/);
+  document.querySelector('[data-sale-sail-tt-contact-lead="ctc_1"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /New lead/);
+  await waitFor(() => modal.querySelector('input[name="companyName"]'));
+  assert.equal(modal.querySelector('input[name="companyName"]').value, 'Harbour Logistics');
+  assert.equal(modal.querySelector('input[name="contactName"]').value, 'Priya Nair');
+  assert.equal(modal.querySelector('input[name="email"]').value, 'priya@harbour.example');
+  assert.equal(modal.querySelector('input[name="phone"]').value, '+44 7700 900110');
+  assert.equal(modal.querySelector('input[name="jobTitle"]').value, 'Operations Director');
+  assert.equal(modal.querySelector('select[name="source"]').value, 'existing_customer');
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdLeads.length === 1);
+  assert.equal(createdLeads[0].source, 'existing_customer');
+  assert.equal(createdLeads[0].companyName, 'Harbour Logistics');
+  await waitFor(() => window.location.hash === '#/sale-sail/leads/ssl_new');
+
+  await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
+  const leadsImport = await waitFor(() => document.querySelector('[data-sale-sail-import-vcard]'));
+  leadsImport.click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(modal.querySelector('.modal-title').textContent, /Import contacts from vCard/);
+  const fileInput = modal.querySelector('[data-sale-sail-import-file]');
+  assert.match(fileInput.getAttribute('accept'), /\.vcf/);
+  const file = new File(['BEGIN:VCARD\nFN:Test Person\nEND:VCARD\n'], 'contacts.vcf', { type: 'text/vcard' });
+  Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+  modal.querySelector('[data-sale-sail-import-submit]').click();
+  await waitFor(() => importedFiles.length === 1);
+  assert.equal(importedFiles[0].name, 'contacts.vcf');
+  await waitFor(() => modal.querySelector('[data-sale-sail-import-result]').textContent.includes('Imported 1 new'));
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-new-contact]'));
+  assert.ok(document.querySelector('[data-sale-sail-new-company]'));
+  assert.ok(document.querySelector('[data-sale-sail-import-vcard]'));
+  await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
+  await waitFor(() => document.querySelector('[data-sale-sail-new-lead]'));
+  assert.ok(document.querySelector('[data-sale-sail-import-vcard]'));
+});
+
 test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/next, callbacks and import', async () => {
   assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/cold-calling'));
   const makeQueueLead = (id, overrides = {}) => ({
@@ -901,7 +976,12 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   };
   const outcomes = [];
   const importedFiles = [];
+  const createdLeads = [];
   stubDataSource({
+    createSaleSailLead: async (payload) => {
+      createdLeads.push(payload);
+      return { id: `ssl_new_${createdLeads.length}`, ...payload };
+    },
     getSaleSailColdCallingQueue: async () => queue,
     getSaleSailColdCallingLead: async (id) => (id === 'ssl_3' ? searchLead : queue.items.find((lead) => lead.id === id) || makeQueueLead(id)),
     postSaleSailColdCallingOutcome: async (id, payload) => {
@@ -992,6 +1072,15 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   assert.match(waitEl.textContent, /You are out of contacts to call right now/);
   assert.match(waitEl.textContent, /Wait until/);
   assert.match(waitEl.getAttribute('data-sale-sail-cold-wait'), /^2030-01-01T10:00:00/);
+
+  // Test cold-call table can be prefilled on demand.
+  document.querySelector('[data-sale-sail-cold-sample]').click();
+  const sampleConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  sampleConfirm.click();
+  await waitFor(() => createdLeads.length === 5);
+  assert.equal(createdLeads[0].companyName, 'Northwind Manufacturing');
+  assert.equal(createdLeads[0].ownerId, 'usr_demo');
+  await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-cold-import]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
