@@ -1070,9 +1070,14 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   };
   const createdActivities = [];
   const leadUpdates = [];
+  const mailSettings = {
+    outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', isDefault: true }],
+    defaultAccountId: 'mq_sales', canSend: true,
+  };
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailLead: async () => lead,
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: mailSettings }),
     updateSaleSailLead: async (id, payload) => {
       leadUpdates.push({ id, payload });
       lead = { ...lead, ...payload };
@@ -1099,15 +1104,24 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   assert.ok(materialsBox.classList.contains('border') && materialsBox.classList.contains('rounded') && materialsBox.classList.contains('h-100'));
   assert.match(materialsBox.textContent, /Campaign info materials/);
   assert.equal(materialsBox.querySelector('a').getAttribute('href'), 'https://example.test/one-pager');
-  assert.ok(script.querySelector('[data-sale-sail-info-package-mailto]'), 'info package opens a mailto link');
+  assert.ok(script.querySelector('[data-sale-sail-info-package-compose]'), 'info package composes in Sale Sail instead of mailto');
+  assert.equal(script.querySelector('[href^="mailto:"]'), null, 'call script has no mailto action');
   const detailText = document.querySelector('[data-sale-sail-lead-detail]').textContent;
   assert.match(detailText, /Best time to call[\s\S]*Tue-Thu 09:00-11:00/);
   assert.match(detailText, /2 attempts/);
   assert.match(detailText, /Company notes:[\s\S]*Two depots with a shared mailbox/);
   assert.match(detailText, /Contact notes:[\s\S]*Priya owns service operations/);
   assert.match(detailText, /Owner:\s*Dana Rep/);
-  assert.equal(document.querySelector('[data-sale-sail-lead-detail] a[href^="mailto:"]').getAttribute('target'), '_blank');
-  assert.equal(script.querySelector('[data-sale-sail-info-package-mailto]').getAttribute('target'), '_blank');
+  assert.equal(document.querySelector('[data-sale-sail-lead-detail] a[href^="mailto:"]').getAttribute('target'), '_blank', 'plain contact email remains an external-mail fallback');
+
+  script.querySelector('[data-sale-sail-info-package-compose]').click();
+  let composeModal = await waitFor(() => document.querySelector('.modal.show [data-sale-sail-mail-compose]'));
+  const composeRoot = composeModal.closest('.modal.show');
+  assert.equal(composeRoot.querySelector('[data-sale-sail-mail-to]').value, 'priya@harbour.example');
+  assert.equal(composeRoot.querySelector('[data-sale-sail-mail-subject]').value, 'Information pack for Harbour Logistics');
+  assert.match(composeRoot.querySelector('[data-sale-sail-mail-body]').value, /Hi Priya, here is the pack for Harbour Logistics\./);
+  composeRoot.querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-edit-script]').click();
   const scriptModal = await waitFor(() => document.querySelector('.modal.show'));
@@ -1136,6 +1150,21 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   assert.equal(createdActivities[0].leadId, 'ssl_1');
   assert.equal(createdActivities[0].type, 'offering');
   assert.equal(createdActivities[0].subject, 'Offering for Harbour Logistics');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-sale-sail-template-open]').click();
+  const templateComposeModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => templateComposeModal.querySelector('[data-sale-sail-template-compose]'));
+  assert.equal(templateComposeModal.querySelector('[data-sale-sail-template-mailto]'), null, 'template modal no longer opens mailto');
+  templateComposeModal.querySelector('[data-sale-sail-template-select]').value = 'offering';
+  templateComposeModal.querySelector('[data-sale-sail-template-select]').dispatchEvent(new Event('change', { bubbles: true }));
+  templateComposeModal.querySelector('[data-sale-sail-template-compose]').click();
+  composeModal = await waitFor(() => document.querySelector('.modal.show [data-sale-sail-mail-compose]'));
+  const templateComposeRoot = composeModal.closest('.modal.show');
+  assert.equal(templateComposeRoot.querySelector('[data-sale-sail-mail-to]').value, 'priya@harbour.example');
+  assert.equal(templateComposeRoot.querySelector('[data-sale-sail-mail-subject]').value, 'Offering for Harbour Logistics');
+  assert.match(templateComposeRoot.querySelector('[data-sale-sail-mail-body]').value, /Shared inbox pain and slow triage/);
+  templateComposeRoot.querySelector('[data-bs-dismiss="modal"]').click();
   await waitFor(() => !document.querySelector('.modal.show'));
 
   lead = { ...lead, doNotCall: true };
@@ -1767,6 +1796,18 @@ test('Sale Sail rep mail compose saves drafts or submits them for manager approv
   modal.querySelector('[data-sale-sail-mail-to]').value = 'priya@harbour.example';
   modal.querySelector('[data-sale-sail-mail-subject]').value = 'Draft for approval';
   modal.querySelector('[data-sale-sail-mail-body]').value = 'Hello Priya, please approve sending this.';
+  const ccInput = modal.querySelector('[data-sale-sail-mail-cc]');
+  const ccMe = modal.querySelector('[data-sale-sail-mail-cc-me]');
+  assert.ok(ccMe, 'CC me button exists in the composer');
+  assert.equal(ccMe.getAttribute('aria-pressed'), 'false');
+  ccMe.click();
+  assert.equal(ccInput.value, 'rep@example.test');
+  assert.equal(ccMe.getAttribute('aria-pressed'), 'true');
+  ccMe.click();
+  assert.equal(ccInput.value, '');
+  assert.equal(ccMe.getAttribute('aria-pressed'), 'false');
+  ccMe.click();
+  assert.equal(ccInput.value, 'rep@example.test');
   const fileInput = modal.querySelector('[data-sale-sail-mail-files]');
   const file = new File(['Draft attachment'], 'draft.txt', { type: 'text/plain' });
   Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
@@ -1774,6 +1815,7 @@ test('Sale Sail rep mail compose saves drafts or submits them for manager approv
   await waitFor(() => submitted.includes('sse_rep_draft'));
   assert.equal(drafts.length, 1);
   assert.equal(drafts[0].leadId, 'ssl_1');
+  assert.deepEqual(drafts[0].ccEmails, ['rep@example.test'], 'CC me is saved into the outgoing Cc recipients');
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0].entityId, 'sse_rep_draft');
 });

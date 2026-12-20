@@ -748,15 +748,16 @@ function mailThreadsHtml(threads, { canSend = false, showLinks = false } = {}) {
   }).join('')}</div>`;
 }
 
-function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null } = {}) {
+function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null, prefillSubject = '', prefillBody = '' } = {}) {
   const accounts = Array.isArray(settings.outboundAccounts) ? settings.outboundAccounts : [];
   const defaultAccount = draft?.accountId || settings.defaultAccountId || (accounts[0]?.id || '');
   const toDefault = draft ? (Array.isArray(draft.toEmails) ? draft.toEmails.join(', ') : '') : (mode === 'new' ? (lead?.email || lead?.contact?.email || '') : (replyMessage?.direction === 'inbound' ? (replyMessage.fromEmail || '') : (lead?.email || '')));
   const ccDefault = draft && Array.isArray(draft.ccEmails) ? draft.ccEmails.join(', ') : '';
   const subjectSource = thread?.subject || replyMessage?.subject || '';
-  const subject = draft ? (draft.subject || '') : (mode === 'reply' ? `Re: ${subjectSource.replace(/^(re:\s*)+/i, '')}` : (mode === 'forward' ? `Fwd: ${subjectSource}` : ''));
-  const bodyDefault = draft ? (draft.bodyText || '') : (mode === 'forward' && replyMessage ? `\n\n---------- Forwarded message ----------\nFrom: ${replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail}\nSubject: ${replyMessage.subject || ''}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\nOn ${formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone())}, ${replyMessage.fromEmail || ''} wrote:\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : ''));
+  const subject = draft ? (draft.subject || '') : (prefillSubject !== '' ? prefillSubject : (mode === 'reply' ? `Re: ${subjectSource.replace(/^(re:\s*)+/i, '')}` : (mode === 'forward' ? `Fwd: ${subjectSource}` : '')));
+  const bodyDefault = draft ? (draft.bodyText || '') : (prefillBody !== '' ? prefillBody : (mode === 'forward' && replyMessage ? `\n\n---------- Forwarded message ----------\nFrom: ${replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail}\nSubject: ${replyMessage.subject || ''}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\nOn ${formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone())}, ${replyMessage.fromEmail || ''} wrote:\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : '')));
   const existingAttachments = draft && Array.isArray(draft.attachments) ? draft.attachments : [];
+  const meEmail = String(store.state.user?.email || '').trim();
   const message = draft?.decisionNote ? `<div class="alert ${draft.status === 'changes_requested' ? 'alert-warning' : 'alert-info'} small" role="note"><strong>Manager note:</strong> ${escapeHtml(normaliseMultiline(draft.decisionNote))}</div>` : '';
   return `<div data-sale-sail-mail-compose>
     <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked. Agent drafts go to a sales manager for approval before sending.</p>
@@ -766,7 +767,8 @@ function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode
       <div class="row g-2">
         <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">From account</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">First outbound account</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
         <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-to">To</label><input class="form-control" id="sale-sail-mail-to" data-sale-sail-mail-to value="${escapeHtml(toDefault)}" placeholder="name@example.com" required></div>
-        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">Cc <span class="text-body-secondary fw-normal">(optional)</span></label><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc value="${escapeHtml(ccDefault)}" placeholder="colleague@example.com"></div>
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">Cc <span class="text-body-secondary fw-normal">(optional)</span></label>
+          <div class="input-group"><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc value="${escapeHtml(ccDefault)}" placeholder="colleague@example.com">${meEmail ? `<button type="button" class="btn btn-outline-secondary" data-sale-sail-mail-cc-me data-cc-me-email="${escapeHtml(meEmail)}" title="Add ${escapeHtml(meEmail)} to Cc" aria-pressed="false"><i class="bi bi-person-check me-1" aria-hidden="true"></i>CC me</button>` : ''}</div></div>
         <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-subject">Subject</label><input class="form-control" id="sale-sail-mail-subject" data-sale-sail-mail-subject value="${escapeHtml(subject)}" maxlength="200"></div>
         <div class="col-12"><label class="form-label small" for="sale-sail-mail-body">Message (plain text)</label><textarea class="form-control font-monospace" id="sale-sail-mail-body" data-sale-sail-mail-body rows="9" maxlength="100000">${escapeHtml(normaliseMultiline(bodyDefault).replace(/^\n+/, ''))}</textarea></div>
         <div class="col-12"><label class="form-label small" for="sale-sail-mail-files">Attachments <span class="text-body-secondary fw-normal">(optional)</span></label><input class="form-control form-control-sm" type="file" id="sale-sail-mail-files" data-sale-sail-mail-files multiple>${existingAttachments.length ? `<div class="small text-body-secondary mt-1">Existing attachments: ${existingAttachments.map((a) => escapeHtml(a.filename || 'attachment')).join(', ')}</div>` : ''}<div class="form-text">Allowed: PDF, images, text/CSV/JSON, Office documents and ZIP. Files are checked for type and integrity.</div></div>
@@ -776,7 +778,7 @@ function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode
   </div>`;
 }
 
-function openMailComposeModal({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null, onSent = null } = {}) {
+function openMailComposeModal({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null, prefillSubject = '', prefillBody = '', opportunityId = '', onSent = null } = {}) {
   const canApprove = store.can('app:sale_sail:mail.approve');
   const title = draft ? 'Edit email draft' : (mode === 'reply' ? 'Reply (plain text)' : (mode === 'forward' ? 'Forward (plain text)' : 'Compose email'));
   const primary = canApprove
@@ -786,10 +788,31 @@ function openMailComposeModal({ lead = null, thread = null, replyMessage = null,
     title,
     size: 'modal-lg',
     scrollable: true,
-    bodyHtml: mailComposeHtml({ lead, thread, replyMessage, mode, settings, draft }),
+    bodyHtml: mailComposeHtml({ lead, thread, replyMessage, mode, settings, draft, prefillSubject, prefillBody }),
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-outline-primary" data-sale-sail-mail-save-draft><i class="bi bi-save me-1" aria-hidden="true"></i>Save draft</button>${primary}`,
   });
   const errorEl = controller.el.querySelector('[data-sale-sail-mail-compose-error]');
+  const ccInput = controller.el.querySelector('[data-sale-sail-mail-cc]');
+  const ccMeButton = controller.el.querySelector('[data-sale-sail-mail-cc-me]');
+  const meEmail = String(store.state.user?.email || '').trim();
+  const syncCcMeButton = () => {
+    if (!ccMeButton || !ccInput || !meEmail) return;
+    const active = splitMailAddresses(ccInput.value).some((email) => email.toLowerCase() === meEmail.toLowerCase());
+    ccMeButton.classList.toggle('btn-primary', active);
+    ccMeButton.classList.toggle('btn-outline-secondary', !active);
+    ccMeButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+  };
+  ccInput?.addEventListener('input', syncCcMeButton);
+  ccMeButton?.addEventListener('click', () => {
+    if (!ccInput || !meEmail) return;
+    const entries = splitMailAddresses(ccInput.value);
+    const index = entries.findIndex((email) => email.toLowerCase() === meEmail.toLowerCase());
+    if (index >= 0) entries.splice(index, 1); else entries.push(meEmail);
+    ccInput.value = entries.join(', ');
+    syncCcMeButton();
+    ccInput.focus();
+  });
+  syncCcMeButton();
   const showError = (message) => {
     if (errorEl) { errorEl.textContent = message; errorEl.classList.remove('d-none'); }
   };
@@ -821,7 +844,7 @@ function openMailComposeModal({ lead = null, thread = null, replyMessage = null,
             ...fields,
             threadId: thread?.id || '',
             leadId: lead?.id || thread?.leadId || '',
-            opportunityId: lead?.opportunities?.[0]?.id || thread?.opportunityId || '',
+            opportunityId: opportunityId || lead?.opportunities?.[0]?.id || thread?.opportunityId || '',
             companyId: lead?.companyId || thread?.companyId || '',
             contactId: lead?.contactId || thread?.contactId || '',
           });
@@ -848,6 +871,37 @@ function openMailComposeModal({ lead = null, thread = null, replyMessage = null,
   controller.el.querySelector('[data-sale-sail-mail-send]')?.addEventListener('click', (event) => { void run('send', event.currentTarget); });
   controller.el.querySelector('[data-sale-sail-mail-submit]')?.addEventListener('click', (event) => { void run('submit', event.currentTarget); });
   controller.show();
+}
+
+async function composeSaleSailMailFromLead({ lead = null, subject = '', bodyText = '', opportunityId = '', onSent = null } = {}) {
+  const email = lead?.email || lead?.contact?.email || '';
+  if (!email) {
+    toast('This lead has no contact email address.', { type: 'warning', title: 'Sale Sail mail' });
+    return;
+  }
+  if (!store.can('app:sale_sail:mail.use') && !store.can('app:sale_sail:manage') && !store.can('app:sale_sail:mail.manage')) {
+    toast('Your role cannot compose Sale Sail mail.', { type: 'warning', title: 'Sale Sail mail' });
+    return;
+  }
+  try {
+    const data = await dataSource.listSaleSailMailThreads({ leadId: lead?.id || '' });
+    const settings = data?.settings || {};
+    if (settings.canSend === false) {
+      toast('Mail sending is disabled for your role.', { type: 'warning', title: 'Sale Sail mail' });
+      return;
+    }
+    openMailComposeModal({
+      lead,
+      settings,
+      mode: 'new',
+      prefillSubject: subject,
+      prefillBody: bodyText,
+      opportunityId,
+      onSent,
+    });
+  } catch (error) {
+    showError(error, 'Sale Sail mail composer unavailable');
+  }
 }
 
 function bindMailThreadControls(root, { threads = [], settings = {}, lead = null, onChanged = null } = {}) {
@@ -1410,6 +1464,16 @@ async function renderLeadDetail(shell, id) {
     }));
     shell.contentEl.querySelector('[data-sale-sail-edit-script]')?.addEventListener('click', () => openCallScriptEditor(lead, draw));
     shell.contentEl.querySelector('[data-sale-sail-template-open]')?.addEventListener('click', () => openTemplateModal(lead, draw));
+    shell.contentEl.querySelector('[data-sale-sail-info-package-compose]')?.addEventListener('click', (event) => {
+      const button = event.currentTarget;
+      void composeSaleSailMailFromLead({
+        lead,
+        subject: button.getAttribute('data-sale-sail-compose-subject') || '',
+        bodyText: button.getAttribute('data-sale-sail-compose-body') || '',
+        opportunityId: lead.opportunities?.[0]?.id || '',
+        onSent: draw,
+      });
+    });
     shell.contentEl.querySelector('[data-sale-sail-log-activity]')?.addEventListener('click', () => openActivityModal({ leadId: lead.id, opportunityId: lead.opportunities?.[0]?.id || '', subject: '', type: 'call' }, draw));
     shell.contentEl.querySelector('[data-sale-sail-create-opportunity-from-lead]')?.addEventListener('click', () => openOpportunityModal(null, draw, {
       leadId: lead.id,
@@ -2054,7 +2118,8 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
   const email = lead.email || lead.contact?.email || '';
   const infoSubject = campaign?.infoPackageSubject || 'Information pack for {{company}}';
   const infoBody = campaign?.infoPackageBody || 'Hi {{firstName}},\n\nAs discussed, please find the information pack for {{company}} attached / linked below.\n\nBest regards';
-  const infoMailto = email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(mergeTemplate(infoSubject, lead))}&body=${encodeURIComponent(mergeTemplate(infoBody, lead))}` : '';
+  const infoSubjectValue = mergeTemplate(infoSubject, lead);
+  const infoBodyValue = mergeTemplate(infoBody, lead);
   const materials = Array.isArray(campaign?.materials) ? campaign.materials : [];
   const sectionBoxes = sections.map((section) => `<div class="col-md-6"><div class="border rounded p-2 h-100"><div class="text-uppercase text-body-secondary small mb-1">${escapeHtml(section.label || '')}</div><div style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(section.text || ''))}</div></div></div>`).join('');
   const materialsBox = materials.length
@@ -2071,7 +2136,7 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
       ${(sections.length || materials.length) ? `<div class="row g-2 small">${sectionBoxes}${materialsBox}</div>` : '<div class="small text-body-secondary">Pick a campaign or edit the script to add call guidance.</div>'}
       <div class="d-flex flex-wrap gap-2 mt-2">
         ${editable ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-edit-script><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit call script</button>' : ''}
-        ${infoMailto ? `<a class="btn btn-outline-primary btn-sm" href="${escapeHtml(infoMailto)}" target="_blank" rel="noopener noreferrer" data-sale-sail-info-package-mailto><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email info package</a>` : ''}
+        ${email ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-info-package-compose data-sale-sail-compose-subject="${escapeHtml(infoSubjectValue)}" data-sale-sail-compose-body="${escapeHtml(infoBodyValue)}" title="Compose the info package email in Sale Sail"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Compose in Sale Sail</button>` : ''}
       </div>
     </div>
   </details>`;
@@ -2150,14 +2215,13 @@ function openTemplateModal(lead, onLogged) {
     </div>`,
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       <button type="button" class="btn btn-outline-primary" data-sale-sail-template-copy><i class="bi bi-clipboard me-1" aria-hidden="true"></i>Copy</button>
-      <a class="btn btn-outline-primary" data-sale-sail-template-mailto href="#" target="_blank" rel="noopener noreferrer"><i class="bi bi-envelope me-1" aria-hidden="true"></i>Open email</a>
+      <button type="button" class="btn btn-outline-primary" data-sale-sail-template-compose title="Compose this template in Sale Sail"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Compose in Sale Sail</button>
       <button type="button" class="btn btn-primary" data-sale-sail-template-log><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Log as activity</button>`,
   });
   const select = controller.el.querySelector('[data-sale-sail-template-select]');
   const subjectEl = controller.el.querySelector('[data-sale-sail-template-subject]');
   const bodyEl = controller.el.querySelector('[data-sale-sail-template-body]');
   const statusEl = controller.el.querySelector('[data-sale-sail-template-status]');
-  const mailtoEl = controller.el.querySelector('[data-sale-sail-template-mailto]');
   const current = () => templates.find((t) => t.id === select.value) || first;
   const render = () => {
     const tpl = current();
@@ -2166,11 +2230,22 @@ function openTemplateModal(lead, onLogged) {
     subjectEl.value = subject;
     bodyEl.value = body;
     const email = lead.email || lead.contact?.email || '';
-    mailtoEl.setAttribute('href', email ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : '#');
     statusEl.textContent = email ? `Email: ${email}` : 'No contact email on this lead.';
   };
   select?.addEventListener('change', render);
   render();
+  controller.el.querySelector('[data-sale-sail-template-compose]')?.addEventListener('click', async () => {
+    const subject = subjectEl.value || '';
+    const body = bodyEl.value || '';
+    controller.hide();
+    await composeSaleSailMailFromLead({
+      lead,
+      subject,
+      bodyText: body,
+      opportunityId: lead.opportunities?.[0]?.id || '',
+      onSent: typeof onLogged === 'function' ? onLogged : null,
+    });
+  });
   controller.el.querySelector('[data-sale-sail-template-copy]')?.addEventListener('click', async () => {
     const text = `${subjectEl.value}\n\n${bodyEl.value}`;
     try {
@@ -2950,6 +3025,16 @@ async function renderColdCalling(shell) {
       toast('Suggested follow-up for tomorrow 09:00 local time.', { type: 'info', title: 'Next action' });
     });
     shell.contentEl.querySelector('[data-sale-sail-cold-templates]')?.addEventListener('click', () => openTemplateModal(lead, () => load()));
+    shell.contentEl.querySelector('[data-sale-sail-info-package-compose]')?.addEventListener('click', (event) => {
+      const button = event.currentTarget;
+      void composeSaleSailMailFromLead({
+        lead,
+        subject: button.getAttribute('data-sale-sail-compose-subject') || '',
+        bodyText: button.getAttribute('data-sale-sail-compose-body') || '',
+        opportunityId: lead.opportunities?.[0]?.id || '',
+        onSent: () => load(index),
+      });
+    });
     shell.contentEl.querySelector('[data-sale-sail-edit-script]')?.addEventListener('click', () => openCallScriptEditor(lead, async (saved) => {
       if (overrideLead) {
         try {
