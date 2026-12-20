@@ -13243,6 +13243,127 @@ test('Sale Sail preparation checklist gates progression and won opportunities co
     same('info_email', $infoEmail['type'], 'info email activity type is supported');
 });
 
+test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/loss reasons work', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Helper Rep ' . $tag, 'email' => 'helper.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $other = $app->userService->create($adminCtx, [
+        'name' => 'Helper Other ' . $tag, 'email' => 'helper.other.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Helper Manager ' . $tag, 'email' => 'helper.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $otherCtx = $app->auth->contextForUser($other);
+    $managerCtx = $app->auth->contextForUser($manager);
+
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Helper Prospect ' . $tag, 'contactName' => 'Sam Helper',
+        'email' => 'sam.' . $tag . '@helper.example', 'phone' => '+44 20 7946 0500',
+        'source' => 'outbound_call', 'status' => 'new', 'ownerId' => $rep->id, 'currency' => 'EUR',
+        'bestCallTime' => 'Tue-Thu 09:00-11:00', 'currentSolution' => 'Shared inbox and spreadsheets',
+        'stakeholders' => 'CFO and Head of IT',
+    ]);
+    same('Tue-Thu 09:00-11:00', $lead['bestCallTime']);
+    same('Shared inbox and spreadsheets', $lead['currentSolution']);
+    same('CFO and Head of IT', $lead['stakeholders']);
+    same(0, $lead['callAttempts']);
+
+    // Do-not-call leads are searchable but excluded from the calling queue and blocked from outcomes.
+    $dnc = $app->saleSailService->updateLead($repCtx, $lead['id'], ['doNotCall' => true]);
+    same(true, $dnc['doNotCall']);
+    same([], $app->saleSailService->coldCallingQueue($repCtx)['items'], 'do-not-call lead is excluded from the due queue');
+    ok(in_array($lead['id'], array_column($app->saleSailService->coldCallingQueue($repCtx)['contacts'], 'id'), true), 'do-not-call lead remains searchable');
+    expectHttp(fn () => $app->saleSailService->coldCallingOutcome($repCtx, $lead['id'], ['outcome' => 'called']), 409, 'lead_do_not_call');
+    $app->saleSailService->updateLead($repCtx, $lead['id'], ['doNotCall' => false]);
+
+    // Call outcomes increment attempts and auto-suggest a next action when none is supplied.
+    $called = $app->saleSailService->coldCallingOutcome($repCtx, $lead['id'], ['outcome' => 'called', 'notes' => 'First conversation']);
+    same(1, $called['lead']['callAttempts'], 'cold call outcome increments call attempts');
+    ok($called['lead']['nextActionAt'] !== null && $called['lead']['nextActionType'] === 'follow_up', 'called outcome auto-suggests a follow-up next action');
+    $noAnswer = $app->saleSailService->coldCallingOutcome($repCtx, $lead['id'], ['outcome' => 'no_answer']);
+    same(2, $noAnswer['lead']['callAttempts']);
+    ok($noAnswer['lead']['nextActionAt'] !== null && $noAnswer['lead']['nextActionType'] === 'call', 'no-answer outcome auto-suggests another call');
+    $firstActivity = $app->saleSailService->createActivity($repCtx, [
+        'leadId' => $lead['id'], 'type' => 'call', 'direction' => 'outbound', 'subject' => 'Manual call logged',
+    ]);
+    same(3, $app->saleSailService->leadShow($repCtx, $lead['id'])['callAttempts'], 'manual call activity also increments call attempts');
+    same('call', $firstActivity['type']);
+
+    // Reminders: overdue next action and stale lead filters plus follow-up calendar.
+    $app->saleSailService->updateLead($repCtx, $lead['id'], [
+        'nextActionAt' => '2020-01-02T09:00', 'nextActionType' => 'call',
+        'callbackAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600),
+    ]);
+    $stale = $app->saleSailService->createLead($repCtx, [
+        'companyName' => 'Stale Prospect ' . $tag, 'contactName' => 'Old Contact',
+        'email' => 'stale.' . $tag . '@helper.example', 'ownerId' => $rep->id, 'status' => 'working', 'currency' => 'EUR',
+    ]);
+    $staleModel = $app->saleSailRepo->findLead($tenantId, $stale['id']);
+    ok($staleModel !== null);
+    $staleModel->createdAt = \TinyTickets\Support\Dates::normalize(gmdate('Y-m-d\TH:i:s\Z', time() - 30 * 86400));
+    $app->saleSailRepo->saveLead($staleModel);
+    $overdueLeads = $app->saleSailService->leads($repCtx, ['reminder' => 'overdue']);
+    ok(in_array($lead['id'], array_column($overdueLeads['items'], 'id'), true), 'reminder=overdue filters leads with past next actions');
+    ok(($overdueLeads['reminderCounts']['overdue'] ?? 0) >= 1);
+    $staleLeads = $app->saleSailService->leads($repCtx, ['reminder' => 'stale']);
+    ok(in_array($stale['id'], array_column($staleLeads['items'], 'id'), true), 'reminder=stale filters old untouched leads');
+    $overview = $app->saleSailService->overview($repCtx);
+    ok(($overview['reminders']['overdue'] ?? 0) >= 1 && ($overview['reminders']['stale'] ?? 0) >= 1, 'overview reports reminder counts');
+    ok(count($overview['attentionLeads']) >= 1, 'overview lists attention leads');
+    $otherLead = $app->saleSailService->createLead($otherCtx, [
+        'companyName' => 'Other Calendar ' . $tag, 'contactName' => 'Other Person',
+        'email' => 'other.cal.' . $tag . '@helper.example', 'ownerId' => $other->id, 'status' => 'working',
+        'nextActionAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 7200), 'currency' => 'EUR',
+    ]);
+    $futureDate = gmdate('Y-m-d', time() + 86400);
+    $opportunity = $app->saleSailService->createOpportunity($repCtx, [
+        'name' => 'Helper close ' . $tag, 'leadId' => $lead['id'], 'companyName' => $lead['companyName'],
+        'contactName' => $lead['contactName'], 'email' => $lead['email'], 'stage' => 'proposal',
+        'amount' => 5000, 'currency' => 'EUR', 'probability' => 50, 'expectedCloseDate' => $futureDate, 'ownerId' => $rep->id,
+    ]);
+    $calendar = $app->saleSailService->followUpCalendar($repCtx, ['days' => 7]);
+    same(7, count($calendar['days']));
+    $calendarItems = [];
+    foreach ($calendar['days'] as $day) {
+        foreach ($day['items'] as $item) {
+            $calendarItems[] = $item;
+        }
+    }
+    $calendarIds = array_map(static fn (array $item): string => (string) ($item['leadId'] ?? $item['opportunityId'] ?? ''), $calendarItems);
+    ok(in_array($lead['id'], $calendarIds, true), 'follow-up calendar includes future callbacks/next actions for the owner');
+    ok(in_array($opportunity['id'], $calendarIds, true), 'follow-up calendar includes expected closes');
+    ok(!in_array($otherLead['id'], $calendarIds, true), 'follow-up calendar is owner-scoped');
+    ok(count($calendar['overdue']) >= 1 && ($calendar['overdue'][0]['leadId'] ?? '') === $lead['id'], 'follow-up calendar lists overdue next actions');
+
+    // Win/loss reasons are stored and grouped in reports.
+    $app->saleSailService->updateOpportunity($repCtx, $opportunity['id'], ['stage' => 'won', 'winReason' => 'Best fit on service ' . $tag]);
+    $lost = $app->saleSailService->createOpportunity($repCtx, [
+        'name' => 'Helper lost ' . $tag, 'companyName' => 'Lost Co ' . $tag, 'contactName' => 'Lee Lost',
+        'email' => 'lost.' . $tag . '@helper.example', 'stage' => 'negotiation', 'amount' => 4000, 'currency' => 'EUR',
+        'ownerId' => $rep->id, 'lostReason' => 'Price too high ' . $tag,
+    ]);
+    $lost = $app->saleSailService->updateOpportunity($repCtx, $lost['id'], ['stage' => 'lost', 'lostReason' => 'Price too high ' . $tag]);
+    same('Price too high ' . $tag, $lost['lostReason']);
+    $reports = $app->saleSailService->reports($managerCtx);
+    ok(in_array('Best fit on service ' . $tag, array_column($reports['opportunities']['winReasons'], 'reason'), true), 'reports group win reasons');
+    ok(in_array('Price too high ' . $tag, array_column($reports['opportunities']['lossReasons'], 'reason'), true), 'reports group loss reasons');
+    $checklist = $app->saleSailService->checklistTemplate();
+    $fieldKeys = [];
+    foreach ($checklist as $item) {
+        foreach (($item['fields'] ?? []) as $field) {
+            $fieldKeys[] = $field['key'];
+        }
+    }
+    ok(in_array('lead.currentSolution', $fieldKeys, true) && in_array('lead.stakeholders', $fieldKeys, true), 'preparation checklist includes incumbent and stakeholder hints');
+});
+
 test('Sale Sail contact import accepts CSV, JSON and vCard with validation, owner defaults and updates', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;

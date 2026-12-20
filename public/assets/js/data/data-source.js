@@ -697,6 +697,7 @@ export class HttpDataSource {
   async createSaleSailActivity(payload) { return (await this.http.post('/sale-sail/activities', payload)).data; }
   async completeSaleSailActivity(id) { return (await this.http.post(`/sale-sail/activities/${encodeURIComponent(id)}/complete`, {})).data; }
   async deleteSaleSailActivity(id) { return (await this.http.delete(`/sale-sail/activities/${encodeURIComponent(id)}`)).data; }
+  async getSaleSailFollowUps(params = {}) { return (await this.http.get('/sale-sail/follow-ups', params)).data; }
   async getSaleSailCustomers() { return (await this.http.get('/sale-sail/customers')).data; }
   async getSaleSailReports() { return (await this.http.get('/sale-sail/reports')).data; }
   async postSaleSailInbound(payload) { return (await this.http.post('/sale-sail/inbound', payload)).data; }

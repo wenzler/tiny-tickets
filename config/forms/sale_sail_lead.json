@@ -213,6 +213,48 @@
       "col": 12,
       "rows": 3,
       "maxLength": 5000
+    },
+    {
+      "name": "bestCallTime",
+      "label": "Best time to call",
+      "type": "text",
+      "col": 4,
+      "maxLength": 120,
+      "placeholder": "e.g. Tue-Thu 09:00-11:00"
+    },
+    {
+      "name": "callAttempts",
+      "label": "Call attempts",
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "step": 1
+    },
+    {
+      "name": "doNotCall",
+      "label": "Do not call",
+      "type": "checkbox",
+      "switch": true,
+      "col": 4,
+      "default": false
+    },
+    {
+      "name": "currentSolution",
+      "label": "Current solution / incumbent / competitors",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 1000,
+      "placeholder": "What they use today and who else they are considering"
+    },
+    {
+      "name": "stakeholders",
+      "label": "Stakeholders / decision influencers",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 1000,
+      "placeholder": "Finance, IT, operations, procurement, names/roles"
     }
   ]
 }

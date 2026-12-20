@@ -53,6 +53,14 @@
             "maxLength": 2000,
             "required": true,
             "placeholder": "Products, sites, systems and likely pain points"
+          },
+          {
+            "key": "lead.currentSolution",
+            "label": "Current solution / incumbent / competitors",
+            "type": "textarea",
+            "maxLength": 1000,
+            "required": false,
+            "placeholder": "What do they use today, and who else are they considering?"
           }
         ]
       },
@@ -76,6 +84,14 @@
             "type": "textarea",
             "maxLength": 2000,
             "required": false
+          },
+          {
+            "key": "lead.stakeholders",
+            "label": "Other stakeholders / who influences the decision",
+            "type": "textarea",
+            "maxLength": 1000,
+            "required": false,
+            "placeholder": "Names or roles: finance, IT, operations, procurement..."
           }
         ]
       },
@@ -266,6 +282,39 @@
         "id": "service_activation",
         "label": "Activate service desk, access and monitoring",
         "dueDays": 10
+      }
+    ],
+    "reminders": {
+      "staleAfterDays": 14
+    },
+    "templates": [
+      {
+        "id": "info_email",
+        "type": "info_email",
+        "label": "Info email",
+        "subject": "Information for {{company}}",
+        "body": "Hi {{firstName}},\n\nThanks for your time on the call. As discussed, I have attached a short overview of how we help teams like {{company}} with {{interest}}.\n\nWould it be worth a 20-minute follow-up to walk through the fit?\n\nBest regards,\n{{rep}}"
+      },
+      {
+        "id": "offering",
+        "type": "offering",
+        "label": "Offering",
+        "subject": "Offering for {{company}}",
+        "body": "Hi {{firstName}},\n\nBased on your priorities around {{interest}}, here is the proposed offering for {{company}}.\n\nNext step: {{nextStep}}\n\nLet me know if anything needs adjusting before we confirm.\n\nBest regards,\n{{rep}}"
+      },
+      {
+        "id": "follow_up",
+        "type": "follow_up",
+        "label": "Follow-up",
+        "subject": "Following up — {{company}}",
+        "body": "Hi {{firstName}},\n\nJust following up on our conversation about {{interest}}. Is there anything you need from my side to help move this forward?\n\nBest regards,\n{{rep}}"
+      },
+      {
+        "id": "recap",
+        "type": "email",
+        "label": "Call recap",
+        "subject": "Recap — {{company}} call",
+        "body": "Hi {{firstName}},\n\nThanks for the call. A quick recap of what we discussed:\n\n- Priority: {{interest}}\n- Current solution: {{currentSolution}}\n- Agreed next step: {{nextStep}}\n\nBest regards,\n{{rep}}"
       }
     ]
   }

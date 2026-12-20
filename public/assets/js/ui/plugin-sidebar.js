@@ -361,6 +361,7 @@ export function saleSailSidebarBodyHtml({ active = 'overview', leadId = '' } = {
     { label: 'Pipeline', icon: 'bi-briefcase', links: [
       { key: 'overview', href: '#/sale-sail', label: 'Overview', icon: 'bi-speedometer2' },
       { key: 'cold-calling', href: '#/sale-sail/cold-calling', label: 'Cold calling', icon: 'bi-telephone-outbound-fill' },
+      { key: 'follow-ups', href: '#/sale-sail/follow-ups', label: 'Follow-ups', icon: 'bi-calendar-week' },
       { key: 'leads', href: '#/sale-sail/leads', label: 'Leads & assistant', icon: 'bi-person-lines-fill' },
       { key: 'pipeline', href: '#/sale-sail/pipeline', label: 'Opportunities', icon: 'bi-graph-up-arrow' },
       { key: 'companies', href: '#/sale-sail/companies', label: 'Companies & contacts', icon: 'bi-buildings' },
@@ -417,6 +418,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     let active = 'overview';
     if (leadMatch) active = 'leads';
     else if (path.startsWith('/sale-sail/cold-calling')) active = 'cold-calling';
+    else if (path.startsWith('/sale-sail/follow-ups')) active = 'follow-ups';
     else if (path.startsWith('/sale-sail/leads')) active = 'leads';
     else if (path.startsWith('/sale-sail/pipeline') || path.startsWith('/sale-sail/opportunities')) active = 'pipeline';
     else if (path.startsWith('/sale-sail/companies')) active = 'companies';

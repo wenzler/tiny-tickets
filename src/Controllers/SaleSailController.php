@@ -189,6 +189,12 @@ final class SaleSailController
         return Response::json(['data' => $this->saleSail->deleteActivity($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function followUps(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->followUpCalendar($ctx, $this->query($request, ['days']))]);
+    }
+
     public function linkedCustomers(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

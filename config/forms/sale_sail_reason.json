@@ -1,0 +1,16 @@
+{
+  "id": "sale_sail_reason",
+  "title": "Reason",
+  "submitLabel": "Save outcome",
+  "fields": [
+    {
+      "name": "reason",
+      "label": "Reason",
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 500,
+      "placeholder": "e.g. Best fit on price and service, or chose incumbent on timing"
+    }
+  ]
+}

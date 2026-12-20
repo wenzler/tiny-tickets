@@ -95,8 +95,39 @@ final class SaleSailService
         foreach ($opportunities as $opportunity) {
             $opportunityLabels[$opportunity->id] = $opportunity->name;
         }
+        $now = Dates::now();
+        $reminders = ['overdue' => 0, 'stale' => 0, 'doNotCall' => 0];
+        $attention = [];
+        foreach ($leads as $lead) {
+            if (in_array($lead->status, ['converted', 'disqualified'], true)) {
+                continue;
+            }
+            $urgency = $this->leadUrgency($lead, $now);
+            if ($urgency['nextActionOverdue']) {
+                $reminders['overdue']++;
+            }
+            if ($urgency['stale']) {
+                $reminders['stale']++;
+            }
+            if ($lead->doNotCall) {
+                $reminders['doNotCall']++;
+            }
+            if ($urgency['nextActionOverdue'] || $urgency['stale']) {
+                $attention[] = ['lead' => $lead, 'urgency' => $urgency];
+            }
+        }
+        usort($attention, static fn (array $a, array $b): int =>
+            ((int) $b['urgency']['nextActionOverdue'] <=> (int) $a['urgency']['nextActionOverdue'])
+            ?: ($b['urgency']['staleDays'] <=> $a['urgency']['staleDays'])
+            ?: strcmp($a['lead']->companyName, $b['lead']->companyName));
+        $attentionLeads = array_map(
+            fn (array $row): array => $this->leadView($row['lead']) + ['urgency' => $row['urgency']],
+            array_slice($attention, 0, 6)
+        );
 
         return [
+            'reminders' => $reminders,
+            'attentionLeads' => $attentionLeads,
             'counts' => [
                 'leads' => count($leads),
                 'openLeads' => count($leads) - ($leadCounts['converted'] ?? 0) - ($leadCounts['disqualified'] ?? 0),
@@ -236,8 +267,19 @@ final class SaleSailService
         $this->requireView($ctx);
         $items = $this->repo->leadsForTenant($ctx->tenant->id);
         $counts = array_fill_keys(SaleSailLeadDTO::STATUSES, 0);
+        $now = Dates::now();
+        $reminderCounts = ['overdue' => 0, 'stale' => 0];
         foreach ($items as $lead) {
             $counts[$lead->status] = ($counts[$lead->status] ?? 0) + 1;
+            if (!in_array($lead->status, ['converted', 'disqualified'], true)) {
+                $urgency = $this->leadUrgency($lead, $now);
+                if ($urgency['nextActionOverdue']) {
+                    $reminderCounts['overdue']++;
+                }
+                if ($urgency['stale']) {
+                    $reminderCounts['stale']++;
+                }
+            }
         }
         $status = strtolower(trim((string) ($params['status'] ?? '')));
         if ($status !== '' && $status !== 'all') {
@@ -245,10 +287,17 @@ final class SaleSailService
         }
         $search = mb_strtolower(trim((string) ($params['search'] ?? $params['q'] ?? '')));
         if ($search !== '') {
-            $items = array_values(array_filter($items, static fn (SaleSailLeadDTO $lead): bool => str_contains(mb_strtolower($lead->companyName . ' ' . $lead->contactName . ' ' . $lead->email . ' ' . $lead->source), $search)));
+            $items = array_values(array_filter($items, static fn (SaleSailLeadDTO $lead): bool => str_contains(mb_strtolower($lead->companyName . ' ' . $lead->contactName . ' ' . $lead->email . ' ' . $lead->source . ' ' . $lead->currentSolution . ' ' . $lead->stakeholders), $search)));
+        }
+        $reminder = strtolower(trim((string) ($params['reminder'] ?? '')));
+        if (in_array($reminder, ['overdue', 'stale'], true)) {
+            $items = array_values(array_filter($items, function (SaleSailLeadDTO $lead) use ($reminder, $now): bool {
+                $urgency = $this->leadUrgency($lead, $now);
+                return $reminder === 'overdue' ? $urgency['nextActionOverdue'] : $urgency['stale'];
+            }));
         }
         usort($items, static fn (SaleSailLeadDTO $a, SaleSailLeadDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
-        return ['items' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead), $items), 'total' => count($items), 'counts' => $counts];
+        return ['items' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead), $items), 'total' => count($items), 'counts' => $counts, 'reminderCounts' => $reminderCounts];
     }
 
     /** @return array<string, mixed> */
@@ -300,6 +349,11 @@ final class SaleSailService
             budget: $clean['budget'],
             nextActionAt: $clean['nextActionAt'],
             nextActionType: $clean['nextActionType'],
+            callAttempts: $clean['callAttempts'],
+            bestCallTime: $clean['bestCallTime'],
+            doNotCall: $clean['doNotCall'],
+            currentSolution: $clean['currentSolution'],
+            stakeholders: $clean['stakeholders'],
         );
         $this->repo->saveLead($lead);
         return $this->leadDetail($lead);
@@ -393,6 +447,11 @@ final class SaleSailService
             budget: $clean['budget'],
             nextActionAt: $clean['nextActionAt'],
             nextActionType: $clean['nextActionType'],
+            callAttempts: $clean['callAttempts'],
+            bestCallTime: $clean['bestCallTime'],
+            doNotCall: $clean['doNotCall'],
+            currentSolution: $clean['currentSolution'],
+            stakeholders: $clean['stakeholders'],
         );
         if ($clean['status'] !== $existing->status && $clean['status'] === 'qualified') {
             $company = $companyId !== null ? $this->repo->findCompany($tenantId, (string) $companyId) : null;
@@ -546,6 +605,7 @@ final class SaleSailService
             closedAt: in_array($clean['stage'], SaleSailOpportunityDTO::CLOSED_STAGES, true) ? $now : null,
             createdAt: $now,
             updatedAt: $now,
+            winReason: $clean['winReason'],
         );
         $this->repo->saveOpportunity($opportunity);
         return $this->opportunityDetail($opportunity);
@@ -596,6 +656,7 @@ final class SaleSailService
             convertedContactId: $existing->convertedContactId,
             convertedContractId: $existing->convertedContractId,
             convertedAt: $existing->convertedAt,
+            winReason: $clean['winReason'],
         );
         $this->repo->saveOpportunity($opportunity);
         return $this->opportunityDetail($opportunity);
@@ -903,6 +964,9 @@ final class SaleSailService
                 if (in_array($activity->type, ['call', 'email', 'info_email', 'offering', 'follow_up', 'meeting'], true)) {
                     $lead->lastContactAt = $now;
                 }
+                if ($activity->type === 'call') {
+                    $lead->callAttempts = $lead->callAttempts + 1;
+                }
                 if (in_array($activity->type, ['call', 'email', 'info_email', 'offering', 'follow_up'], true) && $lead->nextActionType === '') {
                     $lead->nextActionType = $activity->type;
                 }
@@ -1004,6 +1068,7 @@ final class SaleSailService
             if (in_array($lead->status, ['converted', 'disqualified'], true)) {
                 continue;
             }
+            $urgency = $this->leadUrgency($lead, $now);
             $searchContacts[] = [
                 'id' => $lead->id,
                 'contactName' => $lead->contactName,
@@ -1015,8 +1080,21 @@ final class SaleSailService
                 'rating' => $lead->rating,
                 'callbackAt' => $lead->callbackAt,
                 'lastContactAt' => $lead->lastContactAt,
+                'nextActionAt' => $lead->nextActionAt,
+                'nextActionType' => $lead->nextActionType,
+                'callAttempts' => $lead->callAttempts,
+                'bestCallTime' => $lead->bestCallTime,
+                'doNotCall' => $lead->doNotCall,
+                'currentSolution' => $lead->currentSolution,
+                'stakeholders' => $lead->stakeholders,
                 'callbackDue' => $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0,
+                'nextActionOverdue' => $urgency['nextActionOverdue'],
+                'stale' => $urgency['stale'],
+                'staleDays' => $urgency['staleDays'],
             ];
+            if ($lead->doNotCall) {
+                continue;
+            }
             if ($lead->callbackAt !== null) {
                 if (Dates::diffMs($now, $lead->callbackAt) <= 0) {
                     $due[] = $lead;
@@ -1085,6 +1163,107 @@ final class SaleSailService
     }
 
     /**
+     * Owner-scoped 7-day next-action / callback / expected-close calendar.
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    public function followUpCalendar(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->requireView($ctx);
+        $tenantId = $ctx->tenant->id;
+        $now = Dates::now();
+        $days = (int) ($params['days'] ?? 7);
+        $days = max(1, min(14, $days));
+        $start = new \DateTimeImmutable(Dates::day($now) . ' 00:00:00', new \DateTimeZone('UTC'));
+        $buckets = [];
+        for ($i = 0; $i < $days; $i++) {
+            $date = $start->modify('+' . $i . ' days')->format('Y-m-d');
+            $buckets[$date] = [
+                'date' => $date,
+                'label' => $start->modify('+' . $i . ' days')->format('D j M'),
+                'items' => [],
+            ];
+        }
+        $endDate = $start->modify('+' . ($days - 1) . ' days')->format('Y-m-d');
+        $overdue = [];
+        $addLeadItem = function (array $item) use (&$buckets, &$overdue, $now, $start, $endDate): void {
+            $date = Dates::day($item['at']);
+            if (Dates::diffMs($now, $item['at']) < 0) {
+                $overdue[] = $item + ['overdue' => true, 'date' => $date];
+                return;
+            }
+            if ($date >= $start->format('Y-m-d') && $date <= $endDate && isset($buckets[$date])) {
+                $buckets[$date]['items'][] = $item + ['overdue' => false, 'date' => $date];
+            }
+        };
+        foreach ($this->repo->leadsForTenant($tenantId) as $lead) {
+            if ($lead->ownerId !== $ctx->user->id || in_array($lead->status, ['converted', 'disqualified'], true) || $lead->doNotCall) {
+                continue;
+            }
+            $base = [
+                'leadId' => $lead->id,
+                'companyName' => $lead->companyName,
+                'contactName' => $lead->contactName,
+                'status' => $lead->status,
+                'rating' => $lead->rating,
+            ];
+            if ($lead->nextActionAt !== null) {
+                $addLeadItem($base + [
+                    'kind' => 'next_action',
+                    'at' => $lead->nextActionAt,
+                    'actionType' => $lead->nextActionType !== '' ? $lead->nextActionType : 'follow_up',
+                ]);
+            }
+            if ($lead->callbackAt !== null && $lead->callbackAt !== $lead->nextActionAt) {
+                $addLeadItem($base + [
+                    'kind' => 'callback',
+                    'at' => $lead->callbackAt,
+                    'actionType' => 'call',
+                ]);
+            }
+        }
+        foreach ($this->repo->opportunitiesForTenant($tenantId) as $opportunity) {
+            if ($opportunity->ownerId !== $ctx->user->id || in_array($opportunity->stage, ['won', 'lost'], true) || $opportunity->convertedOrganisationId !== null) {
+                continue;
+            }
+            if ($opportunity->expectedCloseDate === null) {
+                continue;
+            }
+            $date = $opportunity->expectedCloseDate;
+            if ($date >= $start->format('Y-m-d') && $date <= $endDate && isset($buckets[$date])) {
+                $buckets[$date]['items'][] = [
+                    'kind' => 'opportunity_close',
+                    'opportunityId' => $opportunity->id,
+                    'companyName' => $opportunity->companyName,
+                    'contactName' => $opportunity->contactName,
+                    'name' => $opportunity->name,
+                    'stage' => $opportunity->stage,
+                    'at' => $date,
+                    'date' => $date,
+                    'actionType' => 'close',
+                    'overdue' => false,
+                ];
+            }
+        }
+        $sortItems = static function (array &$items): void {
+            usort($items, static fn (array $a, array $b): int => strcmp((string) $a['at'], (string) $b['at']) ?: strcmp((string) ($a['companyName'] ?? ''), (string) ($b['companyName'] ?? '')));
+        };
+        $sortItems($overdue);
+        foreach ($buckets as &$bucket) {
+            $sortItems($bucket['items']);
+        }
+        unset($bucket);
+        return [
+            'startDate' => $start->format('Y-m-d'),
+            'endDate' => $endDate,
+            'days' => array_values($buckets),
+            'overdue' => $overdue,
+            'serverNow' => $now,
+        ];
+    }
+
+    /**
      * Record a cold-call outcome (called, no_answer, callback, not_interested)
      * for one lead in the caller's queue. Callback requires a future callbackAt
      * and removes the lead from the due queue until that time.
@@ -1101,6 +1280,9 @@ final class SaleSailService
         }
         if ($lead->status === 'disqualified') {
             throw HttpException::conflict('Disqualified leads are no longer in the cold-calling queue.', 'lead_disqualified');
+        }
+        if ($lead->doNotCall) {
+            throw HttpException::conflict('This lead is marked do not call. Remove the flag before logging a call.', 'lead_do_not_call');
         }
         $outcome = strtolower(trim((string) ($input['outcome'] ?? 'called')));
         if (!in_array($outcome, ['called', 'no_answer', 'callback', 'not_interested'], true)) {
@@ -1136,8 +1318,27 @@ final class SaleSailService
         $lead->interest = $clean['interest'];
         $lead->notes = $clean['notes'];
         $lead->nextStep = $clean['nextStep'];
-        $lead->nextActionAt = $clean['nextActionAt'];
-        $lead->nextActionType = $clean['nextActionType'];
+        $nextActionAt = $clean['nextActionAt'];
+        $nextActionType = $clean['nextActionType'];
+        $explicitNextActionAt = array_key_exists('nextActionAt', $input) && trim((string) ($input['nextActionAt'] ?? '')) !== '';
+        if ($outcome === 'not_interested') {
+            $nextActionAt = null;
+            $nextActionType = '';
+        } elseif (!$explicitNextActionAt) {
+            if ($outcome === 'callback' && $callbackAt !== null) {
+                $nextActionAt = $callbackAt;
+                $nextActionType = 'call';
+            } elseif ($outcome === 'no_answer') {
+                $nextActionAt = Dates::addMinutes($now, 240);
+                $nextActionType = 'call';
+            } elseif ($outcome === 'called') {
+                $nextActionAt = (new \DateTimeImmutable($now))->modify('+1 day')->setTime(9, 0, 0)->format('Y-m-d\TH:i:s.v\Z');
+                $nextActionType = $nextActionType !== '' ? $nextActionType : 'follow_up';
+            }
+        }
+        $lead->nextActionAt = $nextActionAt;
+        $lead->nextActionType = $nextActionType;
+        $lead->callAttempts = $lead->callAttempts + 1;
         $lead->lastContactAt = $now;
         $lead->callbackAt = $outcome === 'callback' ? $callbackAt : null;
         $lead->updatedAt = $now;
@@ -1676,6 +1877,10 @@ final class SaleSailService
             $linkedLead->updatedAt = $now;
             $this->repo->saveLead($linkedLead);
         }
+        $winReason = trim((string) ($input['winReason'] ?? $opportunity->winReason));
+        if (mb_strlen($winReason) > 500) {
+            throw HttpException::validation(['winReason' => 'Win reason must be 500 characters or fewer.']);
+        }
         $convertedOpportunity = new SaleSailOpportunityDTO(
             $opportunity->id,
             $opportunity->tenantId,
@@ -1700,7 +1905,8 @@ final class SaleSailService
             $organisationId,
             $contactId,
             $contractId,
-            $now
+            $now,
+            $winReason
         );
         $this->repo->saveOpportunity($convertedOpportunity);
         $onboarding = $this->createOnboardingPlan($ctx, $tenantId, $linkedLead?->id, $opportunity->id, $companyName, $contactName, $opportunity->ownerId ?? $ctx->user->id, $now);
@@ -1780,6 +1986,8 @@ final class SaleSailService
         }
         $wonCount = 0;
         $lostCount = 0;
+        $winReasons = [];
+        $lossReasons = [];
         $defaultCurrency = $this->defaultCurrency();
         foreach ($opportunities as $opportunity) {
             $currency = $opportunity->currency !== '' ? strtoupper($opportunity->currency) : $defaultCurrency;
@@ -1788,8 +1996,16 @@ final class SaleSailService
             $pipeline[$opportunity->stage]['byCurrency'][$currency]['value'] += $opportunity->amount;
             if ($opportunity->stage === 'won') {
                 $wonCount++;
+                $reason = trim($opportunity->winReason);
+                if ($reason !== '') {
+                    $winReasons[$reason] = ($winReasons[$reason] ?? 0) + 1;
+                }
             } elseif ($opportunity->stage === 'lost') {
                 $lostCount++;
+                $reason = trim($opportunity->lostReason);
+                if ($reason !== '') {
+                    $lossReasons[$reason] = ($lossReasons[$reason] ?? 0) + 1;
+                }
             } else {
                 $pipeline[$opportunity->stage]['byCurrency'][$currency]['weighted'] += $opportunity->amount * $opportunity->probability / 100;
             }
@@ -1829,6 +2045,8 @@ final class SaleSailService
                 'won' => $wonCount,
                 'lost' => $lostCount,
                 'winRate' => ($wonCount + $lostCount) > 0 ? (int) round($wonCount * 100 / ($wonCount + $lostCount)) : 0,
+                'winReasons' => array_map(static fn (string $reason, int $count): array => ['reason' => $reason, 'count' => $count], array_keys($winReasons), array_values($winReasons)),
+                'lossReasons' => array_map(static fn (string $reason, int $count): array => ['reason' => $reason, 'count' => $count], array_keys($lossReasons), array_values($lossReasons)),
             ],
             'checklist' => [
                 'done' => $checklistDone,
@@ -1979,6 +2197,7 @@ final class SaleSailService
         $now = Dates::now();
         $row = $lead->toArray();
         $row['callbackDue'] = $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0;
+        $row += $this->leadUrgency($lead, $now);
         $row['company'] = $company !== null ? [
             'id' => $company->id,
             'name' => $company->name,
@@ -2701,6 +2920,26 @@ final class SaleSailService
         if ($nextActionType !== '' && !in_array($nextActionType, $this->actionTypeOptions(), true)) {
             $errors['nextActionType'] = 'Select a valid next action type.';
         }
+        $callAttempts = array_key_exists('callAttempts', $input) ? Input::int($input['callAttempts'], $existing?->callAttempts ?? 0) : ($existing?->callAttempts ?? 0);
+        if ($callAttempts === null || $callAttempts < 0 || $callAttempts > 100000) {
+            $errors['callAttempts'] = 'Call attempts must be a non-negative whole number.';
+            $callAttempts = $existing?->callAttempts ?? 0;
+        }
+        $bestCallTime = trim((string) ($input['bestCallTime'] ?? $existing?->bestCallTime ?? ''));
+        if (mb_strlen($bestCallTime) > 120) {
+            $errors['bestCallTime'] = 'Best time to call must be 120 characters or fewer.';
+        }
+        $doNotCall = array_key_exists('doNotCall', $input)
+            ? Input::bool($input['doNotCall'], false)
+            : ($existing?->doNotCall ?? false);
+        $currentSolution = trim((string) ($input['currentSolution'] ?? $existing?->currentSolution ?? ''));
+        if (mb_strlen($currentSolution) > 1000) {
+            $errors['currentSolution'] = 'Current solution must be 1000 characters or fewer.';
+        }
+        $stakeholders = trim((string) ($input['stakeholders'] ?? $existing?->stakeholders ?? ''));
+        if (mb_strlen($stakeholders) > 1000) {
+            $errors['stakeholders'] = 'Stakeholders must be 1000 characters or fewer.';
+        }
         return [
             'companyName' => $companyName,
             'contactName' => $contactName,
@@ -2722,6 +2961,11 @@ final class SaleSailService
             'budget' => $budget,
             'nextActionAt' => $nextActionAt,
             'nextActionType' => $nextActionType,
+            'callAttempts' => $callAttempts,
+            'bestCallTime' => $bestCallTime,
+            'doNotCall' => $doNotCall,
+            'currentSolution' => $currentSolution,
+            'stakeholders' => $stakeholders,
         ];
     }
 
@@ -2794,6 +3038,10 @@ final class SaleSailService
         if (mb_strlen($lostReason) > 500) {
             $errors['lostReason'] = 'Lost reason must be 500 characters or fewer.';
         }
+        $winReason = trim((string) ($input['winReason'] ?? ''));
+        if (mb_strlen($winReason) > 500) {
+            $errors['winReason'] = 'Win reason must be 500 characters or fewer.';
+        }
         return [
             'leadId' => $leadId !== '' ? $leadId : null,
             'name' => $name,
@@ -2809,6 +3057,7 @@ final class SaleSailService
             'nextStep' => $nextStep,
             'notes' => $notes,
             'lostReason' => $lostReason,
+            'winReason' => $winReason,
         ];
     }
 
@@ -3037,7 +3286,34 @@ final class SaleSailService
         $row['checklistPercent'] = $progress['percent'];
         $row['checklistComplete'] = $progress['complete'];
         $row['checklistNext'] = $progress['next'];
+        $row += $this->leadUrgency($lead, Dates::now());
         return $row;
+    }
+
+    /** @return array{nextActionOverdue:bool,stale:bool,staleDays:int,staleAfterDays:int} */
+    private function leadUrgency(SaleSailLeadDTO $lead, string $now): array
+    {
+        $nextActionOverdue = $lead->nextActionAt !== null && Dates::diffMs($now, $lead->nextActionAt) < 0;
+        $threshold = $this->staleAfterDays();
+        $lastTouch = $lead->lastContactAt ?? $lead->createdAt;
+        $staleDays = 0;
+        if ($lastTouch !== '') {
+            $staleDays = max(0, (int) floor(Dates::diffMs($lastTouch, $now) / 86_400_000));
+        }
+        $open = !in_array($lead->status, ['converted', 'disqualified'], true);
+        return [
+            'nextActionOverdue' => $nextActionOverdue,
+            'stale' => $open && $staleDays >= $threshold,
+            'staleDays' => $staleDays,
+            'staleAfterDays' => $threshold,
+        ];
+    }
+
+    private function staleAfterDays(): int
+    {
+        $raw = $this->config->get('saleSail', []);
+        $value = is_array($raw) && is_array($raw['reminders'] ?? null) ? ($raw['reminders']['staleAfterDays'] ?? 14) : 14;
+        return max(1, min(365, (int) $value));
     }
 
     /** @return array<string, mixed> */
@@ -3230,6 +3506,8 @@ final class SaleSailService
             'lead.notes' => $lead->notes,
             'lead.nextActionAt' => $lead->nextActionAt ?? '',
             'lead.nextActionType' => $lead->nextActionType,
+            'lead.currentSolution' => $lead->currentSolution,
+            'lead.stakeholders' => $lead->stakeholders,
             default => '',
         };
     }
@@ -3392,6 +3670,12 @@ final class SaleSailService
         }
         if (array_key_exists('lead.nextActionType', $values)) {
             $lead->nextActionType = $values['lead.nextActionType'];
+        }
+        if (array_key_exists('lead.currentSolution', $values)) {
+            $lead->currentSolution = $values['lead.currentSolution'];
+        }
+        if (array_key_exists('lead.stakeholders', $values)) {
+            $lead->stakeholders = $values['lead.stakeholders'];
         }
     }
 

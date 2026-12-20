@@ -134,6 +134,15 @@
       "help": "Only used when the stage is Lost."
     },
     {
+      "name": "winReason",
+      "label": "Win reason",
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 500,
+      "placeholder": "Why the offer was accepted — price, fit, service, timing..."
+    },
+    {
       "name": "notes",
       "label": "Notes",
       "type": "textarea",

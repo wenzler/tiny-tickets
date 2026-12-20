@@ -47,6 +47,11 @@ final class SaleSailLeadDTO
         public string $budget = '',
         public ?string $nextActionAt = null,
         public string $nextActionType = '',
+        public int $callAttempts = 0,
+        public string $bestCallTime = '',
+        public bool $doNotCall = false,
+        public string $currentSolution = '',
+        public string $stakeholders = '',
     ) {
     }
 
@@ -97,6 +102,11 @@ final class SaleSailLeadDTO
             (string) ($data['budget'] ?? ''),
             $n('nextActionAt'),
             (string) ($data['nextActionType'] ?? ''),
+            max(0, (int) ($data['callAttempts'] ?? 0)),
+            (string) ($data['bestCallTime'] ?? ''),
+            !empty($data['doNotCall']),
+            (string) ($data['currentSolution'] ?? ''),
+            (string) ($data['stakeholders'] ?? ''),
         );
     }
 
@@ -137,6 +147,11 @@ final class SaleSailLeadDTO
             'budget' => $this->budget,
             'nextActionAt' => $this->nextActionAt,
             'nextActionType' => $this->nextActionType,
+            'callAttempts' => $this->callAttempts,
+            'bestCallTime' => $this->bestCallTime,
+            'doNotCall' => $this->doNotCall,
+            'currentSolution' => $this->currentSolution,
+            'stakeholders' => $this->stakeholders,
         ];
     }
 }
