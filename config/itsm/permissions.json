@@ -68,7 +68,10 @@
       "core:admin.mail",
       "core:admin.notifications",
       "core:admin.tenant",
-      "core:admin.users"
+      "core:admin.users",
+      "app:sale_sail:mail.agent",
+      "app:sale_sail:mail.manage",
+      "app:sale_sail:mail.use"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -391,7 +394,8 @@
     "app:sale_sail:sales_rep": [
       "app:sale_sail:manage",
       "app:sale_sail:view",
-      "app:tiny_tickets:customers.sale_sail.read"
+      "app:tiny_tickets:customers.sale_sail.read",
+      "app:sale_sail:mail.use"
     ],
     "app:sale_sail:sales_manager": [
       "app:sale_sail:manage",
@@ -399,10 +403,15 @@
       "app:sale_sail:transfer",
       "app:sale_sail:view",
       "app:tiny_tickets:customers.sale_sail.read",
-      "app:tiny_tickets:customers.sale_sail.transfer"
+      "app:tiny_tickets:customers.sale_sail.transfer",
+      "app:sale_sail:mail.manage",
+      "app:sale_sail:mail.use"
     ],
     "app:sale_sail:inbound_agent": [
       "app:sale_sail:inbound.receive"
+    ],
+    "app:sale_sail:mail_agent": [
+      "app:sale_sail:mail.agent"
     ]
   }
 }

@@ -13,12 +13,14 @@ final class ApiTokenDTO
     public const TYPE_FULL = 'full';
     public const TYPE_MAIL_GATEWAY = 'mail_gateway';
     public const TYPE_SALE_SAIL_INBOUND = 'sale_sail_inbound';
+    public const TYPE_SALE_SAIL_MAIL = 'sale_sail_mail_gateway';
     public const TYPE_CI_REGISTER = 'ci_register';
     public const TYPE_CI_REGISTER_UPDATE = 'ci_register_update';
     public const TYPES = [
         self::TYPE_FULL,
         self::TYPE_MAIL_GATEWAY,
         self::TYPE_SALE_SAIL_INBOUND,
+        self::TYPE_SALE_SAIL_MAIL,
         self::TYPE_CI_REGISTER,
         self::TYPE_CI_REGISTER_UPDATE,
     ];
@@ -44,6 +46,7 @@ final class ApiTokenDTO
             self::TYPE_FULL => null,
             self::TYPE_MAIL_GATEWAY => ['core:mail.agent'],
             self::TYPE_SALE_SAIL_INBOUND => ['app:sale_sail:inbound.receive'],
+            self::TYPE_SALE_SAIL_MAIL => ['app:sale_sail:mail.agent'],
             self::TYPE_CI_REGISTER => ['app:tiny_tickets:ci.register'],
             self::TYPE_CI_REGISTER_UPDATE => ['app:tiny_tickets:ci.register', 'app:tiny_tickets:ci.updateAny'],
             default => [],
@@ -56,6 +59,7 @@ final class ApiTokenDTO
             self::TYPE_FULL => 'Full API (inherits user roles)',
             self::TYPE_MAIL_GATEWAY => 'Mail gateway',
             self::TYPE_SALE_SAIL_INBOUND => 'Sale Sail inbound mail',
+            self::TYPE_SALE_SAIL_MAIL => 'Sale Sail mail gateway',
             self::TYPE_CI_REGISTER => 'CI discovery — register new only',
             self::TYPE_CI_REGISTER_UPDATE => 'CI discovery — register & update any',
             default => $type,

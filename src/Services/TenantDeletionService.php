@@ -84,6 +84,10 @@ final class TenantDeletionService
         'sale_sail_leads.json',
         'sale_sail_opportunities.json',
         'sale_sail_activities.json',
+        'sale_sail_mail_threads.json',
+        'sale_sail_mail_messages.json',
+        'sale_sail_mail_settings.json',
+        'sale_sail_mail_agents.json',
     ];
 
     public function __construct(

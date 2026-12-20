@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AttachmentRepositoryInterface;
+use TinyTickets\Contracts\SaleSailRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AttachmentDTO;
 use TinyTickets\Dto\AuthContextDTO;
@@ -40,6 +41,7 @@ final class AttachmentService
         private readonly ServiceRequestService $serviceRequests,
         private readonly KnowledgeService $knowledge,
         private readonly AssetService $assets,
+        private readonly ?SaleSailRepositoryInterface $saleSail = null,
     ) {
     }
 
@@ -104,6 +106,15 @@ final class AttachmentService
         $this->assertCanViewEntity($ctx, $entityType, $entityId);
         if (!$this->canUploadEntity($ctx, $entityType)) {
             throw HttpException::forbidden('You do not have permission to attach files to this record.');
+        }
+        if ($entityType === 'sale_sail_mail_message') {
+            $message = $this->saleSail?->findMailMessage($ctx->tenant->id, $entityId);
+            if ($message === null) {
+                throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
+            }
+            if ($message->status !== 'draft') {
+                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be added to draft Sale Sail mail.');
+            }
         }
 
         $description = trim($description);
@@ -184,6 +195,102 @@ final class AttachmentService
             throw $e;
         }
         return $attachment;
+    }
+
+    /**
+     * Trusted server-side attachment storage for inbound mail agents. The
+     * caller has already authenticated the inbound message; content rules,
+     * allow-list, size/count limits and SHA-256 storage still apply.
+     */
+    public function storeBytes(AuthContextDTO $ctx, string $entityType, string $entityId, string $filename, string $bytes, string $description = ''): AttachmentDTO
+    {
+        $entityType = strtolower(trim($entityType));
+        if (!isset($this->entityTypes()[$entityType])) {
+            throw HttpException::validation(['entityType' => 'Select a valid workspace entity type.']);
+        }
+        if ($this->saleSail !== null && $entityType === 'sale_sail_mail_message') {
+            $message = $this->saleSail->findMailMessage($ctx->tenant->id, $entityId);
+            if ($message === null) {
+                throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
+            }
+        }
+        $limits = $this->limitsFor($entityType);
+        if (count($this->attachments->forEntity($ctx->tenant->id, $entityType, $entityId)) >= $limits['maxPerEntity']) {
+            throw HttpException::validation(['file' => sprintf('This record already has the maximum of %d attachments.', $limits['maxPerEntity'])]);
+        }
+        $errors = [];
+        if (mb_strlen($description) > 500) {
+            $errors['description'] = 'Attachment description must be 500 characters or fewer.';
+        }
+        if ($bytes === '') {
+            $errors['file'] = 'The file is empty.';
+        } elseif (strlen($bytes) > $limits['maxBytes']) {
+            $errors['file'] = sprintf('The file exceeds the %s MB limit.', rtrim(rtrim(number_format($limits['maxBytes'] / 1_048_576, 2, '.', ''), '0'), '.'));
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $filename = $this->safeFilename($filename);
+        $extension = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
+        $spec = $this->allowedSpecForExtension($extension);
+        if ($spec === null) {
+            throw HttpException::validation(['file' => 'This file type is not allowed. Allowed: PDF, images (PNG/JPEG/GIF/WebP), text/CSV/JSON, Office documents and ZIP archives.']);
+        }
+        $this->verifyContent($bytes, $extension, $spec, $errors);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $id = Ids::new('att');
+        $attachment = new AttachmentDTO(
+            id: $id,
+            tenantId: $ctx->tenant->id,
+            entityType: $entityType,
+            entityId: $entityId,
+            filename: $filename,
+            mime: (string) ($spec['mimes'][0] ?? 'application/octet-stream'),
+            extension: $extension,
+            sizeBytes: strlen($bytes),
+            sha256: hash('sha256', $bytes),
+            description: trim($description),
+            uploadedById: $ctx->user->id,
+            uploadedByName: $ctx->user->name,
+            uploadedAt: Dates::now(),
+        );
+        $this->storage->write($id, $bytes);
+        try {
+            $this->attachments->save($attachment);
+        } catch (\Throwable $e) {
+            $this->storage->delete($id);
+            throw $e;
+        }
+        return $attachment;
+    }
+
+    /** @return AttachmentDTO[] */
+    public function itemsForEntity(string $tenantId, string $entityType, string $entityId): array
+    {
+        return $this->attachments->forEntity($tenantId, $entityType, $entityId);
+    }
+
+    /** @return array<int, array{id:string,filename:string,mime:string,sizeBytes:int,sha256:string,contentBase64:string}> */
+    public function payloadsForEntity(string $tenantId, string $entityType, string $entityId): array
+    {
+        $rows = [];
+        foreach ($this->attachments->forEntity($tenantId, $entityType, $entityId) as $attachment) {
+            $bytes = $this->storage->read($attachment->id);
+            if ($bytes === null || strlen($bytes) !== $attachment->sizeBytes || !hash_equals($attachment->sha256, hash('sha256', $bytes))) {
+                throw new HttpException(500, 'attachment_integrity_failed', 'This attachment failed its integrity check and was not served.');
+            }
+            $rows[] = [
+                'id' => $attachment->id,
+                'filename' => $attachment->filename,
+                'mime' => $attachment->mime,
+                'sizeBytes' => $attachment->sizeBytes,
+                'sha256' => $attachment->sha256,
+                'contentBase64' => base64_encode($bytes),
+            ];
+        }
+        return $rows;
     }
 
     /** @return array{filename:string,mime:string,contentType:string,bytes:string,sizeBytes:int,attachment:AttachmentDTO} */
@@ -354,6 +461,7 @@ final class AttachmentService
                 'service_request' => $this->serviceRequests->show($ctx, $entityId),
                 'knowledge' => $this->knowledge->show($ctx, $entityId),
                 'asset' => $this->assets->get($ctx, $entityId),
+                'sale_sail_mail_message' => $this->assertSaleSailMessageAccess($ctx, $entityId),
                 default => throw HttpException::validation(['entityType' => 'Select a valid workspace entity type.']),
             };
         } catch (HttpException $e) {
@@ -373,8 +481,19 @@ final class AttachmentService
             'service_request' => $ctx->can('app:tiny_tickets:service_requests.manage'),
             'knowledge' => $ctx->can('app:tiny_tickets:knowledge.manage'),
             'asset' => $ctx->can('app:tiny_tickets:assets.manage') || $ctx->can('app:tiny_tickets:ci.updateAny'),
+            'sale_sail_mail_message' => $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
             default => false,
         };
+    }
+
+    private function assertSaleSailMessageAccess(AuthContextDTO $ctx, string $entityId): void
+    {
+        if ($this->saleSail === null || $this->saleSail->findMailMessage($ctx->tenant->id, $entityId) === null) {
+            throw HttpException::notFound('Mail message not found.');
+        }
+        if (!$ctx->can('app:sale_sail:view') && !$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+            throw HttpException::forbidden('You do not have permission to view this mail message.');
+        }
     }
 
     private function canUploadEntity(AuthContextDTO $ctx, string $entityType): bool
@@ -387,6 +506,7 @@ final class AttachmentService
             'problem' => $ctx->can('app:tiny_tickets:problems.create'),
             'service_request' => $ctx->can('app:tiny_tickets:service_requests.create'),
             'knowledge' => $ctx->can('app:tiny_tickets:knowledge.create'),
+            'sale_sail_mail_message' => $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
             default => false,
         };
     }

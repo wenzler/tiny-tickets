@@ -323,6 +323,26 @@
         "subject": "Recap — {{company}} call",
         "body": "Hi {{firstName}},\n\nThanks for the call. A quick recap of what we discussed:\n\n- Priority: {{interest}}\n- Current solution: {{currentSolution}}\n- Agreed next step: {{nextStep}}\n\nBest regards,\n{{rep}}"
       }
-    ]
+    ],
+    "mail": {
+      "freeMailDomains": [
+        "gmail.com",
+        "googlemail.com",
+        "yahoo.com",
+        "yahoo.co.uk",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "icloud.com",
+        "me.com",
+        "proton.me",
+        "protonmail.com",
+        "aol.com"
+      ],
+      "unknownSenderPolicy": "create_lead",
+      "allowedDomains": [],
+      "maxBodyLength": 100000,
+      "maxInboundBytes": 10485760
+    }
   }
 }

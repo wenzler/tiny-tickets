@@ -185,6 +185,21 @@
         "/api/sla-policy",
         "/api/sla-alerts",
         "/api/tiny-tickets"
+      ],
+      "adminSections": [
+        {
+          "id": "notification_settings",
+          "group": "Messaging",
+          "label": "Notification bindings",
+          "icon": "bi-envelope-at-fill",
+          "href": "/admin/notification-settings",
+          "permissions": [
+            "core:admin.notifications",
+            "core:admin.mail",
+            "core:admin.tenant"
+          ],
+          "description": "Tiny Tickets default mail account and support-queue mail/inbound bindings."
+        }
       ]
     },
     {
@@ -438,6 +453,20 @@
       ],
       "apiPrefixes": [
         "/api/sale-sail"
+      ],
+      "adminSections": [
+        {
+          "id": "sale_sail_mail",
+          "group": "Messaging",
+          "label": "Sale Sail mail",
+          "icon": "bi-envelope-paper",
+          "href": "/admin/sale-sail/mail",
+          "permissions": [
+            "app:sale_sail:mail.manage",
+            "core:admin.tenant"
+          ],
+          "description": "Sale Sail CRM sender account binding, plain-text mail policy and known-prospect inbound domains."
+        }
       ]
     }
   ]

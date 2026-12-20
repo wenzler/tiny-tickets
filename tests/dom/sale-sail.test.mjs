@@ -9,6 +9,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderSaleSailPage } = await import('../../public/assets/js/pages/sale-sail.js');
+const { renderSaleSailMailSettingsPage } = await import('../../public/assets/js/pages/sale-sail-mail-settings.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderSaleSailSidebar, hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.js')).default;
@@ -124,6 +125,7 @@ test('Sale Sail is a manifest plugin app with its own module, sidebar tree and o
   assert.deepEqual(manifest.frontendModules, ['sale-sail']);
   assert.deepEqual(manifest.apiPrefixes, ['/api/sale-sail']);
   assert.deepEqual(manifest.manifest.exposedScopes, ['leads:read', 'leads:write', 'opportunities:read', 'opportunities:write']);
+  assert.ok(Array.isArray(manifest.adminSections) && manifest.adminSections.some((section) => section.id === 'sale_sail_mail' && section.href === '/admin/sale-sail/mail'), 'Sale Sail contributes its mail admin section');
   assert.deepEqual(manifest.manifest.requestedGrants, [{ app: 'tiny_tickets', scopes: ['customers:read', 'customers:write', 'contracts:read', 'contracts:write'] }]);
   const tinyTickets = pluginsJson.apps.find((app) => app.id === 'tiny_tickets');
   assert.ok(tinyTickets.manifest.exposedScopes.includes('customers:read'));
@@ -132,6 +134,8 @@ test('Sale Sail is a manifest plugin app with its own module, sidebar tree and o
   assert.equal(saleSailModule.plugin, 'sale_sail');
   assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail'));
   assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/leads/:id'));
+  assert.ok(saleSailModule.routes.some((route) => route.path === '/sale-sail/mail'));
+  assert.ok(saleSailModule.routes.some((route) => route.path === '/admin/sale-sail/mail' && route.app === 'sale_sail'));
   assert.equal(activePluginForPath('/sale-sail/leads/ssl_1', baseMeta()), 'sale_sail');
 
   const shell = renderShell({ path: '/sale-sail', title: 'Sale Sail', subtitle: '', contentHtml: '' });
@@ -1338,4 +1342,108 @@ test('Sale Sail cold calling uses a forced one-at-a-time queue with previous/nex
   await waitFor(() => importedFiles.length === 1);
   assert.equal(importedFiles[0].name, 'contacts.csv');
   await waitFor(() => modal.querySelector('[data-sale-sail-import-result]').textContent.includes('Imported 1 new'));
+});
+
+test('Sale Sail lead mail threads compose plain-text email with attachments, retry failed messages and render the mailbox', async () => {
+  const lead = makeLead(false);
+  const thread = {
+    id: 'sst_1', subject: 'Discovery follow-up', leadId: 'ssl_1', companyId: 'ssc_1', contactId: 'ssp_1', lastMessageAt: '2026-12-20T09:10:00Z',
+    messages: [
+      { id: 'sse_in', threadId: 'sst_1', direction: 'inbound', status: 'received', fromEmail: 'priya@harbour.example', fromName: 'Priya Nair', toEmails: ['sales@northwind.example'], ccEmails: [], subject: 'Discovery follow-up', bodyText: 'Please send the information pack.', createdAt: '2026-12-20T09:00:00Z', receivedAt: '2026-12-20T09:00:00Z', attachments: [] },
+      { id: 'sse_failed', threadId: 'sst_1', direction: 'outbound', status: 'failed', fromEmail: 'sales@northwind.example', fromName: 'Sales', toEmails: ['priya@harbour.example'], ccEmails: [], subject: 'Re: Discovery follow-up', bodyText: 'Attached is the plain text overview.', createdAt: '2026-12-20T09:10:00Z', sentAt: null, error: '550 mailbox unavailable', attachments: [{ id: 'att_1', filename: 'overview.txt', mime: 'text/plain' }] },
+    ],
+  };
+  const settings = {
+    outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', isDefault: true }],
+    defaultAccountId: 'mq_sales', canSend: true,
+  };
+  const drafts = [];
+  const uploads = [];
+  const sent = [];
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailLead: async () => lead,
+    listSaleSailMailThreads: async () => ({ items: [thread], total: 1, settings }),
+    createSaleSailMailDraft: async (payload) => { drafts.push(payload); return { id: 'sse_new', status: 'draft', threadId: 'sst_1' }; },
+    uploadAttachment: async (entityType, entityId, file, description = '') => { uploads.push({ entityType, entityId, file, description }); return { id: 'att_new', filename: file.name }; },
+    sendSaleSailMailMessage: async (id) => { sent.push(id); return { id, status: 'queued' }; },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  const card = await waitFor(() => document.querySelector('[data-sale-sail-mail-card] [data-sale-sail-mail-thread="sst_1"]'));
+  assert.match(card.textContent, /Please send the information pack/);
+  assert.match(card.textContent, /overview\.txt/);
+  assert.ok(card.querySelector('[data-sale-sail-mail-retry="sse_failed"]'), 'failed outbound mail exposes a retry action');
+
+  card.querySelector('[data-sale-sail-mail-retry="sse_failed"]').click();
+  await waitFor(() => sent.includes('sse_failed'));
+
+  const mailHost = await waitFor(() => {
+    const compose = document.querySelector('[data-sale-sail-mail-card] [data-sale-sail-mail-compose]');
+    return compose ? compose.closest('[data-sale-sail-mail-card]') : null;
+  });
+  mailHost.querySelector('[data-sale-sail-mail-compose]').click();
+  await waitFor(() => document.querySelector('.modal.show [data-sale-sail-mail-compose]'));
+  const modal = document.querySelector('.modal.show');
+  modal.querySelector('[data-sale-sail-mail-to]').value = 'priya@harbour.example';
+  modal.querySelector('[data-sale-sail-mail-subject]').value = 'Plain text offer';
+  modal.querySelector('[data-sale-sail-mail-body]').value = 'Hello Priya,\n\nPlain text only.';
+  const fileInput = modal.querySelector('[data-sale-sail-mail-files]');
+  const file = new File(['Attached note'], 'note.txt', { type: 'text/plain' });
+  Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+  modal.querySelector('[data-sale-sail-mail-send]').click();
+  await waitFor(() => sent.includes('sse_new'));
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0].leadId, 'ssl_1');
+  assert.deepEqual(drafts[0].toEmails, ['priya@harbour.example']);
+  assert.equal(drafts[0].subject, 'Plain text offer');
+  assert.match(drafts[0].bodyText, /Plain text only/);
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].entityType, 'sale_sail_mail_message');
+  assert.equal(uploads[0].entityId, 'sse_new');
+  assert.equal(uploads[0].file.name, 'note.txt');
+
+  await renderSaleSailPage({ path: '/sale-sail/mail', query: {}, params: {} });
+  const mailbox = await waitFor(() => document.querySelector('[data-sale-sail-mailbox]'));
+  assert.match(mailbox.textContent, /Discovery follow-up/);
+  assert.match(mailbox.textContent, /Plain-text CRM mail/);
+});
+
+test('Sale Sail mail admin settings page renders known prospect domains and saves policy/account settings', async () => {
+  let saved = null;
+  const settings = {
+    accounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', enabled: true, outboundEnabled: true, inboundEnabled: true }],
+    outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', enabled: true, outboundEnabled: true, isDefault: true }],
+    defaultAccountId: 'mq_sales',
+    allowedDomains: ['partner.example'],
+    unknownSenderPolicy: 'ignore',
+    freeMailDomains: ['gmail.com'],
+    knownDomains: [{ domain: 'prospect.example', companies: [{ id: 'ssc_1', name: 'Prospect Ltd' }] }],
+    agents: { items: [{ agentName: 'sale-sail-mail-1', version: '1.0.0', accounts: ['sales@northwind.example'], lastSeenAt: '2026-12-20T09:00:00Z' }] },
+    permissions: { canManage: true, canSend: true },
+  };
+  stubDataSource({
+    getSaleSailMailSettings: async () => settings,
+    saveSaleSailMailSettings: async (payload) => {
+      saved = payload;
+      settings.defaultAccountId = payload.defaultAccountId;
+      settings.allowedDomains = String(payload.allowedDomains || '').split(/\n+/).filter(Boolean);
+      settings.unknownSenderPolicy = payload.unknownSenderPolicy;
+      return settings;
+    },
+  });
+  await renderSaleSailMailSettingsPage({ path: '/admin/sale-sail/mail', isCurrent: () => true });
+  const host = await waitFor(() => document.querySelector('[data-sale-sail-mail-settings]'));
+  assert.match(host.textContent, /Sale Sail mail is plain text/);
+  assert.match(host.textContent, /prospect\.example/);
+  assert.match(host.textContent, /Prospect Ltd/);
+  assert.match(host.textContent, /sale-sail-mail-1/);
+  assert.equal(host.querySelector('[data-sale-sail-mail-default-account]').value, 'mq_sales');
+  assert.equal(host.querySelector('[data-sale-sail-mail-unknown-policy]').value, 'ignore');
+  host.querySelector('[data-sale-sail-mail-allowed-domains]').value = 'partner.example\nextra.example';
+  host.querySelector('[data-sale-sail-mail-unknown-policy]').value = 'create_lead';
+  host.querySelector('[data-sale-sail-mail-settings-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => saved !== null);
+  assert.equal(saved.defaultAccountId, 'mq_sales');
+  assert.equal(saved.unknownSenderPolicy, 'create_lead');
+  assert.match(saved.allowedDomains, /extra\.example/);
 });

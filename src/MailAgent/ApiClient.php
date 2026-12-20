@@ -15,6 +15,7 @@ final class ApiClient
     private string $baseUrl;
     private string $token;
     private int $timeout;
+    private string $mailPrefix = '/agent/mail';
 
     /** @param array<string, mixed> $config */
     public function __construct(array $config)
@@ -38,25 +39,29 @@ final class ApiClient
         $this->baseUrl = rtrim($apiUrl, '/');
         $this->token = $token;
         $this->timeout = max(5, (int) ($config['timeout'] ?? 20));
+        $profile = strtolower(trim((string) ($config['mailProfile'] ?? $config['profile'] ?? '')));
+        if ($profile === 'sale_sail' || $profile === 'sale-sail' || !empty($config['saleSailMail'])) {
+            $this->mailPrefix = '/sale-sail/agent/mail';
+        }
     }
 
     /** @return array<int, array<string, mixed>> */
     public function queues(): array
     {
-        $data = $this->request('GET', '/agent/mail/queues');
+        $data = $this->request('GET', $this->mailPrefix . '/queues');
         return is_array($data['queues'] ?? null) ? $data['queues'] : [];
     }
 
     /** @return array<string, mixed> */
     public function lease(array $body): array
     {
-        return $this->request('POST', '/agent/mail/lease', $body);
+        return $this->request('POST', $this->mailPrefix . '/lease', $body);
     }
 
     /** @return array<string, mixed> */
     public function ack(string $id, string $leaseToken, string $transport = 'smtp'): array
     {
-        return $this->request('POST', '/agent/mail/messages/' . rawurlencode($id) . '/ack', [
+        return $this->request('POST', $this->mailPrefix . '/messages/' . rawurlencode($id) . '/ack', [
             'leaseToken' => $leaseToken,
             'transport' => $transport,
         ]);
@@ -65,7 +70,7 @@ final class ApiClient
     /** @return array<string, mixed> */
     public function fail(string $id, string $leaseToken, string $error, string $transport = 'smtp'): array
     {
-        return $this->request('POST', '/agent/mail/messages/' . rawurlencode($id) . '/fail', [
+        return $this->request('POST', $this->mailPrefix . '/messages/' . rawurlencode($id) . '/fail', [
             'leaseToken' => $leaseToken,
             'transport' => $transport,
             'error' => mb_substr($error, 0, 280),
@@ -75,7 +80,7 @@ final class ApiClient
     /** @return array<string, mixed> */
     public function bounce(string $messageId, string $recipient = '', string $diagnostic = ''): array
     {
-        return $this->request('POST', '/agent/mail/bounce', [
+        return $this->request('POST', $this->mailPrefix . '/bounce', [
             'messageId' => $messageId,
             'recipient' => $recipient,
             'diagnostic' => mb_substr($diagnostic, 0, 280),
@@ -85,13 +90,19 @@ final class ApiClient
     /** @return array<string, mixed> */
     public function heartbeat(array $body): array
     {
-        return $this->request('POST', '/agent/mail/heartbeat', $body);
+        return $this->request('POST', $this->mailPrefix . '/heartbeat', $body);
     }
 
     /** @return array<string, mixed> */
     public function inbound(array $body): array
     {
         return $this->request('POST', '/agent/mail/inbound', $body);
+    }
+
+    /** @return array<string, mixed> */
+    public function saleSailInboundPolicy(): array
+    {
+        return $this->request('GET', '/sale-sail/inbound-policy');
     }
 
     /**

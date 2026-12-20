@@ -155,12 +155,38 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const messagingLinks = [
     mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications']),
     mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications']),
-    mkLink('#/admin/notification-settings', '/admin/notification-settings', 'Notification bindings', 'bi-envelope-at-fill', ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
-  ].filter((link) => canAnyPermission(link.permissions) && (link.href !== '#/admin/notification-settings' || ttEnabled)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
-  const navSectionHtml = (label, links) => links.length ? `<div class="tt-nav-section">
-        <div class="tt-nav-label">${label}</div>
-        <nav class="nav flex-column gap-1" aria-label="${label}">
-          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${link.icon}" aria-hidden="true"></i><span>${link.label}</span></a>`).join('')}
+  ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  const adminGroups = [
+    { label: 'Overview', links: setupLinks.slice(0, 1) },
+    { label: 'Installation', links: installationLinksVisible },
+    { label: 'Tenant administration', links: [...setupLinks.slice(1), ...sharedAdminLinks] },
+    { label: 'Messaging', links: messagingLinks },
+  ].filter((group) => group.links.length);
+  const contributedSections = Array.isArray(meta?.platform?.adminSections) ? meta.platform.adminSections : [];
+  for (const section of contributedSections) {
+    if (!section || !section.href || !section.label) continue;
+    const permissions = Array.isArray(section.permissions) ? section.permissions : [];
+    if (permissions.length && !canAnyPermission(permissions)) continue;
+    const href = `#${String(section.href)}`;
+    const link = {
+      href,
+      path: String(section.href),
+      label: String(section.label),
+      icon: section.icon || 'bi-grid',
+      active: path === section.href || path.startsWith(String(section.href).replace(/\/$/, '') + '/'),
+    };
+    const groupLabel = String(section.group || 'Apps');
+    let group = adminGroups.find((candidate) => candidate.label === groupLabel);
+    if (!group) {
+      group = { label: groupLabel, links: [] };
+      adminGroups.push(group);
+    }
+    group.links.push(link);
+  }
+  const navSectionHtml = (label, links) => links.length ? `<div class="tt-nav-section" data-admin-section="${escapeHtml(label)}">
+        <div class="tt-nav-label">${escapeHtml(label)}</div>
+        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(label)}">
+          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}
         </nav>
       </div>` : '';
   const setupSidebar = `<div class="tt-sidebar-head">
@@ -173,10 +199,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       </a>
     </div>
     <div class="tt-sidebar-nav">
-      ${navSectionHtml('Overview', setupLinks.slice(0, 1))}
-      ${navSectionHtml('Installation', installationLinksVisible)}
-      ${navSectionHtml('Tenant administration', [...setupLinks.slice(1), ...sharedAdminLinks])}
-      ${navSectionHtml('Messaging', messagingLinks)}
+      ${adminGroups.map((group) => navSectionHtml(group.label, group.links)).join('')}
     </div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">

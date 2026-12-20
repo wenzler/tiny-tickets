@@ -9,6 +9,8 @@ use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailMailMessageDTO;
+use TinyTickets\Dto\SaleSailMailThreadDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 
 /** Tenant-scoped persistence for the Sale Sail app's isolated records. */
@@ -71,4 +73,30 @@ interface SaleSailRepositoryInterface
     public function saveActivity(SaleSailActivityDTO $activity): void;
 
     public function deleteActivity(string $tenantId, string $id): void;
+
+    /** @return SaleSailMailThreadDTO[] */
+    public function mailThreadsForTenant(string $tenantId): array;
+
+    public function findMailThread(string $tenantId, string $id): ?SaleSailMailThreadDTO;
+
+    public function saveMailThread(SaleSailMailThreadDTO $thread): void;
+
+    public function deleteMailThread(string $tenantId, string $id): void;
+
+    /** @return SaleSailMailMessageDTO[] */
+    public function mailMessagesForTenant(string $tenantId): array;
+
+    public function findMailMessage(string $tenantId, string $id): ?SaleSailMailMessageDTO;
+
+    public function findMailMessageByRfcId(string $tenantId, string $messageId): ?SaleSailMailMessageDTO;
+
+    public function saveMailMessage(SaleSailMailMessageDTO $message): void;
+
+    public function deleteMailMessage(string $tenantId, string $id): void;
+
+    /** @return array<string, mixed> */
+    public function mailSettings(string $tenantId): array;
+
+    /** @param array<string, mixed> $settings */
+    public function saveMailSettings(string $tenantId, array $settings): void;
 }

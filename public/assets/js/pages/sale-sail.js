@@ -101,6 +101,7 @@ function resolveRoute(ctx) {
   if (path === '/sale-sail/pipeline') return { section: 'pipeline' };
   if (path === '/sale-sail/companies') return { section: 'companies' };
   if (path === '/sale-sail/activities') return { section: 'activities' };
+  if (path === '/sale-sail/mail') return { section: 'mail' };
   if (path === '/sale-sail/customers') return { section: 'customers' };
   if (path === '/sale-sail/reports') return { section: 'reports' };
   return { section: 'overview' };
@@ -454,6 +455,238 @@ function activitiesHtml(activities, { showLinks = true } = {}) {
   }).join('')}</div>`;
 }
 
+// --- Sale Sail mail ---------------------------------------------------------
+
+function mailStatusBadge(status) {
+  const tones = { draft: 'secondary', queued: 'warning', leased: 'info', sent: 'success', failed: 'danger', received: 'primary' };
+  const icons = { draft: 'bi-pencil', queued: 'bi-hourglass-split', leased: 'bi-send', sent: 'bi-check2-circle', failed: 'bi-exclamation-octagon', received: 'bi-inbox' };
+  return badge(titleCase(status || 'draft'), tones[status] || 'secondary', icons[status] || 'bi-envelope');
+}
+
+function splitMailAddresses(value) {
+  return String(value || '').split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean);
+}
+
+function mailMessageHtml(message, { canSend = false } = {}) {
+  const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+  const direction = message.direction === 'inbound' ? 'inbound' : 'outbound';
+  const sender = message.fromName ? `${message.fromName} <${message.fromEmail}>` : (message.fromEmail || '');
+  const recipients = [ ...(Array.isArray(message.toEmails) ? message.toEmails : []), ...(Array.isArray(message.ccEmails) ? message.ccEmails : []) ].filter(Boolean).join(', ');
+  return `<article class="border rounded p-2 mb-2${direction === 'inbound' ? ' bg-body-tertiary' : ''}" data-sale-sail-mail-message="${escapeHtml(message.id || '')}" data-mail-direction="${escapeHtml(direction)}" data-mail-status="${escapeHtml(message.status || '')}">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+      <div class="small"><span class="fw-semibold">${direction === 'inbound' ? 'Received' : 'Sent'}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
+      <div class="d-flex flex-wrap align-items-center gap-1">${mailStatusBadge(message.status)}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
+    </div>
+    ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
+    <div class="small mb-1" style="white-space:pre-wrap" data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
+    ${message.error ? `<div class="alert alert-danger py-1 px-2 small mb-2" role="alert">${escapeHtml(message.error)}</div>` : ''}
+    ${attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-mail-attachments>${attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
+    ${canSend && message.status === 'failed' && message.direction === 'outbound' ? `<div class="mt-2"><button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-mail-retry="${escapeHtml(message.id || '')}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry delivery</button></div>` : ''}
+  </article>`;
+}
+
+function mailThreadsHtml(threads, { canSend = false, showLinks = false } = {}) {
+  const list = Array.isArray(threads) ? threads : [];
+  if (!list.length) return '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-mail-empty>No mail yet. Compose a plain-text email to start a thread.</div>';
+  return `<div class="d-grid gap-3" data-sale-sail-mail-thread-list>${list.map((thread) => {
+    const messages = Array.isArray(thread.messages) ? thread.messages : [];
+    return `<section class="border rounded p-2" data-sale-sail-mail-thread="${escapeHtml(thread.id || '')}">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+        <div>
+          <div class="fw-semibold">${escapeHtml(thread.subject || '(no subject)')}</div>
+          <div class="small text-body-secondary">${escapeHtml(String(messages.length))} message${messages.length === 1 ? '' : 's'}${thread.lastMessageAt ? ` · last ${safeDate(thread.lastMessageAt, true)}` : ''}</div>
+        </div>
+        ${canSend ? `<div class="d-flex flex-wrap gap-1"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-reply="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-reply me-1" aria-hidden="true"></i>Reply</button><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-forward="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-forward me-1" aria-hidden="true"></i>Forward</button></div>` : ''}
+      </div>
+      ${messages.map((message) => mailMessageHtml(message, { canSend })).join('') || '<div class="small text-body-secondary">No messages in this thread.</div>'}
+    </section>`;
+  }).join('')}</div>`;
+}
+
+function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {} } = {}) {
+  const accounts = Array.isArray(settings.outboundAccounts) ? settings.outboundAccounts : [];
+  const defaultAccount = settings.defaultAccountId || (accounts[0]?.id || '');
+  const toDefault = mode === 'new' ? (lead?.email || lead?.contact?.email || '') : (replyMessage?.direction === 'inbound' ? (replyMessage.fromEmail || '') : (lead?.email || ''));
+  const subjectSource = thread?.subject || replyMessage?.subject || '';
+  const subject = mode === 'reply' ? `Re: ${subjectSource.replace(/^(re:\s*)+/i, '')}` : (mode === 'forward' ? `Fwd: ${subjectSource}` : '');
+  const quoted = mode === 'forward' && replyMessage ? `\n\n---------- Forwarded message ----------\nFrom: ${replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail}\nSubject: ${replyMessage.subject || ''}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\nOn ${formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone())}, ${replyMessage.fromEmail || ''} wrote:\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : '');
+  return `<div data-sale-sail-mail-compose>
+    <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked.</p>
+    ${accounts.length ? '' : '<div class="alert alert-warning small" role="alert">No enabled outbound mail account is configured. Add one under <a href="#/admin/mail">Administration → Mail accounts</a> or set the default under <a href="#/admin/sale-sail/mail">Sale Sail mail</a>.</div>'}
+    <form data-sale-sail-mail-compose-form novalidate>
+      <div class="row g-2">
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">From account</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">First outbound account</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
+        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-to">To</label><input class="form-control" id="sale-sail-mail-to" data-sale-sail-mail-to value="${escapeHtml(toDefault)}" placeholder="name@example.com" required></div>
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">Cc <span class="text-body-secondary fw-normal">(optional)</span></label><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc placeholder="colleague@example.com"></div>
+        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-subject">Subject</label><input class="form-control" id="sale-sail-mail-subject" data-sale-sail-mail-subject value="${escapeHtml(subject)}" maxlength="200"></div>
+        <div class="col-12"><label class="form-label small" for="sale-sail-mail-body">Message (plain text)</label><textarea class="form-control font-monospace" id="sale-sail-mail-body" data-sale-sail-mail-body rows="9" maxlength="100000">${escapeHtml(quoted.replace(/^\n+/, ''))}</textarea></div>
+        <div class="col-12"><label class="form-label small" for="sale-sail-mail-files">Attachments <span class="text-body-secondary fw-normal">(optional)</span></label><input class="form-control form-control-sm" type="file" id="sale-sail-mail-files" data-sale-sail-mail-files multiple><div class="form-text">Allowed: PDF, images, text/CSV/JSON, Office documents and ZIP. Files are checked for type and integrity.</div></div>
+      </div>
+      <div class="small text-danger mt-2 d-none" data-sale-sail-mail-compose-error role="alert"></div>
+    </form>
+  </div>`;
+}
+
+function openMailComposeModal({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, onSent = null } = {}) {
+  const title = mode === 'reply' ? 'Reply (plain text)' : (mode === 'forward' ? 'Forward (plain text)' : 'Compose email');
+  const controller = openModal({
+    title,
+    size: 'modal-lg',
+    scrollable: true,
+    bodyHtml: mailComposeHtml({ lead, thread, replyMessage, mode, settings }),
+    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-sale-sail-mail-send><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>',
+  });
+  const sendBtn = controller.el.querySelector('[data-sale-sail-mail-send]');
+  const errorEl = controller.el.querySelector('[data-sale-sail-mail-compose-error]');
+  const showError = (message) => {
+    if (errorEl) { errorEl.textContent = message; errorEl.classList.remove('d-none'); }
+  };
+  sendBtn?.addEventListener('click', async () => {
+    const accountId = controller.el.querySelector('[data-sale-sail-mail-account]')?.value || '';
+    const toEmails = splitMailAddresses(controller.el.querySelector('[data-sale-sail-mail-to]')?.value || '');
+    const ccEmails = splitMailAddresses(controller.el.querySelector('[data-sale-sail-mail-cc]')?.value || '');
+    const subject = controller.el.querySelector('[data-sale-sail-mail-subject]')?.value || '';
+    const bodyText = controller.el.querySelector('[data-sale-sail-mail-body]')?.value || '';
+    const files = Array.from(controller.el.querySelector('[data-sale-sail-mail-files]')?.files || []);
+    if (!toEmails.length) { showError('Enter at least one recipient email address.'); return; }
+    if (!bodyText.trim()) { showError('Enter the plain-text message body.'); return; }
+    sendBtn.disabled = true;
+    sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Sending…';
+    try {
+      const draft = await dataSource.createSaleSailMailDraft({
+        accountId,
+        toEmails,
+        ccEmails,
+        subject,
+        bodyText,
+        threadId: thread?.id || '',
+        leadId: lead?.id || thread?.leadId || '',
+        opportunityId: lead?.opportunities?.[0]?.id || thread?.opportunityId || '',
+        companyId: lead?.companyId || thread?.companyId || '',
+        contactId: lead?.contactId || thread?.contactId || '',
+      });
+      for (const file of files) {
+        await dataSource.uploadAttachment('sale_sail_mail_message', draft.id, file);
+      }
+      await dataSource.sendSaleSailMailMessage(draft.id);
+      toast('Email queued for delivery.', { type: 'success', title: 'Sale Sail mail' });
+      controller.hide();
+      if (typeof onSent === 'function') await onSent();
+    } catch (error) {
+      sendBtn.disabled = false;
+      sendBtn.innerHTML = '<i class="bi bi-send me-1" aria-hidden="true"></i>Send email';
+      showError(errorMessage(error));
+    }
+  });
+  controller.show();
+}
+
+function bindMailThreadControls(root, { threads = [], settings = {}, lead = null, onChanged = null } = {}) {
+  const byId = new Map((Array.isArray(threads) ? threads : []).map((thread) => [thread.id, thread]));
+  const sender = async (button) => {
+    button.disabled = true;
+    try {
+      await dataSource.sendSaleSailMailMessage(button.getAttribute('data-sale-sail-mail-retry'));
+      toast('Email queued for delivery.', { type: 'success', title: 'Sale Sail mail' });
+      if (typeof onChanged === 'function') await onChanged();
+    } catch (error) {
+      button.disabled = false;
+      showError(error, 'Retry failed');
+    }
+  };
+  root.querySelectorAll('[data-sale-sail-mail-compose]').forEach((button) => button.addEventListener('click', () => {
+    openMailComposeModal({ lead, settings, mode: 'new', onSent: onChanged });
+  }));
+  root.querySelectorAll('[data-sale-sail-mail-compose-global]').forEach((button) => button.addEventListener('click', () => {
+    openMailComposeModal({ lead, settings, mode: 'new', onSent: onChanged });
+  }));
+  root.querySelectorAll('[data-sale-sail-mail-reply]').forEach((button) => button.addEventListener('click', () => {
+    const thread = byId.get(button.getAttribute('data-sale-sail-mail-reply'));
+    const messages = Array.isArray(thread?.messages) ? thread.messages : [];
+    const lastInbound = [...messages].reverse().find((message) => message.direction === 'inbound') || messages[messages.length - 1] || null;
+    openMailComposeModal({ lead, thread, replyMessage: lastInbound, settings, mode: 'reply', onSent: onChanged });
+  }));
+  root.querySelectorAll('[data-sale-sail-mail-forward]').forEach((button) => button.addEventListener('click', () => {
+    const thread = byId.get(button.getAttribute('data-sale-sail-mail-forward'));
+    const messages = Array.isArray(thread?.messages) ? thread.messages : [];
+    openMailComposeModal({ lead, thread, replyMessage: messages[messages.length - 1] || null, settings, mode: 'forward', onSent: onChanged });
+  }));
+  root.querySelectorAll('[data-sale-sail-mail-retry]').forEach((button) => button.addEventListener('click', () => { void sender(button); }));
+  root.querySelectorAll('[data-sale-sail-mail-attachment]').forEach((button) => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const { blob, filename } = await dataSource.downloadAttachment(button.getAttribute('data-sale-sail-mail-attachment'));
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || 'attachment';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showError(error, 'Download failed');
+    } finally {
+      button.disabled = false;
+    }
+  }));
+}
+
+async function hydrateLeadMailCard(shell, lead, canSend) {
+  const host = shell.contentEl.querySelector('[data-sale-sail-mail-card]');
+  if (!host) return;
+  try {
+    const data = await dataSource.listSaleSailMailThreads({ leadId: lead.id });
+    if (!host.isConnected) return;
+    const threads = Array.isArray(data?.items) ? data.items : [];
+    const settings = data?.settings || {};
+    const canCompose = canSend && settings.canSend !== false;
+    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2>
+        ${canCompose ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : ''}
+      </div>
+      <div class="small text-body-secondary mb-2">Plain-text messages, protected attachments and status tracking are stored in Sale Sail; delivery runs through the external mail agent.</div>
+      ${mailThreadsHtml(threads, { canSend: canCompose })}`;
+    bindMailThreadControls(host, { threads, settings, lead, onChanged: () => hydrateLeadMailCard(shell, lead, canSend) });
+  } catch (error) {
+    if (!host.isConnected) return;
+    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2></div><div class="alert alert-warning small mb-0" role="alert">Sale Sail mail is unavailable: ${escapeHtml(errorMessage(error))}</div>`;
+  }
+}
+
+async function renderMailbox(shell) {
+  const canManage = store.can('app:sale_sail:manage');
+  shell.setHeader({
+    title: 'Mail',
+    subtitle: 'Plain-text CRM email threads, delivery status and protected attachments',
+    actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose-global><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : '',
+  });
+  let data;
+  try {
+    data = await dataSource.listSaleSailMailThreads({});
+  } catch (error) {
+    shell.contentEl.innerHTML = pageErrorHtml(error, 'Sale Sail mail unavailable');
+    return;
+  }
+  const threads = Array.isArray(data?.items) ? data.items : [];
+  const settings = data?.settings || {};
+  shell.contentEl.innerHTML = `<div data-sale-sail-mailbox>
+    <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
+      <i class="bi bi-envelope-paper mt-1" aria-hidden="true"></i>
+      <div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>
+    </div>
+    <div class="tt-card"><div class="tt-card-body">
+      ${mailThreadsHtml(threads, { canSend: canManage && settings.canSend !== false, showLinks: true })}
+    </div></div>
+  </div>`;
+  const onChanged = () => renderMailbox(shell);
+  bindMailThreadControls(shell.contentEl, { threads, settings, lead: null, onChanged });
+  shell.actionsEl.querySelector('[data-sale-sail-mail-compose-global]')?.addEventListener('click', () => {
+    openMailComposeModal({ lead: null, settings, mode: 'new', onSent: onChanged });
+  });
+}
+
 // --- Overview ---------------------------------------------------------------
 
 async function renderOverview(shell, ctx) {
@@ -725,6 +958,7 @@ async function renderLeadDetail(shell, id) {
           ${lead.doNotCall ? '<div class="alert alert-danger" role="alert" data-sale-sail-lead-dnc><strong>Do not call.</strong> This lead is flagged do not call and is excluded from the calling queue. Edit the lead to remove the flag.</div>' : ''}
           ${convertedLinks}
           ${nextAction}
+          <div class="tt-card mb-3" data-sale-sail-mail-card><div class="tt-card-body"><div class="d-flex align-items-center gap-2 text-body-secondary small"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Loading mail threads…</div></div></div>
           ${callScript}
           <div class="tt-card mb-3"><div class="tt-card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -743,6 +977,7 @@ async function renderLeadDetail(shell, id) {
       </div>
     </div>`;
     bindActivityButtons(shell, draw);
+    void hydrateLeadMailCard(shell, lead, store.can('app:sale_sail:mail.use') || canManage || store.can('app:sale_sail:mail.manage'));
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailLeadChecklist(lead.id, itemId, done, fields),
       redraw: draw,
@@ -1669,7 +1904,7 @@ function openSaleSailImportModal(onImported, { vcardOnly = false } = {}) {
       showResult(`<strong>${escapeHtml(summary)}</strong>${errorHtml}`, result.skipped ? 'warning' : 'success');
       toast(summary, { type: result.skipped ? 'warning' : 'success', title: 'Import complete' });
       if (typeof onImported === 'function') await onImported(result);
-      if (!result.skipped) setTimeout(() => controller.hide(), 700);
+      if (!result.skipped) window.setTimeout(() => { if (controller.el?.isConnected) controller.hide(); }, 700);
     } catch (error) {
       showResult(escapeHtml(errorMessage(error)), 'danger');
     } finally {
@@ -2342,6 +2577,10 @@ async function renderCustomers(shell) {
     title: 'Tiny Tickets customers',
     subtitle: 'Read-only Tiny Tickets customers, contacts and contracts — start a new lead/deal for an existing customer',
   });
+  if (data.available === false && data.reason === 'tiny_tickets_disabled') {
+    shell.contentEl.innerHTML = `<div class="alert alert-info" role="status" data-sale-sail-customers-disabled><strong>Tiny Tickets is disabled for this tenant.</strong> Sale Sail runs as a CRM without Tiny Tickets customer views or conversion. Enable the Tiny Tickets app in <a href="#/admin/apps">Administration → Apps &amp; plugins</a> when you want to transfer or convert records into Tiny Tickets customers.</div>`;
+    return;
+  }
   const organisations = Array.isArray(data.organisations) ? data.organisations : [];
   const contacts = Array.isArray(data.contacts) ? data.contacts : [];
   const contracts = Array.isArray(data.contracts) ? data.contracts : [];
@@ -2576,6 +2815,7 @@ export async function renderSaleSailPage(ctx = {}) {
     else if (route.section === 'pipeline') await renderPipelineList(shell);
     else if (route.section === 'companies') await renderCompanies(shell);
     else if (route.section === 'activities') await renderActivities(shell);
+    else if (route.section === 'mail') await renderMailbox(shell);
     else if (route.section === 'customers') await renderCustomers(shell);
     else if (route.section === 'reports') await renderReports(shell);
     else await renderOverview(shell, ctx);

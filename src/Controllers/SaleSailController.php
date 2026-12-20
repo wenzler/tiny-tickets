@@ -8,6 +8,7 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\SaleSailMailService;
 use TinyTickets\Services\SaleSailService;
 
 /** Sale Sail CRM app API facade (thin HTTP layer over SaleSailService). */
@@ -15,6 +16,7 @@ final class SaleSailController
 {
     public function __construct(
         private readonly SaleSailService $saleSail,
+        private readonly SaleSailMailService $mail,
         private readonly AuthService $auth,
     ) {
     }
@@ -235,6 +237,82 @@ final class SaleSailController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->saleSail->inbound($ctx, $request->json())]);
+    }
+
+    public function inboundPolicy(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->inboundPolicy($this->auth->requireContext())]);
+    }
+
+    public function mailSettings(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->settings($this->auth->requireContext())]);
+    }
+
+    public function saveMailSettings(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->saveSettings($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function mailThreads(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->mail->threads($ctx, $this->query($request, ['leadId', 'opportunityId', 'companyId', 'contactId', 'status']))]);
+    }
+
+    public function showMailThread(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->threadShow($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function createMailDraft(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->createDraft($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function updateMailDraft(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->updateDraft($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function sendMailMessage(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->sendMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function retryMailMessage(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->retryMessage($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function mailAgentQueues(Request $request): Response
+    {
+        return Response::json(['data' => ['queues' => $this->mail->agentQueues($this->auth->requireContext())]]);
+    }
+
+    public function leaseMail(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->lease($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function ackMail(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->ack($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function failMail(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->mail->fail($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function bounceMail(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->bounce($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function heartbeatMail(Request $request): Response
+    {
+        return Response::json(['data' => $this->mail->heartbeat($this->auth->requireContext(), $request->json())]);
     }
 
     public function coldCallingQueue(Request $request): Response

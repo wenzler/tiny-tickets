@@ -12883,12 +12883,12 @@ test('Sale Sail inbound mail endpoint captures new leads, appends lead activitie
     $inboundToken = $app->userService->createApiToken($adminCtx, $inboundUser->id, [
         'name' => 'Sale Sail inbound ' . $tag, 'type' => 'sale_sail_inbound',
     ])['token'];
-    $inboundHttpMessageId = '<sale-sail-inbound-http-' . $tag . '@acme.example>';
+    $inboundHttpMessageId = '<sale-sail-inbound-http-' . $tag . '@inbound-http-' . $tag . '.example>';
     $_SESSION = [];
     $inboundRequest = new \TinyTickets\Core\Request('POST', '/api/sale-sail/inbound', [], [
         'authorization' => 'Bearer ' . $inboundToken, 'content-type' => 'application/json',
     ], json_encode([
-        'from' => 'inbound.agent.' . $tag . '@acme.example', 'fromName' => 'Inbound Agent Sender',
+        'from' => 'inbound.agent.' . $tag . '@inbound-http-' . $tag . '.example', 'fromName' => 'Inbound Agent Sender',
         'subject' => 'Inbound via role token', 'messageId' => $inboundHttpMessageId, 'body' => 'Captured with sale_sail_inbound token.',
     ]), [], '127.0.0.1');
     $inboundResponse = @$app->handle($inboundRequest);
@@ -12902,18 +12902,231 @@ test('Sale Sail inbound mail endpoint captures new leads, appends lead activitie
         'roles' => ['core:message_gateway'], 'password' => 'Str0ngPassword!123', 'active' => true,
     ]);
     $gatewayToken = $app->userService->createApiToken($adminCtx, $gateway->id, ['name' => 'Sale Sail inbound ' . $tag, 'type' => 'mail_gateway'])['token'];
-    $httpMessageId = '<sale-sail-http-' . $tag . '@example.test>';
+    $httpMessageId = '<sale-sail-http-' . $tag . '@gateway-' . $tag . '.example>';
     $_SESSION = [];
     $request = new \TinyTickets\Core\Request('POST', '/api/sale-sail/inbound', [], [
         'authorization' => 'Bearer ' . $gatewayToken, 'content-type' => 'application/json',
     ], json_encode([
-        'from' => 'gateway.sender.' . $tag . '@example.test', 'fromName' => 'Gateway Sender',
+        'from' => 'gateway.sender.' . $tag . '@gateway-' . $tag . '.example', 'fromName' => 'Gateway Sender',
         'subject' => 'Inbound through gateway', 'messageId' => $httpMessageId, 'body' => 'Captured through HTTP.',
     ]), [], '127.0.0.1');
     $response = @$app->handle($request);
     $app->auth->setRequest(null);
     same(200, $response->status);
     ok(($response->data['data']['status'] ?? null) === 'accepted' && ($response->data['data']['createdLead'] ?? false) === true, 'gateway token posts inbound mail over HTTP');
+});
+
+test('Sale Sail plain-text mail, attachments, HTML-to-text inbound routing, leases and app-contributed admin sections work end to end', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $app->workspacePlugins->setEnabled($adminCtx, 'sale_sail', true);
+    $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+
+    // App-contributed Administration sections are enabled/permission gated and blend into the overview list.
+    $overview = $app->platformService->overview($adminCtx);
+    ok(in_array('sale_sail_mail', array_column($overview['adminSections'] ?? [], 'id'), true), 'Sale Sail contributes its own admin section');
+    ok(in_array('sale_sail_mail', array_column($overview['sharedAdmin'] ?? [], 'id'), true), 'contributed admin section appears in overview cards');
+    ok(in_array('notification_settings', array_column($overview['adminSections'] ?? [], 'id'), true), 'Tiny Tickets notification settings is a manifest-contributed admin section');
+    $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', false);
+    try {
+        $ttOff = $app->platformService->overview($adminCtx);
+        ok(!in_array('notification_settings', array_column($ttOff['adminSections'] ?? [], 'id'), true), 'disabled Tiny Tickets hides its contributed admin section');
+        ok(in_array('sale_sail_mail', array_column($ttOff['adminSections'] ?? [], 'id'), true), 'Sale Sail admin section stays available with Tiny Tickets disabled');
+    } finally {
+        $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+    }
+
+    $rep = $app->userService->create($adminCtx, [
+        'name' => 'Mail Rep ' . $tag, 'email' => 'mail.rep.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_rep'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Mail Manager ' . $tag, 'email' => 'mail.manager.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:sales_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $agent = $app->userService->create($adminCtx, [
+        'name' => 'Mail Agent ' . $tag, 'email' => 'mail.agent.' . $tag . '@northwind.example',
+        'roles' => ['app:sale_sail:mail_agent'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $repCtx = $app->auth->contextForUser($rep);
+    $managerCtx = $app->auth->contextForUser($manager);
+    $agentCtx = $app->auth->contextForUser($agent);
+    ok($repCtx->can('app:sale_sail:mail.use') && !$repCtx->can('app:sale_sail:mail.manage'), 'sales rep can send mail but not manage mail settings');
+    ok($managerCtx->can('app:sale_sail:mail.manage'), 'sales manager can manage Sale Sail mail settings');
+    ok($agentCtx->can('app:sale_sail:mail.agent'), 'mail agent role has gateway ability');
+    $agentToken = $app->userService->createApiToken($adminCtx, $agent->id, ['name' => 'Sale Sail mail agent ' . $tag, 'type' => 'sale_sail_mail_gateway']);
+    ok(str_starts_with($agentToken['token'], 'tt_'), 'dedicated Sale Sail mail gateway token can be issued');
+
+    // HTML-to-text and MIME parser conversion for messy incoming mail.
+    $converted = \TinyTickets\Support\HtmlToText::convert('<html><head><style>.x{color:red}</style></head><body><p>Hello&nbsp;<b>Priya</b></p><script>evil()</script><ul><li>One</li><li>Two</li></ul><a href="https://example.test/pack">Pack</a></body></html>');
+    ok(str_contains($converted, 'Hello Priya') && !str_contains($converted, 'evil()') && !str_contains($converted, 'color:red'), 'HTML conversion removes styles/scripts and decodes text');
+    ok(str_contains($converted, '- One') && str_contains($converted, 'Pack (https://example.test/pack)'), 'HTML conversion preserves lists and readable links');
+    $htmlRaw = "From: Sender <sender@example.test>\r\nSubject: HTML\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<html><body><p>Hello <b>there</b></p><script>evil()</script></body></html>";
+    $parsedHtml = \TinyTickets\MailAgent\MessageParser::parseMessage($htmlRaw);
+    same('Hello there', $parsedHtml['textBody']);
+    ok(!str_contains($parsedHtml['textBody'], 'evil'), 'incoming HTML script is stripped');
+    $boundary = 'b' . $tag;
+    $attachmentText = "attachment text\n";
+    $multipart = "From: a@b.test\r\nSubject: Multi\r\nContent-Type: multipart/mixed; boundary=\"$boundary\"\r\n\r\n--$boundary\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<p>Convert <b>me</b></p>\r\n--$boundary\r\nContent-Type: text/plain; name=\"notes.txt\"\r\nContent-Disposition: attachment; filename=\"notes.txt\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($attachmentText), 76, "\r\n") . "\r\n--$boundary--\r\n";
+    $parsedMulti = \TinyTickets\MailAgent\MessageParser::parseMessage($multipart);
+    same('Convert me', $parsedMulti['textBody'], 'multipart HTML body converts when no text/plain body is present');
+    same('notes.txt', $parsedMulti['attachments'][0]['filename'] ?? null);
+    same($attachmentText, base64_decode($parsedMulti['attachments'][0]['contentBase64'] ?? '', true));
+
+    $account = $app->mailQueueService->create($adminCtx, [
+        'name' => 'Sale Sail ' . $tag, 'email' => 'sales.' . $tag . '@northwind.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => true,
+    ]);
+    $settings = $app->saleSailMailService->saveSettings($managerCtx, [
+        'defaultAccountId' => $account->id,
+        'allowedDomains' => 'partner-' . $tag . '.example',
+        'unknownSenderPolicy' => 'ignore',
+    ]);
+    same($account->id, $settings['defaultAccountId']);
+    same(['partner-' . $tag . '.example'], $settings['allowedDomains']);
+    same('ignore', $settings['unknownSenderPolicy']);
+    expectHttp(fn () => $app->saleSailMailService->saveSettings($repCtx, ['unknownSenderPolicy' => 'create_lead']), 403, 'sale_sail_mail_manage_forbidden');
+
+    $company = $app->saleSailService->createCompany($repCtx, ['name' => 'Prospect ' . $tag, 'website' => 'https://www.prospect-' . $tag . '.example/about', 'industry' => 'Retail']);
+    $contact = $app->saleSailService->createContact($repCtx, ['companyId' => $company['id'], 'name' => 'Buyer ' . $tag, 'email' => 'buyer@prospect-' . $tag . '.example']);
+    $freeCompany = $app->saleSailService->createCompany($repCtx, ['name' => 'Consumer Mail ' . $tag, 'website' => 'https://gmail.com']);
+    $app->saleSailService->createContact($repCtx, ['companyId' => $freeCompany['id'], 'name' => 'Free Mail', 'email' => 'someone@gmail.com']);
+    $lead = $app->saleSailService->createLead($repCtx, [
+        'companyName' => $company['name'], 'contactName' => $contact['name'], 'email' => $contact['email'],
+        'source' => 'outbound_call', 'status' => 'working', 'rating' => 'warm', 'ownerId' => $rep->id,
+        'estimatedValue' => 1000, 'currency' => 'EUR',
+    ]);
+    $policy = $app->saleSailMailService->inboundPolicy($adminCtx);
+    ok(in_array('prospect-' . $tag . '.example', $policy['knownDomains'], true), 'known prospect domains include normalized company websites');
+    ok(in_array('partner-' . $tag . '.example', $policy['allowedDomains'], true), 'inbound policy exposes explicit allowed domains');
+    ok(!in_array('gmail.com', $policy['knownDomains'], true), 'free-mail domains are excluded from known prospect domains');
+
+    $draft = $app->saleSailMailService->createDraft($repCtx, [
+        'leadId' => $lead['id'], 'toEmails' => [$contact['email']], 'subject' => 'Managed desk intro',
+        'bodyText' => "Hello Priya,\n\nPlain text body.", 'accountId' => $account->id,
+    ]);
+    same('draft', $draft['status']);
+    same('outbound', $draft['direction']);
+    $tmpFile = sys_get_temp_dir() . '/tt-sale-sail-mail-' . $tag . '.txt';
+    file_put_contents($tmpFile, 'Attached notes\n');
+    try {
+        $app->attachmentService->upload($repCtx, 'sale_sail_mail_message', $draft['id'], [
+            'name' => 'notes.txt', 'type' => 'text/plain', 'tmp_name' => $tmpFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile),
+        ]);
+    } finally {
+        @unlink($tmpFile);
+    }
+    $sent = $app->saleSailMailService->sendMessage($repCtx, $draft['id']);
+    same('queued', $sent['status']);
+    ok(str_starts_with($sent['messageId'], '<') && str_ends_with($sent['messageId'], '>'), 'send assigns an RFC Message-ID');
+    same(1, count($sent['attachments'] ?? []));
+    $threads = $app->saleSailMailService->threads($repCtx, ['leadId' => $lead['id']]);
+    same(1, $threads['total']);
+    same(1, count($threads['items'][0]['messages']));
+    same($account->id, $threads['items'][0]['messages'][0]['accountId'] ?? null);
+    $leadAfterSend = $app->saleSailService->leadShow($repCtx, $lead['id']);
+    ok($leadAfterSend['lastContactAt'] !== null, 'sending mail updates lead last contact');
+    ok(in_array('mail_outbound', array_column($leadAfterSend['activities'], 'source'), true), 'sending mail logs an outbound email activity');
+
+    $leasedPayload = $app->saleSailMailService->lease($agentCtx, ['accountEmails' => [$account->email], 'limit' => 20]);
+    $leased = null;
+    foreach ($leasedPayload['messages'] as $messageRow) {
+        if (($messageRow['id'] ?? '') === $draft['id']) { $leased = $messageRow; break; }
+    }
+    ok($leased !== null, 'queued Sale Sail message is leased by the mail agent');
+    same(true, $leased['textOnly']);
+    same('', $leased['htmlBody']);
+    same('notes.txt', $leased['attachments'][0]['filename'] ?? null);
+    ok(($leased['attachments'][0]['contentBase64'] ?? '') !== '', 'lease payload includes protected attachment bytes');
+    $leasedTwice = $app->saleSailMailService->lease($agentCtx, ['accountEmails' => [$account->email], 'limit' => 20]);
+    ok(!in_array($draft['id'], array_column($leasedTwice['messages'], 'id'), true), 'leased Sale Sail message is not double-leased');
+    $acked = $app->saleSailMailService->ack($agentCtx, $draft['id'], ['leaseToken' => $leased['leaseToken'], 'transport' => 'smtp']);
+    same('sent', $acked['status']);
+    same('smtp', $acked['transport']);
+
+    $built = \TinyTickets\MailAgent\MimeBuilder::build([
+        'toEmail' => $contact['email'], 'subject' => 'Plain', 'textBody' => "Hi\nThere", 'textOnly' => true,
+        'attachments' => [['filename' => 'note.txt', 'mime' => 'text/plain', 'contentBase64' => base64_encode('hello')]],
+    ], ['fromEmail' => $account->email, 'fromName' => 'Sales']);
+    ok(str_contains($built, 'Content-Type: multipart/mixed') && str_contains($built, 'text/plain') && !str_contains($built, 'text/html'), 'plain-text CRM MIME has no HTML part and wraps attachments');
+    ok(str_contains($built, 'note.txt') && str_contains($built, 'Auto-Submitted: ' ) === false, 'plain CRM MIME includes attachments and is not marked auto-generated');
+
+    // Fail/retry flow for a second outbound message.
+    $draft2 = $app->saleSailMailService->createDraft($repCtx, [
+        'leadId' => $lead['id'], 'toEmails' => [$contact['email']], 'subject' => 'Retry test', 'bodyText' => 'Retry body', 'accountId' => $account->id,
+    ]);
+    $app->saleSailMailService->sendMessage($repCtx, $draft2['id']);
+    $lease2 = $app->saleSailMailService->lease($agentCtx, ['accountEmails' => [$account->email], 'limit' => 20]);
+    $row2 = null;
+    foreach ($lease2['messages'] as $messageRow) {
+        if (($messageRow['id'] ?? '') === $draft2['id']) { $row2 = $messageRow; break; }
+    }
+    ok($row2 !== null);
+    $failed = $app->saleSailMailService->fail($agentCtx, $draft2['id'], ['leaseToken' => $row2['leaseToken'], 'error' => '550 mailbox unavailable']);
+    same('failed', $failed['status']);
+    same(1, $failed['attempts']);
+    $retried = $app->saleSailMailService->retryMessage($repCtx, $draft2['id']);
+    same('queued', $retried['status']);
+    $lease3 = $app->saleSailMailService->lease($agentCtx, ['accountEmails' => [$account->email], 'limit' => 20]);
+    ok(in_array($draft2['id'], array_column($lease3['messages'], 'id'), true));
+
+    $beforeLeads = count($app->saleSailRepo->leadsForTenant($tenantId));
+    $beforeCompanies = count($app->saleSailRepo->companiesForTenant($tenantId));
+    $inbound = $app->saleSailMailService->inbound($adminCtx, [
+        'from' => 'Colleague <colleague@prospect-' . $tag . '.example>', 'fromName' => 'Colleague',
+        'subject' => 'Re: Managed desk intro', 'messageId' => '<in-1-' . $tag . '@prospect-' . $tag . '.example>',
+        'inReplyTo' => $sent['messageId'], 'references' => $sent['messageId'],
+        'body' => '<html><body><p>Please send the <b>pack</b>.</p><script>evil()</script></body></html>',
+        'attachments' => [['filename' => 'inbound.txt', 'contentBase64' => base64_encode("Inbound note\n")]],
+    ]);
+    same('accepted', $inbound['status']);
+    same('thread_reference', $inbound['match']);
+    same($sent['threadId'], $inbound['threadId']);
+    same($beforeLeads, count($app->saleSailRepo->leadsForTenant($tenantId)), 'known prospect colleague joins the thread without creating a lead');
+    same($beforeCompanies, count($app->saleSailRepo->companiesForTenant($tenantId)));
+    $inboundMessage = $app->saleSailRepo->findMailMessage($tenantId, $inbound['messageId']);
+    ok($inboundMessage !== null && $inboundMessage->bodyText === 'Please send the pack.', 'inbound HTML is stored as clean plain text');
+    $inboundThread = $app->saleSailMailService->threadShow($repCtx, $sent['threadId']);
+    ok(count($inboundThread['messages']) === 2 && in_array('inbound.txt', array_column($inboundThread['messages'][1]['attachments'] ?? [], 'filename'), true), 'inbound thread includes the converted message and protected attachment');
+
+    $inboundKnown = $app->saleSailMailService->inbound($adminCtx, [
+        'from' => 'another.colleague@prospect-' . $tag . '.example', 'fromName' => 'Another Colleague',
+        'subject' => 'Referral from a colleague', 'messageId' => '<in-2-' . $tag . '@prospect-' . $tag . '.example>',
+        'body' => 'A colleague suggested I contact you about the service desk.',
+    ]);
+    same('accepted', $inboundKnown['status']);
+    same('known_prospect_domain', $inboundKnown['match']);
+    same($lead['id'], $inboundKnown['leadId'], 'known prospect domain matches the existing company/lead instead of creating a duplicate');
+    same($beforeCompanies, count($app->saleSailRepo->companiesForTenant($tenantId)));
+
+    $ignored = $app->saleSailMailService->inbound($adminCtx, [
+        'from' => 'unknown@unknown-' . $tag . '.example', 'subject' => 'Spam', 'messageId' => '<in-3-' . $tag . '@unknown-' . $tag . '.example>', 'body' => 'Not a prospect',
+    ]);
+    same('ignored', $ignored['status']);
+    same('unknown_domain', $ignored['reason']);
+    $allowed = $app->saleSailMailService->inbound($adminCtx, [
+        'from' => 'partner@partner-' . $tag . '.example', 'fromName' => 'Partner Contact', 'subject' => 'Allowed domain',
+        'messageId' => '<in-4-' . $tag . '@partner-' . $tag . '.example>', 'body' => 'Allowed sender creates a lead.',
+    ]);
+    same('accepted', $allowed['status']);
+    same('allowed_domain', $allowed['match']);
+    same(true, $allowed['createdLead']);
+    $duplicate = $app->saleSailMailService->inbound($adminCtx, [
+        'from' => 'Colleague <colleague@prospect-' . $tag . '.example>', 'subject' => 'Re: Managed desk intro',
+        'messageId' => '<in-1-' . $tag . '@prospect-' . $tag . '.example>', 'body' => 'Duplicate',
+    ]);
+    same('duplicate', $duplicate['status']);
+    same('duplicate_message_id', $duplicate['reason']);
+
+    // Tiny Tickets provider is explicitly optional when its app is disabled.
+    $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', false);
+    try {
+        $offCustomers = $app->saleSailService->linkedCustomers($managerCtx);
+        same(false, $offCustomers['available']);
+        same('tiny_tickets_disabled', $offCustomers['reason']);
+    } finally {
+        $app->workspacePlugins->setEnabled($adminCtx, 'tiny_tickets', true);
+    }
 });
 
 test('Sale Sail CRM records transfer/clone with remapped ids and purge on tenant deletion', function () use ($app, &$adminCtx): void {

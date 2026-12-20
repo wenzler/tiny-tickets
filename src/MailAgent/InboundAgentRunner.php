@@ -56,12 +56,27 @@ final class InboundAgentRunner
     {
         $state = $this->loadState();
         $stats = ['received' => 0, 'forwarded' => 0, 'ignored' => 0, 'saleSailForwarded' => 0];
+        $saleSailPolicyDomains = [];
+        $saleSailPolicyLoaded = false;
         foreach ($this->accounts as $email => $account) {
             $imapConfig = $account['imap'];
             $folder = (string) ($account['inboundFolder'] ?? $imapConfig['folder'] ?? 'INBOX');
+            $saleSailInbound = !empty($account['saleSailInbound']) || !empty($this->config['saleSailInbound']);
+            if ($saleSailInbound && !$saleSailPolicyLoaded) {
+                $saleSailPolicyLoaded = true;
+                try {
+                    $policy = $this->api->saleSailInboundPolicy();
+                    $saleSailPolicyDomains = array_values(array_unique(array_map(
+                        static fn ($d): string => strtolower(ltrim(trim((string) $d), '@')),
+                        array_merge(is_array($policy['knownDomains'] ?? null) ? $policy['knownDomains'] : [], is_array($policy['allowedDomains'] ?? null) ? $policy['allowedDomains'] : [])
+                    )));
+                } catch (\Throwable $e) {
+                    $this->log('Sale Sail inbound policy could not be loaded: ' . $e->getMessage());
+                }
+            }
             $whitelist = $account['domainWhitelist'] ?? $this->config['domainWhitelist'] ?? [];
             $whitelist = array_values(array_filter(array_map(static fn ($d): string => strtolower(ltrim(trim((string) $d), '@')), is_array($whitelist) ? $whitelist : [])));
-            if ($whitelist === []) {
+            if ($whitelist === [] && !$saleSailInbound) {
                 $this->log('Inbound account ' . $email . ' has no domainWhitelist; skipping (skeleton is not recommended).');
                 continue;
             }
@@ -83,11 +98,15 @@ final class InboundAgentRunner
                 foreach ($uids as $uid) {
                     $raw = $client->fetchRaw($uid);
                     $stats['received']++;
-                    $parsed = MessageParser::parse($raw);
+                    $parsed = MessageParser::parseMessage($raw);
                     $headers = $parsed['headers'];
-                    $fromEmail = MessageParser::emailFromHeader((string) ($headers['from'] ?? ''));
+                    $fromHeader = (string) ($headers['from'] ?? '');
+                    $fromEmail = MessageParser::emailFromHeader($fromHeader);
+                    $fromName = MessageParser::nameFromHeader($fromHeader);
                     $domain = $fromEmail !== '' ? strtolower(substr(strrchr($fromEmail, '@') ?: '', 1)) : '';
-                    if ($domain === '' || !in_array($domain, $whitelist, true)) {
+                    $allowedByStatic = $whitelist !== [] && in_array($domain, $whitelist, true);
+                    $allowedBySaleSail = $saleSailInbound && in_array($domain, $saleSailPolicyDomains, true);
+                    if ($domain === '' || (!$allowedByStatic && !$allowedBySaleSail)) {
                         $stats['ignored']++;
                         $this->markSeenAndState($client, $imapConfig, $uid, $state, $stateKey, $meta['uidValidity'], $lastUid);
                         continue;
@@ -95,11 +114,16 @@ final class InboundAgentRunner
                     $message = [
                         'accountEmail' => $email,
                         'from' => $fromEmail,
+                        'fromName' => $fromName,
                         'subject' => (string) ($headers['subject'] ?? ''),
                         'messageId' => (string) ($headers['message-id'] ?? ''),
                         'inReplyTo' => (string) ($headers['in-reply-to'] ?? ''),
                         'references' => (string) ($headers['references'] ?? ''),
-                        'body' => MessageParser::textBody($raw),
+                        'to' => MessageParser::emailsFromHeader((string) ($headers['to'] ?? '')),
+                        'cc' => MessageParser::emailsFromHeader((string) ($headers['cc'] ?? '')),
+                        'date' => (string) ($headers['date'] ?? ''),
+                        'body' => $parsed['textBody'],
+                        'attachments' => $parsed['attachments'],
                     ];
                     $payload = [
                         'direction' => 'inbound',
@@ -122,37 +146,46 @@ final class InboundAgentRunner
                         }
                     }
                     $final = is_array($payload['message'] ?? null) ? $payload['message'] : $message;
-                    try {
-                        $response = $this->api->inbound([
-                            'accountEmail' => $final['accountEmail'] ?? $email,
-                            'from' => $final['from'] ?? $fromEmail,
-                            'subject' => $final['subject'] ?? '',
-                            'messageId' => $final['messageId'] ?? '',
-                            'inReplyTo' => $final['inReplyTo'] ?? '',
-                            'references' => $final['references'] ?? '',
-                            'body' => $final['body'] ?? '',
-                        ]);
-                        if (($response['status'] ?? '') === 'accepted') {
-                            $stats['forwarded']++;
-                            $this->log('Inbound reply accepted for ' . ($response['ticketNumber'] ?? 'ticket') . '.');
-                        } else {
-                            $stats['ignored']++;
-                            $this->log('Inbound message ignored: ' . ($response['reason'] ?? 'unknown'));
-                        }
-                    } catch (\Throwable $e) {
-                        $stats['ignored']++;
-                        $this->log('Inbound forward failed: ' . $e->getMessage());
-                    }
-                    // Optional CRM capture: forward the same whitelisted message to
-                    // Sale Sail, where it becomes a lead activity or a new lead.
-                    if (!empty($account['saleSailInbound']) || !empty($this->config['saleSailInbound'])) {
+                    if ($allowedByStatic) {
                         try {
-                            $crm = $this->api->saleSailInbound([
+                            $response = $this->api->inbound([
+                                'accountEmail' => $final['accountEmail'] ?? $email,
                                 'from' => $final['from'] ?? $fromEmail,
-                                'fromName' => $final['fromName'] ?? '',
                                 'subject' => $final['subject'] ?? '',
                                 'messageId' => $final['messageId'] ?? '',
+                                'inReplyTo' => $final['inReplyTo'] ?? '',
+                                'references' => $final['references'] ?? '',
                                 'body' => $final['body'] ?? '',
+                            ]);
+                            if (($response['status'] ?? '') === 'accepted') {
+                                $stats['forwarded']++;
+                                $this->log('Inbound reply accepted for ' . ($response['ticketNumber'] ?? 'ticket') . '.');
+                            } else {
+                                $stats['ignored']++;
+                                $this->log('Inbound message ignored: ' . ($response['reason'] ?? 'unknown'));
+                            }
+                        } catch (\Throwable $e) {
+                            $stats['ignored']++;
+                            $this->log('Inbound forward failed: ' . $e->getMessage());
+                        }
+                    }
+                    // Optional CRM capture: forward the same accepted message to
+                    // Sale Sail, where it becomes a lead activity or a new lead.
+                    if ($saleSailInbound) {
+                        try {
+                            $crm = $this->api->saleSailInbound([
+                                'accountEmail' => $final['accountEmail'] ?? $email,
+                                'from' => $final['from'] ?? $fromEmail,
+                                'fromName' => $final['fromName'] ?? $fromName,
+                                'toEmails' => is_array($final['to'] ?? null) ? $final['to'] : [],
+                                'ccEmails' => is_array($final['cc'] ?? null) ? $final['cc'] : [],
+                                'subject' => $final['subject'] ?? '',
+                                'messageId' => $final['messageId'] ?? '',
+                                'inReplyTo' => $final['inReplyTo'] ?? '',
+                                'references' => $final['references'] ?? '',
+                                'date' => $final['date'] ?? '',
+                                'body' => $final['body'] ?? '',
+                                'attachments' => is_array($final['attachments'] ?? null) ? $final['attachments'] : [],
                             ]);
                             if (($crm['status'] ?? '') === 'accepted') {
                                 $stats['saleSailForwarded']++;

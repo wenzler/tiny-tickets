@@ -32,6 +32,34 @@ final class PluginCatalog
             $app['moduleIds'] = is_array($app['moduleIds'] ?? null) ? array_values(array_map('strval', $app['moduleIds'])) : [];
             $app['apiPrefixes'] = is_array($app['apiPrefixes'] ?? null) ? array_values(array_map('strval', $app['apiPrefixes'])) : [];
             $app['manifest'] = is_array($app['manifest'] ?? null) ? $app['manifest'] : [];
+            $rawAdminSections = is_array($app['adminSections'] ?? null)
+                ? $app['adminSections']
+                : (is_array($app['manifest']['adminSections'] ?? null) ? $app['manifest']['adminSections'] : []);
+            $adminSections = [];
+            foreach ($rawAdminSections as $section) {
+                if (!is_array($section)) {
+                    continue;
+                }
+                $id = trim((string) ($section['id'] ?? ''));
+                $label = trim((string) ($section['label'] ?? ''));
+                $href = trim((string) ($section['href'] ?? ''));
+                if ($id === '' || $label === '' || $href === '' || !str_starts_with($href, '/')) {
+                    continue;
+                }
+                $adminSections[] = [
+                    'id' => $id,
+                    'app' => (string) $app['id'],
+                    'group' => trim((string) ($section['group'] ?? 'Apps')) ?: 'Apps',
+                    'label' => $label,
+                    'description' => trim((string) ($section['description'] ?? '')),
+                    'icon' => trim((string) ($section['icon'] ?? 'bi-grid')) ?: 'bi-grid',
+                    'href' => $href,
+                    'permissions' => is_array($section['permissions'] ?? null)
+                        ? array_values(array_filter(array_map(static fn ($p): string => trim((string) $p), $section['permissions']), static fn (string $p): bool => $p !== ''))
+                        : [],
+                ];
+            }
+            $app['adminSections'] = $adminSections;
             $this->apps[] = $app;
         }
         if ($this->apps === []) {

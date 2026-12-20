@@ -25,7 +25,7 @@ final class SaleSailModule implements ModuleInterface
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new SaleSailController($app->saleSailService, $app->auth);
+        $controller = new SaleSailController($app->saleSailService, $app->saleSailMailService, $app->auth);
         $router->get('/api/sale-sail/overview', fn (Request $r, array $p = []) => $controller->overview($r));
         $router->get('/api/sale-sail/checklist', fn (Request $r, array $p = []) => $controller->checklist($r));
 
@@ -74,6 +74,21 @@ final class SaleSailModule implements ModuleInterface
         $router->get('/api/sale-sail/customers', fn (Request $r, array $p = []) => $controller->linkedCustomers($r));
         $router->get('/api/sale-sail/reports', fn (Request $r, array $p = []) => $controller->reports($r));
         $router->post('/api/sale-sail/inbound', fn (Request $r, array $p = []) => $controller->inbound($r));
+        $router->get('/api/sale-sail/inbound-policy', fn (Request $r, array $p = []) => $controller->inboundPolicy($r));
+        $router->get('/api/sale-sail/mail/settings', fn (Request $r, array $p = []) => $controller->mailSettings($r));
+        $router->patch('/api/sale-sail/mail/settings', fn (Request $r, array $p = []) => $controller->saveMailSettings($r));
+        $router->get('/api/sale-sail/mail/threads', fn (Request $r, array $p = []) => $controller->mailThreads($r));
+        $router->get('/api/sale-sail/mail/threads/{id}', fn (Request $r, array $p) => $controller->showMailThread($r, $p));
+        $router->post('/api/sale-sail/mail/messages', fn (Request $r, array $p = []) => $controller->createMailDraft($r));
+        $router->patch('/api/sale-sail/mail/messages/{id}', fn (Request $r, array $p) => $controller->updateMailDraft($r, $p));
+        $router->post('/api/sale-sail/mail/messages/{id}/send', fn (Request $r, array $p) => $controller->sendMailMessage($r, $p));
+        $router->post('/api/sale-sail/mail/messages/{id}/retry', fn (Request $r, array $p) => $controller->retryMailMessage($r, $p));
+        $router->get('/api/sale-sail/agent/mail/queues', fn (Request $r, array $p = []) => $controller->mailAgentQueues($r));
+        $router->post('/api/sale-sail/agent/mail/lease', fn (Request $r, array $p = []) => $controller->leaseMail($r));
+        $router->post('/api/sale-sail/agent/mail/messages/{id}/ack', fn (Request $r, array $p) => $controller->ackMail($r, $p));
+        $router->post('/api/sale-sail/agent/mail/messages/{id}/fail', fn (Request $r, array $p) => $controller->failMail($r, $p));
+        $router->post('/api/sale-sail/agent/mail/bounce', fn (Request $r, array $p = []) => $controller->bounceMail($r));
+        $router->post('/api/sale-sail/agent/mail/heartbeat', fn (Request $r, array $p = []) => $controller->heartbeatMail($r));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array

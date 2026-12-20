@@ -35,7 +35,13 @@ function baseMeta(overrides = {}) {
         doc_drawer: { id: 'doc_drawer', label: 'Doc Drawer', enabled: false, railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer' },
       }, enabled: ['tiny_tickets', 'scope_crepe'], canManage: true,
     },
-    platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
+    platform: {
+      canAccessSetup: true,
+      mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+      adminSections: [
+        { id: 'notification_settings', app: 'tiny_tickets', group: 'Messaging', label: 'Notification bindings', icon: 'bi-envelope-at-fill', href: '/admin/notification-settings', permissions: ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant'] },
+      ],
+    },
     roles: [],
     groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', active: true }],
     assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
@@ -118,6 +124,36 @@ test('Administration shell groups Messaging and orders reports under reports.vie
   assert.ok(bindings.querySelector('.bi-envelope-at-fill'), 'existing Bootstrap icon is used');
   assert.equal(sidebar.querySelector('.bi-envelope-gear'), null, 'missing icon class not used');
   assert.equal(sidebar.querySelector('a[href="#/admin/groups"]'), null, 'teams/groups moved to Data management');
+});
+
+test('Administration shell blends app-contributed admin sections and filters them by permission', () => {
+  const meta = baseMeta({
+    platform: {
+      canAccessSetup: true,
+      mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+      adminSections: [
+        { id: 'sale_sail_mail', app: 'sale_sail', group: 'Messaging', label: 'Sale Sail mail', icon: 'bi-envelope-paper', href: '/admin/sale-sail/mail', permissions: ['app:sale_sail:mail.manage'] },
+        { id: 'app_setup', app: 'scope_crepe', group: 'Project tools', label: 'Project setup', icon: 'bi-kanban', href: '/admin/projects', permissions: ['core:admin.tenant'] },
+      ],
+    },
+  });
+  store.state.meta = meta;
+  store.state.permissions = ['app:sale_sail:mail.manage'];
+  renderShell({ path: '/admin/sale-sail/mail', title: 'Sale Sail mail', subtitle: '', contentHtml: '' });
+  const sidebar = document.querySelector('.tt-sidebar');
+  const messagingLinks = sidebar.querySelector('[data-admin-section="Messaging"]');
+  assert.ok(messagingLinks, 'contributed section blends into the existing Messaging group');
+  const saleSailLink = sidebar.querySelector('a[href="#/admin/sale-sail/mail"]');
+  assert.ok(saleSailLink, 'app admin section link is rendered');
+  assert.ok(saleSailLink.classList.contains('active'), 'app admin route marks the contributed link active');
+  assert.ok(saleSailLink.querySelector('.bi-envelope-paper'));
+  assert.equal(sidebar.querySelector('a[href="#/admin/projects"]'), null, 'sections without the required permission are hidden');
+  assert.equal(sidebar.querySelector('a[href="#/admin/notification-settings"]'), null, 'other app sections without permission stay hidden');
+  store.state.permissions = ['*'];
+  renderShell({ path: '/admin/overview', title: 'Administration', subtitle: '', contentHtml: '' });
+  const freshSidebar = document.querySelector('.tt-sidebar');
+  assert.ok(freshSidebar.querySelector('[data-admin-section="Project tools"]'), 'new contributed groups are added without editing the shell');
+  assert.ok(freshSidebar.querySelector('a[href="#/admin/projects"]'));
 });
 
 test('Administration authentication page refreshes directory groups and reports sync failures', async () => {

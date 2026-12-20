@@ -705,6 +705,15 @@ export class HttpDataSource {
   async getSaleSailCustomers() { return (await this.http.get('/sale-sail/customers')).data; }
   async getSaleSailReports() { return (await this.http.get('/sale-sail/reports')).data; }
   async postSaleSailInbound(payload) { return (await this.http.post('/sale-sail/inbound', payload)).data; }
+  async getSaleSailMailSettings() { return (await this.http.get('/sale-sail/mail/settings')).data; }
+  async saveSaleSailMailSettings(payload) { return (await this.http.patch('/sale-sail/mail/settings', payload)).data; }
+  async getSaleSailInboundPolicy() { return (await this.http.get('/sale-sail/inbound-policy')).data; }
+  async listSaleSailMailThreads(params = {}) { return (await this.http.get('/sale-sail/mail/threads', params)).data; }
+  async getSaleSailMailThread(id) { return (await this.http.get(`/sale-sail/mail/threads/${encodeURIComponent(id)}`)).data; }
+  async createSaleSailMailDraft(payload) { return (await this.http.post('/sale-sail/mail/messages', payload)).data; }
+  async updateSaleSailMailDraft(id, payload) { return (await this.http.patch(`/sale-sail/mail/messages/${encodeURIComponent(id)}`, payload)).data; }
+  async sendSaleSailMailMessage(id) { return (await this.http.post(`/sale-sail/mail/messages/${encodeURIComponent(id)}/send`, {})).data; }
+  async retrySaleSailMailMessage(id) { return (await this.http.post(`/sale-sail/mail/messages/${encodeURIComponent(id)}/retry`, {})).data; }
   async getSaleSailColdCallingQueue() { return (await this.http.get('/sale-sail/cold-calling')).data; }
   async getSaleSailColdCallingLead(id) { return (await this.http.get(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}`)).data; }
   async postSaleSailColdCallingOutcome(id, payload) { return (await this.http.post(`/sale-sail/cold-calling/leads/${encodeURIComponent(id)}/outcome`, payload)).data; }

@@ -10,8 +10,9 @@ Tiny Tickets supports protected file attachments on all workspace records:
 | Service requests | `service_request` | Requesters who created/can view the request (`service_requests.create`) or managers (`service_requests.manage`) |
 | Knowledge articles | `knowledge` | Knowledge authors/coordinators (`knowledge.create` / `knowledge.manage`) who can view the article |
 | Configuration items | `asset` | Asset managers (`assets.manage`) or CI discovery update tokens (`ci.updateAny`) with CI access |
+| Sale Sail mail messages | `sale_sail_mail_message` | Sale Sail users with `mail.use`/`manage` when editing a draft; inbound agent attachments are stored via the trusted server path with the same validation rules; view follows Sale Sail view/mail permissions |
 
-Attachments are available in the incident detail page, change detail page, problem detail page, service request dialog, knowledge article dialog and CI detail dialog.
+Attachments are available in the incident detail page, change detail page, problem detail page, service request dialog, knowledge article dialog, CI detail dialog and Sale Sail mail messages (including compose uploads and inbound MIME attachments).
 
 ## Security and manipulation protection
 
@@ -19,7 +20,7 @@ Attachments are treated as untrusted user-supplied binary data:
 
 - **Private storage outside the web root.** Blobs live in `data/attachments/<random-id>.bin` under the configured data directory, with an auto-created deny-all `.htaccess`. Original filenames and extensions are never used as storage paths. Metadata lives in `data/attachments.json`.
 - **No public URLs.** Every list, upload, download and delete call is an authenticated API request. Downloads are proxied through `GET /api/attachments/{id}/download`.
-- **Tenant and entity access checks.** Every operation resolves the attachment by tenant and re-checks the parent record through that module's normal visibility logic (ticket/change/problem/service-request/knowledge/CI). Unrelated users, CI owners without change visibility, and other tenants receive `404`-style responses; upload/delete additionally require the appropriate write/manage capability.
+- **Tenant and entity access checks.** Every operation resolves the attachment by tenant and re-checks the parent record through that module's normal visibility logic (ticket/change/problem/service-request/knowledge/CI/Sale Sail mail message). Unrelated users, CI owners without change visibility, and other tenants receive `404`-style responses; upload/delete additionally require the appropriate write/manage capability.
 - **CSRF/session policy.** Multipart uploads and deletes use the same session CSRF token requirement as all other mutating API calls. Bearer API tokens remain subject to the normal token permission/tenant rules.
 - **Allow-listed file types verified from content.** Allowed: PDF, PNG/JPEG/GIF/WebP, plain text/log, CSV, JSON, DOCX/XLSX/PPTX and ZIP. The extension, detected MIME (`finfo`) and magic bytes must agree; images are checked with `getimagesizefromstring`; PDFs must start with `%PDF-`; JSON must parse; text files with binary/control bytes are rejected. Executable/active web formats (`.php`, `.html`, `.svg`, `.js`, etc.) are not allowed.
 - **Size and count limits.** Configured in `config/itsm/attachments.json` (10 MB/20 files per entity by default; 20 MB/30 files for CIs). Empty files are rejected.
@@ -56,4 +57,4 @@ Adding an allowed type or changing limits is a configuration edit; no handler ch
 
 ## Frontend behaviour
 
-The shared `ui/attachments.js` panel is embedded in all workspace detail views. Uploads use multipart `FormData` with the CSRF header; downloads are fetched as blobs so API errors are shown as toasts and filenames are taken from the server's `Content-Disposition`; all metadata is escaped in the DOM. The demo seed includes two sample text attachments.
+The shared `ui/attachments.js` panel is embedded in all workspace detail views and Sale Sail mail uses the same protected metadata/download endpoints. Agent lease payloads and inbound storage reuse `AttachmentService` content/MIME/magic checks, size/count limits, private blob storage and SHA-256 verification for `sale_sail_mail_message`. Uploads use multipart `FormData` with the CSRF header; downloads are fetched as blobs so API errors are shown as toasts and filenames are taken from the server's `Content-Disposition`; all metadata is escaped in the DOM. The demo seed includes two sample text attachments.

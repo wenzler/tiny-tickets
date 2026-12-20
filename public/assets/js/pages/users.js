@@ -269,6 +269,7 @@ export async function renderUsersPage(navCtx) {
       ['full', 'Full API (inherits user roles)'],
       ['mail_gateway', 'Mail gateway'],
       ['sale_sail_inbound', 'Sale Sail inbound mail'],
+      ['sale_sail_mail_gateway', 'Sale Sail mail gateway'],
       ['ci_register', 'CI discovery — register new only'],
       ['ci_register_update', 'CI discovery — register & update any'],
     ];

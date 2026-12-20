@@ -17,7 +17,7 @@ This keeps mail network access/credentials in a DMZ-friendly process, lets opera
 
 - **Mail accounts** (legacy class/API naming `MailQueue` / `/api/mail-queues`; preferred alias `/api/mail-accounts`) are central kernel sender/mailbox identities. Fields: account name, From/mailbox address, enabled, default notification account, outbound capability and inbound capability. They do not store SMTP/IMAP credentials and are not support queues.
 - **Outbox** is the actual delivery queue: messages with queueId/mail-account id, lease token, attempts, sent/failed status, bounce state and retry.
-- **Applications bind accounts to their own use cases.** In Tiny Tickets, Setup → Mail accounts owns the transport identities, while Tiny Tickets → Notification settings chooses the app default mail account plus optional per-support-queue account and inbound eligibility. Support queues themselves are configured in Tiny Tickets → Support queues over shared Teams & groups; routing strategy is TT-owned.
+- **Applications bind accounts to their own use cases.** In Tiny Tickets, Setup → Mail accounts owns the transport identities, while Tiny Tickets → Notification settings chooses the app default mail account plus optional per-support-queue account and inbound eligibility. Support queues themselves are configured in Tiny Tickets → Support queues over shared Teams & groups; routing strategy is TT-owned. Sale Sail binds a default shared account under **Administration → Messaging → Sale Sail mail** (`#/admin/sale-sail/mail`) for plain-text CRM mail.
 - Resolution order for Tiny Tickets notifications: per-support-queue linked account → Tiny Tickets app default account → mail account marked default → first enabled outbound account. Legacy fallback to first enabled account remains for migrated data.
 - **Support queues cannot currently receive mail from distinct agents.** A support queue is a workflow routing/ownership queue. The existing inbound agent skeleton only appends a requester reply to an existing incident when In-Reply-To/References matches a prior notification Message-ID and sender matches the requester; it never creates tickets or routes to a support queue.
 
@@ -121,7 +121,7 @@ WantedBy=multi-user.target
 
 ## Queue, delivery and retry behaviour
 
-- Core queues rendered plain-text + HTML messages; all outgoing mail is no-reply (`Reply-To` is empty) and customer messages contain only a generic incident pointer/status and reply text explicitly marked as via email.
+- Tiny Tickets notification messages are queued as plain-text + HTML and are no-reply (`Reply-To` is empty); customer messages contain only a generic incident pointer/status and reply text explicitly marked as via email. Sale Sail CRM mail uses a separate message store and is **plain text only**: lease payloads set `textOnly: true` with no HTML part, preserve To/Cc and reply headers, and may carry protected attachments.
 - `bin/mail-agent` leases a batch (`POST /api/agent/mail/lease`), sends each message and reports `ack` (sent) or `fail` (after local retries). Core outbox statuses: `queued`, `leased`, `sent`, `failed`.
 - Agent retries transient SMTP failures automatically (`maxAttempts`, `retryDelaySeconds`) and writes errors to its log; a final failure is reported to core as `failed` and appears as a failed marker/timeline event on the ticket and in the Email log.
 - **Bounce/DSN checking**: the agent polls each account's IMAP folder for new mail, extracts `Message-ID` values and DSN diagnostics (`Final-Recipient`, `Diagnostic-Code`), and calls `POST /api/agent/mail/bounce`. Core matches the original `Message-ID` and marks that message `failed` with the diagnostic. IMAP state (`UIDVALIDITY`/last UID) is tracked in `stateFile`; processed messages are marked seen by default (`imap.markSeen: false` to change). It never deletes mail.
@@ -148,15 +148,24 @@ It writes a JSON decision on stdout:
 
 or `{"action": "drop", "reason": "…"}`, `{"action": "reject", "reason": "…"}`, optionally with `"message": { ... }` to replace the message object for subsequent filters/delivery. On timeout/crash the configured `onError` action (`accept` fail-open by default, or `reject`) is used and the error is logged. Outbound `drop` acknowledges the message with transport `filter-drop`; `reject` reports failure with transport `filter`.
 
+## Sale Sail plain-text CRM mail profile
+
+`bin/mail-agent` can also deliver Sale Sail CRM mail from its own message store without touching Tiny Tickets notification outbox messages. Set `"mailProfile": "sale_sail"` (or `"saleSailMail": true`) in the agent config and use a service account with the `app:sale_sail:mail_agent` role and a **Sale Sail mail gateway** (`sale_sail_mail_gateway`) token:
+
+- The same SMTP account credentials and filter plugin config are used; API calls target `/api/sale-sail/agent/mail/*` (`queues`, `lease`, `ack`, `fail`, `bounce`, `heartbeat`) instead of `/api/agent/mail/*`.
+- Lease payloads carry `textOnly: true`, plain `textBody`, optional protected attachments (`filename`, `mime`, `contentBase64`) and `toEmails`/`ccEmails`; `MimeBuilder` emits a `text/plain` message wrapped only in `multipart/mixed` when attachments exist, never a `text/html` part. `SmtpClient` sends to all To/Cc recipients.
+- Sale Sail settings live at **Administration → Messaging → Sale Sail mail** (`#/admin/sale-sail/mail`): default shared sender account, explicit allowed inbound domains, unknown-sender policy (`create_lead` or `ignore`) and read-only known prospect domains derived from company websites and contact/lead emails (free-mail/own domains excluded).
+- For CRM inbound filtering, the inbound agent with `"saleSailInbound": true` calls `GET /api/sale-sail/inbound-policy` (or uses the static `domainWhitelist` only for Tiny Tickets core replies) and forwards accepted messages with To/Cc, `inReplyTo`/`references`, Date, converted text body and attachments to `POST /api/sale-sail/inbound`. Sale Sail re-runs policy server-side, converts HTML to plain text, stores attachments on `sale_sail_mail_message` and routes matching threads/leads/contacts/known prospect domains.
+
 ## Skeleton inbound agent (not recommended)
 
 `bin/mail-inbound-agent` is a separate isolated script for optional inbound mail experiments. Email is **not** the primary incident channel and inbound parsing is deliberately a minimal, not-recommended skeleton:
 
 - It polls an IMAP folder per account (use a different folder/account from `bin/mail-agent` bounce checking).
-- A non-empty `domainWhitelist` is required; messages from other sender domains are ignored.
-- It runs account filter plugins and forwards accepted messages to `POST /api/agent/mail/inbound`.
-- Core **never creates tickets** from inbound mail. It only appends a public reply when `In-Reply-To`/`References` matches the `Message-ID` of a previously queued notification for an incident **and** the sender email matches the incident requester email. Everything else is ignored. Attachments are not supported.
-- **Optional Sale Sail CRM forwarding:** set `"saleSailInbound": true` on an account (or at the top level of the agent config) to also post each whitelisted, filter-accepted message to `POST /api/sale-sail/inbound`. Sale Sail uses it as an inbound email activity on an existing lead matched by sender email, or creates an isolated prospect company/contact/lead for an unknown sender; `messageId` de-duplicates retries. Forwarding happens after the core inbound attempt, is logged separately (`saleSailForwarded` run stat) and cannot change the core incident reply result. The token/service account needs `app:sale_sail:inbound.receive` (assign the `app:sale_sail:inbound_agent` role and use a dedicated `sale_sail_inbound` API token) or `core:mail.agent` (for example a `core:message_gateway` service account with a `mail_gateway` token). See [`sale-sail.md`](sale-sail.md).
+- A non-empty `domainWhitelist` is required for core Tiny Tickets reply forwarding; when `"saleSailInbound": true` is set for CRM forwarding, the agent fetches Sale Sail’s known/allowed prospect-domain policy and can run with an empty static whitelist (core replies are skipped unless a static whitelist matches).
+- It parses full MIME bodies via `MessageParser::parseMessage()` (preferring `text/plain`, converting HTML with `HtmlToText`, preserving reply references and decoded attachments), runs account filter plugins and forwards permitted messages to `POST /api/agent/mail/inbound` (core) and/or `POST /api/sale-sail/inbound` (Sale Sail).
+- Core **never creates tickets** from inbound mail. It only appends a public reply when `In-Reply-To`/`References` matches the `Message-ID` of a previously queued notification for an incident **and** the sender email matches the incident requester email. Everything else is ignored; core inbound still does not attach files to incidents.
+- **Sale Sail CRM forwarding:** set `"saleSailInbound": true` on an account (or at the top level of the agent config) to post accepted messages to `POST /api/sale-sail/inbound` with To/Cc, reply references, converted text and attachments. Sale Sail de-duplicates by `messageId`, matches stored thread refs → lead email → contact email → known prospect domain (colleagues at a known company domain join the existing company/thread without duplicating it) → explicit allowed domain, and applies the configured unknown-sender policy (`create_lead`/`ignore`). The token/service account needs `app:sale_sail:inbound.receive` (`app:sale_sail:inbound_agent` role + `sale_sail_inbound` token) or `core:mail.agent`/`mail_gateway` token; forwarding is logged separately (`saleSailForwarded` run stat) and cannot change the core incident reply result. See [`sale-sail.md`](sale-sail.md).
 
 Example config skeleton:
 
@@ -190,6 +199,13 @@ Example config skeleton:
 | POST | `/api/agent/mail/bounce` | Report DSN bounce by `{messageId, recipient?, diagnostic?}`. |
 | POST | `/api/agent/mail/heartbeat` | Record agent name/version/accounts/last error heartbeat. |
 | POST | `/api/agent/mail/inbound` | Skeleton inbound reply submission `{accountEmail, from, inReplyTo, references, body}`. |
-| POST | `/api/sale-sail/inbound` | Optional Sale Sail CRM capture `{from, fromName?, subject?, messageId?, body}` (separate Sale Sail module; use a `sale_sail_inbound` token with `app:sale_sail:inbound.receive` or a `mail_gateway` token with `core:mail.agent`). |
+| POST | `/api/sale-sail/inbound` | Sale Sail CRM capture `{from, fromName?, toEmails?/to?, ccEmails?/cc?, subject?, messageId?, inReplyTo?, references?, body/htmlBody, attachments?: [{filename, contentBase64}]}`; use a `sale_sail_inbound` token (`app:sale_sail:inbound.receive`), `sale_sail_mail_gateway` token or `mail_gateway` token. |
+| GET | `/api/sale-sail/inbound-policy` | Known prospect domains + explicit allowed domains + unknown-sender policy for inbound agent caching (`app:sale_sail:inbound.receive`, `mail.agent`, `core:mail.agent` or mail manager). |
+| GET | `/api/sale-sail/agent/mail/queues` | Shared central mail accounts enabled for Sale Sail outbound delivery (`app:sale_sail:mail.agent` or `core:mail.agent`). |
+| POST | `/api/sale-sail/agent/mail/lease` | Lease queued Sale Sail plain-text mail (`textOnly: true`, attachment payloads) for configured account emails. |
+| POST | `/api/sale-sail/agent/mail/messages/{id}/ack` | Mark leased Sale Sail message sent `{leaseToken, transport?}`. |
+| POST | `/api/sale-sail/agent/mail/messages/{id}/fail` | Mark leased Sale Sail message failed `{leaseToken, error, transport?}`. |
+| POST | `/api/sale-sail/agent/mail/bounce` | Mark a Sale Sail message failed from a DSN bounce by original `Message-ID`. |
+| POST | `/api/sale-sail/agent/mail/heartbeat` | Record a Sale Sail mail-agent heartbeat. |
 
 Bearer API tokens bypass CSRF (they are not ambient session cookies) and are bound to the owning user's tenant. Tokens are further restricted by their type; mail gateway endpoints require the user to hold the `message_gateway` role and a token granting `mail.agent`.

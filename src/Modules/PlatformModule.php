@@ -36,6 +36,7 @@ final class PlatformModule implements ModuleInterface
             'mainApp' => $app->platformService->mainApp($ctx),
             'canAccessSetup' => $app->platformService->canAccessSetup($ctx),
             'setupRoute' => '/admin/overview',
+            'adminSections' => $app->platformService->adminSectionsFor($ctx),
             'manifestCatalog' => 'config/plugins.json',
         ];
         return $meta;

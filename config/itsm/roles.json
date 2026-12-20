@@ -290,6 +290,14 @@
       "rank": 36,
       "color": "success",
       "permission": "app:tiny_tickets:privacy.manage"
+    },
+    {
+      "id": "app:sale_sail:mail_agent",
+      "label": "Sales Mail Gateway Agent",
+      "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments.",
+      "rank": 22,
+      "color": "info",
+      "permission": "app:sale_sail:mail.agent"
     }
   ]
 }

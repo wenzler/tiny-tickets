@@ -164,6 +164,10 @@ final class TenantTransferService
         ];
         $pluginDoc = $this->app->store->readTenant($tenantId, 'workspace_plugins.json', ['version' => 1, 'enabled' => []]);
         $sections['workspacePlugins'] = array_values(array_map('strval', is_array($pluginDoc['enabled'] ?? null) ? $pluginDoc['enabled'] : []));
+        $sailMailSettingsDoc = $this->app->store->readTenant($tenantId, 'sale_sail_mail_settings.json', []);
+        if ($sailMailSettingsDoc !== []) {
+            $sections['saleSailMailSettings'] = is_array($sailMailSettingsDoc) ? $sailMailSettingsDoc : [];
+        }
         $grantDoc = $this->app->store->readTenant($tenantId, AppGrantService::FILE, AppGrantService::DEFAULT_DOC);
         $grantRows = [];
         foreach (($grantDoc['grants'] ?? []) as $grantRow) {
@@ -196,6 +200,8 @@ final class TenantTransferService
                 'saleSailLeads' => 'sale_sail_leads.json',
                 'saleSailOpportunities' => 'sale_sail_opportunities.json',
                 'saleSailActivities' => 'sale_sail_activities.json',
+                'saleSailMailThreads' => 'sale_sail_mail_threads.json',
+                'saleSailMailMessages' => 'sale_sail_mail_messages.json',
             ] as $sectionName => $fileName) {
                 $doc = $this->app->store->readTenant($tenantId, $fileName, ['version' => 1, 'items' => []]);
                 $rows = [];
@@ -964,7 +970,7 @@ final class TenantTransferService
         // records and links to Tiny Tickets customers/users are remapped.
         // Transactional CRM records are skipped when transactions are excluded.
         if (!$includeTransactions) {
-            foreach (['saleSailCampaigns', 'saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities'] as $sectionName) {
+            foreach (['saleSailCampaigns', 'saleSailCompanies', 'saleSailContacts', 'saleSailLeads', 'saleSailOpportunities', 'saleSailActivities', 'saleSailMailThreads', 'saleSailMailMessages'] as $sectionName) {
                 if (array_key_exists($sectionName, $sections)) {
                     $counts[$sectionName] = 0;
                 }
@@ -977,6 +983,8 @@ final class TenantTransferService
             'saleSailLeads' => ['file' => 'sale_sail_leads.json', 'prefix' => 'ssl'],
             'saleSailOpportunities' => ['file' => 'sale_sail_opportunities.json', 'prefix' => 'sso'],
             'saleSailActivities' => ['file' => 'sale_sail_activities.json', 'prefix' => 'ssa'],
+            'saleSailMailThreads' => ['file' => 'sale_sail_mail_threads.json', 'prefix' => 'sst'],
+            'saleSailMailMessages' => ['file' => 'sale_sail_mail_messages.json', 'prefix' => 'sse'],
         ] : [];
         $sailIdMaps = [];
         foreach ($sailSections as $sectionName => $meta) {
@@ -1054,6 +1062,31 @@ final class TenantTransferService
                             $raw['opportunityId'] = $sailMap($raw['opportunityId'], $sailIdMaps['saleSailOpportunities']);
                         }
                         break;
+                    case 'saleSailMailThreads':
+                        if (array_key_exists('leadId', $raw)) {
+                            $raw['leadId'] = $sailMap($raw['leadId'], $sailIdMaps['saleSailLeads']);
+                        }
+                        if (array_key_exists('opportunityId', $raw)) {
+                            $raw['opportunityId'] = $sailMap($raw['opportunityId'], $sailIdMaps['saleSailOpportunities']);
+                        }
+                        if (array_key_exists('companyId', $raw)) {
+                            $raw['companyId'] = $sailMap($raw['companyId'], $sailIdMaps['saleSailCompanies']);
+                        }
+                        if (array_key_exists('contactId', $raw)) {
+                            $raw['contactId'] = $sailMap($raw['contactId'], $sailIdMaps['saleSailContacts']);
+                        }
+                        break;
+                    case 'saleSailMailMessages':
+                        if (array_key_exists('threadId', $raw)) {
+                            $raw['threadId'] = $sailMap($raw['threadId'], $sailIdMaps['saleSailMailThreads']) ?? '';
+                        }
+                        // Mail account ids are tenant-local; keep the address and resolve the account again.
+                        if (array_key_exists('accountId', $raw)) {
+                            $raw['accountId'] = null;
+                        }
+                        $raw['leaseToken'] = null;
+                        $raw['leaseExpiresAt'] = null;
+                        break;
                 }
                 $rows[] = $raw;
             }
@@ -1067,6 +1100,18 @@ final class TenantTransferService
                     $doc['version'] = 1;
                     $doc['items'] = array_values($existing);
                 }, ['version' => 1, 'items' => []]);
+            }
+        }
+        if (is_array($sections['saleSailMailSettings'] ?? null) && $sections['saleSailMailSettings'] !== []) {
+            $settingsRow = $sections['saleSailMailSettings'];
+            $settingsRow['tenantId'] = $realTarget;
+            $settingsRow['defaultAccountId'] = '';
+            $settingsRow['updatedAt'] = Dates::now();
+            $counts['saleSailMailSettings'] = 1;
+            if (!$dry && $realTarget !== '') {
+                $this->app->store->mutateTenant($realTarget, 'sale_sail_mail_settings.json', static function (array &$doc) use ($settingsRow): void {
+                    $doc = $settingsRow;
+                }, ['version' => 1, 'tenantId' => $realTarget]);
             }
         }
 
@@ -2417,6 +2462,7 @@ final class TenantTransferService
             'service_request' => $serviceRequestMap,
             'knowledge' => $knowledgeMap,
             'asset' => $assetMap,
+            'sale_sail_mail_message' => $sailIdMaps['saleSailMailMessages'] ?? [],
         ];
         foreach (($sections['attachments'] ?? []) as $raw) {
             if (!is_array($raw)) {

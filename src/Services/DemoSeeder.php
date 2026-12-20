@@ -20,6 +20,8 @@ use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailMailMessageDTO;
+use TinyTickets\Dto\SaleSailMailThreadDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Dto\UserDTO;
@@ -1923,6 +1925,64 @@ final class DemoSeeder
 
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadNew->id, null, 'call', 'Discovery call with Priya Nair', 'Discussed current triage pain and agreed to a follow-up demo.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
             $this->app->saleSailRepo->saveActivity(new SaleSailActivityDTO(Ids::new('ssa'), $tenantId, $leadQualified->id, $opportunity->id, 'email', 'Proposal sent', 'Pilot proposal and service catalogue sent for review.', 'outbound', null, null, $ownerId, 'manual', null, $now, $now));
+
+            // Sale Sail plain-text CRM mail fixture: converted inbound HTML reply + sent reply with a protected text attachment.
+            $mailAccounts = $this->app->mailQueuesRepo->forTenant($tenantId);
+            $mailAccount = $mailAccounts[0] ?? $this->app->mailQueueService->ensureDefault($tenantId, $this->tenantName, $this->tenantSlug);
+            if ($mailAccount !== null) {
+                $this->app->saleSailRepo->saveMailSettings($tenantId, [
+                    'defaultAccountId' => $mailAccount->id,
+                    'allowedDomains' => [],
+                    'unknownSenderPolicy' => 'create_lead',
+                    'updatedAt' => $now,
+                    'updatedById' => $ownerId,
+                ]);
+            }
+            $fixtureTag = substr(hash('sha256', $tenantId), 0, 8);
+            $mailThread = new SaleSailMailThreadDTO(
+                id: Ids::new('sst'), tenantId: $tenantId, subject: 'Discovery follow-up — Harbour Logistics',
+                leadId: $leadNew->id, opportunityId: null, companyId: $companyA->id, contactId: $contactA->id,
+                ownerId: $ownerId, lastMessageAt: $now, messageCount: 2, createdAt: $now, updatedAt: $now
+            );
+            $this->app->saleSailRepo->saveMailThread($mailThread);
+            $inboundMessage = new SaleSailMailMessageDTO(
+                id: Ids::new('sse'), tenantId: $tenantId, threadId: $mailThread->id,
+                accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                direction: 'inbound', status: 'received', fromEmail: $contactA->email, fromName: $contactA->name,
+                toEmails: [$mailAccount?->email ?? 'sales@northwind.example'], ccEmails: [],
+                subject: 'Discovery follow-up — Harbour Logistics',
+                bodyText: "Thanks for the call. Could you send the managed service desk information pack?\n\nPriya",
+                messageId: '<demo-sale-sail-inbound-' . $fixtureTag . '@harbour-logistics.example>',
+                inReplyTo: '', references: '', ownerId: $ownerId, source: 'inbound_email',
+                error: null, transport: null, attempts: 0, leaseToken: null, leaseExpiresAt: null,
+                sentAt: null, receivedAt: $now, createdAt: $now, updatedAt: $now
+            );
+            $this->app->saleSailRepo->saveMailMessage($inboundMessage);
+            $outboundMessage = new SaleSailMailMessageDTO(
+                id: Ids::new('sse'), tenantId: $tenantId, threadId: $mailThread->id,
+                accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                direction: 'outbound', status: 'sent', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
+                fromName: $mailAccount?->name ?? 'Sale Sail',
+                toEmails: [$contactA->email], ccEmails: [],
+                subject: 'Re: Discovery follow-up — Harbour Logistics',
+                bodyText: "Hi Priya,\n\nThanks for your time today. I have attached the managed service desk one-pager and we can walk through the security overview on our next call.\n\nBest regards",
+                messageId: '<demo-sale-sail-outbound-' . $fixtureTag . '@northwind.example>',
+                inReplyTo: $inboundMessage->messageId, references: $inboundMessage->messageId,
+                ownerId: $ownerId, source: 'manual', error: null, transport: 'smtp', attempts: 1,
+                leaseToken: null, leaseExpiresAt: null, sentAt: $now, receivedAt: null, createdAt: $now, updatedAt: $now
+            );
+            $this->app->saleSailRepo->saveMailMessage($outboundMessage);
+            try {
+                $this->app->attachmentService->storeBytes(
+                    $this->ctx,
+                    'sale_sail_mail_message',
+                    $outboundMessage->id,
+                    'managed-service-desk-one-pager.txt',
+                    "Managed Service Desk one-pager\nOne service desk for every site, faster response and predictable per-user support.\n",
+                    'Demo Sale Sail mail attachment'
+                );
+            } catch (\Throwable) {
+            }
 
             // Prefilled cold-call test table for the demo sales rep: three due leads plus one scheduled callback.
             $coldTable = [

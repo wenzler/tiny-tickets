@@ -89,6 +89,7 @@ final class PlatformService
             'grantAudit' => $this->grants?->auditEntries($tenantId, 30) ?? [],
             'serviceAccounts' => $this->credentials?->serviceAccountsForTenant($tenantId) ?? [],
             'storage' => $this->store->capabilities()->toArray(),
+            'adminSections' => $this->adminSectionsFor($ctx),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
             'permissions' => [
                 'canAccessSetup' => $this->canAccessSetup($ctx),
@@ -270,6 +271,52 @@ final class PlatformService
         return null;
     }
 
+    /**
+     * Administration sections contributed by enabled apps through their manifest
+     * `adminSections` entries. Sections are filtered by app enablement and the
+     * acting user's permissions before being exposed to the shell/overview.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function adminSectionsFor(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $out = [];
+        foreach ($this->catalog->all() as $app) {
+            $appId = (string) ($app['id'] ?? '');
+            if ($appId === '' || !$this->plugins->isEnabled($tenantId, $appId)) {
+                continue;
+            }
+            foreach (($app['adminSections'] ?? []) as $section) {
+                if (!is_array($section) || !isset($section['href'], $section['label'])) {
+                    continue;
+                }
+                $permissions = is_array($section['permissions'] ?? null) ? $section['permissions'] : [];
+                $allowed = $permissions === [];
+                foreach ($permissions as $permission) {
+                    if ($ctx->can((string) $permission)) {
+                        $allowed = true;
+                        break;
+                    }
+                }
+                if (!$allowed) {
+                    continue;
+                }
+                $out[] = [
+                    'id' => (string) ($section['id'] ?? ''),
+                    'app' => $appId,
+                    'group' => (string) ($section['group'] ?? 'Apps'),
+                    'label' => (string) $section['label'],
+                    'description' => (string) ($section['description'] ?? ''),
+                    'icon' => (string) ($section['icon'] ?? 'bi-grid'),
+                    'href' => (string) $section['href'],
+                    'permissions' => array_values(array_map('strval', $permissions)),
+                ];
+            }
+        }
+        return $out;
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function sharedAdminFor(AuthContextDTO $ctx): array
     {
@@ -280,7 +327,6 @@ final class PlatformService
             ['id' => 'apps', 'label' => 'Apps & plugins', 'description' => 'Manifest catalogue and app enablement for this tenant.', 'href' => '/admin/apps', 'icon' => 'bi-puzzle-fill', 'permissions' => ['core:admin.tenant', 'core:admin.users']],
             ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['core:admin.mail', 'core:admin.notifications']],
             ['id' => 'notifications', 'label' => 'Outbox & email log', 'description' => 'Central delivery queue: queued messages, attempts, failures, bounces and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['core:admin.notifications']],
-            ['id' => 'notification_settings', 'label' => 'Notification bindings', 'description' => 'Tiny Tickets default mail account and support-queue mail/inbound bindings.', 'href' => '/admin/notification-settings', 'icon' => 'bi-envelope-at-fill', 'permissions' => ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']],
         ];
         $out = [];
         foreach ($entries as $entry) {
@@ -294,6 +340,17 @@ final class PlatformService
             if ($allowed) {
                 $out[] = $entry;
             }
+        }
+        foreach ($this->adminSectionsFor($ctx) as $section) {
+            $out[] = [
+                'id' => $section['id'],
+                'app' => $section['app'],
+                'group' => $section['group'],
+                'label' => $section['label'],
+                'description' => $section['description'],
+                'href' => $section['href'],
+                'icon' => $section['icon'],
+            ];
         }
         return $out;
     }

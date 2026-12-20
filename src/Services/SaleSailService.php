@@ -36,6 +36,8 @@ final class SaleSailService
         private readonly ItsmConfig $config,
         private readonly SaleSailCustomerApiClientInterface $customers,
         private readonly ?UserRepositoryInterface $users = null,
+        private readonly ?SaleSailMailService $mail = null,
+        private readonly ?WorkspacePluginService $plugins = null,
     ) {
     }
 
@@ -1290,10 +1292,22 @@ final class SaleSailService
     public function linkedCustomers(AuthContextDTO $ctx): array
     {
         $this->requireView($ctx);
+        if ($this->plugins !== null && !$this->plugins->isEnabled($ctx->tenant->id, 'tiny_tickets')) {
+            return [
+                'available' => false,
+                'reason' => 'tiny_tickets_disabled',
+                'organisations' => [],
+                'contacts' => [],
+                'contracts' => [],
+                'counts' => ['organisations' => 0, 'contacts' => 0, 'contracts' => 0],
+                'source' => 'tiny_tickets',
+            ];
+        }
         $organisations = $this->customers->organisations($ctx);
         $contacts = $this->customers->contacts($ctx);
         $contracts = $this->customers->contracts($ctx);
         return [
+            'available' => true,
             'organisations' => $organisations['items'],
             'contacts' => $contacts['items'],
             'contracts' => $contracts['items'],
@@ -1304,6 +1318,13 @@ final class SaleSailService
             ],
             'source' => 'tiny_tickets',
         ];
+    }
+
+    private function requireTinyTicketsProvider(AuthContextDTO $ctx): void
+    {
+        if ($this->plugins !== null && !$this->plugins->isEnabled($ctx->tenant->id, 'tiny_tickets')) {
+            throw HttpException::forbidden('Tiny Tickets is disabled for this tenant. Enable it in Apps & plugins to convert Sale Sail records into Tiny Tickets customers.', 'tiny_tickets_disabled');
+        }
     }
 
     /**
@@ -2075,6 +2096,7 @@ final class SaleSailService
             $payload['contractName'] = $transfer['contractName'];
             $payload['contractReference'] = $transfer['contractReference'];
         }
+        $this->requireTinyTicketsProvider($ctx);
         $transferred = $this->customers->transfer($ctx, $payload);
 
         $now = Dates::now();
@@ -2214,6 +2236,7 @@ final class SaleSailService
             $payload['contractName'] = $transfer['contractName'] !== '' ? $transfer['contractName'] : $companyName . ' agreement';
             $payload['contractReference'] = $transfer['contractReference'];
         }
+        $this->requireTinyTicketsProvider($ctx);
         $transferred = $this->customers->transfer($ctx, $payload);
         $organisationId = (string) ($transferred['organisation']['id'] ?? '');
         $contactId = (string) ($transferred['contact']['id'] ?? '');
@@ -2454,122 +2477,17 @@ final class SaleSailService
      */
     public function inbound(AuthContextDTO $ctx, array $input): array
     {
-        if (!$ctx->can('app:sale_sail:inbound.receive') && !$ctx->can('core:mail.agent')) {
-            throw HttpException::forbidden('This endpoint requires a Sale Sail inbound mail gateway token.', 'sale_sail_inbound_forbidden');
+        if ($this->mail === null) {
+            throw new HttpException(500, 'mail_unavailable', 'Sale Sail mail is not configured.');
         }
-        $rawFrom = trim((string) ($input['from'] ?? $input['fromEmail'] ?? ''));
-        $fromName = trim((string) ($input['fromName'] ?? ''));
-        $email = strtolower($rawFrom);
-        if (preg_match('/^(.*)<([^<>]+)>$/', $rawFrom, $m) === 1) {
-            $fromName = $fromName !== '' ? $fromName : trim($m[1], " \t\"'");
-            $email = strtolower(trim($m[2]));
-        }
-        $subject = trim((string) ($input['subject'] ?? ''));
-        $body = trim((string) ($input['body'] ?? $input['text'] ?? ''));
-        $errors = [];
-        if (!Input::isEmail($email)) {
-            $errors['from'] = 'Enter a valid sender email address.';
-        }
-        if ($body === '') {
-            $errors['body'] = 'The inbound message body is required.';
-        }
-        if (mb_strlen($body) > 20000) {
-            $body = mb_substr($body, 0, 20000);
-        }
-        if ($errors !== []) {
-            throw HttpException::validation($errors);
-        }
-        $externalId = trim((string) ($input['messageId'] ?? $input['externalId'] ?? ''));
-        $externalId = $externalId !== '' ? mb_substr($externalId, 0, 500) : null;
-        if ($externalId !== null) {
-            $existingActivity = $this->repo->findActivityByExternalId($ctx->tenant->id, $externalId);
-            if ($existingActivity !== null) {
-                return [
-                    'status' => 'duplicate',
-                    'reason' => 'duplicate_message_id',
-                    'leadId' => $existingActivity->leadId,
-                    'activityId' => $existingActivity->id,
-                ];
+        $result = $this->mail->inbound($ctx, $input);
+        if (($result['status'] ?? '') === 'accepted' && !empty($result['leadId'])) {
+            $lead = $this->repo->findLead($ctx->tenant->id, (string) $result['leadId']);
+            if ($lead !== null) {
+                $result['lead'] = $this->leadView($lead);
             }
         }
-
-        $now = Dates::now();
-        $tenantId = $ctx->tenant->id;
-        $createdLead = false;
-        $lead = $this->repo->findLeadByEmail($tenantId, $email);
-        if ($lead === null) {
-            $domain = substr(strrchr($email, '@') ?: '', 1);
-            $companyName = trim((string) ($input['companyName'] ?? ''));
-            if ($companyName === '') {
-                $label = $fromName !== '' ? $fromName . ' / ' : '';
-                $companyName = $label . ($domain !== '' ? $domain : 'Inbound prospect');
-            }
-            $companyName = mb_substr($companyName, 0, 160);
-            $contactName = mb_substr($fromName !== '' ? $fromName : strstr($email, '@', true), 0, 120);
-            $company = $this->findOrCreateCompany($tenantId, $companyName, 'inbound_email', $now);
-            $contact = $this->findOrCreateContact($tenantId, $company->id, $contactName, $email, '', '', 'inbound_email', $now);
-            $lead = new SaleSailLeadDTO(
-                id: Ids::new('ssl'),
-                tenantId: $tenantId,
-                companyId: $company->id,
-                contactId: $contact->id,
-                companyName: $company->name,
-                contactName: $contactName,
-                email: $email,
-                phone: '',
-                jobTitle: '',
-                source: 'inbound_email',
-                status: 'new',
-                rating: 'warm',
-                ownerId: null,
-                estimatedValue: 0.0,
-                currency: $this->defaultCurrency(),
-                notes: $subject !== '' ? 'Inbound enquiry: ' . $subject : 'Inbound email enquiry.',
-                nextStep: 'Reply to inbound email and qualify the enquiry.',
-                checklist: [],
-                createdAt: $now,
-                updatedAt: $now,
-            );
-            $createdLead = true;
-        } elseif ($lead->status === 'new') {
-            $lead->status = 'working';
-        }
-        $opportunityId = null;
-        foreach ($this->repo->opportunitiesForTenant($tenantId) as $opportunity) {
-            if ($opportunity->leadId === $lead->id && !in_array($opportunity->stage, SaleSailOpportunityDTO::CLOSED_STAGES, true)) {
-                $opportunityId = $opportunity->id;
-                break;
-            }
-        }
-        $activity = new SaleSailActivityDTO(
-            id: Ids::new('ssa'),
-            tenantId: $tenantId,
-            leadId: $lead->id,
-            opportunityId: $opportunityId,
-            type: 'email',
-            subject: mb_substr($subject !== '' ? $subject : '(no subject)', 0, 200),
-            body: mb_substr($body, 0, 5000),
-            direction: 'inbound',
-            dueAt: null,
-            completedAt: $now,
-            ownerId: $lead->ownerId,
-            source: 'inbound_email',
-            externalId: $externalId,
-            createdAt: $now,
-            updatedAt: $now,
-        );
-        $this->repo->saveActivity($activity);
-        $lead->lastContactAt = $now;
-        $lead->updatedAt = $now;
-        $this->repo->saveLead($lead);
-
-        return [
-            'status' => 'accepted',
-            'createdLead' => $createdLead,
-            'leadId' => $lead->id,
-            'activityId' => $activity->id,
-            'lead' => $this->leadView($lead),
-        ];
+        return $result;
     }
 
     /**

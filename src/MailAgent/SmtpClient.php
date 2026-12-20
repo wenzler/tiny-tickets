@@ -27,12 +27,22 @@ final class SmtpClient
         $username = (string) ($this->config['username'] ?? '');
         $password = (string) ($this->config['password'] ?? '');
         $tlsVerify = (bool) ($this->config['tlsVerify'] ?? true);
-        $toEmail = (string) ($message['toEmail'] ?? '');
+        $recipients = [];
+        foreach ([$message['toEmails'] ?? [], $message['ccEmails'] ?? [], [$message['toEmail'] ?? '']] as $group) {
+            foreach ((is_array($group) ? $group : [$group]) as $candidate) {
+                $candidate = strtolower(trim((string) $candidate));
+                if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL) !== false) {
+                    $recipients[] = $candidate;
+                }
+            }
+        }
+        $recipients = array_values(array_unique($recipients));
+        $toEmail = (string) ($message['toEmail'] ?? ($recipients[0] ?? ''));
 
         if ($host === '' || $port < 1 || $port > 65535) {
             throw new RuntimeException('SMTP host/port is not configured.');
         }
-        if (filter_var($fromEmail, FILTER_VALIDATE_EMAIL) === false || filter_var($toEmail, FILTER_VALIDATE_EMAIL) === false) {
+        if (filter_var($fromEmail, FILTER_VALIDATE_EMAIL) === false || $recipients === []) {
             throw new RuntimeException('Invalid sender or recipient address.');
         }
         if (!in_array($encryption, ['ssl', 'tls', 'none'], true)) {
@@ -86,7 +96,9 @@ final class SmtpClient
             }
 
             $this->command($socket, 'MAIL FROM:<' . $fromEmail . '>', [250]);
-            $this->command($socket, 'RCPT TO:<' . $toEmail . '>', [250, 251]);
+            foreach ($recipients as $recipient) {
+                $this->command($socket, 'RCPT TO:<' . $recipient . '>', [250, 251]);
+            }
             $this->command($socket, 'DATA', [354]);
             $raw = MimeBuilder::build($message, ['fromEmail' => $fromEmail, 'fromName' => $fromName]);
             $raw = preg_replace('/^\./m', '..', $raw) ?? $raw;

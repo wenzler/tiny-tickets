@@ -181,6 +181,7 @@ use TinyTickets\Services\TinyTicketsPortalApi;
 use TinyTickets\Services\TinyTicketsCustomerApi;
 use TinyTickets\Services\LocalSaleSailCustomerApiClient;
 use TinyTickets\Services\SaleSailService;
+use TinyTickets\Services\SaleSailMailService;
 use TinyTickets\Services\LocalWorkPlazaApiClient;
 use TinyTickets\Services\AppGrantService;
 use TinyTickets\Services\AppCredentialService;
@@ -344,6 +345,7 @@ final class App
     public readonly TinyTicketsPortalApi $tinyTicketsPortalApi;
     public readonly JsonSaleSailRepository $saleSailRepo;
     public readonly TinyTicketsCustomerApi $tinyTicketsCustomerApi;
+    public readonly SaleSailMailService $saleSailMailService;
     public readonly SaleSailService $saleSailService;
     public readonly PluginCatalog $pluginCatalog;
     public readonly PlatformService $platformService;
@@ -724,12 +726,6 @@ final class App
         // Sale Sail is an API consumer too: customer access goes through the
         // Sale Sail provider client and Tiny Tickets' grant/permission boundary.
         $this->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($this->customerService, $this->appGrants);
-        $this->saleSailService = new SaleSailService(
-            $this->saleSailRepo,
-            $this->itsm,
-            new LocalSaleSailCustomerApiClient($this->tinyTicketsCustomerApi),
-            $this->usersRepo
-        );
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,
@@ -767,7 +763,23 @@ final class App
         );
         $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
-        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo);
+        $this->saleSailMailService = new SaleSailMailService(
+            $this->saleSailRepo,
+            $this->itsm,
+            $this->mailQueuesRepo,
+            $this->attachmentService,
+            $this->store,
+            $this->usersRepo
+        );
+        $this->saleSailService = new SaleSailService(
+            $this->saleSailRepo,
+            $this->itsm,
+            new LocalSaleSailCustomerApiClient($this->tinyTicketsCustomerApi),
+            $this->usersRepo,
+            $this->saleSailMailService,
+            $this->workspacePlugins
+        );
         $this->demoSeeder = new DemoSeeder($this);
         $this->archiveService = new ArchiveService($this->store);
         $this->jobHandlers = new JobHandlerRegistry();

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace TinyTickets\MailAgent;
 
+use TinyTickets\Support\HtmlToText;
+
 /**
- * Small RFC 5322/MIME parser helpers for the skeleton inbound agent and DSN
- * bounce handling. Not a full MIME library: it extracts headers, sender email,
- * a rough text body and delivery-status hints.
+ * Dependency-free RFC 5322/MIME helpers used by mail agents. Extracts headers,
+ * sender email, a plain-text body (preferring text/plain and converting HTML
+ * with HtmlToText when needed), decoded attachments and delivery-status hints.
  */
 final class MessageParser
 {
@@ -59,38 +61,206 @@ final class MessageParser
         return '';
     }
 
+    public static function nameFromHeader(string $header): string
+    {
+        $name = trim($header);
+        if (preg_match('/^(.*)<[^<>]+>$/', $name, $m) === 1) {
+            $name = trim($m[1], " \t\"'");
+        } else {
+            $name = '';
+        }
+        return $name;
+    }
+
+    /** @return string[] */
+    public static function emailsFromHeader(string $header): array
+    {
+        $out = [];
+        foreach (preg_split('/,(?=(?:[^"]*"[^"]*")*[^"]*$)/', $header) ?: [] as $chunk) {
+            $email = self::emailFromHeader(trim($chunk));
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                $out[] = $email;
+            }
+        }
+        return array_values(array_unique($out));
+    }
+
     public static function textBody(string $raw): string
     {
+        return self::parseMessage($raw)['textBody'];
+    }
+
+    /**
+     * Parse a raw message into headers, plain-text body and decoded attachments.
+     *
+     * @return array{headers:array<string,string>, textBody:string, attachments:array<int,array{filename:string,mime:string,contentBase64:string,sizeBytes:int}>, hasHtml:bool}
+     */
+    public static function parseMessage(string $raw, int $maxAttachmentBytes = 20971520): array
+    {
         $parsed = self::parse($raw);
-        $body = $parsed['body'];
-        $contentType = strtolower($parsed['headers']['content-type'] ?? '');
-        if (str_contains($contentType, 'multipart/')) {
-            // Extract the first text/plain part when possible.
-            if (preg_match('/Content-Type:\s*text\/plain[^\n]*\n(?:[^\n]+\n)*?\n(.*?)(?=\n--|\z)/is', "\n" . $body, $m) === 1) {
-                $part = trim($m[1]);
-                $encoding = preg_match('/Content-Transfer-Encoding:\s*([a-z0-9-]+)/i', $m[0], $e) === 1 ? strtolower($e[1]) : '';
-                if ($encoding === 'base64') {
-                    $decoded = base64_decode(preg_replace('/\s+/', '', $part) ?? '', true);
-                    return $decoded !== false ? trim($decoded) : $part;
-                }
-                if ($encoding === 'quoted-printable') {
-                    return trim(quoted_printable_decode($part));
-                }
-                return $part;
+        $texts = [];
+        $htmls = [];
+        $attachments = [];
+        self::collectParts($parsed['headers'], $parsed['body'], $texts, $htmls, $attachments, $maxAttachmentBytes);
+
+        $body = '';
+        foreach ($texts as $candidate) {
+            if (trim($candidate) !== '') {
+                $body = trim($candidate);
+                break;
             }
-            return trim(strip_tags($body));
         }
-        $text = trim($body);
-        if (($parsed['headers']['content-transfer-encoding'] ?? '') === 'base64') {
-            $decoded = base64_decode(preg_replace('/\s+/', '', $text) ?? '', true);
+        $hasHtml = $htmls !== [];
+        if ($body === '' && $htmls !== []) {
+            foreach ($htmls as $html) {
+                $converted = HtmlToText::convert($html);
+                if ($converted !== '') {
+                    $body = $converted;
+                    break;
+                }
+            }
+        }
+        if ($body === '') {
+            $body = trim(strip_tags($parsed['body']));
+        }
+        return [
+            'headers' => $parsed['headers'],
+            'textBody' => $body,
+            'attachments' => $attachments,
+            'hasHtml' => $hasHtml,
+        ];
+    }
+
+    /**
+     * @param array<string,string> $headers
+     * @param string[] $texts
+     * @param string[] $htmls
+     * @param array<int,array{filename:string,mime:string,contentBase64:string,sizeBytes:int}> $attachments
+     */
+    private static function collectParts(array $headers, string $body, array &$texts, array &$htmls, array &$attachments, int $maxAttachmentBytes): void
+    {
+        $contentType = self::headerParams($headers['content-type'] ?? 'text/plain');
+        $mime = strtolower($contentType['value'] ?: 'text/plain');
+        if (str_starts_with($mime, 'multipart/')) {
+            $boundary = (string) ($contentType['params']['boundary'] ?? '');
+            if ($boundary !== '') {
+                $segments = explode('--' . $boundary, $body);
+                foreach ($segments as $index => $segment) {
+                    if ($index === 0) {
+                        continue;
+                    }
+                    if (str_starts_with(ltrim($segment), '--')) {
+                        break;
+                    }
+                    $segment = preg_replace('/^\n/', '', $segment) ?? $segment;
+                    $part = self::parse($segment);
+                    self::collectParts($part['headers'], $part['body'], $texts, $htmls, $attachments, $maxAttachmentBytes);
+                }
+                return;
+            }
+        }
+
+        $dispositionHeader = $headers['content-disposition'] ?? '';
+        $disposition = self::headerParams($dispositionHeader);
+        $dispositionType = strtolower($disposition['value']);
+        $filename = (string) ($disposition['params']['filename*'] ?? $disposition['params']['filename'] ?? $contentType['params']['name'] ?? '');
+        if (str_starts_with($filename, "UTF-8''")) {
+            $filename = rawurldecode(substr($filename, 7));
+        } elseif (str_starts_with($filename, 'utf-8\'\'')) {
+            $filename = rawurldecode(substr($filename, 7));
+        }
+        $filename = trim(str_replace(['/', '\\', "\0"], '_', $filename));
+
+        $transfer = strtolower(trim((string) ($headers['content-transfer-encoding'] ?? '')));
+        $rawBytes = $body;
+        if ($transfer === 'base64') {
+            $decoded = base64_decode(preg_replace('/\s+/', '', $rawBytes) ?? '', true);
             if ($decoded !== false) {
-                $text = $decoded;
+                $rawBytes = $decoded;
+            }
+        } elseif ($transfer === 'quoted-printable') {
+            $rawBytes = quoted_printable_decode($rawBytes);
+        }
+
+        if ($dispositionType === 'attachment' || $filename !== '') {
+            if (!in_array($mime, ['text/plain', 'text/html'], true) || $dispositionType === 'attachment' || $filename !== '') {
+                $bytes = $rawBytes;
+                if (strlen($bytes) <= $maxAttachmentBytes && $bytes !== '') {
+                    $attachments[] = [
+                        'filename' => $filename !== '' ? $filename : 'attachment',
+                        'mime' => $mime !== '' ? $mime : 'application/octet-stream',
+                        'contentBase64' => base64_encode($bytes),
+                        'sizeBytes' => strlen($bytes),
+                    ];
+                }
+                return;
             }
         }
-        if (str_contains($contentType, 'text/html')) {
-            $text = html_entity_decode(strip_tags(preg_replace('/<br\s*\/?>/i', "\n", $text) ?? $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $charset = strtolower(trim((string) ($contentType['params']['charset'] ?? 'utf-8')));
+        $text = self::convertCharset($rawBytes, $charset);
+        if ($mime === 'text/html') {
+            $htmls[] = $text;
+        } elseif ($mime === 'text/plain' || $mime === '') {
+            $texts[] = $text;
         }
-        return trim($text);
+    }
+
+    /** @return array{value:string,params:array<string,string>} */
+    private static function headerParams(string $value): array
+    {
+        $parts = explode(';', $value);
+        $main = strtolower(trim((string) array_shift($parts)));
+        $params = [];
+        foreach ($parts as $part) {
+            $pair = explode('=', $part, 2);
+            if (count($pair) !== 2) {
+                continue;
+            }
+            $key = strtolower(trim($pair[0]));
+            $val = trim($pair[1]);
+            if (strlen($val) >= 2 && (($val[0] === '"' && str_ends_with($val, '"')) || ($val[0] === "'" && str_ends_with($val, "'")))) {
+                $val = substr($val, 1, -1);
+            }
+            if ($key !== '') {
+                $params[$key] = $val;
+            }
+        }
+        return ['value' => $main, 'params' => $params];
+    }
+
+    private static function convertCharset(string $bytes, string $charset): string
+    {
+        if ($charset === '' || $charset === 'utf-8' || $charset === 'utf8' || $charset === 'us-ascii') {
+            return $bytes;
+        }
+        $source = match ($charset) {
+            'iso-8859-1', 'latin1', 'latin-1' => 'ISO-8859-1',
+            'windows-1252', 'cp1252', 'win-1252' => 'Windows-1252',
+            default => $charset,
+        };
+        if (function_exists('mb_convert_encoding')) {
+            try {
+                $converted = @mb_convert_encoding($bytes, 'UTF-8', $source);
+                if (is_string($converted)) {
+                    return $converted;
+                }
+            } catch (\Throwable) {
+            }
+            if (!in_array(strtolower($source), ['utf-8', 'iso-8859-1', 'windows-1252'], true)) {
+                $converted = @mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1');
+                if (is_string($converted)) {
+                    return $converted;
+                }
+            }
+        }
+        if (function_exists('iconv')) {
+            $converted = @iconv($source, 'UTF-8//IGNORE', $bytes);
+            if (is_string($converted)) {
+                return $converted;
+            }
+        }
+        return $bytes;
     }
 
     /**

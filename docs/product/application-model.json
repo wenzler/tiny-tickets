@@ -773,6 +773,17 @@
       ],
       "label": "Sales Inbound Mail Agent",
       "description": "Application principal for the inbound mail agent: posts captured emails to Sale Sail where they become lead activities or new isolated leads."
+    },
+    {
+      "id": "app:sale_sail:mail_agent",
+      "type": "sale_sail_mail",
+      "scope": "tenant",
+      "purpose": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Sales Mail Gateway Agent",
+      "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments."
     }
   ],
   "components": [
@@ -3499,7 +3510,7 @@
       "label": "Sale Sail sales CRM workspace (plugin app)",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Tenant-toggleable built-in sales CRM app with isolated prospect companies/contacts, leads, opportunities, activities, a configurable cold-call-to-sale checklist assistant, a focused owner-scoped Cold calling workbench (one contact at a time, previous/next, condensed company/contact/interest context, callback rescheduling with due-time queue and wait-until state, CSV/JSON/vCard import), currency-grouped pipeline reports, optional inbound mail capture through a dedicated sale_sail_inbound token, and an explicit qualified-lead transfer into Tiny Tickets customers, contacts and draft contracts behind a cross-app grant boundary with narrow provider permissions.",
+      "summary": "Tenant-toggleable built-in sales CRM app with isolated prospect companies/contacts, leads, opportunities, activities, a configurable cold-call-to-sale checklist assistant, a focused owner-scoped Cold calling workbench (one contact at a time, previous/next, condensed company/contact/interest context, callback rescheduling with due-time queue and wait-until state, CSV/JSON/vCard import), plain-text CRM mail threads with shared framework mail accounts, protected attachments, inbound HTML-to-text conversion and known-prospect-domain matching, app-contributed Sale Sail mail administration under /admin, currency-grouped pipeline reports and an explicit qualified-lead transfer into Tiny Tickets customers, contacts and draft contracts behind a cross-app grant boundary with narrow provider permissions (gracefully disabled when Tiny Tickets is disabled).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3516,9 +3527,12 @@
         "config/plugins.json",
         "src/Modules/SaleSailModule.php",
         "src/Services/SaleSailService.php",
+        "src/Services/SaleSailMailService.php",
         "src/Services/TinyTicketsCustomerApi.php",
         "src/Data/Json/JsonSaleSailRepository.php",
         "public/assets/js/pages/sale-sail.js",
+        "public/assets/js/pages/sale-sail-mail-settings.js",
+        "src/Support/HtmlToText.php",
         "docs/sale-sail.md"
       ],
       "issues": [],
@@ -6491,7 +6505,7 @@
       "status": "accepted",
       "date": "2026-12-20",
       "context": "Teams need pre-contract CRM pipeline and cold-call assistance without polluting Tiny Tickets customer records; transferred prospects must respect tenant grants and actor permissions without broadening sales roles into general customer administration.",
-      "decision": "Add built-in manifest app sale_sail with own module/API prefix/frontend module, five tenant JSON documents with DTO/repository contracts, data-driven forms and checklist/stage-probability config, currency-aware pipeline reports (EUR default), owner-scoped Cold calling workbench with callbacks and CSV/JSON/vCard import, inbound capture via dedicated sale_sail_inbound token or mail_gateway core token, tenant export/clone/delete, and cross-app grants to Tiny Tickets customers/contracts. Sale Sail roles receive narrow provider permissions (customers.sale_sail.read/transfer) backed by TinyTicketsCustomerApi and CustomerService provider methods, not broad Tiny Tickets customer/contract UI permissions. Transfer validates inputs, pre-checks duplicates and compensates partial Tiny Tickets writes; converted records remain immutable audit links.",
+      "decision": "Add built-in manifest app sale_sail with own module/API prefix/frontend module, tenant JSON documents and DTO/repository contracts, data-driven forms and checklist/stage-probability config, currency-aware pipeline reports (EUR default), owner-scoped Cold calling workbench with callbacks and CSV/JSON/vCard import, plain-text CRM mail threads with shared central mail accounts, protected attachments, HTML-to-text inbound normalisation, known-prospect-domain routing (thread/lead/contact/domain/allowed-domain order with free-mail/own-domain exclusions and dedupe), app-contributed adminSections under /admin, tenant export/clone/delete, and optional cross-app grants to Tiny Tickets customers/contracts. Sale Sail roles receive narrow provider permissions backed by TinyTicketsCustomerApi; transfer validates/compensates and converted records stay immutable, while Tiny Tickets-disabled tenants get a clean customers/conversion disabled state and continue CRM/mail work. The existing mail-agent API supports a Sale Sail plain-text mail profile with protected attachment payloads.",
       "rationale": "Keeps pre-contract prospect data isolated and auditable while reusing the platform plugin, grant and tenant lifecycle machinery and preserving least-privilege separation between CRM work and Tiny Tickets master data.",
       "roles": [
         "service_manager",
@@ -6513,10 +6527,11 @@
         "admin_governance"
       ],
       "consequences": [
-        "Prospect records stay isolated until explicit transfer and are included in full tenant export/clone but omitted from blueprints",
-        "Transfer runs through a grant + narrow actor-permission boundary and validates/compensates before marking leads converted",
+        "Prospect and mail records stay isolated until explicit transfer and are included in full tenant export/clone but omitted from blueprints",
+        "Transfer runs through a grant + narrow actor-permission boundary and validates/compensates before marking leads converted; Tiny Tickets-disabled tenants receive a clear disabled state",
         "Sales roles cannot open the general Tiny Tickets Customers/Contracts UI solely through Sale Sail permissions",
-        "Inbound capture uses a dedicated sale_sail_inbound API token or existing core mail gateway token"
+        "Inbound capture supports sale_sail_inbound, sale_sail_mail_gateway and core mail gateway tokens, with server-side known-prospect-domain policy enforcement",
+        "Sale Sail binds shared framework mail accounts and contributes its own Administration setup section through manifest adminSections"
       ]
     }
   ]

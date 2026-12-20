@@ -11,6 +11,8 @@ use TinyTickets\Dto\SaleSailCampaignDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
+use TinyTickets\Dto\SaleSailMailMessageDTO;
+use TinyTickets\Dto\SaleSailMailThreadDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
 
 /** JSON document store implementation for Sale Sail's five record types. */
@@ -22,6 +24,9 @@ final class JsonSaleSailRepository implements SaleSailRepositoryInterface
     private const LEADS = 'sale_sail_leads.json';
     private const OPPORTUNITIES = 'sale_sail_opportunities.json';
     private const ACTIVITIES = 'sale_sail_activities.json';
+    private const MAIL_THREADS = 'sale_sail_mail_threads.json';
+    private const MAIL_MESSAGES = 'sale_sail_mail_messages.json';
+    private const MAIL_SETTINGS = 'sale_sail_mail_settings.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(private readonly StorageInterface $store)
@@ -174,6 +179,77 @@ final class JsonSaleSailRepository implements SaleSailRepositoryInterface
     public function deleteActivity(string $tenantId, string $id): void
     {
         $this->remove($tenantId, self::ACTIVITIES, $id);
+    }
+
+    public function mailThreadsForTenant(string $tenantId): array
+    {
+        return $this->all($tenantId, self::MAIL_THREADS, SaleSailMailThreadDTO::fromArray(...));
+    }
+
+    public function findMailThread(string $tenantId, string $id): ?SaleSailMailThreadDTO
+    {
+        return $this->findIn($this->mailThreadsForTenant($tenantId), $id);
+    }
+
+    public function saveMailThread(SaleSailMailThreadDTO $thread): void
+    {
+        $this->upsert($thread->tenantId, self::MAIL_THREADS, $thread->id, $thread->toArray());
+    }
+
+    public function deleteMailThread(string $tenantId, string $id): void
+    {
+        $this->remove($tenantId, self::MAIL_THREADS, $id);
+    }
+
+    public function mailMessagesForTenant(string $tenantId): array
+    {
+        return $this->all($tenantId, self::MAIL_MESSAGES, SaleSailMailMessageDTO::fromArray(...));
+    }
+
+    public function findMailMessage(string $tenantId, string $id): ?SaleSailMailMessageDTO
+    {
+        return $this->findIn($this->mailMessagesForTenant($tenantId), $id);
+    }
+
+    public function findMailMessageByRfcId(string $tenantId, string $messageId): ?SaleSailMailMessageDTO
+    {
+        $normalized = strtolower(trim($messageId));
+        if ($normalized === '') {
+            return null;
+        }
+        foreach ($this->mailMessagesForTenant($tenantId) as $message) {
+            if ($message->messageId !== '' && strtolower(trim($message->messageId)) === $normalized) {
+                return $message;
+            }
+        }
+        return null;
+    }
+
+    public function saveMailMessage(SaleSailMailMessageDTO $message): void
+    {
+        $this->upsert($message->tenantId, self::MAIL_MESSAGES, $message->id, $message->toArray());
+    }
+
+    public function deleteMailMessage(string $tenantId, string $id): void
+    {
+        $this->remove($tenantId, self::MAIL_MESSAGES, $id);
+    }
+
+    /** @return array<string, mixed> */
+    public function mailSettings(string $tenantId): array
+    {
+        $doc = $this->store->readTenant($tenantId, self::MAIL_SETTINGS, ['version' => 1, 'tenantId' => $tenantId]);
+        return is_array($doc) ? $doc : ['version' => 1, 'tenantId' => $tenantId];
+    }
+
+    /** @param array<string, mixed> $settings */
+    public function saveMailSettings(string $tenantId, array $settings): void
+    {
+        $settings['version'] = 1;
+        $settings['tenantId'] = $tenantId;
+        $this->store->mutateTenant($tenantId, self::MAIL_SETTINGS, static function (array &$doc) use ($settings): void {
+            $doc = $settings;
+        }, ['version' => 1, 'tenantId' => $tenantId]);
     }
 
     /**
