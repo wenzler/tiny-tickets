@@ -41,6 +41,11 @@ function baseMeta() {
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     saleSailOwners: [{ id: 'usr_rep', label: 'Dana Rep' }],
     saleSailCurrencies: [{ id: 'GBP', label: 'British pound (GBP)' }, { id: 'EUR', label: 'Euro (EUR)' }, { id: 'USD', label: 'US dollar (USD)' }],
+    saleSailOfferTypes: [
+      { id: 'preliminary', label: 'Preliminary offer', requiresPdf: false },
+      { id: 'formal', label: 'Formal offer', requiresPdf: true },
+    ],
+    saleSailDefaultOfferType: 'formal',
     saleSailCompanies: [{ id: 'ssc_1', label: 'Harbour Logistics' }],
     saleSailContacts: [{ id: 'ssp_1', label: 'Priya Nair' }],
     saleSailLeads: [{ id: 'ssl_1', label: 'Harbour Logistics · Priya Nair' }],
@@ -578,7 +583,7 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
 });
 
 test('Sale Sail price offers show monetary history and approval workflow on lead and opportunity workspaces', async () => {
-  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', bodyText: 'Offer wording for Harbour Logistics.', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics · Priya Nair' };
+  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', bodyText: 'Offer wording for Harbour Logistics.', offerType: 'formal', offerTypeLabel: 'Formal offer', offerTypeRequiresPdf: true, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics · Priya Nair' };
   let lead = {
     ...makeLead(false),
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
@@ -637,6 +642,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.match(leadOffers.textContent, /Offers & price history/);
   assert.match(leadOffers.textContent, /Latest GBP 24,500\.50/);
   const pendingOffer = leadOffers.querySelector('[data-sale-sail-offer="ssf_2"]');
+  assert.match(pendingOffer.textContent, /Formal offer/);
   assert.match(pendingOffer.textContent, /Pending Approval/);
   assert.match(pendingOffer.textContent, /Submitted by Dana Rep/);
   assert.match(pendingOffer.querySelector('[data-sale-sail-offer-wording]').textContent, /Offer wording for Harbour Logistics\./);
@@ -647,12 +653,13 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.match(draftOffer.textContent, /Initial managed desk offer[\s\S]*Draft[\s\S]*GBP 22,000\.00/);
   assert.ok(draftOffer.querySelector('[data-sale-sail-submit-offer="ssf_1"]'));
 
-  leadOffers.querySelector('[data-sale-sail-new-offer]').click();
+  document.querySelector('[data-sale-sail-quick-activity="offering"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /New price offer/);
+  assert.match(modal.querySelector('.modal-title').textContent, /New offer/);
   await waitFor(() => modal.querySelector('input[name="title"]'));
   assert.equal(modal.querySelector('input[name="title"]').value, 'Harbour Logistics — offer');
   assert.equal(modal.querySelector('select[name="currency"]').value, 'GBP');
+  assert.equal(modal.querySelector('select[name="offerType"]').value, 'formal');
   assert.equal(modal.querySelector('select[name="status"]'), null, 'offer form relies on the approval workflow instead of a free status field');
   const wordingInput = modal.querySelector('textarea[name="bodyText"]');
   assert.ok(wordingInput, 'offer modal includes the wording field');
@@ -668,8 +675,9 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   newPdfInput.dispatchEvent(new Event('change', { bubbles: true }));
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdOffers.length === 1);
-  assert.equal(createdOffers[0].leadId, 'ssl_1');
+  assert.equal(createdOffers[0].leadId, undefined, 'offer payload is opportunity-backed; lead is derived server-side');
   assert.equal(createdOffers[0].opportunityId, 'sso_1');
+  assert.equal(createdOffers[0].offerType, 'formal');
   assert.equal(createdOffers[0].title, 'Final managed desk offer');
   assert.equal(createdOffers[0].amount, 25250);
   assert.equal(createdOffers[0].currency, 'GBP');
@@ -742,6 +750,8 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   let oppOffers = await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_1"] [data-sale-sail-offers]'));
   assert.match(oppOffers.textContent, /Latest GBP 25,250\.00/);
   assert.match(oppOffers.textContent, /GBP 25,250\.00[\s\S]*GBP 22,000\.00/);
+  assert.ok(oppOffers.querySelector('[data-sale-sail-new-offer]'), 'opportunity offers card keeps the single New offer action');
+  assert.equal(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"] [data-sale-sail-quick-activity="offering"]'), null, 'opportunity page has no duplicate Offering quick action');
   oppOffers.querySelector('[data-sale-sail-edit-offer="ssf_draft"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /Edit offer — Draft managed desk offer/);
@@ -849,6 +859,7 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
   const reportCalls = [];
   const pendingOffer = {
     id: 'ssf_pending', leadId: 'ssl_1', opportunityId: 'sso_1', title: 'Pending offer', amount: 25000, currency: 'GBP',
+    offerType: 'formal', offerTypeLabel: 'Formal offer', offerTypeRequiresPdf: true,
     bodyText: 'Offer wording the manager must review.', status: 'pending_approval', notes: 'Waiting',
     createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', submittedByName: 'Dana Rep', submittedAt: '2026-12-20T09:00:00Z',
     attachments: [{ id: 'att_pending', filename: 'pending-offer.pdf', mime: 'application/pdf', extension: 'pdf' }],
@@ -1005,7 +1016,9 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
     listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: mailSettings }),
     createSaleSailOpportunity: async (payload) => {
       createdOpportunities.push(payload);
-      return { id: 'sso_new', ...payload };
+      const createdOpportunity = { id: 'sso_new', ...payload };
+      lead = { ...lead, opportunities: [createdOpportunity] };
+      return createdOpportunity;
     },
     updateSaleSailLeadChecklist: async (id, itemId, done, fields) => {
       checklistCalls.push({ id, itemId, done, fields });
@@ -1072,21 +1085,12 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(createdActivities[0].direction, 'outbound');
   await waitFor(() => !document.querySelector('.modal.show'));
 
-  document.querySelector('[data-sale-sail-quick-activity="offering"]').click();
-  const offeringModal = await waitFor(() => {
-    const open = document.querySelector('.modal.show');
-    return open && open.querySelector('textarea[name="bodyText"]') ? open : null;
-  });
-  assert.match(offeringModal.querySelector('.modal-title').textContent, /New price offer/, 'Offering opens the offer form with wording and PDF');
-  assert.match(offeringModal.querySelector('textarea[name="bodyText"]').value, /Harbour Logistics/);
-  assert.ok(offeringModal.querySelector('[data-sale-sail-offer-pdf]'));
-  offeringModal.querySelector('[data-bs-dismiss="modal"]').click();
-  await waitFor(() => !document.querySelector('.modal.show'));
-
   const quickRow = document.querySelector('[data-sale-sail-quick-actions]');
   const quickKeys = Array.from(quickRow.querySelectorAll('[data-sale-sail-quick-activity]')).map((button) => button.getAttribute('data-sale-sail-quick-activity'));
   assert.ok(quickKeys.indexOf('opportunity') >= 0, 'lead page has a quick Opportunity button');
   assert.equal(quickKeys.indexOf('opportunity'), quickKeys.indexOf('offering') - 1, 'Opportunity button sits left of Offering');
+  assert.equal(document.querySelector('[data-sale-sail-create-opportunity-from-lead]'), null, 'lead opportunities card has no duplicate New opportunity button');
+  assert.equal(document.querySelector('[data-sale-sail-new-offer]'), null, 'lead offers card has no duplicate New offer button');
   quickRow.querySelector('[data-sale-sail-quick-activity="opportunity"]').click();
   const opportunityModal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(opportunityModal.querySelector('.modal-title').textContent, /New opportunity/);
@@ -1111,6 +1115,25 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   assert.equal(createdOpportunities[0].currency, 'GBP');
   assert.equal(createdOpportunities[0].ownerId, 'usr_rep');
   assert.equal(createdOpportunities[0].stage, 'qualification');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-sale-sail-quick-activity="offering"]').click();
+  const offeringModal = await waitFor(() => {
+    const open = document.querySelector('.modal.show');
+    return open && open.querySelector('textarea[name="bodyText"]') ? open : null;
+  });
+  assert.match(offeringModal.querySelector('.modal-title').textContent, /New offer/, 'Offering opens the offer form with wording and PDF');
+  assert.equal(offeringModal.querySelector('select[name="opportunityId"]').value, 'sso_new');
+  assert.equal(offeringModal.querySelector('select[name="offerType"]').value, 'formal');
+  assert.equal(Array.from(offeringModal.querySelectorAll('select[name="opportunityId"] option')).some((option) => option.value === ''), false, 'opportunity is required in the offer form');
+  assert.match(offeringModal.querySelector('textarea[name="bodyText"]').value, /Harbour Logistics/);
+  assert.ok(offeringModal.querySelector('[data-sale-sail-offer-pdf]'));
+  assert.match(offeringModal.querySelector('[data-sale-sail-offer-pdf-hint]').textContent, /Required before submitting/);
+  const offeringTypeSelect = offeringModal.querySelector('select[name="offerType"]');
+  offeringTypeSelect.value = 'preliminary';
+  offeringTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.match(offeringModal.querySelector('[data-sale-sail-offer-pdf-hint]').textContent, /Optional for preliminary offers/);
+  offeringModal.querySelector('[data-bs-dismiss="modal"]').click();
   await waitFor(() => !document.querySelector('.modal.show'));
 
   document.querySelector('[data-sale-sail-quick-activity="recap"]').click();

@@ -1923,9 +1923,17 @@ final class DemoSeeder
 
             $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
             $this->app->saleSailRepo->saveOpportunity($opportunity);
+            $harbourOpportunity = new SaleSailOpportunityDTO(
+                Ids::new('sso'), $tenantId, $leadNew->id, 'Harbour Logistics — discovery opportunity',
+                $companyA->name, $contactA->name, $contactA->email, 'qualification', 24000.0, 'EUR', 25,
+                $this->date(14), $ownerId, 'Book a 20-minute discovery call for Tuesday morning.',
+                'Early opportunity prepared alongside the discovery offer.', '', $checklistNew, null, $now, $now
+            );
+            $this->app->saleSailRepo->saveOpportunity($harbourOpportunity);
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
                 title: 'Meadow Retail — pilot offer', amount: 36000.0, currency: 'EUR', status: 'prepared',
+                offerType: 'formal',
                 notes: 'Six-month managed service desk pilot; quarterly service review included.',
                 bodyText: "Hi Tom,\n\nThank you for reviewing our proposal. This offer covers a six-month managed service desk pilot across your stores, including quarterly service reviews and predictable per-user pricing.\n\nPlease confirm the start date and we will schedule kick-off.\n\nBest regards",
                 createdAt: $now, updatedAt: $now
@@ -1933,13 +1941,15 @@ final class DemoSeeder
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
                 title: 'Meadow Retail — initial indication', amount: 33000.0, currency: 'EUR', status: 'superseded',
+                offerType: 'preliminary',
                 notes: 'Earlier indication before adding out-of-hours cover and quarterly reviews.',
                 bodyText: "Hi Tom,\n\nHere is the initial indication for the managed service desk pilot before out-of-hours cover and quarterly reviews were added.\n\nBest regards",
                 createdAt: $now, updatedAt: $now
             ));
             $pendingOffer = new SaleSailOfferDTO(
-                id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadNew->id, opportunityId: null,
+                id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadNew->id, opportunityId: $harbourOpportunity->id,
                 title: 'Harbour Logistics — discovery offer', amount: 24000.0, currency: 'EUR', status: 'pending_approval',
+                offerType: 'formal',
                 notes: 'Prepared by the demo sales rep for manager approval.',
                 bodyText: "Hi Priya,\n\nThanks for the discovery call. Based on your priorities around slow triage and shared-inbox pain, this offer covers a managed service desk for both depots with predictable per-user pricing.\n\nThe attached PDF summarises scope, assumptions and validity.\n\nBest regards",
                 createdAt: $now, updatedAt: $now, submittedById: $ownerId, submittedAt: $now,

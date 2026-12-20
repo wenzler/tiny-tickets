@@ -1,18 +1,36 @@
 {
   "id": "sale_sail_offer",
-  "title": "Price offer",
-  "description": "Prepare a price offer with pricing, wording and the offer PDF. Drafts are submitted to a sales manager for approval; the full price history stays visible.",
+  "title": "Offer",
+  "description": "Create an offer against an opportunity. Reps prepare the pricing and wording, attach the offer PDF when required, and submit it to a sales manager for approval.",
   "submitLabel": "Save offer",
   "fields": [
     {
       "name": "title",
       "label": "Offer title",
       "type": "text",
-      "col": 12,
+      "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
       "placeholder": "Managed Service Desk — initial offer"
+    },
+    {
+      "name": "offerType",
+      "label": "Offer type",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "default": "formal",
+      "optionsSource": "saleSailOfferTypes"
+    },
+    {
+      "name": "opportunityId",
+      "label": "Opportunity",
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "saleSailOpportunities",
+      "optionFilter": "opportunityIds"
     },
     {
       "name": "amount",
@@ -30,22 +48,6 @@
       "col": 4,
       "default": "EUR",
       "optionsSource": "saleSailCurrencies"
-    },
-    {
-      "name": "opportunityId",
-      "label": "Opportunity",
-      "type": "select",
-      "col": 4,
-      "optionsSource": "saleSailOpportunities",
-      "emptyOption": "No opportunity"
-    },
-    {
-      "name": "leadId",
-      "label": "Lead",
-      "type": "select",
-      "col": 6,
-      "optionsSource": "saleSailLeads",
-      "emptyOption": "No lead"
     },
     {
       "name": "bodyText",

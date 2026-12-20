@@ -263,6 +263,59 @@ final class SaleSailService
         return $out;
     }
 
+    /** @return array<int, array{id:string,label:string,requiresPdf:bool}> */
+    public function offerTypeOptions(): array
+    {
+        $out = [];
+        foreach ($this->offerTypeDefinitions() as $value => $definition) {
+            $out[] = [
+                'id' => $value,
+                'label' => $definition['label'],
+                'requiresPdf' => $definition['requiresPdf'],
+            ];
+        }
+        return $out;
+    }
+
+    public function defaultOfferType(): string
+    {
+        $definitions = $this->offerTypeDefinitions();
+        $raw = $this->config->get('saleSail', []);
+        $configured = is_array($raw) ? strtolower(trim((string) ($raw['defaultOfferType'] ?? ''))) : '';
+        if ($configured !== '' && isset($definitions[$configured])) {
+            return $configured;
+        }
+        return array_key_first($definitions) ?? 'formal';
+    }
+
+    /** @return array<string, array{label:string,requiresPdf:bool}> */
+    private function offerTypeDefinitions(): array
+    {
+        $raw = $this->config->get('saleSail', []);
+        $rows = is_array($raw) && is_array($raw['offerTypes'] ?? null) ? $raw['offerTypes'] : [];
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $value = strtolower(trim((string) ($row['value'] ?? $row['id'] ?? '')));
+            if ($value === '' || isset($out[$value])) {
+                continue;
+            }
+            $out[$value] = [
+                'label' => trim((string) ($row['label'] ?? $row['value'] ?? $row['id'] ?? $value)) ?: ucfirst($value),
+                'requiresPdf' => (bool) ($row['requiresPdf'] ?? false),
+            ];
+        }
+        if ($out === []) {
+            $out = [
+                'preliminary' => ['label' => 'Preliminary offer', 'requiresPdf' => false],
+                'formal' => ['label' => 'Formal offer', 'requiresPdf' => true],
+            ];
+        }
+        return $out;
+    }
+
     /** @return array<int, array{id:string,label:string,dueDays:int}> */
     public function onboardingTemplate(): array
     {
@@ -1050,14 +1103,8 @@ final class SaleSailService
             if ($offer->opportunityId !== $opportunity->id) {
                 continue;
             }
-            if ($offer->leadId !== null) {
-                $offer->opportunityId = null;
-                $offer->updatedAt = Dates::now();
-                $this->repo->saveOffer($offer);
-            } else {
-                $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
-                $this->purgeOfferAttachments($ctx->tenant->id, $offer->id);
-            }
+            $this->repo->deleteOffer($ctx->tenant->id, $offer->id);
+            $this->purgeOfferAttachments($ctx->tenant->id, $offer->id);
         }
         $this->repo->deleteOpportunity($ctx->tenant->id, $opportunity->id);
         return ['deleted' => true, 'id' => $opportunity->id];
@@ -1115,6 +1162,7 @@ final class SaleSailService
             status: $clean['status'],
             notes: $clean['notes'],
             bodyText: $clean['bodyText'],
+            offerType: $clean['offerType'],
             createdAt: $now,
             updatedAt: $now,
         );
@@ -1176,6 +1224,7 @@ final class SaleSailService
             status: $clean['status'],
             notes: $clean['notes'],
             bodyText: $clean['bodyText'],
+            offerType: $clean['offerType'],
             createdAt: $existing->createdAt,
             updatedAt: Dates::now(),
             submittedById: $existing->submittedById,
@@ -1218,8 +1267,9 @@ final class SaleSailService
         if (trim($offer->bodyText) === '') {
             $submitErrors['bodyText'] = 'Enter the offer wording before submitting it for approval.';
         }
-        if ($this->offerPdfAttachments($offer->tenantId, $offer->id) === []) {
-            $submitErrors['attachments'] = 'Attach the offer PDF before submitting it for approval.';
+        $typeDefinition = $this->offerTypeDefinitions()[$offer->offerType] ?? ['label' => ucfirst($offer->offerType), 'requiresPdf' => true];
+        if ($typeDefinition['requiresPdf'] && $this->offerPdfAttachments($offer->tenantId, $offer->id) === []) {
+            $submitErrors['attachments'] = $typeDefinition['label'] . ' requires a PDF attachment before submitting for approval.';
         }
         if ($submitErrors !== []) {
             throw HttpException::validation($submitErrors);
@@ -4342,7 +4392,7 @@ final class SaleSailService
     /**
      * @param array<string, mixed> $input
      * @param array<string, string> $errors
-     * @return array{title:string,amount:float,currency:string,status:string,notes:string,bodyText:string,leadId:?string,opportunityId:?string}
+     * @return array{title:string,amount:float,currency:string,status:string,notes:string,bodyText:string,offerType:string,leadId:?string,opportunityId:?string}
      */
     private function validateOffer(AuthContextDTO $ctx, array $input, ?SaleSailOfferDTO $existing, array &$errors): array
     {
@@ -4377,23 +4427,25 @@ final class SaleSailService
         if (mb_strlen($bodyText) < 2 || mb_strlen($bodyText) > 10000) {
             $errors['bodyText'] = 'Offer wording must be between 2 and 10000 characters.';
         }
+        $offerTypeDefinitions = $this->offerTypeDefinitions();
+        $offerType = strtolower(trim((string) ($input['offerType'] ?? ($existing?->offerType ?? $this->defaultOfferType()))));
+        if ($offerType === '') {
+            $offerType = $this->defaultOfferType();
+        }
+        if (!isset($offerTypeDefinitions[$offerType])) {
+            $errors['offerType'] = 'Select a valid offer type.';
+        }
         $opportunityId = trim((string) ($input['opportunityId'] ?? ''));
-        $opportunityId = $opportunityId !== '' ? $opportunityId : null;
-        $leadId = trim((string) ($input['leadId'] ?? ''));
-        $leadId = $leadId !== '' ? $leadId : null;
-        if ($opportunityId !== null) {
+        $leadId = null;
+        if ($opportunityId === '') {
+            $errors['opportunityId'] = 'Select the opportunity this offer belongs to.';
+        } else {
             $opportunity = $this->repo->findOpportunity($ctx->tenant->id, $opportunityId);
             if ($opportunity === null) {
                 $errors['opportunityId'] = 'Select a valid opportunity.';
-            } elseif ($leadId === null) {
+            } else {
                 $leadId = $opportunity->leadId;
             }
-        }
-        if ($leadId !== null && $this->repo->findLead($ctx->tenant->id, $leadId) === null) {
-            $errors['leadId'] = 'Select a valid lead.';
-        }
-        if ($leadId === null && $opportunityId === null) {
-            $errors['leadId'] = 'Link the offer to a lead or opportunity.';
         }
         return [
             'title' => $title,
@@ -4402,8 +4454,9 @@ final class SaleSailService
             'status' => $status,
             'notes' => $notes,
             'bodyText' => $bodyText,
+            'offerType' => $offerType,
             'leadId' => $leadId,
-            'opportunityId' => $opportunityId,
+            'opportunityId' => $opportunityId !== '' ? $opportunityId : null,
         ];
     }
 
@@ -4426,6 +4479,10 @@ final class SaleSailService
     {
         $row = $offer->toArray();
         $row['statusLabel'] = ucfirst(str_replace('_', ' ', $offer->status));
+        $typeDefinitions = $this->offerTypeDefinitions();
+        $typeDefinition = $typeDefinitions[$offer->offerType] ?? ['label' => ucfirst($offer->offerType), 'requiresPdf' => true];
+        $row['offerTypeLabel'] = $typeDefinition['label'];
+        $row['offerTypeRequiresPdf'] = $typeDefinition['requiresPdf'];
         if ($offer->leadId !== null) {
             $lead = $this->repo->findLead($offer->tenantId, $offer->leadId);
             $row['leadLabel'] = $lead !== null ? $lead->companyName . ' · ' . $lead->contactName : '';
@@ -4502,7 +4559,6 @@ final class SaleSailService
         $items = array_values(array_filter(
             $this->repo->offersForTenant($opportunity->tenantId),
             static fn (SaleSailOfferDTO $offer): bool => $offer->opportunityId === $opportunity->id
-                || ($opportunity->leadId !== null && $offer->leadId === $opportunity->leadId)
         ));
         usort($items, static fn (SaleSailOfferDTO $a, SaleSailOfferDTO $b): int => strcmp($b->createdAt, $a->createdAt));
         return $items;

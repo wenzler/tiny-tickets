@@ -348,6 +348,19 @@
       "maxBodyLength": 100000,
       "maxInboundBytes": 10485760
     },
+    "offerTypes": [
+      {
+        "value": "preliminary",
+        "label": "Preliminary offer",
+        "requiresPdf": false
+      },
+      {
+        "value": "formal",
+        "label": "Formal offer",
+        "requiresPdf": true
+      }
+    ],
+    "defaultOfferType": "formal",
     "offerStatuses": [
       "draft",
       "pending_approval",

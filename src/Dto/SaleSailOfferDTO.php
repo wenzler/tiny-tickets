@@ -27,6 +27,7 @@ final class SaleSailOfferDTO
         public ?string $decidedById = null,
         public ?string $decidedAt = null,
         public string $decisionNote = '',
+        public string $offerType = 'formal',
     ) {
     }
 
@@ -52,6 +53,7 @@ final class SaleSailOfferDTO
             $n('decidedById'),
             $n('decidedAt'),
             (string) ($data['decisionNote'] ?? ''),
+            strtolower(trim((string) ($data['offerType'] ?? 'formal'))) ?: 'formal',
         );
     }
 
@@ -76,6 +78,7 @@ final class SaleSailOfferDTO
             'decidedById' => $this->decidedById,
             'decidedAt' => $this->decidedAt,
             'decisionNote' => $this->decisionNote,
+            'offerType' => $this->offerType,
         ];
     }
 }

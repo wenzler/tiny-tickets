@@ -107,6 +107,8 @@ final class SaleSailModule implements ModuleInterface
     {
         $meta['saleSail'] = $app->itsm->get('saleSail', []);
         $meta['saleSailCurrencies'] = $app->saleSailService->currencyOptions();
+        $meta['saleSailOfferTypes'] = $app->saleSailService->offerTypeOptions();
+        $meta['saleSailDefaultOfferType'] = $app->saleSailService->defaultOfferType();
         if (!$ctx->can('app:sale_sail:view')) {
             return $meta;
         }

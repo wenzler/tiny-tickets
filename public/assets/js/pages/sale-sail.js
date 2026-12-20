@@ -164,6 +164,16 @@ async function openLeadModal(lead, onSaved, presets = {}) {
   }
 }
 
+function rememberSaleSailOpportunity(opportunity) {
+  if (!opportunity?.id || !store.state.meta) return;
+  const existing = Array.isArray(store.state.meta.saleSailOpportunities) ? store.state.meta.saleSailOpportunities : [];
+  if (existing.some((row) => String(row.id) === String(opportunity.id))) return;
+  store.state.meta = {
+    ...store.state.meta,
+    saleSailOpportunities: [...existing, { id: opportunity.id, name: opportunity.name || '', label: opportunity.name || String(opportunity.id) }],
+  };
+}
+
 async function openOpportunityModal(opportunity, onSaved, presets = {}) {
   const values = opportunity ? {
     name: opportunity.name, leadId: opportunity.leadId || '', companyName: opportunity.companyName,
@@ -182,6 +192,7 @@ async function openOpportunityModal(opportunity, onSaved, presets = {}) {
         : dataSource.createSaleSailOpportunity(payload)),
     });
     if (saved) {
+      if (!opportunity) rememberSaleSailOpportunity(saved);
       toast(opportunity ? 'Opportunity updated.' : 'Opportunity created.', { type: 'success', title: 'Sale Sail' });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
@@ -206,20 +217,52 @@ function opportunityPresetsFromLead(lead) {
   };
 }
 
-async function openOfferModal(offer, onSaved, presets = {}) {
+function leadOpportunityChoices(lead) {
+  return Array.isArray(lead?.opportunities) ? lead.opportunities : [];
+}
+
+function defaultLeadOpportunity(lead) {
+  const choices = leadOpportunityChoices(lead);
+  return choices.find((opportunity) => !['won', 'lost'].includes(String(opportunity.stage || ''))) || choices[0] || null;
+}
+
+function offerPresetsFromLead(lead, opportunity = null) {
+  return {
+    opportunityId: opportunity?.id || '',
+    title: `${lead.companyName || 'Prospect'} — offer`,
+    amount: opportunity?.amount ?? lead.estimatedValue,
+    currency: opportunity?.currency || lead.currency || 'EUR',
+    offerType: store.state.meta?.saleSailDefaultOfferType || 'formal',
+    bodyText: offeringTemplateBody(lead),
+  };
+}
+
+function offerTypeRequiresPdf(type) {
+  const options = Array.isArray(store.state.meta?.saleSailOfferTypes) ? store.state.meta.saleSailOfferTypes : [];
+  const match = options.find((option) => String(option.id || option.value || '') === String(type));
+  return match ? match.requiresPdf !== false : true;
+}
+
+async function openOfferModal(offer, onSaved, presets = {}, { opportunityIds = null } = {}) {
   const values = offer ? {
-    title: offer.title || '', amount: offer.amount,
+    title: offer.title || '', offerType: offer.offerType || 'formal', amount: offer.amount,
     currency: offer.currency || 'EUR', opportunityId: offer.opportunityId || '',
-    leadId: offer.leadId || '', bodyText: offer.bodyText || '', notes: offer.notes || '',
-  } : { currency: 'EUR', bodyText: '', ...presets };
+    bodyText: offer.bodyText || '', notes: offer.notes || '',
+  } : {
+    currency: 'EUR',
+    offerType: store.state.meta?.saleSailDefaultOfferType || 'formal',
+    bodyText: '',
+    ...presets,
+  };
   const existingAttachments = offer && Array.isArray(offer.attachments) ? offer.attachments : [];
   let selectedPdf = null;
   let savedOfferId = offer?.id || '';
   try {
     const saved = await openFormModal({
-      title: offer ? `Edit offer — ${offer.title}` : 'New price offer',
+      title: offer ? `Edit offer — ${offer.title}` : 'New offer',
       formName: 'sale_sail_offer',
       values,
+      context: Array.isArray(opportunityIds) && opportunityIds.length ? { opportunityIds } : {},
       onRenderer: (renderer) => {
         const wrap = document.createElement('div');
         wrap.className = 'row g-2 mt-1';
@@ -227,13 +270,31 @@ async function openOfferModal(offer, onSaved, presets = {}) {
           ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-existing-files>Current attachments: ${existingAttachments.map((attachment) => escapeHtml(attachment.filename || 'attachment')).join(', ')}</div>`
           : '';
         wrap.innerHTML = `<div class="col-12">
-          <label class="form-label tt-label" for="sale-sail-offer-pdf">Offer PDF <span class="text-body-secondary fw-normal">(${existingAttachments.length ? 'replaces the current PDF on save' : 'attach the offer PDF'})</span></label>
+          <label class="form-label tt-label" for="sale-sail-offer-pdf">Offer PDF <span class="text-body-secondary fw-normal" data-sale-sail-offer-pdf-optional>${existingAttachments.length ? '(replaces the current PDF on save)' : ''}</span></label>
           <input class="form-control form-control-sm" type="file" id="sale-sail-offer-pdf" accept="application/pdf,.pdf" data-sale-sail-offer-pdf>
           ${existingHtml}
-          <div class="form-text">PDF only, checked for type and integrity. A PDF is required before the offer can be submitted to a sales manager for approval.</div>
+          <div class="form-text" data-sale-sail-offer-pdf-hint></div>
         </div>`;
         renderer.formEl.appendChild(wrap);
         const input = wrap.querySelector('[data-sale-sail-offer-pdf]');
+        const typeSelect = renderer.formEl.querySelector('select[name="offerType"]');
+        const hint = wrap.querySelector('[data-sale-sail-offer-pdf-hint]');
+        const optionalLabel = wrap.querySelector('[data-sale-sail-offer-pdf-optional]');
+        const syncPdfHint = () => {
+          const requiresPdf = offerTypeRequiresPdf(typeSelect?.value || 'formal');
+          if (hint) {
+            hint.textContent = requiresPdf
+              ? 'PDF only, checked for type and integrity. Required before submitting this offer type to a sales manager for approval.'
+              : 'PDF only, checked for type and integrity. Optional for preliminary offers; attach it when available.';
+          }
+          if (optionalLabel) {
+            optionalLabel.textContent = existingAttachments.length
+              ? '(replaces the current PDF on save)'
+              : (requiresPdf ? '(required before approval)' : '(optional)');
+          }
+        };
+        typeSelect?.addEventListener('change', syncPdfHint);
+        syncPdfHint();
         input?.addEventListener('change', () => {
           const file = input.files?.[0] || null;
           if (file && !/\.pdf$/i.test(file.name || '')) {
@@ -632,7 +693,8 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-          <span class="fw-semibold">${escapeHtml(offer.title || 'Price offer')}</span>
+          <span class="fw-semibold">${escapeHtml(offer.title || 'Offer')}</span>
+          ${badge(offer.offerTypeLabel || titleCase(offer.offerType || 'formal'), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
           ${badge(titleCase(status || 'draft'), OFFER_STATUS_TONES[status] || 'secondary', 'bi-file-earmark-text')}
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
@@ -660,12 +722,12 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
   </div>`;
 }
 
-function bindOfferControls(shell, offers, { redraw, canManage = false, createPresets = {} } = {}) {
+function bindOfferControls(shell, offers, { redraw, canManage = false, createPresets = {}, opportunityIds = null } = {}) {
   const byId = new Map((Array.isArray(offers) ? offers : []).map((offer) => [offer.id, offer]));
-  shell.contentEl.querySelector('[data-sale-sail-new-offer]')?.addEventListener('click', () => openOfferModal(null, redraw, createPresets));
+  shell.contentEl.querySelector('[data-sale-sail-new-offer]')?.addEventListener('click', () => openOfferModal(null, redraw, createPresets, { opportunityIds }));
   shell.contentEl.querySelectorAll('[data-sale-sail-edit-offer]').forEach((btn) => btn.addEventListener('click', () => {
     const offer = byId.get(btn.getAttribute('data-sale-sail-edit-offer'));
-    if (offer) void openOfferModal(offer, redraw);
+    if (offer) void openOfferModal(offer, redraw, {}, { opportunityIds });
   }));
   shell.contentEl.querySelectorAll('[data-sale-sail-delete-offer]').forEach((btn) => btn.addEventListener('click', () => {
     const offer = byId.get(btn.getAttribute('data-sale-sail-delete-offer'));
@@ -1372,16 +1434,13 @@ async function renderLeadDetail(shell, id) {
     </a>`).join('');
     const opportunitiesCard = `<div class="tt-card mb-3" data-sale-sail-lead-opportunities>
       <div class="tt-card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-          <h2 class="tt-card-title mb-0"><i class="bi bi-briefcase me-1" aria-hidden="true"></i>Opportunities</h2>
-          ${canManage && !converted ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-create-opportunity-from-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New opportunity</button>' : ''}
-        </div>
-        <p class="small text-body-secondary mb-2">Opportunities are the final sales step before Tiny Tickets. When the offer is accepted, mark the opportunity <strong>Won</strong> to convert it into a customer and start onboarding.</p>
-        ${opportunities ? `<div class="list-group list-group-flush">${opportunities}</div>` : '<div class="text-body-secondary small">No opportunity yet — create one when the lead is qualified and ready for an offer.</div>'}
+        <h2 class="tt-card-title mb-1"><i class="bi bi-briefcase me-1" aria-hidden="true"></i>Opportunities</h2>
+        <p class="small text-body-secondary mb-2">Opportunities are the deal workspace before Tiny Tickets. Use <strong>Opportunity</strong> above to create one prefilled from this lead; when the offer is accepted, mark it <strong>Won</strong> to convert it into a customer.</p>
+        ${opportunities ? `<div class="list-group list-group-flush">${opportunities}</div>` : '<div class="text-body-secondary small">No opportunity yet — use Opportunity above to create one from this lead.</div>'}
       </div>
     </div>`;
     const canApproveOffers = Boolean(lead.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
-    const offersCard = offersCardHtml(lead.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: lead.id });
+    const offersCard = offersCardHtml(lead.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: lead.id, showNew: false });
     const nextAction = nextActionCardHtml(lead, { canManage, converted });
     const onboarding = onboardingCardHtml(lead.onboarding);
     const callScript = callScriptHtml(lead, null, lead.callScript || [], canManage && !converted);
@@ -1426,10 +1485,7 @@ async function renderLeadDetail(shell, id) {
           <div class="tt-card mb-3" data-sale-sail-mail-card><div class="tt-card-body"><div class="d-flex align-items-center gap-2 text-body-secondary small"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Loading mail threads…</div></div></div>
           ${callScript}
           <div class="tt-card mb-3"><div class="tt-card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <h2 class="tt-card-title mb-0"><i class="bi bi-activity me-1" aria-hidden="true"></i>Activity log</h2>
-              ${canManage && !converted ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-log-activity><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Log activity</button>' : ''}
-            </div>
+            <h2 class="tt-card-title mb-2"><i class="bi bi-activity me-1" aria-hidden="true"></i>Activity log</h2>
             ${activitiesHtml(lead.activities || [], { showLinks: false })}
           </div></div>
           ${opportunitiesCard}
@@ -1443,17 +1499,12 @@ async function renderLeadDetail(shell, id) {
       </div>
     </div>`;
     bindActivityButtons(shell, draw);
+    const leadOpportunities = leadOpportunityChoices(lead);
     bindOfferControls(shell, lead.offers || [], {
       redraw: draw,
       canManage: canManage && !converted,
-      createPresets: {
-        leadId: lead.id,
-        opportunityId: lead.opportunities?.length === 1 ? lead.opportunities[0].id : '',
-        title: `${lead.companyName} — offer`,
-        amount: lead.estimatedValue,
-        currency: lead.currency || 'EUR',
-        bodyText: offeringTemplateBody(lead),
-      },
+      createPresets: offerPresetsFromLead(lead, defaultLeadOpportunity(lead)),
+      opportunityIds: leadOpportunities.map((opportunity) => opportunity.id).filter(Boolean),
     });
     void hydrateLeadMailCard(shell, lead, canManage && (store.can('app:sale_sail:mail.use') || store.can('app:sale_sail:mail.manage')));
     bindChecklistControls(shell, {
@@ -1493,14 +1544,28 @@ async function renderLeadDetail(shell, id) {
         return;
       }
       if (type === 'offering') {
-        void openOfferModal(null, draw, {
-          leadId: lead.id,
-          opportunityId: lead.opportunities?.[0]?.id || '',
-          title: `${lead.companyName} — offer`,
-          amount: lead.estimatedValue,
-          currency: lead.currency || 'EUR',
-          bodyText: offeringTemplateBody(lead),
-        });
+        const opportunities = leadOpportunityChoices(lead);
+        const opportunity = defaultLeadOpportunity(lead);
+        if (!opportunity) {
+          void openOpportunityModal(null, async (savedOpportunity) => {
+            await draw();
+            if (savedOpportunity?.id) {
+              await openOfferModal(
+                null,
+                draw,
+                offerPresetsFromLead(lead, savedOpportunity),
+                { opportunityIds: [savedOpportunity.id] },
+              );
+            }
+          }, opportunityPresetsFromLead(lead));
+          return;
+        }
+        void openOfferModal(
+          null,
+          draw,
+          offerPresetsFromLead(lead, opportunity),
+          { opportunityIds: opportunities.map((row) => row.id).filter(Boolean) },
+        );
         return;
       }
       if (type === 'recap') {
@@ -1528,8 +1593,6 @@ async function renderLeadDetail(shell, id) {
         onSent: draw,
       });
     });
-    shell.contentEl.querySelector('[data-sale-sail-log-activity]')?.addEventListener('click', () => openActivityModal({ leadId: lead.id, opportunityId: lead.opportunities?.[0]?.id || '', subject: '', type: 'call' }, draw));
-    shell.contentEl.querySelector('[data-sale-sail-create-opportunity-from-lead]')?.addEventListener('click', () => openOpportunityModal(null, draw, opportunityPresetsFromLead(lead)));
     shell.actionsEl.querySelector('[data-sale-sail-edit-lead]')?.addEventListener('click', () => openLeadModal(lead, draw));
     shell.actionsEl.querySelector('[data-sale-sail-delete-lead]')?.addEventListener('click', () => {
       confirmAndDelete({ title: 'Delete lead', message: 'Delete this lead and its activities?', action: () => dataSource.deleteSaleSailLead(lead.id), done: async () => { window.location.hash = '#/sale-sail/leads'; } });
@@ -1744,7 +1807,6 @@ async function renderOpportunityDetail(shell, id) {
             </div>
             ${canManage && !converted ? `<div class="d-flex flex-wrap gap-2 mb-2" data-sale-sail-quick-actions>
               <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="info_email"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Info email</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="offering"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Offering</button>
               <button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-quick-activity="follow_up"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Follow-up</button>
             </div>` : ''}
             ${activitiesHtml(opp.activities || [], { showLinks: false })}
@@ -1760,13 +1822,14 @@ async function renderOpportunityDetail(shell, id) {
       redraw: draw,
       canManage: canManage && !converted,
       createPresets: {
-        leadId: opp.leadId || '',
         opportunityId: opp.id,
         title: `${opp.name} — offer`,
         amount: opp.amount,
         currency: opp.currency || 'EUR',
+        offerType: store.state.meta?.saleSailDefaultOfferType || 'formal',
         bodyText: offeringTemplateBody(quickLead),
       },
+      opportunityIds: [opp.id],
     });
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailOpportunityChecklist(opp.id, itemId, done, fields),
@@ -1776,17 +1839,6 @@ async function renderOpportunityDetail(shell, id) {
     });
     shell.contentEl.querySelectorAll('[data-sale-sail-quick-activity]').forEach((btn) => btn.addEventListener('click', () => {
       const type = btn.getAttribute('data-sale-sail-quick-activity') || 'call';
-      if (type === 'offering') {
-        void openOfferModal(null, draw, {
-          leadId: opp.leadId || '',
-          opportunityId: opp.id,
-          title: `${opp.name} — offer`,
-          amount: opp.amount,
-          currency: opp.currency || 'EUR',
-          bodyText: offeringTemplateBody(quickLead),
-        });
-        return;
-      }
       openActivityModal(quickActivityDefaults(quickLead, type, opp.id), draw);
     }));
     shell.contentEl.querySelector('[data-sale-sail-mark-opportunity-won]')?.addEventListener('click', async (event) => {

@@ -4,11 +4,15 @@
 declare(strict_types=1);
 
 /**
- * Offline migration for Sale Sail offer approval generation.
+ * Offline migration for the current Sale Sail offer model.
  *
- * - Adds the offer approval metadata fields (submittedById, submittedAt,
- *   decidedById, decidedAt, decisionNote) and offer wording (bodyText) to
- *   existing tenant sale_sail_offers.json records.
+ * - Adds offer approval metadata (submittedById, submittedAt, decidedById,
+ *   decidedAt, decisionNote), customer-facing wording (bodyText) and
+ *   offerType (default from config) to existing tenant sale_sail_offers.json
+ *   records.
+ * - Links legacy lead-only offers to an opportunity: reuses an existing
+ *   opportunity for the same lead or creates a prefilled qualification
+ *   opportunity for that lead.
  * - Normalises legacy sale_sail_mail_messages.json records back to the
  *   current direct-send model: pending_approval/changes_requested/approved
  *   become draft and obsolete approval metadata fields are removed.
@@ -26,7 +30,7 @@ $options = [];
 foreach (array_slice($argv ?? [], 1) as $arg) {
     if ($arg === '--help' || $arg === '-h') {
         echo "Usage: php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]\n";
-        echo "Adds Sale Sail offer approval/wording fields and removes legacy mail approval data.\n";
+        echo "Migrates Sale Sail offers to opportunity-linked typed offers and removes legacy mail approval data.\n";
         exit(0);
     }
     if ($arg === '--dry-run') {
@@ -48,13 +52,60 @@ if (!is_dir($tenantsDir)) {
     exit(0);
 }
 
-$offerFields = static function (array $row): array {
+$sailConfig = json_decode((string) @file_get_contents($root . '/config/itsm/sale_sail.json'), true);
+$offerTypes = [];
+$defaultOfferType = 'formal';
+if (is_array($sailConfig) && is_array($sailConfig['saleSail']['offerTypes'] ?? null)) {
+    foreach ($sailConfig['saleSail']['offerTypes'] as $typeRow) {
+        if (is_array($typeRow)) {
+            $value = strtolower(trim((string) ($typeRow['value'] ?? $typeRow['id'] ?? '')));
+            if ($value !== '') {
+                $offerTypes[] = $value;
+            }
+        }
+    }
+    $configuredDefault = strtolower(trim((string) ($sailConfig['saleSail']['defaultOfferType'] ?? '')));
+    if ($configuredDefault !== '' && ($offerTypes === [] || in_array($configuredDefault, $offerTypes, true))) {
+        $defaultOfferType = $configuredDefault;
+    }
+}
+if ($defaultOfferType === '' && $offerTypes !== []) {
+    $defaultOfferType = $offerTypes[0];
+}
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        return false;
+    }
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+$offerFields = static function (array $row, string $defaultOfferType, array $offerTypes): array {
     $row['submittedById'] ??= null;
     $row['submittedAt'] ??= null;
     $row['decidedById'] ??= null;
     $row['decidedAt'] ??= null;
     $row['decisionNote'] ??= '';
     $row['bodyText'] ??= '';
+    $currentType = strtolower(trim((string) ($row['offerType'] ?? '')));
+    if ($currentType === '' || ($offerTypes !== [] && !in_array($currentType, $offerTypes, true))) {
+        $row['offerType'] = $defaultOfferType;
+    }
     return $row;
 };
 
@@ -69,59 +120,167 @@ $mailFields = static function (array $row): array {
     return $row;
 };
 
-$tenantFiles = [
-    'sale_sail_offers.json' => $offerFields,
-    'sale_sail_mail_messages.json' => $mailFields,
-];
-
 $tenants = 0;
 $filesChanged = 0;
 $recordsChanged = 0;
 $errors = [];
+$warnings = [];
 foreach (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [] as $tenantDir) {
     $tenants++;
-    foreach ($tenantFiles as $file => $normalise) {
-        $path = $tenantDir . '/' . $file;
-        if (!is_file($path)) {
-            continue;
+    $tenantId = basename($tenantDir);
+    $offersPath = $tenantDir . '/sale_sail_offers.json';
+    $oppsPath = $tenantDir . '/sale_sail_opportunities.json';
+    $leadsPath = $tenantDir . '/sale_sail_leads.json';
+    $mailPath = $tenantDir . '/sale_sail_mail_messages.json';
+
+    $offersDoc = $readDoc($offersPath);
+    $oppsDoc = $readDoc($oppsPath);
+    $leadsDoc = $readDoc($leadsPath);
+    $mailDoc = $readDoc($mailPath);
+
+    if ($offersDoc === null && is_file($offersPath)) {
+        $errors[] = "Invalid JSON: {$offersPath}";
+    }
+    if ($oppsDoc === null && is_file($oppsPath)) {
+        $errors[] = "Invalid JSON: {$oppsPath}";
+    }
+    if ($leadsDoc === null && is_file($leadsPath)) {
+        $errors[] = "Invalid JSON: {$leadsPath}";
+    }
+    if ($mailDoc === null && is_file($mailPath)) {
+        $errors[] = "Invalid JSON: {$mailPath}";
+    }
+
+    // --- Offers: entitlement fields, offer type and opportunity link ---
+    if ($offersDoc !== null) {
+        $leads = is_array($leadsDoc['items'] ?? null) ? $leadsDoc['items'] : [];
+        $leadMap = [];
+        foreach ($leads as $leadRow) {
+            if (is_array($leadRow) && isset($leadRow['id'])) {
+                $leadMap[(string) $leadRow['id']] = $leadRow;
+            }
         }
-        $raw = file_get_contents($path);
-        $doc = $raw === false ? null : json_decode($raw, true);
-        if (!is_array($doc)) {
-            $errors[] = "Invalid JSON: {$path}";
-            continue;
+        $opps = is_array($oppsDoc['items'] ?? null) ? $oppsDoc['items'] : [];
+        $oppsByLead = [];
+        $oppIds = [];
+        foreach ($opps as $oppIndex => $oppRow) {
+            if (!is_array($oppRow) || !isset($oppRow['id'])) {
+                continue;
+            }
+            $oppId = (string) $oppRow['id'];
+            $oppIds[$oppId] = true;
+            $oppLead = isset($oppRow['leadId']) && $oppRow['leadId'] !== '' ? (string) $oppRow['leadId'] : null;
+            if ($oppLead !== null && !isset($oppsByLead[$oppLead])) {
+                $oppsByLead[$oppLead] = $oppIndex;
+            }
         }
-        $changed = 0;
-        $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
-        foreach ($items as $index => $item) {
+
+        $offers = is_array($offersDoc['items'] ?? null) ? $offersDoc['items'] : [];
+        $offersChanged = 0;
+        $oppsCreated = 0;
+        foreach ($offers as $offerIndex => $offerRow) {
+            if (!is_array($offerRow)) {
+                continue;
+            }
+            $before = $offerRow;
+            $offerRow = $offerFields($offerRow, $defaultOfferType, $offerTypes);
+            $opportunityId = trim((string) ($offerRow['opportunityId'] ?? ''));
+            if ($opportunityId === '' || !isset($oppIds[$opportunityId])) {
+                $leadId = trim((string) ($offerRow['leadId'] ?? ''));
+                if ($leadId !== '') {
+                    if (isset($oppsByLead[$leadId])) {
+                        $oppIndex = $oppsByLead[$leadId];
+                        $opportunityId = (string) $opps[$oppIndex]['id'];
+                    } elseif (isset($leadMap[$leadId])) {
+                        $lead = $leadMap[$leadId];
+                        $company = trim((string) ($lead['companyName'] ?? 'Prospect')) ?: 'Prospect';
+                        $contact = trim((string) ($lead['contactName'] ?? ''));
+                        $newOppId = 'sso_' . substr(hash('sha256', $tenantId . '|' . $leadId . '|' . (string) ($offerRow['id'] ?? '')), 0, 16);
+                        while (isset($oppIds[$newOppId])) {
+                            $newOppId .= 'x';
+                        }
+                        $now = gmdate('Y-m-d\TH:i:s\Z');
+                        $newOpp = [
+                            'id' => $newOppId,
+                            'tenantId' => $tenantId,
+                            'leadId' => $leadId,
+                            'name' => $company . ($contact !== '' ? ' — ' . $contact : ' — opportunity'),
+                            'companyName' => $company,
+                            'contactName' => $contact,
+                            'email' => strtolower(trim((string) ($lead['email'] ?? ''))),
+                            'stage' => 'qualification',
+                            'amount' => isset($offerRow['amount']) && is_numeric($offerRow['amount']) ? (float) $offerRow['amount'] : 0.0,
+                            'currency' => strtoupper(trim((string) ($offerRow['currency'] ?? 'EUR'))) ?: 'EUR',
+                            'probability' => 25,
+                            'expectedCloseDate' => null,
+                            'ownerId' => isset($lead['ownerId']) && $lead['ownerId'] !== '' ? (string) $lead['ownerId'] : null,
+                            'nextStep' => (string) ($lead['nextStep'] ?? 'Send offer'),
+                            'notes' => 'Created during Sale Sail offer migration for ' . (string) ($offerRow['title'] ?? 'offer') . '.',
+                            'lostReason' => '',
+                            'checklist' => [],
+                            'closedAt' => null,
+                            'createdAt' => (string) ($offerRow['createdAt'] ?? $now),
+                            'updatedAt' => (string) ($offerRow['updatedAt'] ?? $now),
+                        ];
+                        $opps[] = $newOpp;
+                        $oppsByLead[$leadId] = count($opps) - 1;
+                        $oppIds[$newOppId] = true;
+                        $opportunityId = $newOppId;
+                        $oppsCreated++;
+                    }
+                    if ($opportunityId !== '') {
+                        $offerRow['opportunityId'] = $opportunityId;
+                    }
+                }
+            }
+            if ($offerRow !== $before) {
+                $offers[$offerIndex] = $offerRow;
+                $offersChanged++;
+            }
+        }
+        if ($offersChanged > 0) {
+            $offersDoc['items'] = array_values($offers);
+            $filesChanged++;
+            $recordsChanged += $offersChanged;
+            echo sprintf("  %s/sale_sail_offers.json: %d record(s)%s\n", $tenantId, $offersChanged, $dryRun ? ' (dry run)' : '');
+            if (!$dryRun && !$writeDoc($offersPath, $offersDoc)) {
+                $errors[] = "Could not write: {$offersPath}";
+            }
+        }
+        if ($oppsCreated > 0) {
+            $oppsDoc = $oppsDoc === null ? ['version' => 1, 'items' => []] : $oppsDoc;
+            $oppsDoc['items'] = array_values($opps);
+            $filesChanged++;
+            $recordsChanged += $oppsCreated;
+            echo sprintf("  %s/sale_sail_opportunities.json: %d record(s)%s\n", $tenantId, $oppsCreated, $dryRun ? ' (dry run)' : '');
+            if (!$dryRun && !$writeDoc($oppsPath, $oppsDoc)) {
+                $errors[] = "Could not write: {$oppsPath}";
+            }
+        }
+    }
+
+    // --- Mail messages: remove legacy approval status/metadata ---
+    if ($mailDoc !== null) {
+        $mailItems = is_array($mailDoc['items'] ?? null) ? $mailDoc['items'] : [];
+        $mailChanged = 0;
+        foreach ($mailItems as $index => $item) {
             if (!is_array($item)) {
                 continue;
             }
-            $next = $normalise($item);
+            $next = $mailFields($item);
             if ($next !== $item) {
-                $items[$index] = $next;
-                $changed++;
+                $mailItems[$index] = $next;
+                $mailChanged++;
             }
         }
-        if ($changed === 0) {
-            continue;
-        }
-        $doc['items'] = array_values($items);
-        $filesChanged++;
-        $recordsChanged += $changed;
-        echo sprintf("  %s/%s: %d record(s)%s\n", basename($tenantDir), $file, $changed, $dryRun ? ' (dry run)' : '');
-        if ($dryRun) {
-            continue;
-        }
-        $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($encoded === false) {
-            $errors[] = "Could not encode: {$path}";
-            continue;
-        }
-        $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
-        if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
-            @unlink($tmp);
-            $errors[] = "Could not write: {$path}";
+        if ($mailChanged > 0) {
+            $mailDoc['items'] = array_values($mailItems);
+            $filesChanged++;
+            $recordsChanged += $mailChanged;
+            echo sprintf("  %s/sale_sail_mail_messages.json: %d record(s)%s\n", $tenantId, $mailChanged, $dryRun ? ' (dry run)' : '');
+            if (!$dryRun && !$writeDoc($mailPath, $mailDoc)) {
+                $errors[] = "Could not write: {$mailPath}";
+            }
         }
     }
 }
@@ -130,6 +289,9 @@ echo ($dryRun ? 'Migration dry run' : 'Migration complete') . "\n";
 echo "  Tenants scanned: {$tenants}\n";
 echo "  Files changed:   {$filesChanged}\n";
 echo "  Records changed: {$recordsChanged}\n";
+foreach ($warnings as $warning) {
+    fwrite(STDERR, "  Warning: {$warning}\n");
+}
 if ($errors !== []) {
     foreach ($errors as $error) {
         fwrite(STDERR, "  Error: {$error}\n");

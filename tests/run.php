@@ -3223,7 +3223,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(in_array('work_plaza', $enabledDemoPlugins, true), 'demo tenant has Work Plaza plugin enabled');
     ok(in_array('sale_sail', $enabledDemoPlugins, true), 'demo tenant has Sale Sail plugin enabled');
     same(6, count($app->saleSailRepo->leadsForTenant($tenant->id)), 'demo Sale Sail leads including prefilled cold-call test table seeded');
-    same(1, count($app->saleSailRepo->opportunitiesForTenant($tenant->id)), 'demo Sale Sail opportunity seeded');
+    same(2, count($app->saleSailRepo->opportunitiesForTenant($tenant->id)), 'demo Sale Sail opportunities seeded');
     same(3, count($app->saleSailRepo->offersForTenant($tenant->id)), 'demo Sale Sail price offer history and pending approval seeded');
     same(6, count($app->saleSailRepo->companiesForTenant($tenant->id)), 'demo Sale Sail prospect companies seeded');
     $demoSalesRep = $app->usersRepo->findByEmail('demo-sales-rep@northwind.example');
@@ -13620,13 +13620,18 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     ]);
 
     $invalid = expectHttp(fn () => $app->saleSailService->createOffer($repCtx, [
-        'title' => 'X', 'amount' => 'not-a-number', 'currency' => 'ZZZ', 'status' => 'maybe',
+        'title' => 'X', 'amount' => 'not-a-number', 'currency' => 'ZZZ', 'status' => 'maybe', 'offerType' => 'bogus',
     ]), 422, 'validation_failed');
-    ok(isset($invalid->details['fields']['title'], $invalid->details['fields']['amount'], $invalid->details['fields']['currency'], $invalid->details['fields']['status'], $invalid->details['fields']['leadId']), 'offer validation reports field errors');
+    ok(isset($invalid->details['fields']['title'], $invalid->details['fields']['amount'], $invalid->details['fields']['currency'], $invalid->details['fields']['status'], $invalid->details['fields']['offerType'], $invalid->details['fields']['opportunityId'], $invalid->details['fields']['bodyText']), 'offer validation reports field errors');
+    $leadOnly = expectHttp(fn () => $app->saleSailService->createOffer($repCtx, [
+        'title' => 'Lead only offer ' . $tag, 'amount' => 22000, 'currency' => 'GBP',
+        'bodyText' => 'Lead only wording.', 'leadId' => $lead['id'],
+    ]), 422, 'validation_failed');
+    ok(isset($leadOnly->details['fields']['opportunityId']), 'offers require an opportunity');
 
     expectHttp(fn () => $app->saleSailService->createOffer($repCtx, [
         'title' => 'Bypass approval ' . $tag, 'status' => 'prepared', 'amount' => 22000, 'currency' => 'GBP',
-        'bodyText' => 'Bypass wording', 'leadId' => $lead['id'],
+        'bodyText' => 'Bypass wording', 'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'],
     ]), 422, 'validation_failed');
     $first = $app->saleSailService->createOffer($repCtx, [
         'title' => 'Initial offer ' . $tag, 'amount' => 22000, 'currency' => 'GBP',
@@ -13646,6 +13651,8 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same('Revised offer ' . $tag, $second['title']);
     same($opportunity['name'], $second['opportunityName']);
     same('Revised offer wording with out-of-hours cover and quarterly reviews.', $second['bodyText']);
+    same('formal', $second['offerType']);
+    same('Formal offer', $second['offerTypeLabel']);
     $missingSubmit = expectHttp(fn () => $app->saleSailService->submitOffer($repCtx, $second['id']), 422, 'validation_failed');
     ok(isset($missingSubmit->details['fields']['attachments']), 'submitting an offer requires its PDF attachment');
     $badOfferFilePath = $tmp . '/offer-' . $tag . '.txt';
@@ -13679,7 +13686,7 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same($first['id'], $leadDetail['offers'][1]['id']);
     same(22000.0, (float) $leadDetail['offers'][1]['amount']);
     $oppDetail = $app->saleSailService->opportunityShow($repCtx, $opportunity['id']);
-    same(2, count($oppDetail['offers'] ?? []), 'opportunity detail includes offers for its lead even when linked only by lead');
+    same(2, count($oppDetail['offers'] ?? []), 'opportunity detail includes offers linked to the opportunity');
     same($second['id'], $oppDetail['offers'][0]['id']);
     $offerActivities = array_values(array_filter($leadDetail['activities'] ?? [], static fn (array $a): bool => ($a['source'] ?? '') === 'offer'));
     same(2, count($offerActivities), 'recording an offer adds offering activities to the lead timeline');
@@ -13729,7 +13736,7 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
 
     $managerOffer = $app->saleSailService->createOffer($managerCtx, [
         'title' => 'Manager draft ' . $tag, 'amount' => 21000, 'currency' => 'GBP',
-        'bodyText' => 'Manager offer wording for ' . $tag, 'leadId' => $lead['id'],
+        'bodyText' => 'Manager offer wording for ' . $tag, 'leadId' => $lead['id'], 'opportunityId' => $opportunity['id'],
     ]);
     $app->attachmentService->storeBytes($managerCtx, 'sale_sail_offer', $managerOffer['id'], 'manager-offer.pdf', "%PDF-1.4\n% Manager offer\n%%EOF\n", 'Offer PDF');
     $app->saleSailService->submitOffer($managerCtx, $managerOffer['id']);
@@ -13738,6 +13745,18 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same(1, count($app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id'])), 'approved offer keeps its PDF attachment for history');
     $app->saleSailService->deleteOffer($managerCtx, $managerOffer['id']);
     same([], $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id']), 'deleting an offer purges its attachments');
+
+    $preliminaryOffer = $app->saleSailService->createOffer($repCtx, [
+        'title' => 'Preliminary indication ' . $tag, 'amount' => 20000, 'currency' => 'GBP',
+        'offerType' => 'preliminary', 'bodyText' => 'Preliminary wording without PDF.',
+        'opportunityId' => $opportunity['id'],
+    ]);
+    same('preliminary', $preliminaryOffer['offerType']);
+    same('Preliminary offer', $preliminaryOffer['offerTypeLabel']);
+    ok($preliminaryOffer['offerTypeRequiresPdf'] === false, 'preliminary offers do not require a PDF');
+    same('pending_approval', $app->saleSailService->submitOffer($repCtx, $preliminaryOffer['id'])['status'], 'preliminary offer can be submitted without a PDF');
+    same('prepared', $app->saleSailService->approveOffer($managerCtx, $preliminaryOffer['id'], [])['status']);
+    $app->saleSailService->deleteOffer($managerCtx, $preliminaryOffer['id']);
 
     $filtered = $app->saleSailService->offers($repCtx, ['leadId' => $lead['id'], 'opportunityId' => $opportunity['id']]);
     same(2, $filtered['total'], 'offer listing filters by lead and opportunity');
@@ -13760,7 +13779,9 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
 
     $app->saleSailService->deleteOpportunity($repCtx, $opportunity['id']);
     $afterOpp = $app->saleSailRepo->findOffer($adminCtx->tenant->id, $second['id']);
-    ok($afterOpp !== null && $afterOpp->opportunityId === null && $afterOpp->leadId === $lead['id'], 'deleting an opportunity unlinks its offers while keeping lead price history');
+    ok($afterOpp === null, 'deleting an opportunity cascades its offers');
+    same([], $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $second['id']), 'deleting an opportunity purges offer attachments');
+    same([], $app->saleSailService->leadShow($repCtx, $lead['id'])['offers'] ?? [], 'lead price history is empty after opportunity deletion');
     $app->saleSailService->deleteLead($repCtx, $lead['id']);
     $remainingOffers = array_values(array_filter($app->saleSailRepo->offersForTenant($adminCtx->tenant->id), static fn ($offer): bool => $offer->leadId === $lead['id']));
     same([], $remainingOffers, 'deleting a lead removes its unused offers');
@@ -13890,9 +13911,14 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     expectHttp(fn () => $app->saleSailService->opportunityShow($repACtx, $oppB['id']), 404, 'sale_sail_opportunity_not_found');
     $assignedOpp = $app->saleSailService->assignOpportunity($managerCtx, $oppB['id'], ['ownerId' => $repA->id]);
     same($repA->id, $assignedOpp['ownerId']);
+    $offerOppA = $app->saleSailService->createOpportunity($repACtx, [
+        'name' => 'Owner offer opportunity A ' . $tag, 'leadId' => $leadA['id'], 'companyName' => $leadA['companyName'],
+        'contactName' => $leadA['contactName'], 'email' => $leadA['email'], 'stage' => 'qualification',
+        'amount' => 12000, 'currency' => 'GBP', 'ownerId' => $repA->id,
+    ]);
     $offerA = $app->saleSailService->createOffer($repACtx, [
         'title' => 'Owned offer A ' . $tag, 'amount' => 12000, 'currency' => 'GBP',
-        'bodyText' => 'Owned offer wording for ' . $tag, 'leadId' => $leadA['id'],
+        'bodyText' => 'Owned offer wording for ' . $tag, 'opportunityId' => $offerOppA['id'],
     ]);
     expectHttp(fn () => $app->saleSailService->assignLead($managerCtx, $leadA['id'], ['ownerId' => $nonSales->id]), 422, 'validation_failed');
     ok(in_array($offerA['id'], array_column($app->saleSailService->offers($repACtx)['items'], 'id'), true), 'rep sees offers for their own lead');
@@ -13948,8 +13974,13 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     $migrationDir = $tmp . '/migration-' . $tag;
     $tenantDir = $migrationDir . '/tenants/ten_mig';
     mkdir($tenantDir, 0770, true);
+    file_put_contents($tenantDir . '/sale_sail_leads.json', json_encode(['version' => 1, 'items' => [[
+        'id' => 'ssl_legacy', 'tenantId' => 'ten_mig', 'companyName' => 'Legacy Co', 'contactName' => 'Lee Legacy',
+        'email' => 'lee@legacy.example', 'ownerId' => null, 'nextStep' => 'Call back',
+    ]]], JSON_PRETTY_PRINT));
     file_put_contents($tenantDir . '/sale_sail_offers.json', json_encode(['version' => 1, 'items' => [[
-        'id' => 'ssf_legacy', 'tenantId' => 'ten_mig', 'status' => 'draft', 'title' => 'Legacy', 'amount' => 1, 'currency' => 'EUR',
+        'id' => 'ssf_legacy', 'tenantId' => 'ten_mig', 'leadId' => 'ssl_legacy', 'status' => 'draft',
+        'title' => 'Legacy', 'amount' => 1, 'currency' => 'EUR',
     ]]], JSON_PRETTY_PRINT));
     file_put_contents($tenantDir . '/sale_sail_mail_messages.json', json_encode(['version' => 1, 'items' => [[
         'id' => 'sse_legacy', 'tenantId' => 'ten_mig', 'status' => 'pending_approval', 'subject' => 'Legacy',
@@ -13961,8 +13992,13 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     exec($cmd, $migrationOut, $migrationCode);
     same(0, $migrationCode, 'approval migration script exits cleanly');
     $migratedOffers = json_decode((string) file_get_contents($tenantDir . '/sale_sail_offers.json'), true);
+    $migratedOpps = json_decode((string) file_get_contents($tenantDir . '/sale_sail_opportunities.json'), true);
     $migratedMail = json_decode((string) file_get_contents($tenantDir . '/sale_sail_mail_messages.json'), true);
     ok(array_key_exists('submittedById', $migratedOffers['items'][0]) && $migratedOffers['items'][0]['decisionNote'] === '' && array_key_exists('bodyText', $migratedOffers['items'][0]) && $migratedOffers['items'][0]['bodyText'] === '', 'offer approval metadata and wording migrated');
+    same('formal', $migratedOffers['items'][0]['offerType'] ?? null, 'legacy offers receive the default offer type');
+    same(1, count($migratedOpps['items'] ?? []), 'migration creates an opportunity for a lead-only offer');
+    same($migratedOpps['items'][0]['id'] ?? null, $migratedOffers['items'][0]['opportunityId'] ?? null, 'legacy offer is linked to its migrated opportunity');
+    same('ssl_legacy', $migratedOpps['items'][0]['leadId'] ?? null, 'migrated opportunity links the original lead');
     same('draft', $migratedMail['items'][0]['status'], 'legacy pending mail is normalised to draft');
     ok(!array_key_exists('submittedById', $migratedMail['items'][0]) && !array_key_exists('decidedById', $migratedMail['items'][0]) && !array_key_exists('decisionNote', $migratedMail['items'][0]), 'legacy mail approval metadata is removed');
     exec($cmd, $migrationOut2, $migrationCode2);
