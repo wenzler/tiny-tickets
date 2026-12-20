@@ -618,7 +618,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     },
     approveSaleSailOffer: async (id, payload) => {
       approvedOffers.push({ id, payload });
-      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', permissions: { canMarkSent: true, canSupersede: true, canEdit: false, canDelete: false } } : offer) };
+      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } } : offer) };
       return lead.offers.find((offer) => offer.id === id);
     },
     requestChangesSaleSailOffer: async (id, payload) => {
@@ -726,15 +726,21 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     activities: [], converted: false,
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
     offers: [
-      { ...offerBase, id: 'ssf_prepared', title: 'Approved managed desk offer', amount: 25250, status: 'prepared', notes: 'Approved scope.', permissions: { canMarkSent: true, canSupersede: true, canEdit: false, canDelete: false } },
+      { ...offerBase, id: 'ssf_prepared', title: 'Approved managed desk offer', amount: 25250, status: 'prepared', notes: 'Approved scope.', permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } },
       { ...offerBase, id: 'ssf_draft', title: 'Draft managed desk offer', amount: 22000, status: 'draft', notes: 'Draft scope.', attachments: [{ id: 'att_draft_old', filename: 'draft-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], permissions: { canEdit: true, canDelete: true, canSubmit: true } },
     ],
   };
   const oppOfferUploads = [];
+  const oppSentOffers = [];
   stubDataSource({
     getForm: async (name) => forms[name],
     getSaleSailOpportunity: async () => opp,
     uploadAttachment: async (entityType, entityId, file) => { oppOfferUploads.push({ entityType, entityId, file }); return { id: 'att_new', filename: file.name }; },
+    sendSaleSailOffer: async (id) => {
+      oppSentOffers.push(id);
+      opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, status: 'sent', sentAt: '2026-12-20T11:00:00Z', sentByName: 'Dana Rep', recipientEmail: 'priya@harbour.example', mailStatus: 'queued', permissions: { canMarkAccepted: true, canMarkDeclined: true, canSupersede: true } } : offer)) };
+      return opp.offers.find((offer) => offer.id === id);
+    },
     updateSaleSailOffer: async (id, payload) => {
       updatedOffers.push({ id, payload });
       opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, ...payload, amount: payload.amount === undefined ? offer.amount : Number(payload.amount) } : offer)) };
@@ -774,9 +780,14 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   await waitFor(() => deletedAttachments.includes('att_draft_old'));
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_draft"]').textContent.includes('GBP 21,500\.00'));
 
-  document.querySelector('[data-sale-sail-offer-status="sent"]').click();
-  await waitFor(() => updatedOffers.some((row) => row.id === 'ssf_prepared' && row.payload.status === 'sent'));
+  assert.equal(document.querySelector('[data-sale-sail-offer-status="sent"]'), null, 'approved offers do not show a fake Mark sent button');
+  const sendOfferButton = await waitFor(() => document.querySelector('[data-sale-sail-send-offer="ssf_prepared"]'));
+  assert.match(sendOfferButton.textContent, /Send offer/);
+  sendOfferButton.click();
+  await waitFor(() => oppSentOffers.includes('ssf_prepared'));
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_prepared"]').textContent.includes('Sent'));
+  assert.match(document.querySelector('[data-sale-sail-offer="ssf_prepared"]').textContent, /Email queued/);
+  assert.match(document.querySelector('[data-sale-sail-offer="ssf_prepared"] [data-sale-sail-offer-delivery]').textContent, /Emailed to priya@harbour\.example by Dana Rep/);
 
   document.querySelector('[data-sale-sail-delete-offer="ssf_draft"]').click();
   const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
@@ -885,7 +896,7 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
     approveSaleSailOffer: async (id, payload) => {
       approvedOffers.push({ id, payload });
       pendingOffer.status = 'prepared';
-      pendingOffer.permissions = { canMarkSent: true };
+      pendingOffer.permissions = { canSendOffer: true };
       return pendingOffer;
     },
     requestChangesSaleSailOffer: async () => pendingOffer,

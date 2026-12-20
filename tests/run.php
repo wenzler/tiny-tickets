@@ -13731,7 +13731,20 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same('prepared', $approvedOffer['status']);
     same($manager->id, $approvedOffer['decidedById']);
     expectHttp(fn () => $app->saleSailService->updateOffer($repCtx, $second['id'], ['title' => 'Locked title']), 409, 'offer_locked');
-    same('sent', $app->saleSailService->updateOffer($repCtx, $second['id'], ['status' => 'sent'])['status']);
+    expectHttp(fn () => $app->saleSailService->updateOffer($repCtx, $second['id'], ['status' => 'sent']), 409, 'offer_send_required');
+    $sentOffer = $app->saleSailService->sendOffer($repCtx, $second['id']);
+    same('sent', $sentOffer['status']);
+    same($rep->id, $sentOffer['sentById']);
+    ok(!empty($sentOffer['sentMailMessageId']) && !empty($sentOffer['sentMailThreadId']), 'sending the offer records the linked mail message and thread');
+    same('queued', $sentOffer['mailStatus']);
+    $sentMail = $app->saleSailRepo->findMailMessage($adminCtx->tenant->id, (string) $sentOffer['sentMailMessageId']);
+    ok($sentMail !== null, 'approved and sent offer queues a Sale Sail mail message');
+    same([$lead['email']], $sentMail->toEmails, 'offer mail is addressed to the lead contact');
+    same($editedAgain['title'], $sentMail->subject);
+    same($editedAgain['bodyText'], $sentMail->bodyText);
+    $sentMailAttachments = $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_mail_message', $sentMail->id);
+    ok(count($sentMailAttachments) >= 1 && $sentMailAttachments[0]->filename === 'revised-offer.pdf', 'offer PDF is attached to the queued offer mail');
+    expectHttp(fn () => $app->saleSailService->sendOffer($repCtx, $second['id']), 409, 'offer_not_ready_to_send');
     same('accepted', $app->saleSailService->updateOffer($repCtx, $second['id'], ['status' => 'accepted'])['status']);
 
     $managerOffer = $app->saleSailService->createOffer($managerCtx, [
@@ -13743,6 +13756,7 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     expectHttp(fn () => $app->saleSailService->approveOffer($managerCtx, $managerOffer['id'], []), 409, 'offer_self_approval_forbidden');
     same('prepared', $app->saleSailService->approveOffer($adminCtx, $managerOffer['id'], [])['status'], 'another approver can approve a manager-submitted offer');
     same(1, count($app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id'])), 'approved offer keeps its PDF attachment for history');
+    same('sent', $app->saleSailService->sendOffer($managerCtx, $managerOffer['id'])['status'], 'offer owner/manager can send the approved offer email');
     $app->saleSailService->deleteOffer($managerCtx, $managerOffer['id']);
     same([], $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_offer', $managerOffer['id']), 'deleting an offer purges its attachments');
 
@@ -13756,6 +13770,9 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     ok($preliminaryOffer['offerTypeRequiresPdf'] === false, 'preliminary offers do not require a PDF');
     same('pending_approval', $app->saleSailService->submitOffer($repCtx, $preliminaryOffer['id'])['status'], 'preliminary offer can be submitted without a PDF');
     same('prepared', $app->saleSailService->approveOffer($managerCtx, $preliminaryOffer['id'], [])['status']);
+    $sentPreliminary = $app->saleSailService->sendOffer($managerCtx, $preliminaryOffer['id']);
+    same('sent', $sentPreliminary['status'], 'preliminary offer can be sent without a PDF attachment');
+    same([], $app->attachmentsRepo->forEntity($adminCtx->tenant->id, 'sale_sail_mail_message', (string) $sentPreliminary['sentMailMessageId']), 'preliminary offer email has no attachments');
     $app->saleSailService->deleteOffer($managerCtx, $preliminaryOffer['id']);
 
     $filtered = $app->saleSailService->offers($repCtx, ['leadId' => $lead['id'], 'opportunityId' => $opportunity['id']]);

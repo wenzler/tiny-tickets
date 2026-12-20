@@ -1069,6 +1069,15 @@ final class TenantTransferService
                         if (array_key_exists('decidedById', $raw)) {
                             $raw['decidedById'] = $this->mapId($raw['decidedById'], $userMap);
                         }
+                        if (array_key_exists('sentById', $raw)) {
+                            $raw['sentById'] = $this->mapId($raw['sentById'], $userMap);
+                        }
+                        if (array_key_exists('sentMailMessageId', $raw)) {
+                            $raw['sentMailMessageId'] = $sailMap($raw['sentMailMessageId'], $sailIdMaps['saleSailMailMessages']);
+                        }
+                        if (array_key_exists('sentMailThreadId', $raw)) {
+                            $raw['sentMailThreadId'] = $sailMap($raw['sentMailThreadId'], $sailIdMaps['saleSailMailThreads']);
+                        }
                         break;
                     case 'saleSailActivities':
                         if (array_key_exists('leadId', $raw)) {

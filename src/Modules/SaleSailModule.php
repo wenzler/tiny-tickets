@@ -60,6 +60,7 @@ final class SaleSailModule implements ModuleInterface
         $router->delete('/api/sale-sail/offers/{id}', fn (Request $r, array $p) => $controller->deleteOffer($r, $p));
         $router->post('/api/sale-sail/offers/{id}/submit', fn (Request $r, array $p) => $controller->submitOffer($r, $p));
         $router->post('/api/sale-sail/offers/{id}/approve', fn (Request $r, array $p) => $controller->approveOffer($r, $p));
+        $router->post('/api/sale-sail/offers/{id}/send', fn (Request $r, array $p) => $controller->sendOffer($r, $p));
         $router->post('/api/sale-sail/offers/{id}/request-changes', fn (Request $r, array $p) => $controller->requestChangesOffer($r, $p));
 
         $router->get('/api/sale-sail/companies', fn (Request $r, array $p = []) => $controller->companies($r));

@@ -1184,13 +1184,23 @@ final class SaleSailService
         $inputKeys = array_keys($input);
         $statusOnly = $inputKeys !== [] && array_diff($inputKeys, ['status']) === [];
         $targetStatus = strtolower(trim((string) ($input['status'] ?? $existing->status)));
+        if ($targetStatus === '') {
+            $targetStatus = $existing->status;
+        }
         $editableState = in_array($existing->status, ['draft', 'changes_requested'], true);
+        $terminalTransitions = [
+            'prepared' => ['declined', 'superseded'],
+            'sent' => ['accepted', 'declined', 'superseded'],
+            'accepted' => ['superseded'],
+            'declined' => ['superseded'],
+        ];
+        if ($targetStatus === 'sent' && $existing->status !== 'sent') {
+            throw new HttpException(409, 'offer_send_required', 'Send the approved offer email instead of marking the offer sent.');
+        }
         if (!$isApprover && !$editableState) {
-            $approvedTerminal = $statusOnly
-                && in_array($existing->status, ['prepared', 'sent', 'accepted', 'declined'], true)
-                && in_array($targetStatus, ['sent', 'accepted', 'declined', 'superseded'], true);
-            if (!$approvedTerminal) {
-                throw new HttpException(409, 'offer_locked', 'Approved offers are locked; create a new offer version instead of editing this one.');
+            $allowedTerminal = $statusOnly && in_array($targetStatus, $terminalTransitions[$existing->status] ?? [], true);
+            if (!$allowedTerminal) {
+                throw new HttpException(409, 'offer_locked', 'Approved offers are locked; create a new offer version or send the approved offer email instead.');
             }
         }
         if (!$isApprover && array_key_exists('status', $input) && $editableState) {
@@ -1199,12 +1209,8 @@ final class SaleSailService
             }
             $input['status'] = $existing->status;
         }
-        if (!$isApprover && $statusOnly && !in_array($existing->status, ['draft', 'changes_requested'], true)) {
-            // Terminal status transitions are allowed only after approval (prepared/sent/accepted/declined).
-            if (!in_array($existing->status, ['prepared', 'sent', 'accepted', 'declined'], true)
-                || !in_array($targetStatus, ['sent', 'accepted', 'declined', 'superseded'], true)) {
-                throw new HttpException(409, 'offer_locked', 'Only an approved offer can be marked sent, accepted, declined or superseded.');
-            }
+        if ($isApprover && !$editableState && $statusOnly && $targetStatus !== $existing->status && !in_array($targetStatus, $terminalTransitions[$existing->status] ?? [], true)) {
+            throw new HttpException(409, 'offer_locked', 'Only approved offers can move to accepted, declined or superseded.');
         }
         $merged = array_merge($existing->toArray(), $input);
         $errors = [];
@@ -1232,6 +1238,10 @@ final class SaleSailService
             decidedById: $existing->decidedById,
             decidedAt: $existing->decidedAt,
             decisionNote: $existing->decisionNote,
+            sentAt: $existing->sentAt,
+            sentById: $existing->sentById,
+            sentMailMessageId: $existing->sentMailMessageId,
+            sentMailThreadId: $existing->sentMailThreadId,
         );
         $this->repo->saveOffer($offer);
         return $this->offerView($offer, $ctx);
@@ -1311,6 +1321,104 @@ final class SaleSailService
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'approved', $now, $note);
         return $this->offerView($offer, $ctx);
+    }
+
+    /** @return array<string, mixed> */
+    public function sendOffer(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireManage($ctx);
+        $offer = $this->findOfferOrFail($ctx, $id);
+        $this->assertOfferManageable($ctx, $offer);
+        if ($offer->status !== 'prepared') {
+            throw new HttpException(409, 'offer_not_ready_to_send', 'Only an approved offer waiting to be sent can be emailed.');
+        }
+        $sent = $this->queueOfferEmail($ctx, $offer);
+        $now = Dates::now();
+        $offer->status = 'sent';
+        $offer->sentAt = $now;
+        $offer->sentById = $ctx->user->id;
+        $offer->sentMailMessageId = (string) ($sent['id'] ?? '');
+        $offer->sentMailThreadId = (string) ($sent['threadId'] ?? '');
+        $offer->updatedAt = $now;
+        $this->repo->saveOffer($offer);
+        return $this->offerView($offer, $ctx);
+    }
+
+    /** @return array<string, mixed> */
+    private function queueOfferEmail(AuthContextDTO $ctx, SaleSailOfferDTO $offer): array
+    {
+        if ($this->mail === null) {
+            throw new HttpException(500, 'sale_sail_mail_unavailable', 'Sale Sail mail is not available.');
+        }
+        if (mb_strlen(trim($offer->bodyText)) < 2) {
+            throw HttpException::validation(['bodyText' => 'Enter the offer wording before sending it.']);
+        }
+        $opportunity = $offer->opportunityId !== null ? $this->repo->findOpportunity($offer->tenantId, $offer->opportunityId) : null;
+        $lead = $offer->leadId !== null ? $this->repo->findLead($offer->tenantId, $offer->leadId) : null;
+        $recipient = trim((string) ($opportunity?->email ?? ''));
+        if ($recipient === '') {
+            $recipient = trim((string) ($lead?->email ?? ''));
+        }
+        if ($recipient === '') {
+            throw HttpException::validation(['toEmails' => 'Add a contact email on the opportunity or lead before sending this offer.']);
+        }
+        $draft = $this->mail->createDraft($ctx, [
+            'leadId' => $offer->leadId ?? '',
+            'opportunityId' => $offer->opportunityId ?? '',
+            'toEmails' => [$recipient],
+            'subject' => trim($offer->title) !== '' ? $offer->title : 'Offer',
+            'bodyText' => $offer->bodyText,
+            'source' => 'offer',
+        ]);
+        try {
+            foreach ($this->attachments?->payloadsForEntity($offer->tenantId, 'sale_sail_offer', $offer->id) ?? [] as $payload) {
+                $bytes = base64_decode((string) ($payload['contentBase64'] ?? ''), true);
+                if ($bytes === false) {
+                    throw new HttpException(500, 'attachment_integrity_failed', 'An offer attachment failed its integrity check and was not attached.');
+                }
+                $this->attachments?->storeBytes(
+                    $ctx,
+                    'sale_sail_mail_message',
+                    (string) $draft['id'],
+                    (string) ($payload['filename'] ?? 'offer.pdf'),
+                    $bytes,
+                    'Offer attachment'
+                );
+            }
+            return $this->mail->sendMessage($ctx, (string) $draft['id']);
+        } catch (\Throwable $e) {
+            $this->cleanupOfferMailDraft($ctx->tenant->id, (string) ($draft['id'] ?? ''), (string) ($draft['threadId'] ?? ''));
+            throw $e;
+        }
+    }
+
+    private function cleanupOfferMailDraft(string $tenantId, string $messageId, string $threadId): void
+    {
+        if ($messageId === '') {
+            return;
+        }
+        $this->attachments?->purgeForEntity($tenantId, 'sale_sail_mail_message', $messageId);
+        $this->repo->deleteMailMessage($tenantId, $messageId);
+        if ($threadId === '') {
+            return;
+        }
+        $thread = $this->repo->findMailThread($tenantId, $threadId);
+        if ($thread === null) {
+            return;
+        }
+        $remaining = array_values(array_filter(
+            $this->repo->mailMessagesForTenant($tenantId),
+            static fn (\TinyTickets\Dto\SaleSailMailMessageDTO $message): bool => $message->threadId === $threadId
+        ));
+        if ($remaining === []) {
+            $this->repo->deleteMailThread($tenantId, $threadId);
+            return;
+        }
+        usort($remaining, static fn (\TinyTickets\Dto\SaleSailMailMessageDTO $a, \TinyTickets\Dto\SaleSailMailMessageDTO $b): int => strcmp($a->createdAt, $b->createdAt));
+        $thread->messageCount = count($remaining);
+        $thread->lastMessageAt = (string) end($remaining)->createdAt;
+        $thread->updatedAt = Dates::now();
+        $this->repo->saveMailThread($thread);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -4500,9 +4608,31 @@ final class SaleSailService
         } else {
             $row['opportunityName'] = '';
         }
+        $recipientEmail = '';
+        if ($offer->opportunityId !== null) {
+            $opportunityForEmail = $this->repo->findOpportunity($offer->tenantId, $offer->opportunityId);
+            $recipientEmail = trim((string) ($opportunityForEmail?->email ?? ''));
+        }
+        if ($recipientEmail === '' && $offer->leadId !== null) {
+            $leadForEmail = $this->repo->findLead($offer->tenantId, $offer->leadId);
+            $recipientEmail = trim((string) ($leadForEmail?->email ?? ''));
+        }
+        $row['recipientEmail'] = $recipientEmail;
         $row['ownerName'] = $this->ownerName($row['ownerId'] ?? null, $offer->tenantId);
         $row['submittedByName'] = $this->ownerName($offer->submittedById, $offer->tenantId);
         $row['decidedByName'] = $this->ownerName($offer->decidedById, $offer->tenantId);
+        $row['sentByName'] = $this->ownerName($offer->sentById, $offer->tenantId);
+        $mailStatus = null;
+        $mailError = null;
+        if ($offer->sentMailMessageId !== null) {
+            $sentMessage = $this->repo->findMailMessage($offer->tenantId, $offer->sentMailMessageId);
+            if ($sentMessage !== null) {
+                $mailStatus = $sentMessage->status;
+                $mailError = $sentMessage->error;
+            }
+        }
+        $row['mailStatus'] = $mailStatus;
+        $row['mailError'] = $mailError;
         $attachmentRows = [];
         if ($this->attachments !== null) {
             foreach ($this->attachments->itemsForEntity($offer->tenantId, 'sale_sail_offer', $offer->id) as $attachment) {
@@ -4532,7 +4662,7 @@ final class SaleSailService
                 'canApprove' => $isApprover && $offer->status === 'pending_approval'
                     && ($offer->submittedById === null || $offer->submittedById !== $ctx->user->id),
                 'canRequestChanges' => $isApprover && $offer->status === 'pending_approval',
-                'canMarkSent' => ($manageable || $isApprover) && $offer->status === 'prepared',
+                'canSendOffer' => ($manageable || $isApprover) && $offer->status === 'prepared',
                 'canMarkAccepted' => ($manageable || $isApprover) && $offer->status === 'sent',
                 'canMarkDeclined' => ($manageable || $isApprover) && in_array($offer->status, ['prepared', 'sent'], true),
                 'canSupersede' => ($isApprover && in_array($offer->status, ['draft', 'prepared', 'sent', 'accepted', 'declined'], true))

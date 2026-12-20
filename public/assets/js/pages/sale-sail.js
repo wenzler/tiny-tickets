@@ -663,7 +663,7 @@ function offerPermissions(offer, canManage = false) {
     canSubmit: editable,
     canApprove: false,
     canRequestChanges: false,
-    canMarkSent: canManage && status === 'prepared',
+    canSendOffer: canManage && status === 'prepared',
     canMarkAccepted: canManage && status === 'sent',
     canMarkDeclined: canManage && ['prepared', 'sent'].includes(status),
     canSupersede: canManage && ['prepared', 'sent', 'accepted', 'declined'].includes(status),
@@ -680,7 +680,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
     if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-submit-offer="${escapeHtml(offer.id)}" title="Submit for manager approval"><i class="bi bi-send-check me-1" aria-hidden="true"></i>Submit for approval</button>`);
     if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success btn-sm" data-sale-sail-approve-offer="${escapeHtml(offer.id)}" title="Approve offer"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Approve</button>`);
     if (perms.canRequestChanges) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-request-changes-offer="${escapeHtml(offer.id)}" title="Request changes"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Request changes</button>`);
-    if (perms.canMarkSent) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-offer-status="sent" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Mark sent</button>`);
+    if (perms.canSendOffer) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-send-offer="${escapeHtml(offer.id)}" title="Email this approved offer to the customer"><i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>Send offer</button>`);
     if (perms.canMarkAccepted) actions.push(`<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-offer-status="accepted" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Mark accepted</button>`);
     if (perms.canMarkDeclined) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-offer-status="declined" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Mark declined</button>`);
     if (perms.canSupersede) actions.push(`<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-status="superseded" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Supersede</button>`);
@@ -689,6 +689,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
     const approvalBits = [];
     if (offer.submittedByName) approvalBits.push(`Submitted by ${escapeHtml(offer.submittedByName)}${offer.submittedAt ? ` · ${safeDate(offer.submittedAt, true)}` : ''}`);
     if (offer.decidedByName) approvalBits.push(`${status === 'changes_requested' ? 'Changes requested' : 'Decided'} by ${escapeHtml(offer.decidedByName)}${offer.decidedAt ? ` · ${safeDate(offer.decidedAt, true)}` : ''}`);
+    if (offer.sentAt) approvalBits.push(`Emailed${offer.recipientEmail ? ` to ${escapeHtml(offer.recipientEmail)}` : ''}${offer.sentByName ? ` by ${escapeHtml(offer.sentByName)}` : ''} · ${safeDate(offer.sentAt, true)}`);
     return `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-offer="${escapeHtml(offer.id)}" data-offer-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
@@ -696,13 +697,15 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
           <span class="fw-semibold">${escapeHtml(offer.title || 'Offer')}</span>
           ${badge(offer.offerTypeLabel || titleCase(offer.offerType || 'formal'), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
           ${badge(titleCase(status || 'draft'), OFFER_STATUS_TONES[status] || 'secondary', 'bi-file-earmark-text')}
+          ${offer.mailStatus ? badge(offer.mailStatus === 'sent' ? 'Email sent' : (offer.mailStatus === 'failed' ? 'Email failed' : 'Email queued'), offer.mailStatus === 'sent' ? 'success' : (offer.mailStatus === 'failed' ? 'danger' : 'warning'), 'bi-envelope-check') : ''}
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
         <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
         ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">Wording:</span> <span style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
         ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
         ${offer.notes ? `<div class="small text-body-secondary mt-1" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
-        ${approvalBits.length ? `<div class="small text-body-secondary mt-1">${approvalBits.join(' · ')}</div>` : ''}
+        ${offer.mailError ? `<div class="alert alert-danger py-1 px-2 small mt-1 mb-0" role="alert" data-sale-sail-offer-mail-error>Email delivery failed: ${escapeHtml(offer.mailError)}</div>` : ''}
+        ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' · ')}</div>` : ''}
         ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
         <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.ownerId === null ? ' · Unassigned' : (offer.ownerName ? ` · Owner ${escapeHtml(offer.ownerName)}` : '')}${offer.leadLabel && !leadId ? ` · ${escapeHtml(offer.leadLabel)}` : ''}</div>
       </div>
@@ -754,9 +757,12 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
   shell.contentEl.querySelectorAll('[data-sale-sail-approve-offer]').forEach((btn) => btn.addEventListener('click', () => {
     const offer = byId.get(btn.getAttribute('data-sale-sail-approve-offer'));
     if (!offer) return;
+    const recipientNote = offer.recipientEmail
+      ? ` Once approved, the owner can send this offer email with its wording and PDF attachment to ${offer.recipientEmail}.`
+      : ' No contact email is set on the lead/opportunity yet — add one before sending the offer email.';
     openApprovalDecisionModal({
       title: `Approve offer — ${offer.title || 'Price offer'}`,
-      intro: `Approve ${money(offer.amount, offer.currency)} for ${offer.opportunityName || offer.leadLabel || 'this lead'}? The owner can then send/finalise the offer.`,
+      intro: `Approve ${money(offer.amount, offer.currency)} for ${offer.opportunityName || offer.leadLabel || 'this lead'}?${recipientNote}`,
       noteLabel: 'Approval note',
       requireNote: false,
       submitLabel: 'Approve offer',
@@ -800,6 +806,19 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
       showError(error, 'Download failed');
     } finally {
       button.disabled = false;
+    }
+  }));
+  shell.contentEl.querySelectorAll('[data-sale-sail-send-offer]').forEach((btn) => btn.addEventListener('click', async () => {
+    const offer = byId.get(btn.getAttribute('data-sale-sail-send-offer'));
+    if (!offer) return;
+    btn.disabled = true;
+    try {
+      await dataSource.sendSaleSailOffer(offer.id);
+      toast(`Offer email queued for delivery${offer.recipientEmail ? ` to ${offer.recipientEmail}` : ''}.`, { type: 'success', title: 'Sale Sail offers' });
+      await redraw();
+    } catch (error) {
+      btn.disabled = false;
+      showError(error, 'Offer not sent');
     }
   }));
   shell.contentEl.querySelectorAll('[data-sale-sail-offer-status]').forEach((btn) => btn.addEventListener('click', async () => {

@@ -180,6 +180,12 @@ final class SaleSailController
         return Response::json(['data' => $this->saleSail->approveOffer($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
+    public function sendOffer(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->saleSail->sendOffer($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function requestChangesOffer(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();

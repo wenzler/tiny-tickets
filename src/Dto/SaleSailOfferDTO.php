@@ -28,6 +28,10 @@ final class SaleSailOfferDTO
         public ?string $decidedAt = null,
         public string $decisionNote = '',
         public string $offerType = 'formal',
+        public ?string $sentAt = null,
+        public ?string $sentById = null,
+        public ?string $sentMailMessageId = null,
+        public ?string $sentMailThreadId = null,
     ) {
     }
 
@@ -54,6 +58,10 @@ final class SaleSailOfferDTO
             $n('decidedAt'),
             (string) ($data['decisionNote'] ?? ''),
             strtolower(trim((string) ($data['offerType'] ?? 'formal'))) ?: 'formal',
+            $n('sentAt'),
+            $n('sentById'),
+            $n('sentMailMessageId'),
+            $n('sentMailThreadId'),
         );
     }
 
@@ -79,6 +87,10 @@ final class SaleSailOfferDTO
             'decidedAt' => $this->decidedAt,
             'decisionNote' => $this->decisionNote,
             'offerType' => $this->offerType,
+            'sentAt' => $this->sentAt,
+            'sentById' => $this->sentById,
+            'sentMailMessageId' => $this->sentMailMessageId,
+            'sentMailThreadId' => $this->sentMailThreadId,
         ];
     }
 }

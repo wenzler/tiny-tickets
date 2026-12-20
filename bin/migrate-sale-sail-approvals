@@ -102,6 +102,10 @@ $offerFields = static function (array $row, string $defaultOfferType, array $off
     $row['decidedAt'] ??= null;
     $row['decisionNote'] ??= '';
     $row['bodyText'] ??= '';
+    $row['sentAt'] ??= null;
+    $row['sentById'] ??= null;
+    $row['sentMailMessageId'] ??= null;
+    $row['sentMailThreadId'] ??= null;
     $currentType = strtolower(trim((string) ($row['offerType'] ?? '')));
     if ($currentType === '' || ($offerTypes !== [] && !in_array($currentType, $offerTypes, true))) {
         $row['offerType'] = $defaultOfferType;
