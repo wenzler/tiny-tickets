@@ -7,7 +7,8 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
-const { renderBadge, renderChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, renderCard, renderSkeletonLines, renderLoadingCard, renderAlert, infoRow } = await import('../../public/assets/js/ui/components.js');
+const { renderBadge, renderChip, renderLinkChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, renderCard, renderSkeletonLines, renderLoadingCard, renderAlert, infoRow } = await import('../../public/assets/js/ui/components.js');
+const { metaLabel } = await import('../../public/assets/js/ui/meta.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanizeKey } = await import('../../public/assets/js/ui/formatters.js');
 const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shapes.js');
@@ -330,4 +331,32 @@ test('shared card, skeleton and alert primitives escape titles and preserve data
   assert.match(alert, /alert-warning/);
   assert.match(alert, /data-test-alert=""/);
   assert.match(alert, /Check <strong>this<\/strong>/);
+});
+
+test('metadata labels and form metadata resolve through locale catalogs', () => {
+  store.state.meta = {
+    ...store.state.meta,
+    roles: [{ id: 'core:master_administrator', label: 'Master Administrator', labelKey: 'metadata.roles.core_master_administrator' }],
+    categories: [{ id: 'hardware', label: 'Hardware', subcategories: [{ id: 'laptop-desktop', label: 'Laptop / desktop', labelKey: 'metadata.subcategories.hardware.laptop_desktop' }] }],
+  };
+  setLocale('de', { persist: false });
+  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Master-Administrator');
+  assert.equal(t('form.change.title'), 'Änderungsantrag');
+  setLocale('ru', { persist: false });
+  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Главный администратор');
+  assert.equal(t('form.asset.f.environment.label'), 'Среда');
+  setLocale('en', { persist: false });
+  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Master Administrator');
+});
+
+test('link chip component renders safe anchors with shared markup and data attributes', () => {
+  const html = renderLinkChip({ href: '#/projects/p1', label: 'Project <One>', icon: 'bi-kanban', className: 'is-active', dataAttrs: { 'data-test-link': '1' } });
+  assert.match(html, /^<a /);
+  assert.match(html, /class="tt-chip text-decoration-none is-active"/);
+  assert.match(html, /href="#\/projects\/p1"/);
+  assert.match(html, /data-test-link="1"/);
+  assert.match(html, /Project &lt;One&gt;/);
+  const content = renderLinkChip({ href: '#/x', contentHtml: '<i class="bi bi-x"></i>Go', title: 'Tip' });
+  assert.match(content, /<i class="bi bi-x"><\/i>Go/);
+  assert.match(content, /title="Tip"/);
 });

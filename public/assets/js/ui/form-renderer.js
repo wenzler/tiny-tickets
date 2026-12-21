@@ -192,7 +192,10 @@ export class FormRenderer {
       ));
     } else if (field.optionsSource === 'subcategories') {
       const parent = this.meta.categories && this.meta.categories.find((category) => category.id === this.values[field.parentField]);
-      raw = (parent && Array.isArray(parent.subcategories) ? parent.subcategories : []).map((sub) => ({ value: sub.id, label: sub.label }));
+      raw = (parent && Array.isArray(parent.subcategories) ? parent.subcategories : []).map((sub) => ({
+        value: sub.id,
+        label: sub.labelKey ? (tOptional(sub.labelKey) ?? sub.label) : sub.label,
+      }));
     } else if (field.optionsSource === 'groups') {
       raw = (this.meta.groups || []).map((group) => ({
         value: group.id,
@@ -210,7 +213,7 @@ export class FormRenderer {
     } else if (field.optionsSource === 'roles') {
       raw = (this.meta.roles || []).map((role) => ({
         value: role.id,
-        label: role.label,
+        label: role.labelKey ? (tOptional(role.labelKey) ?? role.label) : role.label,
         permission: role.permission || null,
         raw: role,
       }));
@@ -228,6 +231,7 @@ export class FormRenderer {
             if (!label) label = item.name ?? String(item.id ?? item.value);
             if (item.active === false) label += ' (inactive)';
             if (item.labelMessageKey) label = t(item.labelMessageKey);
+            else if (item.labelKey) label = tOptional(item.labelKey) ?? label;
             return {
               value: item.id ?? item.value,
               label,

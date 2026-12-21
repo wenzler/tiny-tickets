@@ -12,7 +12,7 @@ import {
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import { openModal } from '../ui/modal.js';
 import { confirmDialog } from '../core/dom.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
 
 function drawerCard(drawer) {
   const counts = drawer.counts || {};
@@ -38,7 +38,7 @@ function drawerCard(drawer) {
           ${drawer.permissions?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New document</button>` : ''}
         </div>
       </div>
-      ${(drawer.recentPages || []).length ? `<div class="mt-3"><div class="small text-body-secondary text-uppercase mb-1">Recently updated</div><div class="d-flex flex-wrap gap-2">${(drawer.recentPages || []).slice(0, 5).map((page) => `<a class="tt-chip text-decoration-none" href="#/drawer/pages/${encodeURIComponent(page.id)}"><i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(page.title)}</a>`).join('')}</div></div>` : ''}
+      ${(drawer.recentPages || []).length ? `<div class="mt-3"><div class="small text-body-secondary text-uppercase mb-1">Recently updated</div><div class="d-flex flex-wrap gap-2">${(drawer.recentPages || []).slice(0, 5).map((page) => renderLinkChip({ href: `#/drawer/pages/${encodeURIComponent(page.id)}`, contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(page.title)}` })).join('')}</div></div>` : ''}
     </div>
   </article>`;
 }

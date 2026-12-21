@@ -15,7 +15,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 import { formatShortDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -219,11 +219,11 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
       </div>
       <div class="tt-filter tt-filter-grow"><label>Artifacts</label><div class="d-flex flex-wrap gap-2 pt-1">
         ${badge(`${records.length} record${records.length === 1 ? '' : 's'}`, 'primary', 'bi-archive')}
-        ${filterSprintId ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear sprint filter</a>` : ''}
+        ${filterSprintId ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(project.id)}/ceremonies/records`, contentHtml: `<i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear sprint filter` })}` : ''}
       </div></div>
     ` })}
     ${records.length ? `<div class="tt-record-layout">
-      <aside aria-label="Ceremony record list"><section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-archive" aria-hidden="true"></i>Records <span class="tt-chip">${escapeHtml(String(records.length))}</span></h2><p class="tt-card-subtitle">Select a record to inspect the read-only artifact.</p></div></div><div class="tt-card-body">${listHtml}</div></section></aside>
+      <aside aria-label="Ceremony record list"><section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-archive" aria-hidden="true"></i>Records ${renderChip({ label: String(records.length) })}</h2><p class="tt-card-subtitle">Select a record to inspect the read-only artifact.</p></div></div><div class="tt-card-body">${listHtml}</div></section></aside>
       <div class="tt-record-detail">${selectedRecord ? artifactHtml(selectedRecord) : emptyBlock('bi-archive', 'Select a record', 'Choose a ceremony record from the list.')}</div>
     </div>` : `<div class="tt-card"><div class="tt-card-body">${listHtml}</div></div>`}`;
 

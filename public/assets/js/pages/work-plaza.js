@@ -192,7 +192,7 @@ export async function renderWorkPlazaPage(navCtx) {
       <article class="tt-card h-100" data-plaza-offering="${escapeHtml(item.id)}">
         <div class="tt-card-body d-flex flex-column h-100">
           <div class="d-flex align-items-center gap-2 mb-2">
-            <span class="tt-stat-icon" style="--stat-color: var(--bs-${escapeHtml(item.color || 'primary')});width:38px;height:38px;"><i class="bi ${escapeHtml(item.icon || 'bi-box-seam')}" aria-hidden="true"></i></span>
+            <span class="tt-stat-icon tt-stat-icon--item" style="--stat-color: var(--bs-${escapeHtml(item.color || 'primary')});"><i class="bi ${escapeHtml(item.icon || 'bi-box-seam')}" aria-hidden="true"></i></span>
             <div><div class="small text-body-secondary">${escapeHtml(humanizeKey(item.category || 'other'))}</div><h2 class="h6 fw-bold mb-0">${escapeHtml(item.name)}</h2></div>
           </div>
           <p class="small text-body-secondary flex-grow-1">${escapeHtml(item.description || '')}</p>
@@ -238,7 +238,7 @@ export async function renderWorkPlazaPage(navCtx) {
       ${categories.length ? `<div class="row g-3" data-plaza-category-grid>${categories.map((c) => `<div class="col-sm-6 col-xl-4">
         <a class="tt-card h-100 d-block text-decoration-none text-reset" href="${plazaHref({ category: c.id })}" data-plaza-category="${escapeHtml(c.id)}">
           <div class="tt-card-body">
-            <span class="tt-stat-icon mb-3" style="--stat-color: var(--bs-${escapeHtml(c.color || 'primary')});width:44px;height:44px;font-size:1.1rem;"><i class="bi ${escapeHtml(c.icon || 'bi-tag')}" aria-hidden="true"></i></span>
+            <span class="tt-stat-icon tt-stat-icon--md mb-3" style="--stat-color: var(--bs-${escapeHtml(c.color || 'primary')});"><i class="bi ${escapeHtml(c.icon || 'bi-tag')}" aria-hidden="true"></i></span>
             <h2 class="h6 fw-bold mb-1">${escapeHtml(c.label || c.id)}</h2>
             <p class="small text-body-secondary mb-0">${escapeHtml(c.description || '')}</p>
           </div>
@@ -354,7 +354,7 @@ export async function renderWorkPlazaPage(navCtx) {
     }
     host.innerHTML = `<div class="tt-change-list">${filtered.map((a) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(a.id)}" data-plaza-help-open="${escapeHtml(a.id)}">
       <div class="tt-change-card-top">
-        <div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-chip">${escapeHtml(humanizeKey(a.category || 'other'))}</span><span class="small text-body-secondary">${escapeHtml(a.reference || '')}</span></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">${renderChip({ label: humanizeKey(a.category || 'other') })}<span class="small text-body-secondary">${escapeHtml(a.reference || '')}</span></div>
         <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
       </div>
       <div class="tt-change-card-title">${escapeHtml(a.title)}</div>

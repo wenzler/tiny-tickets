@@ -6,7 +6,8 @@
       "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles.",
       "rank": 60,
       "color": "danger",
-      "permission": "core:admin.tenants"
+      "permission": "core:admin.tenants",
+      "labelKey": "metadata.roles.core_master_administrator"
     },
     {
       "id": "core:tenant_administrator",
@@ -14,7 +15,8 @@
       "description": "Administers one tenant: users, teams, authentication, workspace settings, app enablement, messaging and grants workspace roles. Only master and tenant administrators access Administration.",
       "rank": 50,
       "color": "primary",
-      "permission": "core:admin.users"
+      "permission": "core:admin.users",
+      "labelKey": "metadata.roles.core_tenant_administrator"
     },
     {
       "id": "app:tiny_tickets:change_manager",
@@ -22,7 +24,8 @@
       "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",
       "rank": 42,
       "color": "danger",
-      "permission": "app:tiny_tickets:changes.approve"
+      "permission": "app:tiny_tickets:changes.approve",
+      "labelKey": "metadata.roles.app_tiny_tickets_change_manager"
     },
     {
       "id": "app:tiny_tickets:problem_manager",
@@ -30,14 +33,16 @@
       "description": "Owns the problem process, closes problems and publishes known errors.",
       "rank": 41,
       "color": "danger",
-      "permission": "app:tiny_tickets:problems.close"
+      "permission": "app:tiny_tickets:problems.close",
+      "labelKey": "metadata.roles.app_tiny_tickets_problem_manager"
     },
     {
       "id": "app:tiny_tickets:incident_manager",
       "label": "Incident Manager",
       "description": "Sees every incident in the tenant, declares and commands major incidents, manages configuration items, routing rules and groups, and can review the email outbox.",
       "rank": 40,
-      "color": "info"
+      "color": "info",
+      "labelKey": "metadata.roles.app_tiny_tickets_incident_manager"
     },
     {
       "id": "app:sale_sail:sales_manager",
@@ -45,7 +50,8 @@
       "description": "Owns the sale pipeline team view: sees and assigns all tenant Sale Sail records, approves rep-prepared offers and requests changes, reviews conversion and forecast reports, and converts qualified leads into Tiny Tickets customers, contacts and draft contracts.",
       "rank": 40,
       "color": "primary",
-      "permission": "app:sale_sail:transfer"
+      "permission": "app:sale_sail:transfer",
+      "labelKey": "metadata.roles.app_sale_sail_sales_manager"
     },
     {
       "id": "app:tiny_tickets:service_request_manager",
@@ -53,7 +59,8 @@
       "description": "Manages the service request catalogue, approves and closes service requests.",
       "rank": 39,
       "color": "danger",
-      "permission": "app:tiny_tickets:service_requests.approve"
+      "permission": "app:tiny_tickets:service_requests.approve",
+      "labelKey": "metadata.roles.app_tiny_tickets_service_request_manager"
     },
     {
       "id": "app:tiny_tickets:knowledge_manager",
@@ -61,7 +68,8 @@
       "description": "Owns the knowledge process, reviews, publishes and archives KCS articles.",
       "rank": 38,
       "color": "danger",
-      "permission": "app:tiny_tickets:knowledge.publish"
+      "permission": "app:tiny_tickets:knowledge.publish",
+      "labelKey": "metadata.roles.app_tiny_tickets_knowledge_manager"
     },
     {
       "id": "app:tiny_tickets:change_coordinator",
@@ -69,7 +77,8 @@
       "description": "Creates and coordinates changes, submits them for approval and records implementation. Sees every change in full but cannot approve changes.",
       "rank": 36,
       "color": "primary",
-      "permission": "app:tiny_tickets:changes.manage"
+      "permission": "app:tiny_tickets:changes.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_change_coordinator"
     },
     {
       "id": "app:tiny_tickets:problem_coordinator",
@@ -77,7 +86,8 @@
       "description": "Investigates problems, links incidents/changes/CIs and records workarounds and root causes.",
       "rank": 35,
       "color": "primary",
-      "permission": "app:tiny_tickets:problems.manage"
+      "permission": "app:tiny_tickets:problems.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_problem_coordinator"
     },
     {
       "id": "app:tiny_tickets:service_request_coordinator",
@@ -85,7 +95,8 @@
       "description": "Coordinates service-request queues: starts, assigns and fulfils requests in their support queues.",
       "rank": 33,
       "color": "primary",
-      "permission": "app:tiny_tickets:service_requests.manage"
+      "permission": "app:tiny_tickets:service_requests.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_service_request_coordinator"
     },
     {
       "id": "app:tiny_tickets:support_agent",
@@ -93,7 +104,8 @@
       "description": "Frontline support engineer/agent: works incidents and service requests assigned to them or in their support queues, adds internal/public updates, links CIs and contributes to fulfilment.",
       "rank": 30,
       "color": "primary",
-      "permission": "app:tiny_tickets:tickets.update"
+      "permission": "app:tiny_tickets:tickets.update",
+      "labelKey": "metadata.roles.app_tiny_tickets_support_agent"
     },
     {
       "id": "app:tiny_tickets:knowledge_coordinator",
@@ -101,7 +113,8 @@
       "description": "Creates and edits knowledge articles and KCS drafts.",
       "rank": 32,
       "color": "primary",
-      "permission": "app:tiny_tickets:knowledge.manage"
+      "permission": "app:tiny_tickets:knowledge.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_knowledge_coordinator"
     },
     {
       "id": "app:tiny_tickets:configuration_manager",
@@ -109,7 +122,8 @@
       "description": "Maintains configuration items, services, dependencies, racks/DCIM and CI lifecycle under Service Configuration Management.",
       "rank": 30,
       "color": "primary",
-      "permission": "app:tiny_tickets:assets.manage"
+      "permission": "app:tiny_tickets:assets.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_configuration_manager"
     },
     {
       "id": "app:tiny_tickets:security_manager",
@@ -117,7 +131,8 @@
       "description": "Owns vulnerability management: imports external vulnerability data, reviews matched CI findings and tracks exposure across services.",
       "rank": 31,
       "color": "danger",
-      "permission": "app:tiny_tickets:vulnerabilities.manage"
+      "permission": "app:tiny_tickets:vulnerabilities.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_security_manager"
     },
     {
       "id": "app:tiny_tickets:data_manager",
@@ -125,7 +140,8 @@
       "description": "Head of tenant data management: approves or rejects all submitted data-management changes and owns data governance in the Tiny Tickets workspace. No Administration access.",
       "rank": 34,
       "color": "danger",
-      "permission": "app:tiny_tickets:data.approve"
+      "permission": "app:tiny_tickets:data.approve",
+      "labelKey": "metadata.roles.app_tiny_tickets_data_manager"
     },
     {
       "id": "app:sale_sail:sales_rep",
@@ -133,7 +149,8 @@
       "description": "Works their own Sale Sail leads, opportunities and plain-text mail: records calls, emails and meetings, updates checklist steps, prepares priced offers with wording and PDF for manager approval, sends CRM mail directly, and can transfer a lead to another rep.",
       "rank": 29,
       "color": "success",
-      "permission": "app:sale_sail:manage"
+      "permission": "app:sale_sail:manage",
+      "labelKey": "metadata.roles.app_sale_sail_sales_rep"
     },
     {
       "id": "app:tiny_tickets:data_admin",
@@ -141,21 +158,24 @@
       "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval.",
       "rank": 27,
       "color": "primary",
-      "permission": "app:tiny_tickets:data.manage"
+      "permission": "app:tiny_tickets:data.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_data_admin"
     },
     {
       "id": "app:tiny_tickets:incident_coordinator",
       "label": "Incident Coordinator",
       "description": "Works on incidents assigned to them or routed to their support queues, coordinates major incident command roles and can view configuration items to relate them to incidents.",
       "rank": 26,
-      "color": "success"
+      "color": "success",
+      "labelKey": "metadata.roles.app_tiny_tickets_incident_coordinator"
     },
     {
       "id": "app:tiny_tickets:problem_user",
       "label": "Problem User",
       "description": "Creates and follows problem investigations.",
       "rank": 24,
-      "color": "info"
+      "color": "info",
+      "labelKey": "metadata.roles.app_tiny_tickets_problem_user"
     },
     {
       "id": "core:message_gateway",
@@ -163,14 +183,16 @@
       "description": "Application principal for the mail agent: API tokens pull queued messages and report delivery results.",
       "rank": 22,
       "color": "info",
-      "permission": "core:mail.agent"
+      "permission": "core:mail.agent",
+      "labelKey": "metadata.roles.core_message_gateway"
     },
     {
       "id": "app:tiny_tickets:knowledge_user",
       "label": "Knowledge User",
       "description": "Contributes knowledge articles and views the knowledge base.",
       "rank": 22,
-      "color": "info"
+      "color": "info",
+      "labelKey": "metadata.roles.app_tiny_tickets_knowledge_user"
     },
     {
       "id": "app:sale_sail:inbound_agent",
@@ -178,7 +200,8 @@
       "description": "Application principal for the inbound mail agent: posts captured emails to Sale Sail where they become lead activities or new isolated leads.",
       "rank": 22,
       "color": "info",
-      "permission": "app:sale_sail:inbound.receive"
+      "permission": "app:sale_sail:inbound.receive",
+      "labelKey": "metadata.roles.app_sale_sail_inbound_agent"
     },
     {
       "id": "app:tiny_tickets:ci_discovery",
@@ -186,14 +209,16 @@
       "description": "Application role for CI discovery/autoregistration tokens. Tokens restrict access to registering new CIs or registering and updating any CI.",
       "rank": 20,
       "color": "info",
-      "permission": "app:tiny_tickets:ci.updateAny"
+      "permission": "app:tiny_tickets:ci.updateAny",
+      "labelKey": "metadata.roles.app_tiny_tickets_ci_discovery"
     },
     {
       "id": "app:tiny_tickets:service_requester",
       "label": "Service Requester",
       "description": "Self-service user who can report incidents and follow up on their own tickets.",
       "rank": 10,
-      "color": "secondary"
+      "color": "secondary",
+      "labelKey": "metadata.roles.app_tiny_tickets_service_requester"
     },
     {
       "id": "app:scope_crepe:project_manager",
@@ -201,7 +226,8 @@
       "description": "Owns delivery projects: configures methodology, work items, sprints, roadmap and team membership.",
       "rank": 37,
       "color": "primary",
-      "permission": "app:scope_crepe:projects.manage"
+      "permission": "app:scope_crepe:projects.manage",
+      "labelKey": "metadata.roles.app_scope_crepe_project_manager"
     },
     {
       "id": "app:scope_crepe:project_coordinator",
@@ -209,7 +235,8 @@
       "description": "Plans sprints, facilitates standups and sprint reviews and keeps delivery work items moving.",
       "rank": 31,
       "color": "primary",
-      "permission": "app:scope_crepe:projects.ceremonies"
+      "permission": "app:scope_crepe:projects.ceremonies",
+      "labelKey": "metadata.roles.app_scope_crepe_project_coordinator"
     },
     {
       "id": "app:scope_crepe:project_member",
@@ -217,7 +244,8 @@
       "description": "Updates assigned work items, comments and posts daily standup updates.",
       "rank": 21,
       "color": "success",
-      "permission": "app:scope_crepe:projects.work"
+      "permission": "app:scope_crepe:projects.work",
+      "labelKey": "metadata.roles.app_scope_crepe_project_member"
     },
     {
       "id": "app:scope_crepe:project_product_owner",
@@ -225,7 +253,8 @@
       "description": "Prioritises the project backlog and roadmap and runs project planning and review ceremonies.",
       "rank": 34,
       "color": "info",
-      "permission": "app:scope_crepe:projects.ceremonies"
+      "permission": "app:scope_crepe:projects.ceremonies",
+      "labelKey": "metadata.roles.app_scope_crepe_project_product_owner"
     },
     {
       "id": "app:doc_drawer:drawer_admin",
@@ -233,7 +262,8 @@
       "description": "Owns a Doc Drawer space: manages drawer settings, pages, files and (later) approval of restricted content.",
       "rank": 36,
       "color": "danger",
-      "permission": "app:doc_drawer:drawer.manage"
+      "permission": "app:doc_drawer:drawer.manage",
+      "labelKey": "metadata.roles.app_doc_drawer_drawer_admin"
     },
     {
       "id": "app:doc_drawer:drawer_publisher",
@@ -241,7 +271,8 @@
       "description": "Creates and edits drafts, reviews submissions and approves/publishes documents in assigned drawers.",
       "rank": 33,
       "color": "primary",
-      "permission": "app:doc_drawer:drawer.publish"
+      "permission": "app:doc_drawer:drawer.publish",
+      "labelKey": "metadata.roles.app_doc_drawer_drawer_publisher"
     },
     {
       "id": "app:doc_drawer:drawer_reviewer",
@@ -249,7 +280,8 @@
       "description": "Reviews submitted document revisions and requests changes or comments in assigned drawers.",
       "rank": 28,
       "color": "info",
-      "permission": "app:doc_drawer:drawer.review"
+      "permission": "app:doc_drawer:drawer.review",
+      "labelKey": "metadata.roles.app_doc_drawer_drawer_reviewer"
     },
     {
       "id": "app:doc_drawer:drawer_author",
@@ -257,7 +289,8 @@
       "description": "Creates and edits draft documents, uploads files and images in assigned drawers.",
       "rank": 24,
       "color": "success",
-      "permission": "app:doc_drawer:drawer.edit"
+      "permission": "app:doc_drawer:drawer.edit",
+      "labelKey": "metadata.roles.app_doc_drawer_drawer_author"
     },
     {
       "id": "app:doc_drawer:drawer_reader",
@@ -265,7 +298,8 @@
       "description": "Reads documents and files in assigned restricted drawers; tenant-public drawers are readable by every tenant user.",
       "rank": 14,
       "color": "secondary",
-      "permission": "app:doc_drawer:drawer.view"
+      "permission": "app:doc_drawer:drawer.view",
+      "labelKey": "metadata.roles.app_doc_drawer_drawer_reader"
     },
     {
       "id": "app:work_plaza:offering_owner",
@@ -273,7 +307,8 @@
       "description": "Maintains the Work Plaza catalogue offerings they own: forms, pricing lines (token or currency), billing cadence, removal mapping and lifecycle. Cannot manage others offerings or reassign ownership; changes go through the shared data approval workflow.",
       "rank": 29,
       "color": "primary",
-      "permission": "app:tiny_tickets:service_catalog.manageOwn"
+      "permission": "app:tiny_tickets:service_catalog.manageOwn",
+      "labelKey": "metadata.roles.app_work_plaza_offering_owner"
     },
     {
       "id": "app:work_plaza:product_manager",
@@ -281,7 +316,8 @@
       "description": "Reviews and corrects Work Plaza user product/subscription inventory entries, including quantities and stale or ghost entries left by external product removal.",
       "rank": 25,
       "color": "info",
-      "permission": "app:work_plaza:products.manage"
+      "permission": "app:work_plaza:products.manage",
+      "labelKey": "metadata.roles.app_work_plaza_product_manager"
     },
     {
       "id": "app:tiny_tickets:privacy_officer",
@@ -289,7 +325,8 @@
       "description": "Handles GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows.",
       "rank": 36,
       "color": "success",
-      "permission": "app:tiny_tickets:privacy.manage"
+      "permission": "app:tiny_tickets:privacy.manage",
+      "labelKey": "metadata.roles.app_tiny_tickets_privacy_officer"
     },
     {
       "id": "app:sale_sail:mail_agent",
@@ -297,7 +334,8 @@
       "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments.",
       "rank": 22,
       "color": "info",
-      "permission": "app:sale_sail:mail.agent"
+      "permission": "app:sale_sail:mail.agent",
+      "labelKey": "metadata.roles.app_sale_sail_mail_agent"
     }
   ]
 }

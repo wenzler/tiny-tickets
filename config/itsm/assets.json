@@ -5,63 +5,72 @@
       "label": "Service",
       "description": "A business or IT service delivered to users or other services.",
       "color": "info",
-      "icon": "bi-diagram-3"
+      "icon": "bi-diagram-3",
+      "labelKey": "domain.asset.type.service"
     },
     {
       "id": "software",
       "label": "Software / application",
       "description": "An application, platform or licensed software product.",
       "color": "primary",
-      "icon": "bi-window-stack"
+      "icon": "bi-window-stack",
+      "labelKey": "domain.asset.type.software"
     },
     {
       "id": "server",
       "label": "Server / infrastructure",
       "description": "A physical or virtual server, appliance or hosted compute instance.",
       "color": "warning",
-      "icon": "bi-hdd-rack"
+      "icon": "bi-hdd-rack",
+      "labelKey": "domain.asset.type.server"
     },
     {
       "id": "room",
       "label": "Data centre room",
       "description": "A physical room or data hall containing racks.",
       "color": "info",
-      "icon": "bi-building"
+      "icon": "bi-building",
+      "labelKey": "domain.asset.type.room"
     },
     {
       "id": "rack",
       "label": "Rack / cabinet",
       "description": "A rack with fixed unit capacity inside a room, containing servers and switches.",
       "color": "secondary",
-      "icon": "bi-hdd-rack-fill"
+      "icon": "bi-hdd-rack-fill",
+      "labelKey": "domain.asset.type.rack"
     },
     {
       "id": "network",
       "label": "Network",
       "description": "A network segment/VLAN with subnet and site attributes.",
       "color": "primary",
-      "icon": "bi-diagram-2"
+      "icon": "bi-diagram-2",
+      "labelKey": "domain.asset.type.network"
     },
     {
       "id": "switch",
       "label": "Network switch",
       "description": "A rack-mounted switch providing network interfaces/ports.",
       "color": "warning",
-      "icon": "bi-ethernet"
+      "icon": "bi-ethernet",
+      "labelKey": "domain.asset.type.switch"
     },
     {
       "id": "database",
       "label": "Database / data store",
       "description": "A database instance or managed data store.",
       "color": "primary",
-      "icon": "bi-database"
+      "icon": "bi-database",
+      "labelKey": "domain.asset.type.database"
     },
     {
       "id": "application",
       "label": "Application / workload",
       "description": "A logical application or workload deployed on infrastructure.",
       "color": "info",
-      "icon": "bi-window"
+      "icon": "bi-window",
+      "labelKey": "domain.asset.type.application"
     }
   ],
   "assetLifecycleStatuses": [
@@ -70,28 +79,32 @@
       "label": "Planned",
       "description": "Designed or being built; not yet in production.",
       "color": "info",
-      "icon": "bi-calendar-plus"
+      "icon": "bi-calendar-plus",
+      "labelKey": "domain.asset.lifecycle.planned"
     },
     {
       "id": "active",
       "label": "Active",
       "description": "In production and available for use.",
       "color": "success",
-      "icon": "bi-check-circle-fill"
+      "icon": "bi-check-circle-fill",
+      "labelKey": "domain.asset.lifecycle.active"
     },
     {
       "id": "maintenance",
       "label": "In maintenance",
       "description": "Temporarily under maintenance or change.",
       "color": "warning",
-      "icon": "bi-tools"
+      "icon": "bi-tools",
+      "labelKey": "domain.asset.lifecycle.maintenance"
     },
     {
       "id": "decommissioned",
       "label": "Decommissioned",
       "description": "Retired from service. History and incident links are kept, but it cannot be selected for new links.",
       "color": "secondary",
-      "icon": "bi-archive-fill"
+      "icon": "bi-archive-fill",
+      "labelKey": "domain.asset.lifecycle.decommissioned"
     }
   ],
   "criticalities": [
@@ -99,129 +112,156 @@
       "id": "critical",
       "label": "Critical",
       "color": "danger",
-      "icon": "bi-fire"
+      "icon": "bi-fire",
+      "labelKey": "domain.priority.critical"
     },
     {
       "id": "high",
       "label": "High",
       "color": "warning",
-      "icon": "bi-exclamation-triangle"
+      "icon": "bi-exclamation-triangle",
+      "labelKey": "domain.priority.high"
     },
     {
       "id": "medium",
       "label": "Medium",
       "color": "info",
-      "icon": "bi-dash-circle"
+      "icon": "bi-dash-circle",
+      "labelKey": "domain.priority.medium"
     },
     {
       "id": "low",
       "label": "Low",
       "color": "secondary",
-      "icon": "bi-arrow-down-circle"
+      "icon": "bi-arrow-down-circle",
+      "labelKey": "domain.priority.low"
     }
   ],
   "environments": [
     {
       "id": "production",
-      "label": "Production"
+      "label": "Production",
+      "labelKey": "metadata.environments.production"
     },
     {
       "id": "staging",
-      "label": "Staging"
+      "label": "Staging",
+      "labelKey": "metadata.environments.staging"
     },
     {
       "id": "test",
-      "label": "Test / QA"
+      "label": "Test / QA",
+      "labelKey": "metadata.environments.test"
     },
     {
       "id": "development",
-      "label": "Development"
+      "label": "Development",
+      "labelKey": "metadata.environments.development"
     },
     {
       "id": "disaster_recovery",
-      "label": "Disaster recovery"
+      "label": "Disaster recovery",
+      "labelKey": "metadata.environments.disaster_recovery"
     }
   ],
   "licenseTypes": [
     {
       "id": "commercial",
-      "label": "Commercial licence"
+      "label": "Commercial licence",
+      "labelKey": "metadata.licenseTypes.commercial"
     },
     {
       "id": "open_source",
-      "label": "Open source"
+      "label": "Open source",
+      "labelKey": "metadata.licenseTypes.open_source"
     },
     {
       "id": "saas",
-      "label": "SaaS / subscription"
+      "label": "SaaS / subscription",
+      "labelKey": "metadata.licenseTypes.saas"
     },
     {
       "id": "freeware",
-      "label": "Freeware"
+      "label": "Freeware",
+      "labelKey": "metadata.licenseTypes.freeware"
     },
     {
       "id": "internal",
-      "label": "Internal / in-house"
+      "label": "Internal / in-house",
+      "labelKey": "metadata.licenseTypes.internal"
     },
     {
       "id": "other",
-      "label": "Other"
+      "label": "Other",
+      "labelKey": "metadata.licenseTypes.other"
     }
   ],
   "complianceStatuses": [
     {
       "id": "compliant",
       "label": "Compliant",
-      "color": "success"
+      "color": "success",
+      "labelKey": "metadata.complianceStatuses.compliant"
     },
     {
       "id": "non_compliant",
       "label": "Non-compliant",
-      "color": "danger"
+      "color": "danger",
+      "labelKey": "metadata.complianceStatuses.non_compliant"
     },
     {
       "id": "pending",
       "label": "Pending / in assessment",
-      "color": "warning"
+      "color": "warning",
+      "labelKey": "metadata.complianceStatuses.pending"
     },
     {
       "id": "exception",
       "label": "Exception approved",
-      "color": "info"
+      "color": "info",
+      "labelKey": "metadata.complianceStatuses.exception"
     }
   ],
   "assetCategories": [
     {
       "id": "compute",
-      "label": "Compute"
+      "label": "Compute",
+      "labelKey": "metadata.assetCategories.compute"
     },
     {
       "id": "network",
-      "label": "Network"
+      "label": "Network",
+      "labelKey": "metadata.assetCategories.network"
     },
     {
       "id": "storage",
-      "label": "Storage"
+      "label": "Storage",
+      "labelKey": "metadata.assetCategories.storage"
     },
     {
       "id": "facility",
-      "label": "Facility / DCIM"
+      "label": "Facility / DCIM",
+      "labelKey": "metadata.assetCategories.facility"
     },
     {
       "id": "business-service",
-      "label": "Business service"
+      "label": "Business service",
+      "labelKey": "metadata.assetCategories.business_service"
     },
     {
       "id": "application",
-      "label": "Application"
+      "label": "Application",
+      "labelKey": "metadata.assetCategories.application"
     },
     {
       "id": "security",
-      "label": "Security"
+      "label": "Security",
+      "labelKey": "metadata.assetCategories.security"
     },
     {
       "id": "other",
-      "label": "Other"
+      "label": "Other",
+      "labelKey": "metadata.assetCategories.other"
     }
   ]
 }

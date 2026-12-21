@@ -177,7 +177,7 @@ export async function renderDrawerPagePage(navCtx) {
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               ${badge(data.node.restricted ? 'Restricted' : 'Tenant-wide read', data.node.restricted ? 'warning' : 'info', data.node.restricted ? 'bi-lock' : 'bi-people')}
               ${renderDecoration(drawerWorkflowStatusBadge(status))}
-              ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}` })}<span class="tt-chip tt-mono" title="Content hash">${escapeHtml(String(revision.hash || '').slice(0, 10))}</span>` : ''}
+              ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}` })}${renderChip({ className: 'tt-mono', title: 'Content hash', label: String(revision.hash || '').slice(0, 10) })}` : ''}
             </div>
             <h1 class="tt-drawer-doc-title">${escapeHtml(revision?.title || data.node.title)}</h1>
             <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || 'Unknown')} · ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` · ${escapeHtml(revision.message)}` : ''}` : 'No revision recorded'}</div>

@@ -93,7 +93,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'brandColor',
         title: 'Accent colour',
         sortable: false,
-        formatter: (value) => `<span class="d-inline-flex align-items-center gap-2"><span class="d-inline-block rounded-circle" style="width:16px;height:16px;background:${escapeHtml(value)};border:1px solid var(--tt-border-strong);"></span><span class="tt-mono">${escapeHtml(value)}</span></span>`,
+        formatter: (value) => `<span class="d-inline-flex align-items-center gap-2"><span class="tt-color-swatch" style="background:${escapeHtml(value)};"></span><span class="tt-mono">${escapeHtml(value)}</span></span>`,
       },
       {
         field: 'createdLabel',

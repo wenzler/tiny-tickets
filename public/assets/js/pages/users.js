@@ -305,7 +305,7 @@ export async function renderUsersPage(navCtx) {
         const tokens = result.rows || [];
         listEl.innerHTML = tokens.length ? `<div class="list-group">${tokens.map((t) => `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-            <div><div class="fw-semibold">${escapeHtml(t.name)} <span class="tt-chip ms-1">${escapeHtml(apiTokenTypeLabel(t.type))}</span></div>
+            <div><div class="fw-semibold">${escapeHtml(t.name)} ${renderChip({ label: apiTokenTypeLabel(t.type), className: 'ms-1' })}</div>
               <div class="small text-body-secondary">Created ${escapeHtml(formatDateTime(t.createdAt, store.timezone()))} · Last used ${t.lastUsedAt ? escapeHtml(formatDateTime(t.lastUsedAt, store.timezone())) : 'never'}</div></div>
             <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(t.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Revoke</button>
           </div>`).join('')}</div>` : '<div class="text-body-secondary small">No API tokens yet.</div>';

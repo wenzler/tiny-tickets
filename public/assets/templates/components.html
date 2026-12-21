@@ -15,6 +15,14 @@
   </span>
 </template>
 
+<template id="tt-link-chip">
+  <a class="tt-chip text-decoration-none" data-tt-class="rootClass" data-tt-attr="href:href; title:title" data-tt-data-attrs="dataAttrs">
+    <i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i>
+    <span data-tt-text="label" data-tt-if="label"></span>
+    <span data-tt-if="contentHtml" data-tt-slot="contentHtml"></span>
+  </a>
+</template>
+
 <template id="tt-empty-state">
   <div class="tt-empty text-center py-4" data-tt-class="rootClass" data-tt-data-attrs="dataAttrs">
     <i class="bi" data-tt-class="iconClass" aria-hidden="true"></i>

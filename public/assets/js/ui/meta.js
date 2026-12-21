@@ -5,6 +5,7 @@
  * missing.
  */
 import { store } from '../core/store.js';
+import { tOptional } from '../i18n/messages.js';
 
 const OPTION_META_KEYS = {
   asset_locations: 'assetLocations',
@@ -41,7 +42,9 @@ export function humanizeId(value) {
 export function metaLabel(listName, id, fallback = '', { short = false } = {}) {
   if (id === null || id === undefined || id === '') return fallback;
   const entry = metaEntry(listName, id);
-  const label = short ? (entry?.shortLabel ?? entry?.label) : (entry?.label ?? entry?.name);
+  const key = short ? (entry?.shortLabelKey ?? entry?.labelKey) : entry?.labelKey;
+  const translated = key ? tOptional(key) : null;
+  const label = translated ?? (short ? (entry?.shortLabel ?? entry?.label) : (entry?.label ?? entry?.name));
   return String(label || fallback || humanizeId(id) || id);
 }
 
@@ -71,7 +74,8 @@ export function metaSubcategoryLabel(categoryId, subcategoryId, fallback = '') {
   if (!subcategoryId) return fallback;
   const parent = metaEntry('categories', categoryId);
   const sub = (parent?.subcategories || []).find((item) => String(item.id) === String(subcategoryId));
-  return String(sub?.label || fallback || humanizeId(subcategoryId) || subcategoryId);
+  const translated = sub?.labelKey ? tOptional(sub.labelKey) : null;
+  return String(translated ?? sub?.label ?? fallback ?? humanizeId(subcategoryId) ?? subcategoryId);
 }
 
 export function assetOptionLabel(asset) {

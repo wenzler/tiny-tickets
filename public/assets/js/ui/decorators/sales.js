@@ -9,6 +9,7 @@ export function saleSailLeadStatusBadge(row) {
   const status = String(row?.status || 'new');
   return badgeDescriptor({
     label: humanize(status),
+    labelKey: LEAD_STATUS_TONES[status] ? `domain.saleSail.leadStatus.${status}` : null,
     tone: LEAD_STATUS_TONES[status] || 'secondary',
     icon: 'bi-person',
   });
@@ -18,6 +19,7 @@ export function saleSailLeadRatingBadge(row) {
   const rating = String(row?.rating || 'warm');
   return badgeDescriptor({
     label: humanize(rating),
+    labelKey: LEAD_RATING_TONES[rating] ? `domain.saleSail.leadRating.${rating}` : null,
     tone: LEAD_RATING_TONES[rating] || 'secondary',
     icon: 'bi-fire',
   });
@@ -27,6 +29,7 @@ export function saleSailStageBadge(row) {
   const stage = String(row?.stage || 'prospecting');
   return badgeDescriptor({
     label: humanize(stage),
+    labelKey: STAGE_TONES[stage] ? `domain.saleSail.stage.${stage}` : null,
     tone: STAGE_TONES[stage] || 'secondary',
     icon: null,
   });
@@ -36,6 +39,7 @@ export function saleSailOfferStatusBadge(row) {
   const status = String(row?.status || 'draft');
   return badgeDescriptor({
     label: humanize(status),
+    labelKey: OFFER_STATUS_TONES[status] ? `domain.saleSail.offerStatus.${status}` : null,
     tone: OFFER_STATUS_TONES[status] || 'secondary',
     icon: 'bi-file-earmark-text',
   });
@@ -50,6 +54,7 @@ export function saleSailMailStatusBadge(status, labelOverride = null) {
   const key = String(status || 'draft');
   return badgeDescriptor({
     label: labelOverride || humanize(key),
+    labelKey: labelOverride ? null : (MAIL_STATUS_TONES[key] ? `domain.saleSail.mailStatus.${key}` : null),
     tone: MAIL_STATUS_TONES[key] || 'secondary',
     icon: MAIL_STATUS_ICONS[key] || 'bi-envelope',
   });
@@ -57,15 +62,17 @@ export function saleSailMailStatusBadge(status, labelOverride = null) {
 
 export function saleSailOfferMailBadge(mailStatus) {
   const status = String(mailStatus || 'queued');
-  const label = status === 'sent' ? 'Email sent' : (status === 'failed' ? 'Email failed' : 'Email queued');
-  const tone = status === 'sent' ? 'success' : (status === 'failed' ? 'danger' : 'warning');
-  return badgeDescriptor({ label, tone, icon: status === 'sent' ? 'bi-envelope-check' : (status === 'failed' ? 'bi-envelope-exclamation' : 'bi-envelope') });
+  const key = status === 'sent' ? 'sent' : (status === 'failed' ? 'failed' : 'queued');
+  const label = key === 'sent' ? 'Email sent' : (key === 'failed' ? 'Email failed' : 'Email queued');
+  const tone = key === 'sent' ? 'success' : (key === 'failed' ? 'danger' : 'warning');
+  return badgeDescriptor({ label, labelKey: `domain.saleSail.offerMail.${key}`, tone, icon: key === 'sent' ? 'bi-envelope-check' : (key === 'failed' ? 'bi-envelope-exclamation' : 'bi-envelope') });
 }
 
 export function saleSailCompanyStatusBadge(row) {
   const status = String(row?.status || 'active');
   return badgeDescriptor({
     label: humanize(status),
+    labelKey: ['prospect', 'active', 'dormant'].includes(status) ? `domain.saleSail.companyStatus.${status}` : null,
     tone: status === 'active' ? 'success' : (status === 'prospect' ? 'info' : 'secondary'),
     icon: null,
   });
@@ -75,6 +82,7 @@ export function saleSailContractStatusBadge(row) {
   const status = String(row?.status || 'draft');
   return badgeDescriptor({
     label: humanize(status),
+    labelKey: ['draft', 'active', 'expired', 'cancelled'].includes(status) ? `domain.saleSail.contractStatus.${status}` : null,
     tone: status === 'active' ? 'success' : (status === 'draft' ? 'info' : 'secondary'),
     icon: null,
   });

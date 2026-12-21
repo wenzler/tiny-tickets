@@ -185,8 +185,8 @@ export async function renderProjectCeremoniesPage(navCtx) {
       </div>
       <div class="tt-filter tt-filter-grow"><label>Session</label><div class="d-flex flex-wrap gap-2 pt-1">
         ${badge(isRecord ? 'Recorded' : String(status).replace(/_/g, ' '), isRecord ? 'success' : status === 'active' ? 'primary' : 'secondary', isRecord ? 'bi-archive' : 'bi-stars')}
-        <span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(String(definition.defaultMinutes || 30))} min planned</span>
-        <span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))}</span>
+        ${renderChip({ contentHtml: `<i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(String(definition.defaultMinutes || 30))} min planned` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))}` })}
         ${selectedSprint ? `${renderChip({ contentHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(selectedSprint.name)} · ${escapeHtml(formatDate(selectedSprint.startDate))} – ${escapeHtml(formatDate(selectedSprint.endDate))}` })}` : ''}
       </div></div>
     ` })}

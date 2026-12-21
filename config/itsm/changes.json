@@ -5,21 +5,24 @@
       "label": "Standard change",
       "description": "Low-risk, repeatable change following a pre-approved procedure.",
       "color": "success",
-      "icon": "bi-check2-circle"
+      "icon": "bi-check2-circle",
+      "labelKey": "domain.change.type.standard"
     },
     {
       "id": "normal",
       "label": "Normal change",
       "description": "Assessed and authorised through the change management approval procedure.",
       "color": "primary",
-      "icon": "bi-arrow-left-right"
+      "icon": "bi-arrow-left-right",
+      "labelKey": "domain.change.type.normal"
     },
     {
       "id": "emergency",
       "label": "Emergency change",
       "description": "Urgent change needed to restore or protect a service; still requires change manager authorisation.",
       "color": "danger",
-      "icon": "bi-lightning-charge-fill"
+      "icon": "bi-lightning-charge-fill",
+      "labelKey": "domain.change.type.emergency"
     }
   ],
   "changeRisks": [
@@ -27,72 +30,86 @@
       "id": "low",
       "label": "Low",
       "color": "success",
-      "icon": "bi-shield-check"
+      "icon": "bi-shield-check",
+      "labelKey": "domain.change.risk.low"
     },
     {
       "id": "medium",
       "label": "Medium",
       "color": "info",
-      "icon": "bi-shield"
+      "icon": "bi-shield",
+      "labelKey": "domain.change.risk.medium"
     },
     {
       "id": "high",
       "label": "High",
       "color": "warning",
-      "icon": "bi-exclamation-triangle"
+      "icon": "bi-exclamation-triangle",
+      "labelKey": "domain.change.risk.high"
     },
     {
       "id": "critical",
       "label": "Critical",
       "color": "danger",
-      "icon": "bi-fire"
+      "icon": "bi-fire",
+      "labelKey": "domain.change.risk.critical"
     }
   ],
   "changeImpacts": [
     {
       "id": "low",
-      "label": "Low \u2014 minimal disruption, single team",
-      "shortLabel": "Low"
+      "label": "Low — minimal disruption, single team",
+      "shortLabel": "Low",
+      "labelKey": "metadata.changeImpacts.low"
     },
     {
       "id": "medium",
-      "label": "Medium \u2014 noticeable disruption to a team or service",
-      "shortLabel": "Medium"
+      "label": "Medium — noticeable disruption to a team or service",
+      "shortLabel": "Medium",
+      "labelKey": "metadata.changeImpacts.medium"
     },
     {
       "id": "high",
-      "label": "High \u2014 major service disruption or organisation-wide impact",
-      "shortLabel": "High"
+      "label": "High — major service disruption or organisation-wide impact",
+      "shortLabel": "High",
+      "labelKey": "metadata.changeImpacts.high"
     }
   ],
   "changeCategories": [
     {
       "id": "infrastructure",
-      "label": "Infrastructure"
+      "label": "Infrastructure",
+      "labelKey": "metadata.changeCategories.infrastructure"
     },
     {
       "id": "network",
-      "label": "Network"
+      "label": "Network",
+      "labelKey": "metadata.changeCategories.network"
     },
     {
       "id": "application",
-      "label": "Application / software"
+      "label": "Application / software",
+      "labelKey": "metadata.changeCategories.application"
     },
     {
       "id": "database",
-      "label": "Database / data"
+      "label": "Database / data",
+      "labelKey": "metadata.changeCategories.database"
     },
     {
       "id": "security",
-      "label": "Security"
+      "label": "Security",
+      "labelKey": "metadata.changeCategories.security"
     },
     {
       "id": "service",
-      "label": "Service / process"
+      "label": "Service / process",
+      "labelKey": "metadata.changeCategories.service"
     },
     {
       "id": "other",
-      "label": "Other"
+      "label": "Other",
+      "labelKey": "metadata.changeCategories.other"
     }
   ],
   "changeStatuses": [
@@ -101,56 +118,64 @@
       "label": "Draft",
       "group": "upcoming",
       "color": "secondary",
-      "icon": "bi-pencil-square"
+      "icon": "bi-pencil-square",
+      "labelKey": "domain.change.status.draft"
     },
     {
       "id": "submitted",
       "label": "Submitted for approval",
       "group": "upcoming",
       "color": "info",
-      "icon": "bi-hourglass-split"
+      "icon": "bi-hourglass-split",
+      "labelKey": "domain.change.status.submitted"
     },
     {
       "id": "approved",
       "label": "Approved",
       "group": "upcoming",
       "color": "success",
-      "icon": "bi-check-circle-fill"
+      "icon": "bi-check-circle-fill",
+      "labelKey": "domain.change.status.approved"
     },
     {
       "id": "rejected",
       "label": "Rejected",
       "group": "past",
       "color": "danger",
-      "icon": "bi-x-circle-fill"
+      "icon": "bi-x-circle-fill",
+      "labelKey": "domain.change.status.rejected"
     },
     {
       "id": "in_progress",
       "label": "In progress",
       "group": "current",
       "color": "warning",
-      "icon": "bi-lightning-charge-fill"
+      "icon": "bi-lightning-charge-fill",
+      "labelKey": "domain.change.status.in_progress"
     },
     {
       "id": "completed",
       "label": "Completed",
       "group": "past",
       "color": "success",
-      "icon": "bi-check2-all"
+      "icon": "bi-check2-all",
+      "labelKey": "domain.change.status.completed"
     },
     {
       "id": "failed",
       "label": "Failed / rolled back",
       "group": "past",
       "color": "danger",
-      "icon": "bi-exclamation-octagon-fill"
+      "icon": "bi-exclamation-octagon-fill",
+      "labelKey": "domain.change.status.failed"
     },
     {
       "id": "cancelled",
       "label": "Cancelled",
       "group": "past",
       "color": "secondary",
-      "icon": "bi-slash-circle"
+      "icon": "bi-slash-circle",
+      "labelKey": "domain.change.status.cancelled"
     }
   ],
   "releaseStatuses": [
@@ -158,37 +183,43 @@
       "id": "planned",
       "label": "Planned",
       "color": "secondary",
-      "icon": "bi-calendar2-plus"
+      "icon": "bi-calendar2-plus",
+      "labelKey": "domain.release.status.planned"
     },
     {
       "id": "ready",
       "label": "Ready for deployment",
       "color": "info",
-      "icon": "bi-clipboard-check"
+      "icon": "bi-clipboard-check",
+      "labelKey": "domain.release.status.ready"
     },
     {
       "id": "deploying",
       "label": "Deploying",
       "color": "warning",
-      "icon": "bi-rocket-takeoff"
+      "icon": "bi-rocket-takeoff",
+      "labelKey": "domain.release.status.deploying"
     },
     {
       "id": "deployed",
       "label": "Deployed",
       "color": "success",
-      "icon": "bi-check2-circle"
+      "icon": "bi-check2-circle",
+      "labelKey": "domain.release.status.deployed"
     },
     {
       "id": "rolled_back",
       "label": "Rolled back",
       "color": "danger",
-      "icon": "bi-arrow-counterclockwise"
+      "icon": "bi-arrow-counterclockwise",
+      "labelKey": "domain.release.status.rolled_back"
     },
     {
       "id": "cancelled",
       "label": "Cancelled",
       "color": "secondary",
-      "icon": "bi-slash-circle"
+      "icon": "bi-slash-circle",
+      "labelKey": "domain.release.status.cancelled"
     }
   ]
 }

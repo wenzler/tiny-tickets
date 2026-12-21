@@ -22,7 +22,7 @@ import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { metaLabel, metaSubcategoryLabel, metaIcon } from '../ui/meta.js';
-import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
 
 const MAJOR_CHANNEL_LABELS = {
   portal: 'Self-service portal',
@@ -276,7 +276,7 @@ function majorIncidentPanelHtml(panel) {
 
   const freezeHtml = freezes.length ? `<div class="d-flex flex-wrap gap-2">${freezes.map((w) => badge(`${w.name || 'Change freeze'} · ${formatDateTime(w.start, store.timezone())} – ${formatDateTime(w.end, store.timezone())}`, 'danger', 'bi-snow')).join('')}</div>` : '<span class="small text-body-secondary">No active change freezes affecting linked CIs.</span>';
 
-  const ciRows = cis.length ? `<div class="d-flex flex-wrap gap-2">${cis.map((a) => `<a class="tt-chip text-decoration-none" href="#/configuration?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('')}</div>` : '<span class="small text-body-secondary">No linked CIs.</span>';
+  const ciRows = cis.length ? `<div class="d-flex flex-wrap gap-2">${cis.map((a) => renderLinkChip({ href: `#/configuration?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} · ${a.name}` })).join('')}</div>` : '<span class="small text-body-secondary">No linked CIs.</span>';
 
   const childRows = children.length ? children.map((child) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-child="${escapeHtml(child.id)}">
       <a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.number || child.reference)}</a>

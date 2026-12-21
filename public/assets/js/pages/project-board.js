@@ -11,7 +11,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
@@ -69,7 +69,7 @@ export async function renderProjectBoardPage(navCtx) {
           <div class="d-flex align-items-center gap-2 min-w-0">
             <span class="tt-board-column-dot bg-${escapeHtml(col.color || 'secondary')}"></span>
             <h2 class="tt-board-column-title">${escapeHtml(col.label)}</h2>
-            <span class="tt-chip">${escapeHtml(String(col.count ?? 0))}${col.wipLimit ? ` / ${escapeHtml(String(col.wipLimit))}` : ''}</span>
+            ${renderChip({ contentHtml: `${escapeHtml(String(col.count ?? 0))}${col.wipLimit ? ` / ${escapeHtml(String(col.wipLimit))}` : ''}` })}
             ${col.overLimit ? badge('Over WIP limit', 'danger', 'bi-exclamation-triangle') : ''}
           </div>
           <div class="small text-body-secondary mt-1">${escapeHtml(col.description || '')}${col.points ? ` · ${escapeHtml(String(col.points))} pts` : ''}</div>
@@ -88,7 +88,7 @@ export async function renderProjectBoardPage(navCtx) {
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
       ${data.activeSprint ? badge(`Active sprint: ${active.name}`, 'primary', 'bi-lightning-charge') : badge(data.capabilities?.sprints ? 'Scrum board' : (project.type === 'kanban' ? 'Kanban flow' : 'Waterfall phases'), 'info', 'bi-kanban')}
       ${renderChip({ contentHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(String(data.total ?? 0))} item(s) on board` })}
-      ${Number(data.unboarded || 0) > 0 ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(project.id)}/backlog"><i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(data.unboarded))} in backlog/not on board</a>` : ''}
+      ${Number(data.unboarded || 0) > 0 ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(project.id)}/backlog`, contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(data.unboarded))} in backlog/not on board` })}` : ''}
       ${project.type === 'kanban' && Object.keys(project.wipLimits || {}).length ? renderChip({ contentHtml: "<i class=\"bi bi-speedometer2\" aria-hidden=\"true\"></i>WIP limits active" }) : ''}
     </div>${body}`;
 

@@ -10,7 +10,7 @@ import { escapeHtml, setButtonLoading } from '../core/dom.js';
 function cardHtml({ iconName, tone, title, message, actions = '' }) {
   return `
     <div class="tt-public-card text-center">
-      <span class="tt-stat-icon mx-auto mb-3" style="--stat-color:${tone};width:58px;height:58px;font-size:1.55rem;">
+      <span class="tt-stat-icon tt-stat-icon-xl mx-auto mb-3" style="--stat-color:${tone};">
         <i class="bi ${iconName}" aria-hidden="true"></i>
       </span>
       <h1>${escapeHtml(title)}</h1>

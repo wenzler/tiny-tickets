@@ -5,49 +5,56 @@
       "label": "New",
       "description": "Logged but not yet routed or assigned.",
       "color": "info",
-      "icon": "bi-inbox"
+      "icon": "bi-inbox",
+      "labelKey": "domain.incident.status.new"
     },
     {
       "id": "assigned",
       "label": "Assigned",
       "description": "Routed to a support group or assigned to an agent.",
       "color": "primary",
-      "icon": "bi-person-check"
+      "icon": "bi-person-check",
+      "labelKey": "domain.incident.status.assigned"
     },
     {
       "id": "in_progress",
       "label": "In progress",
       "description": "An agent is actively working on the incident.",
       "color": "warning",
-      "icon": "bi-lightning-charge"
+      "icon": "bi-lightning-charge",
+      "labelKey": "domain.incident.status.in_progress"
     },
     {
       "id": "on_hold",
       "label": "On hold",
       "description": "Waiting for information or a third party. The resolution SLA clock is paused.",
       "color": "secondary",
-      "icon": "bi-pause-circle"
+      "icon": "bi-pause-circle",
+      "labelKey": "domain.incident.status.on_hold"
     },
     {
       "id": "resolved",
       "label": "Resolved",
       "description": "A resolution has been applied and recorded.",
       "color": "success",
-      "icon": "bi-check-circle"
+      "icon": "bi-check-circle",
+      "labelKey": "domain.incident.status.resolved"
     },
     {
       "id": "closed",
       "label": "Closed",
       "description": "The requester's issue is confirmed as finished.",
       "color": "neutral",
-      "icon": "bi-archive"
+      "icon": "bi-archive",
+      "labelKey": "domain.incident.status.closed"
     },
     {
       "id": "cancelled",
       "label": "Cancelled",
       "description": "The incident was withdrawn or rejected as invalid.",
       "color": "danger",
-      "icon": "bi-x-circle"
+      "icon": "bi-x-circle",
+      "labelKey": "domain.incident.status.cancelled"
     }
   ],
   "workflow": {
@@ -96,7 +103,8 @@
       "icon": "bi-fire",
       "rank": 1,
       "responseMinutes": 15,
-      "resolutionMinutes": 240
+      "resolutionMinutes": 240,
+      "labelKey": "domain.incident.priority.critical"
     },
     {
       "id": "high",
@@ -107,7 +115,8 @@
       "icon": "bi-exclamation-triangle",
       "rank": 2,
       "responseMinutes": 30,
-      "resolutionMinutes": 480
+      "resolutionMinutes": 480,
+      "labelKey": "domain.incident.priority.high"
     },
     {
       "id": "medium",
@@ -118,7 +127,8 @@
       "icon": "bi-dash-circle",
       "rank": 3,
       "responseMinutes": 120,
-      "resolutionMinutes": 1440
+      "resolutionMinutes": 1440,
+      "labelKey": "domain.incident.priority.medium"
     },
     {
       "id": "low",
@@ -129,41 +139,48 @@
       "icon": "bi-arrow-down-circle",
       "rank": 4,
       "responseMinutes": 480,
-      "resolutionMinutes": 2880
+      "resolutionMinutes": 2880,
+      "labelKey": "domain.incident.priority.low"
     }
   ],
   "impacts": [
     {
       "id": "high",
       "label": "High — one or more business services are down or at severe risk",
-      "shortLabel": "High"
+      "shortLabel": "High",
+      "labelKey": "metadata.impacts.high"
     },
     {
       "id": "medium",
       "label": "Medium — a team or individual is significantly impeded",
-      "shortLabel": "Medium"
+      "shortLabel": "Medium",
+      "labelKey": "metadata.impacts.medium"
     },
     {
       "id": "low",
       "label": "Low — minor inconvenience, workaround available",
-      "shortLabel": "Low"
+      "shortLabel": "Low",
+      "labelKey": "metadata.impacts.low"
     }
   ],
   "urgencies": [
     {
       "id": "high",
       "label": "High — needs attention now",
-      "shortLabel": "High"
+      "shortLabel": "High",
+      "labelKey": "metadata.urgencies.high"
     },
     {
       "id": "medium",
       "label": "Medium — should be handled soon",
-      "shortLabel": "Medium"
+      "shortLabel": "Medium",
+      "labelKey": "metadata.urgencies.medium"
     },
     {
       "id": "low",
       "label": "Low — can wait for normal working hours",
-      "shortLabel": "Low"
+      "shortLabel": "Low",
+      "labelKey": "metadata.urgencies.low"
     }
   ],
   "priorityMatrix": {
@@ -190,21 +207,26 @@
       "subcategories": [
         {
           "id": "laptop-desktop",
-          "label": "Laptop / desktop"
+          "label": "Laptop / desktop",
+          "labelKey": "metadata.subcategories.hardware.laptop_desktop"
         },
         {
           "id": "printer",
-          "label": "Printer / scanner"
+          "label": "Printer / scanner",
+          "labelKey": "metadata.subcategories.hardware.printer"
         },
         {
           "id": "mobile-device",
-          "label": "Mobile device"
+          "label": "Mobile device",
+          "labelKey": "metadata.subcategories.hardware.mobile_device"
         },
         {
           "id": "peripherals",
-          "label": "Monitor / keyboard / dock"
+          "label": "Monitor / keyboard / dock",
+          "labelKey": "metadata.subcategories.hardware.peripherals"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.hardware"
     },
     {
       "id": "software",
@@ -212,21 +234,26 @@
       "subcategories": [
         {
           "id": "business-app",
-          "label": "Business application"
+          "label": "Business application",
+          "labelKey": "metadata.subcategories.software.business_app"
         },
         {
           "id": "operating-system",
-          "label": "Operating system"
+          "label": "Operating system",
+          "labelKey": "metadata.subcategories.software.operating_system"
         },
         {
           "id": "collaboration",
-          "label": "Email & collaboration"
+          "label": "Email & collaboration",
+          "labelKey": "metadata.subcategories.software.collaboration"
         },
         {
           "id": "license",
-          "label": "Licensing"
+          "label": "Licensing",
+          "labelKey": "metadata.subcategories.software.license"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.software"
     },
     {
       "id": "network",
@@ -234,21 +261,26 @@
       "subcategories": [
         {
           "id": "wifi",
-          "label": "Wi-Fi"
+          "label": "Wi-Fi",
+          "labelKey": "metadata.subcategories.network.wifi"
         },
         {
           "id": "vpn",
-          "label": "VPN / remote access"
+          "label": "VPN / remote access",
+          "labelKey": "metadata.subcategories.network.vpn"
         },
         {
           "id": "wired",
-          "label": "Wired network"
+          "label": "Wired network",
+          "labelKey": "metadata.subcategories.network.wired"
         },
         {
           "id": "internet",
-          "label": "Internet / WAN"
+          "label": "Internet / WAN",
+          "labelKey": "metadata.subcategories.network.internet"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.network"
     },
     {
       "id": "access",
@@ -256,21 +288,26 @@
       "subcategories": [
         {
           "id": "password",
-          "label": "Password / sign-in"
+          "label": "Password / sign-in",
+          "labelKey": "metadata.subcategories.access.password"
         },
         {
           "id": "mfa",
-          "label": "Multi-factor authentication"
+          "label": "Multi-factor authentication",
+          "labelKey": "metadata.subcategories.access.mfa"
         },
         {
           "id": "permissions",
-          "label": "Permissions / roles"
+          "label": "Permissions / roles",
+          "labelKey": "metadata.subcategories.access.permissions"
         },
         {
           "id": "new-starter",
-          "label": "New starter / leaver"
+          "label": "New starter / leaver",
+          "labelKey": "metadata.subcategories.access.new_starter"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.access"
     },
     {
       "id": "email",
@@ -278,17 +315,21 @@
       "subcategories": [
         {
           "id": "mailbox",
-          "label": "Mailbox access"
+          "label": "Mailbox access",
+          "labelKey": "metadata.subcategories.email.mailbox"
         },
         {
           "id": "delivery",
-          "label": "Delivery / spam"
+          "label": "Delivery / spam",
+          "labelKey": "metadata.subcategories.email.delivery"
         },
         {
           "id": "mobile-mail",
-          "label": "Mobile mail"
+          "label": "Mobile mail",
+          "labelKey": "metadata.subcategories.email.mobile_mail"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.email"
     },
     {
       "id": "security",
@@ -296,21 +337,26 @@
       "subcategories": [
         {
           "id": "phishing",
-          "label": "Suspicious email / phishing"
+          "label": "Suspicious email / phishing",
+          "labelKey": "metadata.subcategories.security.phishing"
         },
         {
           "id": "malware",
-          "label": "Malware / virus"
+          "label": "Malware / virus",
+          "labelKey": "metadata.subcategories.security.malware"
         },
         {
           "id": "lost-device",
-          "label": "Lost or stolen device"
+          "label": "Lost or stolen device",
+          "labelKey": "metadata.subcategories.security.lost_device"
         },
         {
           "id": "unauthorised-access",
-          "label": "Unauthorised access"
+          "label": "Unauthorised access",
+          "labelKey": "metadata.subcategories.security.unauthorised_access"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.security"
     },
     {
       "id": "facilities",
@@ -318,17 +364,21 @@
       "subcategories": [
         {
           "id": "desk",
-          "label": "Desk / room"
+          "label": "Desk / room",
+          "labelKey": "metadata.subcategories.facilities.desk"
         },
         {
           "id": "power",
-          "label": "Power"
+          "label": "Power",
+          "labelKey": "metadata.subcategories.facilities.power"
         },
         {
           "id": "telephony",
-          "label": "Telephony"
+          "label": "Telephony",
+          "labelKey": "metadata.subcategories.facilities.telephony"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.facilities"
     },
     {
       "id": "other",
@@ -336,62 +386,75 @@
       "subcategories": [
         {
           "id": "general",
-          "label": "General enquiry"
+          "label": "General enquiry",
+          "labelKey": "metadata.subcategories.other.general"
         }
-      ]
+      ],
+      "labelKey": "metadata.categories.other"
     }
   ],
   "channels": [
     {
       "id": "portal",
       "label": "Self-service portal",
-      "icon": "bi-window"
+      "icon": "bi-window",
+      "labelKey": "metadata.channels.portal"
     },
     {
       "id": "email",
       "label": "Email",
-      "icon": "bi-envelope"
+      "icon": "bi-envelope",
+      "labelKey": "metadata.channels.email"
     },
     {
       "id": "phone",
       "label": "Phone",
-      "icon": "bi-telephone"
+      "icon": "bi-telephone",
+      "labelKey": "metadata.channels.phone"
     },
     {
       "id": "chat",
       "label": "Chat",
-      "icon": "bi-chat-dots"
+      "icon": "bi-chat-dots",
+      "labelKey": "metadata.channels.chat"
     },
     {
       "id": "walk_in",
       "label": "Walk-in",
-      "icon": "bi-person-walking"
+      "icon": "bi-person-walking",
+      "labelKey": "metadata.channels.walk_in"
     }
   ],
   "resolutionCodes": [
     {
       "id": "fixed",
-      "label": "Permanently fixed"
+      "label": "Permanently fixed",
+      "labelKey": "metadata.resolutionCodes.fixed"
     },
     {
       "id": "workaround",
-      "label": "Workaround provided"
+      "label": "Workaround provided",
+      "labelKey": "metadata.resolutionCodes.workaround"
     },
     {
       "id": "guidance",
-      "label": "Guidance or training provided"
+      "label": "Guidance or training provided",
+      "labelKey": "metadata.resolutionCodes.guidance"
     },
     {
       "id": "duplicate",
-      "label": "Duplicate incident"
+      "label": "Duplicate incident",
+      "labelKey": "metadata.resolutionCodes.duplicate"
     },
     {
       "id": "no_fault",
-      "label": "No fault found"
+      "label": "No fault found",
+      "labelKey": "metadata.resolutionCodes.no_fault"
     },
     {
       "id": "withdrawn",
-      "label": "Withdrawn by requester"
+      "label": "Withdrawn by requester",
+      "labelKey": "metadata.resolutionCodes.withdrawn"
     }
   ]
 }

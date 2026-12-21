@@ -26,7 +26,8 @@
         "in_progress",
         "review",
         "done"
-      ]
+      ],
+      "labelKey": "domain.project.type.scrum"
     },
     {
       "id": "kanban",
@@ -53,7 +54,8 @@
         "in_progress",
         "review",
         "done"
-      ]
+      ],
+      "labelKey": "domain.project.type.kanban"
     },
     {
       "id": "waterfall",
@@ -79,7 +81,8 @@
         "in_progress",
         "review",
         "done"
-      ]
+      ],
+      "labelKey": "domain.project.type.waterfall"
     }
   ],
   "projectStatuses": [
@@ -87,25 +90,29 @@
       "id": "active",
       "label": "Active",
       "color": "success",
-      "icon": "bi-play-circle"
+      "icon": "bi-play-circle",
+      "labelKey": "domain.project.status.active"
     },
     {
       "id": "on_hold",
       "label": "On hold",
       "color": "warning",
-      "icon": "bi-pause-circle"
+      "icon": "bi-pause-circle",
+      "labelKey": "domain.project.status.on_hold"
     },
     {
       "id": "completed",
       "label": "Completed",
       "color": "info",
-      "icon": "bi-check2-circle"
+      "icon": "bi-check2-circle",
+      "labelKey": "domain.project.status.completed"
     },
     {
       "id": "archived",
       "label": "Archived",
       "color": "secondary",
-      "icon": "bi-archive"
+      "icon": "bi-archive",
+      "labelKey": "domain.project.status.archived"
     }
   ],
   "workItemTypes": [
@@ -117,7 +124,8 @@
       "color": "purple",
       "level": 0,
       "isEpic": true,
-      "allowedParentTypes": []
+      "allowedParentTypes": [],
+      "labelKey": "domain.workItem.type.epic"
     },
     {
       "id": "story",
@@ -126,7 +134,8 @@
       "icon": "bi-bookmark-star",
       "color": "success",
       "level": 1,
-      "allowedParentTypes": []
+      "allowedParentTypes": [],
+      "labelKey": "domain.workItem.type.story"
     },
     {
       "id": "task",
@@ -135,7 +144,8 @@
       "icon": "bi-check2-square",
       "color": "info",
       "level": 1,
-      "allowedParentTypes": []
+      "allowedParentTypes": [],
+      "labelKey": "domain.workItem.type.task"
     },
     {
       "id": "bug",
@@ -144,7 +154,8 @@
       "icon": "bi-bug",
       "color": "danger",
       "level": 1,
-      "allowedParentTypes": []
+      "allowedParentTypes": [],
+      "labelKey": "domain.workItem.type.bug"
     },
     {
       "id": "subtask",
@@ -157,7 +168,8 @@
         "story",
         "task",
         "bug"
-      ]
+      ],
+      "labelKey": "domain.workItem.type.subtask"
     }
   ],
   "workItemStatuses": [
@@ -168,7 +180,8 @@
       "column": false,
       "color": "secondary",
       "icon": "bi-inbox",
-      "description": "Not yet scheduled."
+      "description": "Not yet scheduled.",
+      "labelKey": "domain.workItem.status.backlog"
     },
     {
       "id": "ready",
@@ -177,7 +190,8 @@
       "column": true,
       "color": "info",
       "icon": "bi-check-circle",
-      "description": "Refined and ready to be pulled into work."
+      "description": "Refined and ready to be pulled into work.",
+      "labelKey": "domain.workItem.status.ready"
     },
     {
       "id": "in_progress",
@@ -186,7 +200,8 @@
       "column": true,
       "color": "primary",
       "icon": "bi-play-circle",
-      "description": "Being worked on now."
+      "description": "Being worked on now.",
+      "labelKey": "domain.workItem.status.in_progress"
     },
     {
       "id": "review",
@@ -195,7 +210,8 @@
       "column": true,
       "color": "warning",
       "icon": "bi-eye",
-      "description": "Awaiting review or acceptance."
+      "description": "Awaiting review or acceptance.",
+      "labelKey": "domain.workItem.status.review"
     },
     {
       "id": "done",
@@ -204,7 +220,8 @@
       "column": true,
       "color": "success",
       "icon": "bi-check2-all",
-      "description": "Completed and accepted."
+      "description": "Completed and accepted.",
+      "labelKey": "domain.workItem.status.done"
     }
   ],
   "waterfallPhases": [
@@ -212,31 +229,36 @@
       "id": "requirements",
       "label": "Requirements",
       "order": 1,
-      "description": "Capture, agree and sign off requirements."
+      "description": "Capture, agree and sign off requirements.",
+      "labelKey": "metadata.waterfallPhases.requirements"
     },
     {
       "id": "design",
       "label": "Design",
       "order": 2,
-      "description": "Architecture and detailed design."
+      "description": "Architecture and detailed design.",
+      "labelKey": "metadata.waterfallPhases.design"
     },
     {
       "id": "build",
       "label": "Build",
       "order": 3,
-      "description": "Implement and configure the solution."
+      "description": "Implement and configure the solution.",
+      "labelKey": "metadata.waterfallPhases.build"
     },
     {
       "id": "test",
       "label": "Test",
       "order": 4,
-      "description": "Verify against requirements and acceptance criteria."
+      "description": "Verify against requirements and acceptance criteria.",
+      "labelKey": "metadata.waterfallPhases.test"
     },
     {
       "id": "deploy",
       "label": "Deploy",
       "order": 5,
-      "description": "Release to production and hand over."
+      "description": "Release to production and hand over.",
+      "labelKey": "metadata.waterfallPhases.deploy"
     }
   ],
   "sprintStatuses": [
@@ -244,19 +266,22 @@
       "id": "planned",
       "label": "Planned",
       "color": "secondary",
-      "icon": "bi-calendar"
+      "icon": "bi-calendar",
+      "labelKey": "domain.sprint.status.planned"
     },
     {
       "id": "active",
       "label": "Active",
       "color": "primary",
-      "icon": "bi-play-circle"
+      "icon": "bi-play-circle",
+      "labelKey": "domain.sprint.status.active"
     },
     {
       "id": "completed",
       "label": "Completed",
       "color": "success",
-      "icon": "bi-check2-circle"
+      "icon": "bi-check2-circle",
+      "labelKey": "domain.sprint.status.completed"
     }
   ],
   "planningTechniques": [
@@ -271,7 +296,8 @@
         "Give the lowest scorers a moment to explain their concern.",
         "Discuss, refine the scope or split the item, then re-vote until the team is comfortable.",
         "Record the decision and move on quickly."
-      ]
+      ],
+      "labelKey": "metadata.planningTechniques.hands_of_five"
     },
     {
       "id": "planning_poker",
@@ -284,7 +310,8 @@
         "Reveal all cards at once.",
         "If estimates differ, the highest and lowest estimators explain their reasoning.",
         "Re-estimate until the team agrees; capture the final points on the item."
-      ]
+      ],
+      "labelKey": "metadata.planningTechniques.planning_poker"
     },
     {
       "id": "dot_voting",
@@ -297,7 +324,8 @@
         "Vote silently in parallel.",
         "Count the votes and discuss the top items.",
         "Confirm the ordered shortlist and the sprint commitment."
-      ]
+      ],
+      "labelKey": "metadata.planningTechniques.dot_voting"
     },
     {
       "id": "affinity_estimation",
@@ -309,39 +337,46 @@
         "Compare each new item against the references and place it in the closest column.",
         "Discuss only items that are hard to place.",
         "Assign the column size as story points and refine outliers."
-      ]
+      ],
+      "labelKey": "metadata.planningTechniques.affinity_estimation"
     }
   ],
   "sprintReviewChecklist": [
     {
       "id": "increment_demo",
       "label": "Demonstrated the completed increment to stakeholders",
-      "description": "Show what was actually built and accepted, not just a status readout."
+      "description": "Show what was actually built and accepted, not just a status readout.",
+      "labelKey": "metadata.sprintReviewChecklist.increment_demo"
     },
     {
       "id": "accepted_stories",
       "label": "Confirmed accepted stories and remaining scope",
-      "description": "Check every committed item against its definition of done and acceptance criteria."
+      "description": "Check every committed item against its definition of done and acceptance criteria.",
+      "labelKey": "metadata.sprintReviewChecklist.accepted_stories"
     },
     {
       "id": "stakeholder_feedback",
       "label": "Captured stakeholder feedback and decisions",
-      "description": "Record feedback and any decisions that change the backlog."
+      "description": "Record feedback and any decisions that change the backlog.",
+      "labelKey": "metadata.sprintReviewChecklist.stakeholder_feedback"
     },
     {
       "id": "metrics_review",
       "label": "Reviewed sprint metrics and carry-over",
-      "description": "Compare committed versus completed points and note what carried over."
+      "description": "Compare committed versus completed points and note what carried over.",
+      "labelKey": "metadata.sprintReviewChecklist.metrics_review"
     },
     {
       "id": "backlog_updated",
       "label": "Updated the backlog and epic roadmap",
-      "description": "Refine, reorder or add items based on the review."
+      "description": "Refine, reorder or add items based on the review.",
+      "labelKey": "metadata.sprintReviewChecklist.backlog_updated"
     },
     {
       "id": "next_goal_agreed",
       "label": "Agreed the next sprint goal",
-      "description": "Confirm the objective for the next planning session."
+      "description": "Confirm the objective for the next planning session.",
+      "labelKey": "metadata.sprintReviewChecklist.next_goal_agreed"
     }
   ],
   "retrospectivePrompts": [
@@ -354,17 +389,20 @@
     {
       "id": "yesterday",
       "label": "What did I complete yesterday?",
-      "placeholder": "Finished items or progress since the last standup"
+      "placeholder": "Finished items or progress since the last standup",
+      "labelKey": "metadata.standupChecklist.yesterday"
     },
     {
       "id": "today",
       "label": "What will I work on today?",
-      "placeholder": "The next item or outcome you are aiming for"
+      "placeholder": "The next item or outcome you are aiming for",
+      "labelKey": "metadata.standupChecklist.today"
     },
     {
       "id": "blockers",
       "label": "Any blockers or risks?",
-      "placeholder": "Anything that needs another person or decision to unblock"
+      "placeholder": "Anything that needs another person or decision to unblock",
+      "labelKey": "metadata.standupChecklist.blockers"
     }
   ],
   "definitionOfDone": [
@@ -441,7 +479,8 @@
           "prompt": "Capture decisions, open questions and follow-ups for the sprint.",
           "notesLabel": "Planning notes and decisions"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.sprint_planning"
     },
     {
       "id": "standup",
@@ -495,7 +534,8 @@
           "prompt": "Capture follow-ups and owners.",
           "notesLabel": "Follow-ups"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.standup"
     },
     {
       "id": "sprint_review",
@@ -547,7 +587,8 @@
           "prompt": "Note observations to carry into the retrospective.",
           "notesLabel": "Notes for retrospective"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.sprint_review"
     },
     {
       "id": "retrospective",
@@ -614,7 +655,8 @@
           "prompt": "Record what the team wants to remember and share.",
           "notesLabel": "Documentation and notes"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.retrospective"
     },
     {
       "id": "flow_review",
@@ -666,7 +708,8 @@
           "prompt": "Agree actions, owners and follow-ups.",
           "notesLabel": "Agreed actions"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.flow_review"
     },
     {
       "id": "phase_gate",
@@ -730,7 +773,8 @@
           "prompt": "Document lessons, handover notes and next-phase readiness.",
           "notesLabel": "Handover notes"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.phase_gate"
     },
     {
       "id": "lessons_learned",
@@ -796,7 +840,8 @@
           "prompt": "Document lessons learned for future stages and audits.",
           "notesLabel": "Lessons documentation"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.lessons_learned"
     },
     {
       "id": "pr2_starting_up_a_project",
@@ -832,7 +877,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_starting_up_a_project"
     },
     {
       "id": "pr2_directing_a_project",
@@ -868,7 +914,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_directing_a_project"
     },
     {
       "id": "pr2_initiating_a_project",
@@ -904,7 +951,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_initiating_a_project"
     },
     {
       "id": "pr2_controlling_a_stage",
@@ -940,7 +988,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_controlling_a_stage"
     },
     {
       "id": "pr2_managing_product_delivery",
@@ -976,7 +1025,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_managing_product_delivery"
     },
     {
       "id": "pr2_managing_stage_boundaries",
@@ -1012,7 +1062,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_managing_stage_boundaries"
     },
     {
       "id": "pr2_closing_a_project",
@@ -1048,7 +1099,8 @@
           "prompt": "Summarise the agreed outcome, products, exceptions and next steps.",
           "notesLabel": "Outcome summary"
         }
-      ]
+      ],
+      "labelKey": "metadata.ceremonyDefinitions.pr2_closing_a_project"
     }
   ],
   "prince2": {
@@ -1416,79 +1468,98 @@
   "currencies": [
     {
       "code": "GBP",
-      "label": "British pound (GBP)"
+      "label": "British pound (GBP)",
+      "labelKey": "metadata.currencies.british_pound_gbp"
     },
     {
       "code": "EUR",
-      "label": "Euro (EUR)"
+      "label": "Euro (EUR)",
+      "labelKey": "metadata.currencies.euro_eur"
     },
     {
       "code": "USD",
-      "label": "US dollar (USD)"
+      "label": "US dollar (USD)",
+      "labelKey": "metadata.currencies.us_dollar_usd"
     },
     {
       "code": "CNY",
-      "label": "Chinese yuan (CNY / RMB)"
+      "label": "Chinese yuan (CNY / RMB)",
+      "labelKey": "metadata.currencies.chinese_yuan_cny_rmb"
     },
     {
       "code": "JPY",
-      "label": "Japanese yen (JPY)"
+      "label": "Japanese yen (JPY)",
+      "labelKey": "metadata.currencies.japanese_yen_jpy"
     },
     {
       "code": "CHF",
-      "label": "Swiss franc (CHF)"
+      "label": "Swiss franc (CHF)",
+      "labelKey": "metadata.currencies.swiss_franc_chf"
     },
     {
       "code": "AUD",
-      "label": "Australian dollar (AUD)"
+      "label": "Australian dollar (AUD)",
+      "labelKey": "metadata.currencies.australian_dollar_aud"
     },
     {
       "code": "CAD",
-      "label": "Canadian dollar (CAD)"
+      "label": "Canadian dollar (CAD)",
+      "labelKey": "metadata.currencies.canadian_dollar_cad"
     },
     {
       "code": "INR",
-      "label": "Indian rupee (INR)"
+      "label": "Indian rupee (INR)",
+      "labelKey": "metadata.currencies.indian_rupee_inr"
     },
     {
       "code": "SGD",
-      "label": "Singapore dollar (SGD)"
+      "label": "Singapore dollar (SGD)",
+      "labelKey": "metadata.currencies.singapore_dollar_sgd"
     },
     {
       "code": "NZD",
-      "label": "New Zealand dollar (NZD)"
+      "label": "New Zealand dollar (NZD)",
+      "labelKey": "metadata.currencies.new_zealand_dollar_nzd"
     },
     {
       "code": "SEK",
-      "label": "Swedish krona (SEK)"
+      "label": "Swedish krona (SEK)",
+      "labelKey": "metadata.currencies.swedish_krona_sek"
     },
     {
       "code": "NOK",
-      "label": "Norwegian krone (NOK)"
+      "label": "Norwegian krone (NOK)",
+      "labelKey": "metadata.currencies.norwegian_krone_nok"
     },
     {
       "code": "DKK",
-      "label": "Danish krone (DKK)"
+      "label": "Danish krone (DKK)",
+      "labelKey": "metadata.currencies.danish_krone_dkk"
     },
     {
       "code": "PLN",
-      "label": "Polish zloty (PLN)"
+      "label": "Polish zloty (PLN)",
+      "labelKey": "metadata.currencies.polish_zloty_pln"
     },
     {
       "code": "ZAR",
-      "label": "South African rand (ZAR)"
+      "label": "South African rand (ZAR)",
+      "labelKey": "metadata.currencies.south_african_rand_zar"
     },
     {
       "code": "BRL",
-      "label": "Brazilian real (BRL)"
+      "label": "Brazilian real (BRL)",
+      "labelKey": "metadata.currencies.brazilian_real_brl"
     },
     {
       "code": "MXN",
-      "label": "Mexican peso (MXN)"
+      "label": "Mexican peso (MXN)",
+      "labelKey": "metadata.currencies.mexican_peso_mxn"
     },
     {
       "code": "AED",
-      "label": "UAE dirham (AED)"
+      "label": "UAE dirham (AED)",
+      "labelKey": "metadata.currencies.uae_dirham_aed"
     }
   ]
 }

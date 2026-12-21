@@ -22,7 +22,7 @@ function treeHtml(nodes, canManage = false) {
   if (!nodes?.length) return '';
   return nodes.map((node) => {
     const id = encodeURIComponent(node.id);
-    const overrideChip = node.hasAccessOverride ? ' <span class="tt-chip" title="Node access override"><i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree</span>' : '';
+    const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: 'Node access override', contentHtml: '<i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree' })}` : '';
     if (node.type === 'folder') {
       return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ' ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
     }

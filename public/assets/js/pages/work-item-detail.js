@@ -59,14 +59,14 @@ export async function renderWorkItemDetailPage(navCtx) {
   const dependencies = item.dependsOn || [];
   const dependents = item.dependents || [];
   const dependencyLinks = (rows) => rows.length
-    ? rows.map((dep) => `<div class="small mb-1" data-dependency-id="${escapeHtml(dep.id)}"><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.reference)}</a><a href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.title)}</a> ${workItemStatusBadge(dep)}${dep.projectKey ? ` <span class="tt-chip">${escapeHtml(dep.projectKey)}</span>` : ''}</div>`).join('')
+    ? rows.map((dep) => `<div class="small mb-1" data-dependency-id="${escapeHtml(dep.id)}"><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.reference)}</a><a href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.title)}</a> ${workItemStatusBadge(dep)}${dep.projectKey ? ` ${renderChip({ label: dep.projectKey, className: "ms-1" })}` : ''}</div>`).join('')
     : '<span class="text-body-secondary">None</span>';
   const moveControl = canEdit ? `<select class="form-select form-select-sm" data-move-status aria-label="Move to status">
     ${statusOptions.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === item.status ? ' selected' : ''}>${escapeHtml(s.label || s.id)}</option>`).join('')}
   </select>` : '';
 
   const commentHtml = comments.length ? comments.map((c) => `<div class="tt-work-comment mb-3" data-comment-id="${escapeHtml(c.id)}">
-    <div class="d-flex flex-wrap justify-content-between gap-2 small text-body-secondary mb-1"><span><strong class="text-body">${escapeHtml(c.authorName || 'Unknown')}</strong>${c.authorRole ? ` <span class="tt-chip">${escapeHtml(String(c.authorRole).replace(/_/g, ' '))}</span>` : ''}</span><span>${escapeHtml(formatDateTime(c.createdAt, store.timezone()))}</span></div>
+    <div class="d-flex flex-wrap justify-content-between gap-2 small text-body-secondary mb-1"><span><strong class="text-body">${escapeHtml(c.authorName || 'Unknown')}</strong>${c.authorRole ? ` ${renderChip({ label: String(c.authorRole).replace(/_/g, ' ') })}` : ''}</span><span>${escapeHtml(formatDateTime(c.createdAt, store.timezone()))}</span></div>
     <div class="tt-comment-box">${escapeHtml(c.body || '')}</div>
   </div>`).join('') : '<div class="small text-body-secondary">No comments yet.</div>';
 
@@ -102,7 +102,7 @@ export async function renderWorkItemDetailPage(navCtx) {
             <div class="tt-prose mb-0">${item.acceptanceCriteria ? escapeHtml(item.acceptanceCriteria) : '<span class="text-body-secondary">No acceptance criteria recorded.</span>'}</div>
           </div>
         </section>
-        ${children.length ? `<section class="tt-card mb-4" aria-labelledby="wi-children"><div class="tt-card-head"><h2 class="tt-card-title" id="wi-children"><i class="bi bi-list-nested" aria-hidden="true"></i>Sub-tasks <span class="tt-chip">${escapeHtml(String(children.length))}</span></h2></div><div class="tt-card-body">${children.map((child) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.reference)}</a><a class="fw-semibold" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a></div><div class="d-flex gap-1 align-items-center">${badge(child.type || 'subtask', 'secondary')} ${workItemStatusBadge(child)}</div></div>`).join('')}</div></section>` : ''}
+        ${children.length ? `<section class="tt-card mb-4" aria-labelledby="wi-children"><div class="tt-card-head"><h2 class="tt-card-title" id="wi-children"><i class="bi bi-list-nested" aria-hidden="true"></i>Sub-tasks ${renderChip({ label: String(children.length) })}</h2></div><div class="tt-card-body">${children.map((child) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.reference)}</a><a class="fw-semibold" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a></div><div class="d-flex gap-1 align-items-center">${badge(child.type || 'subtask', 'secondary')} ${workItemStatusBadge(child)}</div></div>`).join('')}</div></section>` : ''}
         <section class="tt-card mb-4" aria-labelledby="wi-comments">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="wi-comments"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Comments ${renderChip({ contentHtml: `${escapeHtml(String(comments.length))}` })}</h2><p class="tt-card-subtitle">Discussion and decisions recorded against this work item.</p></div></div>
           <div class="tt-card-body">

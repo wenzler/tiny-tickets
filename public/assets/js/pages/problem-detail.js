@@ -10,6 +10,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { problemStatusBadge } from '../ui/decorators/problems.js';
 import { metaLabel } from '../ui/meta.js';
 
+import { renderLinkChip } from '../ui/components.js';
 export async function renderProblemDetailPage(navCtx) {
   const id = navCtx.params.id;
   const screen = createDetailScreen({ path: '/problems', title: 'Problem', subtitle: 'Loading problem…', actionsHtml: '<a class="btn btn-outline-secondary" href="#/problems"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Problems</a>' });
@@ -38,7 +39,7 @@ export async function renderProblemDetailPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(metaLabel('problemCategories', p.category, p.category || ''))}</dd></div>
           <div class="tt-info-row"><dt>Owner</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || 'Unknown') : escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
-          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('') || '—'}</dd></div>
+          <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} · ${a.name}` })).join('') || '—'}</dd></div>
           <div class="tt-info-row"><dt>Linked incidents</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> · ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '—')}</dd></div>
           <div class="tt-info-row"><dt>Linked changes</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> · ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '—')}</dd></div>
         </dl>

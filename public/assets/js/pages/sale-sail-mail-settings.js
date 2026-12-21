@@ -8,7 +8,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderEmptyState, renderLoadingCard, renderAlert } from '../ui/components.js';
+import { renderEmptyState, renderLoadingCard, renderAlert, renderChip } from '../ui/components.js';
 
 function renderPolicyOptions(selected) {
   const options = [['create_lead', 'Create an isolated lead from unknown domains'], ['ignore', 'Ignore messages from unknown domains']];
@@ -107,7 +107,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
             <p class="tt-card-subtitle">Heartbeats from agents configured with <code>"mailProfile": "sale_sail"</code>.</p>
           </div></div>
           <div class="tt-card-body">
-            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || 'agent')}</strong>${agent.version ? ` <span class="tt-chip">${escapeHtml(agent.version)}</span>` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || 'No accounts reported')} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : '<div class="small text-body-secondary">No Sale Sail mail agent heartbeats yet. Configure <code>bin/mail-agent</code> with <code>"mailProfile": "sale_sail"</code> and a Sale Sail mail gateway token.</div>'}
+            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || 'agent')}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || 'No accounts reported')} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : '<div class="small text-body-secondary">No Sale Sail mail agent heartbeats yet. Configure <code>bin/mail-agent</code> with <code>"mailProfile": "sale_sail"</code> and a Sale Sail mail gateway token.</div>'}
           </div>
         </section>
       </div>

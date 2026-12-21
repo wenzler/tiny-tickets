@@ -22,6 +22,7 @@ import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
+import { tOptional } from '../i18n/messages.js';
 
 const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
@@ -74,7 +75,8 @@ function normaliseMultiline(value) {
 }
 
 function sourceLabel(value) {
-  return SOURCE_LABELS[value] || titleCase(value || 'Unknown');
+  const translated = value ? tOptional(`domain.saleSail.source.${value}`) : null;
+  return translated ?? SOURCE_LABELS[value] ?? titleCase(value || 'Unknown');
 }
 
 function money(amount, currency = '') {
@@ -538,7 +540,8 @@ async function confirmAndDelete({ title, message, action, done }) {
 
 function actionTypeLabel(value) {
   const match = ACTION_TYPES.find(([key]) => key === value);
-  return match ? match[1] : titleCase(value || 'Next action');
+  const translated = value ? tOptional(`domain.saleSail.action.${value}`) : null;
+  return translated ?? (match ? match[1] : titleCase(value || 'Next action'));
 }
 
 function checklistFieldHtml(item, field, readonly, prefix) {
@@ -654,7 +657,7 @@ function activitiesHtml(activities, { showLinks = true } = {}) {
       <div class="d-flex flex-wrap justify-content-between gap-2">
         <div class="min-w-0">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <span class="tt-chip"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}</span>
+            ${renderChip({ contentHtml: `<i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}` })}
             ${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}
             ${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}
             ${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}
@@ -738,7 +741,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
   return `<div class="tt-card mb-3" data-sale-sail-offers>
     <div class="tt-card-body">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` <span class="tt-chip">Latest ${money(latest.amount, latest.currency)}</span>` : ''}</h2>
+        <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` ${renderChip({ contentHtml: `Latest ${money(latest.amount, latest.currency)}` })}` : ''}</h2>
         ${canManage && showNew ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New offer</button>` : ''}
       </div>
       <p class="small text-body-secondary mb-2">Priced offers with wording and the offer PDF for this lead${opportunityId ? ' and opportunity' : ''}. Reps prepare drafts and submit them to a sales manager; approved offers stay visible as negotiation and audit history.</p>

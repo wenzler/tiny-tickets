@@ -219,7 +219,7 @@ export async function renderProjectOverviewPage(navCtx) {
   });
 
   const ceremonies = (project.ceremonies || []).map((c) => badge(String(c).replace(/_/g, ' '), 'info', 'bi-stars')).join(' ');
-  const techniques = (methods.planningTechniques || []).map((t) => `<div class="tt-chip" title="${escapeHtml(t.description || '')}"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t.label || t.id)}</div>`).join('');
+  const techniques = (methods.planningTechniques || []).map((t) => `${renderChip({ title: t.description || '', contentHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t.label || t.id)}` })}`).join('');
   const members = (project.members || []).map((m) => `${renderChip({ contentHtml: `<i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(m.name)}` })}`).join('');
   const done = methods.definitionOfDone || [];
   const wip = project.type === 'kanban' && project.wipLimits && Object.keys(project.wipLimits).length

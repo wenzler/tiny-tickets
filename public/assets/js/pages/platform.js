@@ -192,7 +192,7 @@ function appsCardsHtml(overview) {
     return `<div class="tt-plugin-card" data-plugin-id="${escapeHtml(app.id)}" data-app-kind="${escapeHtml(app.kind)}">
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
         <div class="min-w-0">
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')} me-1" aria-hidden="true"></i>${escapeHtml(app.brand || app.label)}</strong>${statusBadge}${builtInBadge}<span class="tt-chip">v${escapeHtml(app.version || '1.0.0')}</span></div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')} me-1" aria-hidden="true"></i>${escapeHtml(app.brand || app.label)}</strong>${statusBadge}${builtInBadge}${renderChip({ contentHtml: `v${escapeHtml(app.version || '1.0.0')}` })}</div>
           <p class="small text-body-secondary mb-1">${escapeHtml(app.description || '')}</p>
           <div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(app.id)}</span> · ${escapeHtml(app.kind)} · entry <span class="tt-mono">${escapeHtml(app.entryRoute)}</span></div>
         </div>

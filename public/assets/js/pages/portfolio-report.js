@@ -10,7 +10,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
-import { renderStatCard, renderFilterBar } from '../ui/components.js';
+import { renderStatCard, renderFilterBar, renderLinkChip } from '../ui/components.js';
 import {
   projectTypeBadge, projectStatusBadge, progressBarHtml, formatMoney, formatHours, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
@@ -222,8 +222,8 @@ export async function renderPortfolioReportPage(navCtx) {
       <select class="form-select" id="report-status">${filterOptions(statusOptions, statusFilter, 'All project statuses')}</select>
     </div>
     <div class="tt-filter tt-filter-grow"><label>Views</label><div class="d-flex flex-wrap gap-2 pt-1">
-      <a class="tt-chip text-decoration-none" href="#/projects"><i class="bi bi-kanban" aria-hidden="true"></i>Projects</a>
-      <a class="tt-chip text-decoration-none" href="#/portfolio/roadmap"><i class="bi bi-signpost-split" aria-hidden="true"></i>Portfolio roadmap</a>
+      ${renderLinkChip({ href: '#/projects', contentHtml: '<i class="bi bi-kanban" aria-hidden="true"></i>Projects' })}
+      ${renderLinkChip({ href: '#/portfolio/roadmap', contentHtml: '<i class="bi bi-signpost-split" aria-hidden="true"></i>Portfolio roadmap' })}
     </div></div>
   ` })}`;
 

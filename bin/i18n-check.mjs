@@ -73,6 +73,24 @@ for (const file of formFiles) {
   scanFormNode(JSON.parse(fs.readFileSync(full, 'utf8')), full);
 }
 
+// Validate config metadata label keys (base lists, option lists, categories).
+function scanMetaNode(node, file) {
+  if (Array.isArray(node)) {
+    for (const item of node) scanMetaNode(item, file);
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'string' && (key === 'labelKey' || key === 'descriptionKey' || key === 'shortLabelKey')) {
+      addKey(value, file);
+    }
+    scanMetaNode(value, file);
+  }
+}
+for (const file of fs.readdirSync(path.join(root, 'config/itsm')).filter((name) => name.endsWith('.json'))) {
+  scanMetaNode(JSON.parse(fs.readFileSync(path.join(root, 'config/itsm', file), 'utf8')), file);
+}
+
 // Validate dynamically selected visual-editor field type labels.
 const editorSource = fs.readFileSync(path.join(root, 'public/assets/js/ui/request-fields-editor.js'), 'utf8');
 const fieldTypesMatch = editorSource.match(/REQUEST_FIELD_TYPES\s*=\s*\[([\s\S]*?)\];/);

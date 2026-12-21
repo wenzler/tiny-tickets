@@ -147,3 +147,10 @@
 .tt-max-w-62rem { max-width: 62rem; }
 .tt-privacy-embed { max-width: 1060px; background: transparent; border: 0; box-shadow: none; padding: 0; }
 .tt-privacy-embed-head { margin-bottom: 22px; }
+
+.tt-stat-icon--item { width: 38px; height: 38px; flex: 0 0 auto; }
+.tt-color-swatch { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--tt-border-strong); }
+.tt-timeline-marker--danger { background: color-mix(in srgb, var(--bs-danger) 16%, transparent); color: var(--bs-danger); border-color: transparent; }
+.tt-timeline-marker--warning { background: color-mix(in srgb, var(--bs-warning) 16%, transparent); color: var(--bs-warning); border-color: transparent; }
+.tt-timeline-marker--success { background: color-mix(in srgb, var(--bs-success) 16%, transparent); color: var(--bs-success); border-color: transparent; }
+.tt-timeline-marker--primary { background: color-mix(in srgb, var(--bs-primary) 16%, transparent); color: var(--bs-primary); border-color: transparent; }

@@ -7,44 +7,54 @@
         {
           "id": "London DC1",
           "label": "London DC1",
-          "description": "Primary London data centre"
+          "description": "Primary London data centre",
+          "labelKey": "metadata.optionLists.asset_locations.base.london_dc1"
         },
         {
           "id": "London DC2",
           "label": "London DC2",
-          "description": "Secondary London data centre"
+          "description": "Secondary London data centre",
+          "labelKey": "metadata.optionLists.asset_locations.base.london_dc2"
         },
         {
           "id": "Manchester DC2",
           "label": "Manchester DC2",
-          "description": "Manchester disaster-recovery data centre"
+          "description": "Manchester disaster-recovery data centre",
+          "labelKey": "metadata.optionLists.asset_locations.base.manchester_dc2"
         },
         {
           "id": "Frankfurt DC",
           "label": "Frankfurt DC",
-          "description": "EU data centre"
+          "description": "EU data centre",
+          "labelKey": "metadata.optionLists.asset_locations.base.frankfurt_dc"
         },
         {
           "id": "Cloud / EU-West",
           "label": "Cloud / EU-West",
-          "description": "Cloud region (EU West)"
+          "description": "Cloud region (EU West)",
+          "labelKey": "metadata.optionLists.asset_locations.base.cloud_eu_west"
         },
         {
           "id": "Cloud / UK-South",
           "label": "Cloud / UK-South",
-          "description": "Cloud region (UK South)"
+          "description": "Cloud region (UK South)",
+          "labelKey": "metadata.optionLists.asset_locations.base.cloud_uk_south"
         },
         {
           "id": "HQ Office",
           "label": "HQ Office",
-          "description": "Head office and campus network"
+          "description": "Head office and campus network",
+          "labelKey": "metadata.optionLists.asset_locations.base.hq_office"
         },
         {
           "id": "Remote / home",
           "label": "Remote / home",
-          "description": "Remote user or home-worker equipment"
+          "description": "Remote user or home-worker equipment",
+          "labelKey": "metadata.optionLists.asset_locations.base.remote_home"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.asset_locations.label",
+      "descriptionKey": "metadata.optionLists.asset_locations.description"
     },
     "service_hours": {
       "label": "Service hours",
@@ -53,39 +63,48 @@
         {
           "id": "24x7",
           "label": "24×7",
-          "description": "Continuous 24 hours a day, 7 days a week"
+          "description": "Continuous 24 hours a day, 7 days a week",
+          "labelKey": "metadata.optionLists.service_hours.base.24x7"
         },
         {
           "id": "Mon-Fri 08:00-18:00",
           "label": "Mon–Fri 08:00–18:00",
-          "description": "Standard weekday business hours"
+          "description": "Standard weekday business hours",
+          "labelKey": "metadata.optionLists.service_hours.base.mon_fri_08_00_18_00"
         },
         {
           "id": "Mon-Fri 07:00-19:00",
           "label": "Mon–Fri 07:00–19:00",
-          "description": "Extended weekday hours"
+          "description": "Extended weekday hours",
+          "labelKey": "metadata.optionLists.service_hours.base.mon_fri_07_00_19_00"
         },
         {
           "id": "Mon-Fri 09:00-17:30",
           "label": "Mon–Fri 09:00–17:30",
-          "description": "Office hours"
+          "description": "Office hours",
+          "labelKey": "metadata.optionLists.service_hours.base.mon_fri_09_00_17_30"
         },
         {
           "id": "Mon-Sat 08:00-20:00",
           "label": "Mon–Sat 08:00–20:00",
-          "description": "Six-day extended service"
+          "description": "Six-day extended service",
+          "labelKey": "metadata.optionLists.service_hours.base.mon_sat_08_00_20_00"
         },
         {
           "id": "Business hours",
           "label": "Business hours",
-          "description": "Local business hours"
+          "description": "Local business hours",
+          "labelKey": "metadata.optionLists.service_hours.base.business_hours"
         },
         {
           "id": "Best effort",
           "label": "Best effort",
-          "description": "No formal service window"
+          "description": "No formal service window",
+          "labelKey": "metadata.optionLists.service_hours.base.best_effort"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.service_hours.label",
+      "descriptionKey": "metadata.optionLists.service_hours.description"
     },
     "availability_targets": {
       "label": "Availability targets",
@@ -94,39 +113,48 @@
         {
           "id": "99.99% monthly",
           "label": "99.99% monthly",
-          "description": "Four nines, monthly measurement"
+          "description": "Four nines, monthly measurement",
+          "labelKey": "metadata.optionLists.availability_targets.base.99_99_monthly"
         },
         {
           "id": "99.95% monthly",
           "label": "99.95% monthly",
-          "description": "Three and a half nines, monthly measurement"
+          "description": "Three and a half nines, monthly measurement",
+          "labelKey": "metadata.optionLists.availability_targets.base.99_95_monthly"
         },
         {
           "id": "99.9% monthly",
           "label": "99.9% monthly",
-          "description": "Three nines, monthly measurement"
+          "description": "Three nines, monthly measurement",
+          "labelKey": "metadata.optionLists.availability_targets.base.99_9_monthly"
         },
         {
           "id": "99.5% monthly",
           "label": "99.5% monthly",
-          "description": "Two and a half nines, monthly measurement"
+          "description": "Two and a half nines, monthly measurement",
+          "labelKey": "metadata.optionLists.availability_targets.base.99_5_monthly"
         },
         {
           "id": "99.9% business hours",
           "label": "99.9% business hours",
-          "description": "Three nines during service hours"
+          "description": "Three nines during service hours",
+          "labelKey": "metadata.optionLists.availability_targets.base.99_9_business_hours"
         },
         {
           "id": "95% business hours",
           "label": "95% business hours",
-          "description": "Basic business-hours target"
+          "description": "Basic business-hours target",
+          "labelKey": "metadata.optionLists.availability_targets.base.95_business_hours"
         },
         {
           "id": "Best effort",
           "label": "Best effort",
-          "description": "No formal availability target"
+          "description": "No formal availability target",
+          "labelKey": "metadata.optionLists.availability_targets.base.best_effort"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.availability_targets.label",
+      "descriptionKey": "metadata.optionLists.availability_targets.description"
     },
     "asset_vendors": {
       "label": "CI vendors / manufacturers",
@@ -134,45 +162,57 @@
       "base": [
         {
           "id": "Microsoft",
-          "label": "Microsoft"
+          "label": "Microsoft",
+          "labelKey": "metadata.optionLists.asset_vendors.base.microsoft"
         },
         {
           "id": "Dell",
-          "label": "Dell"
+          "label": "Dell",
+          "labelKey": "metadata.optionLists.asset_vendors.base.dell"
         },
         {
           "id": "HPE",
-          "label": "HPE"
+          "label": "HPE",
+          "labelKey": "metadata.optionLists.asset_vendors.base.hpe"
         },
         {
           "id": "Cisco",
-          "label": "Cisco"
+          "label": "Cisco",
+          "labelKey": "metadata.optionLists.asset_vendors.base.cisco"
         },
         {
           "id": "VMware",
-          "label": "VMware"
+          "label": "VMware",
+          "labelKey": "metadata.optionLists.asset_vendors.base.vmware"
         },
         {
           "id": "Oracle",
-          "label": "Oracle"
+          "label": "Oracle",
+          "labelKey": "metadata.optionLists.asset_vendors.base.oracle"
         },
         {
           "id": "IBM",
-          "label": "IBM"
+          "label": "IBM",
+          "labelKey": "metadata.optionLists.asset_vendors.base.ibm"
         },
         {
           "id": "Red Hat",
-          "label": "Red Hat"
+          "label": "Red Hat",
+          "labelKey": "metadata.optionLists.asset_vendors.base.red_hat"
         },
         {
           "id": "in-house",
-          "label": "In-house"
+          "label": "In-house",
+          "labelKey": "metadata.optionLists.asset_vendors.base.in_house"
         },
         {
           "id": "Other / third party",
-          "label": "Other / third party"
+          "label": "Other / third party",
+          "labelKey": "metadata.optionLists.asset_vendors.base.other_third_party"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.asset_vendors.label",
+      "descriptionKey": "metadata.optionLists.asset_vendors.description"
     },
     "asset_operating_systems": {
       "label": "Operating systems",
@@ -180,41 +220,52 @@
       "base": [
         {
           "id": "Windows Server 2025",
-          "label": "Windows Server 2025"
+          "label": "Windows Server 2025",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.windows_server_2025"
         },
         {
           "id": "Windows Server 2022",
-          "label": "Windows Server 2022"
+          "label": "Windows Server 2022",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.windows_server_2022"
         },
         {
           "id": "Windows Server 2019",
-          "label": "Windows Server 2019"
+          "label": "Windows Server 2019",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.windows_server_2019"
         },
         {
           "id": "Ubuntu 24.04 LTS",
-          "label": "Ubuntu 24.04 LTS"
+          "label": "Ubuntu 24.04 LTS",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.ubuntu_24_04_lts"
         },
         {
           "id": "Ubuntu 22.04 LTS",
-          "label": "Ubuntu 22.04 LTS"
+          "label": "Ubuntu 22.04 LTS",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.ubuntu_22_04_lts"
         },
         {
           "id": "RHEL 9",
-          "label": "RHEL 9"
+          "label": "RHEL 9",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.rhel_9"
         },
         {
           "id": "VMware ESXi 8",
-          "label": "VMware ESXi 8"
+          "label": "VMware ESXi 8",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.vmware_esxi_8"
         },
         {
           "id": "Cisco IOS-XE",
-          "label": "Cisco IOS-XE"
+          "label": "Cisco IOS-XE",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.cisco_ios_xe"
         },
         {
           "id": "Linux",
-          "label": "Linux (other)"
+          "label": "Linux (other)",
+          "labelKey": "metadata.optionLists.asset_operating_systems.base.linux"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.asset_operating_systems.label",
+      "descriptionKey": "metadata.optionLists.asset_operating_systems.description"
     },
     "asset_countries": {
       "label": "Countries",
@@ -222,45 +273,57 @@
       "base": [
         {
           "id": "United Kingdom",
-          "label": "United Kingdom"
+          "label": "United Kingdom",
+          "labelKey": "metadata.optionLists.asset_countries.base.united_kingdom"
         },
         {
           "id": "Germany",
-          "label": "Germany"
+          "label": "Germany",
+          "labelKey": "metadata.optionLists.asset_countries.base.germany"
         },
         {
           "id": "Netherlands",
-          "label": "Netherlands"
+          "label": "Netherlands",
+          "labelKey": "metadata.optionLists.asset_countries.base.netherlands"
         },
         {
           "id": "France",
-          "label": "France"
+          "label": "France",
+          "labelKey": "metadata.optionLists.asset_countries.base.france"
         },
         {
           "id": "Ireland",
-          "label": "Ireland"
+          "label": "Ireland",
+          "labelKey": "metadata.optionLists.asset_countries.base.ireland"
         },
         {
           "id": "United States",
-          "label": "United States"
+          "label": "United States",
+          "labelKey": "metadata.optionLists.asset_countries.base.united_states"
         },
         {
           "id": "Canada",
-          "label": "Canada"
+          "label": "Canada",
+          "labelKey": "metadata.optionLists.asset_countries.base.canada"
         },
         {
           "id": "Australia",
-          "label": "Australia"
+          "label": "Australia",
+          "labelKey": "metadata.optionLists.asset_countries.base.australia"
         },
         {
           "id": "Singapore",
-          "label": "Singapore"
+          "label": "Singapore",
+          "labelKey": "metadata.optionLists.asset_countries.base.singapore"
         },
         {
           "id": "Other",
-          "label": "Other"
+          "label": "Other",
+          "labelKey": "metadata.optionLists.asset_countries.base.other"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.asset_countries.label",
+      "descriptionKey": "metadata.optionLists.asset_countries.description"
     },
     "service_catalog_categories": {
       "label": "Service catalogue categories",
@@ -272,7 +335,8 @@
           "description": "Laptops, access devices and physical equipment.",
           "icon": "bi-pc-display",
           "color": "primary",
-          "sortOrder": 10
+          "sortOrder": 10,
+          "labelKey": "metadata.optionLists.service_catalog_categories.base.hardware"
         },
         {
           "id": "software",
@@ -280,7 +344,8 @@
           "description": "Applications, licence seats and mailboxes.",
           "icon": "bi-window-stack",
           "color": "success",
-          "sortOrder": 20
+          "sortOrder": 20,
+          "labelKey": "metadata.optionLists.service_catalog_categories.base.software"
         },
         {
           "id": "access",
@@ -288,7 +353,8 @@
           "description": "Accounts, elevated access and directory permissions.",
           "icon": "bi-shield-lock",
           "color": "warning",
-          "sortOrder": 30
+          "sortOrder": 30,
+          "labelKey": "metadata.optionLists.service_catalog_categories.base.access"
         },
         {
           "id": "service",
@@ -296,7 +362,8 @@
           "description": "Storage, virtual infrastructure, onboarding and operational services.",
           "icon": "bi-hdd-stack",
           "color": "info",
-          "sortOrder": 40
+          "sortOrder": 40,
+          "labelKey": "metadata.optionLists.service_catalog_categories.base.service"
         },
         {
           "id": "other",
@@ -304,9 +371,12 @@
           "description": "Any other catalogue offering.",
           "icon": "bi-box-seam",
           "color": "secondary",
-          "sortOrder": 90
+          "sortOrder": 90,
+          "labelKey": "metadata.optionLists.service_catalog_categories.base.other"
         }
-      ]
+      ],
+      "labelKey": "metadata.optionLists.service_catalog_categories.label",
+      "descriptionKey": "metadata.optionLists.service_catalog_categories.description"
     }
   }
 }

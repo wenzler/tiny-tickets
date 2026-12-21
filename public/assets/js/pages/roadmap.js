@@ -14,7 +14,7 @@ import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -189,7 +189,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
 
   const projectChips = allProjects
     .filter((p) => !projectFilter || p.id === projectFilter)
-    .map((p) => `<a class="tt-chip text-decoration-none${p.id === (portfolio ? projectFilter : selectedProject?.id) ? ' is-active' : ''}" href="#${portfolio ? '/portfolio/roadmap' : '/roadmap'}?projectId=${encodeURIComponent(p.id)}">${escapeHtml(p.key)} - ${escapeHtml(p.name)}</a>`).join('');
+    .map((p) => renderLinkChip({ className: p.id === (portfolio ? projectFilter : selectedProject?.id) ? 'is-active' : '', href: `#${portfolio ? '/portfolio/roadmap' : '/roadmap'}?projectId=${encodeURIComponent(p.id)}`, label: `${p.key} - ${p.name}` })).join('');
 
   let portfolioFilters = '';
   if (portfolio) {
@@ -237,7 +237,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       </div>
       ${portfolioFilters}
       <div class="tt-filter tt-filter-grow"><label>Projects</label><div class="d-flex flex-wrap gap-2 pt-1">
-        ${portfolio ? `<a class="tt-chip text-decoration-none${projectFilter ? '' : ' is-active'}" href="#/portfolio/roadmap">All projects</a>` : ''}
+        ${portfolio ? `${renderLinkChip({ className: projectFilter ? '' : 'is-active', href: '#/portfolio/roadmap', label: 'All projects' })}` : ''}
         ${projectChips}
       </div></div>
     ` })}
@@ -246,7 +246,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       ${badge(`${epics.length} epic${epics.length === 1 ? '' : 's'}`, 'primary', 'bi-lightning-charge')}
       ${renderChip({ contentHtml: `<i class="bi bi-folder" aria-hidden="true"></i>${escapeHtml(String(projects.length))} project(s)` })}
       ${renderChip({ contentHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(String(dependencies.length))} dependency link(s)` })}
-      ${!portfolio && selectedProject ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(selectedProject.id)}/backlog"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>${escapeHtml(selectedProject.key)} backlog</a>` : ''}
+      ${!portfolio && selectedProject ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(selectedProject.id)}/backlog`, contentHtml: `<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>${escapeHtml(selectedProject.key)} backlog` })}` : ''}
     </div>
     ${epics.length ? `<div class="tt-roadmap-list">${rows}</div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', 'No epics on the roadmap yet', portfolio ? 'Clear portfolio filters or create an epic inside a project backlog.' : 'Create an epic inside this project backlog or from the New epic button to track an outcome.')}</div></div>`}
     <section class="tt-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>

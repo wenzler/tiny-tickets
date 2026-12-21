@@ -161,9 +161,9 @@ function staffQueueHtml(data) {
         ${PRIVACY_REQUEST_STATUSES.map((s) => `<option value="${s}">${escapeHtml(privacyRequestStatusLabel(s))} (${escapeHtml(String(counts[s] ?? 0))})</option>`).join('')}
       </select></div>
       <div class="tt-filter tt-filter-grow"><label>Summary</label><div class="d-flex flex-wrap gap-2 pt-1">
-        <span class="tt-chip" data-privacy-total>${escapeHtml(String(data.total ?? rows.length))} shown</span>
-        <span class="tt-chip"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(String(counts.overdue ?? 0))} overdue</span>
-        <span class="tt-chip"><i class="bi bi-person-check" aria-hidden="true"></i>${escapeHtml(String(data.policy?.responseTargetDays ?? 30))} day target</span>
+        ${renderChip({ dataAttrs: { 'data-privacy-total': '' }, contentHtml: `${escapeHtml(String(data.total ?? rows.length))} shown` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(String(counts.overdue ?? 0))} overdue` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-person-check" aria-hidden="true"></i>${escapeHtml(String(data.policy?.responseTargetDays ?? 30))} day target` })}
       </div></div>
     ` })}`;
   if (!rows.length) {

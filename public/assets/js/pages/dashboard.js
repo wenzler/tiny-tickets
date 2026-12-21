@@ -16,7 +16,7 @@ function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
   return `
     <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}" data-dashboard-major="${escapeHtml(vm.id)}">
-      <span class="tt-timeline-marker" style="background: color-mix(in srgb, var(--bs-danger) 16%, transparent); color: var(--bs-danger); border-color: transparent;">
+      <span class="tt-timeline-marker tt-timeline-marker--danger">
         <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
       </span>
       <span class="tt-attention-main">
@@ -37,7 +37,7 @@ function sideTicketItem(vm) {
   const slaLabel = vm.sla ? vm.sla.resolutionLabel : '—';
   return `
     <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}">
-      <span class="tt-timeline-marker" style="background: color-mix(in srgb, var(--bs-${slaTone === 'danger' ? 'danger' : slaTone === 'warning' ? 'warning' : slaTone === 'success' ? 'success' : 'primary'}) 16%, transparent); color: var(--bs-${slaTone === 'danger' ? 'danger' : slaTone === 'warning' ? 'warning' : slaTone === 'success' ? 'success' : 'primary'}); border-color: transparent;">
+      <span class="tt-timeline-marker tt-timeline-marker--${slaTone === 'danger' ? 'danger' : slaTone === 'warning' ? 'warning' : slaTone === 'success' ? 'success' : 'primary'}">
         <i class="bi ${escapeHtml(vm.sla ? vm.sla.badgeIcon : 'bi-ticket')}" aria-hidden="true"></i>
       </span>
       <span class="tt-attention-main">

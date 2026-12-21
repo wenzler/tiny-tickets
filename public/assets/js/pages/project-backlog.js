@@ -37,7 +37,7 @@ export async function renderProjectBacklogPage(navCtx) {
   });
 
   const renderList = () => `${epics.length ? `<section class="mb-4">
-    <h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Epics <span class="tt-chip">${escapeHtml(String(epics.length))}</span></h2>
+    <h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Epics ${renderChip({ label: String(epics.length) })}</h2>
     <div class="tt-pm-epic-grid">${epics.map((epic) => `<article class="tt-card tt-pm-epic-card">
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

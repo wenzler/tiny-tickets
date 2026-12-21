@@ -80,6 +80,27 @@ export function renderChip({ label = '', labelKey = null, tone = null, icon = nu
   return `<span class="${classNames('tt-chip', rootClass)}"${title ? ` title="${escape(title)}"` : ''}${extra}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${label ? escape(label) : contentHtml}</span></span>`;
 }
 
+export function renderLinkChip({ href = '', label = '', labelKey = null, tone = null, icon = null, className = '', contentHtml = '', title = '', dataAttrs = {} } = {}) {
+  label = resolveLabel(label, labelKey);
+  const safeTone = tone ? normalizeTone(tone, null) : null;
+  const safeIcon = normalizeIcon(icon);
+  const rootClass = classNames(safeTone ? `tt-chip--${safeTone}` : '', className);
+  const iconClass = safeIcon || '';
+  const html = renderTemplateHtml('tt-link-chip', {
+    href,
+    label: label === null || label === undefined ? '' : label,
+    contentHtml,
+    title,
+    dataAttrs,
+    rootClass,
+    icon: safeIcon,
+    iconClass,
+  });
+  if (html !== null) return html;
+  const extra = Object.entries(dataAttrs || {}).filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name)).map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
+  return `<a class="${classNames('tt-chip text-decoration-none', rootClass)}" href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${extra}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}${label ? escape(label) : contentHtml}</a>`;
+}
+
 export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, contentHtml = '', actionsHtml = '', className = '', dataAttrs = {} } = {}) {
   title = resolveLabel(title, titleKey);
   message = resolveLabel(message, messageKey);

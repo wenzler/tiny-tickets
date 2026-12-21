@@ -7,7 +7,7 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { severityBadge } from '../ui/decorators/operations.js';
-import { renderEmptyState, renderChip } from '../ui/components.js';
+import { renderEmptyState, renderChip, renderLinkChip } from '../ui/components.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
@@ -107,7 +107,7 @@ export async function renderReportsPage(navCtx) {
       ? `<section class="tt-card tt-table-card mb-4" aria-label="Owned services"><div class="tt-card-body tt-card-body-flush"><table id="report-services-table" aria-label="Owned services and SLO trends"></table></div></section>`
       : `<div class="tt-card mb-4"><div class="tt-card-body">${renderEmptyState({ title: 'You do not own any service CIs yet.' })}</div></div>`}
     <h2 class="h5 fw-bold mb-3">KCS coverage gaps</h2>
-    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => `<a class="tt-chip me-1 mb-1" href="${assetHref(s.id)}">${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}</a>`).join('') : '<span class="text-body-secondary">All owned services have published knowledge coverage.</span>'}</div></div>
+    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}` })).join('') : '<span class="text-body-secondary">All owned services have published knowledge coverage.</span>'}</div></div>
     <h2 class="h5 fw-bold mb-3">Vulnerability management &mdash; NIST NVD findings</h2>
     <div class="tt-card mb-4" data-vulnerability-report>
       <div class="tt-card-body pb-2">

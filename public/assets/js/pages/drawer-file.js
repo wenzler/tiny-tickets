@@ -5,7 +5,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
-import { renderEmptyState, renderAlert } from '../ui/components.js';
+import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
 
 export async function renderDrawerFilePage(navCtx) {
   const id = navCtx.params.id;
@@ -54,7 +54,7 @@ export async function renderDrawerFilePage(navCtx) {
           <div class="tt-info-row"><dt>SHA-256</dt><dd class="tt-mono small">${escapeHtml(file.sha256 || '')}</dd></div>
           <div class="tt-info-row"><dt>Restricted</dt><dd>${data.node.restricted ? badge('Restricted', 'warning', 'bi-lock') : 'No'}</dd></div>
         </dl></div></section>
-        <section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Versions <span class="tt-chip">${escapeHtml(String(files.length))}</span></h2><p class="tt-card-subtitle">Every upload is an immutable file version.</p></div><div class="tt-card-body">
+        <section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Versions ${renderChip({ label: String(files.length) })}</h2><p class="tt-card-subtitle">Every upload is an immutable file version.</p></div><div class="tt-card-body">
           ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge('Current', 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || 'Unknown')} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : '<span class="small text-body-secondary">No file versions.</span>'}
         </div></section>
       </div>

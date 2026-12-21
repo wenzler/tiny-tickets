@@ -11,7 +11,7 @@ function cardHtml({ iconName, tone, title, message, body = '' }) {
   return `
     <div class="tt-public-card">
       <div class="text-center">
-        <span class="tt-stat-icon mx-auto mb-3" style="--stat-color:${tone};width:58px;height:58px;font-size:1.55rem;"><i class="bi ${iconName}" aria-hidden="true"></i></span>
+        <span class="tt-stat-icon tt-stat-icon-xl mx-auto mb-3" style="--stat-color:${tone};"><i class="bi ${iconName}" aria-hidden="true"></i></span>
         <h1>${escapeHtml(title)}</h1>
         <div class="tt-prose">${message}</div>
       </div>

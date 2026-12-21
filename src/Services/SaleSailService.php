@@ -256,7 +256,7 @@ final class SaleSailService
         return $out;
     }
 
-    /** @return array<int, array{id:string,label:string,requiresPdf:bool}> */
+    /** @return array<int, array{id:string,label:string,labelKey:?string,requiresPdf:bool}> */
     public function offerTypeOptions(): array
     {
         $out = [];
@@ -264,6 +264,7 @@ final class SaleSailService
             $out[] = [
                 'id' => $value,
                 'label' => $definition['label'],
+                'labelKey' => $definition['labelKey'] ?? null,
                 'requiresPdf' => $definition['requiresPdf'],
             ];
         }
@@ -281,7 +282,7 @@ final class SaleSailService
         return array_key_first($definitions) ?? 'formal';
     }
 
-    /** @return array<string, array{label:string,requiresPdf:bool}> */
+    /** @return array<string, array{label:string,labelKey:?string,requiresPdf:bool}> */
     private function offerTypeDefinitions(): array
     {
         $raw = $this->config->get('saleSail', []);
@@ -295,15 +296,17 @@ final class SaleSailService
             if ($value === '' || isset($out[$value])) {
                 continue;
             }
+            $labelKey = trim((string) ($row['labelKey'] ?? ''));
             $out[$value] = [
                 'label' => trim((string) ($row['label'] ?? $row['value'] ?? $row['id'] ?? $value)) ?: ucfirst($value),
+                'labelKey' => $labelKey !== '' ? $labelKey : null,
                 'requiresPdf' => (bool) ($row['requiresPdf'] ?? false),
             ];
         }
         if ($out === []) {
             $out = [
-                'preliminary' => ['label' => 'Preliminary offer', 'requiresPdf' => false],
-                'formal' => ['label' => 'Formal offer', 'requiresPdf' => true],
+                'preliminary' => ['label' => 'Preliminary offer', 'labelKey' => 'domain.saleSail.offerType.preliminary', 'requiresPdf' => false],
+                'formal' => ['label' => 'Formal offer', 'labelKey' => 'domain.saleSail.offerType.formal', 'requiresPdf' => true],
             ];
         }
         return $out;
