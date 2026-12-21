@@ -1267,9 +1267,6 @@ final class Prince2Service
                 'percent' => $threshold > 0 ? round(($actual / $threshold) * 100, 1) : ($actual > 0 ? 100.0 : 0.0),
                 'status' => $status,
                 'escalated' => $status === 'exceeded',
-                'message' => $status === 'exceeded'
-                    ? sprintf('%s tolerance exceeded by %s %s - escalate to the project board.', (string) ($def['label'] ?? $id), round($actual - $threshold, 2), $displayUnit)
-                    : ($status === 'warning' ? sprintf('%s tolerance is close to its threshold.', (string) ($def['label'] ?? $id)) : ''),
             ];
         }
         return $out;

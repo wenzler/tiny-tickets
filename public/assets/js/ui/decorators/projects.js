@@ -44,7 +44,7 @@ export function workItemTypeBadge(row) {
 
 export function workItemPriorityBadge(row) {
   return catalogOrRowBadge(row, {
-    listName: 'projectPriorities',
+    listName: 'priorities',
     id: row?.priority,
     prefix: 'priority',
     fallbackLabel: 'Medium',

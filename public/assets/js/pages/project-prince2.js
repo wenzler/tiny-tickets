@@ -19,6 +19,16 @@ function label(value) {
   return String(value || '').replace(/_/g, ' ');
 }
 
+function toleranceMessage(tol) {
+  if (!tol) return '';
+  if (tol.status === 'exceeded') {
+    const diff = Math.round((Number(tol.actual || 0) - Number(tol.threshold || 0)) * 100) / 100;
+    return `${tol.label || tol.id} tolerance exceeded by ${diff}${tol.unit ? ` ${tol.unit}` : ''} - escalate to the project board.`;
+  }
+  if (tol.status === 'warning') return `${tol.label || tol.id} tolerance is close to its threshold.`;
+  return '';
+}
+
 function optionList(options, selected, emptyLabel = '') {
   const rows = [];
   if (emptyLabel !== null && emptyLabel !== undefined) rows.push(`<option value="">${escapeHtml(emptyLabel)}</option>`);
@@ -91,7 +101,7 @@ export async function renderProjectPrince2Page(navCtx) {
         </div>
         <div class="small">Actual <strong>${escapeHtml(String(tol.actual))}</strong> / threshold <strong>${escapeHtml(String(tol.threshold))}</strong> ${escapeHtml(tol.unit || '')}</div>
         ${tol.baseline !== null && tol.baseline !== undefined ? `<div class="small text-body-secondary">Baseline ${escapeHtml(String(tol.baseline))}</div>` : ''}
-        ${tol.message ? `<div class="small mt-1 ${tol.status === 'exceeded' ? 'text-danger' : 'text-warning-emphasis'}">${escapeHtml(tol.message)}</div>` : ''}
+        ${toleranceMessage(tol) ? `<div class="small mt-1 ${tol.status === 'exceeded' ? 'text-danger' : 'text-warning-emphasis'}">${escapeHtml(toleranceMessage(tol))}</div>` : ''}
       </div>
     </div>`).join('');
     const processCards = processes.map((proc) => `<div class="col-md-6 col-xl-4" data-prince2-process="${escapeHtml(proc.id)}">
@@ -123,7 +133,7 @@ export async function renderProjectPrince2Page(navCtx) {
     shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
       ${archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only.</div>' : ''}
       <div data-prince2-workspace data-prince2-project="${escapeHtml(project.id)}">
-        ${escalations.length ? `<div class="alert alert-danger" role="alert" data-prince2-escalations><strong><i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Tolerance escalation required</strong><ul class="mb-0 mt-1">${escalations.map((tol) => `<li>${escapeHtml(tol.label)}: ${escapeHtml(tol.message || `${tol.actual} exceeds ${tol.threshold}`)}</li>`).join('')}</ul></div>` : ''}
+        ${escalations.length ? `<div class="alert alert-danger" role="alert" data-prince2-escalations><strong><i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Tolerance escalation required</strong><ul class="mb-0 mt-1">${escalations.map((tol) => `<li>${escapeHtml(tol.label)}: ${escapeHtml(toleranceMessage(tol) || `${tol.actual} exceeds ${tol.threshold}`)}</li>`).join('')}</ul></div>` : ''}
         <div class="row g-3 mb-4">
           <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Management products</span><span class="tt-stat-icon"><i class="bi bi-file-earmark-text"></i></span></div><div class="tt-stat-value">${escapeHtml(String(summary.products || 0))}</div><div class="tt-stat-hint">${escapeHtml(String(summary.productsByStatus?.baselined || 0))} baselined - ${escapeHtml(String(summary.productsByStatus?.approved || 0))} approved</div></div></div>
           <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Registers</span><span class="tt-stat-icon"><i class="bi bi-journal-check"></i></span></div><div class="tt-stat-value">${escapeHtml(String(summary.registers || 0))}</div><div class="tt-stat-hint">${escapeHtml(String(summary.highRisks || 0))} high risks - ${escapeHtml(String(summary.openIssues || 0))} open issues</div></div></div>

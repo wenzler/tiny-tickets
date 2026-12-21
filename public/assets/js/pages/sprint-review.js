@@ -55,7 +55,7 @@ function sprintBurndownBodyHtml(data) {
     ${burndownCard('Sprint cost', formatMoney(cost.projectedAtCompletion, cost.currency), `Actual ${formatMoney(cost.completedCost, cost.currency)} - remaining ${formatMoney(cost.remainingForecast, cost.currency)}`)}
   </div>`;
   const chartBlock = insufficient
-    ? `<div data-burndown-insufficient>${emptyBlock('bi-graph-down-arrow', 'No sprint burndown history yet', data.message || 'Plan work into the sprint or start it to record progress.')}</div>`
+    ? `<div data-burndown-insufficient>${emptyBlock('bi-graph-down-arrow', 'No sprint burndown history yet', 'No sprint history yet. Plan work into the sprint or start it to record progress.')}</div>`
     : lineChartHtml({
       chartId: 'sprint-burndown-chart',
       title: 'Sprint burndown',
@@ -91,7 +91,7 @@ function sprintBurndownBodyHtml(data) {
     ${cards}
     ${chartBlock}
     ${scopeList}
-    <p class="tt-chart-range-note" data-burndown-source>${escapeHtml(sourceLabel)}. ${escapeHtml(data.fallbackNote || '')}</p>`;
+    <p class="tt-chart-range-note" data-burndown-source>${escapeHtml(sourceLabel)}. ${escapeHtml(data.historyMode === 'derived' ? 'Sprints without persisted snapshots use a best-effort series derived from current sprint item created/completed timestamps.' : '')}</p>`;
 }
 
 export async function renderSprintReviewPage(navCtx) {

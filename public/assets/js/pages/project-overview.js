@@ -78,8 +78,21 @@ function projectInsightsBodyHtml(data) {
   const velocityValue = velocity.averageCompletedPoints === null || velocity.averageCompletedPoints === undefined
     ? 'Insufficient history'
     : `${insightNumber(velocity.averageCompletedPoints)} pts / sprint`;
-  const velocityHint = `${velocity.rollingAveragePoints === null || velocity.rollingAveragePoints === undefined ? 'No rolling average' : `Rolling ${insightNumber(velocity.rollingAveragePoints)} pts`} - ${velocity.trendDescription || ''}`;
-  const targetHint = target ? (target.message || `Target ${formatDate(target.targetDate)}`) : 'Set a project target date to compare the forecast.';
+  const trendDescription = velocity.trend === 'up' ? 'Completed velocity is trending up.'
+    : velocity.trend === 'down' ? 'Completed velocity is trending down.'
+      : velocity.trend === 'flat' ? 'Completed velocity is broadly flat.'
+        : 'At least two completed sprints are needed to describe a velocity trend.';
+  const velocityHint = `${velocity.rollingAveragePoints === null || velocity.rollingAveragePoints === undefined ? 'No rolling average' : `Rolling ${insightNumber(velocity.rollingAveragePoints)} pts`} - ${trendDescription}`;
+  let targetHint = 'Set a project target date to compare the forecast.';
+  if (target) {
+    if (target.status === 'unknown' || !target.expectedCompletionDate) {
+      targetHint = 'A target date is set, but there is not enough history to compare it with a projection yet.';
+    } else if (target.status === 'on_track') {
+      targetHint = `Expected completion ${formatDate(target.expectedCompletionDate)} has ${target.bufferDays} day(s) of buffer before the target ${formatDate(target.targetDate)}.`;
+    } else {
+      targetHint = `Expected completion ${formatDate(target.expectedCompletionDate)} is ${Math.abs(Number(target.bufferDays) || 0)} day(s) after the target ${formatDate(target.targetDate)}.`;
+    }
+  }
   const costHint = `Actual ${formatMoney(cost.completedCost, cost.currency)} - remaining ${formatMoney(cost.remainingForecast, cost.currency)} - ${cost.unit || 'currency'} model`;
 
   const toolbar = `<form class="tt-chart-toolbar" data-insights-form>
@@ -92,8 +105,13 @@ function projectInsightsBodyHtml(data) {
     <div><button type="submit" class="btn btn-sm btn-outline-primary" data-insights-apply><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Apply range</button></div>
   </form>`;
 
+  const insufficientMessage = projection.basis === 'no_history'
+    ? 'No delivery history yet. Create work items and complete a sprint to build a completion projection.'
+    : projection.basis === 'all_remaining_work_completed'
+      ? 'All current scope is already completed.'
+      : 'Not enough completed-sprint history to project a completion range. Complete a sprint with estimated work to establish velocity.';
   const insufficientAlert = insufficient
-    ? `<div class="alert alert-warning" role="note" data-insights-insufficient><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${escapeHtml(projection.message || 'Not enough completed-sprint history to project a completion range.')}</div>`
+    ? `<div class="alert alert-warning" role="note" data-insights-insufficient><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${escapeHtml(insufficientMessage)}</div>`
     : '';
 
   const burnupHtml = lineChartHtml({
@@ -163,7 +181,7 @@ function projectInsightsBodyHtml(data) {
     <div class="tt-insight-chart" data-insight-chart="burnup"><h3 class="tt-chart-heading">Project burn-up</h3>${burnupHtml}</div>
     <div class="tt-insight-chart mt-4" data-insight-chart="velocity"><h3 class="tt-chart-heading">Velocity trend</h3>${velocityHtml}</div>
     <div class="tt-insight-chart mt-4" data-insight-chart="cost"><h3 class="tt-chart-heading">Cost projection</h3>${costChartHtml}</div>
-    <p class="tt-chart-range-note" data-insights-source>${escapeHtml(sourceLabel)}${data.derivedDays ? ` - ${escapeHtml(String(data.derivedDays))} derived day(s)` : ''}. ${escapeHtml(data.fallbackNote || '')}</p>`;
+    <p class="tt-chart-range-note" data-insights-source>${escapeHtml(sourceLabel)}${data.derivedDays ? ` - ${escapeHtml(String(data.derivedDays))} derived day(s)` : ''}. ${escapeHtml(data.historyMode === 'derived' ? 'Projects with no persisted daily snapshots use a best-effort series derived from current work item created/completed timestamps and status state.' : '')}</p>`;
 }
 
 export async function renderProjectOverviewPage(navCtx) {

@@ -339,8 +339,6 @@ final class ProjectInsightsService
             'derivedDays' => $derivedDays,
             'sufficientHistory' => !$insufficient,
             'insufficientHistory' => $insufficient,
-            'fallbackNote' => 'Projects with no persisted daily snapshots use a best-effort series derived from current work item created/completed timestamps and status state.',
-            'note' => $projection['message'],
         ];
     }
 
@@ -466,8 +464,6 @@ final class ProjectInsightsService
             'historyMode' => $historyMode,
             'sufficientHistory' => !$insufficient,
             'insufficientHistory' => $insufficient,
-            'message' => $insufficient ? 'No sprint history yet. Plan work into the sprint or start it to record progress.' : '',
-            'fallbackNote' => 'Sprints without persisted snapshots use a best-effort series derived from current sprint item created/completed timestamps.',
         ];
     }
 
@@ -814,12 +810,6 @@ final class ProjectInsightsService
             'rollingWindowSprints' => count($window),
             'trend' => $trend,
             'trendDelta' => $trendDelta,
-            'trendDescription' => match ($trend) {
-                'up' => 'Completed velocity is trending up.',
-                'down' => 'Completed velocity is trending down.',
-                'flat' => 'Completed velocity is broadly flat.',
-                default => 'At least two completed sprints are needed to describe a velocity trend.',
-            },
             'committedPoints' => round($committedSum, 2),
             'completedPoints' => round($completedSum, 2),
             'committedVsCompletedVariance' => round($completedSum - $committedSum, 2),
@@ -827,7 +817,6 @@ final class ProjectInsightsService
             'committedHours' => round($committedHoursSum, 2),
             'completedHours' => round($completedHoursSum, 2),
             'remainingSprints' => $forecast,
-            'note' => 'Velocity uses completed sprints; remaining-sprint forecasts use delivered throughput and are estimates, not commitments.',
         ];
     }
 
@@ -861,7 +850,6 @@ final class ProjectInsightsService
                 'confidence' => 'insufficient',
                 'basis' => 'no_history',
                 'insufficientHistory' => true,
-                'message' => 'No delivery history yet. Create work items and complete a sprint to build a completion projection.',
                 'target' => $this->targetComparison($project, null, null, null, false),
                 'fallback' => false,
             ];
@@ -880,7 +868,6 @@ final class ProjectInsightsService
                 'confidence' => 'high',
                 'basis' => 'all_remaining_work_completed',
                 'insufficientHistory' => false,
-                'message' => 'All current scope is already completed.',
                 'target' => $this->targetComparison($project, $today, $today, $today, true),
                 'fallback' => false,
             ];
@@ -900,7 +887,6 @@ final class ProjectInsightsService
                 'confidence' => 'insufficient',
                 'basis' => 'insufficient_history',
                 'insufficientHistory' => true,
-                'message' => 'Not enough completed-sprint history to project a completion range. Complete a sprint with estimated work to establish velocity.',
                 'target' => $target,
                 'fallback' => false,
             ];
@@ -950,13 +936,6 @@ final class ProjectInsightsService
             'optimisticVelocity' => round($highVelocity, 2),
             'pessimisticVelocity' => round($lowVelocity, 2),
             'insufficientHistory' => false,
-            'message' => sprintf(
-                'Projected completion between %s and %s (expected %s) based on %d completed sprint(s).',
-                $rangeStart,
-                $rangeEnd,
-                $expectedDate,
-                $count
-            ),
             'target' => $target,
             'fallback' => false,
         ];
@@ -978,7 +957,6 @@ final class ProjectInsightsService
                 'rangeEndDate' => null,
                 'bufferDays' => null,
                 'rangeMeetsTarget' => null,
-                'message' => 'A target date is set, but there is not enough history to compare it with a projection yet.',
             ];
         }
         $bufferDays = $this->diffDays($expectedDate, $targetDate);
@@ -991,9 +969,6 @@ final class ProjectInsightsService
             'rangeEndDate' => $rangeEnd,
             'bufferDays' => $bufferDays,
             'rangeMeetsTarget' => $rangeEnd !== null && $rangeEnd <= $targetDate,
-            'message' => $status === 'on_track'
-                ? sprintf('Expected completion %s has %d day(s) of buffer before the target %s.', $expectedDate, $bufferDays, $targetDate)
-                : sprintf('Expected completion %s is %d day(s) after the target %s.', $expectedDate, abs($bufferDays), $targetDate),
         ];
     }
 
@@ -1111,12 +1086,6 @@ final class ProjectInsightsService
             'unestimatedItems' => (int) $current['unestimatedItems'],
             'targetComparison' => $targetCost,
             'series' => $rows,
-            'note' => sprintf(
-                'Costs use the project hourly rate (%s %s/h) and %s cost unit. The model is unit-agnostic so abstract token units can replace currency through configuration.',
-                $currency,
-                number_format($rate, 2, '.', ''),
-                $unit
-            ),
         ];
     }
 

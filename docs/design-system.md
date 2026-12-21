@@ -35,6 +35,8 @@ There is no expression language, inline handler or `eval`.
 - `GET /api/reports/kpis` and `/api/reports/definitions` expose `metricFormats` (`{ unit, precision, label }`) from `config/itsm/reports.json`; the KPI page formats units client-side. CSV export derives its unit column from the same metadata.
 - Change templates expose raw `scheduleDay` / `scheduleStartTime` / `scheduleDurationMinutes`; the templates page formats the recurring window client-side (no server `scheduleLabel` string).
 - Sale Sail follow-up calendar days expose raw `date` values; the page formats weekday/day labels with `Intl`.
+- PRINCE2 tolerances expose raw `actual` / `threshold` / `unit` / `currency` and `status`; the governance page composes escalation/warning text client-side.
+- Project delivery insights expose structured projection, target-comparison, velocity-trend and cost fields; the project overview and sprint review pages compose explanatory prose client-side (no server `message`/`note`/`fallbackNote` strings).
 - Base domain metadata carries stable IDs (for example `new`, `critical`, `in_use`); browser decorators resolve base labels/tones/icons from metadata first and keep tenant-authored labels literal.
 
 Preformatted prose fields that remain in services (audit/event messages, validation messages, some insight notes) are fallback/audit text; new UI-facing decoration should use IDs/raw values and descriptors instead.

@@ -7224,7 +7224,8 @@ test('projects support per-project currencies across forecasts, charts, insights
     $series = $app->projectInsights->forecastSeries($tessaCtx, $eur->id, []);
     same('EUR', $series['cost']['currency']);
     same(800.0, (float) $series['cost']['projectedAtCompletion']);
-    ok(str_contains($series['cost']['note'], 'EUR'));
+    ok(!array_key_exists('note', $series['cost']), 'cost insights expose raw values and currency without preformatted prose');
+    same('EUR', $series['cost']['currency']);
     same('EUR', $series['project']['currency']);
     $burndown = $app->projectInsights->sprintBurndown($tessaCtx, $sprint->id, []);
     same('EUR', $burndown['cost']['currency']);
@@ -7273,7 +7274,9 @@ test('projects support per-project currencies across forecasts, charts, insights
     same('JPY', $costTol['currency']);
     same('JPY', $costTol['unit']);
     same('exceeded', $costTol['status']);
-    ok(str_contains((string) $costTol['message'], 'JPY'), 'tolerance escalation mentions project currency');
+    ok(!array_key_exists('message', $costTol), 'tolerance API exposes raw values and unit fields without preformatted prose');
+    same('JPY', $costTol['currency']);
+    same(10.0, (float) $costTol['threshold']);
     same('JPY', $workspace['project']['currency']);
 
     // Currency is part of DTO serialization/transfer shape.
