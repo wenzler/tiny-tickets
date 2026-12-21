@@ -6533,6 +6533,41 @@
         "Inbound capture supports sale_sail_inbound, sale_sail_mail_gateway and core mail gateway tokens, with server-side known-prospect-domain policy enforcement",
         "Sale Sail binds shared framework mail accounts and contributes its own Administration setup section through manifest adminSections"
       ]
+    },
+    {
+      "id": "DEC-057",
+      "title": "Adopt template-based design system, raw API value contracts and stable-key browser i18n",
+      "status": "accepted",
+      "date": "2026-12-21",
+      "context": "The frontend had 63 page modules with duplicated inline badge/tone logic and preformatted server/API display strings; the earlier source-string DOM translation approach was rejected. The app needs a dependency-free render foundation that remains browser-only and works for multiple plugin apps.",
+      "decision": "Introduce static HTML templates plus a small escaping/slot runtime, semantic design tokens and component/domain decoration modules; migrate page-local badge helpers and tone maps to metadata-first decorators and declarative bootstrap-table cell renderers; standardize shell/public layouts and shared components (badge, chip, alert, empty, info row, stat card, table card); split plugin CSS and unify Intl formatters; remove preformatted KPI/schedule/follow-up/PRINCE2/project-insight prose from API responses in favor of raw structured fields; add stable-key lazy en/de/ru browser i18n with catalog checker and locale selectors; add a static page-descriptor/list-screen controller with notifications as first migrated list page.",
+      "rationale": "Keeps the no-build dependency-free browser architecture while separating structure, theme, decoration, data and copy; avoids server locale load, preserves tenant-aware plugin apps and enables incremental migration with automated PHP/DOM/i18n checks.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Adopt a frontend framework and build pipeline",
+        "Translate rendered English DOM strings at runtime",
+        "Return localized display labels/prose from PHP APIs",
+        "Rewrite all pages to a JSON page DSL at once"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance"
+      ],
+      "consequences": [
+        "API consumers receive raw values/units plus metadata and stable identifiers; server prose cleanup continues for legacy transformers/events",
+        "Templates/components/decorators are the presentation layer; 169 composite table formatters and remaining raw markup patterns are migration candidates",
+        "i18n catalogs are browser-cached static modules with a checker; page/form/metadata key coverage must be expanded",
+        "Page descriptors standardize repetitive list screens while bespoke workspaces remain modular JS components"
+      ]
     }
+
   ]
 }
