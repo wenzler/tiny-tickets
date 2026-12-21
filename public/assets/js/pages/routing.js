@@ -4,7 +4,7 @@
  * dry-run with the template-driven "Test routing" dialog.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -73,8 +73,8 @@ export async function renderRoutingPage(navCtx) {
           title: 'Conditions',
           sortable: false,
           formatter: (value, row) => row.isCatchAll
-            ? '<span class="tt-chip"><i class="bi bi-asterisk" aria-hidden="true"></i>Catch-all</span>'
-            : `<div class="tt-conditions">${row.conditions.map((condition) => `<span class="tt-chip"><i class="bi ${escapeHtml(condition.icon)}" aria-hidden="true"></i>${escapeHtml(condition.label)}</span>`).join('')}</div><span class="tt-cell-sub">${escapeHtml(metaLabel('ruleMatchModes', row.match, row.match || ''))}</span>`,
+            ? renderChip({ contentHtml: "<i class=\"bi bi-asterisk\" aria-hidden=\"true\"></i>Catch-all" })
+            : `<div class="tt-conditions">${row.conditions.map((condition) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(condition.icon)}" aria-hidden="true"></i>${escapeHtml(condition.label)}` })}`).join('')}</div><span class="tt-cell-sub">${escapeHtml(metaLabel('ruleMatchModes', row.match, row.match || ''))}</span>`,
         },
         {
           field: 'targetLabel',
@@ -86,7 +86,7 @@ export async function renderRoutingPage(navCtx) {
           field: 'active',
           title: 'Status',
           sortable: true,
-          formatter: (value) => value ? badge('Active', 'success', 'bi-check-circle') : badge('Paused', 'secondary', 'bi-pause-circle'),
+          cell: { renderer: 'booleanBadge', trueLabel: 'Active', falseLabel: 'Paused', falseIcon: 'bi-pause-circle' },
         },
         {
           field: 'id',

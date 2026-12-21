@@ -8,7 +8,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderEmptyState } from '../ui/components.js';
+import { renderEmptyState, renderChip } from '../ui/components.js';
 import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -103,10 +103,10 @@ export async function renderChangeCalendarPage(navCtx) {
         <a class="btn btn-sm btn-outline-secondary" href="#/change-calendar">Today</a>
       </div>
       <div class="d-flex flex-wrap gap-2 small">
-        <span class="tt-chip"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Change</span>
-        <span class="tt-chip"><i class="bi bi-snow" aria-hidden="true"></i>Freeze</span>
-        <span class="tt-chip"><i class="bi bi-tools" aria-hidden="true"></i>Maintenance</span>
-        <span class="tt-chip"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release</span>
+        ${renderChip({ contentHtml: `<i class="bi bi-arrow-left-right" aria-hidden="true"></i>Change` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-snow" aria-hidden="true"></i>Freeze` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-tools" aria-hidden="true"></i>Maintenance` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release` })}
       </div>
     </div>
     <div class="tt-calendar tt-card mb-4">
@@ -155,7 +155,7 @@ export async function renderChangeCalendarPage(navCtx) {
               <div class="d-flex flex-wrap align-items-center gap-2">
                 ${renderDecoration(releaseStatusBadge(r))}
                 <a class="fw-semibold" href="#/releases/${encodeURIComponent(r.id)}"><span class="tt-mono">${escapeHtml(r.reference)}</span> · ${escapeHtml(r.name)}</a>
-                ${r.version ? `<span class="tt-chip">v${escapeHtml(r.version)}</span>` : ''}
+                ${r.version ? `${renderChip({ contentHtml: `v${escapeHtml(r.version)}` })}` : ''}
                 ${r.hasFreezeConflict ? badge(`${r.freezeCount} freeze conflict${r.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
                 ${r.hasCollisions ? badge(`${r.collisionCount} collision${r.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
               </div>

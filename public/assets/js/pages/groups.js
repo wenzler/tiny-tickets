@@ -71,7 +71,7 @@ export async function renderGroupsPage(navCtx) {
           field: 'active',
           title: 'Status',
           sortable: true,
-          formatter: (value) => value ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle'),
+          cell: { renderer: 'booleanBadge', trueLabel: 'Active', falseLabel: 'Inactive' },
         },
         {
           field: 'id',

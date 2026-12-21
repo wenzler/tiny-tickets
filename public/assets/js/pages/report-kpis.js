@@ -8,7 +8,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { formatNumber, formatUnitValue } from '../ui/formatters.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -69,7 +69,7 @@ function breakdownHtml(metricKey, value, context = {}) {
     const diff = Number(b[1]) - Number(a[1]);
     return Number.isFinite(diff) && diff !== 0 ? diff : String(a[0]).localeCompare(String(b[0]));
   });
-  return `<div class="d-flex flex-wrap gap-2" data-kpi-breakdown="${escapeHtml(metricKey)}">${sorted.map(([key, count]) => `<span class="tt-chip" data-kpi-breakdown-item="${escapeHtml(key)}"><span class="text-body-secondary">${escapeHtml(breakdownLabel(metricKey, key, context))}</span> <strong>${metricValue(count)}</strong></span>`).join('')}</div>`;
+  return `<div class="d-flex flex-wrap gap-2" data-kpi-breakdown="${escapeHtml(metricKey)}">${sorted.map(([key, count]) => `${renderChip({ dataAttrs: { "data-kpi-breakdown-item": `${escapeHtml(key)}` }, contentHtml: `<span class="text-body-secondary">${escapeHtml(breakdownLabel(metricKey, key, context))}</span> <strong>${metricValue(count)}</strong>` })}`).join('')}</div>`;
 }
 
 function scalarMetricRows(metrics, labels = {}, formats = {}) {

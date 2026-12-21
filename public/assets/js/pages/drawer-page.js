@@ -7,7 +7,7 @@ import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -145,7 +145,7 @@ export async function renderDrawerPagePage(navCtx) {
     </section>` : '';
   const children = (data.node.children || []).filter((c) => !c.archived);
   const childHtml = children.length ? `<section class="tt-card tt-drawer-children-index mb-3" aria-labelledby="drawer-children-title">
-      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-children-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Contents <span class="tt-chip">${escapeHtml(String(children.length))}</span></h2></div>
+      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-children-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Contents ${renderChip({ contentHtml: `${escapeHtml(String(children.length))}` })}</h2></div>
       <div class="tt-card-body"><ul class="tt-drawer-child-list">${children.map((child) => {
         const href = child.type === 'page' ? `#/drawer/pages/${encodeURIComponent(child.id)}` : child.type === 'file' ? `#/drawer/files/${encodeURIComponent(child.id)}` : '';
         const icon = child.type === 'page' ? 'bi-file-earmark-richtext' : child.type === 'folder' ? 'bi-folder2' : 'bi-file-earmark-arrow-down';
@@ -154,7 +154,7 @@ export async function renderDrawerPagePage(navCtx) {
     </section>` : '';
   const attachments = revision?.attachments || [];
   const attachmentsHtml = attachments.length ? `<section class="tt-card tt-drawer-attachments mt-3" aria-labelledby="drawer-attach-title">
-      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-attach-title"><i class="bi bi-paperclip" aria-hidden="true"></i>Referenced files <span class="tt-chip">${escapeHtml(String(attachments.length))}</span></h2></div>
+      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-attach-title"><i class="bi bi-paperclip" aria-hidden="true"></i>Referenced files ${renderChip({ contentHtml: `${escapeHtml(String(attachments.length))}` })}</h2></div>
       <div class="tt-card-body">${attachments.map((att) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small"><span><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(att.filename || att.id)}</span><a href="${escapeHtml(fileContentUrl(att.id, true))}">Download</a></div>`).join('')}</div>
     </section>` : '';
 
@@ -163,11 +163,9 @@ export async function renderDrawerPagePage(navCtx) {
   const isUnpublishedDraft = canEdit && status !== 'published';
   let workflowNotice = '';
   if (isUnpublishedDraft) {
-    workflowNotice = `<div class="alert alert-warning small d-flex flex-wrap justify-content-between gap-2" role="note" data-workflow-notice>
-      <span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${published
+    workflowNotice = `${renderAlert({ tone: "warning", icon: null, dataAttrs: {"data-workflow-notice": ""}, contentHtml: `<span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${published
         ? `Readers currently see published revision r${escapeHtml(String(published.revisionNumber))}${published.title && published.title !== data.node.title ? ` (${escapeHtml(published.title)})` : ''}. This draft is not public until submitted, approved and published.`
-        : 'This document is not published yet. Submit it for review and publish the approved revision before readers can see it.'}</span>
-    </div>`;
+        : 'This document is not published yet. Submit it for review and publish the approved revision before readers can see it.'}</span>` })}`;
   }
   const approvalHtml = revision?.approval ? `<div class="small text-body-secondary mt-2" data-approval-info><i class="bi bi-patch-check me-1" aria-hidden="true"></i>Approved by ${escapeHtml(revision.approval.byName || 'Unknown')}${revision.approval.selfApproved ? ' (self-approved — sole eligible approver)' : ''} - ${escapeHtml(String(revision.approval.at || '').slice(0, 16).replace('T', ' '))} UTC${revision.approval.note ? ` - ${escapeHtml(revision.approval.note)}` : ''}</div>` : '';
   shell.contentEl.innerHTML = `<div class="tt-drawer-page-wrap">${crumbsHtml(data)}
@@ -179,7 +177,7 @@ export async function renderDrawerPagePage(navCtx) {
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               ${badge(data.node.restricted ? 'Restricted' : 'Tenant-wide read', data.node.restricted ? 'warning' : 'info', data.node.restricted ? 'bi-lock' : 'bi-people')}
               ${renderDecoration(drawerWorkflowStatusBadge(status))}
-              ${revision ? `<span class="tt-chip"><i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}</span><span class="tt-chip tt-mono" title="Content hash">${escapeHtml(String(revision.hash || '').slice(0, 10))}</span>` : ''}
+              ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}` })}<span class="tt-chip tt-mono" title="Content hash">${escapeHtml(String(revision.hash || '').slice(0, 10))}</span>` : ''}
             </div>
             <h1 class="tt-drawer-doc-title">${escapeHtml(revision?.title || data.node.title)}</h1>
             <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || 'Unknown')} · ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` · ${escapeHtml(revision.message)}` : ''}` : 'No revision recorded'}</div>
@@ -191,14 +189,14 @@ export async function renderDrawerPagePage(navCtx) {
       </div>
       <div class="col-xl-4 tt-drawer-index-rail">
         <section class="tt-card mb-3" aria-labelledby="drawer-manifests-title" data-drawer-manifests-card>
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-manifests-title"><i class="bi bi-file-earmark-check" aria-hidden="true"></i>Signed snapshots <span class="tt-chip" data-drawer-manifest-count>0</span></h2><p class="tt-card-subtitle">Immutable revision manifests, PDF snapshot hashes, approval audit signatures and optional cryptographic ES256 signatures.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-manifests-title"><i class="bi bi-file-earmark-check" aria-hidden="true"></i>Signed snapshots ${renderChip({ dataAttrs: {"data-drawer-manifest-count": ""}, contentHtml: `0` })}</h2><p class="tt-card-subtitle">Immutable revision manifests, PDF snapshot hashes, approval audit signatures and optional cryptographic ES256 signatures.</p></div></div>
           <div class="tt-card-body">
             <div data-drawer-manifest-toolbar></div>
             <div data-drawer-manifests><div class="small text-body-secondary">Loading snapshot manifests...</div></div>
           </div>
         </section>
         <section class="tt-card mb-3" aria-labelledby="drawer-comments-title" data-drawer-comments-card>
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-comments-title"><i class="bi bi-chat-dots" aria-hidden="true"></i>Comments <span class="tt-chip" data-drawer-comment-count>0</span></h2><p class="tt-card-subtitle">Page and inline review threads; comments never change the immutable revision content.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-comments-title"><i class="bi bi-chat-dots" aria-hidden="true"></i>Comments ${renderChip({ dataAttrs: {"data-drawer-comment-count": ""}, contentHtml: `0` })}</h2><p class="tt-card-subtitle">Page and inline review threads; comments never change the immutable revision content.</p></div></div>
           <div class="tt-card-body">
             <div data-drawer-comment-toolbar></div>
             <div data-drawer-comments><div class="small text-body-secondary">Loading comments...</div></div>
@@ -415,7 +413,7 @@ export async function renderDrawerPagePage(navCtx) {
 
   const renderCommentThread = (root, replies) => {
     const statusBadge = root.isResolved ? badge('Resolved', 'success', 'bi-check2-circle') : badge('Open', 'warning', 'bi-chat-left-text');
-    const anchor = root.anchor ? `<div class="small mb-1"><span class="tt-chip"><i class="bi bi-quote" aria-hidden="true"></i>${escapeHtml(root.anchor.quote || '')}</span> ${root.orphaned ? badge('Anchor orphaned by edit', 'warning', 'bi-exclamation-triangle') : badge('Inline anchor', 'info', 'bi-link-45deg')}</div>` : '';
+    const anchor = root.anchor ? `<div class="small mb-1">${renderChip({ contentHtml: `<i class="bi bi-quote" aria-hidden="true"></i>${escapeHtml(root.anchor.quote || '')}` })} ${root.orphaned ? badge('Anchor orphaned by edit', 'warning', 'bi-exclamation-triangle') : badge('Inline anchor', 'info', 'bi-link-45deg')}</div>` : '';
     const actions = [];
     if (commentsState.permissions?.canComment && !root.isResolved && !data.drawer.archived) actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reply="${escapeHtml(root.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>Reply</button>`);
     if (commentsState.permissions?.canResolve && !data.drawer.archived) actions.push(root.isResolved

@@ -13,7 +13,7 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the cleanup/design-system commits thr
 - Standard list-screen helper + static descriptors; notifications/email log and Support queues migrated (server-side and client-side table modes).
 - Unified `Intl` number/money/unit/short-date/hours/clock/SLA-target/humanize helpers and shared `normalizePagedRows`; project widgets and Sale Sail delegate to them; duplicated table loading skeletons use `renderTableSkeleton`.
 - Shared SLA state decorator; superseded legacy `.tt-badge-neutral/muted` and unused `.tt-page*`/`.tt-plugin-page` CSS removed.
-- Shared filter-bar component migrated on all 14 list pages; link stat cards migrated for Sale Sail; all 12 pages of raw empty states migrated to `renderEmptyState` (49 calls); all page loading skeletons migrated to `renderTableSkeleton`/`renderLoadingCard`; 116 raw alerts migrated to `renderAlert` (38 remaining are hidden JS target containers or genuinely bespoke rich notices); timeline event titles localized from `events.<type>` keys.
+- Shared filter-bar component migrated on all 14 list pages; link stat cards migrated for Sale Sail; all 12 pages of raw empty states migrated to `renderEmptyState` (49 calls); all page loading skeletons migrated to `renderTableSkeleton`/`renderLoadingCard`; all visible alerts now use `renderAlert` and 136 raw chips migrated to `renderChip` with rich content/data-attribute slots (only hidden JS target containers remain inline); timeline event titles localized from `events.<type>` keys and common sentences compose from structured event `meta`.
 - Raw API presentation pass complete: all legacy `*Label`/`*Color`/`*Icon` response fields and composite CI/catalogue labels removed across transformers, services, portal APIs and admin/plugin projections; browser metadata/decorators are the sole presentation mapping; `bin/migrate-remove-api-label-fields` rewrites stored approval/CI-snapshot labels offline; `docs/api-contract.md` records raw-value rules and the removal/migration policy.
 - API error envelopes localize known stable codes in the browser (`i18n/errors.js`); common ticket/change timeline sentences compose from structured event `meta` + metadata with server prose as archive fallback; project forecast config `note` removed from API responses.
 - `npm run test:all`: 157 PHP tests, 166 DOM tests, `bin/i18n-check.mjs` (1,749 keys × en/de/ru, 1,526 referenced keys + form/metadata descriptor keys).
@@ -27,10 +27,10 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the cleanup/design-system commits thr
   - filter bars: 0 raw (14 migrated to `renderFilterBar`)
   - raw `tt-empty` blocks: 0 raw (49 `renderEmptyState` calls)
   - raw `tt-skeleton` loading blocks: 0 raw pages (9 `renderTableSkeleton` calls + loading cards)
-  - raw `tt-chip` spans: 43 pages / 174 occurrences (mostly rich icon/interpolation chips; candidate for `renderChip`/descriptor migration)
-  - Bootstrap alerts: 22 pages / 38 occurrences remaining (10 hidden JS error containers + 28 bespoke rich alerts); 116 converted to `renderAlert`
+  - raw `tt-chip` spans: 38 occurrences across 23 pages (136 migrated to `renderChip` with rich content/data-attribute slots); remaining are mostly dynamic-class/interpolated anchors
+  - Bootstrap alerts: 10 hidden JS error containers remain raw; all visible notices use `renderAlert`
   - raw `tt-card-head`/`tt-card-title` pairs: 40/43 pages
-  - inline `style="..."` attributes: 15 occurrences (dynamic progress/rack geometry, dynamic colour variables, colour swatch)
+  - table `formatter:` callbacks: 161 across 22 pages (common mono/muted/textMain/booleanBadge/chip cells migrated to declarative `cell` renderers)
 - Shell chrome/sidebar/topbar remain JS template literals; only the page header/body and public layout shells use templates. Plugin sidebars are still string builders.
 - Very large pages remain (`sale-sail.js`, `ticket-detail.js`, `work-plaza.js`, `platform.js`, `drawer-common.js`), mixing loading, state, markup and event wiring.
 

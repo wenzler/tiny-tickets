@@ -12,7 +12,7 @@ import {
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import { openModal } from '../ui/modal.js';
 import { confirmDialog } from '../core/dom.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function drawerCard(drawer) {
   const counts = drawer.counts || {};
@@ -28,9 +28,9 @@ function drawerCard(drawer) {
           <h2 class="h5 fw-bold mb-1"><a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a></h2>
           ${drawer.description ? `<p class="text-body-secondary small mb-2">${escapeHtml(drawer.description)}</p>` : ''}
           <div class="d-flex flex-wrap gap-2 small text-body-secondary">
-            <span class="tt-chip"><i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages</span>
-            <span class="tt-chip"><i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders</span>
-            <span class="tt-chip"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(String(counts.files || 0))} files</span>
+            ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages` })}
+            ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders` })}
+            ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(String(counts.files || 0))} files` })}
           </div>
         </div>
         <div class="d-flex flex-wrap gap-2">

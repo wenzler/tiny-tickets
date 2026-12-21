@@ -11,7 +11,7 @@ import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
   openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
 } from '../ui/drawer-common.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function nodeAccessButton(node) {
   if (!['folder', 'page'].includes(node.type)) return '';
@@ -24,11 +24,11 @@ function treeHtml(nodes, canManage = false) {
     const id = encodeURIComponent(node.id);
     const overrideChip = node.hasAccessOverride ? ' <span class="tt-chip" title="Node access override"><i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree</span>' : '';
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ' <span class="tt-chip"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ' ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ' <span class="tt-chip"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
+    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ' ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
   }).join('');
 }
 
@@ -120,7 +120,7 @@ function openAccessModal(drawer) {
           </ul>
         </div>` })}
       <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against directory groups refreshed on next sign-in or by an administrator from Administration -> Authentication (Refresh directory groups). Manual drawer role assignments on the Users page are also honoured. Folder and page overrides are restrict-only allowlists configured per node from the drawer tree.</div>
-      ${(drawer.warnings || []).length ? `<div class="alert alert-warning small" role="note" data-drawer-access-warning><strong>Access coverage</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
+      ${(drawer.warnings || []).length ? `${renderAlert({ tone: "warning", icon: null, dataAttrs: {"data-drawer-access-warning": ""}, contentHtml: `<strong>Access coverage</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` })}` : ''}
       <div class="alert alert-danger small d-none" data-access-error role="alert"></div>
       <div data-access-rows>${(drawer.access || []).map((entry) => rowHtml(entry)).join('') || rowHtml({})}</div>
       <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add access entry</button>
@@ -215,9 +215,9 @@ export async function renderDrawerSpacePage(navCtx) {
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(data.key)}</span></div>
     ${data.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "This drawer is archived and read-only." }) : ''}
     <div class="d-flex flex-wrap gap-2 mb-4">
-      <span class="tt-chip"><i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages</span>
-      <span class="tt-chip"><i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders</span>
-      <span class="tt-chip"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(String(counts.files || 0))} files</span>
+      ${renderChip({ contentHtml: `<i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(String(counts.files || 0))} files` })}
       ${badge(data.visibility === 'restricted' ? 'Restricted' : 'Tenant-wide read', data.visibility === 'restricted' ? 'warning' : 'info', data.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
     </div>
     <div class="row g-4">

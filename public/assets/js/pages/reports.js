@@ -7,7 +7,7 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { severityBadge } from '../ui/decorators/operations.js';
-import { renderEmptyState } from '../ui/components.js';
+import { renderEmptyState, renderChip } from '../ui/components.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
@@ -27,7 +27,7 @@ export async function renderReportsPage(navCtx) {
   const backlog = r.backlog || {};
   const vulnSummary = (sum) => {
     const c = sum?.bySeverity || {};
-    return `<span class="tt-chip me-1"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>${sum?.total || 0} finding${(sum?.total || 0) === 1 ? '' : 's'}</span>` +
+    return `${renderChip({ className: "me-1", contentHtml: `<i class="bi bi-shield-exclamation" aria-hidden="true"></i>${sum?.total || 0} finding${(sum?.total || 0) === 1 ? '' : 's'}` })}` +
       (c.critical ? ' ' + badge(`Critical ${c.critical}`, 'danger', 'bi-exclamation-octagon-fill') : '') +
       (c.high ? ' ' + badge(`High ${c.high}`, 'danger', 'bi-exclamation-triangle-fill') : '') +
       (c.medium ? ' ' + badge(`Medium ${c.medium}`, 'warning', 'bi-exclamation-triangle') : '') +

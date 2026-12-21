@@ -10,7 +10,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { authHandlerLabel, providerLabel } from '../ui/meta.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 const SECTIONS = {
   '/admin/overview': {
@@ -67,14 +67,14 @@ function authSummaryHtml(overview) {
   }
   return `<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       ${badge(authHandlerLabel(auth.handler), auth.handler === 'ldap' ? 'info' : 'secondary', auth.handler === 'ldap' ? 'bi-shield-lock' : 'bi-person-lock')}
-      <span class="tt-chip"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(overview.tenant?.name || '')}</span>
+      ${renderChip({ contentHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(overview.tenant?.name || '')}` })}
     </div>
     <p class="small text-body-secondary">The shell validates the signed-in identity and tenant context before any app or plugin page is rendered. Browser sessions use a session cookie and CSRF token; machine clients use bearer API tokens.</p>
     <dl class="tt-info-list">
       <div class="tt-info-row"><dt>Active handler</dt><dd>${escapeHtml(authHandlerLabel(auth.handler))}</dd></div>
       <div class="tt-info-row"><dt>Browser session</dt><dd>${escapeHtml(auth.session || '')}</dd></div>
       <div class="tt-info-row"><dt>API authentication</dt><dd>${escapeHtml(auth.apiTokens || '')}</dd></div>
-      <div class="tt-info-row"><dt>Available handlers</dt><dd>${(auth.availableHandlers || []).map((h) => `<span class="tt-chip me-1">${escapeHtml(h.label)}</span>`).join('')}</dd></div>
+      <div class="tt-info-row"><dt>Available handlers</dt><dd>${(auth.availableHandlers || []).map((h) => `${renderChip({ className: "me-1", contentHtml: `${escapeHtml(h.label)}` })}`).join('')}</dd></div>
     </dl>
     ${details}
     ${controls}`;
@@ -85,13 +85,13 @@ function manifestHtml(app) {
   const scopes = Array.isArray(manifest.exposedScopes) ? manifest.exposedScopes : [];
   const grants = Array.isArray(manifest.requestedGrants) ? manifest.requestedGrants : [];
   return `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-      <span class="tt-chip"><i class="bi bi-code-slash" aria-hidden="true"></i>manifest v${escapeHtml(String(manifest.manifestVersion ?? 1))}</span>
-      <span class="tt-chip"><i class="bi bi-braces" aria-hidden="true"></i>API ${escapeHtml(String(manifest.apiVersion || 'v1'))}</span>
-      ${manifest.authModel ? `<span class="tt-chip"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(String(manifest.authModel))}</span>` : ''}
-      ${manifest.runtime ? `<span class="tt-chip"><i class="bi bi-box" aria-hidden="true"></i>${escapeHtml(String(manifest.runtime))}</span>` : ''}
+      ${renderChip({ contentHtml: `<i class="bi bi-code-slash" aria-hidden="true"></i>manifest v${escapeHtml(String(manifest.manifestVersion ?? 1))}` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-braces" aria-hidden="true"></i>API ${escapeHtml(String(manifest.apiVersion || 'v1'))}` })}
+      ${manifest.authModel ? `${renderChip({ contentHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(String(manifest.authModel))}` })}` : ''}
+      ${manifest.runtime ? `${renderChip({ contentHtml: `<i class="bi bi-box" aria-hidden="true"></i>${escapeHtml(String(manifest.runtime))}` })}` : ''}
     </div>
-    ${scopes.length ? `<div class="small text-body-secondary mt-2"><strong>Exposed API scopes:</strong> <div class="d-flex flex-wrap gap-1 mt-1">${scopes.map((s) => `<span class="tt-chip tt-chip-wrap">${escapeHtml(s)}</span>`).join('')}</div></div>` : ''}
-    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>Requested cross-app grants:</strong> <div class="d-flex flex-wrap gap-1 mt-1" data-requested-grants>${grants.map((g) => `<span class="tt-chip tt-chip-wrap">${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}</span>`).join('')}</div></div>` : ''}`;
+    ${scopes.length ? `<div class="small text-body-secondary mt-2"><strong>Exposed API scopes:</strong> <div class="d-flex flex-wrap gap-1 mt-1">${scopes.map((s) => `${renderChip({ className: "tt-chip-wrap", contentHtml: `${escapeHtml(s)}` })}`).join('')}</div></div>` : ''}
+    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>Requested cross-app grants:</strong> <div class="d-flex flex-wrap gap-1 mt-1" data-requested-grants>${grants.map((g) => `${renderChip({ className: "tt-chip-wrap", contentHtml: `${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}` })}`).join('')}</div></div>` : ''}`;
 }
 
 function appGrantsHtml(app) {
@@ -139,7 +139,7 @@ function appCredentialsHtml(app, overview) {
     return `<div class="border rounded p-2 mt-2 small" data-app-credential="${escapeHtml(cred.id)}" data-credential-app="${escapeHtml(app.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
         <div class="min-w-0">
-          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || 'Service credential')}</strong>${status}<span class="tt-chip">${escapeHtml(providerLabel(cred.provider || app.id))}</span></div>
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || 'Service credential')}</strong>${status}${renderChip({ contentHtml: `${escapeHtml(providerLabel(cred.provider || app.id))}` })}</div>
           <div class="text-body-secondary">Client ID: <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> · Actor: <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '—')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
           <div class="text-body-secondary">Scopes: <span class="tt-mono">${escapeHtml(scopes || '—')}</span></div>
           <div class="text-body-secondary">Created ${escapeHtml(String(cred.createdAt || '').slice(0, 16).replace('T', ' '))}${cred.lastUsedAt ? ` · Last used ${escapeHtml(String(cred.lastUsedAt).slice(0, 16).replace('T', ' '))}` : ''}${cred.revokedAt ? ` · Revoked ${escapeHtml(String(cred.revokedAt).slice(0, 16).replace('T', ' '))}` : ''}</div>
@@ -217,9 +217,9 @@ function overviewHtml(overview) {
   const enabled = (overview.apps || []).filter((a) => a.enabled);
   return `<div class="row g-3">
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(authHandlerLabel(auth.handler), auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/admin/auth">Authentication details</a></div></section></div>
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div><span class="tt-chip"><i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled</span></div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `<span class="tt-chip"><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}</span>`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/admin/apps">Configure apps</a></div></section></div>
+    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div>${renderChip({ contentHtml: `<i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled` })}</div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}` })}`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/admin/apps">Configure apps</a></div></section></div>
     ${sharedAdminHtml(overview)}
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-database-lock" aria-hidden="true"></i>Storage &amp; API boundary</h2><p class="tt-card-subtitle">Backend capability and transport choices are hidden from app views.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list"><div class="tt-info-row"><dt>Storage driver</dt><dd><span class="tt-chip">${escapeHtml(String(storage.driver || 'json'))}</span></dd></div><div class="tt-info-row"><dt>Transactions</dt><dd>${storage.transactions ? 'Supported' : 'Not supported'}</dd></div><div class="tt-info-row"><dt>Concurrent writers</dt><dd>${storage.multiWriter ? 'Supported' : 'Single writer'}</dd></div><div class="tt-info-row"><dt>Tenant isolation</dt><dd>${storage.tenantScopedTree ? 'Tenant data tree' : 'Tenant-keyed relational tables'}</dd></div></dl><p class="small text-body-secondary mb-0">All apps and plugins use the same JSON API envelope and identity context.</p></div></section></div>
+    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-database-lock" aria-hidden="true"></i>Storage &amp; API boundary</h2><p class="tt-card-subtitle">Backend capability and transport choices are hidden from app views.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list"><div class="tt-info-row"><dt>Storage driver</dt><dd>${renderChip({ contentHtml: `${escapeHtml(String(storage.driver || 'json'))}` })}</dd></div><div class="tt-info-row"><dt>Transactions</dt><dd>${storage.transactions ? 'Supported' : 'Not supported'}</dd></div><div class="tt-info-row"><dt>Concurrent writers</dt><dd>${storage.multiWriter ? 'Supported' : 'Single writer'}</dd></div><div class="tt-info-row"><dt>Tenant isolation</dt><dd>${storage.tenantScopedTree ? 'Tenant data tree' : 'Tenant-keyed relational tables'}</dd></div></dl><p class="small text-body-secondary mb-0">All apps and plugins use the same JSON API envelope and identity context.</p></div></section></div>
   </div>`;
 }
 
@@ -469,7 +469,7 @@ export async function renderPlatformPage(navCtx) {
       const failed = Number(result?.failed || 0);
       const errors = Array.isArray(result?.errors) ? result.errors : [];
       if (resultEl) {
-        resultEl.innerHTML = `<div class="alert alert-${failed ? 'warning' : 'success'} small mb-0" role="status" data-directory-sync-result><i class="bi ${failed ? 'bi-exclamation-triangle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>Refreshed ${escapeHtml(String(result?.synced ?? 0))} of ${escapeHtml(String(result?.processed ?? 0))} directory user(s)${failed ? `; ${escapeHtml(String(failed))} failed` : ''}.${errors.length ? `<ul class="mb-0 mt-1 ps-3">${errors.slice(0, 5).map((err) => `<li><span class="tt-mono">${escapeHtml(err.email || err.userId || '')}</span>: ${escapeHtml(err.message || 'Directory refresh failed.')}</li>`).join('')}</ul>` : ''}</div>`;
+        resultEl.innerHTML = renderAlert({ tone: failed ? 'warning' : 'success', icon: failed ? 'bi-exclamation-triangle' : 'bi-check2-circle', role: 'status', className: 'mb-0', dataAttrs: { 'data-directory-sync-result': '' }, contentHtml: `Refreshed ${escapeHtml(String(result?.synced ?? 0))} of ${escapeHtml(String(result?.processed ?? 0))} directory user(s)${failed ? `; ${escapeHtml(String(failed))} failed` : ''}.${errors.length ? `<ul class="mb-0 mt-1 ps-3">${errors.slice(0, 5).map((err) => `<li><span class="tt-mono">${escapeHtml(err.email || err.userId || '')}</span>: ${escapeHtml(err.message || 'Directory refresh failed.')}</li>`).join('')}</ul>` : ''}` });
       }
       toast(failed ? `Directory groups refreshed with ${failed} failure(s).` : 'Directory groups refreshed.', { type: failed ? 'warning' : 'success', title: 'Directory sync' });
       await reloadOverview();
@@ -491,7 +491,7 @@ export async function renderPlatformPage(navCtx) {
     try {
       const result = await dataSource.testTenantDirectory(overview.tenant.id);
       const ok = Boolean(result?.ok);
-      resultEl.innerHTML = `<div class="alert alert-${ok ? 'success' : 'danger'} small mb-0" role="${ok ? 'status' : 'alert'}"><i class="bi ${ok ? 'bi-check2-circle' : 'bi-exclamation-triangle'} me-1" aria-hidden="true"></i>${escapeHtml(result?.message || (ok ? 'Connection successful.' : 'Connection failed.'))}</div>`;
+      resultEl.innerHTML = renderAlert({ tone: ok ? 'success' : 'danger', icon: ok ? 'bi-check2-circle' : 'bi-exclamation-triangle', role: ok ? 'status' : 'alert', className: 'mb-0', contentHtml: `${escapeHtml(result?.message || (ok ? 'Connection successful.' : 'Connection failed.'))}` });
     } catch (error) {
       const fields = error?.fields || {};
       resultEl.innerHTML = renderAlert({ tone: "danger", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(Object.values(fields)[0] || error.message || 'Directory test failed.')}` });

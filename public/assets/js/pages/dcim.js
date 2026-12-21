@@ -342,10 +342,7 @@ export async function renderDcimPage(navCtx) {
       title: `${rack.ciNumber} · ${rack.name} — U${targetU}`,
       size: 'modal-lg',
       bodyHtml: `
-        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-hdd-rack mt-1" aria-hidden="true"></i>
-          <div>${room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · Room: ${escapeHtml(room.name)} · ` : ''}Placing a device here sets its rack to <strong>${escapeHtml(rack.ciNumber)}</strong> at <strong>U${targetU}</strong>. Overlap and rack capacity are validated by the server.</div>
-        </div>
+        ${renderAlert({ tone: "info", icon: "bi-hdd-rack", contentHtml: `<div>${room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · Room: ${escapeHtml(room.name)} · ` : ''}Placing a device here sets its rack to <strong>${escapeHtml(rack.ciNumber)}</strong> at <strong>U${targetU}</strong>. Overlap and rack capacity are validated by the server.</div>` })}
         <div class="mb-3">
           <label class="form-label tt-label" for="dcim-place-asset">Place or move an existing server/switch into this slot</label>
           <select class="form-select" id="dcim-place-asset"><option value="">Choose a CI…</option>${optionHtml}</select>

@@ -15,7 +15,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 import { formatShortDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar } from '../ui/components.js';
+import { renderFilterBar, renderChip } from '../ui/components.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -149,13 +149,13 @@ function artifactHtml(record) {
     <div class="row g-4">
       <div class="col-lg-6">
         <section class="tt-card h-100" data-artifact-actions>
-          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-check2-square" aria-hidden="true"></i>Action items <span class="tt-chip">${escapeHtml(String((record.actionItems || []).length))}</span></h2><p class="tt-card-subtitle">Owned follow-ups captured during the ceremony.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-check2-square" aria-hidden="true"></i>Action items ${renderChip({ contentHtml: `${escapeHtml(String((record.actionItems || []).length))}` })}</h2><p class="tt-card-subtitle">Owned follow-ups captured during the ceremony.</p></div></div>
           <div class="tt-card-body">${actionItems || '<span class="small text-body-secondary">No action items were recorded.</span>'}</div>
         </section>
       </div>
       <div class="col-lg-6">
         <section class="tt-card h-100" data-artifact-decisions>
-          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-signpost-split" aria-hidden="true"></i>Decisions &amp; refined items <span class="tt-chip">${escapeHtml(String((record.decisionLog || []).length))}</span></h2><p class="tt-card-subtitle">Decision log and work items refined during the ceremony.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-signpost-split" aria-hidden="true"></i>Decisions &amp; refined items ${renderChip({ contentHtml: `${escapeHtml(String((record.decisionLog || []).length))}` })}</h2><p class="tt-card-subtitle">Decision log and work items refined during the ceremony.</p></div></div>
           <div class="tt-card-body">${decisionLog || '<span class="small text-body-secondary">No decisions or refined items were recorded.</span>'}</div>
         </section>
       </div>

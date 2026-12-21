@@ -13,7 +13,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
-import { infoRow, renderAlert } from '../ui/components.js';
+import { infoRow, renderAlert, renderChip } from '../ui/components.js';
 import { metaLabel } from '../ui/meta.js';
 
 
@@ -52,7 +52,7 @@ export async function renderWorkItemDetailPage(navCtx) {
     contentHtml: '',
   });
 
-  const labels = (item.labels || []).map((l) => `<span class="tt-chip">${escapeHtml(l)}</span>`).join('');
+  const labels = (item.labels || []).map((l) => `${renderChip({ contentHtml: `${escapeHtml(l)}` })}`).join('');
   const comments = item.comments || [];
   const events = item.events || [];
   const children = item.children || [];
@@ -104,7 +104,7 @@ export async function renderWorkItemDetailPage(navCtx) {
         </section>
         ${children.length ? `<section class="tt-card mb-4" aria-labelledby="wi-children"><div class="tt-card-head"><h2 class="tt-card-title" id="wi-children"><i class="bi bi-list-nested" aria-hidden="true"></i>Sub-tasks <span class="tt-chip">${escapeHtml(String(children.length))}</span></h2></div><div class="tt-card-body">${children.map((child) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.reference)}</a><a class="fw-semibold" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a></div><div class="d-flex gap-1 align-items-center">${badge(child.type || 'subtask', 'secondary')} ${workItemStatusBadge(child)}</div></div>`).join('')}</div></section>` : ''}
         <section class="tt-card mb-4" aria-labelledby="wi-comments">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="wi-comments"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Comments <span class="tt-chip">${escapeHtml(String(comments.length))}</span></h2><p class="tt-card-subtitle">Discussion and decisions recorded against this work item.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="wi-comments"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Comments ${renderChip({ contentHtml: `${escapeHtml(String(comments.length))}` })}</h2><p class="tt-card-subtitle">Discussion and decisions recorded against this work item.</p></div></div>
           <div class="tt-card-body">
             ${commentHtml}
             ${canComment ? `<div class="tt-comment-composer mt-3 flex-column align-items-stretch gap-2">

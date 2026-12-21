@@ -22,7 +22,7 @@ import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { metaLabel, metaSubcategoryLabel, metaIcon } from '../ui/meta.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
 
 const MAJOR_CHANNEL_LABELS = {
   portal: 'Self-service portal',
@@ -159,8 +159,8 @@ function resolutionHtml(vm) {
     <div class="mt-4 pt-4 border-top tt-border-soft" >
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <h2 class="tt-card-title mb-0"><i class="bi bi-patch-check" aria-hidden="true"></i>Resolution</h2>
-        ${vm.resolutionCode ? `<span class="tt-chip"><i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode))}</span>` : ''}
-        ${vm.resolvedAt ? `<span class="tt-chip"><i class="bi bi-calendar-check" aria-hidden="true"></i>Resolved ${escapeHtml(vm.resolvedLabel)}</span>` : ''}
+        ${vm.resolutionCode ? `${renderChip({ contentHtml: `<i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode))}` })}` : ''}
+        ${vm.resolvedAt ? `${renderChip({ contentHtml: `<i class="bi bi-calendar-check" aria-hidden="true"></i>Resolved ${escapeHtml(vm.resolvedLabel)}` })}` : ''}
       </div>
       ${notes}
       ${canSeeInternal && vm.resolutionNotes ? '<div class="small text-body-secondary mt-2"><i class="bi bi-lock me-1" aria-hidden="true"></i>Internal record — resolution notes are never included in requester emails.</div>' : ''}
@@ -181,7 +181,7 @@ function assetLinksHtml(vm) {
           <h2 class="tt-card-title" id="cis-title"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Configuration items</h2>
           <p class="tt-card-subtitle">Services, software or servers affected by this incident.</p>
         </div>
-        ${assets.length ? `<span class="tt-chip"><i class="bi bi-link-45deg" aria-hidden="true"></i>${escapeHtml(String(assets.length))} linked</span>` : ''}
+        ${assets.length ? `${renderChip({ contentHtml: `<i class="bi bi-link-45deg" aria-hidden="true"></i>${escapeHtml(String(assets.length))} linked` })}` : ''}
       </div>
       <div class="tt-card-body pt-1">
         ${assets.length ? `<div class="tt-list-tight">${assets.map((asset) => {
@@ -213,7 +213,7 @@ function majorUpdateHtml(update) {
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
       <div class="d-flex flex-wrap align-items-center gap-2">
         ${renderDecoration(majorUpdateVisibilityBadge(update))}
-        ${update.channel ? `<span class="tt-chip"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(majorChannelLabel(update.channel))}</span>` : ''}
+        ${update.channel ? `${renderChip({ contentHtml: `<i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(majorChannelLabel(update.channel))}` })}` : ''}
         <strong class="small">${escapeHtml(update.title || 'Major incident update')}</strong>
       </div>
       <span class="small text-body-secondary">${escapeHtml(update.authorName || 'Unknown')} · ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
@@ -261,7 +261,7 @@ function majorIncidentPanelHtml(panel) {
       <a class="tt-ticket-number" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.reference)}</a>
       <a class="small fw-semibold" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.title)}</a>
       ${renderDecoration(problemStatusBadge(p))}
-      ${p.isKnownError ? '<span class="tt-chip">Known error</span>' : ''}
+      ${p.isKnownError ? renderChip({ contentHtml: "Known error" }) : ''}
     </div>`).join('') : '<span class="small text-body-secondary">No linked problems or known errors.</span>';
 
   const changeRows = changes.length ? changes.map((c) => `<div class="py-1 border-bottom" data-major-change="${escapeHtml(c.id)}">
@@ -324,7 +324,7 @@ function majorIncidentPanelHtml(panel) {
           <div class="tt-info-row"><dt>Next update due</dt><dd>${panel.nextUpdateDueAt ? `${escapeHtml(formatDateTime(panel.nextUpdateDueAt, store.timezone()))} ${nextDueOverdue ? badge('Overdue', 'danger', 'bi-alarm') : ''}` : '<span class="text-body-secondary fw-normal">Not scheduled</span>'}</dd></div>
         </dl></div>
         <div class="col-lg-7">
-          <div class="small fw-semibold text-body-secondary mb-1">Status updates <span class="tt-chip">${escapeHtml(String(updates.length))}</span></div>
+          <div class="small fw-semibold text-body-secondary mb-1">Status updates ${renderChip({ contentHtml: `${escapeHtml(String(updates.length))}` })}</div>
           <div data-major-update-feed>${updates.length ? updates.map(majorUpdateHtml).join('') : '<div class="small text-body-secondary">No major incident updates posted yet.</div>'}</div>
         </div>
       </div>

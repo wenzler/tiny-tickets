@@ -7,7 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
-import { renderFilterBar } from '../ui/components.js';
+import { renderFilterBar, renderChip } from '../ui/components.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { toTicketView } from '../transformers/view-models.js';
 import { slaCellHtml } from '../ui/ticket-widgets.js';
@@ -142,7 +142,7 @@ export async function renderTicketsPage(navCtx) {
       formatter: (value, row) => {
         const vm = toTicketView(row);
         const href = `#/tickets/${encodeURIComponent(row.id)}`;
-        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ' <span class="tt-chip ms-1">Archived</span>' : ''}
+        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ' ${renderChip({ className: "ms-1", contentHtml: `Archived` })}' : ''}
           <span class="d-block mt-1"><a class="tt-ticket-link" href="${href}">${vm.isMajor ? '<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>' : ''}${escapeHtml(vm.title)}</a></span>
           <span class="tt-cell-sub">${escapeHtml(vm.requesterName)} · ${escapeHtml(vm.categoryFullLabel)}</span>`;
       },

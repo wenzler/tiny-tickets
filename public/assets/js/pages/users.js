@@ -4,7 +4,7 @@
  * Create/edit dialogs are rendered from config/forms/user.json.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -83,13 +83,13 @@ export async function renderUsersPage(navCtx) {
           field: 'name',
           title: 'User',
           sortable: true,
-          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ' <span class="tt-chip ms-1">You</span>' : ''}${row.accountType === 'service' ? ' <span class="tt-chip ms-1"><i class="bi bi-robot" aria-hidden="true"></i>Service</span>' : ''}${row.apiOnly ? ' <span class="tt-chip ms-1"><i class="bi bi-key" aria-hidden="true"></i>API only</span>' : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
+          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ' ${renderChip({ className: "ms-1", contentHtml: `You` })}' : ''}${row.accountType === 'service' ? ' ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-robot" aria-hidden="true"></i>Service` })}' : ''}${row.apiOnly ? ' ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-key" aria-hidden="true"></i>API only` })}' : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
         },
         {
           field: 'email',
           title: 'Email',
           sortable: true,
-          formatter: (value) => `<span class="tt-cell-main fw-normal">${escapeHtml(value)}</span>`,
+          cell: { renderer: 'textMain' },
         },
         {
           field: 'role',
@@ -114,8 +114,8 @@ export async function renderUsersPage(navCtx) {
           sortable: false,
           formatter: (value, row) => {
             if (!row.groupNames || !row.groupNames.length) return '<span class="text-body-secondary">None</span>';
-            const shown = row.groupNames.slice(0, 2).map((name) => `<span class="tt-chip me-1 mb-1">${escapeHtml(name)}</span>`).join('');
-            const more = row.groupNames.length > 2 ? `<span class="tt-chip">+${row.groupNames.length - 2}</span>` : '';
+            const shown = row.groupNames.slice(0, 2).map((name) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(name)}` })}`).join('');
+            const more = row.groupNames.length > 2 ? `${renderChip({ contentHtml: `+${row.groupNames.length - 2}` })}` : '';
             return shown + more;
           },
         },
@@ -123,13 +123,13 @@ export async function renderUsersPage(navCtx) {
           field: 'active',
           title: 'Status',
           sortable: true,
-          formatter: (value) => value ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle'),
+          cell: { renderer: 'booleanBadge', trueLabel: 'Active', falseLabel: 'Inactive' },
         },
         {
           field: 'lastLoginLabel',
           title: 'Last sign-in',
           sortable: false,
-          formatter: (value) => `<span class="text-body-secondary">${escapeHtml(value)}</span>`,
+          cell: { renderer: 'muted' },
         },
         {
           field: 'id',

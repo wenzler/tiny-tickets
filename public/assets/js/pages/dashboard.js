@@ -10,7 +10,7 @@ import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.j
 import { toTicketView } from '../transformers/view-models.js';
 import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderLoadingCard } from '../ui/components.js';
+import { renderStatCard, renderLoadingCard, renderChip } from '../ui/components.js';
 
 function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
@@ -23,7 +23,7 @@ function majorIncidentItem(vm) {
         <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
         <span class="tt-attention-meta">
           ${statusBadge(vm)} ${priorityBadge(vm)}
-          <span class="tt-chip">${escapeHtml(statusLabel)}</span>
+          ${renderChip({ contentHtml: `${escapeHtml(statusLabel)}` })}
           ${vm.nextUpdateDueAt ? `<span class="tt-sla-line"><i class="bi bi-clock" aria-hidden="true"></i>Next update ${escapeHtml(formatDateTime(vm.nextUpdateDueAt, store.timezone()))}</span>` : ''}
           ${vm.incidentCommanderName ? `<span class="tt-sla-line"><i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHtml(vm.incidentCommanderName)}</span>` : ''}
         </span>

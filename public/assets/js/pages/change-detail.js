@@ -18,7 +18,7 @@ import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { infoRow, renderAlert } from '../ui/components.js';
+import { infoRow, renderAlert, renderChip } from '../ui/components.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
@@ -135,7 +135,7 @@ function fullDetailHtml(vm) {
   }
 
   const approvalRows = [
-    vm.templateName ? infoRow('Template', `${escapeHtml(vm.templateName)} <span class="tt-chip">v${escapeHtml(String(vm.templateVersion || 1))}</span>${vm.preApproved ? ' ' + badge('Pre-approved standard change', 'success', 'bi-shield-check') : ''}`) : '',
+    vm.templateName ? infoRow('Template', `${escapeHtml(vm.templateName)} ${renderChip({ contentHtml: `v${escapeHtml(String(vm.templateVersion || 1))}` })}${vm.preApproved ? ' ' + badge('Pre-approved standard change', 'success', 'bi-shield-check') : ''}`) : '',
     infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + contactButton(vm.createdById, vm.createdByName) : ''}`),
     vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + contactButton(vm.submittedById, vm.submittedByName) : ''}`) : '',
     vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}${vm.selfApproved ? ' ' + badge('Self-approved — sole approver', 'warning', 'bi-person-check') : ''}`) : '',
@@ -255,7 +255,7 @@ function fullDetailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}</div>`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the planned window." })}
+            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the planned window." })}
             <a class="small" href="#/change-calendar">Open change calendar →</a>
           </div>
         </section>

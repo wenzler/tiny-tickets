@@ -7,7 +7,7 @@ import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderFilterBar } from '../ui/components.js';
+import { renderFilterBar, renderChip } from '../ui/components.js';
 import { problemStatusBadge } from '../ui/decorators/problems.js';
 import { metaLabel, metaColor } from '../ui/meta.js';
 
@@ -57,7 +57,7 @@ export async function renderProblemsPage(navCtx) {
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(row.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(row.description || '')}</div>
             ${row.workaround ? `<div class="tt-change-reason"><strong>Workaround:</strong> ${escapeHtml(row.workaround)}</div>` : ''}
-            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((a) => `<span class="tt-chip">${escapeHtml(a.ciNumber)} &middot; ${escapeHtml(a.name)}</span>`).join('')}</div>` : ''}
+            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((a) => `${renderChip({ contentHtml: `${escapeHtml(a.ciNumber)} &middot; ${escapeHtml(a.name)}` })}`).join('')}</div>` : ''}
           </div>`;
       },
     },

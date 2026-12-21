@@ -15,7 +15,7 @@ import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { standupStatusBadge } from '../ui/decorators/projects.js';
-import { renderFilterBar, renderAlert } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';
@@ -128,7 +128,7 @@ export async function renderProjectStandupPage(navCtx) {
         <div class="row g-4">
           <div class="col-lg-6">
             <section class="tt-card h-100" aria-labelledby="standup-order-title">
-              <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-order-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Speak order <span class="tt-chip">${escapeHtml(String(order.length))}</span></h2><p class="tt-card-subtitle">Team-decided order; anyone in the team can adjust it.</p></div></div>
+              <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-order-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Speak order ${renderChip({ contentHtml: `${escapeHtml(String(order.length))}` })}</h2><p class="tt-card-subtitle">Team-decided order; anyone in the team can adjust it.</p></div></div>
               <div class="tt-card-body">
                 <ol class="tt-order-list" data-order-list>${orderHtml}</ol>
                 ${canSetOrder ? `<div class="d-flex flex-wrap gap-2 mt-3">
@@ -142,7 +142,7 @@ export async function renderProjectStandupPage(navCtx) {
             <section class="tt-card h-100" aria-labelledby="standup-team-title">
               <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-team-title"><i class="bi bi-people" aria-hidden="true"></i>Team preparation</h2><p class="tt-card-subtitle">Notes are private; this only shows who is ready.</p></div></div>
               <div class="tt-card-body">
-                ${team.length ? `<div class="tt-team-status">${team.map((member) => `<div class="tt-team-row${member.isCurrent ? ' is-current' : ''}"><span><strong>${escapeHtml(member.name)}</strong>${member.isMember ? ' <span class="tt-chip">Team</span>' : ''}${store.state.user?.id === member.id ? ' <span class="tt-chip">You</span>' : ''}</span><span class="d-flex gap-1">${member.isCurrent ? badge('Speaking', 'primary', 'bi-mic') : member.isSpoken ? badge('Spoken', 'success', 'bi-check2') : ''}${member.prepared ? badge('Prepared', 'success', 'bi-check2-circle') : badge('Not prepared', 'secondary', 'bi-hourglass')}</span></div>`).join('')}</div>` : '<span class="small text-body-secondary">No active team members.</span>'}
+                ${team.length ? `<div class="tt-team-status">${team.map((member) => `<div class="tt-team-row${member.isCurrent ? ' is-current' : ''}"><span><strong>${escapeHtml(member.name)}</strong>${member.isMember ? ' ${renderChip({ contentHtml: `Team` })}' : ''}${store.state.user?.id === member.id ? ' ${renderChip({ contentHtml: `You` })}' : ''}</span><span class="d-flex gap-1">${member.isCurrent ? badge('Speaking', 'primary', 'bi-mic') : member.isSpoken ? badge('Spoken', 'success', 'bi-check2') : ''}${member.prepared ? badge('Prepared', 'success', 'bi-check2-circle') : badge('Not prepared', 'secondary', 'bi-hourglass')}</span></div>`).join('')}</div>` : '<span class="small text-body-secondary">No active team members.</span>'}
               </div>
             </section>
           </div>

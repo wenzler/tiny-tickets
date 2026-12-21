@@ -14,7 +14,7 @@ import {
 } from '../ui/project-widgets.js';
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 import { openProjectAccessModal } from '../ui/project-access-modal.js';
-import { renderStatCard, infoRow as detailRow, renderAlert } from '../ui/components.js';
+import { renderStatCard, infoRow as detailRow, renderAlert, renderChip } from '../ui/components.js';
 import { metaLabel, ceremonyLabel } from '../ui/meta.js';
 import { t } from '../i18n/messages.js';
 
@@ -220,10 +220,10 @@ export async function renderProjectOverviewPage(navCtx) {
 
   const ceremonies = (project.ceremonies || []).map((c) => badge(String(c).replace(/_/g, ' '), 'info', 'bi-stars')).join(' ');
   const techniques = (methods.planningTechniques || []).map((t) => `<div class="tt-chip" title="${escapeHtml(t.description || '')}"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t.label || t.id)}</div>`).join('');
-  const members = (project.members || []).map((m) => `<span class="tt-chip"><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(m.name)}</span>`).join('');
+  const members = (project.members || []).map((m) => `${renderChip({ contentHtml: `<i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(m.name)}` })}`).join('');
   const done = methods.definitionOfDone || [];
   const wip = project.type === 'kanban' && project.wipLimits && Object.keys(project.wipLimits).length
-    ? Object.entries(project.wipLimits).map(([k, v]) => `<span class="tt-chip">${escapeHtml(k.replace(/_/g, ' '))}: ${escapeHtml(String(v))}</span>`).join('')
+    ? Object.entries(project.wipLimits).map(([k, v]) => `${renderChip({ contentHtml: `${escapeHtml(k.replace(/_/g, ' '))}: ${escapeHtml(String(v))}` })}`).join('')
     : '—';
 
   const overviewLinks = [
@@ -254,7 +254,7 @@ export async function renderProjectOverviewPage(navCtx) {
             <div class="mb-3"><div class="small text-body-secondary mb-1">Ceremonies</div><div class="d-flex flex-wrap gap-2">${ceremonies || '<span class="text-body-secondary">None configured</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Planning techniques</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Definition of done</div><ul class="small mb-0">${done.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>—</li>'}</ul></div>
-            ${active ? `<div class="alert alert-primary mb-0" role="note"><strong>${escapeHtml(active.name)}</strong>${active.goal ? ` - ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(formatDate(active.startDate))} to ${escapeHtml(formatDate(active.endDate))} - Capacity ${escapeHtml(String(active.capacityPoints ?? '-'))} pts - Committed ${escapeHtml(String(active.committedPoints ?? 0))} pts</div></div>` : ''}
+            ${active ? `${renderAlert({ tone: "primary", icon: null, className: "mb-0", contentHtml: `<strong>${escapeHtml(active.name)}</strong>${active.goal ? ` - ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(formatDate(active.startDate))} to ${escapeHtml(formatDate(active.endDate))} - Capacity ${escapeHtml(String(active.capacityPoints ?? '-'))} pts - Committed ${escapeHtml(String(active.committedPoints ?? 0))} pts</div>` })}` : ''}
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-forecast">
@@ -272,7 +272,7 @@ export async function renderProjectOverviewPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-insights">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-insights"><i class="bi bi-graph-up" aria-hidden="true"></i>Delivery insights &amp; projections</h2><p class="tt-card-subtitle">Historical burn-up, velocity trend and forward time/cost ranges from persisted delivery snapshots.</p></div><span class="tt-chip" data-insights-mode>Loading...</span></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-insights"><i class="bi bi-graph-up" aria-hidden="true"></i>Delivery insights &amp; projections</h2><p class="tt-card-subtitle">Historical burn-up, velocity trend and forward time/cost ranges from persisted delivery snapshots.</p></div>${renderChip({ dataAttrs: {"data-insights-mode": ""}, contentHtml: `Loading...` })}</div>
           <div class="tt-card-body" data-insights-body><div class="small text-body-secondary">Loading delivery charts...</div></div>
         </section>
         <section class="tt-card" aria-labelledby="overview-delivery">

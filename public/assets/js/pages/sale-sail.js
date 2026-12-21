@@ -6,7 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert } from '../ui/components.js';
+import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert, renderChip } from '../ui/components.js';
 import { formatMoneyCode } from '../ui/formatters.js';
 import {
   SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
@@ -1456,11 +1456,9 @@ async function renderLeadDetail(shell, id) {
         ${canManage && !converted ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-lead><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete</button>` : ''}`,
     });
     const statusBadges = `${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))} ${lead.source ? badge(sourceLabel(lead.source), 'secondary', 'bi-signpost') : ''}${lead.doNotCall ? badge('Do not call', 'danger', 'bi-slash-circle') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}`;
-    const convertedLinks = converted ? `<div class="alert alert-success" role="status" data-sale-sail-converted>
-      <div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Transferred into Tiny Tickets${lead.convertedAt ? ` on ${safeDate(lead.convertedAt, true)}` : ''}</div>
+    const convertedLinks = converted ? `${renderAlert({ tone: "success", icon: null, role: "status", dataAttrs: {"data-sale-sail-converted": ""}, contentHtml: `<div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Transferred into Tiny Tickets${lead.convertedAt ? ` on ${safeDate(lead.convertedAt, true)}` : ''}</div>
       <div class="small">Tiny Tickets organisation <span class="tt-mono">${escapeHtml(lead.convertedOrganisationId || '—')}</span> · contact <span class="tt-mono">${escapeHtml(lead.convertedContactId || '—')}</span>${lead.convertedContractId ? ` · draft contract <span class="tt-mono">${escapeHtml(lead.convertedContractId)}</span>` : ''}.
-      <a class="ms-1" href="#/sale-sail/customers">View Tiny Tickets customers</a></div>
-    </div>` : '';
+      <a class="ms-1" href="#/sale-sail/customers">View Tiny Tickets customers</a></div>` })}` : '';
     const opportunities = (lead.opportunities || []).map((opp) => `<a class="list-group-item list-group-item-action px-0" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}" data-sale-sail-lead-opportunity="${escapeHtml(opp.id)}">
       <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">${escapeHtml(opp.name)}</span>${renderDecoration(saleSailStageBadge(opp))}</div>
       <div class="small text-body-secondary">${money(opp.amount, opp.currency)} · ${escapeHtml(String(opp.probability))}% · weighted ${money(opp.weightedAmount ?? 0, opp.currency)}${opp.converted ? ' · Customer created' : ''}</div>
@@ -1787,20 +1785,16 @@ async function renderOpportunityDetail(shell, id) {
         ${canClaim ? '<button type="button" class="btn btn-warning btn-sm" data-sale-sail-claim-opportunity-detail><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Claim opportunity</button>' : ''}
         ${canManage && !converted ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-opportunity><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-opportunity><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete</button>' : ''}`,
     });
-    const convertedPanel = converted ? `<div class="alert alert-success" role="status" data-sale-sail-opportunity-converted>
-      <div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Customer created in Tiny Tickets${opp.convertedAt ? ` on ${safeDate(opp.convertedAt, true)}` : ''}</div>
+    const convertedPanel = converted ? `${renderAlert({ tone: "success", icon: null, role: "status", dataAttrs: {"data-sale-sail-opportunity-converted": ""}, contentHtml: `<div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Customer created in Tiny Tickets${opp.convertedAt ? ` on ${safeDate(opp.convertedAt, true)}` : ''}</div>
       <div class="small">Tiny Tickets organisation <span class="tt-mono">${escapeHtml(opp.convertedOrganisationId || '—')}</span> · contact <span class="tt-mono">${escapeHtml(opp.convertedContactId || '—')}</span>${opp.convertedContractId ? ` · draft contract <span class="tt-mono">${escapeHtml(opp.convertedContractId)}</span>` : ''}.
-      <a class="ms-1" href="#/sale-sail/customers">View Tiny Tickets customers</a></div>
-    </div>` : '';
+      <a class="ms-1" href="#/sale-sail/customers">View Tiny Tickets customers</a></div>` })}` : '';
     const conversionPanel = !converted ? (won
       ? `<div class="alert ${canConvert ? 'alert-success' : 'alert-warning'} d-flex flex-wrap justify-content-between align-items-center gap-2" role="status" data-sale-sail-convert-opportunity-panel>
           <div><i class="bi bi-trophy me-1" aria-hidden="true"></i><strong>Offer accepted (Won).</strong> ${canConvert ? 'Convert this opportunity to create the Tiny Tickets customer and start onboarding.' : 'Complete the preparation checklist and required fields, and make sure your role can transfer customers.'}</div>
           <button type="button" class="btn btn-primary btn-sm" data-sale-sail-transfer-opportunity ${canConvert ? '' : 'disabled'} title="${escapeHtml(canConvert ? 'Create Tiny Tickets customer records and onboarding tasks' : 'Complete the checklist; transfer permission is also required')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Convert to customer &amp; onboard</button>
         </div>`
-      : `<div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2" role="note" data-sale-sail-opportunity-stage-hint>
-          <div><i class="bi bi-info-circle me-1" aria-hidden="true"></i><strong>Final step:</strong> when the prospect accepts the offer, move this opportunity to <strong>Won</strong>. That unlocks conversion into a Tiny Tickets customer and the onboarding checklist.</div>
-          ${canManage ? `<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-mark-opportunity-won><i class="bi bi-trophy me-1" aria-hidden="true"></i>Mark Won (offer accepted)</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-mark-opportunity-lost><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Mark Lost</button></div>` : ''}
-        </div>`) : '';
+      : `${renderAlert({ tone: "info", icon: null, dataAttrs: {"data-sale-sail-opportunity-stage-hint": ""}, contentHtml: `<div><i class="bi bi-info-circle me-1" aria-hidden="true"></i><strong>Final step:</strong> when the prospect accepts the offer, move this opportunity to <strong>Won</strong>. That unlocks conversion into a Tiny Tickets customer and the onboarding checklist.</div>
+          ${canManage ? `<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-mark-opportunity-won><i class="bi bi-trophy me-1" aria-hidden="true"></i>Mark Won (offer accepted)</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-mark-opportunity-lost><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Mark Lost</button></div>` : ''}` })}`) : '';
     const onboarding = onboardingCardHtml(opp.onboarding);
     const canApproveOffers = Boolean(opp.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
     const offersCard = offersCardHtml(opp.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: opp.leadId || '', opportunityId: opp.id });
@@ -2526,7 +2520,7 @@ async function renderActivities(shell) {
         columns: [
           {
             field: 'subject', title: 'Activity', sortable: true,
-            formatter: (value, activity) => `<div data-sale-sail-activity="${escapeHtml(activity.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><span class="tt-chip"><i class="bi ${icons[activity.type] || 'bi-journal-text'} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}</span>${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}</div><div class="fw-semibold">${escapeHtml(activity.subject)}</div>${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}</div>`,
+            formatter: (value, activity) => `<div data-sale-sail-activity="${escapeHtml(activity.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1">${renderChip({ contentHtml: `<i class="bi ${icons[activity.type] || 'bi-journal-text'} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}` })}${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}</div><div class="fw-semibold">${escapeHtml(activity.subject)}</div>${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}</div>`,
           },
           {
             field: 'leadId', title: 'Linked to', sortable: false,
@@ -2586,8 +2580,8 @@ function openSaleSailImportModal(onImported, { vcardOnly = false } = {}) {
   const submitBtn = controller.el.querySelector('[data-sale-sail-import-submit]');
   const fileInput = controller.el.querySelector('[data-sale-sail-import-file]');
   const showResult = (html, tone = 'info') => {
-    resultEl.className = `mt-3 alert alert-${tone}`;
-    resultEl.innerHTML = html;
+    resultEl.className = '';
+    resultEl.innerHTML = renderAlert({ tone, icon: null, className: 'mt-3', contentHtml: html });
   };
   submitBtn.addEventListener('click', async () => {
     const file = fileInput.files?.[0];

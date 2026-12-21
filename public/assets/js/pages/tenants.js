@@ -4,7 +4,7 @@
  * organisation settings (branding, timezone and service desk contact email).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -75,7 +75,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'name',
         title: 'Tenant',
         sortable: true,
-        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? '<span class="tt-chip ms-1"><i class="bi bi-check2-circle" aria-hidden="true"></i>Current</span>' : ''}${/demo/i.test(row.name) || /demo/i.test(row.slug) ? `<span class="tt-chip ms-1">${badge('Demo', 'warning', 'bi-stars')}</span>` : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
+        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? renderChip({ className: "ms-1", contentHtml: "<i class=\"bi bi-check2-circle\" aria-hidden=\"true\"></i>Current" }) : ''}${/demo/i.test(row.name) || /demo/i.test(row.slug) ? `${renderChip({ className: "ms-1", contentHtml: `${badge('Demo', 'warning', 'bi-stars')}` })}` : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
       },
       {
         field: 'supportEmail',
@@ -87,7 +87,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'timezoneLabel',
         title: 'Timezone',
         sortable: false,
-        formatter: (value) => `<span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(value)}</span>`,
+        formatter: (value) => `${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(value)}` })}`,
       },
       {
         field: 'brandColor',
@@ -99,7 +99,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'createdLabel',
         title: 'Created',
         sortable: false,
-        formatter: (value) => `<span class="text-body-secondary">${escapeHtml(value)}</span>`,
+        cell: { renderer: 'muted' },
       },
       {
         field: 'id',
@@ -368,7 +368,7 @@ export async function renderTenantsPage(navCtx) {
   }
 
   function transferSummaryHtml(result) {
-    const counts = Object.entries(result.counts || {}).filter(([, value]) => Number(value) > 0).map(([key, value]) => `<span class="tt-chip me-1 mb-1">${escapeHtml(key)}: ${escapeHtml(String(value))}</span>`).join('');
+    const counts = Object.entries(result.counts || {}).filter(([, value]) => Number(value) > 0).map(([key, value]) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(key)}: ${escapeHtml(String(value))}` })}`).join('');
     return `
       <div class="alert ${result.dryRun ? 'alert-info' : 'alert-success'} small mb-2">
         <strong>${result.dryRun ? 'Validation passed (dry run — nothing was written).' : 'Import completed.'}</strong>

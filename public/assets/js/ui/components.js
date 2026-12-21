@@ -60,7 +60,7 @@ export function renderBadge({ label = '', labelKey = null, tone = 'secondary', i
   return `<span class="${classNames('badge rounded-pill tt-badge', rootClass)}">${safeIcon ? `<i class="bi ${iconClass}" aria-hidden="true"></i>` : ''}${escape(label)}</span>`;
 }
 
-export function renderChip({ label = '', labelKey = null, tone = null, icon = null, className = '' } = {}) {
+export function renderChip({ label = '', labelKey = null, tone = null, icon = null, className = '', contentHtml = '', title = '', dataAttrs = {} } = {}) {
   label = resolveLabel(label, labelKey);
   const safeTone = tone ? normalizeTone(tone, null) : null;
   const safeIcon = normalizeIcon(icon);
@@ -68,12 +68,16 @@ export function renderChip({ label = '', labelKey = null, tone = null, icon = nu
   const iconClass = safeIcon || '';
   const html = renderTemplateHtml('tt-chip', {
     label: label === null || label === undefined ? '' : label,
+    contentHtml,
+    title,
+    dataAttrs,
     rootClass,
     icon: safeIcon,
     iconClass,
   });
   if (html !== null) return html;
-  return `<span class="${classNames('tt-chip', rootClass)}">${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${escape(label)}</span></span>`;
+  const extra = Object.entries(dataAttrs || {}).filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name)).map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
+  return `<span class="${classNames('tt-chip', rootClass)}"${title ? ` title="${escape(title)}"` : ''}${extra}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${label ? escape(label) : contentHtml}</span></span>`;
 }
 
 export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, contentHtml = '', actionsHtml = '', className = '', dataAttrs = {} } = {}) {

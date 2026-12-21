@@ -11,7 +11,7 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel, apiTokenTypeLabel } from '../ui/meta.js';
-import { renderTableSkeleton, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
 
 function downloadMailBlob(filename, blob) {
   const url = window.URL.createObjectURL(blob);
@@ -404,7 +404,7 @@ export async function renderMailPage(navCtx) {
       search: false,
       columns: [
         { field: 'agentName', title: 'Agent', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)}</span><span class="tt-cell-sub">${escapeHtml(r.version || '')}</span>` },
-        { field: 'accounts', title: 'Accounts', sortable: false, formatter: (v) => Array.isArray(v) && v.length ? v.map((a) => `<span class="tt-chip me-1 mb-1"><span class="tt-mono">${escapeHtml(a)}</span></span>`).join('') : '<span class="text-body-secondary">—</span>' },
+        { field: 'accounts', title: 'Accounts', sortable: false, formatter: (v) => Array.isArray(v) && v.length ? v.map((a) => `${renderChip({ className: "me-1 mb-1", contentHtml: `<span class="tt-mono">${escapeHtml(a)}</span>` })}`).join('') : '<span class="text-body-secondary">—</span>' },
         { field: 'lastSeenAt', title: 'Last heartbeat', sortable: true, formatter: (v) => `<span class="tt-cell-main fw-normal">${escapeHtml(relativeTime(v, store.nowMs(), store.timezone()))}</span><span class="tt-cell-sub">${escapeHtml(formatDateTime(v, store.timezone()))}</span>` },
         { field: 'lastError', title: 'Last error', sortable: false, formatter: (v) => v ? `<span class="text-danger small">${escapeHtml(v)}</span>` : '<span class="text-body-secondary">—</span>' },
       ],
@@ -502,8 +502,8 @@ export async function renderMailPage(navCtx) {
     const submitButton = controller.el.querySelector('[data-mail-import-submit]');
     const resultEl = controller.el.querySelector('[data-mail-import-result]');
     const showResult = (html, tone = 'info') => {
-      resultEl.className = `mt-3 alert alert-${tone} small`;
-      resultEl.innerHTML = html;
+      resultEl.className = '';
+      resultEl.innerHTML = renderAlert({ tone, icon: null, className: 'mt-3', contentHtml: html });
     };
     submitButton?.addEventListener('click', async () => {
       const file = fileInput?.files?.[0];

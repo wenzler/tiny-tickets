@@ -12,7 +12,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { openModal } from '../ui/modal.js';
 import { formatDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderAlert } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
 
 function supportLabel(supportEmail, publicView) {
   return supportEmail
@@ -132,13 +132,10 @@ function requesterStatusHtml(status) {
 function renderRequestFormHtml(options) {
   const types = Array.isArray(options.requestTypes) ? options.requestTypes : [];
   const contactEmail = options.contactEmail || options.supportEmail || '';
-  return `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-      <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div>
+  return `${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>
         Submit a privacy request for <strong>${escapeHtml(options.tenant?.name || 'this service desk')}</strong>. We store only the details needed to handle your request, send a signed acknowledgement link to verify your email, and respond within the configured target of <strong>${escapeHtml(String(options.responseTargetDays ?? 30))}</strong> day(s). No personal data is disclosed until your email is verified.
         ${contactEmail ? `<div class="mt-1">Privacy contact: <a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a></div>` : ''}
-      </div>
-    </div>
+      </div>` })}
     <form class="row g-3" data-privacy-request-form novalidate>
       <div class="tt-honeypot" aria-hidden="true">
         <label for="privacy-request-website">Website</label>
@@ -292,7 +289,7 @@ async function initPrivacyPage(host, context) {
       button.disabled = true;
       try {
         const result = await dataSource.submitPrivacyRequest(payload);
-        resultEl.innerHTML = `<div class="alert alert-success small mb-0" role="status" data-privacy-submit-ack>${escapeHtml(result.message || 'Your request has been received. Check your email for a signed status and verification link.')}${result.reference ? ` Reference: <strong class="tt-mono">${escapeHtml(result.reference)}</strong>.` : ''}</div>`;
+        resultEl.innerHTML = `${renderAlert({ tone: "success", icon: null, role: "status", className: "mb-0", dataAttrs: {"data-privacy-submit-ack": ""}, contentHtml: `${escapeHtml(result.message || 'Your request has been received. Check your email for a signed status and verification link.')}${result.reference ? ` Reference: <strong class="tt-mono">${escapeHtml(result.reference)}</strong>.` : ''}` })}`;
         form.reset();
       } catch (error) {
         const fields = error?.fields || {};
@@ -449,13 +446,11 @@ async function initPrivacyPage(host, context) {
           const preview = result.preview || {};
           const hostEl = body.querySelector('[data-privacy-erasure-host]');
           const holds = Array.isArray(preview.legalHolds) ? preview.legalHolds : [];
-          hostEl.innerHTML = `<div class="alert alert-warning small" data-privacy-erasure-preview>
-            <strong>Preview affected records:</strong> ${escapeHtml(String(preview.counts?.tickets ?? 0))} ticket(s), ${escapeHtml(String(preview.counts?.serviceRequests ?? 0))} request(s), ${escapeHtml(String(preview.counts?.contacts ?? 0))} contact(s), ${escapeHtml(String(preview.counts?.outbox ?? 0))} outbox message(s), ${escapeHtml(String(preview.counts?.feedback ?? 0))} feedback response(s), ${escapeHtml(String(preview.counts?.attachments ?? 0))} attachment(s), ${escapeHtml(String(preview.counts?.users ?? 0))} account(s).
+          hostEl.innerHTML = `${renderAlert({ tone: "warning", icon: null, role: "alert", dataAttrs: {"data-privacy-erasure-preview": ""}, contentHtml: `<strong>Preview affected records:</strong> ${escapeHtml(String(preview.counts?.tickets ?? 0))} ticket(s), ${escapeHtml(String(preview.counts?.serviceRequests ?? 0))} request(s), ${escapeHtml(String(preview.counts?.contacts ?? 0))} contact(s), ${escapeHtml(String(preview.counts?.outbox ?? 0))} outbox message(s), ${escapeHtml(String(preview.counts?.feedback ?? 0))} feedback response(s), ${escapeHtml(String(preview.counts?.attachments ?? 0))} attachment(s), ${escapeHtml(String(preview.counts?.users ?? 0))} account(s).
             ${holds.length ? `<div class="mt-1 text-danger"><strong>Legal hold/retention blocks:</strong> ${holds.map((h) => escapeHtml(h.reference || h.id)).join(', ')}. Explicit override with a mandatory reason is required.</div>` : ''}
             <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="privacy-erasure-confirm" data-privacy-erasure-confirm><label class="form-check-label small" for="privacy-erasure-confirm">I understand this irreversibly anonymises personal data across matching records.</label></div>
             ${holds.length ? `<div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="privacy-erasure-override" data-privacy-erasure-override><label class="form-check-label small" for="privacy-erasure-override">Override legal hold (requires reason)</label></div><input class="form-control form-control-sm mt-1" data-privacy-erasure-reason maxlength="500" placeholder="Mandatory legal-hold override reason">` : ''}
-            <button type="button" class="btn btn-sm btn-danger mt-2" data-privacy-action="erasure-execute">Execute erasure/anonymisation</button>
-          </div>`;
+            <button type="button" class="btn btn-sm btn-danger mt-2" data-privacy-action="erasure-execute">Execute erasure/anonymisation</button>` })}`;
         } catch (error) { toast(error.message || 'Unable to preview erasure.', { type: 'danger' }); btn.disabled = false; }
         return;
       }
@@ -540,7 +535,7 @@ export function renderPrivacyPage() {
         </div>
         <div class="d-flex flex-wrap gap-2">
           ${!authenticated ? '<a class="btn btn-outline-secondary" href="#/login"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Back to sign in</a>' : ''}
-          ${supportEmail && authenticated ? '<span class="tt-chip"><i class="bi bi-envelope" aria-hidden="true"></i>Service desk contact configured</span>' : ''}
+          ${supportEmail && authenticated ? renderChip({ contentHtml: "<i class=\"bi bi-envelope\" aria-hidden=\"true\"></i>Service desk contact configured" }) : ''}
         </div>
       </div>
     </div>`;

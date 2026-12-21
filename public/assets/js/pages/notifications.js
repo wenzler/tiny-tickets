@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { refreshServerTable } from '../ui/table.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
 import { renderListScreen } from '../ui/list-screen.js';
+import { renderChip } from '../ui/components.js';
 
 export async function renderNotificationsPage(navCtx) {
   const { shell, tableId } = await renderListScreen('notifications', navCtx, {
@@ -46,7 +47,7 @@ export async function renderNotificationsPage(navCtx) {
         title: 'Recipient',
         sortable: false,
         width: 170,
-        formatter: (value) => `<span class="tt-mono">${escapeHtml(value)}</span>`,
+        cell: { renderer: 'mono' },
       },
       {
         field: 'subject',
@@ -68,7 +69,7 @@ export async function renderNotificationsPage(navCtx) {
         sortable: false,
         width: 104,
         formatter: (value, row) => value
-          ? `<span class="tt-chip" title="${escapeHtml(row.transport)}"><i class="bi ${row.transport === 'smtp' ? 'bi-hdd-network' : row.transport === 'filter-drop' || row.transport === 'filter' ? 'bi-funnel' : 'bi-send'}" aria-hidden="true"></i>${escapeHtml(value)}</span>`
+          ? `${renderChip({ title: "escapeHtml(row.transport)}", contentHtml: `<i class="bi ${row.transport === 'smtp' ? 'bi-hdd-network' : row.transport === 'filter-drop' || row.transport === 'filter' ? 'bi-funnel' : 'bi-send'}" aria-hidden="true"></i>${escapeHtml(value)}` })}`
           : '<span class="text-body-secondary">—</span>',
       },
       {

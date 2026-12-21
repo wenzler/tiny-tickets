@@ -7,6 +7,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderListScreen } from '../ui/list-screen.js';
 import { t } from '../i18n/messages.js';
+import { renderChip } from '../ui/components.js';
 
 export async function renderSupportQueuesPage(navCtx) {
   let data;
@@ -37,7 +38,7 @@ export async function renderSupportQueuesPage(navCtx) {
   const columns = [
     { field: 'name', title: 'Queue', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)} <span class="tt-code-pill ms-1">${escapeHtml(r.code || '')}</span></span><span class="tt-cell-sub">${escapeHtml(r.description || 'No description')}</span>` },
     { field: 'memberCount', title: 'Members', sortable: true, width: 100 },
-    { field: 'routingStrategy', title: 'Default strategy', sortable: true, formatter: (v, r) => `<span class="tt-chip"><i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(strategyLabel(r.routingStrategy, v))}</span>` },
+    { field: 'routingStrategy', title: 'Default strategy', sortable: true, formatter: (v, r) => `${renderChip({ contentHtml: `<i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(strategyLabel(r.routingStrategy, v))}` })}` },
     { field: 'mailAccountId', title: 'Linked mail account', sortable: false, formatter: (v, r) => { const label = mailAccountLabel(r.mailAccountId || v); return label ? `<span>${escapeHtml(label)}</span>` : '<span class="text-body-secondary">Uses app default</span>'; } },
     { field: 'inboundEnabled', title: 'Inbound', sortable: false, width: 110, formatter: (v) => v ? badge('Enabled', 'info', 'bi-inbox') : '<span class="text-body-secondary">Off</span>' },
     { field: 'active', title: 'Status', sortable: true, width: 110, formatter: (v) => v ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle') },

@@ -11,15 +11,15 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
-  if (item.assigneeName) meta.push(`<span class="tt-chip"><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(item.assigneeName)}</span>`);
-  if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(item.storyPoints))} pts</span>`);
-  if (item.estimateHours !== null && item.estimateHours !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatHours(item.estimateHours))}</span>`);
-  if (item.epicReference) meta.push(`<span class="tt-chip" title="${escapeHtml(item.epicTitle || '')}"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(item.epicReference)}</span>`);
-  if (item.phase) meta.push(`<span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', item.phase, item.phase))}</span>`);
+  if (item.assigneeName) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(item.assigneeName)}` })}`);
+  if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(item.storyPoints))} pts` })}`);
+  if (item.estimateHours !== null && item.estimateHours !== undefined) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatHours(item.estimateHours))}` })}`);
+  if (item.epicReference) meta.push(`${renderChip({ title: "escapeHtml(item.epicTitle || '')}", contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(item.epicReference)}` })}`);
+  if (item.phase) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', item.phase, item.phase))}` })}`);
   const move = canWork ? `<select class="form-select form-select-sm tt-board-move" data-move-item="${escapeHtml(item.id)}" aria-label="Move ${escapeHtml(item.reference)} to status">
     ${allStatuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === currentColumnId ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
   </select>` : '';
@@ -87,9 +87,9 @@ export async function renderProjectBoardPage(navCtx) {
     ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
       ${data.activeSprint ? badge(`Active sprint: ${active.name}`, 'primary', 'bi-lightning-charge') : badge(data.capabilities?.sprints ? 'Scrum board' : (project.type === 'kanban' ? 'Kanban flow' : 'Waterfall phases'), 'info', 'bi-kanban')}
-      <span class="tt-chip"><i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(String(data.total ?? 0))} item(s) on board</span>
+      ${renderChip({ contentHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(String(data.total ?? 0))} item(s) on board` })}
       ${Number(data.unboarded || 0) > 0 ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(project.id)}/backlog"><i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(data.unboarded))} in backlog/not on board</a>` : ''}
-      ${project.type === 'kanban' && Object.keys(project.wipLimits || {}).length ? '<span class="tt-chip"><i class="bi bi-speedometer2" aria-hidden="true"></i>WIP limits active</span>' : ''}
+      ${project.type === 'kanban' && Object.keys(project.wipLimits || {}).length ? renderChip({ contentHtml: "<i class=\"bi bi-speedometer2\" aria-hidden=\"true\"></i>WIP limits active" }) : ''}
     </div>${body}`;
 
   const showEdit = async (itemId) => {

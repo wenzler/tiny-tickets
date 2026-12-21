@@ -18,7 +18,7 @@ import { incidentPriorityBadge, incidentStatusBadge } from '../ui/decorators/inc
 import { workflowStatusBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
 import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
-import { renderEmptyState, renderAlert } from '../ui/components.js';
+import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
 
 const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
@@ -39,7 +39,7 @@ function pricingChipsHtml(item, dataAttrs = '') {
   const lines = pricingLinesForItem(item);
   if (!lines.length) return '';
   return lines.map((line) => {
-    return `<span class="tt-chip"${dataAttrs} data-plaza-price="${escapeHtml(line.unit || 'currency')}"><i class="bi ${line.unit === 'token' ? 'bi-coin' : 'bi-cash-coin'}" aria-hidden="true"></i>${escapeHtml(formatPricingLine(line))}</span>`;
+    return `${renderChip({ dataAttrs: { "data-plaza-price": `${escapeHtml(line.unit || 'currency')}` }, contentHtml: `<i class="bi ${line.unit === 'token' ? 'bi-coin' : 'bi-cash-coin'}" aria-hidden="true"></i>${escapeHtml(formatPricingLine(line))}` })}`;
   }).join('');
 }
 
@@ -58,7 +58,7 @@ function productCardHtml(product, scopeAll, canSubmit) {
           <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
             ${badge(active ? 'Active' : 'Removed', active ? 'success' : 'secondary', active ? 'bi-check-circle' : 'bi-dash-circle')}
             <span class="fw-semibold">${escapeHtml(product.offeringName || 'Product')}</span>
-            ${product.productKey ? `<span class="tt-chip tt-mono">${escapeHtml(product.productKey)}</span>` : ''}
+            ${product.productKey ? `${renderChip({ className: "tt-mono", contentHtml: `${escapeHtml(product.productKey)}` })}` : ''}
             ${scopeAll ? `<span class="small text-body-secondary">${escapeHtml(product.userName || '')}${product.userEmail ? ` (${escapeHtml(product.userEmail)})` : ''}</span>` : ''}
           </div>
           <div class="small text-body-secondary mb-1">Quantity: <strong>${escapeHtml(String(product.quantity ?? 1))}</strong>${product.sourceRequestReference ? ` - Activated from ${escapeHtml(product.sourceRequestReference)}` : ''}${product.removalRequestReference ? ` - Removal request ${escapeHtml(product.removalRequestReference)}` : ''}${product.activatedAt ? ` - Activated ${escapeHtml(formatDateTime(product.activatedAt, store.timezone()))}` : ''}</div>
@@ -198,9 +198,9 @@ export async function renderWorkPlazaPage(navCtx) {
           <p class="small text-body-secondary flex-grow-1">${escapeHtml(item.description || '')}</p>
           <div class="d-flex flex-wrap gap-1 mb-2">
             ${pricingChipsHtml(item)}
-            ${item.billingModel === 'subscription' ? '<span class="tt-chip"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Subscription</span>' : ''}
-            ${item.approvalRequired ? '<span class="tt-chip"><i class="bi bi-check2-square" aria-hidden="true"></i>Manager approval</span>' : ''}
-            ${item.fulfilmentDurationMinutes ? `<span class="tt-chip"><i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(String(item.fulfilmentDurationMinutes))} min</span>` : ''}
+            ${item.billingModel === 'subscription' ? renderChip({ contentHtml: "<i class=\"bi bi-arrow-repeat\" aria-hidden=\"true\"></i>Subscription" }) : ''}
+            ${item.approvalRequired ? renderChip({ contentHtml: "<i class=\"bi bi-check2-square\" aria-hidden=\"true\"></i>Manager approval" }) : ''}
+            ${item.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(String(item.fulfilmentDurationMinutes))} min` })}` : ''}
           </div>
           <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>Request</button>
         </div>
@@ -268,7 +268,7 @@ export async function renderWorkPlazaPage(navCtx) {
             <h2 class="tt-card-title mb-1">${category ? `<i class="bi ${escapeHtml(categoryMeta?.icon || 'bi-tag')} me-1" aria-hidden="true"></i>${escapeHtml(categoryMeta?.label || categoryLabel(category))}` : '<i class="bi bi-search me-1" aria-hidden="true"></i>Search results'}</h2>
             <p class="tt-card-subtitle mb-0">${categoryMeta?.description ? escapeHtml(categoryMeta.description) : 'Eligible offerings matching your search.'}</p>
           </div>
-          <span class="tt-chip" id="plaza-offering-count"></span>
+          ${renderChip({ contentHtml: `` })}
         </div>
         <form class="row g-2 align-items-end" data-plaza-offering-search-form>
           <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="Search offerings by name or description"></div>
@@ -598,7 +598,7 @@ export async function renderWorkPlazaPage(navCtx) {
         title: article.title,
         size: 'modal-lg',
         scrollable: true,
-        bodyHtml: `<div class="d-flex flex-wrap gap-2 mb-2"><span class="tt-chip">${escapeHtml(humanizeKey(article.category || 'other'))}</span><span class="small text-body-secondary">${escapeHtml(article.reference || '')}</span></div>
+        bodyHtml: `<div class="d-flex flex-wrap gap-2 mb-2">${renderChip({ contentHtml: `${escapeHtml(humanizeKey(article.category || 'other'))}` })}<span class="small text-body-secondary">${escapeHtml(article.reference || '')}</span></div>
           ${article.summary ? `<p class="text-body-secondary">${escapeHtml(article.summary)}</p>` : ''}
           <div class="small tt-pre-wrap" >${escapeHtml(article.body || '')}</div>`,
         footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
@@ -641,7 +641,7 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaRequests();
       requests = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="requests">
-        <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>My requests <span class="tt-chip">${escapeHtml(String(requests.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>My requests ${renderChip({ contentHtml: `${escapeHtml(String(requests.length))}` })}</h2>
         ${requests.length ? requests.map(requestCardHtml).join('') : renderEmptyState({ title: 'You have not submitted any service requests yet.', actionsHtml: '<a class="btn btn-sm btn-primary" href="#/plaza">Browse offerings</a>' })}
       </div>`;
       return;
@@ -653,7 +653,7 @@ export async function renderWorkPlazaPage(navCtx) {
       products = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="products">
         <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
-          <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${productScope === 'all' ? 'Product inventory' : 'My products'} <span class="tt-chip">${escapeHtml(String(products.length))}</span></h2>
+          <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${productScope === 'all' ? 'Product inventory' : 'My products'} ${renderChip({ contentHtml: `${escapeHtml(String(products.length))}` })}</h2>
           ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="Inventory scope"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="#/plaza?tab=products">My products</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="#/plaza?tab=products&scope=all">All products</a></div>` : ''}
         </div>
         <p class="small text-body-secondary">Products and subscriptions activated from fulfilled Work Plaza requests. Removing a product submits a normal removal request; the product stays active until fulfilment.</p>
@@ -666,7 +666,7 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaIncidents();
       incidents = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="incidents">
-        <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>My incidents <span class="tt-chip">${escapeHtml(String(incidents.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>My incidents ${renderChip({ contentHtml: `${escapeHtml(String(incidents.length))}` })}</h2>
         ${incidents.length ? incidents.map(incidentCardHtml).join('') : renderEmptyState({ title: 'No incidents have been reported with your email address.' })}
       </div>`;
       return;
@@ -679,7 +679,7 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaApprovals();
       approvals = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">
-        <h2 class="tt-section-title"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Approval inbox <span class="tt-chip">${escapeHtml(String(approvals.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Approval inbox ${renderChip({ contentHtml: `${escapeHtml(String(approvals.length))}` })}</h2>
         <p class="small text-body-secondary">Pending service requests assigned to you through the shared approval chain. Decisions update the request, its audit event and notify the requester.</p>
         <div id="plaza-approvals-list"></div>
       </div>`;
@@ -690,7 +690,7 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaFeedback();
       feedback = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="feedback">
-        <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>Feedback <span class="tt-chip">${escapeHtml(String(feedback.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>Feedback ${renderChip({ contentHtml: `${escapeHtml(String(feedback.length))}` })}</h2>
         ${feedback.length ? feedback.map(feedbackCardHtml).join('') : renderEmptyState({ title: 'No feedback invitations or responses for your incidents yet.' })}
       </div>`;
       return;
@@ -698,7 +698,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const data = await dataSource.listPlazaHelp();
     helpArticles = Array.isArray(data.items) ? data.items : [];
     shell.contentEl.innerHTML = `<div data-work-plaza-tab="help">
-      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Help &amp; self-service articles <span class="tt-chip">${escapeHtml(String(helpArticles.length))}</span></h2></div>
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Help &amp; self-service articles ${renderChip({ contentHtml: `${escapeHtml(String(helpArticles.length))}` })}</h2></div>
       <div class="mb-3"><label class="form-label small" for="plaza-help-search">Search published help articles</label><input class="form-control form-control-sm" id="plaza-help-search" type="search" placeholder="Search help articles"></div>
       <div id="plaza-help-list"></div>
     </div>`;

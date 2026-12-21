@@ -73,6 +73,28 @@ const BUILT_IN_RENDERERS = {
     const unit = options.unitField ? rowField(row, options.unitField, options.unit) : options.unit;
     return { kind: 'text', text: formatUnitValue(raw, unit || 'count', { precision: options.precision ?? null }) };
   },
+  mono(value, row, options = {}) {
+    const raw = options.field ? rowField(row, options.field, value) : value;
+    return { kind: 'html', html: `<span class="tt-mono">${escapeHtml(raw ?? options.empty ?? '')}</span>` };
+  },
+  muted(value, row, options = {}) {
+    const raw = options.field ? rowField(row, options.field, value) : value;
+    if (raw === null || raw === undefined || raw === '') return { kind: 'html', html: `<span class="text-body-secondary">${escapeHtml(options.empty ?? '—')}</span>` };
+    return { kind: 'html', html: `<span class="text-body-secondary">${escapeHtml(raw)}</span>` };
+  },
+  textMain(value, row, options = {}) {
+    const raw = options.field ? rowField(row, options.field, value) : value;
+    const rawClass = options.bold ? 'fw-semibold ' : 'fw-normal ';
+    return { kind: 'html', html: `<span class="tt-cell-main ${rawClass}${escapeHtml(options.className || '')}">${escapeHtml(raw ?? options.empty ?? '')}</span>` };
+  },
+  booleanBadge(value, row, options = {}) {
+    const raw = options.field ? rowField(row, options.field, value) : value;
+    const truthy = Boolean(raw);
+    const label = truthy ? (options.trueLabel ?? 'Yes') : (options.falseLabel ?? 'No');
+    const tone = truthy ? (options.trueTone ?? 'success') : (options.falseTone ?? 'secondary');
+    const icon = truthy ? (options.trueIcon ?? 'bi-check-circle') : (options.falseIcon ?? 'bi-slash-circle');
+    return { kind: 'badge', label, tone, icon };
+  },
 };
 
 const rendererRegistry = new Map();

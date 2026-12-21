@@ -14,7 +14,7 @@ import {
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { lineChartHtml } from '../ui/delivery-charts.js';
-import { renderStatCard, renderAlert } from '../ui/components.js';
+import { renderStatCard, renderAlert, renderChip } from '../ui/components.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -84,7 +84,7 @@ function sprintBurndownBodyHtml(data) {
       emptyMessage: 'No sprint burndown data is available for this date range.',
     });
   const scopeList = markers.length
-    ? `<div class="d-flex flex-wrap gap-2 mt-3" data-burndown-scope-changes>${(data.scopeChanges || []).map((change) => `<span class="tt-chip"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>${escapeHtml(change.date)}: ${escapeHtml(`${Number(change.pointsDelta) > 0 ? '+' : ''}${burndownNumber(change.pointsDelta)} pts`)}</span>`).join('')}</div>`
+    ? `<div class="d-flex flex-wrap gap-2 mt-3" data-burndown-scope-changes>${(data.scopeChanges || []).map((change) => `${renderChip({ contentHtml: `<i class="bi bi-arrow-left-right" aria-hidden="true"></i>${escapeHtml(change.date)}: ${escapeHtml(`${Number(change.pointsDelta) > 0 ? '+' : ''}${burndownNumber(change.pointsDelta)} pts`)}` })}`).join('')}</div>`
     : '';
   const sourceLabel = data.historyMode === 'snapshots' ? 'Persisted daily snapshots' : 'Derived fallback from work item dates';
   return `${toolbar}
@@ -167,8 +167,8 @@ export async function renderSprintReviewPage(navCtx) {
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <h2 class="h4 fw-bold mb-0">${escapeHtml(review.name)}</h2>
         ${renderDecoration(sprintStatusBadge(review))}
-        <span class="tt-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(review.startDate))} – ${escapeHtml(formatDate(review.endDate))}</span>
-        <span class="tt-chip"><i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(review.capacityPoints ?? '—'))} pts</span>
+        ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(review.startDate))} – ${escapeHtml(formatDate(review.endDate))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(review.capacityPoints ?? '—'))} pts` })}
       </div>
       <p class="text-body-secondary mb-0">${review.goal ? escapeHtml(review.goal) : 'No sprint goal was recorded.'}</p>
     </div>
@@ -179,7 +179,7 @@ export async function renderSprintReviewPage(navCtx) {
       ${renderStatCard({ label: 'Checklist', value: `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, hint: 'Review checklist items checked', tone: 'primary', icon: 'bi-clipboard-check' })}
     </div>
     <section class="tt-card mb-4" aria-labelledby="sprint-burndown-title" data-sprint-burndown>
-      <div class="tt-card-head"><div><h2 class="tt-card-title" id="sprint-burndown-title"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown</h2><p class="tt-card-subtitle">Actual remaining points against ideal and capacity lines with scope-change markers.</p></div><span class="tt-chip" data-burndown-mode>Loading...</span></div>
+      <div class="tt-card-head"><div><h2 class="tt-card-title" id="sprint-burndown-title"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown</h2><p class="tt-card-subtitle">Actual remaining points against ideal and capacity lines with scope-change markers.</p></div>${renderChip({ dataAttrs: {"data-burndown-mode": ""}, contentHtml: `Loading...` })}</div>
       <div class="tt-card-body" data-burndown-body><div class="small text-body-secondary">Loading burndown...</div></div>
     </section>
     <div class="row g-4">
@@ -192,7 +192,7 @@ export async function renderSprintReviewPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="review-checklist-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="review-checklist-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Sprint review checklist</h2><p class="tt-card-subtitle">Confirm the review covered the increment and agreed next steps.</p></div><span class="tt-chip">${escapeHtml(String(review.checkedCount ?? 0))} / ${escapeHtml(String(review.checklistTotal ?? checklist.length))} checked</span></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="review-checklist-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Sprint review checklist</h2><p class="tt-card-subtitle">Confirm the review covered the increment and agreed next steps.</p></div>${renderChip({ contentHtml: `${escapeHtml(String(review.checkedCount ?? 0))} / ${escapeHtml(String(review.checklistTotal ?? checklist.length))} checked` })}</div>
           <div class="tt-card-body">${checklistHtml || emptyBlock('bi-clipboard', 'No checklist configured', 'Add checklist items in the project configuration.')}</div>
         </section>
         ${formHtml}

@@ -12,7 +12,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, workItemFormValues, emptyBlock, workItemStatusBadge,
 } from '../ui/project-widgets.js';
-import { renderFilterBar, renderAlert } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
 
 export async function renderProjectBacklogPage(navCtx) {
   const id = navCtx.params.id;
@@ -43,7 +43,7 @@ export async function renderProjectBacklogPage(navCtx) {
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(epic.id)}">${escapeHtml(epic.reference)}</a>
           ${workItemStatusBadge(epic)}
-          <span class="tt-chip"><i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(epic.storyPoints ?? 0))} pts</span>
+          ${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(epic.storyPoints ?? 0))} pts` })}
         </div>
         <a class="tt-change-card-title d-block mb-1" href="#/work-items/${encodeURIComponent(epic.id)}">${escapeHtml(epic.title)}</a>
         ${epic.description ? `<p class="small text-body-secondary mb-2">${escapeHtml(epic.description)}</p>` : ''}
@@ -54,7 +54,7 @@ export async function renderProjectBacklogPage(navCtx) {
     </article>`).join('')}</div>
   </section>` : ''}
   <section>
-    <h2 class="tt-section-title"><i class="bi bi-list-task" aria-hidden="true"></i>Work items <span class="tt-chip" data-backlog-count>${escapeHtml(String(items.length))}</span></h2>
+    <h2 class="tt-section-title"><i class="bi bi-list-task" aria-hidden="true"></i>Work items ${renderChip({ dataAttrs: {"data-backlog-count": ""}, contentHtml: `${escapeHtml(String(items.length))}` })}</h2>
     <div class="tt-card"><div class="tt-card-body" data-backlog-items></div></div>
   </section>`;
 

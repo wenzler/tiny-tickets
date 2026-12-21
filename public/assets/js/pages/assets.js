@@ -7,7 +7,7 @@
  * incident create/edit forms (ticket_create.json / ticket_update.json).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderFilterBar, renderAlert } from '../ui/components.js';
+import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -154,8 +154,8 @@ function assetDetailHtml(asset) {
       ${renderDecoration(assetTypeBadge(asset))}
       ${renderDecoration(assetLifecycleBadge(asset))}
       ${renderDecoration(assetCriticalityBadge(asset))}
-      <span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', asset.environment, asset.environment || ''))}</span>
-      <span class="tt-chip"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(asset.incidentSummary)}</span>
+      ${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', asset.environment, asset.environment || ''))}` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(asset.incidentSummary)}` })}
     </div>
     <p class="tt-prose mb-3">${escapeHtml(asset.description || 'No description recorded for this configuration item.')}</p>
     <div class="row g-3">
@@ -223,7 +223,7 @@ function assetDetailHtml(asset) {
         <div class="tt-rule-test-result h-100">
           <h3 class="h6 fw-bold mb-3"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>Dependencies &amp; custom fields</h3>
           <dl class="tt-info-list mb-3">
-            ${infoRow('Depends on', dependencies.length ? dependencies.map((id) => `<span class="tt-chip me-1 mb-1">${escapeHtml(assetLabel(id))}</span>`).join('') : '<span class="text-body-secondary fw-normal">None</span>')}
+            ${infoRow('Depends on', dependencies.length ? dependencies.map((id) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(assetLabel(id))}` })}`).join('') : '<span class="text-body-secondary fw-normal">None</span>')}
           </dl>
           ${customFields.length ? `<div class="tt-kv-display">${customFields.map(([key, value]) => `<div class="tt-kv-line"><span class="tt-kv-key">${escapeHtml(key)}</span><span class="tt-kv-value">${escapeHtml(value === null || value === undefined ? '' : String(value))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary">No custom fields recorded.</div>'}
         </div>
@@ -262,9 +262,7 @@ export async function renderAssetsPage(navCtx) {
       : 'Detailed information about the configuration items you own, and the changes that may affect them.',
     actionsHtml: actionButtons.join(''),
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-hdd-stack mt-1" aria-hidden="true"></i>
-        <div>
+      ${renderAlert({ tone: "info", icon: "bi-hdd-stack", contentHtml: `<div>
           ${canViewAllAssets
             ? `Configuration items follow a simple ITIL lifecycle: <strong>Planned → Active ↔ In maintenance → Decommissioned</strong>.
                Staff can relate incidents to one or more CIs in the incident form. Decommissioning records a reason and timestamp, keeps historical incident links,
@@ -272,8 +270,7 @@ export async function renderAssetsPage(navCtx) {
             : `You are recorded as the owner of these configuration items, so you can see their details and lifecycle state here.
                Approved, in-progress and past changes affecting your CIs are summarised (basic information only) under <a href="#/changes" class="fw-semibold">My CI changes</a>.
                Only asset managers can edit or decommission a CI.`}
-        </div>
-      </div>
+        </div>` })}
       ${renderFilterBar({ ariaLabel: "Filter configuration items", filtersHtml: `        <div class="tt-filter">
           <label for="asset-filter-type">CI type</label>
           <select class="form-select" id="asset-filter-type">
@@ -397,7 +394,7 @@ export async function renderAssetsPage(navCtx) {
           title: 'Environment',
           sortable: true,
           width: 118,
-          formatter: (value, row) => `<span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', value, value || ''))}</span>${row.location ? `<span class="tt-cell-sub">${escapeHtml(metaLabel('assetLocations', row.location, row.location))}</span>` : ''}`,
+          formatter: (value, row) => `${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', value, value || ''))}` })}${row.location ? `<span class="tt-cell-sub">${escapeHtml(metaLabel('assetLocations', row.location, row.location))}</span>` : ''}`,
         },
         {
           field: 'incidentCount',

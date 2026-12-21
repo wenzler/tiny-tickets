@@ -10,7 +10,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderEmptyState } from '../ui/components.js';
+import { renderEmptyState, renderChip } from '../ui/components.js';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];
@@ -93,7 +93,7 @@ function windowSummary(calendar) {
     ...(calendar.contracts || []).map((c) => `Contract: ${c.label}`),
   ];
   return `
-    <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(calendarIntervalsLabel(calendar))} <span class="tt-chip ms-1">${escapeHtml(calendar.timezone)}</span></div>
+    <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(calendarIntervalsLabel(calendar))} ${renderChip({ className: "ms-1", contentHtml: `${escapeHtml(calendar.timezone)}` })}</div>
     <div class="small text-body-secondary mt-1"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>${holidays.length ? `${holidays.length} holiday${holidays.length === 1 ? '' : 's'}: ${holidays.slice(0, 4).map((h) => escapeHtml(h.date)).join(', ')}${holidays.length > 4 ? '…' : ''}` : 'No holiday exceptions'}</div>
     <div class="small text-body-secondary mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${assignmentBits.length ? assignmentBits.map(escapeHtml).join(' · ') : 'No explicit assignments'}</div>`;
 }

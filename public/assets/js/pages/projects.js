@@ -11,7 +11,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar } from '../ui/components.js';
+import { renderFilterBar, renderChip } from '../ui/components.js';
 
 function projectCard(p) {
   const stats = p.stats || {};
@@ -49,11 +49,11 @@ function projectCard(p) {
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2 mb-3 small">
-        <span class="tt-chip"><i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(stats.todo ?? 0))} to do</span>
-        <span class="tt-chip"><i class="bi bi-play-circle" aria-hidden="true"></i>${escapeHtml(String(stats.inProgress ?? 0))} in progress</span>
-        <span class="tt-chip"><i class="bi bi-check2-all" aria-hidden="true"></i>${escapeHtml(String(stats.done ?? 0))} done</span>
-        <span class="tt-chip"><i class="bi bi-cash-coin" aria-hidden="true"></i>Forecast ${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</span>
-        ${active ? `<span class="tt-chip"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(active.name)} · ${escapeHtml(String(active.doneCount ?? 0))}/${escapeHtml(String(active.itemCount ?? 0))} done</span>` : ''}
+        ${renderChip({ contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(stats.todo ?? 0))} to do` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-play-circle" aria-hidden="true"></i>${escapeHtml(String(stats.inProgress ?? 0))} in progress` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-check2-all" aria-hidden="true"></i>${escapeHtml(String(stats.done ?? 0))} done` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-cash-coin" aria-hidden="true"></i>Forecast ${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}` })}
+        ${active ? `${renderChip({ contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(active.name)} · ${escapeHtml(String(active.doneCount ?? 0))}/${escapeHtml(String(active.itemCount ?? 0))} done` })}` : ''}
       </div>
       <div class="d-flex flex-wrap gap-2">${typeLinks.join('')}</div>
     </div>
@@ -120,10 +120,10 @@ export async function renderProjectsPage(navCtx) {
     </div>
   ` })}
   <div class="d-flex flex-wrap gap-2 mb-3">
-    <span class="tt-chip"><i class="bi bi-kanban" aria-hidden="true"></i>${escapeHtml(String(data.total ?? projects.length))} shown</span>
-    <span class="tt-chip"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(String(counts.scrum ?? 0))} Scrum</span>
-    <span class="tt-chip"><i class="bi bi-columns-gap" aria-hidden="true"></i>${escapeHtml(String(counts.kanban ?? 0))} Kanban</span>
-    <span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(String(counts.waterfall ?? 0))} Waterfall</span>
+    ${renderChip({ contentHtml: `<i class="bi bi-kanban" aria-hidden="true"></i>${escapeHtml(String(data.total ?? projects.length))} shown` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(String(counts.scrum ?? 0))} Scrum` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-columns-gap" aria-hidden="true"></i>${escapeHtml(String(counts.kanban ?? 0))} Kanban` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(String(counts.waterfall ?? 0))} Waterfall` })}
     ${badge('Forecasts are planning estimates', 'secondary', 'bi-calculator')}
   </div>`;
 

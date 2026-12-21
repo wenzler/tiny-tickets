@@ -6,7 +6,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { loadDrawerNavigation } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 function lineDiff(baseText, nextText) {
   const a = String(baseText || '').replace(/\r\n/g, '\n').split('\n');
@@ -68,7 +68,7 @@ export async function renderDrawerHistoryPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-4">
         <section class="tt-card" aria-labelledby="drawer-revisions-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-revisions-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Revisions <span class="tt-chip">${escapeHtml(String(revisions.length))}</span></h2><p class="tt-card-subtitle">Every save is an immutable snapshot.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-revisions-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Revisions ${renderChip({ contentHtml: `${escapeHtml(String(revisions.length))}` })}</h2><p class="tt-card-subtitle">Every save is an immutable snapshot.</p></div></div>
           <div class="tt-card-body">
             <div class="tt-drawer-revision-list">${revisions.length ? revisions.map((rev) => `<div class="tt-drawer-revision-item${rev.id === currentId ? ' is-current' : ''}" data-revision-id="${escapeHtml(rev.id)}" data-revision-status="${escapeHtml(rev.status || 'draft')}">
               <div class="d-flex flex-wrap justify-content-between gap-2 mb-1"><strong>r${escapeHtml(String(rev.revisionNumber))}</strong><span class="d-flex flex-wrap gap-1">${renderDecoration(drawerWorkflowStatusBadge(rev.status))}${rev.isPublished ? badge('Published version', 'success', 'bi-globe2') : ''}${rev.isCurrent && !rev.isPublished ? badge('Latest draft', 'secondary', 'bi-pencil') : ''}</span></div>
@@ -119,7 +119,7 @@ export async function renderDrawerHistoryPage(navCtx) {
       const rows = lineDiff(fromRev.markdown || '', toRev.markdown || '');
       const added = rows.filter((r) => r.type === 'added').length;
       const removed = rows.filter((r) => r.type === 'removed').length;
-      diffView.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-2"><span class="tt-chip text-success-emphasis">+${escapeHtml(String(added))} added</span><span class="tt-chip text-danger-emphasis">-${escapeHtml(String(removed))} removed</span><span class="tt-chip">r${escapeHtml(String(fromRev.revisionNumber))} → r${escapeHtml(String(toRev.revisionNumber))}</span></div>
+      diffView.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-2">${renderChip({ className: "text-success-emphasis", contentHtml: `+${escapeHtml(String(added))} added` })}${renderChip({ className: "text-danger-emphasis", contentHtml: `-${escapeHtml(String(removed))} removed` })}${renderChip({ contentHtml: `r${escapeHtml(String(fromRev.revisionNumber))} → r${escapeHtml(String(toRev.revisionNumber))}` })}</div>
         <div class="tt-diff-lines" role="table" aria-label="Revision difference">${rows.map((row) => `<div class="tt-diff-line tt-diff-${row.type}"><span class="tt-diff-sign">${row.type === 'added' ? '+' : row.type === 'removed' ? '-' : ' '}</span><span class="tt-diff-text">${escapeHtml(row.text)}</span></div>`).join('')}</div>`;
     } catch (error) {
       diffView.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'Unable to load revision diff.')}` });

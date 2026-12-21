@@ -14,7 +14,7 @@ import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar } from '../ui/components.js';
+import { renderFilterBar, renderChip } from '../ui/components.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -53,7 +53,7 @@ function timelineBar(epic, span) {
 }
 
 function dependencyLink(dep) {
-  return `<a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.reference)}</a><a href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.title)}</a> <span class="tt-chip">${escapeHtml(dep.projectKey || '')}</span>`;
+  return `<a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.reference)}</a><a href="#/work-items/${encodeURIComponent(dep.id)}">${escapeHtml(dep.title)}</a> ${renderChip({ contentHtml: `${escapeHtml(dep.projectKey || '')}` })}`;
 }
 
 function dependenciesHtml(dependencies) {
@@ -165,7 +165,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
         <div class="col-lg-5">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(epic.id)}">${escapeHtml(epic.reference)}</a>
-            <span class="tt-chip"><i class="bi bi-folder" aria-hidden="true"></i>${escapeHtml(epic.projectKey || '')} ${escapeHtml(epic.projectName || '')}</span>
+            ${renderChip({ contentHtml: `<i class="bi bi-folder" aria-hidden="true"></i>${escapeHtml(epic.projectKey || '')} ${escapeHtml(epic.projectName || '')}` })}
             ${workItemStatusBadge(epic)}
             ${workItemPriorityBadge(epic)}
             ${epic.dependencyBlocked ? badge(`Blocked by ${deps.filter((d) => !d.isDone).length} dependency`, 'danger', 'bi-link-45deg') : ''}
@@ -244,13 +244,13 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
     ${span ? `<div class="tt-roadmap-axis d-flex flex-wrap justify-content-between small text-body-secondary mb-3"><span><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>${escapeHtml(formatDate(data.range?.from || epics[0]?.startDate))}</span><span>Epic schedule</span><span>${escapeHtml(formatDate(data.range?.to || epics[epics.length - 1]?.dueDate))}</span></div>` : ''}
     <div class="d-flex flex-wrap gap-2 mb-3">
       ${badge(`${epics.length} epic${epics.length === 1 ? '' : 's'}`, 'primary', 'bi-lightning-charge')}
-      <span class="tt-chip"><i class="bi bi-folder" aria-hidden="true"></i>${escapeHtml(String(projects.length))} project(s)</span>
-      <span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(String(dependencies.length))} dependency link(s)</span>
+      ${renderChip({ contentHtml: `<i class="bi bi-folder" aria-hidden="true"></i>${escapeHtml(String(projects.length))} project(s)` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(String(dependencies.length))} dependency link(s)` })}
       ${!portfolio && selectedProject ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(selectedProject.id)}/backlog"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>${escapeHtml(selectedProject.key)} backlog</a>` : ''}
     </div>
     ${epics.length ? `<div class="tt-roadmap-list">${rows}</div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', 'No epics on the roadmap yet', portfolio ? 'Clear portfolio filters or create an epic inside a project backlog.' : 'Create an epic inside this project backlog or from the New epic button to track an outcome.')}</div></div>`}
     <section class="tt-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>
-      <div class="tt-card-head"><div><h2 class="tt-card-title" id="roadmap-dependencies-title"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Dependency view</h2><p class="tt-card-subtitle">Explicit depends-on links between work items and epics. Cross-project links highlight shared delivery risk.</p></div><span class="tt-chip">${escapeHtml(String(dependencies.length))} link(s)</span></div>
+      <div class="tt-card-head"><div><h2 class="tt-card-title" id="roadmap-dependencies-title"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Dependency view</h2><p class="tt-card-subtitle">Explicit depends-on links between work items and epics. Cross-project links highlight shared delivery risk.</p></div>${renderChip({ contentHtml: `${escapeHtml(String(dependencies.length))} link(s)` })}</div>
       <div class="tt-card-body">${dependenciesHtml(dependencies)}</div>
     </section>`;
 

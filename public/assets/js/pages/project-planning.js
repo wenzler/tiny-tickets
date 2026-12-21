@@ -15,7 +15,7 @@ import {
 } from '../ui/project-widgets.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderChip } from '../ui/components.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -71,8 +71,8 @@ export async function renderProjectPlanningPage(navCtx) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <h2 class="tt-card-title mb-0">${escapeHtml(sprint.name)}</h2>
             ${renderDecoration(sprintStatusBadge(sprint))}
-            <span class="tt-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(sprint.startDate))} – ${escapeHtml(formatDate(sprint.endDate))}</span>
-            <span class="tt-chip"><i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(sprint.capacityPoints ?? '—'))} pts</span>
+            ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(sprint.startDate))} – ${escapeHtml(formatDate(sprint.endDate))}` })}
+            ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(sprint.capacityPoints ?? '—'))} pts` })}
           </div>
           <p class="tt-card-subtitle mb-1">${sprint.goal ? escapeHtml(sprint.goal) : 'No sprint goal recorded yet.'}</p>
           <div class="small text-body-secondary">${escapeHtml(String(items.length))} item(s) · ${escapeHtml(String(doneCount))} done · committed ${escapeHtml(String(sprint.committedPoints ?? 0))} pts · completed ${escapeHtml(String(sprint.completedPoints ?? 0))} pts</div>
@@ -101,9 +101,9 @@ export async function renderProjectPlanningPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         ${active ? `<h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Active sprint</h2>${sprintCard(active, 'active')}` : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-lightning-charge', 'No active sprint', canCeremony ? 'Start a planned sprint or create one to begin delivery.' : 'A project coordinator will start the next sprint.')}</div></div>`}
-        <h2 class="tt-section-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Planned sprints <span class="tt-chip">${escapeHtml(String(planned.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Planned sprints ${renderChip({ contentHtml: `${escapeHtml(String(planned.length))}` })}</h2>
         ${planned.length ? planned.map((s) => sprintCard(s, 'planned')).join('') : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-calendar-plus', 'No planned sprints', canCeremony ? 'Create the next sprint with a goal, dates and capacity.' : 'No upcoming sprint has been planned yet.')}</div></div>`}
-        <h2 class="tt-section-title"><i class="bi bi-inbox" aria-hidden="true"></i>Backlog <span class="tt-chip">${escapeHtml(String(backlog.length))}</span></h2>
+        <h2 class="tt-section-title"><i class="bi bi-inbox" aria-hidden="true"></i>Backlog ${renderChip({ contentHtml: `${escapeHtml(String(backlog.length))}` })}</h2>
         <div class="tt-card"><div class="tt-card-body"><p class="small text-body-secondary">Only items without a sprint appear here. Use the selector to commit an item to the active or a planned sprint.</p>${backlogHtml}</div></div>
         ${completed.length ? `<h2 class="tt-section-title mt-4"><i class="bi bi-check2-circle" aria-hidden="true"></i>Recently completed</h2><div class="tt-card"><div class="tt-card-body">${completed.map((s) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="fw-semibold" href="#/sprints/${encodeURIComponent(s.id)}/review">${escapeHtml(s.name)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(s.startDate))} – ${escapeHtml(formatDate(s.endDate))} · ${escapeHtml(String(s.doneCount ?? 0))}/${escapeHtml(String(s.itemCount ?? 0))} done · ${escapeHtml(String(s.completedPoints ?? 0))}/${escapeHtml(String(s.committedPoints ?? 0))} pts</div></div>${badge('Completed', 'success', 'bi-check2-circle')}</div>`).join('')}</div></div>` : ''}
       </div>

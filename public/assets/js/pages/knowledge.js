@@ -6,7 +6,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderEmptyState, renderFilterBar } from '../ui/components.js';
+import { renderEmptyState, renderFilterBar, renderChip } from '../ui/components.js';
 import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 
 export async function renderKnowledgePage(navCtx) {
@@ -37,7 +37,7 @@ export async function renderKnowledgePage(navCtx) {
         <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
         <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
-        ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `<span class="tt-chip">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</span>`).join('')}</div>` : ''}
+        ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
       </div>`).join('')}</div>` : renderEmptyState({ title: 'No knowledge articles.', className: 'py-5' })}`;
   }
   render();

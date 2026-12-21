@@ -12,7 +12,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderFilterBar, renderAlert } from '../ui/components.js';
+import { renderStatCard, renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
 import { metaLabel, metaIcon } from '../ui/meta.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
@@ -54,7 +54,7 @@ function changeColumns(scope) {
             </div>
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(vm.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(vm.description || '')}</div>
-            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `<span class="tt-chip"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}</span>`).join('')}</div>` : ''}
+            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}` })}`).join('')}</div>` : ''}
             ${!full ? `<div class="tt-change-reason"><strong>Reason:</strong> ${escapeHtml(vm.reason || '-')}</div>` : ''}
           </div>`;
       },
