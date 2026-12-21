@@ -9,8 +9,10 @@ import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
 import { renderFilterBar, renderChip, renderCardHead } from '../ui/components.js';
 import { escapeHtml, badge } from '../core/dom.js';
+import { metaLabel } from '../ui/meta.js';
 import { toTicketView } from '../transformers/view-models.js';
 import { slaCellHtml } from '../ui/ticket-widgets.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderTicketsPage(navCtx) {
   const path = '/tickets';
@@ -36,71 +38,69 @@ export async function renderTicketsPage(navCtx) {
 
   const shell = renderShell({
     path,
-    title: isStaff ? 'Incidents' : 'My incidents',
-    subtitle: isStaff
-      ? 'Every incident in your scope. Search, filter and open an incident to work its timeline.'
-      : 'Incidents you have reported. Open one to follow progress or reply to the service desk.',
+    title: isStaff ? t('pages.tickets.titleStaff') : t('pages.tickets.titleMine'),
+    subtitle: isStaff ? t('pages.tickets.subtitleStaff') : t('pages.tickets.subtitleMine'),
     actionsHtml: store.can('app:tiny_tickets:tickets.create')
-      ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>'
+      ? `<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.newIncident'))}</a>`
       : '',
     contentHtml: `
       ${renderFilterBar({
-        ariaLabel: 'Filter incidents',
+        ariaLabel: t('pages.tickets.filterAria'),
         filtersHtml: `
         <div class="tt-filter">
-          <label for="filter-status">Status</label>
+          <label for="filter-status">${escapeHtml(t('pages.tickets.status'))}</label>
           <select class="form-select" id="filter-status">
-            <option value="">All statuses</option>
-            ${statuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === initialStatus ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+            <option value="">${escapeHtml(t('pages.tickets.allStatuses'))}</option>
+            ${statuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === initialStatus ? ' selected' : ''}>${escapeHtml(metaLabel('statuses', s.id, s.label))}</option>`).join('')}
           </select>
         </div>
         ${isStaff ? `
         <div class="tt-filter">
-          <label for="filter-opened-by">Opened by</label>
+          <label for="filter-opened-by">${escapeHtml(t('pages.tickets.openedBy'))}</label>
           <select class="form-select" id="filter-opened-by">
-            <option value="">Anyone</option>
-            <option value="me"${initialOpenedBy === 'me' ? ' selected' : ''}>Opened by me</option>
+            <option value="">${escapeHtml(t('pages.tickets.anyone'))}</option>
+            <option value="me"${initialOpenedBy === 'me' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.openedByMe'))}</option>
           </select>
         </div>
         <div class="tt-filter">
-          <label for="filter-priority">Priority</label>
+          <label for="filter-priority">${escapeHtml(t('pages.tickets.priority'))}</label>
           <select class="form-select" id="filter-priority">
-            <option value="">All priorities</option>
-            ${priorities.map((p) => `<option value="${escapeHtml(p.id)}"${p.id === initialPriority ? ' selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
+            <option value="">${escapeHtml(t('pages.tickets.allPriorities'))}</option>
+            ${priorities.map((p) => `<option value="${escapeHtml(p.id)}"${p.id === initialPriority ? ' selected' : ''}>${escapeHtml(metaLabel('priorities', p.id, p.label))}</option>`).join('')}
           </select>
         </div>` : ''}
         ${isStaff && groups.length ? `
         <div class="tt-filter">
-          <label for="filter-group">Support group</label>
+          <label for="filter-group">${escapeHtml(t('pages.tickets.supportGroup'))}</label>
           <select class="form-select" id="filter-group">
-            <option value="">All groups</option>
+            <option value="">${escapeHtml(t('pages.tickets.allGroups'))}</option>
             ${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === initialGroup ? ' selected' : ''}>${escapeHtml(g.name)}${g.active === false ? ' (inactive)' : ''}</option>`).join('')}
           </select>
         </div>` : ''}
         ${isStaff ? `
         <div class="tt-filter">
-          <label for="filter-assignee">Assignee</label>
+          <label for="filter-assignee">${escapeHtml(t('pages.tickets.assignee'))}</label>
           <select class="form-select" id="filter-assignee">
-            <option value="">All assignees</option>
-            <option value="me"${initialAssignee === 'me' ? ' selected' : ''}>Assigned to me</option>
-            <option value="unassigned"${initialAssignee === 'unassigned' ? ' selected' : ''}>Unassigned</option>
+            <option value="">${escapeHtml(t('pages.tickets.allAssignees'))}</option>
+            <option value="me"${initialAssignee === 'me' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.assignedToMe'))}</option>
+            <option value="unassigned"${initialAssignee === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.unassigned'))}</option>
             ${assignable.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === initialAssignee ? ' selected' : ''}>${escapeHtml(u.name)}${u.active === false ? ' (inactive)' : ''}</option>`).join('')}
           </select>
         </div>` : ''}
         <div class="tt-filter">
-          <label for="filter-archived">Archived</label>
+          <label for="filter-archived">${escapeHtml(t('pages.tickets.archived'))}</label>
           <select class="form-select" id="filter-archived">
-            <option value="">Hide archived</option>
-            <option value="include"${initialArchived === 'include' ? ' selected' : ''}>Include archived</option>
-            <option value="only"${initialArchived === 'only' ? ' selected' : ''}>Archived only</option>
+            <option value="">${escapeHtml(t('pages.tickets.hideArchived'))}</option>
+            <option value="include"${initialArchived === 'include' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.includeArchived'))}</option>
+            <option value="only"${initialArchived === 'only' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.archivedOnly'))}</option>
           </select>
         </div>`,
-        actionsHtml: '<button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>',
+        actionsHtml: `<button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.clear'))}</button>`,
       })}
       <section class="tt-card tt-table-card" aria-labelledby="queue-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>Incident queue`, subtitleHtml: `${isStaff ? 'Agents see incidents assigned to them, routed to their support groups, or requested by them unless they can view all.' : 'Only incidents requested with your email address are shown.'}`, actionsHtml: `${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge('Filtered view', 'info', 'bi-funnel-fill') : ''}`, headingId: "queue-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.queueTitle'))}`, subtitleHtml: escapeHtml(isStaff ? t('pages.tickets.queueSubtitleStaff') : t('pages.tickets.queueSubtitleMine')), actionsHtml: `${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge(t('pages.tickets.filteredView'), 'info', 'bi-funnel-fill') : ''}`, headingId: "queue-title" })}
         <div class="tt-card-body tt-card-body-flush">
-          <table id="tickets-table" aria-label="Incidents"></table>
+          <table id="tickets-table" aria-label="${escapeHtml(t('pages.tickets.tableAria'))}"></table>
         </div>
       </section>`,
   });
@@ -131,26 +131,26 @@ export async function renderTicketsPage(navCtx) {
   const columns = [
     {
       field: 'number',
-      title: 'Incident',
+      title: t('pages.tickets.colIncident'),
       sortable: true,
       formatter: (value, row) => {
         const vm = toTicketView(row);
         const href = `#/tickets/${encodeURIComponent(row.id)}`;
-        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ' ${renderChip({ className: "ms-1", contentHtml: `Archived` })}' : ''}
+        return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ` ${renderChip({ className: "ms-1", contentHtml: t('pages.tickets.archivedBadge') })}` : ''}
           <span class="d-block mt-1"><a class="tt-ticket-link" href="${href}">${vm.isMajor ? '<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>' : ''}${escapeHtml(vm.title)}</a></span>
           <span class="tt-cell-sub">${escapeHtml(vm.requesterName)} · ${escapeHtml(vm.categoryFullLabel)}</span>`;
       },
     },
     {
       field: 'status',
-      title: 'Status',
+      title: t('pages.tickets.status'),
       sortable: true,
       width: 112,
       cell: { renderer: 'incident.status' },
     },
     {
       field: 'priority',
-      title: 'Priority',
+      title: t('pages.tickets.priority'),
       sortable: true,
       width: 122,
       cell: { renderer: 'incident.priority' },
@@ -160,7 +160,7 @@ export async function renderTicketsPage(navCtx) {
   if (isStaff) {
     columns.push({
       field: 'groupName',
-      title: 'Ownership',
+      title: t('pages.tickets.colOwnership'),
       sortable: false,
       width: 150,
       formatter: (value, row) => {
@@ -169,8 +169,8 @@ export async function renderTicketsPage(navCtx) {
         const ciLine = assets.length
           ? `<span class="tt-cell-sub" title="${escapeHtml(assets.map((a) => `${a.ciNumber} ${a.name}`).join(', '))}"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${escapeHtml(assets[0].ciNumber)}${assets.length > 1 ? ` +${assets.length - 1}` : ''}</span>`
           : '';
-        return `<span class="tt-cell-main">${vm.groupId ? escapeHtml(vm.groupName) : '<span class="text-body-secondary fw-normal">Unrouted</span>'}</span>
-          <span class="tt-cell-sub">${vm.assigneeId ? escapeHtml(vm.assigneeName) : '<i class="bi bi-person-dash me-1" aria-hidden="true"></i>Unassigned'}</span>${ciLine}`;
+        return `<span class="tt-cell-main">${vm.groupId ? escapeHtml(vm.groupName) : `<span class="text-body-secondary fw-normal">${escapeHtml(t('pages.tickets.unrouted'))}</span>`}</span>
+          <span class="tt-cell-sub">${vm.assigneeId ? escapeHtml(vm.assigneeName) : `<i class="bi bi-person-dash me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.unassigned'))}`}</span>${ciLine}`;
       },
     });
   }
@@ -178,13 +178,13 @@ export async function renderTicketsPage(navCtx) {
   columns.push(
     {
       field: 'sla',
-      title: 'SLA',
+      title: t('pages.tickets.colSla'),
       sortable: false,
       formatter: (value, row) => slaCellHtml(toTicketView(row)),
     },
     {
       field: 'updatedAt',
-      title: 'Updated',
+      title: t('pages.tickets.colUpdated'),
       sortable: true,
       width: 108,
       formatter: (value, row) => {
@@ -195,20 +195,20 @@ export async function renderTicketsPage(navCtx) {
   );
 
   initServerTable('#tickets-table', {
-    entityLabel: 'incidents',
+    entityLabel: t('pages.tickets.entity'),
     tableClass: 'tt-table-wide',
     columns,
     sortName: query.sort && ['number', 'title', 'status', 'priority', 'updatedAt', 'createdAt'].includes(query.sort) ? query.sort : 'updatedAt',
     sortOrder: query.order === 'asc' ? 'asc' : 'desc',
     pageSize: [10, 25, 50].includes(Number(query.limit)) ? Number(query.limit) : 10,
     searchText: initialSearch,
-    searchPlaceholder: 'Search incidents...',
+    searchPlaceholder: t('pages.tickets.searchPlaceholder'),
     rowHref: (row) => `#/tickets/${encodeURIComponent(row.id)}`,
     queryParams: activeFilters,
     fetchPage: (params) => dataSource.listTickets(params),
     onError: (error) => {
       if (error && error.status !== 401) {
-        window.console.error('Unable to load incidents', error);
+        window.console.error(t('pages.tickets.unableLoad'), error);
       }
     },
   });

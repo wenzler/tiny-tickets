@@ -24,11 +24,11 @@ function treeHtml(nodes, canManage = false) {
     const id = encodeURIComponent(node.id);
     const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: 'Node access override', contentHtml: '<i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree' })}` : '';
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ' ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ' ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}' : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
+    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
   }).join('');
 }
 

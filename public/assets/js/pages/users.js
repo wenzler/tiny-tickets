@@ -78,7 +78,7 @@ export async function renderUsersPage(navCtx) {
           field: 'name',
           title: 'User',
           sortable: true,
-          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ' ${renderChip({ className: "ms-1", contentHtml: `You` })}' : ''}${row.accountType === 'service' ? ' ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-robot" aria-hidden="true"></i>Service` })}' : ''}${row.apiOnly ? ' ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-key" aria-hidden="true"></i>API only` })}' : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
+          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ` ${renderChip({ className: "ms-1", contentHtml: `You` })}` : ''}${row.accountType === 'service' ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-robot" aria-hidden="true"></i>Service` })}` : ''}${row.apiOnly ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-key" aria-hidden="true"></i>API only` })}` : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
         },
         {
           field: 'email',
