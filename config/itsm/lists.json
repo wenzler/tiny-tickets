@@ -2,38 +2,8 @@
   "optionLists": {
     "asset_locations": {
       "label": "CI locations",
-      "description": "Physical sites, data centres, cloud regions and offices offered for configuration items.",
+      "description": "Default office and remote/home locations; add your own offices, data centres and cloud regions as tenant-managed entries.",
       "base": [
-        {
-          "id": "London DC1",
-          "label": "London DC1",
-          "description": "Primary London data centre"
-        },
-        {
-          "id": "London DC2",
-          "label": "London DC2",
-          "description": "Secondary London data centre"
-        },
-        {
-          "id": "Manchester DC2",
-          "label": "Manchester DC2",
-          "description": "Manchester disaster-recovery data centre"
-        },
-        {
-          "id": "Frankfurt DC",
-          "label": "Frankfurt DC",
-          "description": "EU data centre"
-        },
-        {
-          "id": "Cloud / EU-West",
-          "label": "Cloud / EU-West",
-          "description": "Cloud region (EU West)"
-        },
-        {
-          "id": "Cloud / UK-South",
-          "label": "Cloud / UK-South",
-          "description": "Cloud region (UK South)"
-        },
         {
           "id": "HQ Office",
           "label": "HQ Office",
@@ -176,40 +146,8 @@
     },
     "asset_operating_systems": {
       "label": "Operating systems",
-      "description": "Operating systems and firmware platforms offered for server/switch CIs.",
+      "description": "Generic Linux fallback; add the operating systems and firmware platforms you actually deploy as tenant-managed entries.",
       "base": [
-        {
-          "id": "Windows Server 2025",
-          "label": "Windows Server 2025"
-        },
-        {
-          "id": "Windows Server 2022",
-          "label": "Windows Server 2022"
-        },
-        {
-          "id": "Windows Server 2019",
-          "label": "Windows Server 2019"
-        },
-        {
-          "id": "Ubuntu 24.04 LTS",
-          "label": "Ubuntu 24.04 LTS"
-        },
-        {
-          "id": "Ubuntu 22.04 LTS",
-          "label": "Ubuntu 22.04 LTS"
-        },
-        {
-          "id": "RHEL 9",
-          "label": "RHEL 9"
-        },
-        {
-          "id": "VMware ESXi 8",
-          "label": "VMware ESXi 8"
-        },
-        {
-          "id": "Cisco IOS-XE",
-          "label": "Cisco IOS-XE"
-        },
         {
           "id": "Linux",
           "label": "Linux (other)"

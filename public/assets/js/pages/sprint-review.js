@@ -16,6 +16,7 @@ import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { lineChartHtml } from '../ui/delivery-charts.js';
 import { renderStatCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { catalogProjectRetrospectivePrompts, catalogProjectSprintReviewChecklist } from '../ui/catalog-labels.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -108,8 +109,8 @@ export async function renderSprintReviewPage(navCtx) {
   const project = { ...review.project, capabilities: review.project.capabilities || {} };
   const metrics = review.metrics || {};
   const items = review.items || [];
-  const checklist = review.checklist || [];
-  const prompts = review.retrospectivePrompts || [];
+  const checklist = catalogProjectSprintReviewChecklist(review.checklist || []);
+  const prompts = catalogProjectRetrospectivePrompts(review.retrospectivePrompts || []);
   const active = review.status === 'active';
   const completed = review.status === 'completed';
   const canManage = Boolean(review.permissions?.canManage);

@@ -8,7 +8,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { NAV_SECTIONS, isNavItemActive } from '../config/navigation.js';
 import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.js';
-import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
+import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarNoteLabel, pluginSidebarPlaceholderHtml, primaryActionLabel, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 import { renderTemplate } from './view.js';
@@ -133,6 +133,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
   const ttPrimary = ttApp.primaryAction || { label: t('shell.defaultNewIncident'), icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
+  const ttPrimaryLabel = primaryActionLabel(ttPrimary) || t('shell.defaultNewIncident');
   const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || store.can(ttPrimary.permission));
   const tinyTicketsSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || 'Tiny Tickets')} dashboard">
@@ -142,7 +143,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
           <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
         </span>
       </a>
-      ${ttPrimaryVisible ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(ttPrimary.href || '/tickets/new')}"><i class="bi ${escapeHtml(ttPrimary.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(ttPrimary.label || t('shell.defaultNewIncident'))}</span></a>` : ''}
+      ${ttPrimaryVisible ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(ttPrimary.href || '/tickets/new')}"><i class="bi ${escapeHtml(ttPrimary.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(ttPrimaryLabel)}</span></a>` : ''}
     </div>
     <div class="tt-sidebar-nav">
       ${buildNavHtml(path)}
@@ -150,7 +151,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-shield-lock" aria-hidden="true"></i>
-        <span>${escapeHtml(ttApp.sidebarNote || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
+        <span>${escapeHtml(pluginSidebarNoteLabel({ id: 'tiny_tickets', sidebarNote: ttApp.sidebarNote }) || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
       </div>
     </div>`;
   // When Tiny Tickets is disabled and no workspace plugin owns the route,

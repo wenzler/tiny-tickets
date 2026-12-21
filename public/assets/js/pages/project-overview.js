@@ -17,6 +17,7 @@ import { openProjectAccessModal } from '../ui/project-access-modal.js';
 import { renderStatCard, infoRow as detailRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { metaLabel, ceremonyLabel } from '../ui/meta.js';
 import { t } from '../i18n/messages.js';
+import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques, catalogProjectWaterfallPhases } from '../ui/catalog-labels.js';
 
 
 
@@ -253,9 +254,9 @@ export async function renderProjectOverviewPage(navCtx) {
   });
 
   const ceremonies = (project.ceremonies || []).map((c) => badge(String(c).replace(/_/g, ' '), 'info', 'bi-stars')).join(' ');
-  const techniques = (methods.planningTechniques || []).map((t) => `${renderChip({ title: t.description || '', contentHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t.label || t.id)}` })}`).join('');
+  const techniques = catalogProjectPlanningTechniques(methods.planningTechniques || []).map((tech) => `${renderChip({ title: tech.description || '', contentHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(tech.label || tech.id)}` })}`).join('');
   const members = (project.members || []).map((m) => `${renderChip({ contentHtml: `<i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(m.name)}` })}`).join('');
-  const done = methods.definitionOfDone || [];
+  const done = catalogProjectDefinitionOfDone(methods.definitionOfDone || []);
   const wip = project.type === 'kanban' && project.wipLimits && Object.keys(project.wipLimits).length
     ? Object.entries(project.wipLimits).map(([k, v]) => `${renderChip({ contentHtml: `${escapeHtml(k.replace(/_/g, ' '))}: ${escapeHtml(String(v))}` })}`).join('')
     : '—';
@@ -349,7 +350,7 @@ export async function renderProjectOverviewPage(navCtx) {
             ${progressBarHtml(stats.progress ?? 0, 'success', t('pages.projectOverview.statDeliveryProgress'))}
           </div>
         </section>
-        ${project.type === 'waterfall' ? `<section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.sectionWaterfallPhasesTitle'))}` })}<div class="tt-card-body"><ol class="tt-pm-phase-list">${(project.phases || []).map((phase) => `<li class="${phase.id === project.currentPhase ? 'active' : ''}"><strong>${escapeHtml(phase.label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(phase.description || '')}</span></li>`).join('')}</ol></div></section>` : ''}
+        ${project.type === 'waterfall' ? `<section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.sectionWaterfallPhasesTitle'))}` })}<div class="tt-card-body"><ol class="tt-pm-phase-list">${catalogProjectWaterfallPhases(project.phases || []).map((phase) => `<li class="${phase.id === project.currentPhase ? 'active' : ''}"><strong>${escapeHtml(phase.label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(phase.description || '')}</span></li>`).join('')}</ol></div></section>` : ''}
       </div>
     </div>`;
 

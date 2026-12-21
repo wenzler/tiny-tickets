@@ -29,6 +29,7 @@ const { prince2StatusBadge, sprintStatusBadge, ceremonyKindBadge } = await impor
 const { initDataTable } = await import('../../public/assets/js/ui/table.js');
 const { renderListScreen } = await import('../../public/assets/js/ui/list-screen.js');
 const { registerPageDescriptor, loadPageDescriptor } = await import('../../public/assets/js/ui/page-descriptors.js');
+const { catalogProjectPlanningTechniques, catalogProjectStandupChecklist, catalogSaleSailChecklistItem } = await import('../../public/assets/js/ui/catalog-labels.js');
 
 beforeEach(() => {
   dom.window.close();
@@ -369,6 +370,27 @@ test('localized form text blocks live in form data and resolve by active locale'
   assert.equal(localizedText({ en: 'Setup', de: 'Einrichtung', ru: 'Настройка' }), 'Настройка');
   setLocale('en', { persist: false });
   assert.equal(localizedText({ en: 'Setup', de: 'Einrichtung', ru: 'Настройка' }), 'Setup');
+});
+
+test('configuration catalogue copy and request status labels translate by stable IDs', async () => {
+  await loadCatalog('de');
+  await loadCatalog('ru');
+  setLocale('ru', { persist: false });
+  const checklist = catalogSaleSailChecklistItem({ id: 'research_company', label: 'Research the company and its likely needs', hint: 'Hint', fields: [{ key: 'company.industry', label: 'Industry', placeholder: 'Placeholder' }] });
+  assert.equal(checklist.label, 'Изучите компанию и её вероятные потребности');
+  assert.equal(checklist.fields[0].label, 'Отрасль');
+  assert.match(checklist.fields[0].placeholder, /логистика/);
+  const techniques = catalogProjectPlanningTechniques([{ id: 'hands_of_five', label: 'Hands of Five', bestFor: 'Consensus and confidence checks', description: 'Description', steps: ['Step'] }]);
+  assert.equal(techniques[0].label, '«Пять пальцев»');
+  assert.equal(techniques[0].bestFor, 'Проверка консенсуса и уверенности');
+  const standup = catalogProjectStandupChecklist([{ id: 'yesterday', label: 'What did I complete yesterday?', placeholder: 'Placeholder' }]);
+  assert.equal(standup[0].label, 'Что я завершил вчера?');
+  assert.ok(renderBadge(serviceRequestStatusBadge('fulfilled')).includes('Выполнен'));
+  setLocale('de', { persist: false });
+  assert.equal(catalogSaleSailChecklistItem({ id: 'research_company', label: 'Research the company and its likely needs' }).label, 'Unternehmen und seinen wahrscheinlichen Bedarf recherchieren');
+  assert.ok(renderBadge(serviceRequestStatusBadge('fulfilled')).includes('Erfüllt'));
+  setLocale('en', { persist: false });
+  assert.equal(catalogSaleSailChecklistItem({ id: 'research_company', label: 'Custom fixture label' }).label, 'Custom fixture label');
 });
 
 test('link chip component renders safe anchors with shared markup and data attributes', () => {

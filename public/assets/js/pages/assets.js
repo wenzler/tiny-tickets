@@ -29,6 +29,18 @@ function valueOrDash(value) {
   return value === null || value === undefined || value === '' ? '<span class="text-body-secondary fw-normal">—</span>' : escapeHtml(value);
 }
 
+function customFieldLabel(key) {
+  const raw = String(key ?? '').trim();
+  if (!raw) return '';
+  const human = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return human || raw;
+}
+
 function editValues(asset) {
   const text = (value) => (value === null || value === undefined ? '' : String(value));
   return {
@@ -226,7 +238,7 @@ function assetDetailHtml(asset) {
           <dl class="tt-info-list mb-3">
             ${infoRow(t('pages.assets.dependsOn'), dependencies.length ? dependencies.map((id) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(assetLabel(id))}` })}`).join('') : `<span class="text-body-secondary fw-normal">${escapeHtml(t('pages.assets.none'))}</span>`) }
           </dl>
-          ${customFields.length ? `<div class="tt-kv-display">${customFields.map(([key, value]) => `<div class="tt-kv-line"><span class="tt-kv-key">${escapeHtml(key)}</span><span class="tt-kv-value">${escapeHtml(value === null || value === undefined ? '' : String(value))}</span></div>`).join('')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noCustomFields'))}</div>`}
+          ${customFields.length ? `<div class="tt-kv-display">${customFields.map(([key, value]) => `<div class="tt-kv-line"><span class="tt-kv-key">${escapeHtml(customFieldLabel(key))}:</span><span class="tt-kv-value">${escapeHtml(value === null || value === undefined ? '' : String(value))}</span></div>`).join('')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noCustomFields'))}</div>`}
         </div>
       </div>
       <div class="col-lg-6">

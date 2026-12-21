@@ -748,7 +748,7 @@ final class App
             $this->itsm,
             $this->store
         );
-        $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo);
+        $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo, $this->dataListService);
         $this->serviceProfileService = new ServiceProfileService(
             $this->assetsRepo,
             $this->ticketsRepo,

@@ -6,6 +6,7 @@
  */
 import { store } from '../core/store.js';
 import { t, tOptional } from '../i18n/messages.js';
+import { catalogCeremonyLabel, catalogCeremonyStepNotesLabel } from './catalog-labels.js';
 
 const OPTION_META_KEYS = {
   asset_locations: 'assetLocations',
@@ -112,11 +113,12 @@ export function providerLabel(id, meta = store.state.meta || {}) {
 }
 
 export function ceremonyLabel(ceremonyId, fallback = '') {
-  return metaLabel('ceremonyDefinitions', ceremonyId, fallback || humanizeId(ceremonyId));
+  return catalogCeremonyLabel(ceremonyId, metaLabel('projectCeremonyDefinitions', ceremonyId, metaLabel('ceremonyDefinitions', ceremonyId, fallback || humanizeId(ceremonyId))));
 }
 
 export function ceremonyStepNotesLabel(ceremonyId, stepId, fallback = null) {
-  const definition = metaEntry('ceremonyDefinitions', ceremonyId);
+  const definition = metaEntry('ceremonyDefinitions', ceremonyId) || metaEntry('projectCeremonyDefinitions', ceremonyId);
   const step = (definition?.steps || []).find((item) => String(item.id) === String(stepId));
-  return String(step?.notesLabel || fallback || t('ui.meta.notes'));
+  const source = String(step?.notesLabel || fallback || t('ui.meta.notes'));
+  return catalogCeremonyStepNotesLabel(ceremonyId, stepId, source);
 }

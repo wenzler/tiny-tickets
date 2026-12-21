@@ -867,7 +867,7 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'assetTag' => 'SRV-001',
         'hostname' => 'srv-payroll-01.corp.example',
         'ipAddress' => '10.20.0.15',
-        'operatingSystem' => 'Ubuntu 24.04 LTS',
+        'operatingSystem' => 'Linux',
         'goLiveDate' => '2025-06-01',
         'endOfSupportDate' => '2030-05-31',
     ]);
@@ -884,7 +884,7 @@ test('asset register creates service, software and server CIs with ITIL fields',
         'vendor' => 'HPE',
         'hostname' => 'print-old.corp.example',
         'ipAddress' => '10.20.0.99',
-        'operatingSystem' => 'Windows Server 2019',
+        'operatingSystem' => 'Linux',
         'model' => 'ProLiant DL380',
         'serialNumber' => 'HP-999',
         'assetTag' => 'SRV-099',
@@ -1653,8 +1653,8 @@ test('API tokens restrict bearer auth by type and scopes; secrets never expose p
     $created = $app->assetService->create($registerCtx, ['name' => 'Discovered ' . $tag, 'type' => 'server', 'hostname' => 'disc-' . $tag . '.example', 'ipAddress' => '10.50.0.10']);
     ok(str_starts_with($created->ciNumber, 'CI-'));
     expectHttp(fn () => $app->assetService->update($registerCtx, $created->id, ['description' => 'Not allowed']), 403, 'forbidden');
-    $updated = $app->assetService->update($updateCtx, $created->id, ['operatingSystem' => 'Ubuntu 24.04 LTS']);
-    same('Ubuntu 24.04 LTS', $updated->operatingSystem);
+    $updated = $app->assetService->update($updateCtx, $created->id, ['operatingSystem' => 'Linux']);
+    same('Linux', $updated->operatingSystem);
     expectHttp(fn () => $app->assetService->decommission($updateCtx, $serviceAsset->id, ['reason' => 'Should not be allowed']), 403, 'forbidden');
 
     // Revoking a token invalidates bearer authentication.
@@ -2520,7 +2520,7 @@ test('SLA levels are a tenant matrix by criticality and environment; service own
 
 test('CMDB DCIM rooms/racks/servers, dependencies, compliance flags, custom fields and change calendar', function () use ($app, &$adminCtx, &$serviceAsset): void {
     $tag = bin2hex(random_bytes(3));
-    $room = $app->assetService->create($adminCtx, ['name' => 'DC Room ' . $tag, 'type' => 'room', 'rackCapacity' => 1, 'location' => 'London DC1', 'country' => 'United Kingdom', 'category' => 'facility']);
+    $room = $app->assetService->create($adminCtx, ['name' => 'DC Room ' . $tag, 'type' => 'room', 'rackCapacity' => 1, 'location' => 'HQ Office', 'country' => 'United Kingdom', 'category' => 'facility']);
     same('United Kingdom', $room->country);
     expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad Country Room ' . $tag, 'type' => 'room', 'country' => 'Atlantis']), 422, 'validation_failed');
     $rack = $app->assetService->create($adminCtx, ['name' => 'Rack A ' . $tag, 'type' => 'rack', 'roomId' => $room->id, 'rackCapacityU' => 42]);
@@ -2631,6 +2631,17 @@ test('data management option lists are tenant-managed, base-immutable and drive 
         ok(isset($descriptors[$key]), 'missing option list ' . $key);
     }
     // Base entries are always present and cannot be edited/deactivated.
+    $baseLocations = array_values(array_map(static fn (array $e): string => $e['id'], array_filter(
+        $app->dataListService->listFor($listCtx, 'asset_locations'),
+        static fn (array $e): bool => !empty($e['base'])
+    )));
+    sort($baseLocations);
+    same(['HQ Office', 'Remote / home'], $baseLocations, 'CI locations base list only keeps office and remote/home defaults');
+    $baseOperatingSystems = array_values(array_map(static fn (array $e): string => $e['id'], array_filter(
+        $app->dataListService->listFor($listCtx, 'asset_operating_systems'),
+        static fn (array $e): bool => !empty($e['base'])
+    )));
+    same(['Linux'], $baseOperatingSystems, 'CI operating systems base list only keeps the Linux fallback');
     $baseEnv = $app->dataListService->listFor($listCtx, 'environments');
     ok(count(array_filter($baseEnv, static fn ($e) => $e['base'] && $e['id'] === 'production')) === 1);
     expectHttp(fn () => $app->dataListService->update($listCtx, 'environments', 'production', ['label' => 'Nope']), 404, 'list_entry_not_found');
@@ -2644,7 +2655,7 @@ test('data management option lists are tenant-managed, base-immutable and drive 
     $asset = $app->assetService->create($adminCtx, [
         'name' => 'Leeds Server ' . $tag, 'type' => 'server', 'location' => $loc->id,
         'serviceHours' => '24x7', 'availabilityTarget' => '99.95% monthly',
-        'vendor' => 'Dell', 'operatingSystem' => 'Ubuntu 24.04 LTS',
+        'vendor' => 'Dell', 'operatingSystem' => 'Linux',
     ]);
     same($loc->id, $asset->location);
     expectHttp(fn () => $app->assetService->create($adminCtx, ['name' => 'Bad Location ' . $tag, 'type' => 'server', 'location' => 'Not a managed location']), 422, 'validation_failed');
@@ -5581,13 +5592,15 @@ test('NIST NVD vulnerability import matches CI properties, respects versions and
         'name' => 'OldVulnApp ' . $tag, 'type' => 'software', 'vendor' => $vendorName,
         'version' => '1.0', 'ownerId' => $tenantAdmin->id,
     ]);
+    $winOs = $app->dataListService->create($adminCtx, ['listKey' => 'asset_operating_systems', 'label' => 'Windows Server 2022']);
+    $ubuntuOs = $app->dataListService->create($adminCtx, ['listKey' => 'asset_operating_systems', 'label' => 'Ubuntu 24.04 LTS']);
     $winServer = $app->assetService->create($adminCtx, [
         'name' => 'vuln-win-' . $tag, 'type' => 'server', 'vendor' => 'Dell', 'model' => 'PowerEdge R660',
-        'operatingSystem' => 'Windows Server 2022', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+        'operatingSystem' => $winOs->id, 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
     ]);
     $ubuntuServer = $app->assetService->create($adminCtx, [
         'name' => 'vuln-ubuntu-' . $tag, 'type' => 'server', 'vendor' => 'Dell',
-        'operatingSystem' => 'Ubuntu 24.04 LTS', 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
+        'operatingSystem' => $ubuntuOs->id, 'environment' => 'production', 'ownerId' => $tenantAdmin->id,
     ]);
     $service = $app->assetService->create($adminCtx, [
         'name' => 'Vulnerability Report Service ' . $tag, 'type' => 'service',
@@ -5996,9 +6009,19 @@ test('application model JSON is internally consistent and aligned with role cata
 test('service profile workspace composes commitments, health, risks, dependencies, CSAT and linked actions within scope', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB, &$serviceDeskGroup): void {
     $tag = bin2hex(random_bytes(3));
     $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $profileOs = null;
+    foreach ($app->dataListService->listFor($adminCtx, 'asset_operating_systems') as $entry) {
+        if (($entry['label'] ?? '') === 'Windows Server 2022') {
+            $profileOs = (string) $entry['id'];
+            break;
+        }
+    }
+    if ($profileOs === null) {
+        $profileOs = $app->dataListService->create($adminCtx, ['listKey' => 'asset_operating_systems', 'label' => 'Windows Server 2022'])->id;
+    }
     $server = $app->assetService->create($adminCtx, [
         'name' => 'Profile Server ' . $tag, 'type' => 'server', 'vendor' => 'Dell',
-        'operatingSystem' => 'Windows Server 2022', 'criticality' => 'high', 'environment' => 'production',
+        'operatingSystem' => $profileOs, 'criticality' => 'high', 'environment' => 'production',
         'ownerId' => $tenantAdmin->id, 'supportGroupId' => $serviceDeskGroup->id,
         'endOfSupportDate' => '2020-01-01', 'complianceStatus' => 'non_compliant', 'complianceExpiry' => '2020-01-01',
     ]);

@@ -21,6 +21,7 @@ import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
 import { t, tOptional } from '../i18n/messages.js';
 import { FormRenderer } from '../ui/form-renderer.js';
+import { catalogSaleSailChecklistItem, catalogSaleSailChecklistItems } from './catalog-labels.js';
 
 export const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 export const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
@@ -46,7 +47,10 @@ export function saleSailOpportunityLabel(opportunityId, fallback = t('ui.saleSai
 
 export function saleSailOfferTypeLabel(offerType) {
   const key = String(offerType || 'formal');
-  return metaLabel('saleSailOfferTypes', key, titleCase(key));
+  const options = Array.isArray(store.state.meta?.saleSailOfferTypes) ? store.state.meta.saleSailOfferTypes : [];
+  const entry = options.find((option) => String(option.id || option.value || '') === key);
+  const translated = tOptional(entry?.labelKey || `domain.saleSail.offerType.${key}`);
+  return translated ?? metaLabel('saleSailOfferTypes', key, titleCase(key));
 }
 
 export function saleSailOwnerOptionsHtml(selected = '', { unassigned = true, all = false } = {}) {
@@ -562,7 +566,8 @@ export function checklistFieldHtml(item, field, readonly, prefix) {
     const optionHtml = `${!field.required && !hasCurrent ? '<option value="">—</option>' : (!hasCurrent ? `<option value="">${escapeHtml(t('ui.saleSailWidgets.selectPlaceholder'))}</option>` : '')}${options.map((option) => {
       const optValue = typeof option === 'object' ? option.value : option;
       const optLabel = typeof option === 'object' ? (option.label || option.value) : option;
-      return `<option value="${escapeHtml(String(optValue))}" ${String(optValue) === String(value) ? 'selected' : ''}>${escapeHtml(titleCase(String(optLabel)))}</option>`;
+      const display = field.key === 'lead.nextActionType' ? actionTypeLabel(String(optValue)) : titleCase(String(optLabel));
+      return `<option value="${escapeHtml(String(optValue))}" ${String(optValue) === String(value) ? 'selected' : ''}>${escapeHtml(display)}</option>`;
     }).join('')}`;
     control = `<select class="form-select form-select-sm" ${common}>${optionHtml}</select>`;
   } else {
@@ -575,7 +580,7 @@ export function checklistFieldHtml(item, field, readonly, prefix) {
 }
 
 export function checklistHtml(state, { readonly = false, attrs = '', label = t('ui.saleSailWidgets.prepAssistantDefault') } = {}) {
-  const items = Array.isArray(state?.items) ? state.items : [];
+  const items = catalogSaleSailChecklistItems(Array.isArray(state?.items) ? state.items : []);
   const done = Number(state?.done ?? 0);
   const total = Number(state?.total ?? items.length);
   const complete = Boolean(state?.complete);
@@ -598,7 +603,8 @@ export function checklistHtml(state, { readonly = false, attrs = '', label = t('
   </section>`;
 }
 
-export function openChecklistStepModal({ item, attrs = '', onSave, onReopen = null }) {
+export function openChecklistStepModal({ item: rawItem, attrs = '', onSave, onReopen = null }) {
+  const item = catalogSaleSailChecklistItem(rawItem);
   const fields = Array.isArray(item.fields) ? item.fields : [];
   const controller = openModal({
     title: item.label || t('ui.saleSailWidgets.preparationStepTitle'),

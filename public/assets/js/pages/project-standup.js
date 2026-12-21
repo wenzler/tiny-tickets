@@ -17,6 +17,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { standupStatusBadge } from '../ui/decorators/projects.js';
 import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { catalogProjectStandupChecklist } from '../ui/catalog-labels.js';
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';
@@ -43,7 +44,7 @@ export async function renderProjectStandupPage(navCtx) {
   const canPrepare = Boolean(perms.canPrepare);
   const canModerate = Boolean(perms.canModerate);
   const canSetOrder = Boolean(perms.canSetOrder);
-  const checklist = data.checklist || [];
+  const checklist = catalogProjectStandupChecklist(data.checklist || []);
   const own = data.own || null;
   const session = data.session || {};
   const team = data.team || [];

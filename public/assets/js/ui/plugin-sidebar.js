@@ -7,7 +7,22 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
-import { t } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
+
+const PRIMARY_ACTION_LABEL_KEYS = {
+  'new-incident': 'shell.defaultNewIncident',
+  'new-project': 'pages.projects.newProject',
+  'new-drawer': 'pages.drawer.newDrawer',
+  'new-document': 'pages.drawer.newDocument',
+  'new-lead': 'pages.saleSail.newLead',
+};
+
+export function primaryActionLabel(action) {
+  if (!action) return '';
+  const key = action.labelKey || PRIMARY_ACTION_LABEL_KEYS[action.id] || '';
+  const translated = key ? tOptional(key) : null;
+  return translated ?? String(action.label || '');
+}
 
 const TT_RAIL = {
   id: 'tiny_tickets',
@@ -107,13 +122,17 @@ function canUsePrimaryAction(action, meta) {
   if (action.id === 'new-document' && typeof meta?.drawerPermissions?.canEdit === 'boolean') {
     return meta.drawerPermissions.canEdit;
   }
+  if (action.id === 'new-drawer' && typeof meta?.drawerPermissions?.canManage === 'boolean') {
+    return meta.drawerPermissions.canManage;
+  }
   return !action.permission || store.can(action.permission);
 }
 
 export function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
   const action = plugin.primaryAction;
+  const actionLabel = primaryActionLabel(action);
   const actionHtml = canUsePrimaryAction(action, meta)
-    ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(action.href)}" data-plugin-primary-action="${escapeHtml(action.id)}" title="${escapeHtml(action.label)}"><i class="bi ${escapeHtml(action.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(action.label)}</span></a>`
+    ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(action.href)}" data-plugin-primary-action="${escapeHtml(action.id)}" title="${escapeHtml(actionLabel)}"><i class="bi ${escapeHtml(action.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(actionLabel)}</span></a>`
     : '';
   return `<div class="tt-sidebar-head tt-plugin-sidebar-head">
     <a class="tt-brand" href="#${escapeHtml(plugin.route)}" aria-label="${escapeHtml(t('ui.pluginSidebar.brandOverview', { brand: plugin.brand }))}">
@@ -127,11 +146,25 @@ export function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {
   </div>`;
 }
 
+const PLUGIN_NOTE_KEYS = {
+  tiny_tickets: 'ui.pluginSidebar.noteTinyTickets',
+  scope_crepe: 'ui.pluginSidebar.noteProjects',
+  doc_drawer: 'ui.pluginSidebar.noteDocDrawer',
+  sale_sail: 'ui.pluginSidebar.noteSaleSail',
+};
+
+export function pluginSidebarNoteLabel(plugin) {
+  const id = String(plugin?.id || '');
+  const key = plugin?.sidebarNoteKey || PLUGIN_NOTE_KEYS[id] || '';
+  const translated = key ? tOptional(key) : null;
+  return translated ?? String(plugin?.sidebarNote || '');
+}
+
 export function pluginSidebarFootHtml(plugin, meta = store.state.meta) {
   return `<div class="tt-sidebar-foot">
     <div class="tt-sidebar-note">
       <i class="bi bi-puzzle" aria-hidden="true"></i>
-      <span>${escapeHtml(plugin.sidebarNote)}<br><span class="text-body-secondary">${escapeHtml(t('ui.pluginSidebar.workspacePluginNote'))}</span></span>
+      <span>${escapeHtml(pluginSidebarNoteLabel(plugin))}<br><span class="text-body-secondary">${escapeHtml(t('ui.pluginSidebar.workspacePluginNote'))}</span></span>
     </div>
   </div>`;
 }

@@ -17,6 +17,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { catalogProjectDefinitionOfDone, catalogProjectPlanningTechniques } from '../ui/catalog-labels.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -35,8 +36,8 @@ export async function renderProjectPlanningPage(navCtx) {
   const planned = data.plannedSprints || [];
   const completed = data.completedSprints || [];
   const backlog = data.backlog || [];
-  const techniques = data.planningTechniques || [];
-  const doneDefs = data.definitionOfDone || [];
+  const techniques = catalogProjectPlanningTechniques(data.planningTechniques || []);
+  const doneDefs = catalogProjectDefinitionOfDone(data.definitionOfDone || []);
   const sprintTargets = [];
   if (active) sprintTargets.push(active);
   for (const s of planned) sprintTargets.push(s);
@@ -110,10 +111,10 @@ export async function renderProjectPlanningPage(navCtx) {
         <section class="tt-card mb-4" aria-labelledby="planning-techniques">
           ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.planningTechniquesTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPlanning.planningTechniquesSubtitle')), headingId: "planning-techniques" })}
           <div class="tt-card-body">
-            ${techniques.map((t, i) => `<details class="tt-pm-technique"${i === 0 ? ' open' : ''}>
-              <summary><span class="fw-semibold">${escapeHtml(t.label || t.id)}</span><span class="small text-body-secondary d-block">${escapeHtml(t.bestFor || '')}</span></summary>
-              <p class="small mb-2">${escapeHtml(t.description || '')}</p>
-              <ol class="small ps-3 mb-0">${(t.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
+            ${techniques.map((tech, i) => `<details class="tt-pm-technique"${i === 0 ? ' open' : ''}>
+              <summary><span class="fw-semibold">${escapeHtml(tech.label || tech.id)}</span><span class="small text-body-secondary d-block">${escapeHtml(tech.bestFor || '')}</span></summary>
+              <p class="small mb-2">${escapeHtml(tech.description || '')}</p>
+              <ol class="small ps-3 mb-0">${(tech.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
             </details>`).join('') || `<p class="text-body-secondary mb-0">${escapeHtml(t('pages.projectPlanning.noTechniques'))}</p>`}
             <div class="tt-hands-widget mt-3" data-facilitation-cta>
               <div class="fw-semibold small mb-1"><i class="bi bi-easel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.facilitatedSessionTitle'))}</div>

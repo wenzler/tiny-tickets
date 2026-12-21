@@ -71,6 +71,8 @@ final class DemoSeeder
     private array $switches = [];
     /** @var array<string, string[]> */
     private array $incidentsByService = [];
+    /** @var array<string, array<string, string>> */
+    private array $demoListValueIds = [];
 
     public function __construct(private readonly App $app)
     {
@@ -2259,8 +2261,39 @@ final class DemoSeeder
         return $ids;
     }
 
+    private function ensureDemoListValue(string $listKey, mixed $value): mixed
+    {
+        if (!is_string($value) || trim($value) === '') {
+            return $value;
+        }
+        if ($this->app->dataListService->isValid($this->tenantId, $listKey, $value)) {
+            return $value;
+        }
+        if (isset($this->demoListValueIds[$listKey][$value])) {
+            return $this->demoListValueIds[$listKey][$value];
+        }
+        foreach ($this->app->dataListService->listFor($this->ctx, $listKey) as $entry) {
+            if (($entry['label'] ?? '') === $value) {
+                return $this->demoListValueIds[$listKey][$value] = (string) $entry['id'];
+            }
+        }
+        $created = $this->app->dataListService->create($this->ctx, [
+            'listKey' => $listKey,
+            'label' => $value,
+            'description' => 'Demo tenant fixture value',
+        ]);
+        $this->demoListValueIds[$listKey][$value] = $created->id;
+        return $created->id;
+    }
+
     private function createAsset(array $input): AssetDTO
     {
+        if (array_key_exists('location', $input)) {
+            $input['location'] = $this->ensureDemoListValue('asset_locations', $input['location']);
+        }
+        if (array_key_exists('operatingSystem', $input)) {
+            $input['operatingSystem'] = $this->ensureDemoListValue('asset_operating_systems', $input['operatingSystem']);
+        }
         return $this->app->assetService->create($this->ctx, $input);
     }
 

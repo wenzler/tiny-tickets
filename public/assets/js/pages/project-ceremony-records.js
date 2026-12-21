@@ -17,6 +17,7 @@ import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 import { formatShortDateTimeUtc } from '../ui/formatters.js';
 import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { catalogCeremonyRecord } from '../ui/catalog-labels.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -176,7 +177,8 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const project = data.project;
   const records = data.records || [];
-  const selectedRecord = records.find((record) => record.id === query.recordId) || records[0] || null;
+  const selectedRecordRaw = records.find((record) => record.id === query.recordId) || records[0] || null;
+  const selectedRecord = selectedRecordRaw ? catalogCeremonyRecord(selectedRecordRaw) : null;
   const filterSprintId = query.sprintId || '';
   const selectedSprint = (data.sprints || []).find((sprint) => sprint.id === filterSprintId)
     || (selectedRecord?.sprintId ? { id: selectedRecord.sprintId, name: selectedRecord.sprintName || '' } : null);

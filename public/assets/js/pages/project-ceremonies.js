@@ -19,6 +19,7 @@ import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { metaLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { catalogCeremonyDefinition, catalogCeremonyDefinitions } from '../ui/catalog-labels.js';
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;
@@ -35,7 +36,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const definition = data.definition || { steps: [] };
+  const definition = catalogCeremonyDefinition(data.definition || { steps: [] });
   const steps = definition.steps || [];
   const session = data.session || {};
   const stepStates = session.stepStates || {};
@@ -70,7 +71,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
     recordCount: typeof data.recordCount === 'number' ? data.recordCount : null,
   });
 
-  const definitions = data.definitions || [];
+  const definitions = catalogCeremonyDefinitions(data.definitions || []);
   const definitionTabs = definitions.map((def) => `<a class="tt-ceremony-tab${def.id === definition.id ? ' active' : ''}" href="#/projects/${encodeURIComponent(project.id)}/ceremonies?ceremonyId=${encodeURIComponent(def.id)}${sprintQuery}"><strong>${escapeHtml(def.label)}</strong><span class="small text-body-secondary">${escapeHtml(t('pages.projectCeremonies.stepMeta', { steps: def.stepCount, minutes: def.defaultMinutes }))}</span></a>`).join('');
 
   const stepTabs = steps.map((step, idx) => `<button type="button" class="tt-ceremony-step${idx === stepIndex ? ' active' : ''}${idx < stepIndex ? ' is-done' : ''}" data-ceremony-step="${idx}"${!canEdit ? ' disabled' : ''}>

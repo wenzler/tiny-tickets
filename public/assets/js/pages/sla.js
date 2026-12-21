@@ -15,7 +15,9 @@ import { t } from '../i18n/messages.js';
 
 const DAY_LABEL_KEYS = ['pages.sla.daySun', 'pages.sla.dayMon', 'pages.sla.dayTue', 'pages.sla.dayWed', 'pages.sla.dayThu', 'pages.sla.dayFri', 'pages.sla.daySat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];
+const PRIORITY_LABEL_KEYS = { critical: 'domain.priority.critical', high: 'domain.priority.high', medium: 'domain.priority.medium', low: 'domain.priority.low' };
 const CHANGE_TYPES = ['emergency', 'normal', 'standard'];
+const CHANGE_TYPE_LABEL_KEYS = { emergency: 'domain.change.type.emergency', normal: 'domain.change.type.normal', standard: 'domain.change.type.standard' };
 
 function calendarValues(calendar = null) {
   return {
@@ -125,8 +127,14 @@ export async function renderSlaPage(navCtx) {
     const incidentStatuses = store.list('statuses');
     const changeStatuses = store.list('changeStatuses');
     const requestStatuses = store.list('slaRequestStatuses');
-    const statusLabels = new Map([...incidentStatuses, ...changeStatuses, ...requestStatuses].map((s) => [String(s.id), String(s.label || s.id)]));
-    const pauseLabels = (list) => (Array.isArray(list) ? list.map((s) => statusLabels.get(String(s)) || String(s)).join(', ') || t('pages.sla.none') : t('pages.sla.none'));
+    const statusLabelMap = (items, prefix) => new Map((items || []).map((status) => {
+      const id = String(status.id ?? status.value ?? '');
+      return [id, t(`${prefix}.${id}`)];
+    }));
+    const incidentStatusLabels = statusLabelMap(incidentStatuses, 'domain.incident.status');
+    const changeStatusLabels = statusLabelMap(changeStatuses, 'domain.change.status');
+    const requestStatusLabels = statusLabelMap(requestStatuses, 'domain.serviceRequest.status');
+    const pauseLabels = (list, labels) => (Array.isArray(list) ? list.map((s) => labels.get(String(s)) || String(s)).join(', ') || t('pages.sla.none') : t('pages.sla.none'));
     const mapRows = (map, keys, labels = {}) => keys.map((key) => `<tr><td>${escapeHtml(labels[key] || key)}</td><td class="text-end fw-semibold">${escapeHtml(String(map?.[key] ?? '—'))} ${escapeHtml(t('pages.sla.minutesUnit'))}</td></tr>`).join('');
     const defaultCalendarName = defaultCalendar?.name || t('pages.sla.fallback24x7');
 
@@ -167,22 +175,22 @@ export async function renderSlaPage(navCtx) {
             <div class="col-lg-6">
               <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.pauseConditions'))}</div>
               <dl class="tt-info-list mb-0">
-                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.incidentPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.incidentPauseStatuses || ['on_hold']))}</dd></div>
-                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.requestPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.requestPauseStatuses || []))}</dd></div>
-                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.changePauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.changePauseStatuses || []))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.incidentPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.incidentPauseStatuses || ['on_hold'], incidentStatusLabels))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.requestPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.requestPauseStatuses || [], requestStatusLabels))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.changePauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.changePauseStatuses || [], changeStatusLabels))}</dd></div>
                 <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.nearBreachThreshold'))}</dt><dd>${escapeHtml(t('pages.sla.nearBreachValue', { percent: policy.nearBreachPercent ?? 20 }))}</dd></div>
               </dl>
             </div>
             <div class="col-lg-3">
               <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.serviceRequestsMinutes'))}</div>
               <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.tickets.priority'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
-                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(p)}</td><td class="text-end small">${escapeHtml(t('pages.sla.requestTargets', { response: String(policy.requestResponseMinutes?.[p] ?? '—'), fulfilment: String(policy.requestFulfilmentMinutes?.[p] ?? '—') }))}</td></tr>`).join('')}
+                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(t(PRIORITY_LABEL_KEYS[p]))}</td><td class="text-end small">${escapeHtml(t('pages.sla.requestTargets', { response: String(policy.requestResponseMinutes?.[p] ?? '—'), fulfilment: String(policy.requestFulfilmentMinutes?.[p] ?? '—') }))}</td></tr>`).join('')}
               </tbody></table>
             </div>
             <div class="col-lg-3">
               <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.changeImplementationMinutes'))}</div>
               <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.sla.colChangeType'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
-                ${CHANGE_TYPES.map((type) => `<tr><td>${escapeHtml(type)}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[type] ?? '—'))}</td></tr>`).join('')}
+                ${CHANGE_TYPES.map((type) => `<tr><td>${escapeHtml(t(CHANGE_TYPE_LABEL_KEYS[type]))}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[type] ?? '—'))}</td></tr>`).join('')}
               </tbody></table>
             </div>
           </div>

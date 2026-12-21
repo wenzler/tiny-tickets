@@ -82,9 +82,7 @@ export async function renderDrawerHomePage(navCtx) {
 
   if ((navCtx.query?.new === '1' || navCtx.query?.new === 1) && navCtx.isCurrent()) {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/drawer`);
-    if (drawers.length && canEditAny) {
-      openNewDoc();
-    } else if (canManage) {
+    if (canManage) {
       openNewDrawerModal();
     } else {
       toast(t('pages.drawer.noCreatePermissionToast'), { type: 'warning' });

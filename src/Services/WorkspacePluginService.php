@@ -30,6 +30,7 @@ final class WorkspacePluginService
             'primaryAction' => [
                 'id' => 'new-project',
                 'label' => 'New project',
+                'labelKey' => 'pages.projects.newProject',
                 'icon' => 'bi-plus-lg',
                 'href' => '/projects?new=1',
                 'permission' => 'app:scope_crepe:projects.manage',
@@ -46,11 +47,12 @@ final class WorkspacePluginService
             'entryRoute' => '/drawer',
             'sidebarNote' => 'Documentation workspace',
             'primaryAction' => [
-                'id' => 'new-document',
-                'label' => 'New document',
+                'id' => 'new-drawer',
+                'label' => 'New drawer',
+                'labelKey' => 'pages.drawer.newDrawer',
                 'icon' => 'bi-plus-lg',
                 'href' => '/drawer?new=1',
-                'permission' => 'app:doc_drawer:drawer.edit',
+                'permission' => 'app:doc_drawer:drawer.manage',
             ],
         ],
         self::SALE_SAIL => [
@@ -66,6 +68,7 @@ final class WorkspacePluginService
             'primaryAction' => [
                 'id' => 'new-lead',
                 'label' => 'New lead',
+                'labelKey' => 'pages.saleSail.newLead',
                 'icon' => 'bi-plus-lg',
                 'href' => '/sale-sail?new=1',
                 'permission' => 'app:sale_sail:manage',

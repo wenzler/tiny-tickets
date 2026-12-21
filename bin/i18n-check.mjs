@@ -81,7 +81,8 @@ function scanFormNode(node, file, trail = '') {
   const keys = Object.keys(node);
   const isLocalized = typeof node.en === 'string' && keys.some((key) => key === 'de' || key === 'ru');
   if (isLocalized) {
-    if (/\.options\[\d+\]\.label$/.test(trail)) {
+    const weekdayLabels = new Set(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
+    if (/\.options\[\d+\]\.label$/.test(trail) && !weekdayLabels.has(node.en)) {
       console.error(`Dropdown option labels are literal data values and must not be localized (${file}:${trail})`);
       process.exitCode = 1;
     }

@@ -116,6 +116,7 @@
       "primaryAction": {
         "id": "new-incident",
         "label": "New incident",
+        "labelKey": "shell.defaultNewIncident",
         "icon": "bi-plus-lg",
         "href": "/tickets/new",
         "permission": "tickets.create"
@@ -217,6 +218,7 @@
       "primaryAction": {
         "id": "new-project",
         "label": "New project",
+        "labelKey": "pages.projects.newProject",
         "icon": "bi-plus-lg",
         "href": "/projects?new=1",
         "permission": "projects.manage"
@@ -284,11 +286,12 @@
       "entryRoute": "/drawer",
       "sidebarNote": "Documentation workspace",
       "primaryAction": {
-        "id": "new-document",
-        "label": "New document",
+        "id": "new-drawer",
+        "label": "New drawer",
+        "labelKey": "pages.drawer.newDrawer",
         "icon": "bi-plus-lg",
         "href": "/drawer?new=1",
-        "permission": "drawer.edit"
+        "permission": "drawer.manage"
       },
       "manifest": {
         "manifestVersion": 1,
@@ -407,6 +410,7 @@
       "primaryAction": {
         "id": "new-lead",
         "label": "New lead",
+        "labelKey": "pages.saleSail.newLead",
         "icon": "bi-plus-lg",
         "href": "/sale-sail?new=1",
         "permission": "app:sale_sail:manage"

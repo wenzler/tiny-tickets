@@ -218,10 +218,23 @@ export class FormRenderer {
       }));
     } else if (field.optionsSource) {
       const list = this.meta[field.optionsSource];
+      const labelPrefixes = {
+        statuses: 'domain.incident.status',
+        changeStatuses: 'domain.change.status',
+        slaRequestStatuses: 'domain.serviceRequest.status',
+        priorities: 'domain.incident.priority',
+        changeTypes: 'domain.change.type',
+      };
       if (Array.isArray(list)) {
         raw = list.map((item) => {
           if (item && typeof item === 'object') {
             let label = localizedText(item.label ?? item.name, '');
+            const itemId = item.id ?? item.value;
+            const labelKey = item.labelKey || (labelPrefixes[field.optionsSource] && itemId !== undefined && itemId !== null
+              ? `${labelPrefixes[field.optionsSource]}.${itemId}`
+              : null);
+            const translated = labelKey ? tOptional(labelKey) : null;
+            if (translated !== null) label = translated;
             if (item.reference && item.title) label = `${item.reference} · ${item.title}`;
             else if (item.number && item.title) label = `${item.number} · ${item.title}`;
             else if (item.ciNumber && item.name) label = `${item.ciNumber} · ${item.name}`;

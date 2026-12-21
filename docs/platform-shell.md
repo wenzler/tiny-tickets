@@ -8,7 +8,7 @@ Tiny Tickets is moving towards a thin shared shell with independently deployable
 
 `PluginCatalog` (`src/Services/PluginCatalog.php`) loads the platform manifest catalogue. Each app entry declares:
 
-- identity/navigation: `id`, `kind` (`app`; `builtIn` marks platform-shipped apps), `label`/`brand`, `version`, `railIcon`, `railShortLabel`, `entryRoute`, `sidebarNote` and optional `primaryAction`;
+- identity/navigation: `id`, `kind` (`app`; `builtIn` marks platform-shipped apps), `label`/`brand`, `version`, `railIcon`, `railShortLabel`, `entryRoute`, `sidebarNote` and optional `primaryAction` (with `labelKey` so the sidebar action is localized);
 - ownership declarations: `moduleIds` (backend modules owned by the app), `frontendModules` and `apiPrefixes` (API paths gated by app enablement);
 - a `manifest` block with `manifestVersion`, `apiVersion`, `authModel`, `runtime`, `exposedScopes` (the API capabilities the app owns) and `requestedGrants` (cross-app scopes the app intends to consume later, e.g. Scope Crepe requesting `incidents:read` and `problems:read` from Tiny Tickets).
 - optional `adminSections`: entries `{id, group, label, icon, href, permissions, description}` that let an app contribute its own Administration setup route/link and overview card. `PlatformService::adminSectionsFor()` filters contributions by app enablement and actor permissions, exposes them in `meta.platform.adminSections`/`platform/overview`, and `public/assets/js/ui/shell.js` blends them into the matching Administration sidebar group (or appends a new group). Tiny Tickets declares Notification bindings and Sale Sail declares **Messaging → Sale Sail mail** (`#/admin/sale-sail/mail`) this way; no shell edits are needed for a new app section.

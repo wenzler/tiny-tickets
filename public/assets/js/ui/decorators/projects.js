@@ -91,13 +91,13 @@ const PRINCE2_DEFAULT_ICONS = {
 export function ceremonyKindBadge(kind) {
   const key = String(kind || 'step');
   const [label, tone, icon] = CEREMONY_KIND[key] || [humanize(key), 'secondary', 'bi-circle'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: `catalog.projects.ceremonyKind.${key}`, tone, icon });
 }
 
 export function standupStatusBadge(status) {
   const key = String(status || 'planned');
   const [label, tone, icon] = STANDUP_STATUS[key] || STANDUP_STATUS.planned;
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: `catalog.projects.standupStatus.${key}`, tone, icon });
 }
 
 export function prince2StatusBadge(kind, status, labelOverride = null) {

@@ -36,7 +36,7 @@ function baseMeta() {
         doc_drawer: {
           id: 'doc_drawer', label: 'Doc Drawer', brand: 'Doc Drawer', enabled: true,
           railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer', sidebarNote: 'Documentation workspace',
-          primaryAction: { id: 'new-document', label: 'New document', icon: 'bi-plus-lg', href: '/drawer?new=1', permission: 'app:doc_drawer:drawer.edit' },
+          primaryAction: { id: 'new-drawer', label: 'New drawer', icon: 'bi-plus-lg', href: '/drawer?new=1', permission: 'app:doc_drawer:drawer.manage' },
         },
       },
       enabled: ['doc_drawer'], canManage: true,
@@ -154,11 +154,14 @@ test('doc drawer module routes load their page functions and dataSource methods 
   }
 });
 
-test('Doc Drawer home shows app rail, New document action, drawer cards and sidebar tree; new document modal creates a draft', async () => {
+test('Doc Drawer home shows app rail, New drawer sidebar action, drawer cards and sidebar tree; new document action creates a draft', async () => {
   const createdNodes = [];
+  const createdDrawers = [];
   stubDataSource({
     listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
     createDrawerNode: async (drawerId, payload) => { createdNodes.push({ drawerId, payload }); return { node: { id: 'drn_new' }, drawer: { id: drawerId } }; },
+    getForm: async (name) => { if (name === 'drawer') return drawerForm; throw new Error('Unexpected form ' + name); },
+    createDrawer: async (payload) => { createdDrawers.push(payload); return { id: 'drw_new', key: payload.key, name: payload.name, ...payload }; },
   });
   await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
@@ -167,14 +170,14 @@ test('Doc Drawer home shows app rail, New document action, drawer cards and side
   assert.match(body.textContent, /Operational documentation/);
   assert.match(body.textContent, /2 pages/);
   assert.ok(document.querySelector('.tt-app-rail .tt-app-rail-link.active[href="#/drawer"]'));
-  const newDoc = document.querySelector('#tt-sidebar [data-plugin-primary-action="new-document"]');
-  assert.ok(newDoc);
-  assert.equal(newDoc.getAttribute('href'), '#/drawer?new=1');
-  assert.match(newDoc.textContent, /New document/);
+  const newDrawer = document.querySelector('#tt-sidebar [data-plugin-primary-action="new-drawer"]');
+  assert.ok(newDrawer);
+  assert.equal(newDrawer.getAttribute('href'), '#/drawer?new=1');
+  assert.match(newDrawer.textContent, /New drawer/);
   await waitFor(() => document.querySelector('#tt-sidebar .tt-drawer-tree a[href="#/drawer/drawers/drw_1"]'));
   assert.match(document.querySelector('.tt-topbar-context').textContent, /Doc Drawer/);
 
-  await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  document.querySelector('[data-page-actions] [data-action="new-document"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.equal(modal.querySelector('select[name="drawerId"]').value, 'drw_1');
   modal.querySelector('input[name="title"]').value = 'New runbook';
@@ -182,6 +185,19 @@ test('Doc Drawer home shows app rail, New document action, drawer cards and side
   await waitFor(() => createdNodes.length === 1);
   assert.deepEqual(createdNodes[0], { drawerId: 'drw_1', payload: { type: 'page', title: 'New runbook' } });
   await waitFor(() => window.location.hash === '#/drawer/pages/drn_new/edit');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  const drawerModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(window.location.hash, '#/drawer', 'query flag is cleared before opening the new drawer modal');
+  const keyInput = await waitFor(() => document.querySelector('.modal.show input[name="key"]'));
+  keyInput.value = 'OPS';
+  drawerModal.querySelector('input[name="name"]').value = 'Operations runbooks';
+  drawerModal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdDrawers.length === 1);
+  assert.equal(createdDrawers[0].key, 'OPS');
+  assert.equal(createdDrawers[0].name, 'Operations runbooks');
+  await waitFor(() => window.location.hash === '#/drawer/drawers/drw_new');
 });
 
 test('Doc Drawer page templates select a scaffold in New document and open the tenant template manager', async () => {
@@ -196,7 +212,9 @@ test('Doc Drawer page templates select a scaffold in New document and open the t
     listDrawerTemplates: async () => ({ templates: [builtin, custom], permissions: { canManage: true } }),
     createDrawerTemplate: async (payload) => { createdTemplates.push(payload); return { template: { id: 'dtpl_2', ...payload, builtIn: false, active: true } }; },
   });
-  await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-actions] [data-action="new-document"]'));
+  document.querySelector('[data-page-actions] [data-action="new-document"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   const templateSelect = modal.querySelector('select[name="templateId"]');
   assert.ok(templateSelect, 'New document modal offers a template select');
