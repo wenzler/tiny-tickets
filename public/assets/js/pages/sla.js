@@ -11,8 +11,9 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderEmptyState, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_LABEL_KEYS = ['pages.sla.daySun', 'pages.sla.dayMon', 'pages.sla.dayTue', 'pages.sla.dayWed', 'pages.sla.dayThu', 'pages.sla.dayFri', 'pages.sla.daySat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];
 const CHANGE_TYPES = ['emergency', 'normal', 'standard'];
 
@@ -73,39 +74,43 @@ function policyPayload(values) {
 }
 
 function calendarIntervalsLabel(calendar) {
-  if (calendar.is24x7) return '24/7 continuous coverage';
+  if (calendar.is24x7) return t('pages.sla.intervals24x7');
   const intervals = Array.isArray(calendar.intervals) ? calendar.intervals : [];
-  if (!intervals.length) return 'No working intervals';
+  if (!intervals.length) return t('pages.sla.noIntervals');
   const byDay = new Map();
   for (const row of intervals) {
     const key = Number(row.day);
     if (!byDay.has(key)) byDay.set(key, []);
     byDay.get(key).push(`${row.start}–${row.end}`);
   }
-  return Array.from(byDay.entries()).sort((a, b) => a[0] - b[0]).map(([day, rows]) => `${DAY_LABELS[day] || day} ${rows.join(', ')}`).join(' · ');
+  return Array.from(byDay.entries()).sort((a, b) => a[0] - b[0]).map(([day, rows]) => {
+    const dayLabel = DAY_LABEL_KEYS[day] ? t(DAY_LABEL_KEYS[day]) : String(day);
+    return `${dayLabel} ${rows.join(', ')}`;
+  }).join(' · ');
 }
 
 function windowSummary(calendar) {
   const holidays = Array.isArray(calendar.holidays) ? calendar.holidays : [];
   const assignmentBits = [
-    ...(calendar.supportGroups || []).map((g) => `Group: ${g.label}`),
-    ...(calendar.assets || []).map((a) => `CI: ${a.label}`),
-    ...(calendar.contracts || []).map((c) => `Contract: ${c.label}`),
+    ...(calendar.supportGroups || []).map((g) => t('pages.sla.assignmentGroup', { label: g.label })),
+    ...(calendar.assets || []).map((a) => t('pages.sla.assignmentCi', { label: a.label })),
+    ...(calendar.contracts || []).map((c) => t('pages.sla.assignmentContract', { label: c.label })),
   ];
+  const holidayDates = `${holidays.slice(0, 4).map((h) => h.date).join(', ')}${holidays.length > 4 ? '…' : ''}`;
   return `
     <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(calendarIntervalsLabel(calendar))} ${renderChip({ className: "ms-1", contentHtml: `${escapeHtml(calendar.timezone)}` })}</div>
-    <div class="small text-body-secondary mt-1"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>${holidays.length ? `${holidays.length} holiday${holidays.length === 1 ? '' : 's'}: ${holidays.slice(0, 4).map((h) => escapeHtml(h.date)).join(', ')}${holidays.length > 4 ? '…' : ''}` : 'No holiday exceptions'}</div>
-    <div class="small text-body-secondary mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${assignmentBits.length ? assignmentBits.map(escapeHtml).join(' · ') : 'No explicit assignments'}</div>`;
+    <div class="small text-body-secondary mt-1"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>${holidays.length ? escapeHtml(t(holidays.length === 1 ? 'pages.sla.holidayOne' : 'pages.sla.holidayMany', { count: holidays.length, dates: holidayDates })) : escapeHtml(t('pages.sla.noHolidays'))}</div>
+    <div class="small text-body-secondary mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${assignmentBits.length ? assignmentBits.map(escapeHtml).join(' · ') : escapeHtml(t('pages.sla.noAssignments'))}</div>`;
 }
 
 export async function renderSlaPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:data.manage') || store.can('app:tiny_tickets:data.approve');
   const shell = renderShell({
     path: '/sla',
-    title: 'SLA & calendars',
-    subtitle: 'Business calendars, pause conditions, service-request and change clocks, and idempotent escalation alerts.',
-    actionsHtml: `<a class="btn btn-outline-secondary" href="#/data?tab=sla"><i class="bi bi-table me-1" aria-hidden="true"></i>SLA matrix</a> ${canManage ? '<button type="button" class="btn btn-primary" data-action="new-sla-calendar"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New calendar</button>' : ''}`,
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading SLA configuration…</div></div>',
+    title: t('nav.slaCalendars'),
+    subtitle: t('pages.sla.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/data?tab=sla"><i class="bi bi-table me-1" aria-hidden="true"></i>${escapeHtml(t('pages.sla.slaMatrix'))}</a> ${canManage ? `<button type="button" class="btn btn-primary" data-action="new-sla-calendar"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.sla.newCalendar'))}</button>` : ''}`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.sla.loading'))}</div></div>`,
   });
 
   let calendars = [];
@@ -121,62 +126,63 @@ export async function renderSlaPage(navCtx) {
     const changeStatuses = store.list('changeStatuses');
     const requestStatuses = store.list('slaRequestStatuses');
     const statusLabels = new Map([...incidentStatuses, ...changeStatuses, ...requestStatuses].map((s) => [String(s.id), String(s.label || s.id)]));
-    const pauseLabels = (list) => (Array.isArray(list) ? list.map((s) => statusLabels.get(String(s)) || String(s)).join(', ') || 'None' : 'None');
-    const mapRows = (map, keys, labels = {}) => keys.map((key) => `<tr><td>${escapeHtml(labels[key] || key)}</td><td class="text-end fw-semibold">${escapeHtml(String(map?.[key] ?? '—'))} min</td></tr>`).join('');
+    const pauseLabels = (list) => (Array.isArray(list) ? list.map((s) => statusLabels.get(String(s)) || String(s)).join(', ') || t('pages.sla.none') : t('pages.sla.none'));
+    const mapRows = (map, keys, labels = {}) => keys.map((key) => `<tr><td>${escapeHtml(labels[key] || key)}</td><td class="text-end fw-semibold">${escapeHtml(String(map?.[key] ?? '—'))} ${escapeHtml(t('pages.sla.minutesUnit'))}</td></tr>`).join('');
+    const defaultCalendarName = defaultCalendar?.name || t('pages.sla.fallback24x7');
 
     shell.contentEl.innerHTML = `
       <div class="row g-3 mb-4">
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-primary"><div class="tt-stat-top"><span class="tt-stat-label">Business calendars</span><span class="tt-stat-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(calendars.length))}</div><div class="tt-stat-hint">${escapeHtml(String(activeCalendars))} active · default: ${escapeHtml(defaultCalendar?.name || '24/7 fallback')}</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-info"><div class="tt-stat-top"><span class="tt-stat-label">Near-breach threshold</span><span class="tt-stat-icon"><i class="bi bi-stopwatch" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(policy.nearBreachPercent ?? 20))}%</div><div class="tt-stat-hint">Of target remaining</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-${(alertCounts.breach || 0) > 0 ? 'danger' : 'success'}"><div class="tt-stat-top"><span class="tt-stat-label">Breach alerts</span><span class="tt-stat-icon"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(alertCounts.breach || 0))}</div><div class="tt-stat-hint">Recorded escalation alerts</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-warning"><div class="tt-stat-top"><span class="tt-stat-label">Near-breach alerts</span><span class="tt-stat-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(alertCounts.near_breach || 0))}</div><div class="tt-stat-hint">Idempotent per entity/clock</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-primary"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.sla.businessCalendars'))}</span><span class="tt-stat-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(calendars.length))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.sla.calendarsHint', { active: activeCalendars, default: defaultCalendarName }))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-info"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.sla.nearBreachThreshold'))}</span><span class="tt-stat-icon"><i class="bi bi-stopwatch" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(policy.nearBreachPercent ?? 20))}%</div><div class="tt-stat-hint">${escapeHtml(t('pages.sla.nearBreachHint'))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-${(alertCounts.breach || 0) > 0 ? 'danger' : 'success'}"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.sla.breachAlerts'))}</span><span class="tt-stat-icon"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(alertCounts.breach || 0))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.sla.breachAlertsHint'))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-warning"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.sla.nearBreachAlerts'))}</span><span class="tt-stat-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(alertCounts.near_breach || 0))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.sla.nearBreachAlertsHint'))}</div></div></div>
       </div>
 
       <section class="tt-card mb-4" aria-labelledby="sla-calendars-title" data-sla-calendars>
-        ${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>Business calendars`, subtitleHtml: `Resolution precedence: contract → linked CI/service → support group → tenant default → 24/7 fallback. Existing tenants without calendars keep 24/7 behaviour.`, headingId: "sla-calendars-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>${escapeHtml(t('pages.sla.businessCalendars'))}`, subtitleHtml: escapeHtml(t('pages.sla.calendarsSubtitle')), headingId: "sla-calendars-title" })}
         <div class="tt-card-body pt-1">
           ${calendars.length ? `<div class="tt-list-tight">${calendars.map((calendar) => `
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 border-bottom py-2" data-sla-calendar-id="${escapeHtml(calendar.id)}">
               <div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                   <span class="fw-semibold">${escapeHtml(calendar.name)}</span>
-                  ${calendar.isDefault ? badge('Default', 'primary', 'bi-star-fill') : ''}
-                  ${calendar.is24x7 ? badge('24/7', 'info', 'bi-infinity') : badge('Business hours', 'secondary', 'bi-clock')}
-                  ${calendar.active === false ? badge('Inactive', 'secondary', 'bi-pause-circle') : badge('Active', 'success', 'bi-check-circle')}
+                  ${calendar.isDefault ? badge(t('pages.sla.badgeDefault'), 'primary', 'bi-star-fill') : ''}
+                  ${calendar.is24x7 ? badge(t('pages.sla.badge24x7'), 'info', 'bi-infinity') : badge(t('pages.sla.badgeBusinessHours'), 'secondary', 'bi-clock')}
+                  ${calendar.active === false ? badge(t('pages.groups.inactive'), 'secondary', 'bi-pause-circle') : badge(t('domain.project.status.active'), 'success', 'bi-check-circle')}
                 </div>
                 ${windowSummary(calendar)}
               </div>
               ${canManage ? `<div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>
-                <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('catalogue.fields.edit'))}</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>${escapeHtml(t('catalogue.fields.delete'))}</button>
               </div>` : ''}
-            </div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No business calendars yet. All SLA clocks currently run 24/7. Create a calendar to define working hours, timezone and holidays." })}
+            </div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.sla.calendarsEmpty')) })}
         </div>
       </section>
 
       <section class="tt-card mb-4" aria-labelledby="sla-policy-title" data-sla-policy>
-        ${renderCardHead({ titleHtml: `<i class="bi bi-sliders" aria-hidden="true"></i>Tenant SLA policy`, subtitleHtml: `Effective targets are snapshotted on new records with their calendar and policy source. Incident targets use contract → service/CI matrix → priority defaults.`, actionsHtml: `${canManage ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-policy"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit policy</button>' : ''}`, headingId: "sla-policy-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-sliders" aria-hidden="true"></i>${escapeHtml(t('pages.sla.policyTitle'))}`, subtitleHtml: escapeHtml(t('pages.sla.policySubtitle')), actionsHtml: `${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-policy"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.sla.editPolicy'))}</button>` : ''}`, headingId: "sla-policy-title" })}
         <div class="tt-card-body pt-1">
           <div class="row g-3">
             <div class="col-lg-6">
-              <div class="small fw-semibold text-body-secondary mb-2">Pause conditions</div>
+              <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.pauseConditions'))}</div>
               <dl class="tt-info-list mb-0">
-                <div class="tt-info-row"><dt>Incident pause statuses</dt><dd>${escapeHtml(pauseLabels(policy.incidentPauseStatuses || ['on_hold']))}</dd></div>
-                <div class="tt-info-row"><dt>Service request pause statuses</dt><dd>${escapeHtml(pauseLabels(policy.requestPauseStatuses || []))}</dd></div>
-                <div class="tt-info-row"><dt>Change pause statuses</dt><dd>${escapeHtml(pauseLabels(policy.changePauseStatuses || []))}</dd></div>
-                <div class="tt-info-row"><dt>Near-breach threshold</dt><dd>${escapeHtml(String(policy.nearBreachPercent ?? 20))}% of target remaining</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.incidentPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.incidentPauseStatuses || ['on_hold']))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.requestPauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.requestPauseStatuses || []))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.changePauseStatuses'))}</dt><dd>${escapeHtml(pauseLabels(policy.changePauseStatuses || []))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.sla.nearBreachThreshold'))}</dt><dd>${escapeHtml(t('pages.sla.nearBreachValue', { percent: policy.nearBreachPercent ?? 20 }))}</dd></div>
               </dl>
             </div>
             <div class="col-lg-3">
-              <div class="small fw-semibold text-body-secondary mb-2">Service requests (minutes)</div>
-              <table class="table table-sm tt-table mb-0"><thead><tr><th>Priority</th><th class="text-end">Target</th></tr></thead><tbody>
-                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(p)}</td><td class="text-end small">resp ${escapeHtml(String(policy.requestResponseMinutes?.[p] ?? '—'))} · fulfil ${escapeHtml(String(policy.requestFulfilmentMinutes?.[p] ?? '—'))}</td></tr>`).join('')}
+              <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.serviceRequestsMinutes'))}</div>
+              <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.tickets.priority'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
+                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(p)}</td><td class="text-end small">${escapeHtml(t('pages.sla.requestTargets', { response: String(policy.requestResponseMinutes?.[p] ?? '—'), fulfilment: String(policy.requestFulfilmentMinutes?.[p] ?? '—') }))}</td></tr>`).join('')}
               </tbody></table>
             </div>
             <div class="col-lg-3">
-              <div class="small fw-semibold text-body-secondary mb-2">Change implementation (minutes)</div>
-              <table class="table table-sm tt-table mb-0"><thead><tr><th>Change type</th><th class="text-end">Target</th></tr></thead><tbody>
-                ${CHANGE_TYPES.map((t) => `<tr><td>${escapeHtml(t)}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[t] ?? '—'))}</td></tr>`).join('')}
+              <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.changeImplementationMinutes'))}</div>
+              <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.sla.colChangeType'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
+                ${CHANGE_TYPES.map((type) => `<tr><td>${escapeHtml(type)}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[type] ?? '—'))}</td></tr>`).join('')}
               </tbody></table>
             </div>
           </div>
@@ -184,10 +190,10 @@ export async function renderSlaPage(navCtx) {
       </section>
 
       <section class="tt-card mb-4" aria-labelledby="sla-alerts-title" data-sla-alerts>
-        ${renderCardHead({ titleHtml: `<i class="bi bi-bell" aria-hidden="true"></i>Escalation alert log`, subtitleHtml: `Generated idempotently by <code>php bin/sla-check</code> (or the alert checker) per entity, clock and threshold. Staff escalation pointers are queued through the outbox.`, actionsHtml: `<span class="small text-body-secondary">${escapeHtml(String(alerts.total || alerts.items?.length || 0))} total</span>`, headingId: "sla-alerts-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-bell" aria-hidden="true"></i>${escapeHtml(t('pages.sla.alertsTitle'))}`, subtitleHtml: `${escapeHtml(t('pages.sla.alertsSubtitleBefore'))}<code>php bin/sla-check</code>${escapeHtml(t('pages.sla.alertsSubtitleAfter'))}`, actionsHtml: `<span class="small text-body-secondary">${escapeHtml(t('pages.sla.alertsTotal', { count: alerts.total || alerts.items?.length || 0 }))}</span>`, headingId: "sla-alerts-title" })}
         <div class="tt-card-body pt-1">
-          ${(alerts.items || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="SLA alerts">
-            <thead><tr><th>Alert</th><th>Entity</th><th>Clock</th><th>Threshold</th><th>Due</th><th>Basis</th><th>Triggered</th></tr></thead>
+          ${(alerts.items || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="${escapeHtml(t('pages.sla.alertsTableAria'))}">
+            <thead><tr><th>${escapeHtml(t('pages.sla.colAlert'))}</th><th>${escapeHtml(t('pages.sla.colEntity'))}</th><th>${escapeHtml(t('pages.sla.colClock'))}</th><th>${escapeHtml(t('pages.sla.colThreshold'))}</th><th>${escapeHtml(t('pages.sla.colDue'))}</th><th>${escapeHtml(t('pages.sla.colBasis'))}</th><th>${escapeHtml(t('pages.sla.colTriggered'))}</th></tr></thead>
             <tbody>${alerts.items.map((alert) => `<tr data-sla-alert-id="${escapeHtml(alert.id)}">
               <td><span class="tt-mono">${escapeHtml(alert.reference)}</span></td>
               <td>${escapeHtml(alert.entityTypeLabel || alert.entityType)}</td>
@@ -196,14 +202,14 @@ export async function renderSlaPage(navCtx) {
               <td class="small">${escapeHtml(String(alert.details?.dueAt || '—').slice(0, 16).replace('T', ' '))}</td>
               <td class="small">${escapeHtml(alert.details?.policySource || '—')}${alert.details?.calendarName ? ' · ' + escapeHtml(alert.details.calendarName) : ''}</td>
               <td class="small">${escapeHtml(String(alert.triggeredAt || '').slice(0, 16).replace('T', ' '))}</td>
-            </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No escalation alerts recorded yet. Run <code>php bin/sla-check</code> from cron to detect near-breach/breach clocks." })}
+            </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: `${escapeHtml(t('pages.sla.alertsEmptyBefore'))}<code>php bin/sla-check</code>${escapeHtml(t('pages.sla.alertsEmptyAfter'))}` })}
         </div>
       </section>
 
       <section class="tt-card" aria-labelledby="sla-matrix-summary-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-table" aria-hidden="true"></i>CI criticality × environment matrix`, subtitleHtml: `Used for service owner SLO reporting and as the service/CI precedence tier for incident SLA targets. Edit rows in Data management → SLA levels.`, headingId: "sla-matrix-summary-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-table" aria-hidden="true"></i>${escapeHtml(t('pages.sla.matrixTitle'))}`, subtitleHtml: escapeHtml(t('pages.sla.matrixSubtitle')), headingId: "sla-matrix-summary-title" })}
         <div class="tt-card-body pt-1">
-          <div class="small text-body-secondary">${escapeHtml(String(levels.length))} SLA level row${levels.length === 1 ? '' : 's'} configured. <a href="#/data?tab=sla">Open SLA levels →</a></div>
+          <div class="small text-body-secondary">${escapeHtml(t(levels.length === 1 ? 'pages.sla.levelsConfiguredOne' : 'pages.sla.levelsConfiguredMany', { count: levels.length }))} <a href="#/data?tab=sla">${escapeHtml(t('pages.sla.openLevels'))}</a></div>
         </div>
       </section>`;
   }
@@ -223,19 +229,19 @@ export async function renderSlaPage(navCtx) {
       if (!navCtx.isCurrent()) return;
       renderPage();
     } catch (error) {
-      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load SLA configuration');
+      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.sla.unableLoad'));
     }
   }
 
   async function openCalendarEditor(calendar = null) {
     try {
       const saved = await openFormModal({
-        title: calendar ? `Edit ${calendar.name}` : 'New SLA business calendar',
+        title: calendar ? t('pages.routing.editAria', { name: calendar.name }) : t('pages.sla.newCalendarTitle'),
         formName: 'sla_calendar',
         size: 'modal-xl',
         values: calendarValues(calendar),
         context: { isCreate: !calendar },
-        submitLabel: calendar ? 'Save calendar' : 'Create calendar',
+        submitLabel: calendar ? t('pages.sla.saveCalendar') : t('pages.sla.createCalendar'),
         onSubmit: async (values) => {
           const payload = {
             ...values,
@@ -247,30 +253,30 @@ export async function renderSlaPage(navCtx) {
         },
       });
       if (saved) {
-        toast(`SLA calendar “${saved.name}” saved.`, { type: 'success', title: 'Calendar saved' });
+        toast(t('pages.sla.calendarSavedToast', { name: saved.name }), { type: 'success', title: t('pages.sla.calendarSavedTitle') });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the SLA calendar.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.sla.calendarSaveFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
   async function openPolicyEditor() {
     try {
       const saved = await openFormModal({
-        title: 'Edit tenant SLA policy',
+        title: t('pages.sla.editPolicyTitle'),
         formName: 'sla_policy',
         size: 'modal-xl',
         values: policyValues(policy),
-        submitLabel: 'Save policy',
+        submitLabel: t('pages.sla.savePolicy'),
         onSubmit: async (values) => dataSource.updateSlaPolicy(policyPayload(values)),
       });
       if (saved) {
-        toast('Tenant SLA policy saved.', { type: 'success', title: 'Policy saved' });
+        toast(t('pages.sla.policySavedToast'), { type: 'success', title: t('pages.sla.policySavedTitle') });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the SLA policy.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.sla.policySaveFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
@@ -288,19 +294,19 @@ export async function renderSlaPage(navCtx) {
       openCalendarEditor(calendar);
     } else if (action === 'delete-sla-calendar') {
       const ok = await confirmDialog({
-        title: `Delete “${calendar.name}”?`,
-        message: 'Existing SLA due dates are snapshotted and stay unchanged. New clocks will fall back to the next matching calendar or 24/7.',
-        confirmLabel: 'Delete calendar',
+        title: t('pages.sla.deleteConfirmTitle', { name: calendar.name }),
+        message: t('pages.sla.deleteConfirmMessage'),
+        confirmLabel: t('pages.sla.deleteCalendarLabel'),
         variant: 'danger',
         iconName: 'bi-trash',
       });
       if (!ok) return;
       try {
         await dataSource.deleteSlaCalendar(calendar.id);
-        toast(`SLA calendar “${calendar.name}” deleted.`, { type: 'success', title: 'Calendar deleted' });
+        toast(t('pages.sla.calendarDeletedToast', { name: calendar.name }), { type: 'success', title: t('pages.sla.calendarDeletedTitle') });
         await load();
       } catch (error) {
-        toast(error.message || 'Unable to delete the calendar.', { type: 'danger', title: 'Delete failed' });
+        toast(error.message || t('pages.sla.calendarDeleteFailed'), { type: 'danger', title: t('pages.routing.deleteFailedTitle') });
       }
     }
   });

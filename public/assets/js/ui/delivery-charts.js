@@ -2,6 +2,7 @@
  * Dependency-free SVG/CSS chart helpers for Scope Crepe delivery insights.
  * Every chart renders an accessible table fallback from the same data.
  */
+import { t } from '../i18n/messages.js';
 import { escapeHtml } from '../core/dom.js';
 
 const WIDTH = 640;
@@ -57,10 +58,10 @@ function legendHtml(series) {
 
 function tableFallbackHtml(columns, rows, caption) {
   return `<details class="tt-chart-table">
-    <summary>Data table</summary>
+    <summary>${escapeHtml(t('ui.deliveryCharts.dataTable'))}</summary>
     <div class="table-responsive">
       <table class="table table-sm table-striped align-middle">
-        <caption class="visually-hidden">${escapeHtml(caption || 'Chart data')}</caption>
+        <caption class="visually-hidden">${escapeHtml(caption || t('ui.deliveryCharts.chartData'))}</caption>
         <thead><tr>${columns.map((c) => `<th scope="col">${escapeHtml(c)}</th>`).join('')}</tr></thead>
         <tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>
       </table>
@@ -73,7 +74,7 @@ function tableFallbackHtml(columns, rows, caption) {
  */
 export function lineChartHtml({
   chartId = 'chart',
-  title = 'Delivery chart',
+  title = t('ui.deliveryCharts.lineTitle'),
   description = '',
   labels = [],
   series = [],
@@ -84,7 +85,7 @@ export function lineChartHtml({
   emptyMessage = '',
 } = {}) {
   if (!labels.length || !series.length) {
-    return `<div class="tt-chart tt-chart-empty" data-chart="${escapeHtml(chartId)}"><div class="small text-body-secondary">${escapeHtml(emptyMessage || 'No chart data is available for the selected range.')}</div></div>`;
+    return `<div class="tt-chart tt-chart-empty" data-chart="${escapeHtml(chartId)}"><div class="small text-body-secondary">${escapeHtml(emptyMessage || t('ui.deliveryCharts.empty'))}</div></div>`;
   }
   const allValues = [];
   for (const s of series) {
@@ -110,8 +111,10 @@ export function lineChartHtml({
     const idx = Number(marker.index);
     if (!Number.isInteger(idx) || idx < 0 || idx >= labels.length) return '';
     const x = xAt(idx, labels.length);
-    const tip = marker.label ? ` scope change ${marker.label}` : ' scope change';
-    return `<g class="tt-chart-marker" data-marker-index="${idx}"><line x1="${x.toFixed(1)}" y1="${PAD.top}" x2="${x.toFixed(1)}" y2="${HEIGHT - PAD.bottom}" stroke-dasharray="3 3"></line><circle cx="${x.toFixed(1)}" cy="${PAD.top + 5}" r="4"><title>${escapeHtml(shortLabel(labels[idx]) + tip)}</title></circle></g>`;
+    const tip = marker.label
+      ? t('ui.deliveryCharts.scopeChangeWithLabel', { label: marker.label })
+      : t('ui.deliveryCharts.scopeChange');
+    return `<g class="tt-chart-marker" data-marker-index="${idx}"><line x1="${x.toFixed(1)}" y1="${PAD.top}" x2="${x.toFixed(1)}" y2="${HEIGHT - PAD.bottom}" stroke-dasharray="3 3"></line><circle cx="${x.toFixed(1)}" cy="${PAD.top + 5}" r="4"><title>${escapeHtml(`${shortLabel(labels[idx])} ${tip}`)}</title></circle></g>`;
   }).join('');
 
   const lines = series.map((s) => {
@@ -133,7 +136,7 @@ export function lineChartHtml({
     const polylines = segments.map((seg) => `<polyline class="tt-chart-line tt-chart-line-${color}" points="${seg.join(' ')}" fill="none" stroke-width="${width}"${dash}></polyline>`).join('');
     const dots = labels.length <= 32 ? values.map((value, idx) => {
       if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '';
-      return `<circle class="tt-chart-dot tt-chart-dot-${color}" cx="${xAt(idx, labels.length).toFixed(1)}" cy="${yAt(Number(value), max).toFixed(1)}" r="2.5"><title>${escapeHtml(`${s.label || s.key}: ${numberText(value)}${ySuffix} on ${labels[idx]}`)}</title></circle>`;
+      return `<circle class="tt-chart-dot tt-chart-dot-${color}" cx="${xAt(idx, labels.length).toFixed(1)}" cy="${yAt(Number(value), max).toFixed(1)}" r="2.5"><title>${escapeHtml(t('ui.deliveryCharts.dotTitle', { series: s.label || s.key, value: `${numberText(value)}${ySuffix}`, label: labels[idx] }))}</title></circle>`;
     }).join('') : '';
     return `<g data-series="${escapeHtml(s.key || '')}">${polylines}${dots}</g>`;
   }).join('');
@@ -159,11 +162,11 @@ export function lineChartHtml({
  */
 export function barChartHtml({
   chartId = 'bars',
-  title = 'Bar chart',
+  title = t('ui.deliveryCharts.barTitle'),
   description = '',
   labels = [],
   values = [],
-  seriesLabel = 'Value',
+  seriesLabel = t('catalogue.fields.optionValue'),
   color = 'success',
   columns = [],
   rows = [],
@@ -171,7 +174,7 @@ export function barChartHtml({
   emptyMessage = '',
 } = {}) {
   if (!labels.length) {
-    return `<div class="tt-chart tt-chart-empty" data-chart="${escapeHtml(chartId)}"><div class="small text-body-secondary">${escapeHtml(emptyMessage || 'No chart data is available for the selected range.')}</div></div>`;
+    return `<div class="tt-chart tt-chart-empty" data-chart="${escapeHtml(chartId)}"><div class="small text-body-secondary">${escapeHtml(emptyMessage || t('ui.deliveryCharts.empty'))}</div></div>`;
   }
   const max = niceMax(values);
   const plotW = WIDTH - PAD.left - PAD.right;
@@ -189,7 +192,7 @@ export function barChartHtml({
     const height = Math.max(0, (value / max) * plotH);
     const y = PAD.top + plotH - height;
     return `<g data-bar-index="${idx}">
-      <rect class="tt-chart-bar tt-chart-bar-${escapeHtml(color)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}" rx="3"><title>${escapeHtml(`${label}: ${numberText(value)}${ySuffix}`)}</title></rect>
+      <rect class="tt-chart-bar tt-chart-bar-${escapeHtml(color)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}" rx="3"><title>${escapeHtml(t('ui.deliveryCharts.barValueTitle', { label, value: `${numberText(value)}${ySuffix}` }))}</title></rect>
       <text class="tt-chart-axis" x="${(x + barWidth / 2).toFixed(1)}" y="${HEIGHT - 10}" text-anchor="middle">${escapeHtml(shortLabel(label))}</text>
     </g>`;
   }).join('');

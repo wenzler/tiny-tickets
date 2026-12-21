@@ -11,8 +11,8 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { priorityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
-
 import { renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 function label(v) { return String(v || '').replace(/_/g, ' '); }
 function text(v, fallback = '—') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
 function hrefFor(type, id) {
@@ -28,16 +28,16 @@ function pct(v) { return v === null || v === undefined ? '—' : `${v}%`; }
 export async function renderOperationsPage(navCtx) {
   const shell = renderShell({
     path: '/reports/operations',
-    title: 'Operations report',
-    subtitle: 'Cross-service operational health, incidents, escalations, SLA risk, workload and active change pipeline.',
-    actionsHtml: '<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Services</a>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading operations dashboard…</div></div>',
+    title: t('pages.operations.title'),
+    subtitle: t('pages.operations.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/services"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.operations.servicesAction'))}</a>`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.operations.loading'))}</div></div>`,
   });
   let d;
   try {
     d = await dataSource.getOperationsDashboard();
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load the operations dashboard');
+    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.operations.unableLoad'));
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -58,62 +58,62 @@ export async function renderOperationsPage(navCtx) {
 
     <div data-operations-dashboard>
       <div class="row g-3 mb-4" data-ops-metrics>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Open incidents</span><span class="tt-stat-icon"><i class="bi bi-ticket-perforated"></i></span></div><div class="tt-stat-value">${escapeHtml(String(m.openIncidents ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(String(m.majorOpenIncidents ?? 0))} major · ${escapeHtml(String(m.breachedOpenIncidents ?? 0))} SLA breached · ${escapeHtml(String(m.unassignedOpenIncidents ?? 0))} unassigned</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Resolution SLO (${escapeHtml(String(new Date().getUTCFullYear()))})</span><span class="tt-stat-icon"><i class="bi bi-stopwatch"></i></span></div><div class="tt-stat-value">${pct(slo.resolutionCompliance)}</div><div class="tt-stat-hint">${escapeHtml(String(slo.total ?? 0))} incidents · response ${pct(slo.responseCompliance)} · ${escapeHtml(String(m.servicesBelowSlo90 ?? 0))} service(s) below 90%</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Service risk &amp; exposure</span><span class="tt-stat-icon"><i class="bi bi-exclamation-triangle"></i></span></div><div class="tt-stat-value">${escapeHtml(String(rc.high ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(String(m.services ?? 0))} visible service(s) · ${escapeHtml(String(rc.high ?? 0))} high / ${escapeHtml(String(rc.medium ?? 0))} medium risks · ${escapeHtml(String(vuln.total ?? 0))} vulnerabilities</div></div></div>
-        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Change, problem &amp; request load</span><span class="tt-stat-icon"><i class="bi bi-arrow-left-right"></i></span></div><div class="tt-stat-value">${escapeHtml(String(m.activeChanges ?? 0))}</div><div class="tt-stat-hint">active changes · ${escapeHtml(String(m.openProblems ?? 0))} open problems · ${escapeHtml(String(m.openServiceRequests ?? 0))} open requests</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.operations.metricOpenIncidents'))}</span><span class="tt-stat-icon"><i class="bi bi-ticket-perforated"></i></span></div><div class="tt-stat-value">${escapeHtml(String(m.openIncidents ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.operations.openIncidentsHint', { major: m.majorOpenIncidents ?? 0, breached: m.breachedOpenIncidents ?? 0, unassigned: m.unassignedOpenIncidents ?? 0 }))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.operations.metricResolutionSlo', { year: new Date().getUTCFullYear() }))}</span><span class="tt-stat-icon"><i class="bi bi-stopwatch"></i></span></div><div class="tt-stat-value">${pct(slo.resolutionCompliance)}</div><div class="tt-stat-hint">${escapeHtml(t('pages.operations.sloHint', { total: slo.total ?? 0, response: pct(slo.responseCompliance), below: m.servicesBelowSlo90 ?? 0 }))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.operations.metricRiskExposure'))}</span><span class="tt-stat-icon"><i class="bi bi-exclamation-triangle"></i></span></div><div class="tt-stat-value">${escapeHtml(String(rc.high ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.operations.riskExposureHint', { services: m.services ?? 0, high: rc.high ?? 0, medium: rc.medium ?? 0, vulnerabilities: vuln.total ?? 0 }))}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.operations.metricChangeLoad'))}</span><span class="tt-stat-icon"><i class="bi bi-arrow-left-right"></i></span></div><div class="tt-stat-value">${escapeHtml(String(m.activeChanges ?? 0))}</div><div class="tt-stat-hint">${escapeHtml(t('pages.operations.changeLoadHint', { problems: m.openProblems ?? 0, requests: m.openServiceRequests ?? 0 }))}</div></div></div>
       </div>
 
       <div class="row g-4">
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-ops-risks>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Top risks across services (${risks.length})`, subtitleHtml: `Derived from CMDB deadlines/compliance, vulnerabilities, KCS gaps, major incidents and open SLA breaches.` })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.risksTitle', { count: risks.length }))}`, subtitleHtml: escapeHtml(t('pages.operations.risksSubtitle')) })}
             <div class="tt-card-body">
-              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No service risks detected in your visible scope.</span>'}
+              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.risksEmpty'))}</span>`}
             </div>
           </section>
 
           <section class="tt-card mb-4" data-ops-risk-summary>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-pie-chart me-2" aria-hidden="true"></i>Reliability summary` })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-pie-chart me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.reliabilityTitle'))}` })}
             <div class="tt-card-body">
               <div class="d-flex flex-wrap gap-2 mb-3">
-                ${badge(`${rc.high ?? 0} high risks`, 'danger', 'bi-exclamation-octagon')}
-                ${badge(`${rc.medium ?? 0} medium risks`, 'warning', 'bi-exclamation-triangle')}
-                ${badge(`${m.servicesKcsGap ?? 0} KCS gaps`, 'warning', 'bi-journal-x')}
-                ${badge(`${m.servicesWithRisks ?? 0} service(s) with risks`, 'info', 'bi-diagram-3')}
+                ${badge(t('pages.operations.highRisks', { count: rc.high ?? 0 }), 'danger', 'bi-exclamation-octagon')}
+                ${badge(t('pages.operations.mediumRisks', { count: rc.medium ?? 0 }), 'warning', 'bi-exclamation-triangle')}
+                ${badge(t('pages.operations.kcsGaps', { count: m.servicesKcsGap ?? 0 }), 'warning', 'bi-journal-x')}
+                ${badge(t('pages.operations.servicesWithRisks', { count: m.servicesWithRisks ?? 0 }), 'info', 'bi-diagram-3')}
               </div>
               <dl class="tt-info-list mb-0">
-                <div class="tt-info-row"><dt>Customer satisfaction</dt><dd>${sat.responses ? `${escapeHtml(String(sat.satisfactionPercent))}% satisfied · ${escapeHtml(String(sat.averageScore))} / 5 avg · ${escapeHtml(String(sat.responses))} responses` : text(null, 'No feedback responses yet')}</dd></div>
-                <div class="tt-info-row"><dt>Vulnerabilities</dt><dd>${badge(`${vuln.total ?? 0} findings`, 'warning', 'bi-shield-exclamation')} <span class="small text-body-secondary">${escapeHtml(String(vuln.bySeverity?.critical ?? 0))} critical · ${escapeHtml(String(vuln.bySeverity?.high ?? 0))} high · ${escapeHtml(String(vuln.affectedCiCount ?? 0))} affected CI(s)</span></dd></div>
-                <div class="tt-info-row"><dt>Open incidents on hold</dt><dd>${text(m.onHoldIncidents ?? 0)}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.operations.customerSatisfaction'))}</dt><dd>${sat.responses ? escapeHtml(t('pages.operations.satisfactionSummary', { percent: sat.satisfactionPercent, average: sat.averageScore, responses: sat.responses })) : text(null, t('pages.operations.noFeedback'))}</dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.operations.vulnerabilities'))}</dt><dd>${badge(t('pages.operations.findingCount', { count: vuln.total ?? 0 }), 'warning', 'bi-shield-exclamation')} <span class="small text-body-secondary">${escapeHtml(t('pages.operations.vulnBreakdown', { critical: vuln.bySeverity?.critical ?? 0, high: vuln.bySeverity?.high ?? 0, affected: vuln.affectedCiCount ?? 0 }))}</span></dd></div>
+                <div class="tt-info-row"><dt>${escapeHtml(t('pages.operations.onHoldIncidents'))}</dt><dd>${text(m.onHoldIncidents ?? 0)}</dd></div>
               </dl>
             </div>
           </section>
 
           <section class="tt-card mb-4" data-ops-workload>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-people me-2" aria-hidden="true"></i>Support workload` })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-people me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.workloadTitle'))}` })}
             <div class="tt-card-body">
-              ${groups.length ? `<div class="mb-3">${groups.map((g) => `<div class="mb-2" data-workload-group="${escapeHtml(g.groupId || 'unrouted')}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small"><span class="fw-semibold">${escapeHtml(g.groupName || 'Unrouted')}</span><span>${escapeHtml(String(g.open))} open${g.unassigned ? ` · ${escapeHtml(String(g.unassigned))} unassigned` : ''}${g.major ? ` · ${escapeHtml(String(g.major))} major` : ''}${g.onHold ? ` · ${escapeHtml(String(g.onHold))} on hold` : ''}</span></div><div class="tt-progress mt-1"><span style="width:${Math.round((g.open / maxGroup) * 100)}%"></span></div></div>`).join('')}</div>` : '<span class="text-body-secondary small">No open incidents in your visible scope.</span>'}
-              ${assignees.length ? `<div class="small text-body-secondary">Top assignees: ${assignees.slice(0, 6).map((a) => `${escapeHtml(a.name)} (${escapeHtml(String(a.open))})`).join(' · ')}</div>` : ''}
+              ${groups.length ? `<div class="mb-3">${groups.map((g) => `<div class="mb-2" data-workload-group="${escapeHtml(g.groupId || 'unrouted')}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small"><span class="fw-semibold">${escapeHtml(g.groupName || t('pages.tickets.unrouted'))}</span><span>${escapeHtml(t('pages.operations.groupOpen', { count: g.open }))}${g.unassigned ? ` · ${escapeHtml(t('pages.operations.groupUnassigned', { count: g.unassigned }))}` : ''}${g.major ? ` · ${escapeHtml(t('pages.operations.groupMajor', { count: g.major }))}` : ''}${g.onHold ? ` · ${escapeHtml(t('pages.operations.groupOnHold', { count: g.onHold }))}` : ''}</span></div><div class="tt-progress mt-1"><span style="width:${Math.round((g.open / maxGroup) * 100)}%"></span></div></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.workloadEmpty'))}</span>`}
+              ${assignees.length ? `<div class="small text-body-secondary">${escapeHtml(t('pages.operations.topAssignees'))} ${assignees.slice(0, 6).map((a) => `${escapeHtml(a.name)} (${escapeHtml(String(a.open))})`).join(' · ')}</div>` : ''}
             </div>
           </section>
         </div>
 
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-ops-incidents>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>Priority incidents (${incidents.length})`, subtitleHtml: `Major, SLA-breached, unassigned and high-priority open incidents linked to visible services.` })}
-            ${incidents.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-priority-incidents-table" aria-label="Priority incidents"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No open incidents in your visible service scope.</span></div>'}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.priorityIncidentsTitle', { count: incidents.length }))}`, subtitleHtml: escapeHtml(t('pages.operations.priorityIncidentsSubtitle')) })}
+            ${incidents.length ? `<div class="tt-card-body tt-card-body-flush"><table id="ops-priority-incidents-table" aria-label="${escapeHtml(t('pages.operations.priorityIncidentsAria'))}"></table></div>` : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.operations.priorityIncidentsEmpty'))}</span></div>`}
           </section>
 
           <section class="tt-card mb-4" data-ops-services>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Service health (${services.length})` })}
-            ${services.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-service-health-table" aria-label="Service health"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No visible services.</span></div>'}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.serviceHealthTitle', { count: services.length }))}` })}
+            ${services.length ? `<div class="tt-card-body tt-card-body-flush"><table id="ops-service-health-table" aria-label="${escapeHtml(t('pages.operations.serviceHealthAria'))}"></table></div>` : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.operations.serviceHealthEmpty'))}</span></div>`}
           </section>
 
           <section class="tt-card mb-4" data-ops-changes>
-            ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>Active change pipeline (${changes.length})` })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.activeChangesTitle', { count: changes.length }))}` })}
             <div class="tt-card-body">
-              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No active changes linked to visible services.</span>'}
+              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.activeChangesEmpty'))}</span>`}
             </div>
           </section>
         </div>
@@ -123,7 +123,7 @@ export async function renderOperationsPage(navCtx) {
   if (incidents.length) {
     initDataTable('#ops-priority-incidents-table', {
       data: incidents,
-      entityLabel: 'priority incidents',
+      entityLabel: t('pages.operations.priorityIncidentsEntity'),
       search: false,
       pagination: incidents.length > 10,
       sortName: null,
@@ -132,27 +132,27 @@ export async function renderOperationsPage(navCtx) {
       columns: [
         {
           field: 'reference',
-          title: 'Incident',
+          title: t('pages.tickets.colIncident'),
           sortable: true,
-          formatter: (value, t) => `<a class="fw-semibold" href="${hrefFor('incidents', t.id)}"><span class="tt-mono">${escapeHtml(t.reference || '')}</span> - ${escapeHtml(t.title || '')}</a>`,
+          formatter: (value, row) => `<a class="fw-semibold" href="${hrefFor('incidents', row.id)}"><span class="tt-mono">${escapeHtml(row.reference || '')}</span> - ${escapeHtml(row.title || '')}</a>`,
         },
         {
           field: 'priority',
-          title: 'Priority',
+          title: t('pages.tickets.priority'),
           sortable: true,
-          formatter: (value, t) => `<div>${renderDecoration(priorityBadge(t.priority || 'medium'))}</div><div class="mt-1">${renderDecoration(workflowStatusBadge(t.status))}</div>`,
+          formatter: (value, row) => `<div>${renderDecoration(priorityBadge(row.priority || 'medium'))}</div><div class="mt-1">${renderDecoration(workflowStatusBadge(row.status))}</div>`,
         },
         {
           field: 'groupName',
-          title: 'Queue / owner',
+          title: t('pages.operations.colQueueOwner'),
           sortable: false,
-          formatter: (value, t) => `${escapeHtml(t.groupName || 'Unrouted')}<div class="text-body-secondary">${t.assigneeName ? escapeHtml(t.assigneeName) : 'Unassigned'}</div>`,
+          formatter: (value, row) => `${escapeHtml(row.groupName || t('pages.tickets.unrouted'))}<div class="text-body-secondary">${row.assigneeName ? escapeHtml(row.assigneeName) : escapeHtml(t('pages.tickets.unassigned'))}</div>`,
         },
         {
           field: 'majorIncident',
-          title: 'Flags',
+          title: t('pages.operations.colFlags'),
           sortable: false,
-          formatter: (value, t) => `${t.majorIncident ? badge('Major', 'danger', 'bi-exclamation-octagon-fill') : ''} ${t.breached ? badge('SLA breached', 'danger', 'bi-stopwatch') : ''}${!t.majorIncident && !t.breached && t.assigneeId === null ? badge('Unassigned', 'warning', 'bi-person-dash') : ''}`,
+          formatter: (value, row) => `${row.majorIncident ? badge(t('pages.operations.majorBadge'), 'danger', 'bi-exclamation-octagon-fill') : ''} ${row.breached ? badge(t('pages.operations.slaBreached'), 'danger', 'bi-stopwatch') : ''}${!row.majorIncident && !row.breached && row.assigneeId === null ? badge(t('pages.tickets.unassigned'), 'warning', 'bi-person-dash') : ''}`,
         },
       ],
     });
@@ -160,7 +160,7 @@ export async function renderOperationsPage(navCtx) {
   if (services.length) {
     initDataTable('#ops-service-health-table', {
       data: services,
-      entityLabel: 'services',
+      entityLabel: t('pages.operations.servicesEntity'),
       search: false,
       pagination: services.length > 10,
       sortName: null,
@@ -169,33 +169,33 @@ export async function renderOperationsPage(navCtx) {
       columns: [
         {
           field: 'name',
-          title: 'Service',
+          title: t('domain.asset.type.service'),
           sortable: true,
-          formatter: (value, s) => `<a class="fw-semibold" href="${serviceHref(s.id)}">${escapeHtml(s.name)}</a><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(s.ciNumber || '')}</span> - ${escapeHtml(label(s.criticality))} - ${escapeHtml(s.supportGroupName || 'No group')}</div>`,
+          formatter: (value, s) => `<a class="fw-semibold" href="${serviceHref(s.id)}">${escapeHtml(s.name)}</a><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(s.ciNumber || '')}</span> - ${escapeHtml(label(s.criticality))} - ${escapeHtml(s.supportGroupName || t('pages.operations.noGroup'))}</div>`,
         },
         {
           field: 'openIncidents',
-          title: 'Open',
+          title: t('pages.problems.tabOpen'),
           sortable: true,
-          formatter: (value, s) => `${escapeHtml(String(s.openIncidents ?? 0))} incidents${s.majorOpenIncidents ? ` <span class="text-danger">(${escapeHtml(String(s.majorOpenIncidents))} major)</span>` : ''}<div class="text-body-secondary">${escapeHtml(String(s.activeChanges ?? 0))} changes - ${escapeHtml(String(s.openProblems ?? 0))} problems</div>`,
+          formatter: (value, s) => `${escapeHtml(t('pages.operations.incidentsCount', { count: s.openIncidents ?? 0 }))}${s.majorOpenIncidents ? ` <span class="text-danger">${escapeHtml(t('pages.operations.majorInParens', { count: s.majorOpenIncidents }))}</span>` : ''}<div class="text-body-secondary">${escapeHtml(t('pages.operations.serviceRowActivity', { changes: s.activeChanges ?? 0, problems: s.openProblems ?? 0 }))}</div>`,
         },
         {
           field: 'resolutionCompliance',
-          title: 'SLO',
+          title: t('pages.operations.colSlo'),
           sortable: true,
           formatter: (value, s) => pct(s.resolutionCompliance),
         },
         {
           field: 'satisfactionResponses',
-          title: 'CSAT',
+          title: t('pages.operations.colCsat'),
           sortable: true,
-          formatter: (value, s) => (s.satisfactionResponses ? `${escapeHtml(String(s.satisfactionPercent))}% <span class="text-body-secondary">(${escapeHtml(String(s.satisfactionResponses))})</span>` : text(null, 'No CSAT')),
+          formatter: (value, s) => (s.satisfactionResponses ? `${escapeHtml(String(s.satisfactionPercent))}% <span class="text-body-secondary">(${escapeHtml(String(s.satisfactionResponses))})</span>` : text(null, t('pages.operations.noCsat'))),
         },
         {
           field: 'vulnerabilityCount',
-          title: 'Risks / vulns',
+          title: t('pages.operations.colRisksVulns'),
           sortable: true,
-          formatter: (value, s) => `${s.riskCounts?.high ? badge(`${s.riskCounts.high} high`, 'danger', 'bi-exclamation-triangle') : ''} ${s.riskCounts?.medium ? badge(`${s.riskCounts.medium} med`, 'warning') : ''} <div class="text-body-secondary">${escapeHtml(String(s.vulnerabilityCount ?? 0))} vulnerabilities</div>`,
+          formatter: (value, s) => `${s.riskCounts?.high ? badge(t('pages.operations.highCount', { count: s.riskCounts.high }), 'danger', 'bi-exclamation-triangle') : ''} ${s.riskCounts?.medium ? badge(t('pages.operations.medCount', { count: s.riskCounts.medium }), 'warning') : ''} <div class="text-body-secondary">${escapeHtml(t('pages.operations.vulnCount', { count: s.vulnerabilityCount ?? 0 }))}</div>`,
         },
       ],
     });

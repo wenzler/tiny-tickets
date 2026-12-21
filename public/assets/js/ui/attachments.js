@@ -6,6 +6,7 @@
  * URLs); filenames and metadata are always escaped in the DOM.
  */
 import { dataSource } from '../data/index.js';
+import { t } from '../i18n/messages.js';
 import { escapeHtml, toast, confirmDialog, formatDateTime, browserTimeZone } from '../core/dom.js';
 
 function formatBytes(bytes) {
@@ -29,7 +30,7 @@ function formatWhen(iso) {
   try { return formatDateTime(iso, browserTimeZone()); } catch (error) { return String(iso); }
 }
 
-export function createAttachmentsPanel({ entityType, entityId, canUpload = false, title = 'Attachments' }) {
+export function createAttachmentsPanel({ entityType, entityId, canUpload = false, title = t('ui.attachments.title') }) {
   const panel = document.createElement('section');
   panel.className = 'tt-card tt-attachments mb-4';
   panel.dataset.attachmentsPanel = '';
@@ -37,25 +38,25 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
     <div class="tt-card-head">
       <div>
         <h2 class="tt-card-title"><i class="bi bi-paperclip" aria-hidden="true"></i>${escapeHtml(title)} <span class="tt-attachments-count" data-att-count></span></h2>
-        <p class="tt-card-subtitle">Files are stored privately and checked for type and integrity. Downloads are served as attachments.</p>
+        <p class="tt-card-subtitle">${escapeHtml(t('ui.attachments.subtitle'))}</p>
       </div>
     </div>
     <div class="tt-card-body pt-1">
-      <div data-att-list><div class="small text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading attachments…</div></div>
+      <div data-att-list><div class="small text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('ui.attachments.loading'))}</div></div>
       ${canUpload ? `
       <form class="tt-attachment-form mt-3" data-att-form novalidate>
         <div class="row g-2 align-items-end">
           <div class="col-12 col-md-5">
-            <label class="form-label tt-label" for="att_file_${escapeHtml(entityType)}_${escapeHtml(entityId)}">Add attachment</label>
+            <label class="form-label tt-label" for="att_file_${escapeHtml(entityType)}_${escapeHtml(entityId)}">${escapeHtml(t('ui.attachments.addLabel'))}</label>
             <input class="form-control form-control-sm" type="file" name="file" required
               accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.log,.trace,.csv,.json,.docx,.xlsx,.pptx,.zip">
           </div>
           <div class="col-12 col-md-4">
-            <label class="form-label tt-label" for="att_desc_${escapeHtml(entityType)}_${escapeHtml(entityId)}">Description <span class="text-body-secondary fw-normal">(optional)</span></label>
-            <input class="form-control form-control-sm" type="text" name="description" maxlength="500" placeholder="Short note about the file">
+            <label class="form-label tt-label" for="att_desc_${escapeHtml(entityType)}_${escapeHtml(entityId)}">${escapeHtml(t('ui.attachments.descriptionLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('ui.attachments.optional'))}</span></label>
+            <input class="form-control form-control-sm" type="text" name="description" maxlength="500" placeholder="${escapeHtml(t('ui.attachments.descriptionPlaceholder'))}">
           </div>
           <div class="col-12 col-md-3">
-            <button class="btn btn-sm btn-primary w-100" type="submit" data-att-upload><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload</button>
+            <button class="btn btn-sm btn-primary w-100" type="submit" data-att-upload><i class="bi bi-upload me-1" aria-hidden="true"></i>${escapeHtml(t('ui.attachments.upload'))}</button>
           </div>
         </div>
         <div class="form-text" data-att-hint></div>
@@ -72,7 +73,7 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
   function renderItems(items) {
     countEl.textContent = items.length ? `(${items.length})` : '';
     if (!items.length) {
-      listEl.innerHTML = '<div class="small text-body-secondary">No attachments yet.</div>';
+      listEl.innerHTML = `<div class="small text-body-secondary">${escapeHtml(t('ui.attachments.empty'))}</div>`;
       return;
     }
     listEl.innerHTML = `<div class="tt-attachment-list">${items.map((item) => `
@@ -80,12 +81,12 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
         <span class="tt-attachment-icon"><i class="bi ${iconFor(item.mime, item.extension)}" aria-hidden="true"></i></span>
         <div class="tt-attachment-main">
           <div class="tt-attachment-name">${escapeHtml(item.filename)}</div>
-          <div class="tt-attachment-meta">${escapeHtml(formatBytes(item.sizeBytes))} · ${escapeHtml(item.uploadedByName || 'Unknown')} · ${escapeHtml(formatWhen(item.uploadedAt))}</div>
+          <div class="tt-attachment-meta">${escapeHtml(formatBytes(item.sizeBytes))} · ${escapeHtml(item.uploadedByName || t('pages.problemDetail.unknown'))} · ${escapeHtml(formatWhen(item.uploadedAt))}</div>
           ${item.description ? `<div class="tt-attachment-desc">${escapeHtml(item.description)}</div>` : ''}
         </div>
         <div class="tt-attachment-actions">
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-attachment-action="download" data-id="${escapeHtml(item.id)}" title="Download ${escapeHtml(item.filename)}"><i class="bi bi-download" aria-hidden="true"></i><span class="visually-hidden">Download ${escapeHtml(item.filename)}</span></button>
-          ${item.canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-attachment-action="delete" data-id="${escapeHtml(item.id)}" data-filename="${escapeHtml(item.filename)}" title="Remove ${escapeHtml(item.filename)}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">Remove ${escapeHtml(item.filename)}</span></button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-attachment-action="download" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('ui.attachments.downloadFile', { filename: item.filename }))}"><i class="bi bi-download" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('ui.attachments.downloadFile', { filename: item.filename }))}</span></button>
+          ${item.canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-attachment-action="delete" data-id="${escapeHtml(item.id)}" data-filename="${escapeHtml(item.filename)}" title="${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}</span></button>` : ''}
         </div>
       </div>`).join('')}</div>`;
   }
@@ -97,11 +98,11 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
       if (hintEl) {
         const max = data.limits?.maxBytes ? Math.round(data.limits.maxBytes / (1024 * 1024) * 10) / 10 : 10;
         const maxCount = data.limits?.maxPerEntity || 20;
-        hintEl.textContent = `Allowed: PDF, images, text/CSV/JSON, Office documents and ZIP. Max ${max} MB per file, up to ${maxCount} files.`;
+        hintEl.textContent = t('ui.attachments.hint', { max, maxCount });
       }
       renderItems(data.items || []);
     } catch (error) {
-      listEl.innerHTML = `<div class="small text-body-secondary">${escapeHtml(error.message || 'Unable to load attachments.')}</div>`;
+      listEl.innerHTML = `<div class="small text-body-secondary">${escapeHtml(error.message || t('ui.attachments.loadFailed'))}</div>`;
     }
   }
 
@@ -126,28 +127,28 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch (error) {
-        toast(error.message || 'Unable to download the attachment.', { type: 'danger', title: 'Download failed' });
+        toast(error.message || t('ui.attachments.downloadFailed'), { type: 'danger', title: t('ui.attachments.downloadFailedTitle') });
       } finally {
         button.disabled = false;
       }
       return;
     }
     if (action === 'delete') {
-      const filename = button.dataset.filename || 'this attachment';
+      const filename = button.dataset.filename || t('ui.attachments.thisAttachment');
       const ok = await confirmDialog({
-        title: 'Remove attachment?',
-        message: `“${filename}” will be permanently deleted from this record.`,
-        confirmLabel: 'Remove attachment',
+        title: t('ui.attachments.removeConfirmTitle'),
+        message: t('ui.attachments.removeConfirmMessage', { filename }),
+        confirmLabel: t('ui.attachments.removeConfirmLabel'),
         variant: 'danger',
         iconName: 'bi-trash',
       });
       if (!ok) return;
       try {
         await dataSource.deleteAttachment(id);
-        toast('Attachment removed.', { type: 'success' });
+        toast(t('ui.attachments.removed'), { type: 'success' });
         await load();
       } catch (error) {
-        toast(error.message || 'Unable to remove the attachment.', { type: 'danger', title: 'Remove failed' });
+        toast(error.message || t('ui.attachments.removeFailed'), { type: 'danger', title: t('ui.attachments.removeFailedTitle') });
       }
     }
   });
@@ -162,25 +163,25 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
       const file = fileInput?.files?.[0];
       if (errorEl) { errorEl.classList.add('d-none'); errorEl.textContent = ''; }
       if (!file) {
-        if (errorEl) { errorEl.textContent = 'Choose a file to upload.'; errorEl.classList.remove('d-none'); }
+        if (errorEl) { errorEl.textContent = t('ui.attachments.chooseFile'); errorEl.classList.remove('d-none'); }
         return;
       }
       if (file.size > maxBytes) {
-        if (errorEl) { errorEl.textContent = `That file is too large (max ${formatBytes(maxBytes)}).`; errorEl.classList.remove('d-none'); }
+        if (errorEl) { errorEl.textContent = t('ui.attachments.tooLarge', { max: formatBytes(maxBytes) }); errorEl.classList.remove('d-none'); }
         return;
       }
       button.disabled = true;
       const original = button.innerHTML;
-      button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Uploading…';
+      button.innerHTML = `<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>${escapeHtml(t('ui.attachments.uploading'))}`;
       try {
         await dataSource.uploadAttachment(entityType, entityId, file, descriptionInput?.value || '');
         form.reset();
-        toast('Attachment uploaded.', { type: 'success' });
+        toast(t('ui.attachments.uploaded'), { type: 'success' });
         await load();
       } catch (error) {
-        const message = error?.fields?.file || error?.fields?.description || error?.message || 'Unable to upload the attachment.';
+        const message = error?.fields?.file || error?.fields?.description || error?.message || t('ui.attachments.uploadFailed');
         if (errorEl) { errorEl.textContent = message; errorEl.classList.remove('d-none'); }
-        toast(message, { type: 'danger', title: 'Upload failed' });
+        toast(message, { type: 'danger', title: t('ui.attachments.uploadFailedTitle') });
       } finally {
         button.disabled = false;
         button.innerHTML = original;

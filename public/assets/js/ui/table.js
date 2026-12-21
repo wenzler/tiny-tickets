@@ -9,6 +9,8 @@
  */
 import { createCellFormatter } from './decoration.js';
 import { renderEmptyState } from './components.js';
+import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 const $ = (...args) => window.jQuery(...args);
 
@@ -27,7 +29,7 @@ function baseOptions(selector) {
     classes: 'table table-hover align-middle mb-0 tt-table',
     theadClasses: 'tt-table-head',
     undefinedText: '—',
-    formatLoadingMessage: () => '<div class="py-4 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading…</div>',
+    formatLoadingMessage: () => `<div class="py-4 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('ui.table.loading'))}</div>`,
   };
 }
 
@@ -110,11 +112,11 @@ export function initServerTable(selector, {
   sortOrder = 'desc',
   pageSize = 10,
   pageList = [10, 25, 50],
-  searchPlaceholder = 'Search…',
+  searchPlaceholder = t('ui.table.searchPlaceholder'),
   search = true,
   searchText = '',
   showRefresh = true,
-  entityLabel = 'records',
+  entityLabel = t('ui.table.entityRecords'),
   tableClass = '',
   onLoadSuccess = null,
   onError = null,
@@ -151,14 +153,14 @@ export function initServerTable(selector, {
     showToggle: false,
     uniqueId: 'id',
     queryParamsType: 'limit',
-    formatNoMatches: () => renderEmptyState({ title: `No matching ${String(entityLabel).replace(/[<>&"]/g, '')} found.`, className: 'py-5 text-body-secondary' }),
+    formatNoMatches: () => renderEmptyState({ title: t('ui.table.noMatches', { entity: String(entityLabel).replace(/[<>&"]/g, '') }), className: 'py-5 text-body-secondary' }),
     ajax: (request) => {
       const params = { ...(request.data || {}), ...(queryParams ? queryParams() : {}) };
       Promise.resolve(fetchPage(params))
         .then((result) => request.success(result))
         .catch((error) => {
           if (typeof onError === 'function') onError(error);
-          request.error({ status: error && error.status ? error.status : 0, responseJSON: { error: { message: error && error.message ? error.message : 'Loading failed' } } });
+          request.error({ status: error && error.status ? error.status : 0, responseJSON: { error: { message: error && error.message ? error.message : t('ui.table.loadingFailed') } } });
         });
     },
   });
@@ -175,12 +177,12 @@ export function initDataTable(selector, {
   data = [],
   pageSize = 10,
   pageList = [10, 25, 50],
-  searchPlaceholder = 'Search…',
+  searchPlaceholder = t('ui.table.searchPlaceholder'),
   search = true,
   pagination = true,
   sortName = null,
   sortOrder = 'asc',
-  entityLabel = 'records',
+  entityLabel = t('ui.table.entityRecords'),
   tableClass = '',
   onLoadSuccess = null,
   onError = null,
@@ -214,7 +216,7 @@ export function initDataTable(selector, {
     showColumns: false,
     showToggle: false,
     uniqueId: 'id',
-    formatNoMatches: () => renderEmptyState({ title: `No ${String(entityLabel).replace(/[<>&"]/g, '')} yet.`, className: 'py-5 text-body-secondary' }),
+    formatNoMatches: () => renderEmptyState({ title: t('ui.table.noRecords', { entity: String(entityLabel).replace(/[<>&"]/g, '') }), className: 'py-5 text-body-secondary' }),
   };
   $table.bootstrapTable(options);
   bindRowClicks($table, { rowHref, onRowClick });

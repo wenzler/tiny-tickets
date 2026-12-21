@@ -17,12 +17,21 @@ import {
   improvementPirStatusBadge as statusBadge,
   improvementScoreBadge as scoreBadge,
 } from '../ui/decorators/improvement.js';
+import { t } from '../i18n/messages.js';
 
 function renderScore(score) { return renderDecoration(scoreBadge(score)); }
 
 function sourceLabel(source) {
-  const map = { pir: 'Post-incident review', problem: 'Problem / known error', feedback: 'Customer feedback', change_failure: 'Failed change', release_failure: 'Failed / rolled-back release', audit: 'Audit finding', other: 'Other' };
-  return map[source] || source || 'Other';
+  const map = {
+    pir: 'pages.improvement.sourcePir',
+    problem: 'pages.improvement.sourceProblem',
+    feedback: 'pages.improvement.sourceFeedback',
+    change_failure: 'pages.improvement.sourceChangeFailure',
+    release_failure: 'pages.improvement.sourceReleaseFailure',
+    audit: 'pages.improvement.sourceAudit',
+    other: 'pages.improvement.sourceOther',
+  };
+  return map[source] ? t(map[source]) : source || t('pages.improvement.sourceOther');
 }
 
 function tz() { return store.timezone(); }
@@ -31,10 +40,10 @@ export async function renderImprovementPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:improvement.manage') || store.can('app:tiny_tickets:tickets.viewAll');
   const shell = renderShell({
     path: navCtx.path || '/improvement',
-    title: 'Improvement report',
-    subtitle: 'Close the loop after incidents: satisfaction feedback, post-incident reviews, and owned improvement actions with due dates.',
-    actionsHtml: `${canManage ? '<button type="button" class="btn btn-outline-secondary" data-action="new-pir"><i class="bi bi-journal-text me-1" aria-hidden="true"></i>New PIR</button> <button type="button" class="btn btn-primary" data-action="new-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New action</button>' : ''}`,
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading continual improvement…</div></div>',
+    title: t('pages.improvement.title'),
+    subtitle: t('pages.improvement.subtitle'),
+    actionsHtml: `${canManage ? `<button type="button" class="btn btn-outline-secondary" data-action="new-pir"><i class="bi bi-journal-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.newPir'))}</button> <button type="button" class="btn btn-primary" data-action="new-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.newAction'))}</button>` : ''}`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.improvement.loading'))}</div></div>`,
   });
 
   let feedbackData = { items: [], summary: {} };
@@ -48,44 +57,63 @@ export async function renderImprovementPage(navCtx) {
     const actionRows = Array.isArray(actionsData.items) ? actionsData.items : [];
     const submitted = feedbackRows.filter((f) => f.status === 'submitted');
     const pending = feedbackRows.filter((f) => f.status !== 'submitted');
+    const openPirs = pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length;
     const now = store.nowMs();
+    const csatHint = t(fs.responses === 1 ? 'pages.improvement.csatAvgHintOne' : 'pages.improvement.csatAvgHintMany', {
+      responses: fs.responses || 0,
+      pending: fs.pending || 0,
+    });
+    const pirsHint = t(openPirs === 1 ? 'pages.improvement.pirsHintOne' : 'pages.improvement.pirsHintMany', { count: openPirs });
+    const actionsHint = t('pages.improvement.statActionsHint', {
+      open: as.open || 0,
+      inProgress: as.inProgress || 0,
+      overdue: as.overdue || 0,
+    });
+    const serviceReportLink = `<a href="#/reports">${escapeHtml(t('pages.improvement.serviceReport'))}</a>`;
+    const expiredCount = pending.filter((f) => f.expired).length;
+    const pendingText = pending.length
+      ? `<div class="small text-body-secondary mt-3">${escapeHtml(t(pending.length === 1 ? 'pages.improvement.pendingOne' : 'pages.improvement.pendingMany', {
+          count: pending.length,
+          expired: expiredCount ? t('pages.improvement.pendingExpired', { count: expiredCount }) : '',
+        }))}</div>`
+      : '';
 
     shell.contentEl.innerHTML = `${reportsTreeHtml('improvement')}
 
       <div class="row g-3 mb-4">
-        ${renderStatCard({ tone: fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', icon: 'bi-star-fill', label: 'CSAT average', value: fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', hint: `${fs.responses || 0} response${fs.responses === 1 ? '' : 's'} · ${fs.pending || 0} awaiting`, columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: 'primary', icon: 'bi-emoji-smile', label: 'Satisfaction', value: fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', hint: 'Scores of 4 or 5', columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: 'warning', icon: 'bi-journal-text', label: 'PIRs', value: pirs.length, hint: `${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length} open review${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length === 1 ? '' : 's'}`, columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: as.overdue > 0 ? 'danger' : 'success', icon: 'bi-clipboard2-check', label: 'Improvement actions', value: as.total || 0, hint: `${as.open || 0} open · ${as.inProgress || 0} in progress · ${as.overdue || 0} overdue`, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', icon: 'bi-star-fill', label: t('pages.improvement.statCsatAvg'), value: fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', hint: csatHint, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'primary', icon: 'bi-emoji-smile', label: t('pages.improvement.statSatisfaction'), value: fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', hint: t('pages.improvement.statSatisfactionHint'), columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'warning', icon: 'bi-journal-text', label: t('pages.improvement.statPirs'), value: pirs.length, hint: pirsHint, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: as.overdue > 0 ? 'danger' : 'success', icon: 'bi-clipboard2-check', label: t('pages.improvement.statActions'), value: as.total || 0, hint: actionsHint, columnClass: 'col-6 col-xl-3' })}
       </div>
 
       <div class="row g-4">
         <div class="col-xl-6">
           <section class="tt-card mb-4" aria-labelledby="improvement-feedback-title">
-            ${renderCardHead({ titleHtml: `<i class="bi bi-chat-heart" aria-hidden="true"></i>Post-closure feedback`, subtitleHtml: `Tenant-wide across all post-closure feedback invitations. One short survey link is included in closure emails; per-service satisfaction is shown on the <a href="#/reports">service report</a> (visible to improvement roles only).`, headingId: "improvement-feedback-title" })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-chat-heart" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.feedbackTitle'))}`, subtitleHtml: t('pages.improvement.feedbackSubtitle', { serviceReport: serviceReportLink }), headingId: "improvement-feedback-title" })}
             <div class="tt-card-body pt-1">
               ${submitted.length ? `<div class="tt-list-tight">${submitted.slice(0, 12).map((f) => `
                 <div class="border-bottom py-2" data-feedback-id="${escapeHtml(f.id)}">
                   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-2">
                       ${renderScore(f.score)}
-                      <a class="fw-semibold small" href="#/tickets/${encodeURIComponent(f.ticketId)}">${escapeHtml(f.ticketNumber || 'Incident')}</a>
-                      ${f.resolved === true ? badge('Resolved first time', 'success', 'bi-check-circle') : f.resolved === false ? badge('Not fully resolved', 'warning', 'bi-arrow-counterclockwise') : ''}
+                      <a class="fw-semibold small" href="#/tickets/${encodeURIComponent(f.ticketId)}">${escapeHtml(f.ticketNumber || t('pages.tickets.colIncident'))}</a>
+                      ${f.resolved === true ? badge(t('pages.improvement.feedbackResolvedFirst'), 'success', 'bi-check-circle') : f.resolved === false ? badge(t('pages.improvement.feedbackNotResolved'), 'warning', 'bi-arrow-counterclockwise') : ''}
                     </div>
                     <span class="small text-body-secondary">${escapeHtml(formatDateTime(f.submittedAt, tz()))}</span>
                   </div>
                   <div class="small text-body-secondary mt-1">${escapeHtml(f.ticketTitle || '')}</div>
                   ${f.comment ? `<div class="small mt-2">${escapeHtml(f.comment)}</div>` : ''}
-                  ${f.consentContact ? '<div class="small text-success mt-1"><i class="bi bi-telephone me-1" aria-hidden="true"></i>Requester consented to follow-up contact</div>' : ''}
-                </div>`).join('')}</div>` : renderEmptyState({ title: 'No feedback responses yet. Feedback links are emailed automatically when an incident is resolved or closed.', className: 'small' })}
-              ${pending.length ? `<div class="small text-body-secondary mt-3">${pending.length} invitation${pending.length === 1 ? '' : 's'} awaiting response${pending.filter((f) => f.expired).length ? ` (${pending.filter((f) => f.expired).length} expired)` : ''}.</div>` : ''}
+                  ${f.consentContact ? `<div class="small text-success mt-1"><i class="bi bi-telephone me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.feedbackConsentContact'))}</div>` : ''}
+                </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.improvement.feedbackEmpty'), className: 'small' })}
+              ${pendingText}
             </div>
           </section>
         </div>
 
         <div class="col-xl-6">
           <section class="tt-card mb-4" aria-labelledby="improvement-pir-title">
-            ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>Post-incident reviews`, subtitleHtml: `Major incidents automatically get a draft PIR on resolution/closure. Any resolved or closed incident can be reviewed.`, headingId: "improvement-pir-title" })}
+            ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.pirsTitle'))}`, subtitleHtml: escapeHtml(t('pages.improvement.pirsSubtitle')), headingId: "improvement-pir-title" })}
             <div class="tt-card-body pt-1">
               ${pirs.length ? `<div class="tt-list-tight">${pirs.map((p) => `
                 <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 border-bottom py-2" data-pir-id="${escapeHtml(p.id)}">
@@ -95,30 +123,30 @@ export async function renderImprovementPage(navCtx) {
                       ${p.ticketNumber ? `<a class="tt-mono small" href="#/tickets/${encodeURIComponent(p.ticketId || '')}">${escapeHtml(p.ticketNumber)}</a>` : ''}
                       <span class="fw-semibold small">${escapeHtml(p.title)}</span>
                     </div>
-                    <div class="small text-body-secondary mt-1">${p.facilitatorName ? `Facilitated by ${escapeHtml(p.facilitatorName)} · ` : ''}Updated ${escapeHtml(formatDateTime(p.updatedAt, tz()))}</div>
-                    ${p.rootCause ? `<div class="small mt-1"><strong>Root cause:</strong> ${escapeHtml(p.rootCause.slice(0, 180))}${p.rootCause.length > 180 ? '…' : ''}</div>` : ''}
+                    <div class="small text-body-secondary mt-1">${p.facilitatorName ? `${escapeHtml(t('pages.improvement.facilitatedBy', { name: p.facilitatorName }))} · ` : ''}${escapeHtml(t('pages.improvement.updatedAt', { date: formatDateTime(p.updatedAt, tz()) }))}</div>
+                    ${p.rootCause ? `<div class="small mt-1"><strong>${escapeHtml(t('pages.improvement.rootCause'))}</strong> ${escapeHtml(p.rootCause.slice(0, 180))}${p.rootCause.length > 180 ? '…' : ''}</div>` : ''}
                   </div>
                   <div class="d-flex flex-wrap gap-1">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Tasks &amp; approvals</button>
-                    ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>` : ''}
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.pirsTasks'))}</button>
+                    ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>` : ''}
                   </div>
-                </div>`).join('')}</div>` : renderEmptyState({ title: 'No post-incident reviews yet.', className: 'small' })}
+                </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.improvement.pirsEmpty'), className: 'small' })}
             </div>
           </section>
         </div>
       </div>
 
       <section class="tt-card" aria-labelledby="improvement-actions-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>Improvement register`, subtitleHtml: `Owned actions from PIRs, problems, customer feedback, failed changes and audits. Overdue open actions are highlighted.`, headingId: "improvement-actions-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.registerTitle'))}`, subtitleHtml: escapeHtml(t('pages.improvement.registerSubtitle')), headingId: "improvement-actions-title" })}
         <div class="tt-card-body tt-card-body-flush">
-          ${actionRows.length ? '<table id="improvement-actions-table" aria-label="Improvement actions"></table>' : renderEmptyState({ title: 'No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.', className: 'small' })}
+          ${actionRows.length ? `<table id="improvement-actions-table" aria-label="${escapeHtml(t('pages.improvement.statActions'))}"></table>` : renderEmptyState({ title: t('pages.improvement.registerEmpty'), className: 'small' })}
         </div>
       </section>`;
     if (actionRows.length) {
       initDataTable('#improvement-actions-table', {
         data: actionRows,
-        entityLabel: 'improvement actions',
-        searchPlaceholder: 'Search improvement actions...',
+        entityLabel: t('pages.improvement.registerEntity'),
+        searchPlaceholder: t('pages.improvement.registerSearchPlaceholder'),
         pagination: actionRows.length > 10,
         sortName: null,
         rowAttributes: (row) => ({ 'data-improvement-action-id': row.id, ...(row.overdue ? { class: 'table-danger' } : {}) }),
@@ -126,46 +154,46 @@ export async function renderImprovementPage(navCtx) {
         columns: [
           {
             field: 'title',
-            title: 'Action',
+            title: t('pages.improvement.colAction'),
             sortable: true,
             formatter: (value, a) => `<div class="fw-semibold">${escapeHtml(a.title)}</div>${a.description ? `<div class="small text-body-secondary">${escapeHtml(a.description.slice(0, 160))}${a.description.length > 160 ? '...' : ''}</div>` : ''}${a.benefit ? `<div class="small text-success mt-1"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>${escapeHtml(a.benefit)}</div>` : ''}`,
           },
           {
             field: 'sourceType',
-            title: 'Source',
+            title: t('pages.improvement.colSource'),
             sortable: true,
             formatter: (value, a) => `<span class="small">${escapeHtml(sourceLabel(a.sourceType))}</span>${a.sourceLabel ? `<div class="small text-body-secondary">${escapeHtml(a.sourceLabel)}</div>` : ''}`,
           },
           {
             field: 'ownerName',
-            title: 'Owner',
+            title: t('pages.problemDetail.owner'),
             sortable: true,
-            formatter: (value, a) => (a.ownerName ? `<span class="small">${escapeHtml(a.ownerName)}</span>` : '<span class="small text-body-secondary">Unassigned</span>'),
+            formatter: (value, a) => (a.ownerName ? `<span class="small">${escapeHtml(a.ownerName)}</span>` : `<span class="small text-body-secondary">${escapeHtml(t('pages.problemDetail.unassigned'))}</span>`),
           },
           {
             field: 'priority',
-            title: 'Priority',
+            title: t('pages.tickets.priority'),
             sortable: true,
             cell: { renderer: 'improvement.priority' },
           },
           {
             field: 'status',
-            title: 'Status',
+            title: t('pages.routing.colStatus'),
             sortable: true,
             cell: { renderer: 'improvement.actionStatus' },
           },
           {
             field: 'dueDate',
-            title: 'Due',
+            title: t('pages.improvement.colDue'),
             sortable: true,
-            formatter: (value, a) => `<span class="small">${a.dueDate ? escapeHtml(a.dueDate) : '<span class="text-body-secondary">No due date</span>'}${a.overdue ? '<div class="text-danger small">Overdue</div>' : ''}</span>`,
+            formatter: (value, a) => `<span class="small">${a.dueDate ? escapeHtml(a.dueDate) : `<span class="text-body-secondary">${escapeHtml(t('pages.improvement.noDueDate'))}</span>`}${a.overdue ? `<div class="text-danger small">${escapeHtml(t('pages.improvement.overdue'))}</div>` : ''}</span>`,
           },
           {
             field: 'id',
             title: '',
             sortable: false,
             align: 'right',
-            formatter: (value, a) => (canManage ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="Edit action" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="Delete action" title="Delete"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : ''),
+            formatter: (value, a) => (canManage ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionEditAria'))}" title="${escapeHtml(t('pages.releases.edit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionDeleteLabel'))}" title="${escapeHtml(t('catalogue.fields.delete'))}"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : ''),
           },
         ],
       });
@@ -185,7 +213,7 @@ export async function renderImprovementPage(navCtx) {
       if (!navCtx.isCurrent()) return;
       render();
     } catch (error) {
-      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load continual improvement');
+      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.improvement.unableLoad'));
     }
   }
 
@@ -195,9 +223,9 @@ export async function renderImprovementPage(navCtx) {
       dataSource.listTickets({ status: 'closed', limit: 100, sort: 'updatedAt', order: 'desc' }),
     ]);
     const seen = new Set();
-    return [...(resolved.rows || []), ...(closed.rows || [])].filter((t) => {
-      if (seen.has(t.id)) return false;
-      seen.add(t.id);
+    return [...(resolved.rows || []), ...(closed.rows || [])].filter((ticket) => {
+      if (seen.has(ticket.id)) return false;
+      seen.add(ticket.id);
       return true;
     });
   }
@@ -205,12 +233,12 @@ export async function renderImprovementPage(navCtx) {
   function populatePirTicketOptions(renderer, tickets, current) {
     const field = renderer.fields.find((f) => f.name === 'ticketId');
     if (!field) return;
-    const options = tickets.map((t) => ({ value: t.id, label: `${t.number} · ${t.title}` }));
+    const options = tickets.map((ticket) => ({ value: ticket.id, label: `${ticket.number} · ${ticket.title}` }));
     if (current && current.ticketId && !options.some((o) => o.value === current.ticketId)) {
-      options.unshift({ value: current.ticketId, label: `${current.ticketNumber || 'Incident'} · ${current.title}` });
+      options.unshift({ value: current.ticketId, label: `${current.ticketNumber || t('pages.tickets.colIncident')} · ${current.title}` });
     }
     field.options = options;
-    field.emptyOption = current ? 'No linked incident' : 'Select a resolved or closed incident';
+    field.emptyOption = current ? t('pages.improvement.pirTicketEmptyCurrent') : t('pages.improvement.pirTicketEmptyNew');
     const wrapper = renderer.wrappers.ticketId;
     const select = wrapper?.querySelector('select');
     if (select) {
@@ -224,16 +252,16 @@ export async function renderImprovementPage(navCtx) {
       try {
         tickets = await eligibleTickets();
       } catch (error) {
-        toast(error.message || 'Unable to load resolved/closed incidents.', { type: 'danger', title: 'PIR unavailable' });
+        toast(error.message || t('pages.improvement.pirTicketsLoadFailed'), { type: 'danger', title: t('pages.improvement.pirUnavailableTitle') });
         return;
       }
       if (!tickets.length) {
-        toast('Resolve or close an incident first — a PIR must be linked to a resolved or closed incident, or created as a standalone review after selecting one becomes possible.', { type: 'info', title: 'No eligible incidents' });
+        toast(t('pages.improvement.pirNoTicketsMessage'), { type: 'info', title: t('pages.improvement.pirNoTicketsTitle') });
       }
     }
     try {
       const saved = await openFormModal({
-        title: pir ? `Edit ${pir.title}` : 'New post-incident review',
+        title: pir ? t('pages.improvement.editPirTitle', { title: pir.title }) : t('pages.improvement.newPirTitle'),
         formName: 'pir',
         size: 'modal-xl',
         values: pir ? {
@@ -249,9 +277,9 @@ export async function renderImprovementPage(navCtx) {
           lessonsLearned: pir.lessonsLearned || '',
         } : { ticketId: tickets[0]?.id || '', status: 'draft', title: '', facilitatorId: '', summary: '', timelineNotes: '', rootCause: '', whatWentWell: '', whatWentPoorly: '', lessonsLearned: '' },
         intro: pir
-          ? renderAlert({ tone: "info", icon: null, contentHtml: `Linked incident: <strong>${escapeHtml(pir.ticketNumber || 'None')}</strong>. Use the improvement register for owned follow-up actions.` })
-          : `<p class="text-body-secondary small mb-3">Pick a resolved or closed incident. Leave the title blank to derive it from the incident. Adding a PIR automatically links it to the incident record.</p>`,
-        submitLabel: pir ? 'Save PIR' : 'Create PIR',
+          ? renderAlert({ tone: "info", icon: null, contentHtml: t('pages.improvement.pirEditIntro', { incident: `<strong>${escapeHtml(pir.ticketNumber || t('pages.improvement.none'))}</strong>` }) })
+          : `<p class="text-body-secondary small mb-3">${escapeHtml(t('pages.improvement.pirNewIntro'))}</p>`,
+        submitLabel: pir ? t('pages.improvement.savePirSubmit') : t('pages.improvement.createPirSubmit'),
         onRenderer: (renderer) => populatePirTicketOptions(renderer, tickets, pir),
         onSubmit: async (values) => {
           if (pir) return dataSource.updatePir(pir.id, { ...values, ticketId: pir.ticketId || undefined });
@@ -259,11 +287,11 @@ export async function renderImprovementPage(navCtx) {
         },
       });
       if (saved) {
-        toast(`PIR “${saved.title}” saved.`, { type: 'success', title: 'PIR saved' });
+        toast(t('pages.improvement.pirSavedToast', { title: saved.title }), { type: 'success', title: t('pages.improvement.pirSavedTitle') });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the PIR.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.improvement.pirSaveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
@@ -271,7 +299,7 @@ export async function renderImprovementPage(navCtx) {
     const today = new Date().toISOString().slice(0, 10);
     try {
       const saved = await openFormModal({
-        title: action ? `Edit improvement action` : 'New improvement action',
+        title: action ? t('pages.improvement.editActionTitle') : t('pages.improvement.newActionTitle'),
         formName: 'improvement_action',
         size: 'modal-lg',
         values: action ? {
@@ -287,15 +315,15 @@ export async function renderImprovementPage(navCtx) {
           benefit: action.benefit || '',
           progressNotes: action.progressNotes || '',
         } : { sourceType: 'other', priority: 'medium', status: 'open', ownerId: '', dueDate: today, sourceId: '', sourceLabel: '' },
-        submitLabel: action ? 'Save action' : 'Create action',
+        submitLabel: action ? t('pages.improvement.actionSaveSubmit') : t('pages.improvement.actionCreateSubmit'),
         onSubmit: async (values) => (action ? dataSource.updateImprovementAction(action.id, values) : dataSource.createImprovementAction(values)),
       });
       if (saved) {
-        toast(`Improvement action “${saved.title}” saved.`, { type: 'success', title: 'Action saved' });
+        toast(t('pages.improvement.actionSavedToast', { title: saved.title }), { type: 'success', title: t('pages.improvement.actionSavedTitle') });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the action.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.improvement.actionSaveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
@@ -311,10 +339,10 @@ export async function renderImprovementPage(navCtx) {
       const pir = pirs.find((p) => p.id === button.dataset.pirId);
       if (!pir) return;
       const modal = openModal({
-        title: `Tasks & approvals — ${pir.title}`,
+        title: t('pages.improvement.workflowTitle', { title: pir.title }),
         size: 'modal-xl',
         scrollable: true,
-        bodyHtml: '<div class="small text-body-secondary">Loading tasks and approvals…</div>',
+        bodyHtml: `<div class="small text-body-secondary">${escapeHtml(t('pages.improvement.workflowLoading'))}</div>`,
       });
       const host = document.createElement('div');
       modal.body.innerHTML = '';
@@ -331,19 +359,19 @@ export async function renderImprovementPage(navCtx) {
       const item = (actionsData.items || []).find((a) => a.id === button.dataset.actionId);
       if (!item) return;
       const ok = await confirmDialog({
-        title: `Delete “${item.title}”?`,
-        message: 'This permanently removes the action from the improvement register. Linked PIRs, problems and tickets are not changed.',
-        confirmLabel: 'Delete action',
+        title: t('pages.improvement.actionDeleteTitle', { title: item.title }),
+        message: t('pages.improvement.actionDeleteMessage'),
+        confirmLabel: t('pages.improvement.actionDeleteLabel'),
         variant: 'danger',
         iconName: 'bi-trash',
       });
       if (!ok) return;
       try {
         await dataSource.deleteImprovementAction(item.id);
-        toast(`Improvement action “${item.title}” deleted.`, { type: 'success', title: 'Action deleted' });
+        toast(t('pages.improvement.actionDeletedToast', { title: item.title }), { type: 'success', title: t('pages.improvement.actionDeletedTitle') });
         await load();
       } catch (error) {
-        toast(error.message || 'Unable to delete the action.', { type: 'danger', title: 'Delete failed' });
+        toast(error.message || t('pages.improvement.actionDeleteFailedMessage'), { type: 'danger', title: t('pages.routing.deleteFailedTitle') });
       }
     }
   });

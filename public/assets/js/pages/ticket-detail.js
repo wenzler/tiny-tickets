@@ -14,14 +14,15 @@ import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { detailHtml, headerActions, majorIncidentPanelHtml } from '../ui/ticket-detail-widgets.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderTicketDetailPage(navCtx) {
   const id = navCtx.params.id;
   const shell = renderShell({
     path: '/tickets',
-    title: 'Incident',
-    subtitle: 'Loading incident details…',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Incidents</a>',
+    title: t('pages.ticketDetail.title'),
+    subtitle: t('pages.ticketDetail.loadingSubtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.ticketDetail.backToIncidents'))}</a>`,
     contentHtml: `
       <div class="row g-4">
         <div class="col-xl-8"><div class="tt-card tt-card-body mb-4">${renderTableSkeleton()}</div></div>
@@ -61,7 +62,7 @@ export async function renderTicketDetailPage(navCtx) {
     const vm = toTicketDetailView(ticket);
     shell.setHeader({
       title: vm.title,
-      subtitle: `${vm.number} · Reported by ${vm.requesterName} · Updated ${vm.updatedLabel}`,
+      subtitle: t('pages.ticketDetail.subtitleReportedBy', { number: vm.number, requester: vm.requesterName, updated: vm.updatedLabel }),
       actionsHtml: headerActions(vm),
     });
     shell.contentEl.innerHTML = detailHtml(vm);
@@ -80,10 +81,10 @@ export async function renderTicketDetailPage(navCtx) {
       if (navCtx.isCurrent()) renderTicket(ticket);
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      if (silent) toast(error.message || 'Unable to refresh the incident.', { type: 'danger' });
+      if (silent) toast(error.message || t('pages.ticketDetail.refreshFailed'), { type: 'danger' });
       else {
-        shell.setHeader({ title: 'Incident not found', subtitle: 'It may have been moved or you may not have access to it.', actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to incidents</a>' });
-        shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to open this incident');
+        shell.setHeader({ title: t('pages.ticketDetail.notFoundTitle'), subtitle: t('pages.ticketDetail.notFoundSubtitle'), actionsHtml: `<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.ticketDetail.notFoundBack'))}</a>` });
+        shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.ticketDetail.unableOpen'));
       }
     }
   }
@@ -122,25 +123,25 @@ export async function renderTicketDetailPage(navCtx) {
       };
       try {
         const updated = await openFormModal({
-          title: `Edit ${ticket.number}`,
+          title: t('pages.ticketDetail.editModalTitle', { number: ticket.number }),
           formName: 'ticket_update',
           values,
           context: {
             isCreate: false,
             statusOptions: Array.isArray(ticket.statusOptions) && ticket.statusOptions.length ? ticket.statusOptions : [ticket.status, ...(ticket.allowedTransitions || [])],
           },
-          busyLabel: 'Saving changes…',
+          busyLabel: t('pages.ticketDetail.editBusy'),
           onSubmit: async (payload) => {
             payload.version = ticket.version;
             return dataSource.updateTicket(ticket.id, payload);
           },
         });
         if (updated) {
-          toast(`${updated.number} was updated. Requester status emails are queued for the mail agent according to their preference.`, { type: 'success', title: 'Incident saved' });
+          toast(t('pages.ticketDetail.updatedToast', { number: updated.number }), { type: 'success', title: t('pages.ticketDetail.updatedTitle') });
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to update the incident.', { type: 'danger', title: 'Update failed' });
+        toast(error.message || t('pages.ticketDetail.updateFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.updateFailedTitle') });
       }
       return;
     }
@@ -150,11 +151,11 @@ export async function renderTicketDetailPage(navCtx) {
       let submittedVisibility = 'public';
       try {
         const updated = await openFormModal({
-          title: `Add update to ${ticket.number}`,
+          title: t('pages.ticketDetail.commentTitle', { number: ticket.number }),
           formName: 'comment',
           values: { visibility: 'public', viaEmail: false },
-          busyLabel: 'Adding update…',
-          submitLabel: ticket.permissions && ticket.permissions.canCommentInternal ? 'Add update' : 'Send reply',
+          busyLabel: t('pages.ticketDetail.commentBusy'),
+          submitLabel: ticket.permissions && ticket.permissions.canCommentInternal ? t('pages.ticketDetail.submitAddUpdate') : t('pages.ticketDetail.submitSendReply'),
           onSubmit: async (payload) => {
             submittedVisibility = payload.visibility;
             return dataSource.addComment(ticket.id, payload);
@@ -163,18 +164,18 @@ export async function renderTicketDetailPage(navCtx) {
         if (updated) {
           const reopened = ['resolved', 'closed'].includes(ticket.status) && updated.status === 'in_progress';
           if (submittedVisibility === 'internal') {
-            toast('Internal note added. It was not emailed and is hidden from the requester.', { type: 'success', title: 'Internal note saved' });
+            toast(t('pages.ticketDetail.internalNoteToast'), { type: 'success', title: t('pages.ticketDetail.internalNoteTitle') });
           } else if (reopened) {
-            toast('Your reply was added and the incident was reopened automatically.', { type: 'success', title: 'Incident reopened' });
+            toast(t('pages.ticketDetail.reopenedToast'), { type: 'success', title: t('pages.ticketDetail.reopenedTitle') });
           } else if (ticket.permissions && ticket.permissions.canCommentInternal) {
-            toast('Public reply added. It is now visible to the requester; a customer email is queued only when marked as via email.', { type: 'success', title: 'Reply posted' });
+            toast(t('pages.ticketDetail.publicReplyToast'), { type: 'success', title: t('pages.ticketDetail.replyPostedTitle') });
           } else {
-            toast('Your reply was added to the incident timeline.', { type: 'success', title: 'Reply posted' });
+            toast(t('pages.ticketDetail.replyToast'), { type: 'success', title: t('pages.ticketDetail.replyPostedTitle') });
           }
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to add the update.', { type: 'danger', title: 'Update failed' });
+        toast(error.message || t('pages.ticketDetail.commentFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.updateFailedTitle') });
       }
       return;
     }
@@ -183,23 +184,23 @@ export async function renderTicketDetailPage(navCtx) {
       const ticket = current;
       try {
         const updated = await openFormModal({
-          title: `Declare major incident — ${ticket.number}`,
+          title: t('pages.ticketDetail.declareTitle', { number: ticket.number }),
           formName: 'major_incident_command',
           values: {
             incidentCommanderId: ticket.assigneeId || store.state.user.id,
             commsLeadId: '', scribeId: '', majorStatus: 'declared',
             stakeholderSummary: '', nextUpdateDueAt: '',
           },
-          submitLabel: 'Declare major incident',
-          busyLabel: 'Declaring major incident…',
+          submitLabel: t('pages.ticketDetail.declareSubmit'),
+          busyLabel: t('pages.ticketDetail.declareBusy'),
           onSubmit: (values) => dataSource.declareMajorIncident(ticket.id, values),
         });
         if (updated) {
-          toast('Major incident declared. Assign command roles and post the first stakeholder update.', { type: 'success', title: 'Major incident declared' });
+          toast(t('pages.ticketDetail.declaredToast'), { type: 'success', title: t('pages.ticketDetail.declaredTitle') });
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to declare the major incident.', { type: 'danger', title: 'Declaration failed' });
+        toast(error.message || t('pages.ticketDetail.declareFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.declareFailedTitle') });
       }
       return;
     }
@@ -210,7 +211,7 @@ export async function renderTicketDetailPage(navCtx) {
       if (!panel) return;
       try {
         const updated = await openFormModal({
-          title: `Major incident command — ${ticket.number}`,
+          title: t('pages.ticketDetail.commandTitle', { number: ticket.number }),
           formName: 'major_incident_command',
           values: {
             incidentCommanderId: panel.incidentCommanderId || '',
@@ -220,28 +221,28 @@ export async function renderTicketDetailPage(navCtx) {
             stakeholderSummary: panel.stakeholderSummary || '',
             nextUpdateDueAt: panel.nextUpdateDueAt ? String(panel.nextUpdateDueAt).slice(0, 16) : '',
           },
-          submitLabel: 'Save command details',
+          submitLabel: t('pages.ticketDetail.commandSubmit'),
           onSubmit: (values) => dataSource.updateMajorIncident(ticket.id, values),
         });
         if (updated) {
-          toast('Major incident command details updated.', { type: 'success', title: 'Command updated' });
+          toast(t('pages.ticketDetail.commandUpdatedToast'), { type: 'success', title: t('pages.ticketDetail.commandUpdatedTitle') });
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to update the major incident.', { type: 'danger', title: 'Update failed' });
+        toast(error.message || t('pages.ticketDetail.majorUpdateFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.updateFailedTitle') });
       }
       return;
     }
 
     if (action === 'undeclare-major') {
       const ticket = current;
-      if (!(await confirmDialog({ title: 'Remove major incident declaration?', message: 'Command roles and the major incident status will be cleared. Existing updates stay in the audit history.', confirmLabel: 'Undeclare major incident', variant: 'danger' }))) return;
+      if (!(await confirmDialog({ title: t('pages.ticketDetail.undeclareTitle'), message: t('pages.ticketDetail.undeclareMessage'), confirmLabel: t('pages.ticketDetail.undeclareConfirm'), variant: 'danger' }))) return;
       try {
         await dataSource.undeclareMajorIncident(ticket.id);
-        toast('Major incident declaration removed.', { type: 'success' });
+        toast(t('pages.ticketDetail.undeclaredToast'), { type: 'success' });
         await refresh({ silent: true });
       } catch (error) {
-        toast(error.message || 'Unable to update the major incident.', { type: 'danger' });
+        toast(error.message || t('pages.ticketDetail.majorUpdateFailedMessage'), { type: 'danger' });
       }
       return;
     }
@@ -250,19 +251,19 @@ export async function renderTicketDetailPage(navCtx) {
       const ticket = current;
       try {
         const updated = await openFormModal({
-          title: `Post major incident update — ${ticket.number}`,
+          title: t('pages.ticketDetail.postUpdateTitle', { number: ticket.number }),
           formName: 'major_incident_update',
           values: { title: '', body: '', visibility: 'public', channel: 'portal', nextUpdateDueAt: '' },
-          submitLabel: 'Post update',
-          busyLabel: 'Posting update…',
+          submitLabel: t('pages.ticketDetail.postUpdateSubmit'),
+          busyLabel: t('pages.ticketDetail.postUpdateBusy'),
           onSubmit: (values) => dataSource.addMajorIncidentUpdate(ticket.id, values),
         });
         if (updated) {
-          toast('Major incident update posted.', { type: 'success', title: 'Update posted' });
+          toast(t('pages.ticketDetail.postedUpdateToast'), { type: 'success', title: t('pages.ticketDetail.postedUpdateTitle') });
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to post the major incident update.', { type: 'danger', title: 'Update failed' });
+        toast(error.message || t('pages.ticketDetail.postUpdateFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.updateFailedTitle') });
       }
       return;
     }
@@ -271,13 +272,13 @@ export async function renderTicketDetailPage(navCtx) {
       const ticket = current;
       const select = shell.contentEl.querySelector('#major-child-select');
       const childId = select?.value || '';
-      if (!childId) { toast('Select a child or duplicate incident first.', { type: 'warning' }); return; }
+      if (!childId) { toast(t('pages.ticketDetail.selectChildWarning'), { type: 'warning' }); return; }
       try {
         await dataSource.linkMajorIncidentChild(ticket.id, childId);
-        toast('Child incident linked.', { type: 'success' });
+        toast(t('pages.ticketDetail.childLinkedToast'), { type: 'success' });
         await refresh({ silent: true });
       } catch (error) {
-        toast(error.message || 'Unable to link the incident.', { type: 'danger', title: 'Link failed' });
+        toast(error.message || t('pages.ticketDetail.linkFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.linkFailedTitle') });
       }
       return;
     }
@@ -288,10 +289,10 @@ export async function renderTicketDetailPage(navCtx) {
       if (!childId) return;
       try {
         await dataSource.unlinkMajorIncidentChild(ticket.id, childId);
-        toast('Child incident unlinked.', { type: 'success' });
+        toast(t('pages.ticketDetail.childUnlinkedToast'), { type: 'success' });
         await refresh({ silent: true });
       } catch (error) {
-        toast(error.message || 'Unable to unlink the incident.', { type: 'danger', title: 'Unlink failed' });
+        toast(error.message || t('pages.ticketDetail.unlinkFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.unlinkFailedTitle') });
       }
       return;
     }
@@ -301,11 +302,11 @@ export async function renderTicketDetailPage(navCtx) {
       button.disabled = true;
       try {
         const updated = await dataSource.updateTicket(ticket.id, { assigneeId: store.state.user.id, version: ticket.version });
-        toast(updated.status === 'assigned' && ticket.status === 'new' ? `${updated.number} is now assigned to you.` : `${updated.number} is now assigned to you.`, { type: 'success', title: 'Assigned' });
+        toast(t('pages.ticketDetail.assignedToast', { number: updated.number }), { type: 'success', title: t('pages.ticketDetail.assignedTitle') });
         await refresh({ silent: true });
       } catch (error) {
         button.disabled = false;
-        toast(error.message || 'Unable to assign the incident.', { type: 'danger', title: 'Assignment failed' });
+        toast(error.message || t('pages.ticketDetail.assignFailedMessage'), { type: 'danger', title: t('pages.ticketDetail.assignFailedTitle') });
         if (error && error.code === 'version_conflict') await refresh({ silent: true });
       }
     }

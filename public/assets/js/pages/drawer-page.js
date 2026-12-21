@@ -9,6 +9,7 @@ import { crumbsHtml, manifestPdfUrl, manifestBundleUrl, fileToBase64, signManife
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderDrawerPagePage(navCtx) {
   const id = navCtx.params.id;
@@ -16,22 +17,22 @@ export async function renderDrawerPagePage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load document', notFoundLabel: 'Document', backHref: '#/drawer', backLabel: 'Back to drawers' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: t('pages.drawerPage.unableLoad'), notFoundLabel: t('pages.drawerPage.notFoundEntity'), backHref: '#/drawer', backLabel: t('pages.drawerPage.backToDrawers') });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;
   const canEdit = Boolean(data.permissions?.canEdit);
   const perms = data.permissions || {};
   const actions = [];
-  if (canEdit && data.canSave !== false) actions.push(`<a class="btn btn-primary" href="#/drawer/pages/${encodeURIComponent(id)}/edit"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit draft</a>`);
-  if (perms.canSubmit) actions.push('<button type="button" class="btn btn-outline-primary" data-drawer-workflow="submit"><i class="bi bi-send me-1" aria-hidden="true"></i>Submit for review</button>');
-  if (perms.canWithdraw) actions.push('<button type="button" class="btn btn-outline-secondary" data-drawer-workflow="withdraw"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Withdraw</button>');
-  if (perms.canApprove) actions.push('<button type="button" class="btn btn-success" data-drawer-workflow="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Approve</button>');
-  if (perms.canReject) actions.push('<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Request changes</button>');
-  if (perms.canPublish) actions.push('<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>Publish</button>');
-  if (perms.canManage) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Access</button>');
-  actions.push(`<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}/history"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>History &amp; diff</a>`);
-  actions.push('<button type="button" class="btn btn-outline-secondary" data-action="print-page"><i class="bi bi-printer me-1" aria-hidden="true"></i>Print / PDF</button>');
+  if (canEdit && data.canSave !== false) actions.push(`<a class="btn btn-primary" href="#/drawer/pages/${encodeURIComponent(id)}/edit"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.editDraft'))}</a>`);
+  if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-outline-primary" data-drawer-workflow="submit"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.submitForReview'))}</button>`);
+  if (perms.canWithdraw) actions.push(`<button type="button" class="btn btn-outline-secondary" data-drawer-workflow="withdraw"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.withdraw'))}</button>`);
+  if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.approve'))}</button>`);
+  if (perms.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.requestChanges'))}</button>`);
+  if (perms.canPublish) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
+  if (perms.canManage) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.access'))}</button>`);
+  actions.push(`<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}/history"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.historyAndDiff'))}</a>`);
+  actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="print-page"><i class="bi bi-printer me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.printPdf'))}</button>`);
 
   const shell = renderShell({
     path: `/drawer/pages/${encodeURIComponent(id)}`,
@@ -47,12 +48,12 @@ export async function renderDrawerPagePage(navCtx) {
   const rendered = revision ? renderMarkdownHtml(revision.markdown || '', { connectorSnapshots: revision.connectorSnapshots || [] }) : { html: '', headings: [] };
   const headings = rendered.headings || [];
   const tocHtml = headings.length ? `<section class="tt-card tt-drawer-toc mb-3" aria-labelledby="drawer-toc-title">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-list-ol" aria-hidden="true"></i>Section index`, headingId: "drawer-toc-title" })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-list-ol" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.sectionIndex'))}`, headingId: "drawer-toc-title" })}
       <div class="tt-card-body"><ul class="tt-drawer-toc-list">${headings.map((h) => `<li class="tt-drawer-toc-level-${escapeHtml(String(h.level))}"><a href="#${escapeHtml(h.id)}" data-drawer-anchor="${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join('')}</ul></div>
     </section>` : '';
   const children = (data.node.children || []).filter((c) => !c.archived);
   const childHtml = children.length ? `<section class="tt-card tt-drawer-children-index mb-3" aria-labelledby="drawer-children-title">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Contents ${renderChip({ contentHtml: `${escapeHtml(String(children.length))}` })}`, headingId: "drawer-children-title" })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.contents'))} ${renderChip({ contentHtml: `${escapeHtml(String(children.length))}` })}`, headingId: "drawer-children-title" })}
       <div class="tt-card-body"><ul class="tt-drawer-child-list">${children.map((child) => {
         const href = child.type === 'page' ? `#/drawer/pages/${encodeURIComponent(child.id)}` : child.type === 'file' ? `#/drawer/files/${encodeURIComponent(child.id)}` : '';
         const icon = child.type === 'page' ? 'bi-file-earmark-richtext' : child.type === 'folder' ? 'bi-folder2' : 'bi-file-earmark-arrow-down';
@@ -61,8 +62,8 @@ export async function renderDrawerPagePage(navCtx) {
     </section>` : '';
   const attachments = revision?.attachments || [];
   const attachmentsHtml = attachments.length ? `<section class="tt-card tt-drawer-attachments mt-3" aria-labelledby="drawer-attach-title">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-paperclip" aria-hidden="true"></i>Referenced files ${renderChip({ contentHtml: `${escapeHtml(String(attachments.length))}` })}`, headingId: "drawer-attach-title" })}
-      <div class="tt-card-body">${attachments.map((att) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small"><span><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(att.filename || att.id)}</span><a href="${escapeHtml(fileContentUrl(att.id, true))}">Download</a></div>`).join('')}</div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-paperclip" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.referencedFiles'))} ${renderChip({ contentHtml: `${escapeHtml(String(attachments.length))}` })}`, headingId: "drawer-attach-title" })}
+      <div class="tt-card-body">${attachments.map((att) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small"><span><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(att.filename || att.id)}</span><a href="${escapeHtml(fileContentUrl(att.id, true))}">${escapeHtml(t('pages.drawerPage.download'))}</a></div>`).join('')}</div>
     </section>` : '';
 
   const status = revision?.status || 'draft';
@@ -71,10 +72,13 @@ export async function renderDrawerPagePage(navCtx) {
   let workflowNotice = '';
   if (isUnpublishedDraft) {
     workflowNotice = `${renderAlert({ tone: "warning", icon: null, dataAttrs: {"data-workflow-notice": ""}, contentHtml: `<span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${published
-        ? `Readers currently see published revision r${escapeHtml(String(published.revisionNumber))}${published.title && published.title !== data.node.title ? ` (${escapeHtml(published.title)})` : ''}. This draft is not public until submitted, approved and published.`
-        : 'This document is not published yet. Submit it for review and publish the approved revision before readers can see it.'}</span>` })}`;
+        ? escapeHtml(t('pages.drawerPage.readersSeePublished', {
+          revision: String(published.revisionNumber),
+          titleSuffix: published.title && published.title !== data.node.title ? t('pages.drawerPage.publishedTitleSuffix', { title: published.title }) : '',
+        }))
+        : escapeHtml(t('pages.drawerPage.notPublishedNotice'))}</span>` })}`;
   }
-  const approvalHtml = revision?.approval ? `<div class="small text-body-secondary mt-2" data-approval-info><i class="bi bi-patch-check me-1" aria-hidden="true"></i>Approved by ${escapeHtml(revision.approval.byName || 'Unknown')}${revision.approval.selfApproved ? ' (self-approved — sole eligible approver)' : ''} - ${escapeHtml(String(revision.approval.at || '').slice(0, 16).replace('T', ' '))} UTC${revision.approval.note ? ` - ${escapeHtml(revision.approval.note)}` : ''}</div>` : '';
+  const approvalHtml = revision?.approval ? `<div class="small text-body-secondary mt-2" data-approval-info><i class="bi bi-patch-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.approvedBy', { name: revision.approval.byName || t('pages.problemDetail.unknown') }))}${revision.approval.selfApproved ? escapeHtml(t('pages.drawerPage.selfApprovedSole')) : ''} - ${escapeHtml(String(revision.approval.at || '').slice(0, 16).replace('T', ' '))} UTC${revision.approval.note ? ` - ${escapeHtml(revision.approval.note)}` : ''}</div>` : '';
   shell.contentEl.innerHTML = `<div class="tt-drawer-page-wrap">${crumbsHtml(data)}
     ${workflowNotice}
     <div class="row g-4 tt-drawer-print-grid">
@@ -82,36 +86,36 @@ export async function renderDrawerPagePage(navCtx) {
         <article class="tt-card tt-drawer-doc" data-drawer-page="${escapeHtml(data.node.id)}" data-workflow-status="${escapeHtml(status)}">
           <div class="tt-drawer-doc-head">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              ${badge(data.node.restricted ? 'Restricted' : 'Tenant-wide read', data.node.restricted ? 'warning' : 'info', data.node.restricted ? 'bi-lock' : 'bi-people')}
+              ${badge(data.node.restricted ? t('pages.drawerPage.restricted') : t('pages.drawerPage.tenantWideRead'), data.node.restricted ? 'warning' : 'info', data.node.restricted ? 'bi-lock' : 'bi-people')}
               ${renderDecoration(drawerWorkflowStatusBadge(status))}
-              ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}` })}${renderChip({ className: 'tt-mono', title: 'Content hash', label: String(revision.hash || '').slice(0, 10) })}` : ''}
+              ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.revisionChip', { number: String(revision.revisionNumber) }))}` })}${renderChip({ className: 'tt-mono', title: t('pages.drawerPage.contentHash'), label: String(revision.hash || '').slice(0, 10) })}` : ''}
             </div>
             <h1 class="tt-drawer-doc-title">${escapeHtml(revision?.title || data.node.title)}</h1>
-            <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || 'Unknown')} · ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` · ${escapeHtml(revision.message)}` : ''}` : 'No revision recorded'}</div>
+            <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || t('pages.problemDetail.unknown'))} · ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` · ${escapeHtml(revision.message)}` : ''}` : escapeHtml(t('pages.drawerPage.noRevisionRecorded'))}</div>
             ${approvalHtml}
           </div>
-          <div class="tt-drawer-doc-content">${revision ? (rendered.html || '<p class="text-body-secondary">This page is empty. Use Edit to write content.</p>') : emptyBlock('bi-journal-text', 'No revision available', 'Edit this page to create the first revision.')}</div>
+          <div class="tt-drawer-doc-content">${revision ? (rendered.html || `<p class="text-body-secondary">${escapeHtml(t('pages.drawerPage.emptyPageContent'))}</p>`) : emptyBlock('bi-journal-text', t('pages.drawerPage.noRevisionTitle'), t('pages.drawerPage.noRevisionMessage'))}</div>
         </article>
         ${attachmentsHtml}
       </div>
       <div class="col-xl-4 tt-drawer-index-rail">
         <section class="tt-card mb-3" aria-labelledby="drawer-manifests-title" data-drawer-manifests-card>
-          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-check" aria-hidden="true"></i>Signed snapshots ${renderChip({ dataAttrs: {"data-drawer-manifest-count": ""}, contentHtml: `0` })}`, subtitleHtml: `Immutable revision manifests, PDF snapshot hashes, approval audit signatures and optional cryptographic ES256 signatures.`, headingId: "drawer-manifests-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-check" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.signedSnapshotsTitle'))} ${renderChip({ dataAttrs: {"data-drawer-manifest-count": ""}, contentHtml: `0` })}`, subtitleHtml: escapeHtml(t('pages.drawerPage.signedSnapshotsSubtitle')), headingId: "drawer-manifests-title" })}
           <div class="tt-card-body">
             <div data-drawer-manifest-toolbar></div>
-            <div data-drawer-manifests><div class="small text-body-secondary">Loading snapshot manifests...</div></div>
+            <div data-drawer-manifests><div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.loadingManifests'))}</div></div>
           </div>
         </section>
         <section class="tt-card mb-3" aria-labelledby="drawer-comments-title" data-drawer-comments-card>
-          ${renderCardHead({ titleHtml: `<i class="bi bi-chat-dots" aria-hidden="true"></i>Comments ${renderChip({ dataAttrs: {"data-drawer-comment-count": ""}, contentHtml: `0` })}`, subtitleHtml: `Page and inline review threads; comments never change the immutable revision content.`, headingId: "drawer-comments-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-chat-dots" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.commentsTitle'))} ${renderChip({ dataAttrs: {"data-drawer-comment-count": ""}, contentHtml: `0` })}`, subtitleHtml: escapeHtml(t('pages.drawerPage.commentsSubtitle')), headingId: "drawer-comments-title" })}
           <div class="tt-card-body">
             <div data-drawer-comment-toolbar></div>
-            <div data-drawer-comments><div class="small text-body-secondary">Loading comments...</div></div>
+            <div data-drawer-comments><div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.loadingComments'))}</div></div>
           </div>
         </section>
         ${tocHtml}
         ${childHtml}
-        ${(!tocHtml && !childHtml) ? `<section class="tt-card"><div class="tt-card-body small text-body-secondary">${canEdit ? 'Add headings with ## or ### to build a section index, or create child pages.' : 'No section index entries yet.'}</div></section>` : ''}
+        ${(!tocHtml && !childHtml) ? `<section class="tt-card"><div class="tt-card-body small text-body-secondary">${canEdit ? escapeHtml(t('pages.drawerPage.addHeadingsOrChild')) : escapeHtml(t('pages.drawerPage.noSectionEntries'))}</div></section>` : ''}
       </div>
     </div>
   </div>`;
@@ -129,16 +133,22 @@ export async function renderDrawerPagePage(navCtx) {
     return true;
   };
 
-  const workflowLabel = { submit: 'Submitted for review', withdraw: 'Submission withdrawn', approve: 'Revision approved', reject: 'Changes requested', publish: 'Revision published' };
+  const workflowLabel = {
+    submit: t('pages.drawerPage.workflowSubmitted'),
+    withdraw: t('pages.drawerPage.workflowWithdrawn'),
+    approve: t('pages.drawerPage.workflowApproved'),
+    reject: t('pages.drawerPage.workflowRejected'),
+    publish: t('pages.drawerPage.workflowPublished'),
+  };
   const runWorkflow = async (action, note = '') => {
     try {
       await dataSource.drawerWorkflow(id, { action, revisionId: revision?.id || '', note });
-      toast(workflowLabel[action] || 'Workflow updated.', { type: 'success', title: 'Workflow' });
+      toast(workflowLabel[action] || t('pages.drawerPage.workflowUpdated'), { type: 'success', title: t('pages.drawerPage.workflowTitle') });
       location.reload();
       return true;
     } catch (error) {
       const fields = error?.fields || {};
-      toast(Object.values(fields)[0] || error?.message || 'Workflow action failed.', { type: 'danger', title: 'Workflow' });
+      toast(Object.values(fields)[0] || error?.message || t('pages.drawerPage.workflowFailed'), { type: 'danger', title: t('pages.drawerPage.workflowTitle') });
       return false;
     }
   };
@@ -168,10 +178,10 @@ export async function renderDrawerPagePage(navCtx) {
     if (manifestsCount) manifestsCount.textContent = String(manifests.length);
     const eligible = eligibleManifestRevisions();
     manifestsToolbar.innerHTML = perms.canCreate === false ? '' : (eligible.length
-      ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-manifest-new><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Create snapshot manifest</button></div>`
-      : (manifests.length ? '' : renderAlert({ tone: "info", icon: null, className: "py-2", contentHtml: "Approve or publish this revision before creating a signed snapshot manifest." })));
+      ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-manifest-new><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.createManifestButton'))}</button></div>`
+      : (manifests.length ? '' : renderAlert({ tone: "info", icon: null, className: "py-2", contentHtml: escapeHtml(t('pages.drawerPage.approveBeforeManifestAlert')) })));
     if (!manifests.length) {
-      manifestsHost.innerHTML = '<div class="small text-body-secondary">No snapshot manifests yet. Create one from an approved or published revision, optionally binding a browser-generated PDF.</div>';
+      manifestsHost.innerHTML = `<div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.noManifests'))}</div>`;
       return;
     }
     manifestsHost.innerHTML = manifests.map((manifest) => {
@@ -183,46 +193,47 @@ export async function renderDrawerPagePage(navCtx) {
       const revoked = Boolean(manifest.revokedAt);
       const active = manifest.status === 'active';
       const auditHtml = auditRows.length ? auditRows.map((sig) => `<div class="border-start border-3 border-info ps-2 py-1 mb-1" data-manifest-audit-signature="${escapeHtml(sig.id || '')}">
-          ${badge('Approval audit signature', 'info', 'bi-person-check')} <span class="small">${escapeHtml(sig.byName || 'Unknown')} (${escapeHtml(sig.role || 'participant')}) - ${escapeHtml(sig.action || '')} - ${escapeHtml(String(sig.at || '').slice(0, 16).replace('T', ' '))} UTC${sig.selfApproved ? ' - self-approved' : ''}</span>
-          <div class="small text-body-secondary">Identity audit record only; not a cryptographic signature.${sig.valid === false && !sig.revoked ? ' Verification failed.' : ''}</div>
-        </div>`).join('') : '<div class="small text-body-secondary">No approval audit signatures recorded.</div>';
+          ${badge(t('pages.drawerPage.approvalAuditBadge'), 'info', 'bi-person-check')} <span class="small">${escapeHtml(sig.byName || t('pages.problemDetail.unknown'))} (${escapeHtml(sig.role || t('pages.drawerPage.unknownRoleParticipant'))}) - ${escapeHtml(sig.action || '')} - ${escapeHtml(String(sig.at || '').slice(0, 16).replace('T', ' '))} UTC${sig.selfApproved ? escapeHtml(t('pages.drawerPage.selfApprovedDash')) : ''}</span>
+          <div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.identityAuditNote'))}${sig.valid === false && !sig.revoked ? escapeHtml(t('pages.drawerPage.verificationFailedSuffix')) : ''}</div>
+        </div>`).join('') : `<div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.noAuditSignatures'))}</div>`;
       const cryptoHtml = cryptoRows.length ? cryptoRows.map((sig) => `<div class="border-start border-3 ${sig.valid ? 'border-success' : 'border-danger'} ps-2 py-1 mb-1" data-manifest-crypto-signature="${escapeHtml(sig.id || '')}" data-manifest-signature-valid="${sig.valid ? '1' : '0'}">
-          ${badge(sig.revoked ? 'Cryptographic signature revoked' : 'Cryptographic signature ES256', sig.revoked ? 'danger' : (sig.valid ? 'success' : 'danger'), 'bi-key')}
-          ${sig.revoked ? '' : badge(sig.valid ? 'Verified' : 'Invalid', sig.valid ? 'success' : 'danger', sig.valid ? 'bi-check2' : 'bi-x')}
-          <div class="small">${escapeHtml(sig.byName || 'Unknown')} (${escapeHtml(sig.role || 'signer')}) - ${escapeHtml(sig.keyLabel || 'Signing key')} - ${escapeHtml(String(sig.keyFingerprint || '').slice(0, 12))}</div>
-          <div class="small text-body-secondary">Detached ES256 signature over manifest hash ${escapeHtml(String(sig.signedHash || '').slice(0, 12))}${sig.revoked && sig.revokeReason ? ` - revoked: ${escapeHtml(sig.revokeReason)}` : ''}</div>
-          ${(!sig.revoked && perms.canManage) ? `<button type="button" class="btn btn-sm btn-outline-danger mt-1" data-drawer-manifest-revoke-signature="${escapeHtml(sig.id || '')}">Revoke signature</button>` : ''}
-        </div>`).join('') : '<div class="small text-body-secondary">No cryptographic signatures yet. Approval audit signatures record identity and time but are not cryptographic.</div>';
+          ${badge(sig.revoked ? t('pages.drawerPage.cryptoRevokedBadge') : t('pages.drawerPage.cryptoBadge'), sig.revoked ? 'danger' : (sig.valid ? 'success' : 'danger'), 'bi-key')}
+          ${sig.revoked ? '' : badge(sig.valid ? t('pages.drawerPage.verifiedBadge') : t('pages.drawerPage.invalidBadge'), sig.valid ? 'success' : 'danger', sig.valid ? 'bi-check2' : 'bi-x')}
+          <div class="small">${escapeHtml(sig.byName || t('pages.problemDetail.unknown'))} (${escapeHtml(sig.role || t('pages.drawerPage.unknownRoleSigner'))}) - ${escapeHtml(sig.keyLabel || t('pages.drawerPage.signingKeyFallback'))} - ${escapeHtml(String(sig.keyFingerprint || '').slice(0, 12))}</div>
+          <div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.detachedSignatureNote', { hash: String(sig.signedHash || '').slice(0, 12) }))}${sig.revoked && sig.revokeReason ? escapeHtml(t('pages.drawerPage.revokedReasonSuffix', { reason: sig.revokeReason })) : ''}</div>
+          ${(!sig.revoked && perms.canManage) ? `<button type="button" class="btn btn-sm btn-outline-danger mt-1" data-drawer-manifest-revoke-signature="${escapeHtml(sig.id || '')}">${escapeHtml(t('pages.drawerPage.revokeSignatureButton'))}</button>` : ''}
+        </div>`).join('') : `<div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.noCryptoSignatures'))}</div>`;
       const issues = Array.isArray(verification.issues) && verification.issues.length
         ? `<ul class="small text-danger mb-1">${verification.issues.map((issue) => `<li>${escapeHtml(issue)}</li>`).join('')}</ul>` : '';
+      const validLabel = (value) => t(value ? 'pages.drawerPage.valid' : 'pages.drawerPage.invalid');
       return `<article class="border rounded p-3 mb-3" data-drawer-manifest="${escapeHtml(manifest.id)}" data-manifest-status="${escapeHtml(manifest.status || '')}">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           ${renderDecoration(drawerManifestStatusBadge(manifest.status))}
-          ${pdf ? badge('PDF snapshot', 'primary', 'bi-file-earmark-pdf') : badge('No PDF attached', 'secondary', 'bi-file-earmark')}
-          ${badge(verification.valid ? 'Manifest verified' : 'Verification failed', verification.valid ? 'success' : 'danger', verification.valid ? 'bi-shield-check' : 'bi-shield-exclamation')}
+          ${pdf ? badge(t('pages.drawerPage.pdfSnapshotBadge'), 'primary', 'bi-file-earmark-pdf') : badge(t('pages.drawerPage.noPdfBadge'), 'secondary', 'bi-file-earmark')}
+          ${badge(verification.valid ? t('pages.drawerPage.manifestVerifiedBadge') : t('pages.drawerPage.verificationFailedBadge'), verification.valid ? 'success' : 'danger', verification.valid ? 'bi-shield-check' : 'bi-shield-exclamation')}
         </div>
-        <div class="small fw-semibold">Revision r${escapeHtml(String(manifest.revisionNumber || ''))} - ${escapeHtml(String(manifest.title || ''))}</div>
-        <div class="small text-body-secondary mb-2">Manifest hash <span class="tt-mono">${escapeHtml(String(manifest.hash || '').slice(0, 16))}</span> - created ${escapeHtml(String(manifest.createdAt || '').slice(0, 16).replace('T', ' '))} UTC by ${escapeHtml(manifest.createdByName || 'Unknown')}${revoked && manifest.revokeReason ? ` - revoked: ${escapeHtml(manifest.revokeReason)}` : ''}</div>
-        ${pdf ? `<div class="small mb-2"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(pdf.filename || 'snapshot.pdf')} - ${escapeHtml(String(pdf.sizeBytes || 0))} bytes - SHA-256 <span class="tt-mono">${escapeHtml(String(pdf.sha256 || '').slice(0, 16))}</span></div>` : ''}
+        <div class="small fw-semibold">${escapeHtml(t('pages.drawerPage.revisionManifestLine', { number: String(manifest.revisionNumber || ''), title: String(manifest.title || '') }))}</div>
+        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.drawerPage.manifestHashLabel'))} <span class="tt-mono">${escapeHtml(String(manifest.hash || '').slice(0, 16))}</span> - ${escapeHtml(t('pages.drawerPage.manifestCreatedLine', { date: String(manifest.createdAt || '').slice(0, 16).replace('T', ' '), name: manifest.createdByName || t('pages.problemDetail.unknown'), revoked: revoked && manifest.revokeReason ? t('pages.drawerPage.revokedReasonSuffix', { reason: manifest.revokeReason }) : '' }))}</div>
+        ${pdf ? `<div class="small mb-2"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.pdfMetaLine', { filename: pdf.filename || 'snapshot.pdf', size: String(pdf.sizeBytes || 0) }))} <span class="tt-mono">${escapeHtml(String(pdf.sha256 || '').slice(0, 16))}</span></div>` : ''}
         <div class="mb-2" data-manifest-verification>
-          <div class="small">Content hash: ${verification.contentValid ? 'valid' : 'invalid'} - Revision source: ${verification.revisionValid ? 'valid' : 'invalid'} - PDF hash: ${verification.pdfValid ? 'valid' : 'invalid'} - Signatures: ${verification.signatureValid ? 'valid' : 'invalid'}</div>
+          <div class="small">${escapeHtml(t('pages.drawerPage.verificationLine', { content: validLabel(verification.contentValid), revision: validLabel(verification.revisionValid), pdf: validLabel(verification.pdfValid), signatures: validLabel(verification.signatureValid) }))}</div>
           ${issues}
         </div>
         <div class="mb-2" data-manifest-audit-signatures>
-          <div class="small fw-semibold mb-1">Approval audit signatures (${escapeHtml(String(auditRows.length))})</div>
+          <div class="small fw-semibold mb-1">${escapeHtml(t('pages.drawerPage.approvalAuditHeader', { count: String(auditRows.length) }))}</div>
           ${auditHtml}
         </div>
         <div class="mb-2" data-manifest-crypto-signatures>
-          <div class="small fw-semibold mb-1">Cryptographic signatures (${escapeHtml(String(cryptoRows.filter((s) => !s.revoked && s.valid).length))} valid of ${escapeHtml(String(cryptoRows.length))})</div>
+          <div class="small fw-semibold mb-1">${escapeHtml(t('pages.drawerPage.cryptoSignaturesHeader', { valid: String(cryptoRows.filter((s) => !s.revoked && s.valid).length), total: String(cryptoRows.length) }))}</div>
           ${cryptoHtml}
         </div>
         <div class="d-flex flex-wrap gap-1">
-          ${pdf ? `<a class="btn btn-sm btn-outline-primary" href="${escapeHtml(manifestPdfUrl(manifest.id, true))}" data-drawer-manifest-pdf="${escapeHtml(manifest.id)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Download PDF</a>` : ''}
-          <a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(manifestBundleUrl(manifest.id))}" data-drawer-manifest-bundle="${escapeHtml(manifest.id)}"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>Export bundle</a>
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-manifest-verify="${escapeHtml(manifest.id)}"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Verify</button>
-          ${(active && perms.canSign) ? `<button type="button" class="btn btn-sm btn-success" data-drawer-manifest-sign="${escapeHtml(manifest.id)}"><i class="bi bi-key me-1" aria-hidden="true"></i>Sign manifest</button>` : ''}
-          ${(active && !pdf && perms.canManage && !cryptoRows.length) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-drawer-manifest-attach-pdf="${escapeHtml(manifest.id)}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>Attach PDF</button>` : ''}
-          ${(active && perms.canManage) ? `<button type="button" class="btn btn-sm btn-outline-danger" data-drawer-manifest-revoke="${escapeHtml(manifest.id)}"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Revoke</button>` : ''}
+          ${pdf ? `<a class="btn btn-sm btn-outline-primary" href="${escapeHtml(manifestPdfUrl(manifest.id, true))}" data-drawer-manifest-pdf="${escapeHtml(manifest.id)}"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.downloadPdf'))}</a>` : ''}
+          <a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(manifestBundleUrl(manifest.id))}" data-drawer-manifest-bundle="${escapeHtml(manifest.id)}"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.exportBundle'))}</a>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-manifest-verify="${escapeHtml(manifest.id)}"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.verify'))}</button>
+          ${(active && perms.canSign) ? `<button type="button" class="btn btn-sm btn-success" data-drawer-manifest-sign="${escapeHtml(manifest.id)}"><i class="bi bi-key me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.signManifest'))}</button>` : ''}
+          ${(active && !pdf && perms.canManage && !cryptoRows.length) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-drawer-manifest-attach-pdf="${escapeHtml(manifest.id)}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.attachPdf'))}</button>` : ''}
+          ${(active && perms.canManage) ? `<button type="button" class="btn btn-sm btn-outline-danger" data-drawer-manifest-revoke="${escapeHtml(manifest.id)}"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.revoke'))}</button>` : ''}
         </div>
       </article>`;
     }).join('');
@@ -247,18 +258,18 @@ export async function renderDrawerPagePage(navCtx) {
   const openCreateManifestModal = () => {
     const eligible = eligibleManifestRevisions();
     if (!eligible.length) {
-      toast('Approve or publish a revision before creating a snapshot manifest.', { type: 'warning', title: 'Snapshot manifest' });
+      toast(t('pages.drawerPage.manifestApproveWarningToast'), { type: 'warning', title: t('pages.drawerPage.manifestToastTitle') });
       return;
     }
     openDrawerModal({
-      title: 'Create snapshot manifest',
-      submitLabel: 'Create manifest',
-      bodyHtml: `<p class="small text-body-secondary">The immutable manifest pins the revision source hash, attachment hashes, workflow/approval events and optional PDF snapshot hash. Approval audit signatures are recorded automatically; cryptographic signing is a separate optional step.</p>
-        <label class="form-label fw-semibold" for="drawer-manifest-revision">Revision</label>
-        <select class="form-select mb-2" id="drawer-manifest-revision" required>${eligible.map((r) => `<option value="${escapeHtml(r.id)}">Revision ${escapeHtml(String(r.revisionNumber))} - ${escapeHtml(r.status)} - ${escapeHtml(r.title || '')}</option>`).join('')}</select>
-        <label class="form-label fw-semibold" for="drawer-manifest-pdf">PDF snapshot (optional)</label>
+      title: t('pages.drawerPage.createManifestTitle'),
+      submitLabel: t('pages.drawerPage.createManifestSubmit'),
+      bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.createManifestIntro'))}</p>
+        <label class="form-label fw-semibold" for="drawer-manifest-revision">${escapeHtml(t('pages.drawerPage.revisionLabel'))}</label>
+        <select class="form-select mb-2" id="drawer-manifest-revision" required>${eligible.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(t('pages.drawerPage.revisionOption', { number: String(r.revisionNumber), status: r.status, title: r.title || '' }))}</option>`).join('')}</select>
+        <label class="form-label fw-semibold" for="drawer-manifest-pdf">${escapeHtml(t('pages.drawerPage.pdfSnapshotOptionalLabel'))}</label>
         <input class="form-control" type="file" id="drawer-manifest-pdf" name="pdf" accept="application/pdf,.pdf">
-        <div class="form-text">Generate it with Print / PDF first if needed. The file is stored as an immutable content-addressed blob and its SHA-256 is bound into the manifest. Attach the PDF now or later before adding cryptographic signatures.</div>`,
+        <div class="form-text">${escapeHtml(t('pages.drawerPage.pdfSnapshotHelp'))}</div>`,
       onSubmit: async (form) => {
         const revisionId = form.querySelector('#drawer-manifest-revision').value;
         const file = form.querySelector('#drawer-manifest-pdf').files?.[0] || null;
@@ -268,7 +279,7 @@ export async function renderDrawerPagePage(navCtx) {
           payload.pdfFilename = file.name || 'snapshot.pdf';
         }
         const created = await dataSource.createDrawerManifest(id, payload);
-        toast('Snapshot manifest created and PDF snapshot bound.' , { type: 'success', title: 'Snapshot manifest' });
+        toast(t('pages.drawerPage.manifestCreatedToast'), { type: 'success', title: t('pages.drawerPage.manifestToastTitle') });
         await loadManifests();
         return created;
       },
@@ -277,17 +288,17 @@ export async function renderDrawerPagePage(navCtx) {
 
   const openAttachPdfModal = (manifestId) => {
     openDrawerModal({
-      title: 'Attach PDF snapshot',
-      submitLabel: 'Attach PDF',
-      bodyHtml: `<p class="small text-body-secondary">Attach the browser-printed PDF snapshot to this manifest. Its SHA-256 and size are bound into the manifest hash and approval audit signatures are refreshed. PDFs must be attached before cryptographic signatures.</p>
-        <label class="form-label fw-semibold" for="drawer-manifest-attach-pdf">PDF snapshot</label>
+      title: t('pages.drawerPage.attachPdfTitle'),
+      submitLabel: t('pages.drawerPage.attachPdf'),
+      bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.attachPdfIntro'))}</p>
+        <label class="form-label fw-semibold" for="drawer-manifest-attach-pdf">${escapeHtml(t('pages.drawerPage.pdfSnapshotLabel'))}</label>
         <input class="form-control" type="file" id="drawer-manifest-attach-pdf" name="pdf" accept="application/pdf,.pdf">`,
       onSubmit: async (form) => {
         const file = form.querySelector('#drawer-manifest-attach-pdf').files?.[0] || null;
-        if (!file) throw new Error('Choose a PDF snapshot to attach.');
+        if (!file) throw new Error(t('pages.drawerPage.choosePdfError'));
         const payload = { pdfBase64: await fileToBase64(file), pdfFilename: file.name || 'snapshot.pdf' };
         const updated = await dataSource.attachDrawerManifestPdf(manifestId, payload);
-        toast('PDF snapshot attached to manifest.', { type: 'success', title: 'Snapshot manifest' });
+        toast(t('pages.drawerPage.pdfAttachedToast'), { type: 'success', title: t('pages.drawerPage.manifestToastTitle') });
         await loadManifests();
         return updated;
       },
@@ -296,17 +307,17 @@ export async function renderDrawerPagePage(navCtx) {
 
   const openSignManifestModal = (manifest) => {
     openDrawerModal({
-      title: 'Add cryptographic signature',
-      submitLabel: 'Sign manifest',
-      bodyHtml: `<p class="small text-body-secondary">A browser-generated ECDSA P-256 (Web Crypto) key signs the lowercase hex manifest hash. This is distinct from the approval audit signatures, which only record approved identity, role and time.</p>
-        ${renderAlert({ tone: "info", icon: null, className: "mb-2", contentHtml: `Manifest hash: <span class="tt-mono">${escapeHtml(manifest.hash || '')}</span>` })}
-        <label class="form-label fw-semibold" for="drawer-manifest-key-label">Signing key label</label>
-        <input class="form-control" id="drawer-manifest-key-label" maxlength="100" value="Browser signing key">`,
+      title: t('pages.drawerPage.signModalTitle'),
+      submitLabel: t('pages.drawerPage.signManifest'),
+      bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.signModalIntro'))}</p>
+        ${renderAlert({ tone: "info", icon: null, className: "mb-2", contentHtml: `${escapeHtml(t('pages.drawerPage.manifestHashPrefix'))} <span class="tt-mono">${escapeHtml(manifest.hash || '')}</span>` })}
+        <label class="form-label fw-semibold" for="drawer-manifest-key-label">${escapeHtml(t('pages.drawerPage.signingKeyLabel'))}</label>
+        <input class="form-control" id="drawer-manifest-key-label" maxlength="100" value="${escapeHtml(t('pages.drawerPage.browserSigningKey'))}">`,
       onSubmit: async (form) => {
-        const keyLabel = form.querySelector('#drawer-manifest-key-label').value.trim() || 'Browser signing key';
+        const keyLabel = form.querySelector('#drawer-manifest-key-label').value.trim() || t('pages.drawerPage.browserSigningKey');
         const signaturePayload = await signManifestHash(manifest.hash);
         const signed = await dataSource.addDrawerManifestSignature(manifest.id, { ...signaturePayload, keyLabel });
-        toast('Detached ES256 signature stored.', { type: 'success', title: 'Cryptographic signature' });
+        toast(t('pages.drawerPage.signatureStoredToast'), { type: 'success', title: t('pages.drawerPage.cryptoSignatureTitle') });
         await loadManifests();
         return signed;
       },
@@ -319,19 +330,19 @@ export async function renderDrawerPagePage(navCtx) {
   const commentsCount = shell.contentEl.querySelector('[data-drawer-comment-count]');
 
   const renderCommentThread = (root, replies) => {
-    const statusBadge = root.isResolved ? badge('Resolved', 'success', 'bi-check2-circle') : badge('Open', 'warning', 'bi-chat-left-text');
-    const anchor = root.anchor ? `<div class="small mb-1">${renderChip({ contentHtml: `<i class="bi bi-quote" aria-hidden="true"></i>${escapeHtml(root.anchor.quote || '')}` })} ${root.orphaned ? badge('Anchor orphaned by edit', 'warning', 'bi-exclamation-triangle') : badge('Inline anchor', 'info', 'bi-link-45deg')}</div>` : '';
+    const statusBadge = root.isResolved ? badge(t('domain.incident.status.resolved'), 'success', 'bi-check2-circle') : badge(t('domain.improvement.action.open'), 'warning', 'bi-chat-left-text');
+    const anchor = root.anchor ? `<div class="small mb-1">${renderChip({ contentHtml: `<i class="bi bi-quote" aria-hidden="true"></i>${escapeHtml(root.anchor.quote || '')}` })} ${root.orphaned ? badge(t('pages.drawerPage.anchorOrphanedBadge'), 'warning', 'bi-exclamation-triangle') : badge(t('pages.drawerPage.inlineAnchorBadge'), 'info', 'bi-link-45deg')}</div>` : '';
     const actions = [];
-    if (commentsState.permissions?.canComment && !root.isResolved && !data.drawer.archived) actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reply="${escapeHtml(root.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>Reply</button>`);
+    if (commentsState.permissions?.canComment && !root.isResolved && !data.drawer.archived) actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reply="${escapeHtml(root.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.replyAction'))}</button>`);
     if (commentsState.permissions?.canResolve && !data.drawer.archived) actions.push(root.isResolved
-      ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reopen="${escapeHtml(root.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reopen</button>`
-      : `<button type="button" class="btn btn-sm btn-success" data-drawer-comment-resolve="${escapeHtml(root.id)}"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Resolve</button>`);
+      ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reopen="${escapeHtml(root.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionReopen'))}</button>`
+      : `<button type="button" class="btn btn-sm btn-success" data-drawer-comment-resolve="${escapeHtml(root.id)}"><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionResolve'))}</button>`);
     const replyHtml = replies.map((reply) => `<div class="tt-drawer-comment-reply border-start ps-2 ms-2 mt-2" data-drawer-comment="${escapeHtml(reply.id)}">
-      <div class="small fw-semibold">${escapeHtml(reply.authorName || 'Unknown')} <span class="text-body-secondary fw-normal">${escapeHtml(String(reply.createdAt || '').slice(0, 16).replace('T', ' '))}</span></div>
+      <div class="small fw-semibold">${escapeHtml(reply.authorName || t('pages.problemDetail.unknown'))} <span class="text-body-secondary fw-normal">${escapeHtml(String(reply.createdAt || '').slice(0, 16).replace('T', ' '))}</span></div>
       <div class="small">${escapeHtml(reply.body || '')}</div>
     </div>`).join('');
     return `<article class="tt-drawer-comment mb-3 pb-3 border-bottom" data-drawer-comment="${escapeHtml(root.id)}"${root.isResolved ? ' data-comment-resolved="1"' : ''}>
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong class="small">${escapeHtml(root.authorName || 'Unknown')}</strong>${statusBadge}${root.isInline ? badge('Inline', 'info', 'bi-quote') : ''}<span class="small text-body-secondary">${escapeHtml(String(root.createdAt || '').slice(0, 16).replace('T', ' '))}</span></div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong class="small">${escapeHtml(root.authorName || t('pages.problemDetail.unknown'))}</strong>${statusBadge}${root.isInline ? badge(t('pages.drawerPage.inlineBadge'), 'info', 'bi-quote') : ''}<span class="small text-body-secondary">${escapeHtml(String(root.createdAt || '').slice(0, 16).replace('T', ' '))}</span></div>
       ${anchor}
       <div class="small mb-2">${escapeHtml(root.body || '')}</div>
       <div class="d-flex flex-wrap gap-1">${actions.join(' ')}</div>
@@ -351,21 +362,25 @@ export async function renderDrawerPagePage(navCtx) {
     if (commentsCount) commentsCount.textContent = String(comments.length);
     const perms = commentsState.permissions || {};
     commentsToolbar.innerHTML = perms.canComment && !data.drawer.archived
-      ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-comment-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add page comment</button><button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-inline><i class="bi bi-quote me-1" aria-hidden="true"></i>Comment on selection</button></div>`
+      ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-comment-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.addPageComment'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-inline><i class="bi bi-quote me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.commentOnSelection'))}</button></div>`
       : '';
     commentsHost.innerHTML = roots.length
       ? roots.map((root) => renderCommentThread(root, repliesByParent.get(root.id) || [])).join('')
-      : '<div class="small text-body-secondary">No comments yet. Add a page comment or select text in the article to start an inline thread.</div>';
+      : `<div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.noComments'))}</div>`;
   };
 
   const openCommentEditor = (mode, parentId = '') => {
-    const labels = { new: 'Add page comment', reply: 'Reply to comment', inline: 'Comment on selected text' };
+    const labels = {
+      new: t('pages.drawerPage.addPageComment'),
+      reply: t('pages.drawerPage.replyToComment'),
+      inline: t('pages.drawerPage.commentOnSelectedText'),
+    };
     let payload = { body: '' };
     if (mode === 'inline') {
       const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
       const quote = selection ? String(selection).trim() : '';
       if (!quote) {
-        toast('Select text in the document article first, then choose Comment on selection.', { type: 'warning', title: 'Select text' });
+        toast(t('pages.drawerPage.selectTextFirst'), { type: 'warning', title: t('pages.drawerPage.selectTextTitle') });
         return;
       }
       const markdown = String(revision?.markdown || '');
@@ -378,18 +393,18 @@ export async function renderDrawerPagePage(navCtx) {
       payload = { body: '', parentId };
     }
     openDrawerModal({
-      title: labels[mode] || 'Comment',
-      submitLabel: mode === 'reply' ? 'Post reply' : 'Post comment',
-      bodyHtml: `${mode === 'inline' ? renderAlert({ tone: "info", icon: "bi-quote", contentHtml: `Anchored text: "${escapeHtml(payload.anchor.quote)}"` }) : ''}
-        <label class="form-label fw-semibold" for="drawer-comment-body">Comment</label>
+      title: labels[mode] || t('pages.drawerPage.commentLabel'),
+      submitLabel: mode === 'reply' ? t('pages.drawerPage.postReply') : t('pages.drawerPage.postComment'),
+      bodyHtml: `${mode === 'inline' ? renderAlert({ tone: "info", icon: "bi-quote", contentHtml: escapeHtml(t('pages.drawerPage.anchoredText', { quote: payload.anchor.quote })) }) : ''}
+        <label class="form-label fw-semibold" for="drawer-comment-body">${escapeHtml(t('pages.drawerPage.commentLabel'))}</label>
         <textarea class="form-control" id="drawer-comment-body" rows="4" maxlength="4000" required></textarea>
-        <div class="form-text">Comments are stored separately from the immutable Markdown revisions and are visible with the page review workflow.</div>`,
+        <div class="form-text">${escapeHtml(t('pages.drawerPage.commentHelp'))}</div>`,
       onSubmit: async (form) => {
         const body = form.querySelector('#drawer-comment-body').value.trim();
-        if (!body) throw new Error('Enter a comment.');
+        if (!body) throw new Error(t('pages.drawerPage.commentRequired'));
         payload.body = body;
         const created = await dataSource.createDrawerComment(id, payload);
-        toast(mode === 'inline' ? 'Inline comment added.' : mode === 'reply' ? 'Reply posted.' : 'Comment added.', { type: 'success' });
+        toast(mode === 'inline' ? t('pages.drawerPage.inlineCommentAddedToast') : mode === 'reply' ? t('pages.drawerPage.replyPostedToast') : t('pages.drawerPage.commentAddedToast'), { type: 'success' });
         await loadComments();
         return created;
       },
@@ -409,7 +424,7 @@ export async function renderDrawerPagePage(navCtx) {
       renderComments();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      commentsHost.innerHTML = '<div class="small text-body-secondary">Comments are not available for this page view.</div>';
+      commentsHost.innerHTML = `<div class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.commentsUnavailable'))}</div>`;
     }
   };
 
@@ -428,10 +443,10 @@ export async function renderDrawerPagePage(navCtx) {
       try {
         const result = await dataSource.verifyDrawerManifest(verifyBtn.dataset.drawerManifestVerify);
         const valid = Boolean(result?.verification?.valid);
-        toast(valid ? 'Manifest content, revision source, PDF hash and signatures verified.' : 'Manifest verification failed. Review the issues in the signed snapshots card.', { type: valid ? 'success' : 'danger', title: 'Manifest verification' });
+        toast(valid ? t('pages.drawerPage.manifestVerifiedToast') : t('pages.drawerPage.manifestVerifyFailedToast'), { type: valid ? 'success' : 'danger', title: t('pages.drawerPage.manifestVerificationTitle') });
         await loadManifests();
       } catch (error) {
-        toast(error.message || 'Unable to verify manifest.', { type: 'danger', title: 'Manifest verification' });
+        toast(error.message || t('pages.drawerPage.verifyManifestFailed'), { type: 'danger', title: t('pages.drawerPage.manifestVerificationTitle') });
       }
       return;
     }
@@ -439,14 +454,14 @@ export async function renderDrawerPagePage(navCtx) {
     if (revokeBtn) {
       const manifestId = revokeBtn.dataset.drawerManifestRevoke;
       openDrawerModal({
-        title: 'Revoke snapshot manifest',
-        submitLabel: 'Revoke manifest',
-        bodyHtml: '<p class="small text-body-secondary">Revocation keeps the immutable manifest and audit trail but marks it inactive and failed verification. Enter the reason.</p><label class="form-label fw-semibold" for="drawer-manifest-revoke-reason">Revocation reason</label><textarea class="form-control" id="drawer-manifest-revoke-reason" rows="3" maxlength="500" required></textarea>',
+        title: t('pages.drawerPage.revokeManifestTitle'),
+        submitLabel: t('pages.drawerPage.revokeManifestSubmit'),
+        bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.revokeManifestIntro'))}</p><label class="form-label fw-semibold" for="drawer-manifest-revoke-reason">${escapeHtml(t('pages.drawerPage.revocationReasonLabel'))}</label><textarea class="form-control" id="drawer-manifest-revoke-reason" rows="3" maxlength="500" required></textarea>`,
         onSubmit: async (form) => {
           const reason = form.querySelector('#drawer-manifest-revoke-reason').value.trim();
-          if (reason.length < 3) throw new Error('Enter a short revocation reason.');
+          if (reason.length < 3) throw new Error(t('pages.drawerPage.revokeReasonRequired'));
           const revoked = await dataSource.revokeDrawerManifest(manifestId, { reason });
-          toast('Snapshot manifest revoked.', { type: 'success', title: 'Snapshot manifest' });
+          toast(t('pages.drawerPage.manifestRevokedToast'), { type: 'success', title: t('pages.drawerPage.manifestToastTitle') });
           await loadManifests();
           return revoked;
         },
@@ -458,14 +473,14 @@ export async function renderDrawerPagePage(navCtx) {
       const manifestId = revokeSigBtn.closest('[data-drawer-manifest]')?.dataset.drawerManifest || '';
       const signatureId = revokeSigBtn.dataset.drawerManifestRevokeSignature;
       openDrawerModal({
-        title: 'Revoke cryptographic signature',
-        submitLabel: 'Revoke signature',
-        bodyHtml: '<p class="small text-body-secondary">The signature remains in the audit record as revoked; active signatures continue to verify independently.</p><label class="form-label fw-semibold" for="drawer-manifest-sig-revoke-reason">Revocation reason</label><textarea class="form-control" id="drawer-manifest-sig-revoke-reason" rows="3" maxlength="500" required></textarea>',
+        title: t('pages.drawerPage.revokeCryptoTitle'),
+        submitLabel: t('pages.drawerPage.revokeSignatureButton'),
+        bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.drawerPage.revokeCryptoIntro'))}</p><label class="form-label fw-semibold" for="drawer-manifest-sig-revoke-reason">${escapeHtml(t('pages.drawerPage.revocationReasonLabel'))}</label><textarea class="form-control" id="drawer-manifest-sig-revoke-reason" rows="3" maxlength="500" required></textarea>`,
         onSubmit: async (form) => {
           const reason = form.querySelector('#drawer-manifest-sig-revoke-reason').value.trim();
-          if (reason.length < 3) throw new Error('Enter a short revocation reason.');
+          if (reason.length < 3) throw new Error(t('pages.drawerPage.revokeReasonRequired'));
           const revoked = await dataSource.revokeDrawerManifestSignature(manifestId, signatureId, { reason });
-          toast('Cryptographic signature revoked.', { type: 'success', title: 'Snapshot manifest' });
+          toast(t('pages.drawerPage.signatureRevokedToast'), { type: 'success', title: t('pages.drawerPage.manifestToastTitle') });
           await loadManifests();
           return revoked;
         },
@@ -478,12 +493,12 @@ export async function renderDrawerPagePage(navCtx) {
     if (reply) { openCommentEditor('reply', reply.dataset.drawerCommentReply); return; }
     const resolve = event.target.closest('[data-drawer-comment-resolve]');
     if (resolve) {
-      try { await dataSource.resolveDrawerComment(resolve.dataset.drawerCommentResolve); toast('Thread resolved.', { type: 'success' }); await loadComments(); } catch (error) { toast(error.message || 'Unable to resolve thread.', { type: 'danger' }); }
+      try { await dataSource.resolveDrawerComment(resolve.dataset.drawerCommentResolve); toast(t('pages.drawerPage.threadResolvedToast'), { type: 'success' }); await loadComments(); } catch (error) { toast(error.message || t('pages.drawerPage.resolveThreadFailed'), { type: 'danger' }); }
       return;
     }
     const reopen = event.target.closest('[data-drawer-comment-reopen]');
     if (reopen) {
-      try { await dataSource.reopenDrawerComment(reopen.dataset.drawerCommentReopen); toast('Thread reopened.', { type: 'success' }); await loadComments(); } catch (error) { toast(error.message || 'Unable to reopen thread.', { type: 'danger' }); }
+      try { await dataSource.reopenDrawerComment(reopen.dataset.drawerCommentReopen); toast(t('pages.drawerPage.threadReopenedToast'), { type: 'success' }); await loadComments(); } catch (error) { toast(error.message || t('pages.drawerPage.reopenThreadFailed'), { type: 'danger' }); }
     }
   });
 
@@ -494,14 +509,14 @@ export async function renderDrawerPagePage(navCtx) {
       if (action === 'approve' || action === 'reject') {
         const isReject = action === 'reject';
         openDrawerModal({
-          title: isReject ? 'Request changes' : 'Approve revision',
-          submitLabel: isReject ? 'Request changes' : 'Approve',
-          bodyHtml: `<p class="small text-body-secondary">${isReject ? 'Tell the author what needs to change before this revision can be approved.' : 'Approval is recorded against this exact revision hash.'}</p><label class="form-label fw-semibold" for="drawer-workflow-note">${isReject ? 'Reason' : 'Approval note (optional)'}</label><textarea class="form-control" id="drawer-workflow-note" rows="3" maxlength="2000"${isReject ? ' required' : ''}></textarea>`,
+          title: isReject ? t('pages.drawerPage.requestChanges') : t('pages.drawerPage.approveRevisionTitle'),
+          submitLabel: isReject ? t('pages.drawerPage.requestChanges') : t('pages.drawerPage.approve'),
+          bodyHtml: `<p class="small text-body-secondary">${isReject ? escapeHtml(t('pages.drawerPage.rejectIntro')) : escapeHtml(t('pages.drawerPage.approveIntro'))}</p><label class="form-label fw-semibold" for="drawer-workflow-note">${isReject ? escapeHtml(t('pages.drawerPage.reasonLabel')) : escapeHtml(t('pages.drawerPage.approvalNoteOptionalLabel'))}</label><textarea class="form-control" id="drawer-workflow-note" rows="3" maxlength="2000"${isReject ? ' required' : ''}></textarea>`,
           onSubmit: async (form) => {
             const note = form.querySelector('#drawer-workflow-note').value.trim();
-            if (isReject && note.length < 3) throw new Error('Enter a short reason for requesting changes.');
+            if (isReject && note.length < 3) throw new Error(t('pages.drawerPage.requestChangesReasonRequired'));
             await dataSource.drawerWorkflow(id, { action, revisionId: revision?.id || '', note });
-            toast(workflowLabel[action], { type: 'success', title: 'Workflow' });
+            toast(workflowLabel[action], { type: 'success', title: t('pages.drawerPage.workflowTitle') });
             location.reload();
             return true;
           },

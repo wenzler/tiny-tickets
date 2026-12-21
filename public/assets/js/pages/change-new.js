@@ -9,42 +9,47 @@ import { renderDecoration } from '../ui/decoration.js';
 import { changeStatusBadge, changeWindowTypeBadge } from '../ui/decorators/changes.js';
 import { renderAlert, renderCardHead } from '../ui/components.js';
 import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderChangeNewPage(navCtx) {
+  const approvedLabel = `<strong>${escapeHtml(t('pages.changeNew.approved'))}</strong>`;
+  const inProgressLabel = `<strong>${escapeHtml(t('pages.changeNew.inProgress'))}</strong>`;
+  const coordinatorCode = `<strong>${escapeHtml('app:tiny_tickets:change_coordinator')}</strong>`;
+  const managerCode = `<strong>${escapeHtml('app:tiny_tickets:change_manager')}</strong>`;
   const asideHtml = `
     <div class="tt-card mb-4">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-check2-circle" aria-hidden="true"></i>Approval procedure` })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-check2-circle" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.approvalProcedure'))}` })}
       <div class="tt-card-body pt-0">
         <div class="tt-info-list">
-          <div class="d-flex gap-2"><i class="bi bi-1-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Draft</div><div class="small text-body-secondary">Prepare the change and submit it for approval when complete.</div></div></div>
-          <div class="d-flex gap-2"><i class="bi bi-2-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Change manager approval</div><div class="small text-body-secondary">A <strong>change manager</strong> approves or rejects the submitted change. Creators cannot approve their own change unless they are the only eligible change manager (audited self-approval); strict four-eyes workspaces always require another change manager.</div></div></div>
-          <div class="d-flex gap-2"><i class="bi bi-3-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Implementation</div><div class="small text-body-secondary">Approved changes move to Current when implementation starts and to Past when completed, failed/rolled back or cancelled.</div></div></div>
+          <div class="d-flex gap-2"><i class="bi bi-1-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">${escapeHtml(t('domain.change.status.draft'))}</div><div class="small text-body-secondary">${escapeHtml(t('pages.changeNew.stepDraftDesc'))}</div></div></div>
+          <div class="d-flex gap-2"><i class="bi bi-2-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">${escapeHtml(t('pages.changeNew.stepManagerTitle'))}</div><div class="small text-body-secondary">${escapeHtml(t('pages.changeNew.stepManagerDesc', { manager: t('pages.changeNew.changeManager') }))}</div></div></div>
+          <div class="d-flex gap-2"><i class="bi bi-3-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">${escapeHtml(t('pages.changeNew.stepImplementationTitle'))}</div><div class="small text-body-secondary">${escapeHtml(t('pages.changeNew.stepImplementationDesc'))}</div></div></div>
         </div>
-        ${renderAlert({ tone: "info", icon: "bi-people", className: "mt-3 mb-0", contentHtml: `Rejected changes can be edited and resubmitted; editing returns them to draft.` })}
+        ${renderAlert({ tone: "info", icon: "bi-people", className: "mt-3 mb-0", contentHtml: `${escapeHtml(t('pages.changeNew.rejectedNote'))}` })}
       </div>
     </div>
     <div class="tt-card mb-4">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collision handling` })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.collisionHandlingTitle'))}` })}
       <div class="tt-card-body pt-0">
-        <p class="small text-body-secondary">Tiny Tickets checks every change against other <strong>approved</strong> and <strong>in-progress</strong> changes that affect the same CIs.</p>
+        <p class="small text-body-secondary">${t('pages.changeNew.collisionIntro', { approved: approvedLabel, inProgress: inProgressLabel })}</p>
         <ul class="small text-body-secondary mb-0">
-          <li>Overlapping planned windows on a shared CI block approval.</li>
-          <li>An in-progress change on a shared CI blocks approval and start of another change, regardless of its window.</li>
-          <li>Draft and submitted changes show collision warnings so the schedule or CIs can be adjusted before approval.</li>
+          <li>${escapeHtml(t('pages.changeNew.collisionBulletOverlap'))}</li>
+          <li>${escapeHtml(t('pages.changeNew.collisionBulletInProgress'))}</li>
+          <li>${escapeHtml(t('pages.changeNew.collisionBulletWarnings'))}</li>
         </ul>
       </div>
     </div>
     <div class="tt-card">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-eye" aria-hidden="true"></i>Who sees what` })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-eye" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.whoSeesWhatTitle'))}` })}
       <div class="tt-card-body pt-0">
-        <p class="small text-body-secondary mb-0">Change roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators see all changes in full. CI owners see basic information once a change is approved — limited to their own CIs, without implementation plans, approvals or audit data.</p>
+        <p class="small text-body-secondary mb-0">${t('pages.changeNew.whoSeesWhatDesc', { coordinator: coordinatorCode, manager: managerCode })}</p>
       </div>
     </div>`;
   const screen = createFormScreen({
     path: '/changes',
-    title: 'New change request',
-    subtitle: 'Describe the change, its schedule and affected CIs. The change is saved as a draft and must be submitted for change manager approval.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to changes</a>',
+    title: t('pages.changeNew.title'),
+    subtitle: t('pages.changeNew.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.backToChanges'))}</a>`,
     beforeHtml: '<div id="change-template-picker" class="mb-4"></div>',
     asideHtml,
     formCardId: 'new-change-card',
@@ -54,19 +59,19 @@ export async function renderChangeNewPage(navCtx) {
   let activeTemplateId = '';
   const renderer = await mountFormScreen(screen, navCtx, {
     formName: 'change',
-    errorTitle: 'Unable to load the change form',
+    errorTitle: t('pages.changeNew.formLoadError'),
     formOptions: {
       context: {},
-      submitLabel: 'Create draft change',
-      busyLabel: 'Creating draft…',
+      submitLabel: t('pages.changeNew.submit'),
+      busyLabel: t('pages.changeNew.busy'),
       onValuesChange: () => scheduleCalendar(),
       onSubmit: async (values) => {
         const payload = activeTemplateId ? { ...values, templateId: activeTemplateId } : values;
         const created = await dataSource.createChange(payload);
         const message = created.status === 'approved'
-          ? `${created.reference} was created and pre-approved by its standard change template.`
-          : `${created.reference} was created as a draft. Submit it for approval when ready.`;
-        toast(message, { type: 'success', title: 'Change created' });
+          ? t('pages.changeNew.createdPreApprovedToast', { reference: created.reference })
+          : t('pages.changeNew.createdDraftToast', { reference: created.reference });
+        toast(message, { type: 'success', title: t('pages.changeNew.createdTitle') });
         window.location.hash = `#/changes/${encodeURIComponent(created.id)}`;
         return created;
       },
@@ -101,7 +106,7 @@ export async function renderChangeNewPage(navCtx) {
     const assetList = (store.state.meta.assets || []).filter((a) => (current.assetIds || []).includes(a.id)).map((a) => a.name);
     const vars = {
       date: new Date().toISOString().slice(0, 10),
-      service: assetList.length ? assetList.join(', ') : 'Affected service',
+      service: assetList.length ? assetList.join(', ') : t('pages.changeNew.affectedService'),
       title: current.title || tpl.titleTemplate || '',
     };
     const patch = {
@@ -124,7 +129,11 @@ export async function renderChangeNewPage(navCtx) {
     renderer.setValues(patch);
     const notice = shell.app.querySelector('#change-template-notice');
     if (notice) {
-      notice.innerHTML = `<i class="bi ${tpl.preApproved ? 'bi-shield-check' : 'bi-file-earmark-text'} me-1" aria-hidden="true"></i><strong>${escapeHtml(tpl.name)}</strong> v${escapeHtml(String(tpl.version || 1))} applied.${tpl.preApproved ? ' This standard change is pre-approved; it is created approved unless the window falls in a change freeze.' : ' Review and edit the prefilled content before saving.'}${window ? ` Planned window set to ${escapeHtml(window.start.replace('T', ' '))}–${escapeHtml(window.end.slice(11))} UTC.` : ''}`;
+      const note = tpl.preApproved ? t('pages.changeNew.templatePreApprovedNote') : t('pages.changeNew.templateReviewNote');
+      const windowNote = window
+        ? ` ${escapeHtml(t('pages.changeNew.templateWindowNote', { start: window.start.replace('T', ' '), end: window.end.slice(11) }))}`
+        : '';
+      notice.innerHTML = `<i class="bi ${tpl.preApproved ? 'bi-shield-check' : 'bi-file-earmark-text'} me-1" aria-hidden="true"></i><strong>${escapeHtml(tpl.name)}</strong> ${escapeHtml(t('pages.changeNew.templateApplied', { version: String(tpl.version || 1) }))} ${escapeHtml(note)}${windowNote}`;
     }
     scheduleCalendar();
   }
@@ -143,14 +152,14 @@ export async function renderChangeNewPage(navCtx) {
         <div class="tt-card-body">
           <div class="row g-3 align-items-end">
             <div class="col-md-7">
-              <label class="form-label tt-label" for="change-template-select"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Start from a change template</label>
+              <label class="form-label tt-label" for="change-template-select"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.templatePickerLabel'))}</label>
               <select class="form-select" id="change-template-select">
-                <option value="">Blank change request</option>
-                ${templates.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}${t.preApproved ? ' · pre-approved standard' : ''}</option>`).join('')}
+                <option value="">${escapeHtml(t('pages.changeNew.blankChangeOption'))}</option>
+                ${templates.map((tpl) => `<option value="${escapeHtml(tpl.id)}">${escapeHtml(tpl.name)}${tpl.preApproved ? escapeHtml(t('pages.changeNew.preApprovedStandardSuffix')) : ''}</option>`).join('')}
               </select>
             </div>
             <div class="col-md-5">
-              <div class="form-text mb-0">Templates prefill classification, plans and an optional weekly UTC window. You can still edit every field.</div>
+              <div class="form-text mb-0">${escapeHtml(t('pages.changeNew.templatePickerHelp'))}</div>
             </div>
           </div>
           <div class="small mt-3 d-none" id="change-template-notice" role="status"></div>
@@ -159,7 +168,7 @@ export async function renderChangeNewPage(navCtx) {
     const select = picker.querySelector('#change-template-select');
     const notice = picker.querySelector('#change-template-notice');
     select.addEventListener('change', () => {
-      const tpl = templates.find((t) => t.id === select.value);
+      const tpl = templates.find((item) => item.id === select.value);
       if (notice) notice.classList.toggle('d-none', !tpl);
       if (tpl) applyTemplate(tpl);
       else { activeTemplateId = ''; if (notice) notice.classList.add('d-none'); }
@@ -170,7 +179,7 @@ export async function renderChangeNewPage(navCtx) {
   // Calendar day/week strip showing nearby changes to help pick a collision-free window.
   const calCard = document.createElement('div');
   calCard.className = 'tt-card mb-4';
-  calCard.innerHTML = '${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>Nearby change calendar` })}<div class="tt-card-body pt-0" data-change-calendar><span class="small text-body-secondary">Pick a planned start to load nearby changes.</span></div>';
+  calCard.innerHTML = `${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>${escapeHtml(t('pages.changeNew.nearbyCalendar'))}` })}<div class="tt-card-body pt-0" data-change-calendar><span class="small text-body-secondary">${escapeHtml(t('pages.changeNew.calendarHint'))}</span></div>`;
   const rightCol = shell.app.querySelector('.col-xl-4');
   if (rightCol) rightCol.insertBefore(calCard, rightCol.firstChild);
   const calHost = calCard.querySelector('[data-change-calendar]');
@@ -194,14 +203,14 @@ export async function renderChangeNewPage(navCtx) {
         const dayChanges = changes.filter((c) => c.plannedStart.slice(0, 10) <= day && c.plannedEnd.slice(0, 10) >= day);
         const dayWindows = windows.filter((w) => w.start.slice(0, 10) <= day && w.end.slice(0, 10) >= day);
         const blocked = dayWindows.some((w) => w.type === 'freeze');
-        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? ' · planned start' : ''}</div>${dayWindows.map((w) => `<div class="small mb-1">${renderDecoration(changeWindowTypeBadge(w.type))} <span class="${w.type === 'freeze' ? 'text-danger' : 'text-body-secondary'}">${escapeHtml(w.name)}</span></div>`).join('')}${dayChanges.length ? dayChanges.map((c) => {
+        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? escapeHtml(t('pages.changeNew.plannedStartSuffix')) : ''}</div>${dayWindows.map((w) => `<div class="small mb-1">${renderDecoration(changeWindowTypeBadge(w.type))} <span class="${w.type === 'freeze' ? 'text-danger' : 'text-body-secondary'}">${escapeHtml(w.name)}</span></div>`).join('')}${dayChanges.length ? dayChanges.map((c) => {
           const shared = selectedAssets.length && Array.isArray(c.assetIds) && c.assetIds.some((id) => selectedAssets.includes(id));
-          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${renderDecoration(changeStatusBadge(c))} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ' <span class="text-danger">⚠ shared CI</span>' : ''} ${c.hasFreezeConflict ? '<span class="text-danger">⚠ freeze</span> ' : ''}<span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
-        }).join('') : (blocked ? '<div class="small text-danger">Change freeze — avoid scheduling</div>' : '<div class="small text-body-secondary">Free</div>')}</div>`);
+          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${renderDecoration(changeStatusBadge(c))} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ` <span class="text-danger">${escapeHtml(t('pages.changeNew.calendarSharedCi'))}</span>` : ''} ${c.hasFreezeConflict ? `<span class="text-danger">${escapeHtml(t('pages.changeNew.calendarFreezeWarning'))}</span> ` : ''}<span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
+        }).join('') : (blocked ? `<div class="small text-danger">${escapeHtml(t('pages.changeNew.dayFreeze'))}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.changeNew.dayFree'))}</div>`)}</div>`);
       }
       calHost.innerHTML = days.join('');
     } catch (error) {
-      calHost.innerHTML = `<span class="small text-body-secondary">${escapeHtml(error.message || 'Calendar unavailable.')}</span>`;
+      calHost.innerHTML = `<span class="small text-body-secondary">${escapeHtml(error.message || t('pages.changeNew.calendarUnavailable'))}</span>`;
     }
   }
   scheduleCalendar();

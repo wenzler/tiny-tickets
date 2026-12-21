@@ -4,6 +4,7 @@
  * location fields when present in the form.
  */
 import { dataSource } from '../data/index.js';
+import { t } from '../i18n/messages.js';
 import { escapeHtml } from '../core/dom.js';
 
 export function attachRequesterAutocomplete(renderer, options = {}) {
@@ -63,13 +64,13 @@ export function attachRequesterAutocomplete(renderer, options = {}) {
 
   const render = () => {
     if (!items.length) {
-      menu.innerHTML = '<div class="tt-suggest-empty">No matching people in this tenant.</div>';
+      menu.innerHTML = `<div class="tt-suggest-empty">${escapeHtml(t('ui.requesterAutocomplete.noMatches'))}</div>`;
       menu.classList.remove('d-none');
       return;
     }
     menu.innerHTML = items.map((contact, index) => `
       <button type="button" class="tt-suggest-item${index === activeIndex ? ' active' : ''}" role="option" data-suggest-index="${index}">
-        <span class="tt-suggest-name">${escapeHtml(contact.name || contact.email || 'Unknown')}</span>
+        <span class="tt-suggest-name">${escapeHtml(contact.name || contact.email || t('pages.problemDetail.unknown'))}</span>
         <span class="tt-suggest-meta">${escapeHtml([contact.email, contact.title, contact.phone, contact.location].filter(Boolean).join(' · '))}</span>
       </button>`).join('');
     menu.classList.remove('d-none');

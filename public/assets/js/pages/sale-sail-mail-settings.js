@@ -9,24 +9,28 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderEmptyState, renderLoadingCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function renderPolicyOptions(selected) {
-  const options = [['create_lead', 'Create an isolated lead from unknown domains'], ['ignore', 'Ignore messages from unknown domains']];
-  return options.map(([value, label]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  const options = [
+    ['create_lead', 'pages.saleSailMailSettings.policyCreateLead'],
+    ['ignore', 'pages.saleSailMailSettings.policyIgnore'],
+  ];
+  return options.map(([value, labelKey]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(t(labelKey))}</option>`).join('');
 }
 
 export async function renderSaleSailMailSettingsPage(navCtx) {
   const shell = renderShell({
     path: '/admin/sale-sail/mail',
-    title: 'Sale Sail mail',
-    subtitle: 'Plain-text CRM mail settings, shared mail account binding and known-prospect inbound domains',
+    title: t('pages.saleSailMailSettings.title'),
+    subtitle: t('pages.saleSailMailSettings.subtitle'),
     contentHtml: renderLoadingCard({ lines: [100, 65] }),
   });
   let settings;
   try {
     settings = await dataSource.getSaleSailMailSettings();
   } catch (error) {
-    shell.contentEl.innerHTML = pageErrorHtml(error, 'Sale Sail mail settings unavailable');
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.saleSailMailSettings.unavailable'));
     return;
   }
   if (navCtx && typeof navCtx.isCurrent === 'function' && !navCtx.isCurrent()) return;
@@ -39,63 +43,74 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
   const agents = Array.isArray(settings.agents?.items) ? settings.agents.items : [];
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const defaultAccount = accountById.get(settings.defaultAccountId || '');
+  const mailProfileCode = '<code>"mailProfile": "sale_sail"</code>';
+  const mailAgentCode = '<code>bin/mail-agent</code>';
+  const usersRolesLink = `<a href="#/admin/users">${escapeHtml(t('pages.saleSailMailSettings.usersRolesApiTokens'))}</a>`;
+  const addMailAccountLink = `<a href="#/admin/mail">${escapeHtml(t('pages.saleSailMailSettings.addMailAccount'))}</a>`;
+  const plainTextIntro = t('pages.saleSailMailSettings.plainTextIntro', {
+    plainTextLead: `<strong>${escapeHtml(t('pages.saleSailMailSettings.plainTextLead'))}</strong>`,
+    mailAgentCode,
+    mailProfileCode,
+    mailGateway: `<strong>${escapeHtml(t('pages.saleSailMailSettings.mailGateway'))}</strong>`,
+    usersRolesLink,
+  });
 
   shell.contentEl.innerHTML = `<div data-sale-sail-mail-settings>
-    ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>Sale Sail mail is plain text.</strong> Messages are stored without HTML, inbound HTML mail is converted to text on import and protected attachments are supported. Sale Sail uses the framework’s shared mail accounts; configure SMTP/IMAP delivery with the external <code>mail-agent</code> process (set <code>"mailProfile": "sale_sail"</code>) and create a <strong>Sale Sail mail gateway</strong> token under <a href="#/admin/users">Users &amp; roles → API tokens</a>.</div>` })}
+    ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div>${plainTextIntro}</div>` })}
     <section class="tt-card mb-3" data-sale-sail-mail-settings-form-card>
-      ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>Sender and inbound policy`, subtitleHtml: `Choose the default shared mail account for composing Sale Sail mail and how unknown sender domains are handled.` })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.senderPolicyTitle'))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.senderPolicySubtitle')) })}
       <div class="tt-card-body">
         <form data-sale-sail-mail-settings-form novalidate>
           <div class="row g-3">
             <div class="col-12 col-lg-6">
-              <label class="form-label" for="sale-sail-mail-default-account">Default sender mail account</label>
+              <label class="form-label" for="sale-sail-mail-default-account">${escapeHtml(t('pages.saleSailMailSettings.defaultAccountLabel'))}</label>
               <select class="form-select" id="sale-sail-mail-default-account" name="defaultAccountId" data-sale-sail-mail-default-account ${canManage ? '' : 'disabled'}>
-                <option value="">First enabled outbound account</option>
-                ${outbound.map((account) => `<option value="${escapeHtml(account.id)}"${account.id === (settings.defaultAccountId || '') ? ' selected' : ''}>${escapeHtml(account.name || account.email)} · ${escapeHtml(account.email)}${account.isDefault ? ' (framework default)' : ''}</option>`).join('')}
+                <option value="">${escapeHtml(t('pages.saleSailMailSettings.firstEnabledOutbound'))}</option>
+                ${outbound.map((account) => `<option value="${escapeHtml(account.id)}"${account.id === (settings.defaultAccountId || '') ? ' selected' : ''}>${escapeHtml(account.name || account.email)} · ${escapeHtml(account.email)}${account.isDefault ? ` (${escapeHtml(t('pages.saleSailMailSettings.frameworkDefault'))})` : ''}</option>`).join('')}
               </select>
-              <div class="form-text">Accounts are managed centrally under <a href="#/admin/mail">Mail accounts &amp; delivery agents</a>.</div>
+              <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.accountsManagedPrefix'))} <a href="#/admin/mail">${escapeHtml(t('pages.saleSailMailSettings.mailAccountsLink'))}</a>.</div>
             </div>
             <div class="col-12 col-lg-6">
-              <label class="form-label" for="sale-sail-mail-unknown-policy">Unknown sender domains</label>
+              <label class="form-label" for="sale-sail-mail-unknown-policy">${escapeHtml(t('pages.saleSailMailSettings.unknownSenderPolicyLabel'))}</label>
               <select class="form-select" id="sale-sail-mail-unknown-policy" name="unknownSenderPolicy" data-sale-sail-mail-unknown-policy ${canManage ? '' : 'disabled'}>
                 ${renderPolicyOptions(settings.unknownSenderPolicy || 'create_lead')}
               </select>
-              <div class="form-text">Known prospect domains and explicit allowed domains are always accepted.</div>
+              <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.unknownPolicyHelp'))}</div>
             </div>
             <div class="col-12">
-              <label class="form-label" for="sale-sail-mail-allowed-domains">Additional allowed inbound domains <span class="text-body-secondary fw-normal">(optional, one per line or comma-separated)</span></label>
+              <label class="form-label" for="sale-sail-mail-allowed-domains">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsHint'))}</span></label>
               <textarea class="form-textarea form-control font-monospace" id="sale-sail-mail-allowed-domains" name="allowedDomains" rows="3" data-sale-sail-mail-allowed-domains ${canManage ? '' : 'disabled'} placeholder="partner.example">${escapeHtml(allowed.join('\n'))}</textarea>
-              <div class="form-text">Free-mail domains (Gmail, Outlook, etc.) and this tenant’s own mail account domains are never treated as known prospect domains.</div>
+              <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.freeMailNote'))}</div>
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
-            ${canManage ? '<button type="submit" class="btn btn-primary" data-sale-sail-mail-settings-save><i class="bi bi-save me-1" aria-hidden="true"></i>Save Sale Sail mail settings</button>' : ''}
-            <span class="small text-body-secondary">${badge(defaultAccount ? `Default: ${defaultAccount.name || defaultAccount.email}` : 'Uses first outbound account', 'secondary', 'bi-envelope')}</span>
+            ${canManage ? `<button type="submit" class="btn btn-primary" data-sale-sail-mail-settings-save><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.saveButton'))}</button>` : ''}
+            <span class="small text-body-secondary">${badge(defaultAccount ? t('pages.saleSailMailSettings.defaultAccountBadge', { name: defaultAccount.name || defaultAccount.email || '' }) : t('pages.saleSailMailSettings.usesFirstOutboundBadge'), 'secondary', 'bi-envelope')}</span>
           </div>
         </form>
       </div>
     </section>
     <div class="row g-3">
       <div class="col-lg-7"><section class="tt-card h-100" data-sale-sail-known-domains>
-        ${renderCardHead({ titleHtml: `<i class="bi bi-globe2 me-1" aria-hidden="true"></i>Known prospect domains (${escapeHtml(String(known.length))})`, subtitleHtml: `Derived from prospect company websites and linked contact/lead emails. Inbound mail from any colleague at these domains is matched to the existing company context.` })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.knownDomainsTitle', { count: known.length }))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.knownDomainsSubtitle')) })}
         <div class="tt-card-body">
           ${known.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
-            <thead><tr><th scope="col">Domain</th><th scope="col">Matched prospect companies</th></tr></thead>
+            <thead><tr><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colDomain'))}</th><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colMatchedCompanies'))}</th></tr></thead>
             <tbody>${known.map((row) => `<tr data-sale-sail-known-domain="${escapeHtml(row.domain || '')}"><td><span class="tt-mono">${escapeHtml(row.domain || '')}</span></td><td>${(Array.isArray(row.companies) ? row.companies : []).map((company) => `<a class="me-2" href="#/sale-sail/companies">${escapeHtml(company.name || company.id || '')}</a>`).join('')}</td></tr>`).join('')}</tbody>
-          </table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No known prospect domains yet. Add a company website or contact email to a Sale Sail prospect." })}
+          </table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSailMailSettings.noKnownDomains')) })}
         </div>
       </section></div>
       <div class="col-lg-5">
         <section class="tt-card mb-3" data-sale-sail-mail-accounts>
-          ${renderCardHead({ titleHtml: `<i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>Shared mail accounts (${escapeHtml(String(accounts.length))})`, subtitleHtml: `Central framework accounts available for Sale Sail outbound mail.` })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.sharedAccountsTitle', { count: accounts.length }))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.sharedAccountsSubtitle')) })}
           <div class="tt-card-body">
-            ${accounts.length ? `<div class="list-group list-group-flush">${accounts.map((account) => `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"><div class="min-w-0"><strong>${escapeHtml(account.name || account.email)}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(account.email || '')}</div></div><div class="d-flex flex-wrap align-items-center gap-1">${account.enabled ? badge('Enabled', 'success', 'bi-check-circle') : badge('Disabled', 'secondary', 'bi-pause-circle')}${account.outboundEnabled ? badge('Outbound', 'primary', 'bi-send') : ''}${account.inboundEnabled ? badge('Inbound', 'info', 'bi-inbox') : ''}</div></div>`).join('')}</div>` : '<div class="tt-small text-body-secondary">No shared mail accounts yet. <a href="#/admin/mail">Add a mail account</a> first.</div>'}
+            ${accounts.length ? `<div class="list-group list-group-flush">${accounts.map((account) => `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"><div class="min-w-0"><strong>${escapeHtml(account.name || account.email)}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(account.email || '')}</div></div><div class="d-flex flex-wrap align-items-center gap-1">${account.enabled ? badge(t('pages.saleSailMailSettings.enabledBadge'), 'success', 'bi-check-circle') : badge(t('pages.saleSailMailSettings.disabledBadge'), 'secondary', 'bi-pause-circle')}${account.outboundEnabled ? badge(t('pages.saleSailMailSettings.outboundBadge'), 'primary', 'bi-send') : ''}${account.inboundEnabled ? badge(t('pages.saleSailMailSettings.inboundBadge'), 'info', 'bi-inbox') : ''}</div></div>`).join('')}</div>` : `<div class="tt-small text-body-secondary">${t('pages.saleSailMailSettings.noSharedAccounts', { link: addMailAccountLink })}</div>`}
           </div>
         </section>
         <section class="tt-card" data-sale-sail-mail-agents>
-          ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Sale Sail mail agents (${escapeHtml(String(agents.length))})`, subtitleHtml: `Heartbeats from agents configured with <code>"mailProfile": "sale_sail"</code>.` })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.mailAgentsTitle', { count: agents.length }))}`, subtitleHtml: t('pages.saleSailMailSettings.agentsSubtitle', { profile: mailProfileCode }) })}
           <div class="tt-card-body">
-            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || 'agent')}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || 'No accounts reported')} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : '<div class="small text-body-secondary">No Sale Sail mail agent heartbeats yet. Configure <code>bin/mail-agent</code> with <code>"mailProfile": "sale_sail"</code> and a Sale Sail mail gateway token.</div>'}
+            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || t('pages.saleSailMailSettings.agentFallback'))}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || t('pages.saleSailMailSettings.noAccountsReported'))} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : `<div class="small text-body-secondary">${t('pages.saleSailMailSettings.noAgents', { command: mailAgentCode, profile: mailProfileCode })}</div>`}
           </div>
         </section>
       </div>
@@ -114,12 +129,12 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
         unknownSenderPolicy: form.querySelector('[data-sale-sail-mail-unknown-policy]')?.value || 'create_lead',
         allowedDomains: form.querySelector('[data-sale-sail-mail-allowed-domains]')?.value || '',
       });
-      toast('Sale Sail mail settings saved.', { type: 'success', title: 'Sale Sail mail' });
+      toast(t('pages.saleSailMailSettings.savedToast'), { type: 'success', title: t('pages.saleSailMailSettings.title') });
       await renderSaleSailMailSettingsPage(navCtx);
     } catch (error) {
       if (button) button.disabled = false;
       const fields = error?.fields && typeof error.fields === 'object' ? Object.values(error.fields).filter(Boolean) : [];
-      toast(fields[0] || error?.message || 'Unable to save Sale Sail mail settings.', { type: 'danger', title: 'Save failed' });
+      toast(fields[0] || error?.message || t('pages.saleSailMailSettings.saveFailedMessage'), { type: 'danger', title: t('pages.saleSailMailSettings.saveFailedTitle') });
     }
   });
 }

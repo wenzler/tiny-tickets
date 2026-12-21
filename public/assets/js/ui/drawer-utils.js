@@ -2,6 +2,8 @@
  * Shared Doc Drawer URL, byte formatting and visibility badge helpers.
  */
 import { apiBaseUrl } from '../data/index.js';
+import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 export function fileContentUrl(id, download = false) {
   return `${apiBaseUrl()}/drawer/files/${encodeURIComponent(id)}/content${download ? '?download=1' : ''}`;
@@ -22,7 +24,7 @@ export function formatBytes(bytes) {
 
 export function drawerVisibilityBadge(visibility) {
   return visibility === 'restricted'
-    ? '<span class="tt-chip tt-chip-warning"><i class="bi bi-lock" aria-hidden="true"></i>Restricted</span>'
-    : '<span class="tt-chip"><i class="bi bi-people" aria-hidden="true"></i>Tenant-wide read</span>';
+    ? `<span class="tt-chip tt-chip-warning"><i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restricted'))}</span>`
+    : `<span class="tt-chip"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.tenantWideRead'))}</span>`;
 }
 

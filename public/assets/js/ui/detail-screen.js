@@ -5,6 +5,7 @@
 import { renderShell } from './shell.js';
 import { renderTableSkeleton } from './components.js';
 import { pageErrorHtml } from './page-error.js';
+import { t } from '../i18n/messages.js';
 
 export function createDetailScreen({ path = '', title = '', subtitle = '', actionsHtml = '' } = {}) {
   const shell = renderShell({
@@ -25,13 +26,13 @@ export function createDetailScreen({ path = '', title = '', subtitle = '', actio
     setLoading() {
       shell.contentEl.innerHTML = `<div class="tt-card tt-card-body">${renderTableSkeleton()}</div>`;
     },
-    showError(error, errorTitle = 'Unable to load this page') {
+    showError(error, errorTitle = t('ui.pageError.defaultTitle')) {
       shell.contentEl.innerHTML = pageErrorHtml(error, errorTitle);
     },
   };
 }
 
-export async function loadDetailScreen(screen, navCtx, fetcher, errorTitle = 'Unable to load this page') {
+export async function loadDetailScreen(screen, navCtx, fetcher, errorTitle = t('ui.pageError.defaultTitle')) {
   try {
     return await fetcher();
   } catch (error) {

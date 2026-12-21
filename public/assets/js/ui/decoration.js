@@ -11,6 +11,7 @@ import { store } from '../core/store.js';
 import { renderBadge, renderChip, renderEmptyState, renderInfoRow, renderRowActions } from './components.js';
 import { formatMoney, formatNumber, formatUnitValue } from './formatters.js';
 import { DECORATORS } from './decorators/index.js';
+import { t } from '../i18n/messages.js';
 
 function rowField(row, field, fallback = undefined) {
   if (!field || !row || typeof row !== 'object') return fallback;
@@ -101,7 +102,7 @@ const BUILT_IN_RENDERERS = {
   booleanBadge(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
     const truthy = Boolean(raw);
-    const label = truthy ? (options.trueLabel ?? 'Yes') : (options.falseLabel ?? 'No');
+    const label = truthy ? (options.trueLabel ?? t('ui.decoration.yes')) : (options.falseLabel ?? t('ui.decoration.no'));
     const tone = truthy ? (options.trueTone ?? 'success') : (options.falseTone ?? 'secondary');
     const icon = truthy ? (options.trueIcon ?? 'bi-check-circle') : (options.falseIcon ?? 'bi-slash-circle');
     return { kind: 'badge', label, tone, icon };

@@ -4,6 +4,7 @@
  * escapeHtml() or builds nodes with textContent.
  */
 import { renderBadge } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
@@ -174,10 +175,10 @@ export function ensureToastContainer() {
 }
 
 const TOAST_META = {
-  success: { cls: 'text-bg-success', icon: 'bi-check-circle-fill', title: 'Done' },
-  danger: { cls: 'text-bg-danger', icon: 'bi-exclamation-octagon-fill', title: 'Error' },
-  warning: { cls: 'text-bg-warning', icon: 'bi-exclamation-triangle-fill', title: 'Heads up' },
-  info: { cls: 'text-bg-primary', icon: 'bi-info-circle-fill', title: 'Info' },
+  success: { cls: 'text-bg-success', icon: 'bi-check-circle-fill', titleKey: 'ui.dom.toastSuccess' },
+  danger: { cls: 'text-bg-danger', icon: 'bi-exclamation-octagon-fill', titleKey: 'ui.dom.toastError' },
+  warning: { cls: 'text-bg-warning', icon: 'bi-exclamation-triangle-fill', titleKey: 'ui.dom.toastWarning' },
+  info: { cls: 'text-bg-primary', icon: 'bi-info-circle-fill', titleKey: 'ui.dom.toastInfo' },
 };
 
 export function toast(message, options = {}) {
@@ -189,7 +190,7 @@ export function toast(message, options = {}) {
   el.setAttribute('role', type === 'danger' ? 'alert' : 'status');
   el.setAttribute('aria-live', 'assertive');
   el.setAttribute('aria-atomic', 'true');
-  const title = options.title || meta.title;
+  const title = options.title || t(meta.titleKey);
   el.innerHTML = `
     <div class="d-flex">
       <div class="toast-body d-flex align-items-start gap-2">
@@ -199,7 +200,7 @@ export function toast(message, options = {}) {
           <div class="tt-toast-message">${escapeHtml(message)}</div>
         </div>
       </div>
-      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="${escapeHtml(t('ui.modal.close'))}"></button>
     </div>`;
   container.appendChild(el);
   const instance = new window.bootstrap.Toast(el, { delay: options.delay ?? 4200 });
@@ -207,12 +208,12 @@ export function toast(message, options = {}) {
   instance.show();
 }
 
-export function setButtonLoading(button, loading, loadingText = 'Working…') {
+export function setButtonLoading(button, loading, loadingText = null) {
   if (!button) return;
   if (loading) {
     if (!button.dataset.originalHtml) button.dataset.originalHtml = button.innerHTML;
     button.disabled = true;
-    button.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(loadingText)}`;
+    button.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(loadingText || t('ui.formRenderer.working'))}`;
   } else {
     button.disabled = false;
     if (button.dataset.originalHtml) {
@@ -223,7 +224,11 @@ export function setButtonLoading(button, loading, loadingText = 'Working…') {
 }
 
 /** Promise-based confirmation modal, styled for the current theme. */
-export function confirmDialog({ title = 'Please confirm', message = 'Are you sure?', confirmLabel = 'Confirm', cancelLabel = 'Cancel', variant = 'danger', iconName = 'bi-exclamation-triangle' } = {}) {
+export function confirmDialog({ title = null, message = null, confirmLabel = null, cancelLabel = null, variant = 'danger', iconName = 'bi-exclamation-triangle' } = {}) {
+  const resolvedTitle = title ?? t('ui.dom.confirmTitle');
+  const resolvedMessage = message ?? t('ui.dom.confirmMessage');
+  const resolvedConfirmLabel = confirmLabel ?? t('ui.dom.confirmLabel');
+  const resolvedCancelLabel = cancelLabel ?? t('ui.dom.cancelLabel');
   return new Promise((resolve) => {
     const wrapper = document.createElement('div');
     wrapper.className = 'modal fade';
@@ -233,17 +238,17 @@ export function confirmDialog({ title = 'Please confirm', message = 'Are you sur
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content tt-modal">
           <div class="modal-header border-0 pb-0">
-            <h2 class="modal-title fs-5 d-flex align-items-center gap-2"><i class="bi ${escapeHtml(iconName)} text-${variant === 'danger' ? 'danger' : 'warning'}" aria-hidden="true"></i>${escapeHtml(title)}</h2>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            <h2 class="modal-title fs-5 d-flex align-items-center gap-2"><i class="bi ${escapeHtml(iconName)} text-${variant === 'danger' ? 'danger' : 'warning'}" aria-hidden="true"></i>${escapeHtml(resolvedTitle)}</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${escapeHtml(t('ui.modal.close'))}"></button>
           </div>
           <div class="modal-body text-body-secondary tt-confirm-message"></div>
           <div class="modal-footer border-0 pt-0">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(cancelLabel)}</button>
-            <button type="button" class="btn btn-${escapeHtml(variant)}" data-confirm>${escapeHtml(confirmLabel)}</button>
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(resolvedCancelLabel)}</button>
+            <button type="button" class="btn btn-${escapeHtml(variant)}" data-confirm>${escapeHtml(resolvedConfirmLabel)}</button>
           </div>
         </div>
       </div>`;
-    wrapper.querySelector('.tt-confirm-message').textContent = message;
+    wrapper.querySelector('.tt-confirm-message').textContent = resolvedMessage;
     document.body.appendChild(wrapper);
     const modal = new window.bootstrap.Modal(wrapper, { backdrop: 'static' });
     let confirmed = false;

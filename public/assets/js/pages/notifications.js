@@ -9,18 +9,19 @@ import { refreshServerTable } from '../ui/table.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
 import { renderListScreen } from '../ui/list-screen.js';
 import { renderChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderNotificationsPage(navCtx) {
   const { shell, tableId } = await renderListScreen('notifications', navCtx, {
     params: { tenant: store.state.tenant.name },
     fetchPage: (params) => dataSource.listNotifications(params),
     onError: (error) => {
-      if (error && error.status !== 401) toast(error.message || 'Unable to load the email outbox.', { type: 'danger' });
+      if (error && error.status !== 401) toast(error.message || t('pages.notifications.unableLoadOutbox'), { type: 'danger' });
     },
     columns: [
       {
         field: 'createdAt',
-        title: 'Queued',
+        title: t('pages.notifications.colQueued'),
         sortable: true,
         width: 124,
         formatter: (value, row) => {
@@ -30,42 +31,42 @@ export async function renderNotificationsPage(navCtx) {
       },
       {
         field: 'ticketNumber',
-        title: 'Incident',
+        title: t('pages.tickets.colIncident'),
         sortable: true,
         width: 104,
         formatter: (value, row) => `<a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(row.ticketId)}">${escapeHtml(value)}</a>`,
       },
       {
         field: 'kind',
-        title: 'Type',
+        title: t('pages.notifications.colType'),
         sortable: false,
         width: 122,
         cell: { renderer: 'outbox.kind' },
       },
       {
         field: 'recipient',
-        title: 'Recipient',
+        title: t('pages.notifications.colRecipient'),
         sortable: false,
         width: 170,
         cell: { renderer: 'mono' },
       },
       {
         field: 'subject',
-        title: 'Subject',
+        title: t('pages.notifications.colSubject'),
         sortable: true,
         width: 300,
         formatter: (value, row) => `<span class="tt-cell-main fw-normal">${escapeHtml(value)}</span>${row.error ? `<span class="tt-cell-sub text-danger" title="${escapeHtml(row.error)}"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>${escapeHtml(row.error)}</span>` : ''}`,
       },
       {
         field: 'status',
-        title: 'Status',
+        title: t('pages.problems.colStatus'),
         sortable: true,
         width: 118,
         cell: { renderer: 'outbox.status' },
       },
       {
         field: 'transport',
-        title: 'Transport',
+        title: t('pages.notifications.colTransport'),
         sortable: false,
         width: 104,
         formatter: (value, row) => value
@@ -74,7 +75,7 @@ export async function renderNotificationsPage(navCtx) {
       },
       {
         field: 'attempts',
-        title: 'Tries',
+        title: t('pages.notifications.colTries'),
         sortable: false,
         width: 64,
         align: 'center',
@@ -86,8 +87,8 @@ export async function renderNotificationsPage(navCtx) {
         sortable: false,
         width: 72,
         formatter: (value, row) => row.canRetry
-          ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="retry-notification" data-notification-id="${escapeHtml(row.id)}" title="Retry delivery"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry</button>`
-          : `<span class="text-success" title="Delivered ${escapeHtml(row.sentLabel)}"><i class="bi bi-check2-all" aria-hidden="true"></i></span>`,
+          ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="retry-notification" data-notification-id="${escapeHtml(row.id)}" title="${escapeHtml(t('pages.notifications.retryTitle'))}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.notifications.retry'))}</button>`
+          : `<span class="text-success" title="${escapeHtml(t('pages.notifications.deliveredTitle', { label: row.sentLabel }))}"><i class="bi bi-check2-all" aria-hidden="true"></i></span>`,
       },
     ],
   });
@@ -96,18 +97,18 @@ export async function renderNotificationsPage(navCtx) {
     const button = event.target.closest('[data-action="retry-notification"]');
     if (!button) return;
     const id = button.dataset.notificationId;
-    setButtonLoading(button, true, 'Requeuing…');
+    setButtonLoading(button, true, t('pages.notifications.requeuing'));
     try {
       const message = await dataSource.retryNotification(id);
       if (message.status === 'sent') {
-        toast(`Email to ${message.recipient} was requeued for a mail agent.`, { type: 'success', title: 'Queued for delivery' });
+        toast(t('pages.notifications.requeuedToast', { recipient: message.recipient }), { type: 'success', title: t('pages.notifications.queuedTitle') });
       } else {
-        toast(message.error || 'Unable to requeue the message.', { type: 'danger', title: 'Retry failed', delay: 6000 });
+        toast(message.error || t('pages.notifications.retryFailedMessage'), { type: 'danger', title: t('pages.notifications.retryFailedTitle'), delay: 6000 });
       }
       refreshServerTable(`#${tableId}`);
     } catch (error) {
       setButtonLoading(button, false);
-      toast(error.message || 'Unable to retry the email.', { type: 'danger', title: 'Retry failed' });
+      toast(error.message || t('pages.notifications.retryFailedToast'), { type: 'danger', title: t('pages.notifications.retryFailedTitle') });
     }
   });
 }

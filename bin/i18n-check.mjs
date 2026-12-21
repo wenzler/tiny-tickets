@@ -40,6 +40,16 @@ function addKey(key, file) {
   referenced.get(key).add(path.relative(root, file));
 }
 
+// Every page module must use the shared browser runtime so page chrome and
+// newly added copy stay aligned with the static catalogs.
+for (const entry of fs.readdirSync(path.join(root, 'public/assets/js/pages')).filter((name) => name.endsWith('.js'))) {
+  const source = fs.readFileSync(path.join(root, 'public/assets/js/pages', entry), 'utf8');
+  if (!/i18n\/messages\.js/.test(source)) {
+    console.error(`Page module ${entry} must import ../i18n/messages.js for UI copy.`);
+    process.exitCode = 1;
+  }
+}
+
 const files = [...walk(path.join(root, 'public/assets/templates')), ...walk(path.join(root, 'public/assets/js')), ...walk(path.join(root, 'public/assets/pages'))];
 for (const file of files) {
   const text = fs.readFileSync(file, 'utf8')

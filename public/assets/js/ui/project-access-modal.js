@@ -4,11 +4,12 @@
  * preview, coverage warnings and audit history.
  */
 import { dataSource } from '../data/index.js';
+import { t } from '../i18n/messages.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal } from './modal.js';
 
 function typeLabel(type) {
-  return type === 'user' ? 'User' : type === 'group' ? 'Support group' : 'AD/LDAP group';
+  return type === 'user' ? t('ui.projectAccessModal.typeUser') : type === 'group' ? t('pages.tickets.supportGroup') : t('ui.projectAccessModal.typeDirectoryGroup');
 }
 
 function roleEntries(payload) {
@@ -21,11 +22,11 @@ function roleEntries(payload) {
 
 export async function openProjectAccessModal(projectId) {
   const modal = openModal({
-    title: 'Project access',
+    title: t('ui.projectAccessModal.title'),
     size: 'modal-xl',
     scrollable: true,
-    bodyHtml: '<div data-project-access><div class="small text-body-secondary">Loading project access...</div></div>',
-    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+    bodyHtml: `<div data-project-access><div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.loading'))}</div></div>`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.routing.close'))}</button>`,
   });
   const host = modal.el.querySelector('[data-project-access]');
   let payload = null;
@@ -45,35 +46,35 @@ export async function openProjectAccessModal(projectId) {
     const groupOptions = (payload.groups || []).map((group) => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)}${group.code ? ` (${escapeHtml(group.code)})` : ''}</option>`).join('');
     const entriesHtml = (payload.entries || []).length
       ? payload.entries.map((entry, index) => `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2" data-project-access-entry="${index}">
-          <div><span class="tt-chip">${escapeHtml(typeLabel(entry.principalType))}</span> <strong>${escapeHtml(principalName(entry))}</strong> ${badge(roleLabel(entry.role), 'info', 'bi-person-badge')} ${entry.effective === false ? badge('Missing/inactive principal', 'warning', 'bi-exclamation-triangle') : ''}</div>
-          ${canManage ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-project-access-remove="${index}" aria-label="Remove access entry" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
+          <div><span class="tt-chip">${escapeHtml(typeLabel(entry.principalType))}</span> <strong>${escapeHtml(principalName(entry))}</strong> ${badge(roleLabel(entry.role), 'info', 'bi-person-badge')} ${entry.effective === false ? badge(t('ui.projectAccessModal.missingPrincipal'), 'warning', 'bi-exclamation-triangle') : ''}</div>
+          ${canManage ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-project-access-remove="${index}" aria-label="${escapeHtml(t('ui.projectAccessModal.removeEntryAria'))}" title="${escapeHtml(t('ui.projectAccessModal.remove'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
         </div>`).join('')
-      : '<div class="small text-body-secondary py-2">No project ACL entries yet. Users-page scoped role assignments and tenant administrators still apply.</div>';
+      : `<div class="small text-body-secondary py-2">${escapeHtml(t('ui.projectAccessModal.emptyAcl'))}</div>`;
     const directHtml = (payload.directAssignments || []).length
-      ? `<div class="mb-3"><div class="small fw-semibold mb-1">Users-page scoped assignments</div><div class="d-flex flex-wrap gap-2">${payload.directAssignments.map((a) => `<span class="tt-chip">${escapeHtml(a.userName)} - ${escapeHtml(roleLabel(a.role))}${a.active === false ? ' (inactive)' : ''}</span>`).join('')}</div></div>`
+      ? `<div class="mb-3"><div class="small fw-semibold mb-1">${escapeHtml(t('ui.projectAccessModal.directAssignments'))}</div><div class="d-flex flex-wrap gap-2">${payload.directAssignments.map((a) => `<span class="tt-chip">${escapeHtml(a.userName)} - ${escapeHtml(roleLabel(a.role))}${a.active === false ? ` (${escapeHtml(t('ui.projectAccessModal.inactive'))})` : ''}</span>`).join('')}</div></div>`
       : '';
-    const previewRows = (payload.effectivePreview || []).map((row) => `<tr data-effective-user="${escapeHtml(row.userId)}"><td>${escapeHtml(row.userName)}<div class="tt-cell-sub">${escapeHtml(row.email || '')}</div></td><td>${(row.roles || []).length ? row.roles.map((r) => `<span class="tt-chip">${escapeHtml(roleLabel(r))}</span>`).join(' ') : '<span class="text-body-secondary">-</span>'} ${row.tenantAdminOverride ? badge('Tenant admin override', 'secondary', 'bi-shield-lock') : ''}</td><td class="small">${row.permissions?.view ? 'view ' : ''}${row.permissions?.work ? 'work ' : ''}${row.permissions?.ceremony ? 'ceremony ' : ''}${row.permissions?.manage ? 'manage' : ''}</td></tr>`).join('');
-    const events = (payload.events || []).slice(0, 8).map((ev) => `<div class="small text-body-secondary py-1 border-bottom">${escapeHtml(String(ev.at || '').slice(0, 16).replace('T', ' '))} UTC - ${escapeHtml(ev.summary || ev.type || '')} by ${escapeHtml(ev.byName || 'System')}</div>`).join('');
-    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><div><span class="tt-mono">${escapeHtml(payload.project?.key || '')}</span> <strong>${escapeHtml(payload.project?.name || '')}</strong></div>${badge(`${payload.adminCoverage?.activeProjectManagers ?? 0} active project manager(s)`, (payload.adminCoverage?.activeProjectManagers ?? 0) >= 2 ? 'success' : 'warning', 'bi-people')}</div>
-      ${payload.project?.archived ? '<div class="alert alert-secondary small" role="note">This project is archived and access is read-only.</div>' : ''}
-      ${(payload.warnings || []).length ? `<div class="alert alert-warning small mb-3" role="note" data-project-access-warning><strong><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Access coverage</strong><ul class="mb-0 mt-1">${payload.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
-      <div class="solution-block mb-3"><h3 class="h6 fw-bold">Project ACL entries</h3>${entriesHtml}</div>
+    const previewRows = (payload.effectivePreview || []).map((row) => `<tr data-effective-user="${escapeHtml(row.userId)}"><td>${escapeHtml(row.userName)}<div class="tt-cell-sub">${escapeHtml(row.email || '')}</div></td><td>${(row.roles || []).length ? row.roles.map((r) => `<span class="tt-chip">${escapeHtml(roleLabel(r))}</span>`).join(' ') : '<span class="text-body-secondary">-</span>'} ${row.tenantAdminOverride ? badge(t('ui.projectAccessModal.tenantAdminOverride'), 'secondary', 'bi-shield-lock') : ''}</td><td class="small">${row.permissions?.view ? `${escapeHtml(t('ui.projectAccessModal.permView'))} ` : ''}${row.permissions?.work ? `${escapeHtml(t('ui.projectAccessModal.permWork'))} ` : ''}${row.permissions?.ceremony ? `${escapeHtml(t('ui.projectAccessModal.permCeremony'))} ` : ''}${row.permissions?.manage ? escapeHtml(t('ui.projectAccessModal.permManage')) : ''}</td></tr>`).join('');
+    const events = (payload.events || []).slice(0, 8).map((ev) => `<div class="small text-body-secondary py-1 border-bottom">${escapeHtml(t('ui.projectAccessModal.eventLine', { time: String(ev.at || '').slice(0, 16).replace('T', ' '), summary: ev.summary || ev.type || '', actor: ev.byName || t('pages.problemDetail.system') }))}</div>`).join('');
+    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><div><span class="tt-mono">${escapeHtml(payload.project?.key || '')}</span> <strong>${escapeHtml(payload.project?.name || '')}</strong></div>${badge(t('ui.projectAccessModal.activeProjectManagers', { count: payload.adminCoverage?.activeProjectManagers ?? 0 }), (payload.adminCoverage?.activeProjectManagers ?? 0) >= 2 ? 'success' : 'warning', 'bi-people')}</div>
+      ${payload.project?.archived ? `<div class="alert alert-secondary small" role="note">${escapeHtml(t('ui.projectAccessModal.archivedReadOnly'))}</div>` : ''}
+      ${(payload.warnings || []).length ? `<div class="alert alert-warning small mb-3" role="note" data-project-access-warning><strong><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('ui.projectAccessModal.accessCoverage'))}</strong><ul class="mb-0 mt-1">${payload.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
+      <div class="solution-block mb-3"><h3 class="h6 fw-bold">${escapeHtml(t('ui.projectAccessModal.aclEntriesHeading'))}</h3>${entriesHtml}</div>
       ${canManage ? `<div class="tt-card mb-3"><div class="tt-card-body" data-project-access-add-form>
-        <h3 class="h6 fw-bold mb-2">Add access entry</h3>
+        <h3 class="h6 fw-bold mb-2">${escapeHtml(t('ui.projectAccessModal.addEntryHeading'))}</h3>
         <div class="row g-2 align-items-end">
-          <div class="col-md-3"><label class="form-label small fw-semibold">Principal type</label><select class="form-select form-select-sm" data-pa-type><option value="user">User</option><option value="group">Support group</option><option value="directory_group">AD/LDAP group</option></select></div>
-          <div class="col-md-4" data-pa-principal-wrap><label class="form-label small fw-semibold">Principal</label><select class="form-select form-select-sm" data-pa-principal>${userOptions}</select></div>
-          <div class="col-md-4" data-pa-directory-wrap hidden><label class="form-label small fw-semibold">AD/LDAP group DN or CN</label><input class="form-control form-control-sm" data-pa-directory maxlength="500" placeholder="CN=ProjectBoard,OU=Groups,DC=example"></div>
-          <div class="col-md-3"><label class="form-label small fw-semibold">Project role</label><select class="form-select form-select-sm" data-pa-role>${roleOptions}</select></div>
-          <div class="col-auto"><button type="button" class="btn btn-sm btn-primary" data-project-access-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add</button></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold">${escapeHtml(t('ui.projectAccessModal.principalTypeLabel'))}</label><select class="form-select form-select-sm" data-pa-type><option value="user">${escapeHtml(t('ui.projectAccessModal.typeUser'))}</option><option value="group">${escapeHtml(t('pages.tickets.supportGroup'))}</option><option value="directory_group">${escapeHtml(t('ui.projectAccessModal.typeDirectoryGroup'))}</option></select></div>
+          <div class="col-md-4" data-pa-principal-wrap><label class="form-label small fw-semibold">${escapeHtml(t('ui.projectAccessModal.principalLabel'))}</label><select class="form-select form-select-sm" data-pa-principal>${userOptions}</select></div>
+          <div class="col-md-4" data-pa-directory-wrap hidden><label class="form-label small fw-semibold">${escapeHtml(t('ui.projectAccessModal.directoryGroupLabel'))}</label><input class="form-control form-control-sm" data-pa-directory maxlength="500" placeholder="CN=ProjectBoard,OU=Groups,DC=example"></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold">${escapeHtml(t('ui.projectAccessModal.roleLabel'))}</label><select class="form-select form-select-sm" data-pa-role>${roleOptions}</select></div>
+          <div class="col-auto"><button type="button" class="btn btn-sm btn-primary" data-project-access-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.projectAccessModal.addSubmit'))}</button></div>
         </div>
-        <div class="form-text">ACL entries grant project-scoped roles only inside this project; directory groups match the directory groups captured at the user's last LDAP/AD sync.</div>
+        <div class="form-text">${escapeHtml(t('ui.projectAccessModal.aclHelp'))}</div>
       </div></div>` : ''}
       ${directHtml}
-      <div class="mb-3"><h3 class="h6 fw-bold">Effective access preview</h3>
-        ${previewRows ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-project-access-preview><thead><tr><th>User</th><th>Project roles / overrides</th><th>Granted project permissions</th></tr></thead><tbody>${previewRows}</tbody></table></div>` : '<div class="small text-body-secondary">No users currently match this project.</div>'}
+      <div class="mb-3"><h3 class="h6 fw-bold">${escapeHtml(t('ui.projectAccessModal.previewHeading'))}</h3>
+        ${previewRows ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-project-access-preview><thead><tr><th>${escapeHtml(t('ui.projectAccessModal.typeUser'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colRolesOverrides'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colGrantedPermissions'))}</th></tr></thead><tbody>${previewRows}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.noUsersMatch'))}</div>`}
       </div>
-      <div><h3 class="h6 fw-bold">Access audit history</h3>${events || '<div class="small text-body-secondary">No project access changes recorded yet.</div>'}</div>`;
+      <div><h3 class="h6 fw-bold">${escapeHtml(t('ui.projectAccessModal.auditHeading'))}</h3>${events || `<div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.noAuditEvents'))}</div>`}</div>`;
   };
 
   const load = async () => {
@@ -81,7 +82,7 @@ export async function openProjectAccessModal(projectId) {
       payload = await dataSource.getProjectAccess(projectId);
       render();
     } catch (error) {
-      host.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(error.message || 'Unable to load project access.')}</div>`;
+      host.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(error.message || t('ui.projectAccessModal.loadFailed'))}</div>`;
     }
   };
 
@@ -92,7 +93,7 @@ export async function openProjectAccessModal(projectId) {
       toast(successMessage, { type: 'success' });
     } catch (error) {
       const fields = error?.fields || {};
-      toast(Object.values(fields)[0] || error?.message || 'Unable to update project access.', { type: 'danger', title: 'Project access' });
+      toast(Object.values(fields)[0] || error?.message || t('ui.projectAccessModal.updateFailed'), { type: 'danger', title: t('ui.projectAccessModal.title') });
     }
   };
 
@@ -118,7 +119,7 @@ export async function openProjectAccessModal(projectId) {
       const entries = roleEntries(payload);
       if (!Number.isInteger(index) || index < 0 || index >= entries.length) return;
       entries.splice(index, 1);
-      await save(entries, 'Project access entry removed.');
+      await save(entries, t('ui.projectAccessModal.entryRemoved'));
       return;
     }
     const add = event.target.closest('[data-project-access-add]');
@@ -129,13 +130,13 @@ export async function openProjectAccessModal(projectId) {
       : (modal.el.querySelector('[data-pa-principal]').value || '');
     const role = modal.el.querySelector('[data-pa-role]').value || '';
     if (!principalId || !role) {
-      toast('Choose a principal and project role.', { type: 'warning' });
+      toast(t('ui.projectAccessModal.choosePrincipalRole'), { type: 'warning' });
       return;
     }
     add.disabled = true;
     const entries = roleEntries(payload);
     entries.push({ principalType: type, principalId, role });
-    await save(entries, 'Project access entry added.');
+    await save(entries, t('ui.projectAccessModal.entryAdded'));
     add.disabled = false;
   });
 

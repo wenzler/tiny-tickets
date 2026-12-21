@@ -18,6 +18,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { changeStatusBadge, releaseOutcomeBadge, releaseOutcomeLabel, releaseStatusBadge, releaseVerificationBadge, releaseVerificationLabel } from '../ui/decorators/changes.js';
 import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { renderEmptyState } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 
 function changeLinkCard(change) {
@@ -36,30 +37,30 @@ function changeLinkCard(change) {
 function statusAlertHtml(vm) {
   const readiness = vm.readiness || {};
   const blockers = [];
-  if (!readiness.hasChanges) blockers.push('link at least one approved change');
-  if ((readiness.unapprovedChangeCount || 0) > 0) blockers.push(`${readiness.unapprovedChangeCount} linked change${readiness.unapprovedChangeCount === 1 ? ' is' : 's are'} not approved`);
-  if (!readiness.goNoGoComplete) blockers.push(`${readiness.goNoGoRemaining} go/no-go check${readiness.goNoGoRemaining === 1 ? '' : 's'} incomplete`);
-  if ((readiness.collisionCount || 0) > 0) blockers.push(`${readiness.collisionCount} change collision${readiness.collisionCount === 1 ? '' : 's'}`);
-  if ((readiness.freezeConflictCount || 0) > 0) blockers.push(`${readiness.freezeConflictCount} freeze conflict${readiness.freezeConflictCount === 1 ? '' : 's'}`);
-  const blockerText = blockers.length ? ` Before deployment: ${blockers.join('; ')}.` : '';
+  if (!readiness.hasChanges) blockers.push(t('pages.releaseDetail.blockerLinkChange'));
+  if ((readiness.unapprovedChangeCount || 0) > 0) blockers.push(t(readiness.unapprovedChangeCount === 1 ? 'pages.releaseDetail.blockerUnapprovedChangeOne' : 'pages.releaseDetail.blockerUnapprovedChanges', { count: readiness.unapprovedChangeCount }));
+  if (!readiness.goNoGoComplete) blockers.push(t(readiness.goNoGoRemaining === 1 ? 'pages.releaseDetail.blockerGoNoGoOne' : 'pages.releaseDetail.blockerGoNoGoMany', { count: readiness.goNoGoRemaining }));
+  if ((readiness.collisionCount || 0) > 0) blockers.push(t(readiness.collisionCount === 1 ? 'pages.releaseDetail.blockerCollisionOne' : 'pages.releaseDetail.blockerCollisionMany', { count: readiness.collisionCount }));
+  if ((readiness.freezeConflictCount || 0) > 0) blockers.push(t(readiness.freezeConflictCount === 1 ? 'pages.releases.freezeConflictOne' : 'pages.releases.freezeConflictMany', { count: readiness.freezeConflictCount }));
+  const blockerText = blockers.length ? ` ${t('pages.releaseDetail.beforeDeployment', { blockers: blockers.join('; ') })}` : '';
 
   if (vm.status === 'planned') {
-    return `<div class="alert ${blockers.length ? 'alert-info' : 'alert-success'} small d-flex gap-2 align-items-start" role="note"><i class="bi bi-calendar2-plus mt-1" aria-hidden="true"></i><div><strong>Planned.</strong> Review linked changes and complete the go/no-go checklist before marking the release ready.${escapeHtml(blockerText)}</div></div>`;
+    return `<div class="alert ${blockers.length ? 'alert-info' : 'alert-success'} small d-flex gap-2 align-items-start" role="note"><i class="bi bi-calendar2-plus mt-1" aria-hidden="true"></i><div><strong>${escapeHtml(t('pages.releaseDetail.alertPlannedTitle'))}</strong> ${escapeHtml(t('pages.releaseDetail.alertPlannedText'))}${escapeHtml(blockerText)}</div></div>`;
   }
   if (vm.status === 'ready') {
-    return `<div class="alert ${vm.readiness?.canDeploy ? 'alert-success' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note"><i class="bi bi-clipboard-check mt-1" aria-hidden="true"></i><div><strong>Ready for deployment.</strong>${vm.readiness?.canDeploy ? ' All linked changes are approved and no collisions or freezes block the release window.' : escapeHtml(blockerText || ' Resolve readiness blockers before starting deployment.')}</div></div>`;
+    return `<div class="alert ${vm.readiness?.canDeploy ? 'alert-success' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note"><i class="bi bi-clipboard-check mt-1" aria-hidden="true"></i><div><strong>${escapeHtml(t('pages.releaseDetail.alertReadyTitle'))}</strong>${vm.readiness?.canDeploy ? ` ${escapeHtml(t('pages.releaseDetail.readyCanDeployText'))}` : escapeHtml(blockerText || ` ${t('pages.releaseDetail.resolveReadiness')}`)}</div></div>`;
   }
   if (vm.status === 'deploying') {
-    return renderAlert({ tone: "warning", icon: "bi-rocket-takeoff", contentHtml: `<div><strong>Deployment in progress.</strong> Linked changes moved to in progress. Record the deployment outcome when finished.</div>` });
+    return renderAlert({ tone: "warning", icon: "bi-rocket-takeoff", contentHtml: `<div><strong>${escapeHtml(t('pages.releaseDetail.alertDeployingTitle'))}</strong> ${escapeHtml(t('pages.releaseDetail.alertDeployingText'))}</div>` });
   }
   if (vm.status === 'deployed') {
-    return renderAlert({ tone: "success", icon: "bi-check2-circle", contentHtml: `<div><strong>Deployment completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div>` });
+    return renderAlert({ tone: "success", icon: "bi-check2-circle", contentHtml: `<div><strong>${escapeHtml(t('pages.releaseDetail.alertDeployedTitle'))}</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ` ${escapeHtml(t('pages.releaseDetail.verificationText', { result: releaseVerificationLabel(vm.verificationResult) }))}` : ''}${vm.outcomeNotes ? ` ${escapeHtml(vm.outcomeNotes)}` : ''}</div>` });
   }
   if (vm.status === 'rolled_back') {
-    return renderAlert({ tone: "danger", icon: "bi-arrow-counterclockwise", role: "alert", contentHtml: `<div><strong>${escapeHtml(releaseOutcomeLabel(vm.outcome) || 'Rolled back')}</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.rollbackReason ? ' Reason: ' + escapeHtml(vm.rollbackReason) : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div>` });
+    return renderAlert({ tone: "danger", icon: "bi-arrow-counterclockwise", role: "alert", contentHtml: `<div><strong>${escapeHtml(releaseOutcomeLabel(vm.outcome) || t('pages.releaseDetail.rolledBackFallback'))}</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ` ${escapeHtml(t('pages.releaseDetail.verificationText', { result: releaseVerificationLabel(vm.verificationResult) }))}` : ''}${vm.rollbackReason ? ` ${escapeHtml(t('pages.releaseDetail.reasonText', { reason: vm.rollbackReason }))}` : ''}${vm.outcomeNotes ? ` ${escapeHtml(vm.outcomeNotes)}` : ''}</div>` });
   }
   if (vm.status === 'cancelled') {
-    return renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>Cancelled.</strong> ${escapeHtml(vm.cancelReason || '')}</div>` });
+    return renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>${escapeHtml(t('pages.releaseDetail.alertCancelledTitle'))}</strong> ${escapeHtml(vm.cancelReason || '')}</div>` });
   }
   return '';
 }
@@ -77,7 +78,7 @@ function detailHtml(vm) {
   const doneCount = goNoGo.filter((item) => item.done).length;
 
   return `
-    <div class="tt-breadcrumb"><a href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Releases</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
+    <div class="tt-breadcrumb"><a href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.title'))}</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="release-summary-title">
@@ -87,87 +88,87 @@ function detailHtml(vm) {
               ${vm.version ? badge(`v${vm.version}`, 'secondary', 'bi-tag') : ''}
               ${vm.outcome ? renderDecoration(releaseOutcomeBadge(vm)) : ''}
               ${vm.verificationResult ? renderDecoration(releaseVerificationBadge(vm)) : ''}
-              ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
-              ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
+              ${vm.hasCollisions ? badge(t(vm.collisionCount === 1 ? 'pages.releases.collisionOne' : 'pages.releases.collisionMany', { count: vm.collisionCount }), 'danger', 'bi-exclamation-octagon-fill') : ''}
+              ${vm.hasFreezeConflict ? badge(t(vm.freezeCount === 1 ? 'pages.releases.freezeConflictOne' : 'pages.releases.freezeConflictMany', { count: vm.freezeCount }), 'danger', 'bi-snow') : ''}
             </div>
             <div class="tt-detail-meta mb-3">
               <span><span class="tt-mono">${escapeHtml(vm.reference)}</span></span>
               <span><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(vm.windowLabel)} <span class="text-body-secondary">(UTC)</span></span>
             </div>
             ${statusAlertHtml(vm)}
-            <h2 class="tt-card-title mb-2" id="release-summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>Release scope</h2>
+            <h2 class="tt-card-title mb-2" id="release-summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.releaseScopeTitle'))}</h2>
             <div class="tt-prose mb-0">${escapeHtml(vm.description || '')}</div>
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-changes-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-2" aria-hidden="true"></i>Linked changes (${escapeHtml(String(changes.length))})`, subtitleHtml: `All linked changes must be approved before deployment. New or changed links can be edited while planned or ready.`, headingId: "release-changes-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-2" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.linkedChangesTitle', { count: changes.length }))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.linkedChangesSubtitle')), headingId: "release-changes-title" })}
           <div class="tt-card-body pt-1">
-            ${changes.length ? `<div class="tt-list-tight">${changes.map(changeLinkCard).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No changes are linked yet. Edit the release to select approved changes." })}
+            ${changes.length ? `<div class="tt-list-tight">${changes.map(changeLinkCard).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.linkedChangesEmpty')) })}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-gonogo-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Go/no-go checklist`, subtitleHtml: `All checks must be complete before marking the release ready and starting deployment. ${escapeHtml(String(doneCount))} of ${escapeHtml(String(goNoGo.length))} complete.`, actionsHtml: `<div>${goNoGo.length && doneCount === goNoGo.length ? badge('All checks complete', 'success', 'bi-check2-circle') : badge(`${goNoGo.length - doneCount} remaining`, 'warning', 'bi-hourglass-split')}</div>`, headingId: "release-gonogo-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.goNoGoTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.goNoGoSubtitle', { done: doneCount, total: goNoGo.length })), actionsHtml: `<div>${goNoGo.length && doneCount === goNoGo.length ? badge(t('pages.releaseDetail.allChecksComplete'), 'success', 'bi-check2-circle') : badge(t('pages.releaseDetail.remainingChecks', { count: goNoGo.length - doneCount }), 'warning', 'bi-hourglass-split')}</div>`, headingId: "release-gonogo-title" })}
           <div class="tt-card-body pt-1" data-release-gonogo>
             ${goNoGo.length ? `<div class="tt-list-tight">${goNoGo.map((item) => `
               <label class="d-flex align-items-start gap-2 border-bottom py-2 mb-0" for="gng_${escapeHtml(item.id)}">
                 <input class="form-check-input mt-1" type="checkbox" id="gng_${escapeHtml(item.id)}" data-go-no-go-item="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${permissions.canEdit ? '' : ' disabled'}>
                 <span><span class="fw-semibold small ${item.done ? 'text-decoration-line-through text-body-secondary' : ''}">${escapeHtml(item.label)}</span>${item.notes ? `<span class="d-block small text-body-secondary">${escapeHtml(item.notes)}</span>` : ''}</span>
-              </label>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No go/no-go checks yet. Edit the release to add checks." })}
+              </label>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.goNoGoEmpty')) })}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-followup-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>PIRs &amp; improvement actions`, subtitleHtml: `Post-incident reviews and improvement actions linked to this release, its changes or its incidents. Use these for failed or rolled-back deployments.`, actionsHtml: `<div class="d-flex flex-wrap gap-2">
-              ${vm.permissions?.canLinkPir ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-pir"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Create draft PIR</button>' : ''}
-              ${vm.permissions?.canLinkImprovement ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Improvement action</button>' : ''}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.followupTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.followupSubtitle')), actionsHtml: `<div class="d-flex flex-wrap gap-2">
+              ${vm.permissions?.canLinkPir ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-pir"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.createDraftPir'))}</button>` : ''}
+              ${vm.permissions?.canLinkImprovement ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.improvementActionButton'))}</button>` : ''}
             </div>`, headingId: "release-followup-title" })}
           <div class="tt-card-body pt-1">
-            <div class="small fw-semibold text-body-secondary mb-2">Post-incident reviews (${escapeHtml(String(pirs.length))})</div>
-            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">Open improvement workspace</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No PIRs linked to this release yet." })}
-            <div class="small fw-semibold text-body-secondary mb-2">Improvement actions (${escapeHtml(String(actions.length))})</div>
-            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' · ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ' · due ' + escapeHtml(action.dueDate) : ''}</div></div></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No improvement actions linked to this release or its changes yet." })}
+            <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.releaseDetail.pirsHeading', { count: pirs.length }))}</div>
+            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">${escapeHtml(t('pages.releaseDetail.openImprovementWorkspace'))}</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.pirsEmpty')) })}
+            <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.releaseDetail.actionsHeading', { count: actions.length }))}</div>
+            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' · ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ` · ${escapeHtml(t('pages.releaseDetail.actionDue', { date: action.dueDate }))}` : ''}</div></div></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.actionsEmpty')) })}
           </div>
         </section>
 
         <section class="tt-card" aria-labelledby="release-timeline-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline`, subtitleHtml: `Creation, edits, readiness, deployment start, outcome/rollback and cancellation events.`, headingId: "release-timeline-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.timelineTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.timelineSubtitle')), headingId: "release-timeline-title" })}
           <div class="tt-card-body pt-2">${timelineHtml(vm.timeline)}</div>
         </section>
       </div>
 
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="release-schedule-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Deployment schedule`, headingId: "release-schedule-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.scheduleTitle'))}`, headingId: "release-schedule-title" })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-0">
-              ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}
-              ${infoRow('Planned end (UTC)', escapeHtml(vm.plannedEndLabel))}
-              ${infoRow('Owner', escapeHtml(vm.ownerName || 'Unassigned'))}
-              ${infoRow('Support group', escapeHtml(vm.supportGroupName || 'None'))}
-              ${infoRow('Maintenance window', vm.maintenanceWindow ? `${escapeHtml(vm.maintenanceWindow.name)}<div class="small text-body-secondary">${escapeHtml(vm.maintenanceWindow.start)} → ${escapeHtml(vm.maintenanceWindow.end)} UTC</div>` : 'None')}
-              ${infoRow('Actual start (UTC)', escapeHtml(vm.actualStartLabel))}
-              ${infoRow('Actual end (UTC)', escapeHtml(vm.actualEndLabel))}
-              ${infoRow('Created', escapeHtml(vm.createdLabel))}
-              ${infoRow('Last updated', escapeHtml(vm.updatedLabel))}
+              ${infoRow(t('pages.releaseDetail.rowPlannedStart'), escapeHtml(vm.plannedStartLabel))}
+              ${infoRow(t('pages.releaseDetail.rowPlannedEnd'), escapeHtml(vm.plannedEndLabel))}
+              ${infoRow(t('pages.releaseDetail.rowOwner'), escapeHtml(vm.ownerName || t('pages.releaseDetail.unassigned')))}
+              ${infoRow(t('pages.releaseDetail.rowSupportGroup'), escapeHtml(vm.supportGroupName || t('pages.releaseDetail.none')))}
+              ${infoRow(t('pages.releaseDetail.rowMaintenanceWindow'), vm.maintenanceWindow ? `${escapeHtml(vm.maintenanceWindow.name)}<div class="small text-body-secondary">${escapeHtml(vm.maintenanceWindow.start)} → ${escapeHtml(vm.maintenanceWindow.end)} UTC</div>` : escapeHtml(t('pages.releaseDetail.none')))}
+              ${infoRow(t('pages.releaseDetail.rowActualStart'), escapeHtml(vm.actualStartLabel))}
+              ${infoRow(t('pages.releaseDetail.rowActualEnd'), escapeHtml(vm.actualEndLabel))}
+              ${infoRow(t('pages.releaseDetail.rowCreated'), escapeHtml(vm.createdLabel))}
+              ${infoRow(t('pages.releaseDetail.rowLastUpdated'), escapeHtml(vm.updatedLabel))}
             </dl>
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-warnings-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Deployment checks`, subtitleHtml: `Collisions across linked changes and freeze windows overlapping the release window.`, headingId: "release-warnings-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.checksTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.checksSubtitle')), headingId: "release-warnings-title" })}
           <div class="tt-card-body pt-1">
-            ${collisions.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `<strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'}.</strong> Linked changes overlap other approved/in-progress changes on shared CIs. Deployment is blocked until resolved.` })}<div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? 'Another change is already in progress on this CI' : (collision.reason === 'overlap' ? 'Planned windows overlap on this CI' : (collision.reason || '')))}</div></div>`).join('')}</div>` : renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-3", contentHtml: `No change collisions block this release.` })}
-            ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(String(freezes.length))} freeze conflict${freezes.length === 1 ? '' : 's'}.</strong> Move the release outside the freeze before deploying.` })}${freezes.map((freeze) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}` })}`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the release window." })}
-            <a class="small" href="#/change-calendar">Open change calendar →</a>
+            ${collisions.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `<strong>${escapeHtml(t(collisions.length === 1 ? 'pages.releases.collisionOne' : 'pages.releases.collisionMany', { count: collisions.length }))}.</strong> ${escapeHtml(t('pages.releaseDetail.collisionBlockedMessage'))}` })}<div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? t('pages.releaseDetail.collisionReasonInProgress') : (collision.reason === 'overlap' ? t('pages.releaseDetail.collisionReasonOverlap') : (collision.reason || '')))}</div></div>`).join('')}</div>` : renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-3", contentHtml: escapeHtml(t('pages.releaseDetail.noCollisionBlockers')) })}
+            ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(t(freezes.length === 1 ? 'pages.releases.freezeConflictOne' : 'pages.releases.freezeConflictMany', { count: freezes.length }))}.</strong> ${escapeHtml(t('pages.releaseDetail.freezeBlockedMessage'))}` })}${freezes.map((freeze) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}` })}`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.noFreezeOverlap')) })}
+            <a class="small" href="#/change-calendar">${escapeHtml(t('pages.releaseDetail.openChangeCalendar'))}</a>
           </div>
         </section>
 
         <section class="tt-card" aria-labelledby="release-incidents-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg" aria-hidden="true"></i>Linked incidents`, subtitleHtml: `Post-release incidents linked when recording the deployment outcome.`, headingId: "release-incidents-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.incidentsTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.incidentsSubtitle')), headingId: "release-incidents-title" })}
           <div class="tt-card-body pt-1">
-            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No incidents linked." })}
+            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.noIncidents')) })}
           </div>
         </section>
       </div>
@@ -176,12 +177,12 @@ function detailHtml(vm) {
 
 function headerActions(vm) {
   const permissions = vm.permissions || {};
-  const parts = ['<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Releases</a>'];
-  if (permissions.canEdit) parts.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-release"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit</button>');
-  if (permissions.canMarkReady) parts.push('<button type="button" class="btn btn-primary" data-action="ready-release"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Mark ready</button>');
-  if (permissions.canStart) parts.push(`<button type="button" class="btn btn-primary" data-action="start-release"${vm.readiness?.canDeploy ? '' : ' disabled title="Resolve readiness blockers before starting deployment"'}><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Start deployment</button>`);
-  if (permissions.canRecordOutcome) parts.push('<button type="button" class="btn btn-primary" data-action="outcome-release"><i class="bi bi-flag me-1" aria-hidden="true"></i>Record outcome</button>');
-  if (permissions.canCancel) parts.push('<button type="button" class="btn btn-outline-danger" data-action="cancel-release"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Cancel</button>');
+  const parts = [`<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.title'))}</a>`];
+  if (permissions.canEdit) parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-release"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>`);
+  if (permissions.canMarkReady) parts.push(`<button type="button" class="btn btn-primary" data-action="ready-release"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.markReady'))}</button>`);
+  if (permissions.canStart) parts.push(`<button type="button" class="btn btn-primary" data-action="start-release"${vm.readiness?.canDeploy ? '' : ` disabled title="${escapeHtml(t('pages.releaseDetail.startDeploymentDisabledTitle'))}"`}><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.startDeployment'))}</button>`);
+  if (permissions.canRecordOutcome) parts.push(`<button type="button" class="btn btn-primary" data-action="outcome-release"><i class="bi bi-flag me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.recordOutcome'))}</button>`);
+  if (permissions.canCancel) parts.push(`<button type="button" class="btn btn-outline-danger" data-action="cancel-release"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.cancel'))}</button>`);
   return parts.join('');
 }
 
@@ -189,9 +190,9 @@ export async function renderReleaseDetailPage(navCtx) {
   const id = navCtx.params.id;
   const screen = createDetailScreen({
     path: '/releases',
-    title: 'Release',
-    subtitle: 'Loading release…',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Releases</a>',
+    title: t('pages.releaseDetail.title'),
+    subtitle: t('pages.releaseDetail.loadingSubtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.title'))}</a>`,
   });
   const shell = screen.shell;
 
@@ -215,14 +216,14 @@ export async function renderReleaseDetailPage(navCtx) {
     } catch (error) {
       if (!navCtx.isCurrent()) return;
       if (silent) {
-        toast(error.message || 'Unable to refresh the release.', { type: 'danger' });
+        toast(error.message || t('pages.releaseDetail.refreshFailed'), { type: 'danger' });
       } else {
         shell.setHeader({
-          title: 'Release not available',
-          subtitle: 'It may not exist or you may not have access to it.',
-          actionsHtml: '<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to releases</a>',
+          title: t('pages.releaseDetail.unavailableTitle'),
+          subtitle: t('pages.releaseDetail.unavailableSubtitle'),
+          actionsHtml: `<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.backToReleases'))}</a>`,
         });
-        screen.showError(error, 'Unable to open this release');
+        screen.showError(error, t('pages.releaseDetail.openFailed'));
       }
     }
   }
@@ -240,9 +241,9 @@ export async function renderReleaseDetailPage(navCtx) {
     try {
       const updated = await dataSource.updateRelease(current.id, { goNoGo });
       renderRelease(updated);
-      toast('Go/no-go checklist updated.', { type: 'success', title: 'Checklist saved' });
+      toast(t('pages.releaseDetail.checklistUpdatedToast'), { type: 'success', title: t('pages.releaseDetail.checklistSavedTitle') });
     } catch (error) {
-      toast(error.message || 'Unable to update the checklist.', { type: 'danger', title: 'Update failed' });
+      toast(error.message || t('pages.releaseDetail.checklistUpdateFailed'), { type: 'danger', title: t('pages.releaseDetail.updateFailedTitle') });
       await refresh({ silent: true });
     }
   });
@@ -261,10 +262,10 @@ export async function renderReleaseDetailPage(navCtx) {
         const updated = await openReleaseEditor(current);
         if (updated) {
           renderRelease(updated);
-          toast(`${updated.reference} saved.`, { type: 'success', title: 'Release saved' });
+          toast(t('pages.releaseDetail.releaseSavedToast', { reference: updated.reference }), { type: 'success', title: t('pages.releases.savedTitle') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to save the release.', { type: 'danger', title: 'Save failed' });
+        toast(error.message || t('pages.releases.saveFailedMessage'), { type: 'danger', title: t('pages.releases.saveFailedTitle') });
       }
       return;
     }
@@ -273,9 +274,9 @@ export async function renderReleaseDetailPage(navCtx) {
       try {
         const updated = await dataSource.markReleaseReady(current.id);
         renderRelease(updated);
-        toast(`${updated.reference} is ready for deployment.`, { type: 'success', title: 'Release ready' });
+        toast(t('pages.releaseDetail.readyToast', { reference: updated.reference }), { type: 'success', title: t('pages.releaseDetail.readyTitle') });
       } catch (error) {
-        toast(error.message || 'Unable to mark the release ready.', { type: 'danger', title: 'Readiness check failed' });
+        toast(error.message || t('pages.releaseDetail.markReadyFailed'), { type: 'danger', title: t('pages.releaseDetail.readinessCheckFailedTitle') });
         await refresh({ silent: true });
       }
       return;
@@ -285,9 +286,9 @@ export async function renderReleaseDetailPage(navCtx) {
       try {
         const updated = await dataSource.startRelease(current.id);
         renderRelease(updated);
-        toast(`${updated.reference} deployment started; linked changes are in progress.`, { type: 'success', title: 'Deployment started' });
+        toast(t('pages.releaseDetail.startedToast', { reference: updated.reference }), { type: 'success', title: t('pages.releaseDetail.startedTitle') });
       } catch (error) {
-        toast(error.message || 'Unable to start deployment.', { type: 'danger', title: 'Deployment blocked' });
+        toast(error.message || t('pages.releaseDetail.startFailed'), { type: 'danger', title: t('pages.releaseDetail.deploymentBlockedTitle') });
         await refresh({ silent: true });
       }
       return;
@@ -296,7 +297,7 @@ export async function renderReleaseDetailPage(navCtx) {
     if (action === 'outcome-release') {
       try {
         const updated = await openFormModal({
-          title: `Record outcome for ${current.reference}`,
+          title: t('pages.releaseDetail.outcomeModalTitle', { reference: current.reference }),
           formName: 'release_outcome',
           size: 'modal-xl',
           values: {
@@ -306,16 +307,16 @@ export async function renderReleaseDetailPage(navCtx) {
             rollbackReason: '',
             incidentIds: Array.isArray(current.incidentIds) ? [...current.incidentIds] : [],
           },
-          submitLabel: 'Record outcome',
-          busyLabel: 'Recording outcome…',
+          submitLabel: t('pages.releaseDetail.recordOutcome'),
+          busyLabel: t('pages.releaseDetail.outcomeBusy'),
           onSubmit: async (values) => dataSource.recordReleaseOutcome(current.id, values),
         });
         if (updated) {
           renderRelease(updated);
-          toast(`${updated.reference} outcome recorded: ${releaseOutcomeLabel(updated.outcome)}.`, { type: 'success', title: 'Outcome recorded' });
+          toast(t('pages.releaseDetail.outcomeRecordedToast', { reference: updated.reference, outcome: releaseOutcomeLabel(updated.outcome) }), { type: 'success', title: t('pages.releaseDetail.outcomeRecordedTitle') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to record the deployment outcome.', { type: 'danger', title: 'Outcome failed' });
+        toast(error.message || t('pages.releaseDetail.outcomeFailedMessage'), { type: 'danger', title: t('pages.releaseDetail.outcomeFailedTitle') });
       }
       return;
     }
@@ -323,21 +324,21 @@ export async function renderReleaseDetailPage(navCtx) {
     if (action === 'cancel-release') {
       try {
         const updated = await openFormModal({
-          title: `Cancel ${current.reference}`,
+          title: t('pages.releaseDetail.cancelModalTitle', { reference: current.reference }),
           formName: 'release_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: `Cancelling “${escapeHtml(current.name)}” closes the release without deployment. Linked changes are not modified.` }),
-          submitLabel: 'Cancel release',
-          busyLabel: 'Cancelling…',
+          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: escapeHtml(t('pages.releaseDetail.cancelIntro', { name: current.name })) }),
+          submitLabel: t('pages.releaseDetail.cancelReleaseSubmit'),
+          busyLabel: t('pages.releaseDetail.cancelBusy'),
           onSubmit: async (values) => dataSource.cancelRelease(current.id, { reason: values.reason }),
         });
         if (updated) {
           renderRelease(updated);
-          toast(`${updated.reference} cancelled.`, { type: 'success', title: 'Release cancelled' });
+          toast(t('pages.releaseDetail.cancelledToast', { reference: updated.reference }), { type: 'success', title: t('pages.releaseDetail.releaseCancelledTitle') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to cancel the release.', { type: 'danger', title: 'Cancellation failed' });
+        toast(error.message || t('pages.releaseDetail.cancelFailedMessage'), { type: 'danger', title: t('pages.releaseDetail.cancellationFailedTitle') });
       }
       return;
     }
@@ -346,7 +347,7 @@ export async function renderReleaseDetailPage(navCtx) {
       try {
         const resolvedIncident = (current.incidents || []).find((incident) => ['resolved', 'closed'].includes(incident.status));
         const payload = {
-          title: `Post-incident review — ${current.name}`.slice(0, 160),
+          title: t('pages.releaseDetail.pirDraftTitle', { name: current.name }).slice(0, 160),
           status: 'draft',
           summary: '',
           timelineNotes: '',
@@ -360,10 +361,10 @@ export async function renderReleaseDetailPage(navCtx) {
         };
         if (resolvedIncident) payload.ticketId = resolvedIncident.id;
         const saved = await dataSource.createPir(payload);
-        toast(`Draft PIR “${saved.title}” created and linked to ${current.reference}.`, { type: 'success', title: 'PIR created' });
+        toast(t('pages.releaseDetail.pirCreatedToast', { title: saved.title, reference: current.reference }), { type: 'success', title: t('pages.releaseDetail.pirCreatedTitle') });
         await refresh({ silent: true });
       } catch (error) {
-        toast(error.message || 'Unable to create a linked PIR.', { type: 'danger', title: 'PIR not created' });
+        toast(error.message || t('pages.releaseDetail.pirCreateFailed'), { type: 'danger', title: t('pages.releaseDetail.pirNotCreatedTitle') });
       }
       return;
     }
@@ -372,12 +373,12 @@ export async function renderReleaseDetailPage(navCtx) {
       try {
         const today = new Date().toISOString().slice(0, 10);
         const saved = await openFormModal({
-          title: `Improvement action for ${current.reference}`,
+          title: t('pages.releaseDetail.actionModalTitle', { reference: current.reference }),
           formName: 'improvement_action',
           size: 'modal-lg',
           values: {
-            title: `Follow up ${current.reference} deployment outcome`,
-            description: `Capture lessons learned and follow-up work from release “${current.name}”.`,
+            title: t('pages.releaseDetail.actionDefaultTitle', { reference: current.reference }),
+            description: t('pages.releaseDetail.actionDefaultDescription', { name: current.name }),
             sourceType: 'release_failure',
             sourceId: current.id,
             sourceLabel: `${current.reference}${current.name ? ' — ' + current.name : ''}`.slice(0, 160),
@@ -388,16 +389,16 @@ export async function renderReleaseDetailPage(navCtx) {
             benefit: '',
             progressNotes: '',
           },
-          submitLabel: 'Create action',
-          busyLabel: 'Creating action…',
+          submitLabel: t('pages.releaseDetail.createActionSubmit'),
+          busyLabel: t('pages.releaseDetail.createActionBusy'),
           onSubmit: async (values) => dataSource.createImprovementAction(values),
         });
         if (saved) {
-          toast(`Improvement action “${saved.title}” created and linked to ${current.reference}.`, { type: 'success', title: 'Action created' });
+          toast(t('pages.releaseDetail.actionCreatedToast', { title: saved.title, reference: current.reference }), { type: 'success', title: t('pages.releaseDetail.actionCreatedTitle') });
           await refresh({ silent: true });
         }
       } catch (error) {
-        toast(error.message || 'Unable to create the improvement action.', { type: 'danger', title: 'Action not created' });
+        toast(error.message || t('pages.releaseDetail.actionCreateFailed'), { type: 'danger', title: t('pages.releaseDetail.actionNotCreatedTitle') });
       }
     }
   });

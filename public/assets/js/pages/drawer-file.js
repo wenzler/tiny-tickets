@@ -6,6 +6,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
 import { renderEmptyState, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderDrawerFilePage(navCtx) {
   const id = navCtx.params.id;
@@ -13,13 +14,13 @@ export async function renderDrawerFilePage(navCtx) {
   try {
     data = await dataSource.getDrawerNode(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load file', notFoundLabel: 'File', backHref: '#/drawer', backLabel: 'Back to drawers' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: t('pages.drawerFile.unableLoad'), notFoundLabel: t('pages.drawerFile.notFoundEntity'), backHref: '#/drawer', backLabel: t('pages.drawerFile.backToDrawers') });
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'file') return;
   const canEdit = Boolean(data.permissions?.canEdit);
-  const actions = [`<a class="btn btn-outline-secondary" href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to drawer</a>`];
-  if (canEdit) actions.push('<button type="button" class="btn btn-primary" data-action="upload-version"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload new version</button>');
+  const actions = [`<a class="btn btn-outline-secondary" href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.backToDrawer'))}</a>`];
+  if (canEdit) actions.push(`<button type="button" class="btn btn-primary" data-action="upload-version"><i class="bi bi-upload me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.uploadNewVersion'))}</button>`);
   const shell = renderShell({
     path: `/drawer/files/${encodeURIComponent(id)}`,
     title: data.node.title,
@@ -33,32 +34,32 @@ export async function renderDrawerFilePage(navCtx) {
   const files = data.files || [];
   const isDrawio = Boolean(file && (String(file.extension || '').toLowerCase() === 'drawio' || /\.drawio$/i.test(String(file.filename || ''))));
   const preview = file ? (isDrawio
-    ? '<div class="tt-drawio-file-preview" data-drawio-file-preview data-drawio-file-id="' + escapeHtml(file.id) + '"><div class="small text-body-secondary">Rendering draw.io diagram...</div></div>'
+    ? '<div class="tt-drawio-file-preview" data-drawio-file-preview data-drawio-file-id="' + escapeHtml(file.id) + '"><div class="small text-body-secondary">' + escapeHtml(t('pages.drawerFile.renderingDrawio')) + '</div></div>'
     : file.mime.startsWith('image/')
       ? `<img class="tt-drawer-file-preview" src="${escapeHtml(fileContentUrl(file.id))}" alt="${escapeHtml(file.filename)}">`
       : file.mime === 'application/pdf'
         ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
-        : renderEmptyState({ icon: "bi-file-earmark-arrow-down", contentHtml: "No inline preview for this file type. Use Download." })) : '';
-  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
+        : renderEmptyState({ icon: "bi-file-earmark-arrow-down", contentHtml: escapeHtml(t('pages.drawerFile.noInlinePreview')) })) : '';
+  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
     ${file ? `<div class="row g-4">
       <div class="col-xl-8">
-        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}`, subtitleHtml: `${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · uploaded by ${escapeHtml(file.uploadedByName || 'Unknown')} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC`, actionsHtml: `<button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>Download</button>` })}
+        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}`, subtitleHtml: `${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · ${escapeHtml(t('pages.drawerFile.uploadedBy', { name: file.uploadedByName || t('pages.problemDetail.unknown') }))} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC`, actionsHtml: `<button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.download'))}</button>` })}
           <div class="tt-card-body">${preview}</div>
         </section>
       </div>
       <div class="col-xl-4">
-        <section class="tt-card mb-4">${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>File details` })}<div class="tt-card-body"><dl class="tt-info-list">
-          <div class="tt-info-row"><dt>File name</dt><dd>${escapeHtml(file.filename)}</dd></div>
-          <div class="tt-info-row"><dt>Type</dt><dd>${escapeHtml(file.mime)}</dd></div>
-          <div class="tt-info-row"><dt>Size</dt><dd>${escapeHtml(formatBytes(file.sizeBytes))}</dd></div>
+        <section class="tt-card mb-4">${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.fileDetails'))}` })}<div class="tt-card-body"><dl class="tt-info-list">
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.drawerFile.fileName'))}</dt><dd>${escapeHtml(file.filename)}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('catalogue.fields.fieldType'))}</dt><dd>${escapeHtml(file.mime)}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.drawerFile.size'))}</dt><dd>${escapeHtml(formatBytes(file.sizeBytes))}</dd></div>
           <div class="tt-info-row"><dt>SHA-256</dt><dd class="tt-mono small">${escapeHtml(file.sha256 || '')}</dd></div>
-          <div class="tt-info-row"><dt>Restricted</dt><dd>${data.node.restricted ? badge('Restricted', 'warning', 'bi-lock') : 'No'}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.drawerFile.restricted'))}</dt><dd>${data.node.restricted ? badge(t('pages.drawerFile.restricted'), 'warning', 'bi-lock') : escapeHtml(t('pages.drawerFile.no'))}</dd></div>
         </dl></div></section>
-        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Versions ${renderChip({ label: String(files.length) })}`, subtitleHtml: `Every upload is an immutable file version.` })}<div class="tt-card-body">
-          ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge('Current', 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || 'Unknown')} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : '<span class="small text-body-secondary">No file versions.</span>'}
+        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.versions'))} ${renderChip({ label: String(files.length) })}`, subtitleHtml: escapeHtml(t('pages.drawerFile.versionsSubtitle')) })}<div class="tt-card-body">
+          ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge(t('pages.drawerFile.current'), 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || t('pages.problemDetail.unknown'))} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.drawerFile.noFileVersions'))}</span>`}
         </div></section>
       </div>
-    </div>` : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-file-earmark-x', 'No file version found', 'Upload a new version to add content.')}</div></div>`}
+    </div>` : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-file-earmark-x', t('pages.drawerFile.noVersionTitle'), t('pages.drawerFile.noVersionMessage'))}</div></div>`}
     <input type="file" hidden data-upload-version-input>`;
 
   if (isDrawio && file) {
@@ -67,14 +68,14 @@ export async function renderDrawerFilePage(navCtx) {
       const diagram = await dataSource.getDrawerDiagram(file.id);
       if (previewHost) {
         if (!navCtx.isCurrent()) return;
-        previewHost.innerHTML = String(diagram?.svg || renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: "The diagram renderer returned no SVG output." }))
+        previewHost.innerHTML = String(diagram?.svg || renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('pages.drawerFile.noSvgOutput')) }))
           + (Array.isArray(diagram?.warnings) && diagram.warnings.length
             ? `<div class="small text-body-secondary mt-2" data-drawio-warning>${escapeHtml(diagram.warnings.join(' '))}</div>`
             : '');
       }
     } catch (error) {
       if (previewHost) {
-        previewHost.innerHTML = renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", dataAttrs: { "data-drawio-file-error": "" }, contentHtml: `${escapeHtml(error?.message || 'Unable to render this draw.io diagram.')}` });
+        previewHost.innerHTML = renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", dataAttrs: { "data-drawio-file-error": "" }, contentHtml: `${escapeHtml(error?.message || t('pages.drawerFile.unableRenderDrawio'))}` });
       }
     }
   }
@@ -91,7 +92,7 @@ export async function renderDrawerFilePage(navCtx) {
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) { toast(error.message || 'Unable to download file.', { type: 'danger' }); }
+      } catch (error) { toast(error.message || t('pages.drawerFile.unableDownload'), { type: 'danger' }); }
       return;
     }
     if (event.target.closest('[data-action="upload-version"]')) {
@@ -103,11 +104,11 @@ export async function renderDrawerFilePage(navCtx) {
     if (!chosen) return;
     try {
       await dataSource.uploadDrawerFileVersion(id, chosen);
-      toast('New file version uploaded.', { type: 'success' });
+      toast(t('pages.drawerFile.uploadedToast'), { type: 'success' });
       location.reload();
     } catch (error) {
       const fields = error?.fields || {};
-      toast(Object.values(fields)[0] || error?.message || 'Unable to upload new version.', { type: 'danger' });
+      toast(Object.values(fields)[0] || error?.message || t('pages.drawerFile.unableUploadVersion'), { type: 'danger' });
     }
   });
 }

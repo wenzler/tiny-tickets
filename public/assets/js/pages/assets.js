@@ -22,6 +22,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { infoRow } from '../ui/components.js';
 import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../ui/decorators/assets.js';
 import { metaLabel, metaIcon, assetOptionLabel } from '../ui/meta.js';
+import { t } from '../i18n/messages.js';
 
 
 function valueOrDash(value) {
@@ -85,38 +86,38 @@ function assetDetailHtml(asset) {
   const linked = (asset.linkedIncidents || []).map(toTicketView);
   const typeFields = [];
   if (asset.type === 'service') {
-    typeFields.push(infoRow('Service hours', valueOrDash(asset.serviceHours ? metaLabel('serviceHours', asset.serviceHours, asset.serviceHours) : null)));
-    typeFields.push(infoRow('Availability target', valueOrDash(asset.availabilityTarget ? metaLabel('availabilityTargets', asset.availabilityTarget, asset.availabilityTarget) : null)));
+    typeFields.push(infoRow(t('pages.assets.serviceHours'), valueOrDash(asset.serviceHours ? metaLabel('serviceHours', asset.serviceHours, asset.serviceHours) : null)));
+    typeFields.push(infoRow(t('pages.assets.availabilityTarget'), valueOrDash(asset.availabilityTarget ? metaLabel('availabilityTargets', asset.availabilityTarget, asset.availabilityTarget) : null)));
   } else if (asset.type === 'software') {
-    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
-    typeFields.push(infoRow('Version', valueOrDash(asset.version)));
-    typeFields.push(infoRow('Licence type', valueOrDash(asset.licenseType ? metaLabel('licenseTypes', asset.licenseType, asset.licenseType) : null)));
-    typeFields.push(infoRow('Licence count', valueOrDash(asset.licenseCount)));
-    typeFields.push(infoRow('Licence expiry', valueOrDash(asset.licenseExpiryLabel)));
+    typeFields.push(infoRow(t('pages.assets.vendor'), valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
+    typeFields.push(infoRow(t('pages.assets.version'), valueOrDash(asset.version)));
+    typeFields.push(infoRow(t('pages.assets.licenceType'), valueOrDash(asset.licenseType ? metaLabel('licenseTypes', asset.licenseType, asset.licenseType) : null)));
+    typeFields.push(infoRow(t('pages.assets.licenceCount'), valueOrDash(asset.licenseCount)));
+    typeFields.push(infoRow(t('pages.assets.licenceExpiry'), valueOrDash(asset.licenseExpiryLabel)));
   } else if (asset.type === 'room') {
-    typeFields.push(infoRow('Rack capacity', valueOrDash(asset.rackCapacity ? `${asset.rackCapacity} racks` : null)));
+    typeFields.push(infoRow(t('pages.assets.rackCapacity'), valueOrDash(asset.rackCapacity ? t('pages.assets.rackCount', { count: asset.rackCapacity }) : null)));
   } else if (asset.type === 'rack') {
-    typeFields.push(infoRow('Room', valueOrDash(asset.roomId)));
-    typeFields.push(infoRow('Rack capacity', valueOrDash(asset.rackCapacityU ? `${asset.rackCapacityU}U` : null)));
+    typeFields.push(infoRow(t('pages.assets.room'), valueOrDash(asset.roomId)));
+    typeFields.push(infoRow(t('pages.assets.rackCapacity'), valueOrDash(asset.rackCapacityU ? `${asset.rackCapacityU}U` : null)));
   } else if (asset.type === 'network') {
-    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
-    typeFields.push(infoRow('Notes / subnet', valueOrDash(asset.notes)));
+    typeFields.push(infoRow(t('pages.assets.vendor'), valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
+    typeFields.push(infoRow(t('pages.assets.notesSubnet'), valueOrDash(asset.notes)));
   } else if (asset.type === 'switch') {
-    typeFields.push(infoRow('Hostname / FQDN', valueOrDash(asset.hostname)));
-    typeFields.push(infoRow('IP address', valueOrDash(asset.ipAddress)));
-    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
-    typeFields.push(infoRow('Model', valueOrDash(asset.model)));
-    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
-    typeFields.push(infoRow('Switch ports', valueOrDash(asset.portCount)));
-    typeFields.push(infoRow('Rack position', valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} · ${asset.heightU || 1}U · ${asset.powerDrawWatts || 0}W` : null)));
+    typeFields.push(infoRow(t('pages.assets.hostnameFqdn'), valueOrDash(asset.hostname)));
+    typeFields.push(infoRow(t('pages.assets.ipAddress'), valueOrDash(asset.ipAddress)));
+    typeFields.push(infoRow(t('pages.assets.vendorManufacturer'), valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
+    typeFields.push(infoRow(t('pages.assets.model'), valueOrDash(asset.model)));
+    typeFields.push(infoRow(t('pages.assets.operatingSystem'), valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
+    typeFields.push(infoRow(t('pages.assets.switchPorts'), valueOrDash(asset.portCount)));
+    typeFields.push(infoRow(t('pages.assets.rackPosition'), valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} · ${asset.heightU || 1}U · ${asset.powerDrawWatts || 0}W` : null)));
   } else {
-    typeFields.push(infoRow('Hostname / FQDN', valueOrDash(asset.hostname)));
-    typeFields.push(infoRow('IP address', valueOrDash(asset.ipAddress)));
-    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
-    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
-    typeFields.push(infoRow('Model', valueOrDash(asset.model)));
-    typeFields.push(infoRow('Serial number', valueOrDash(asset.serialNumber)));
-    typeFields.push(infoRow('Asset tag', valueOrDash(asset.assetTag)));
+    typeFields.push(infoRow(t('pages.assets.hostnameFqdn'), valueOrDash(asset.hostname)));
+    typeFields.push(infoRow(t('pages.assets.ipAddress'), valueOrDash(asset.ipAddress)));
+    typeFields.push(infoRow(t('pages.assets.operatingSystem'), valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
+    typeFields.push(infoRow(t('pages.assets.vendorManufacturer'), valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
+    typeFields.push(infoRow(t('pages.assets.model'), valueOrDash(asset.model)));
+    typeFields.push(infoRow(t('pages.assets.serialNumber'), valueOrDash(asset.serialNumber)));
+    typeFields.push(infoRow(t('pages.assets.assetTag'), valueOrDash(asset.assetTag)));
   }
 
   const assetLabel = (id) => {
@@ -130,21 +131,21 @@ function assetDetailHtml(asset) {
   const complianceLabel = complianceMeta ? complianceMeta.label : asset.complianceStatus;
   const rackDetails = ['server', 'switch'].includes(asset.type) && (asset.rackId || asset.rackPositionU)
     ? `<div class="tt-rule-test-result mt-3">
-         <h3 class="h6 fw-bold mb-3"><i class="bi bi-hdd-rack me-1 text-primary" aria-hidden="true"></i>Rack placement</h3>
+         <h3 class="h6 fw-bold mb-3"><i class="bi bi-hdd-rack me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.rackPlacement'))}</h3>
          <dl class="tt-info-list mb-0">
-           ${infoRow('Rack', valueOrDash(asset.rackId ? assetLabel(asset.rackId) : null))}
-           ${infoRow('Position', valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} (${asset.heightU || 1}U)` : null))}
-           ${infoRow('Power draw', valueOrDash(asset.powerDrawWatts !== null && asset.powerDrawWatts !== undefined ? `${asset.powerDrawWatts} W` : null))}
-           ${infoRow('Network', valueOrDash(asset.networkId ? assetLabel(asset.networkId) : null))}
+           ${infoRow(t('pages.assets.rack'), valueOrDash(asset.rackId ? assetLabel(asset.rackId) : null))}
+           ${infoRow(t('pages.assets.position'), valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} (${asset.heightU || 1}U)` : null))}
+           ${infoRow(t('pages.assets.powerDraw'), valueOrDash(asset.powerDrawWatts !== null && asset.powerDrawWatts !== undefined ? `${asset.powerDrawWatts} W` : null))}
+           ${infoRow(t('pages.assets.network'), valueOrDash(asset.networkId ? assetLabel(asset.networkId) : null))}
          </dl>
        </div>`
     : '';
 
   const decommissionBlock = asset.isDecommissioned
     ? renderAlert({ tone: "secondary", icon: "bi-archive-fill", className: "mb-3", contentHtml: `<div>
-           <div class="fw-semibold">Decommissioned ${escapeHtml(asset.decommissionedLabel)}${asset.decommissionedByName ? ' by ' + escapeHtml(asset.decommissionedByName) : ''}</div>
-           <div class="small mt-1"><strong>Reason:</strong> ${escapeHtml(asset.decommissionReason || '—')}</div>
-           <div class="small text-body-secondary mt-1">This CI is read-only, cannot be selected for new incident links, and can be reactivated by an asset manager if needed.</div>
+           <div class="fw-semibold">${escapeHtml(asset.decommissionedByName ? t('pages.assets.decommissionedBy', { date: asset.decommissionedLabel, name: asset.decommissionedByName }) : t('pages.assets.decommissioned', { date: asset.decommissionedLabel }))}</div>
+           <div class="small mt-1"><strong>${escapeHtml(t('pages.assets.reasonLabel'))}</strong> ${escapeHtml(asset.decommissionReason || '—')}</div>
+           <div class="small text-body-secondary mt-1">${escapeHtml(t('pages.assets.decommissionedNote'))}</div>
          </div>` })
     : '';
 
@@ -157,51 +158,51 @@ function assetDetailHtml(asset) {
       ${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', asset.environment, asset.environment || ''))}` })}
       ${renderChip({ contentHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(asset.incidentSummary)}` })}
     </div>
-    <p class="tt-prose mb-3">${escapeHtml(asset.description || 'No description recorded for this configuration item.')}</p>
+    <p class="tt-prose mb-3">${escapeHtml(asset.description || t('pages.assets.noDescription'))}</p>
     <div class="row g-3">
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Common attributes</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.commonAttributes'))}</h3>
           <dl class="tt-info-list mb-0">
-            ${infoRow('CI number', `<span class="tt-mono">${escapeHtml(asset.ciNumber)}</span>`)}
-            ${infoRow('Type', renderDecoration(assetTypeBadge(asset)))}
-            ${infoRow('Lifecycle', renderDecoration(assetLifecycleBadge(asset)))}
-            ${infoRow('Criticality', renderDecoration(assetCriticalityBadge(asset)))}
-            ${infoRow('Environment', escapeHtml(metaLabel('environments', asset.environment, asset.environment || '')))}
-            ${infoRow('Location', valueOrDash(asset.location ? metaLabel('assetLocations', asset.location, asset.location) : null))}
-            ${infoRow('CI owner', asset.ownerName ? contactButton(asset.ownerId, asset.ownerName) : valueOrDash(null))}
-            ${infoRow('Support group', valueOrDash(asset.supportGroupName))}
+            ${infoRow(t('pages.assets.ciNumber'), `<span class="tt-mono">${escapeHtml(asset.ciNumber)}</span>`)}
+            ${infoRow(t('pages.assets.type'), renderDecoration(assetTypeBadge(asset)))}
+            ${infoRow(t('pages.assets.lifecycle'), renderDecoration(assetLifecycleBadge(asset)))}
+            ${infoRow(t('pages.assets.criticality'), renderDecoration(assetCriticalityBadge(asset)))}
+            ${infoRow(t('pages.assets.environment'), escapeHtml(metaLabel('environments', asset.environment, asset.environment || '')))}
+            ${infoRow(t('pages.assets.location'), valueOrDash(asset.location ? metaLabel('assetLocations', asset.location, asset.location) : null))}
+            ${infoRow(t('pages.assets.ciOwner'), asset.ownerName ? contactButton(asset.ownerId, asset.ownerName) : valueOrDash(null))}
+            ${infoRow(t('pages.assets.supportGroup'), valueOrDash(asset.supportGroupName))}
           </dl>
         </div>
       </div>
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')} me-1 text-primary" aria-hidden="true"></i>${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))} details</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')} me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.typeDetails', { type: metaLabel('assetTypes', asset.type, asset.type) }))}</h3>
           <dl class="tt-info-list mb-0">${typeFields.join('')}</dl>
         </div>
       </div>
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi bi-calendar3 me-1 text-primary" aria-hidden="true"></i>Governance &amp; dates</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi bi-calendar3 me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.governanceDates'))}</h3>
           <dl class="tt-info-list mb-0">
-            ${infoRow('Go-live', valueOrDash(asset.goLiveLabel))}
-            ${infoRow('End of support', valueOrDash(asset.endOfSupportLabel))}
-            ${infoRow('Vendor support ends', valueOrDash(asset.vendorSupportEndDate))}
-            ${infoRow('Next review', valueOrDash(asset.reviewLabel))}
-            ${infoRow('CI refresh / revalidation', valueOrDash(asset.refreshDate))}
-            ${infoRow('Last verified', valueOrDash(asset.lastVerifiedAt))}
-            ${infoRow('Compliance', valueOrDash(complianceLabel))}
-            ${infoRow('Compliance expiry', valueOrDash(asset.complianceExpiry))}
-            ${infoRow('Created', escapeHtml(asset.createdLabel))}
-            ${infoRow('Last updated', escapeHtml(asset.updatedLabel))}
-            ${infoRow('Asset tag', valueOrDash(asset.assetTag))}
+            ${infoRow(t('pages.assets.goLive'), valueOrDash(asset.goLiveLabel))}
+            ${infoRow(t('pages.assets.endOfSupport'), valueOrDash(asset.endOfSupportLabel))}
+            ${infoRow(t('pages.assets.vendorSupportEnds'), valueOrDash(asset.vendorSupportEndDate))}
+            ${infoRow(t('pages.assets.nextReview'), valueOrDash(asset.reviewLabel))}
+            ${infoRow(t('pages.assets.refreshRevalidation'), valueOrDash(asset.refreshDate))}
+            ${infoRow(t('pages.assets.lastVerified'), valueOrDash(asset.lastVerifiedAt))}
+            ${infoRow(t('pages.assets.compliance'), valueOrDash(complianceLabel))}
+            ${infoRow(t('pages.assets.complianceExpiry'), valueOrDash(asset.complianceExpiry))}
+            ${infoRow(t('pages.assets.created'), escapeHtml(asset.createdLabel))}
+            ${infoRow(t('pages.assets.lastUpdated'), escapeHtml(asset.updatedLabel))}
+            ${infoRow(t('pages.assets.assetTag'), valueOrDash(asset.assetTag))}
           </dl>
           ${rackDetails}
         </div>
       </div>
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi bi-ticket-perforated me-1 text-primary" aria-hidden="true"></i>Linked incidents</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi bi-ticket-perforated me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.linkedIncidents'))}</h3>
           ${linked.length ? `
             <div class="tt-list-tight">
               ${linked.map((vm) => `
@@ -213,29 +214,29 @@ function assetDetailHtml(asset) {
                   <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
                 </a>`).join('')}
             </div>
-            <div class="tt-sla-note mt-2">${asset.linkedTotal > linked.length ? `Showing ${linked.length} of ${asset.linkedTotal} linked incidents (limited to 50 and to incidents you can access).` : `${asset.linkedTotal} linked incident${asset.linkedTotal === 1 ? '' : 's'} within your access scope.`}</div>
-          ` : emptyState('bi-ticket-perforated', 'No linked incidents', 'Staff can relate incidents to this CI from the incident form.')}
+            <div class="tt-sla-note mt-2">${asset.linkedTotal > linked.length ? escapeHtml(t('pages.assets.showingLinked', { shown: linked.length, total: asset.linkedTotal })) : escapeHtml(t(asset.linkedTotal === 1 ? 'pages.assets.linkedIncidentCountOne' : 'pages.assets.linkedIncidentCountMany', { count: asset.linkedTotal }))}</div>
+          ` : emptyState('bi-ticket-perforated', t('pages.assets.noLinkedTitle'), t('pages.assets.noLinkedMessage'))}
         </div>
       </div>
     </div>
     <div class="row g-3 mt-1">
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>Dependencies &amp; custom fields</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi bi-diagram-3 me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.dependenciesCustomFields'))}</h3>
           <dl class="tt-info-list mb-3">
-            ${infoRow('Depends on', dependencies.length ? dependencies.map((id) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(assetLabel(id))}` })}`).join('') : '<span class="text-body-secondary fw-normal">None</span>')}
+            ${infoRow(t('pages.assets.dependsOn'), dependencies.length ? dependencies.map((id) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(assetLabel(id))}` })}`).join('') : `<span class="text-body-secondary fw-normal">${escapeHtml(t('pages.assets.none'))}</span>`) }
           </dl>
-          ${customFields.length ? `<div class="tt-kv-display">${customFields.map(([key, value]) => `<div class="tt-kv-line"><span class="tt-kv-key">${escapeHtml(key)}</span><span class="tt-kv-value">${escapeHtml(value === null || value === undefined ? '' : String(value))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary">No custom fields recorded.</div>'}
+          ${customFields.length ? `<div class="tt-kv-display">${customFields.map(([key, value]) => `<div class="tt-kv-line"><span class="tt-kv-key">${escapeHtml(key)}</span><span class="tt-kv-value">${escapeHtml(value === null || value === undefined ? '' : String(value))}</span></div>`).join('')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noCustomFields'))}</div>`}
         </div>
       </div>
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi bi-ethernet me-1 text-primary" aria-hidden="true"></i>Network interfaces</h3>
-          ${interfaces.length ? `<div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>Interface</th><th>IP / MAC</th><th>Switch / port</th></tr></thead><tbody>${interfaces.map((iface) => `<tr><td class="fw-semibold">${escapeHtml(iface.name || '—')}</td><td><span class="tt-mono">${escapeHtml(iface.ipAddress || '—')}</span><span class="tt-cell-sub">${escapeHtml(iface.mac || '')}${iface.speedMbps ? ` · ${escapeHtml(String(iface.speedMbps))} Mbps` : ''}</span></td><td>${escapeHtml(iface.connectedSwitchId ? assetLabel(iface.connectedSwitchId) : '—')}<span class="tt-cell-sub">${escapeHtml(iface.switchPort || '')}</span></td></tr>`).join('')}</tbody></table></div>` : '<div class="small text-body-secondary">No network interfaces recorded.</div>'}
+          <h3 class="h6 fw-bold mb-3"><i class="bi bi-ethernet me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.networkInterfaces'))}</h3>
+          ${interfaces.length ? `<div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.assets.colInterface'))}</th><th>${escapeHtml(t('pages.assets.colIpMac'))}</th><th>${escapeHtml(t('pages.assets.colSwitchPort'))}</th></tr></thead><tbody>${interfaces.map((iface) => `<tr><td class="fw-semibold">${escapeHtml(iface.name || '—')}</td><td><span class="tt-mono">${escapeHtml(iface.ipAddress || '—')}</span><span class="tt-cell-sub">${escapeHtml(iface.mac || '')}${iface.speedMbps ? ` · ${escapeHtml(String(iface.speedMbps))} Mbps` : ''}</span></td><td>${escapeHtml(iface.connectedSwitchId ? assetLabel(iface.connectedSwitchId) : '—')}<span class="tt-cell-sub">${escapeHtml(iface.switchPort || '')}</span></td></tr>`).join('')}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noNetworkInterfaces'))}</div>`}
         </div>
       </div>
     </div>
-    ${asset.notes ? `<div class="mt-3"><h3 class="h6 fw-bold mb-2"><i class="bi bi-journal-text me-1 text-primary" aria-hidden="true"></i>Notes</h3><div class="tt-prose">${escapeHtml(asset.notes)}</div></div>` : ''}`;
+    ${asset.notes ? `<div class="mt-3"><h3 class="h6 fw-bold mb-2"><i class="bi bi-journal-text me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.notes'))}</h3><div class="tt-prose">${escapeHtml(asset.notes)}</div></div>` : ''}`;
 }
 
 export async function renderAssetsPage(navCtx) {
@@ -244,10 +245,10 @@ export async function renderAssetsPage(navCtx) {
   const meta = store.state.meta;
   const actionButtons = [];
   if (!canViewAllAssets) {
-    actionButtons.push('<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Impacting changes</a>');
+    actionButtons.push(`<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.assets.impactingChanges'))}</a>`);
   }
   if (canManage) {
-    actionButtons.push('<button type="button" class="btn btn-primary" data-action="add-asset"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add CI</button>');
+    actionButtons.push(`<button type="button" class="btn btn-primary" data-action="add-asset"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.assets.addCi'))}</button>`);
   }
   const assetTypes = meta.assetTypes || [];
   const lifecycleStatuses = meta.assetLifecycleStatuses || [];
@@ -256,55 +257,56 @@ export async function renderAssetsPage(navCtx) {
 
   const shell = renderShell({
     path: canViewAllAssets ? '/configuration' : '/my-cis',
-    title: canViewAllAssets ? 'Configuration items' : 'My configuration items',
-    subtitle: canViewAllAssets
-      ? 'Configuration items — services, software and servers — that incidents can be related to.'
-      : 'Detailed information about the configuration items you own, and the changes that may affect them.',
+    title: canViewAllAssets ? t('pages.assets.title') : t('pages.assets.titleMine'),
+    subtitle: canViewAllAssets ? t('pages.assets.subtitle') : t('pages.assets.subtitleMine'),
     actionsHtml: actionButtons.join(''),
     contentHtml: `
       ${renderAlert({ tone: "info", icon: "bi-hdd-stack", contentHtml: `<div>
           ${canViewAllAssets
-            ? `Configuration items follow a simple ITIL lifecycle: <strong>Planned → Active ↔ In maintenance → Decommissioned</strong>.
-               Staff can relate incidents to one or more CIs in the incident form. Decommissioning records a reason and timestamp, keeps historical incident links,
-               and is refused while open incidents are still linked. ${canManage ? '' : 'Your role can view CIs and link them to incidents, but not register, edit or decommission them.'}`
-            : `You are recorded as the owner of these configuration items, so you can see their details and lifecycle state here.
-               Approved, in-progress and past changes affecting your CIs are summarised (basic information only) under <a href="#/changes" class="fw-semibold">My CI changes</a>.
-               Only asset managers can edit or decommission a CI.`}
+            ? `${escapeHtml(t('pages.assets.introLifecycle'))} <strong>${escapeHtml(t('pages.assets.lifecycleFlow', {
+                planned: t('domain.asset.lifecycle.planned'),
+                active: t('domain.asset.lifecycle.active'),
+                maintenance: t('domain.asset.lifecycle.maintenance'),
+                decommissioned: t('domain.asset.lifecycle.decommissioned'),
+              }))}</strong>.
+               ${escapeHtml(t('pages.assets.introAfterLifecycle'))} ${canManage ? '' : escapeHtml(t('pages.assets.introReadOnly'))}`
+            : `${escapeHtml(t('pages.assets.introMineBeforeLink'))} <a href="#/changes" class="fw-semibold">${escapeHtml(t('pages.assets.myCiChanges'))}</a>.
+               ${escapeHtml(t('pages.assets.introMineAfterLink'))}`}
         </div>` })}
-      ${renderFilterBar({ ariaLabel: "Filter configuration items", filtersHtml: `        <div class="tt-filter">
-          <label for="asset-filter-type">CI type</label>
+      ${renderFilterBar({ ariaLabel: t('pages.assets.filterAria'), filtersHtml: `        <div class="tt-filter">
+          <label for="asset-filter-type">${escapeHtml(t('pages.assets.filterCiType'))}</label>
           <select class="form-select" id="asset-filter-type">
-            <option value="">All types</option>
+            <option value="">${escapeHtml(t('pages.assets.allTypes'))}</option>
             ${assetTypes.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`).join('')}
           </select>
         </div>
         <div class="tt-filter">
-          <label for="asset-filter-lifecycle">Lifecycle</label>
+          <label for="asset-filter-lifecycle">${escapeHtml(t('pages.assets.lifecycle'))}</label>
           <select class="form-select" id="asset-filter-lifecycle">
-            <option value="">All lifecycle states</option>
+            <option value="">${escapeHtml(t('pages.assets.allLifecycleStates'))}</option>
             ${lifecycleStatuses.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`).join('')}
           </select>
         </div>
         <div class="tt-filter">
-          <label for="asset-filter-criticality">Criticality</label>
+          <label for="asset-filter-criticality">${escapeHtml(t('pages.assets.criticality'))}</label>
           <select class="form-select" id="asset-filter-criticality">
-            <option value="">All criticalities</option>
+            <option value="">${escapeHtml(t('pages.assets.allCriticalities'))}</option>
             ${criticalities.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join('')}
           </select>
         </div>
         <div class="tt-filter">
-          <label for="asset-filter-environment">Environment</label>
+          <label for="asset-filter-environment">${escapeHtml(t('pages.assets.environment'))}</label>
           <select class="form-select" id="asset-filter-environment">
-            <option value="">All environments</option>
+            <option value="">${escapeHtml(t('pages.assets.allEnvironments'))}</option>
             ${environments.map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.label)}</option>`).join('')}
           </select>
         </div>
         <div class="tt-filter-actions">
-          <button type="button" class="btn btn-outline-secondary" id="asset-filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
+          <button type="button" class="btn btn-outline-secondary" id="asset-filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.assets.clear'))}</button>
         </div>
       ` })}
       <section class="tt-card tt-table-card" aria-labelledby="assets-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-stack" aria-hidden="true"></i>Configuration items in ${escapeHtml(store.state.tenant.name)}`, subtitleHtml: `Common CMDB attributes: identity, classification, ownership, criticality, environment, lifecycle dates and decommission details, plus a few type-specific fields.`, headingId: "assets-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-stack" aria-hidden="true"></i>${escapeHtml(t('pages.assets.cardTitle', { tenant: store.state.tenant.name }))}`, subtitleHtml: escapeHtml(t('pages.assets.cardSubtitle')), headingId: "assets-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="assets-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -341,23 +343,23 @@ export async function renderAssetsPage(navCtx) {
     const host = shell.app.querySelector('#assets-table-host');
     if (!host) return;
     const data = visibleRows();
-    host.innerHTML = '<table id="assets-table" aria-label="Configuration items"></table>';
+    host.innerHTML = `<table id="assets-table" aria-label="${escapeHtml(t('pages.assets.tableAria'))}"></table>`;
     initDataTable('#assets-table', {
-      entityLabel: 'configuration items',
+      entityLabel: t('pages.assets.entity'),
       tableClass: 'tt-table-wide',
       data,
       pageSize: 10,
       pagination: data.length > 10,
-      searchPlaceholder: 'Search CIs by name, CI number, owner or hostname…',
+      searchPlaceholder: t('pages.assets.searchPlaceholder'),
       columns: [
         {
           field: 'name',
-          title: 'Configuration item',
+          title: t('pages.assets.colCi'),
           sortable: true,
           formatter: (value, row) => {
             const id = escapeHtml(row.id);
             return `<span class="d-flex flex-wrap align-items-center gap-2">
-                <button type="button" class="tt-link-button tt-ticket-number" data-action="view-asset" data-asset-id="${id}" title="View CI details">${escapeHtml(row.ciNumber)}</button>
+                <button type="button" class="tt-link-button tt-ticket-number" data-action="view-asset" data-asset-id="${id}" title="${escapeHtml(t('pages.assets.viewDetailsTitle'))}">${escapeHtml(row.ciNumber)}</button>
                 ${renderDecoration(assetTypeBadge(row))}
               </span>
               <span class="d-block mt-1"><button type="button" class="tt-link-button tt-ticket-link" data-action="view-asset" data-asset-id="${id}">${escapeHtml(value)}</button></span>
@@ -366,37 +368,37 @@ export async function renderAssetsPage(navCtx) {
         },
         {
           field: 'lifecycleStatus',
-          title: 'Lifecycle',
+          title: t('pages.assets.lifecycle'),
           sortable: true,
           width: 126,
           cell: { renderer: 'asset.lifecycle' },
         },
         {
           field: 'criticality',
-          title: 'Criticality',
+          title: t('pages.assets.criticality'),
           sortable: true,
           width: 108,
           cell: { renderer: 'asset.criticality' },
         },
         {
           field: 'ownerName',
-          title: 'Ownership',
+          title: t('pages.assets.ownership'),
           sortable: true,
           formatter: (value, row) => `<span class="tt-cell-main ${row.ownerName ? '' : 'text-body-secondary fw-normal'}">${escapeHtml(row.ownerLabel)}</span><span class="tt-cell-sub">${escapeHtml(row.supportGroupLabel)}</span>`,
         },
         {
           field: 'environment',
-          title: 'Environment',
+          title: t('pages.assets.environment'),
           sortable: true,
           width: 118,
           formatter: (value, row) => `${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', value, value || ''))}` })}${row.location ? `<span class="tt-cell-sub">${escapeHtml(metaLabel('assetLocations', row.location, row.location))}</span>` : ''}`,
         },
         {
           field: 'incidentCount',
-          title: 'Incidents',
+          title: t('pages.assets.incidents'),
           sortable: true,
           width: 102,
-          formatter: (value, row) => `<span class="tt-cell-main fw-normal">${escapeHtml(String(row.incidentCount))} linked</span><span class="tt-cell-sub">${row.openIncidentCount > 0 ? `<span class="tt-sla-warning">${escapeHtml(String(row.openIncidentCount))} open</span>` : 'No open'}</span>`,
+          formatter: (value, row) => `<span class="tt-cell-main fw-normal">${escapeHtml(t('pages.assets.linkedCount', { count: row.incidentCount }))}</span><span class="tt-cell-sub">${row.openIncidentCount > 0 ? `<span class="tt-sla-warning">${escapeHtml(t('pages.assets.openCount', { count: row.openIncidentCount }))}</span>` : escapeHtml(t('pages.assets.noOpen'))}</span>`,
         },
         {
           field: 'id',
@@ -406,12 +408,12 @@ export async function renderAssetsPage(navCtx) {
           width: 136,
           formatter: (value, row) => {
             const id = escapeHtml(row.id);
-            const name = escapeHtml(row.name);
+            const name = row.name;
             return `<span class="tt-row-actions">
-              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="view-asset" data-asset-id="${id}" aria-label="View ${name}" title="View CI"><i class="bi bi-eye" aria-hidden="true"></i></button>
-              ${row.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-asset" data-asset-id="${id}" aria-label="Edit ${name}" title="Edit CI"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}
-              ${row.canDecommission ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="decommission-asset" data-asset-id="${id}" aria-label="Decommission ${name}" title="Decommission CI"><i class="bi bi-archive" aria-hidden="true"></i></button>` : ''}
-              ${row.canReactivate ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="reactivate-asset" data-asset-id="${id}" aria-label="Reactivate ${name}" title="Reactivate CI"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>` : ''}
+              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="view-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.viewAria', { name }))}" title="${escapeHtml(t('pages.assets.viewCi'))}"><i class="bi bi-eye" aria-hidden="true"></i></button>
+              ${row.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.editAria', { name }))}" title="${escapeHtml(t('pages.assets.editCi'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}
+              ${row.canDecommission ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="decommission-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.decommissionAria', { name }))}" title="${escapeHtml(t('pages.assets.decommissionCi'))}"><i class="bi bi-archive" aria-hidden="true"></i></button>` : ''}
+              ${row.canReactivate ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="reactivate-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.reactivateAria', { name }))}" title="${escapeHtml(t('pages.assets.reactivateCi'))}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>` : ''}
             </span>`;
           },
         },
@@ -427,7 +429,7 @@ export async function renderAssetsPage(navCtx) {
       renderTable();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load configuration items');
+      shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.assets.unableLoad'));
     }
   }
 
@@ -436,44 +438,44 @@ export async function renderAssetsPage(navCtx) {
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add configuration item',
+        title: t('pages.assets.createTitle'),
         formName: 'asset',
         size: 'modal-xl',
         values: { type: 'service', lifecycleStatus: 'active', criticality: 'medium', environment: 'production', ownerId: '', supportGroupId: '' },
         context: { isCreate: true },
-        submitLabel: 'Create CI',
-        busyLabel: 'Creating configuration item…',
+        submitLabel: t('pages.assets.createSubmit'),
+        busyLabel: t('pages.assets.createBusy'),
         onSubmit: async (values) => dataSource.createAsset(values),
       });
       if (created) {
-        toast(`${created.ciNumber} · ${created.name} was added to the register.`, { type: 'success', title: 'Configuration item created' });
+        toast(t('pages.assets.createdToast', { ci: created.ciNumber, name: created.name }), { type: 'success', title: t('pages.assets.createdTitle') });
         await refreshContext();
         await loadAssets();
       }
     } catch (error) {
-      toast(error.message || 'Unable to create the configuration item.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || t('pages.assets.createFailedMessage'), { type: 'danger', title: t('pages.assets.createFailedTitle') });
     }
   }
 
   async function openEdit(asset) {
     try {
       const updated = await openFormModal({
-        title: `Edit ${asset.ciNumber}`,
+        title: t('pages.assets.editTitle', { ci: asset.ciNumber }),
         formName: 'asset',
         size: 'modal-xl',
         values: editValues(asset),
         context: { isCreate: false },
-        submitLabel: 'Save configuration item',
-        busyLabel: 'Saving configuration item…',
+        submitLabel: t('pages.assets.saveSubmit'),
+        busyLabel: t('pages.assets.saveBusy'),
         onSubmit: async (values) => dataSource.updateAsset(asset.id, values),
       });
       if (updated) {
-        toast(`${updated.ciNumber} · ${updated.name} was updated.`, { type: 'success', title: 'Configuration item saved' });
+        toast(t('pages.assets.updatedToast', { ci: updated.ciNumber, name: updated.name }), { type: 'success', title: t('pages.assets.updatedTitle') });
         await refreshContext();
         await loadAssets();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the configuration item.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.assets.saveFailedMessage'), { type: 'danger', title: t('pages.assets.saveFailedTitle') });
     }
   }
 
@@ -484,7 +486,7 @@ export async function renderAssetsPage(navCtx) {
       const modal = openModal({
         title: `${asset.ciNumber} · ${asset.name}`,
         bodyHtml: assetDetailHtml(asset),
-        footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+        footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.assets.close'))}</button>`,
         size: 'modal-xl',
         scrollable: true,
       });
@@ -495,55 +497,59 @@ export async function renderAssetsPage(navCtx) {
       }));
       modal.show();
     } catch (error) {
-      toast(error.message || 'Unable to load the configuration item.', { type: 'danger', title: 'Unable to view CI' });
+      toast(error.message || t('pages.assets.loadFailedMessage'), { type: 'danger', title: t('pages.assets.viewFailedTitle') });
     }
   }
 
   async function startDecommission(asset) {
     if (asset.openIncidentCount > 0) {
       toast(
-        `${asset.ciNumber} · ${asset.name} is linked to ${asset.openIncidentCount} open incident${asset.openIncidentCount === 1 ? '' : 's'}. Resolve or close ${asset.openIncidentCount === 1 ? 'it' : 'them'} before decommissioning.`,
-        { type: 'danger', title: 'Cannot decommission yet', delay: 6500 },
+        t(asset.openIncidentCount === 1 ? 'pages.assets.cannotDecommissionOne' : 'pages.assets.cannotDecommissionMany', {
+          ci: asset.ciNumber,
+          name: asset.name,
+          count: asset.openIncidentCount,
+        }),
+        { type: 'danger', title: t('pages.assets.cannotDecommissionTitle'), delay: 6500 },
       );
       return;
     }
     try {
       const retired = await openFormModal({
-        title: `Decommission ${asset.ciNumber}`,
+        title: t('pages.assets.decommissionTitle', { ci: asset.ciNumber }),
         formName: 'decommission_asset',
         size: 'modal-lg',
         values: { reason: '' },
-        intro: renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>You are about to decommission <strong>${escapeHtml(asset.ciNumber)} · ${escapeHtml(asset.name)}</strong>. It will be read-only and cannot be selected for new incident links. Historical links are kept. An asset manager can reactivate it later if needed.</div>` }),
-        submitLabel: 'Decommission CI',
-        busyLabel: 'Decommissioning…',
+        intro: renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>${escapeHtml(t('pages.assets.decommissionIntroLead'))} <strong>${escapeHtml(asset.ciNumber)} · ${escapeHtml(asset.name)}</strong>. ${escapeHtml(t('pages.assets.decommissionIntroNote'))}</div>` }),
+        submitLabel: t('pages.assets.decommissionCi'),
+        busyLabel: t('pages.assets.decommissionBusy'),
         onSubmit: async (values) => dataSource.decommissionAsset(asset.id, values),
       });
       if (retired) {
-        toast(`${retired.ciNumber} · ${retired.name} was decommissioned.`, { type: 'success', title: 'Configuration item decommissioned' });
+        toast(t('pages.assets.decommissionedToast', { ci: retired.ciNumber, name: retired.name }), { type: 'success', title: t('pages.assets.decommissionedTitle') });
         await refreshContext();
         await loadAssets();
       }
     } catch (error) {
-      toast(error.message || 'Unable to decommission the configuration item.', { type: 'danger', title: 'Decommission failed' });
+      toast(error.message || t('pages.assets.decommissionFailedMessage'), { type: 'danger', title: t('pages.assets.decommissionFailedTitle') });
     }
   }
 
   async function reactivate(asset) {
     const confirmed = await confirmDialog({
-      title: `Reactivate ${asset.ciNumber}?`,
-      message: `“${asset.name}” will return to Active, become editable again and be selectable for new incident links. The previous decommission record is cleared.`,
-      confirmLabel: 'Reactivate CI',
+      title: t('pages.assets.reactivateTitle', { ci: asset.ciNumber }),
+      message: t('pages.assets.reactivateMessage', { name: asset.name }),
+      confirmLabel: t('pages.assets.reactivateCi'),
       variant: 'primary',
       iconName: 'bi-arrow-counterclockwise',
     });
     if (!confirmed) return;
     try {
       const restored = await dataSource.reactivateAsset(asset.id);
-      toast(`${restored.ciNumber} · ${restored.name} is active again.`, { type: 'success', title: 'Configuration item reactivated' });
+      toast(t('pages.assets.reactivatedToast', { ci: restored.ciNumber, name: restored.name }), { type: 'success', title: t('pages.assets.reactivatedTitle') });
       await refreshContext();
       await loadAssets();
     } catch (error) {
-      toast(error.message || 'Unable to reactivate the configuration item.', { type: 'danger', title: 'Reactivation failed' });
+      toast(error.message || t('pages.assets.reactivateFailedMessage'), { type: 'danger', title: t('pages.assets.reactivateFailedTitle') });
     }
   }
 

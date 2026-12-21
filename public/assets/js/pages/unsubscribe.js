@@ -6,6 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { escapeHtml, setButtonLoading } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 function cardHtml({ iconName, tone, title, message, actions = '' }) {
   return `
@@ -16,7 +17,7 @@ function cardHtml({ iconName, tone, title, message, actions = '' }) {
       <h1>${escapeHtml(title)}</h1>
       <p>${message}</p>
       ${actions ? `<div class="d-flex justify-content-center flex-wrap gap-2 mt-4">${actions}</div>` : ''}
-      <div class="tt-auth-switch"><a href="#/privacy">Privacy &amp; data</a> · <a href="#/login">Sign in to the service desk</a></div>
+      <div class="tt-auth-switch"><a href="#/privacy">${escapeHtml(t('shell.privacyData'))}</a> · <a href="#/login">${escapeHtml(t('pages.unsubscribe.signInToServiceDesk'))}</a></div>
     </div>`;
 }
 
@@ -31,8 +32,8 @@ export function renderUnsubscribePage(navCtx) {
     mount(cardHtml({
       iconName: 'bi-link-45deg',
       tone: '#f0586b',
-      title: 'Unsubscribe link missing',
-      message: 'This page needs the personal link from your incident email. Open that link again, or contact the service desk and ask them to stop email updates for your incident.',
+      title: t('pages.unsubscribe.missingTitle'),
+      message: escapeHtml(t('pages.unsubscribe.missingMessage')),
     }));
     return;
   }
@@ -40,33 +41,33 @@ export function renderUnsubscribePage(navCtx) {
   mount(cardHtml({
     iconName: 'bi-envelope-slash',
     tone: '#f59e0b',
-    title: 'Stop email updates for this incident?',
-    message: 'You are about to turn off transactional email updates for the incident linked to this email. You will still be able to contact the service desk and view the incident through your usual channels. This does not delete your incident data.',
+    title: t('pages.unsubscribe.confirmTitle'),
+    message: escapeHtml(t('pages.unsubscribe.confirmMessage')),
     actions: `
-      <button type="button" class="btn btn-primary" id="unsubscribe-confirm"><i class="bi bi-envelope-slash me-1" aria-hidden="true"></i>Yes, stop email updates</button>
-      <a class="btn btn-outline-secondary" href="#/login">Keep updates and sign in</a>`,
+      <button type="button" class="btn btn-primary" id="unsubscribe-confirm"><i class="bi bi-envelope-slash me-1" aria-hidden="true"></i>${escapeHtml(t('pages.unsubscribe.confirmAction'))}</button>
+      <a class="btn btn-outline-secondary" href="#/login">${escapeHtml(t('pages.unsubscribe.keepUpdates'))}</a>`,
   }));
 
   const button = document.getElementById('unsubscribe-confirm');
   button.focus();
   button.addEventListener('click', async () => {
-    setButtonLoading(button, true, 'Updating preference…');
+    setButtonLoading(button, true, t('pages.unsubscribe.updating'));
     try {
       const result = await dataSource.unsubscribe(token);
       mount(cardHtml({
         iconName: 'bi-check-circle-fill',
         tone: '#2fbf8f',
-        title: result.alreadyUnsubscribed ? 'Email updates were already off' : 'Email updates are now off',
-        message: `We will not send further update emails for incident <strong class="text-body">${escapeHtml(result.ticketNumber)}</strong>. If you contact the service desk, you can ask for updates to be enabled again at any time.`,
-        actions: '<a class="btn btn-outline-secondary" href="#/privacy">Read the privacy information</a>',
+        title: result.alreadyUnsubscribed ? t('pages.unsubscribe.alreadyOffTitle') : t('pages.unsubscribe.nowOffTitle'),
+        message: `${escapeHtml(t('pages.unsubscribe.nowOffMessageBefore'))}<strong class="text-body">${escapeHtml(result.ticketNumber)}</strong>${escapeHtml(t('pages.unsubscribe.nowOffMessageAfter'))}`,
+        actions: `<a class="btn btn-outline-secondary" href="#/privacy">${escapeHtml(t('pages.unsubscribe.privacyInfo'))}</a>`,
       }));
     } catch (error) {
       mount(cardHtml({
         iconName: 'bi-exclamation-octagon-fill',
         tone: '#f0586b',
-        title: 'This link could not be used',
-        message: 'The unsubscribe link is invalid or has expired. Open the most recent incident email and try again, or ask the service desk to turn off email updates for your incident.',
-        actions: '<a class="btn btn-outline-secondary" href="#/privacy">Read the privacy information</a>',
+        title: t('pages.unsubscribe.errorTitle'),
+        message: escapeHtml(t('pages.unsubscribe.errorMessage')),
+        actions: `<a class="btn btn-outline-secondary" href="#/privacy">${escapeHtml(t('pages.unsubscribe.privacyInfo'))}</a>`,
       }));
     }
   });

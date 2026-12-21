@@ -9,6 +9,7 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { formatNumber, formatUnitValue } from '../ui/formatters.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -38,19 +39,22 @@ function formatMetricValue(metricKey, value, formats = {}) {
   return displayScalar(value);
 }
 
-const KPI_METRIC_LABELS = {
-  byPriority: 'By priority',
-  byCategory: 'By category',
-  byGroup: 'By support group',
-  byStatus: 'By status',
-  byType: 'By type',
-  actionsBySource: 'Actions by source',
-};
+function kpiMetricLabel(key) {
+  switch (key) {
+    case 'byPriority': return t('pages.reportKpis.metricByPriority');
+    case 'byCategory': return t('pages.reportKpis.metricByCategory');
+    case 'byGroup': return t('pages.reportKpis.metricByGroup');
+    case 'byStatus': return t('pages.reportKpis.metricByStatus');
+    case 'byType': return t('pages.reportKpis.metricByType');
+    case 'actionsBySource': return t('pages.reportKpis.metricActionsBySource');
+    default: return '';
+  }
+}
 
 function breakdownLabel(metricKey, rawKey, context = {}) {
   const key = String(rawKey ?? '');
   if (metricKey === 'byGroup') {
-    if (key === '' || key === '_unrouted' || key === 'unassigned') return 'Unrouted';
+    if (key === '' || key === '_unrouted' || key === 'unassigned') return t('pages.tickets.unrouted');
     return context.groups?.get(key) || key;
   }
   if (metricKey === 'byPriority') return context.priorities?.get(key) || humanizeKey(key);
@@ -64,7 +68,7 @@ function isBreakdownValue(value) {
 
 function breakdownHtml(metricKey, value, context = {}) {
   const entries = Object.entries(value || {});
-  if (!entries.length) return '<span class="text-body-secondary small">No data</span>';
+  if (!entries.length) return `<span class="text-body-secondary small">${escapeHtml(t('pages.reportKpis.noData'))}</span>`;
   const sorted = entries.slice().sort((a, b) => {
     const diff = Number(b[1]) - Number(a[1]);
     return Number.isFinite(diff) && diff !== 0 ? diff : String(a[0]).localeCompare(String(b[0]));
@@ -77,7 +81,7 @@ function scalarMetricRows(metrics, labels = {}, formats = {}) {
     .filter(([, value]) => !isBreakdownValue(value))
     .map(([key, value]) => ({
       id: key,
-      label: formats?.[key]?.label || labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key),
+      label: formats?.[key]?.label || labels[key] || kpiMetricLabel(key) || humanizeKey(key),
       valueHtml: escapeHtml(formatMetricValue(key, value, formats)),
       valueText: Array.isArray(value) ? value.length : value !== null && value !== undefined && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''),
     }));
@@ -88,10 +92,10 @@ function metricRows(id, metrics, labels = {}, context = {}, formats = {}) {
   const scalarRows = entries.filter(([, value]) => !isBreakdownValue(value));
   const breakdownRows = entries.filter(([, value]) => isBreakdownValue(value));
   const scalarTable = scalarRows.length
-    ? `<table id="kpi-metrics-${escapeHtml(id)}" aria-label="${escapeHtml(id)} metrics"></table>`
+    ? `<table id="kpi-metrics-${escapeHtml(id)}" aria-label="${escapeHtml(t('pages.reportKpis.metricsTableAria', { section: id }))}"></table>`
     : '';
   const breakdowns = breakdownRows.map(([key, value]) => `<div class="p-3 border-top" data-kpi-metric="${escapeHtml(key)}">
-      <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key))}</div>
+      <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(labels[key] || kpiMetricLabel(key) || humanizeKey(key))}</div>
       ${breakdownHtml(key, value, context)}
     </div>`).join('');
   return `${scalarTable}${breakdowns}`;
@@ -101,10 +105,10 @@ export async function renderKpiReportPage(navCtx) {
   const query = navCtx.query || {};
   const shell = renderShell({
     path: '/reports/kpis',
-    title: 'KPI report',
-    subtitle: 'Standard incident, request, change, release/deployment, problem, knowledge, improvement and customer KPIs with explicit date range, timezone, filters and bounded read-model queries.',
+    title: t('pages.reportKpis.title'),
+    subtitle: t('pages.reportKpis.subtitle'),
     actionsHtml: '',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading KPI report...</div></div>',
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.reportKpis.loading'))}</div></div>`,
   });
   const params = {
     from: query.from || '', to: query.to || '', timezone: query.timezone || store.timezone() || 'UTC',
@@ -121,7 +125,7 @@ export async function renderKpiReportPage(navCtx) {
     report = kpiData;
     profileData = profiles || { items: [] };
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load KPI report');
+    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.reportKpis.unableLoad'));
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -141,45 +145,45 @@ export async function renderKpiReportPage(navCtx) {
   const scope = report.scope || {};
   const exportUrl = dataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
   const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${String(value) === String(selected || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
-  const priorityOptions = (priorities.length ? priorities.map((p) => [p.id, p.label || p.id]) : [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]);
+  const priorityOptions = (priorities.length ? priorities.map((p) => [p.id, p.label || p.id]) : [['low', t('domain.priority.low')], ['medium', t('domain.priority.medium')], ['high', t('domain.priority.high')]]);
   const categoryOptions = Array.from(new Set([...categories.map((c) => c.id || c.value || ''), 'network', 'hardware', 'software', 'other'])).filter(Boolean);
 
   const filterForm = `${reportsTreeHtml('kpis')}
     <div class="tt-card mb-3">
-      ${renderCardHead({ titleHtml: `Report filters`, subtitleHtml: `Dates use the selected timezone; queries are bounded to ${escapeHtml(String(scope.rowLimit ?? f.limit ?? ''))} rows per dataset (${escapeHtml(String(scope.driver || ''))} mode).`, actionsHtml: `<div class="d-flex gap-2"><a class="btn btn-outline-secondary btn-sm" data-action="export-kpis" href="${escapeHtml(exportUrl)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</a></div>` })}
+      ${renderCardHead({ titleHtml: `${escapeHtml(t('pages.reportKpis.filtersTitle'))}`, subtitleHtml: `${escapeHtml(t('pages.reportKpis.filtersSubtitle', { rowLimit: scope.rowLimit ?? f.limit ?? '', driver: scope.driver || '' }))}`, actionsHtml: `<div class="d-flex gap-2"><a class="btn btn-outline-secondary btn-sm" data-action="export-kpis" href="${escapeHtml(exportUrl)}"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.reportKpis.exportCsv'))}</a></div>` })}
       <div class="tt-card-body pt-1">
         <form class="row g-2 align-items-end" data-kpi-filters>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-from">From</label><input class="form-control form-control-sm" type="date" id="kpi-from" name="from" value="${escapeHtml(f.from || params.from)}"></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-to">To</label><input class="form-control form-control-sm" type="date" id="kpi-to" name="to" value="${escapeHtml(f.to || params.to)}"></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-timezone">Timezone</label><select class="form-select form-select-sm" id="kpi-timezone" name="timezone">${Array.from(new Set([...(store.state.meta?.timezones || []), f.timezone || params.timezone || 'UTC'])).map((tz) => option(tz, tz, f.timezone || params.timezone)).join('')}</select></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-service">Service</label><select class="form-select form-select-sm" id="kpi-service" name="serviceId"><option value="">All services</option>${services.map((s) => option(s.id, `${s.ciNumber ? `${s.ciNumber} - ` : ''}${s.name}`, params.serviceId)).join('')}</select></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-group">Support group</label><select class="form-select form-select-sm" id="kpi-group" name="groupId"><option value="">All groups</option>${groups.map((g) => option(g.id, g.name || g.id, params.groupId)).join('')}</select></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-priority">Priority</label><select class="form-select form-select-sm" id="kpi-priority" name="priority"><option value="">All priorities</option>${priorityOptions.map(([v, l]) => option(v, l, params.priority)).join('')}</select></div>
-          <div class="col-sm-3"><label class="form-label small" for="kpi-category">Category</label><select class="form-select form-select-sm" id="kpi-category" name="category"><option value="">All categories</option>${categoryOptions.map((v) => option(v, v, params.category)).join('')}</select></div>
-          <div class="col-sm-3 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply filters</button></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-from">${escapeHtml(t('pages.reportKpis.from'))}</label><input class="form-control form-control-sm" type="date" id="kpi-from" name="from" value="${escapeHtml(f.from || params.from)}"></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-to">${escapeHtml(t('pages.reportKpis.to'))}</label><input class="form-control form-control-sm" type="date" id="kpi-to" name="to" value="${escapeHtml(f.to || params.to)}"></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-timezone">${escapeHtml(t('pages.reportKpis.timezone'))}</label><select class="form-select form-select-sm" id="kpi-timezone" name="timezone">${Array.from(new Set([...(store.state.meta?.timezones || []), f.timezone || params.timezone || 'UTC'])).map((tz) => option(tz, tz, f.timezone || params.timezone)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-service">${escapeHtml(t('domain.asset.type.service'))}</label><select class="form-select form-select-sm" id="kpi-service" name="serviceId"><option value="">${escapeHtml(t('pages.reportKpis.allServices'))}</option>${services.map((s) => option(s.id, `${s.ciNumber ? `${s.ciNumber} - ` : ''}${s.name}`, params.serviceId)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-group">${escapeHtml(t('pages.tickets.supportGroup'))}</label><select class="form-select form-select-sm" id="kpi-group" name="groupId"><option value="">${escapeHtml(t('pages.tickets.allGroups'))}</option>${groups.map((g) => option(g.id, g.name || g.id, params.groupId)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-priority">${escapeHtml(t('pages.tickets.priority'))}</label><select class="form-select form-select-sm" id="kpi-priority" name="priority"><option value="">${escapeHtml(t('pages.tickets.allPriorities'))}</option>${priorityOptions.map(([v, l]) => option(v, l, params.priority)).join('')}</select></div>
+          <div class="col-sm-3"><label class="form-label small" for="kpi-category">${escapeHtml(t('pages.problemDetail.category'))}</label><select class="form-select form-select-sm" id="kpi-category" name="category"><option value="">${escapeHtml(t('pages.reportKpis.allCategories'))}</option>${categoryOptions.map((v) => option(v, v, params.category)).join('')}</select></div>
+          <div class="col-sm-3 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.reportKpis.applyFilters'))}</button></div>
         </form>
       </div>
     </div>
-    ${scope.truncated ? renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: "One or more datasets reached the row limit. Narrow the date range or filters for exact totals." }) : ''}`;
+    ${scope.truncated ? renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: escapeHtml(t('pages.reportKpis.truncatedAlert')) }) : ''}`;
 
   const sections = [
-    ['incidents', 'Incidents', 'bi-ticket-perforated'],
-    ['service_requests', 'Service requests', 'bi-cart-check'],
-    ['changes', 'Changes', 'bi-arrow-left-right'],
-    ['releases', 'Releases & deployment', 'bi-rocket-takeoff'],
-    ['problems', 'Problems', 'bi-life-preserver'],
-    ['knowledge', 'Knowledge', 'bi-journal-bookmark'],
-    ['improvement', 'Continual improvement', 'bi-graph-up-arrow'],
-    ['customers', 'Customers & contracts', 'bi-buildings'],
+    ['incidents', t('nav.incidents'), 'bi-ticket-perforated'],
+    ['service_requests', t('nav.serviceRequests'), 'bi-cart-check'],
+    ['changes', t('nav.changes'), 'bi-arrow-left-right'],
+    ['releases', t('pages.reportKpis.sectionReleases'), 'bi-rocket-takeoff'],
+    ['problems', t('nav.problems'), 'bi-life-preserver'],
+    ['knowledge', t('nav.knowledge'), 'bi-journal-bookmark'],
+    ['improvement', t('pages.reportKpis.sectionImprovement'), 'bi-graph-up-arrow'],
+    ['customers', t('pages.reportKpis.sectionCustomers'), 'bi-buildings'],
   ];
   const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}">${renderCardHead({ titleHtml: `<i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}` })}<div class="tt-card-body tt-card-body-flush">${metricRows(id, metrics, labels, breakdownContext, formats)}</div></section>`;
 
   shell.contentEl.innerHTML = `${filterForm}
     <div class="d-flex flex-wrap gap-2 mb-3">
       ${badge(`${f.from} -> ${f.to} (${f.timezone})`, 'secondary', 'bi-calendar3')}
-      ${badge(`Bounded limit ${scope.rowLimit ?? f.limit ?? ''}`, 'info', 'bi-speedometer2')}
+      ${badge(t('pages.reportKpis.boundedLimit', { limit: scope.rowLimit ?? f.limit ?? '' }), 'info', 'bi-speedometer2')}
       ${badge(String(scope.driver || 'json'), 'secondary', 'bi-database')}
-      <span class="small text-body-secondary">Generated ${escapeHtml(String(report.generatedAt || '').slice(0, 16).replace('T', ' '))} UTC</span>
+      <span class="small text-body-secondary">${escapeHtml(t('pages.reportKpis.generated', { timestamp: String(report.generatedAt || '').slice(0, 16).replace('T', ' ') }))}</span>
     </div>
     <div class="row g-3">
       ${sections.map(([id, title, icon]) => `<div class="col-xl-6" data-kpi-section="${id}">${sectionCard(id, title, icon, k[id])}</div>`).join('')}
@@ -190,20 +194,20 @@ export async function renderKpiReportPage(navCtx) {
     if (!rows.length) continue;
     initDataTable(`#kpi-metrics-${id}`, {
       data: rows,
-      entityLabel: `${id.replace(/_/g, ' ')} metrics`,
+      entityLabel: t('pages.reportKpis.metricsEntity', { section: id.replace(/_/g, ' ') }),
       pagination: false,
       search: false,
       tableClass: 'tt-kpi-metric-table',
       columns: [
         {
           field: 'label',
-          title: 'Metric',
+          title: t('pages.reportKpis.colMetric'),
           sortable: true,
           formatter: (value) => escapeHtml(String(value)),
         },
         {
           field: 'valueHtml',
-          title: 'Value',
+          title: t('catalogue.fields.optionValue'),
           sortable: false,
           align: 'right',
           class: 'fw-semibold',

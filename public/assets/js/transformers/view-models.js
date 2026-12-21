@@ -16,16 +16,16 @@ export function toSlaView(sla) {
   const tz = store.timezone();
   const paused = Boolean(sla.paused);
   let responseLabel;
-  if (sla.responseState === 'met') responseLabel = 'Met';
-  else if (sla.responseState === 'breached') responseLabel = `Breached · ${formatDuration(sla.responseRemainingMs)} over`;
-  else responseLabel = `${formatDuration(sla.responseRemainingMs)} left`;
+  if (sla.responseState === 'met') responseLabel = t('ui.viewModels.met');
+  else if (sla.responseState === 'breached') responseLabel = t('ui.viewModels.breachedOver', { duration: formatDuration(sla.responseRemainingMs) });
+  else responseLabel = t('ui.viewModels.left', { duration: formatDuration(sla.responseRemainingMs) });
 
   let resolutionLabel;
-  if (sla.resolutionState === 'cancelled') resolutionLabel = 'Cancelled';
-  else if (sla.resolutionState === 'met') resolutionLabel = 'Met';
-  else if (sla.resolutionState === 'breached') resolutionLabel = `Breached · ${formatDuration(sla.resolutionRemainingMs)} over`;
-  else if (paused) resolutionLabel = 'Paused';
-  else resolutionLabel = `${formatDuration(sla.resolutionRemainingMs)} left`;
+  if (sla.resolutionState === 'cancelled') resolutionLabel = t('ui.viewModels.cancelled');
+  else if (sla.resolutionState === 'met') resolutionLabel = t('ui.viewModels.met');
+  else if (sla.resolutionState === 'breached') resolutionLabel = t('ui.viewModels.breachedOver', { duration: formatDuration(sla.resolutionRemainingMs) });
+  else if (paused) resolutionLabel = t('ui.viewModels.paused');
+  else resolutionLabel = t('ui.viewModels.left', { duration: formatDuration(sla.resolutionRemainingMs) });
 
   let tone = 'info';
   if (sla.breached) tone = 'danger';
@@ -33,19 +33,19 @@ export function toSlaView(sla) {
   else if (sla.atRisk) tone = 'warning';
   else if (sla.resolutionState === 'met') tone = 'success';
 
-  let badgeLabel = 'On track';
+  let badgeLabel = t('ui.viewModels.onTrack');
   let badgeIcon = 'bi-shield-check';
   if (sla.breached) {
-    badgeLabel = 'SLA breached';
+    badgeLabel = t('ui.viewModels.slaBreached');
     badgeIcon = 'bi-exclamation-octagon-fill';
   } else if (paused) {
-    badgeLabel = 'SLA paused';
+    badgeLabel = t('ui.viewModels.slaPaused');
     badgeIcon = 'bi-pause-circle-fill';
   } else if (sla.atRisk) {
-    badgeLabel = 'SLA at risk';
+    badgeLabel = t('ui.viewModels.slaAtRisk');
     badgeIcon = 'bi-exclamation-triangle-fill';
   } else if (sla.resolutionState === 'met') {
-    badgeLabel = 'SLA met';
+    badgeLabel = t('ui.viewModels.slaMet');
     badgeIcon = 'bi-patch-check-fill';
   }
 
@@ -75,8 +75,8 @@ export function toTicketView(ticket) {
     updatedFull: formatDateTime(ticket.updatedAt, tz),
     resolvedLabel: ticket.resolvedAt ? formatDateTime(ticket.resolvedAt, tz) : '—',
     closedLabel: ticket.closedAt ? formatDateTime(ticket.closedAt, tz) : '—',
-    groupLabel: ticket.groupName || 'Unrouted',
-    assigneeLabel: ticket.assigneeName || 'Unassigned',
+    groupLabel: ticket.groupName || t('ui.viewModels.unrouted'),
+    assigneeLabel: ticket.assigneeName || t('ui.viewModels.unassigned'),
     categoryFullLabel: ticket.category ? (ticket.subcategory ? `${metaLabel('categories', ticket.category, ticket.category)} › ${metaSubcategoryLabel(ticket.category, ticket.subcategory, ticket.subcategory)}` : metaLabel('categories', ticket.category, ticket.category)) : '',
     isOpen: openStatuses.includes(ticket.status),
     isMajor: Boolean(ticket.majorIncident),
@@ -230,8 +230,8 @@ export function toTimelineItem(item) {
   const tz = store.timezone();
   const now = store.nowMs();
   const isComment = item.kind === 'comment';
-  const meta = EVENT_META[item.type] || { icon: 'bi-dot', label: 'Update', eventKey: 'events.update' };
-  const fallbackTitle = isComment ? (item.visibility === 'internal' ? 'Internal note' : 'Public reply') : meta.label;
+  const meta = EVENT_META[item.type] || { icon: 'bi-dot', label: t('ui.viewModels.update'), eventKey: 'events.update' };
+  const fallbackTitle = isComment ? (item.visibility === 'internal' ? t('ui.viewModels.internalNote') : t('ui.viewModels.publicReply')) : meta.label;
   const titleKey = isComment ? (item.visibility === 'internal' ? 'events.comment.internal' : 'events.comment.public') : meta.eventKey;
   return {
     ...item,
@@ -254,7 +254,7 @@ export function toTicketDetailView(ticket) {
   return {
     ...base,
     timeline: Array.isArray(ticket.timeline) ? ticket.timeline.map(toTimelineItem) : [],
-    requesterNotifyLabel: ticket.requester?.notifyRequester ? 'Update emails on' : 'Update emails off',
+    requesterNotifyLabel: ticket.requester?.notifyRequester ? t('ui.viewModels.updateEmailsOn') : t('ui.viewModels.updateEmailsOff'),
   };
 }
 
@@ -264,7 +264,7 @@ export function toUserRow(user) {
   return {
     ...user,
     createdLabel: formatDateTime(user.createdAt, tz, { dateOnly: true }),
-    lastLoginLabel: user.lastLoginAt ? relativeTime(user.lastLoginAt, store.nowMs(), tz) : 'Never',
+    lastLoginLabel: user.lastLoginAt ? relativeTime(user.lastLoginAt, store.nowMs(), tz) : t('ui.viewModels.never'),
     groupNames: (user.groups || []).map((g) => g.name),
   };
 }
@@ -275,7 +275,7 @@ export function toGroupRow(group) {
   return {
     ...group,
     createdLabel: formatDateTime(group.createdAt, tz, { dateOnly: true }),
-    memberSummary: `${group.activeMemberCount} active / ${group.memberCount} total`,
+    memberSummary: t('ui.viewModels.groupMembers', { active: group.activeMemberCount, total: group.memberCount }),
     memberNames: (group.members || []).map((m) => m.name).join(', '),
   };
 }
@@ -283,17 +283,17 @@ export function toGroupRow(group) {
 /** @param {import('../dto/definitions.js').RoutingRuleDTO} rule */
 export function toRuleRow(rule) {
   const conditions = [];
-  if (rule.category) conditions.push({ label: `Category: ${metaLabel('categories', rule.category, rule.category)}`, icon: 'bi-tags' });
-  if (rule.priority) conditions.push({ label: `Priority: ${metaLabel('priorities', rule.priority, rule.priority)}`, icon: 'bi-flag' });
-  if (rule.channel) conditions.push({ label: `Channel: ${metaLabel('channels', rule.channel, rule.channel)}`, icon: 'bi-chat-square-text' });
+  if (rule.category) conditions.push({ label: t('ui.viewModels.conditionCategory', { value: metaLabel('categories', rule.category, rule.category) }), icon: 'bi-tags' });
+  if (rule.priority) conditions.push({ label: t('ui.viewModels.conditionPriority', { value: metaLabel('priorities', rule.priority, rule.priority) }), icon: 'bi-flag' });
+  if (rule.channel) conditions.push({ label: t('ui.viewModels.conditionChannel', { value: metaLabel('channels', rule.channel, rule.channel) }), icon: 'bi-chat-square-text' });
   if (Array.isArray(rule.keywords) && rule.keywords.length) {
-    conditions.push({ label: `Keywords: ${rule.keywords.join(', ')}`, icon: 'bi-search' });
+    conditions.push({ label: t('ui.viewModels.conditionKeywords', { value: rule.keywords.join(', ') }), icon: 'bi-search' });
   }
   return {
     ...rule,
     conditions,
     isCatchAll: conditions.length === 0,
-    targetLabel: `${rule.groupName || 'Missing group'}${rule.groupActive === false ? ' (inactive)' : ''}`,
+    targetLabel: `${rule.groupName || t('ui.viewModels.missingGroup')}${rule.groupActive === false ? t('ui.viewModels.inactiveSuffix') : ''}`,
   };
 }
 
@@ -318,9 +318,9 @@ export function toAssetView(asset) {
   const now = store.nowMs();
   return {
     ...asset,
-    ownerLabel: asset.ownerName || 'Unassigned',
-    supportGroupLabel: asset.supportGroupName || 'No support group',
-    descriptionLabel: asset.description || 'No description',
+    ownerLabel: asset.ownerName || t('ui.viewModels.unassigned'),
+    supportGroupLabel: asset.supportGroupName || t('ui.viewModels.noSupportGroup'),
+    descriptionLabel: asset.description || t('ui.viewModels.noDescription'),
     goLiveLabel: asset.goLiveDate ? formatDateTime(`${asset.goLiveDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
     endOfSupportLabel: asset.endOfSupportDate ? formatDateTime(`${asset.endOfSupportDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
     reviewLabel: asset.reviewDate ? formatDateTime(`${asset.reviewDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
@@ -331,8 +331,8 @@ export function toAssetView(asset) {
     updatedLabel: relativeTime(asset.updatedAt, now, tz),
     updatedFull: formatDateTime(asset.updatedAt, tz),
     incidentSummary: asset.openIncidentCount > 0
-      ? `${asset.openIncidentCount} open · ${asset.incidentCount} total`
-      : `${asset.incidentCount} total`,
+      ? t('ui.viewModels.incidentSummaryOpen', { open: asset.openIncidentCount, total: asset.incidentCount })
+      : t('ui.viewModels.incidentSummaryTotal', { total: asset.incidentCount }),
     typeClass: `tt-type-${asset.type}`,
     ciLabel: `${asset.ciNumber} · ${asset.name}`,
   };

@@ -24,11 +24,12 @@ import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
 import { metaLabel, metaIcon } from '../ui/meta.js';
 import { renderEmptyState } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 
 function assetCardsHtml(vm, linkable) {
   const assets = Array.isArray(vm.assets) ? vm.assets : [];
-  if (!assets.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: "No configuration items listed." });
+  if (!assets.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.changeDetail.noCis')) });
   return `<div class="tt-list-tight">${assets.map((asset) => {
     const inner = `
       <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
@@ -39,21 +40,21 @@ function assetCardsHtml(vm, linkable) {
       </span>
       ${linkable ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
     return linkable
-      ? `<a class="tt-asset-linked" href="#/configuration?view=${encodeURIComponent(asset.id)}" title="View configuration item">${inner}</a>`
+      ? `<a class="tt-asset-linked" href="#/configuration?view=${encodeURIComponent(asset.id)}" title="${escapeHtml(t('pages.changeDetail.viewCi'))}">${inner}</a>`
       : `<div class="tt-asset-linked">${inner}</div>`;
   }).join('')}</div>`;
 }
 
 function collisionsHtml(vm) {
   if (vm.scope === 'full' && vm.isPast) {
-    return renderEmptyState({ icon: "bi-inbox", contentHtml: "Collision checks apply to draft, submitted, approved and in-progress changes." });
+    return renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.changeDetail.collisionChecksScope')) });
   }
   const collisions = Array.isArray(vm.collisions) ? vm.collisions : [];
   if (!collisions.length) {
-    return renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-0", contentHtml: `<div><strong>No collisions.</strong> No other approved or in-progress change overlaps on the affected CIs.</div>` });
+    return renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-0", contentHtml: `<div><strong>${escapeHtml(t('pages.changeDetail.noCollisionsTitle'))}</strong> ${escapeHtml(t('pages.changeDetail.noCollisionsMessage'))}</div>` });
   }
   return `
-    ${renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", className: "mb-3", contentHtml: `<div><strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'} detected.</strong> Approval and start are blocked until the schedule or affected CIs no longer conflict with the changes below.</div>` })}
+    ${renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", className: "mb-3", contentHtml: `<div><strong>${escapeHtml(t(collisions.length === 1 ? 'pages.changeDetail.collisionDetectedOne' : 'pages.changeDetail.collisionDetectedMany', { count: collisions.length }))}</strong> ${escapeHtml(t('pages.changeDetail.collisionBlockedMessage'))}</div>` })}
     <div class="tt-list-tight">
       ${collisions.map((collision) => `
         <a class="tt-collision-item" href="#/changes/${encodeURIComponent(collision.changeId)}">
@@ -80,19 +81,39 @@ function planCard(title, iconName, text) {
 
 function changeSlaHtml(sla) {
   if (!sla) return '';
-  const sourceLabels = { change_policy: 'Change policy', contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA' };
+  const sourceLabels = {
+    change_policy: 'pages.changeDetail.slaSourceChangePolicy',
+    contract: 'pages.changeDetail.slaSourceContract',
+    service_ci_matrix: 'pages.changeDetail.slaSourceServiceCiMatrix',
+    priority_sla: 'pages.changeDetail.slaSourcePrioritySla',
+  };
+  const sourceLabel = sourceLabels[sla.policySource]
+    ? t(sourceLabels[sla.policySource])
+    : (sla.policySource || t('pages.changeDetail.slaSourceChangePolicy'));
+  const due = String(sla.resolutionDueAt || '—').slice(0, 16).replace('T', ' ');
+  const resumeSuffix = (entry) => (entry.resumedAt
+    ? t('pages.changeDetail.pauseResumed', { resumedAt: String(entry.resumedAt).slice(0, 16).replace('T', ' ') })
+    : ` ${t('pages.changeDetail.pauseOngoing')}`);
   return `
     <section class="tt-card mb-4" aria-labelledby="change-sla-title" data-change-sla>
-      ${renderCardHead({ titleHtml: `<i class="bi bi-hourglass-split" aria-hidden="true"></i>Implementation SLA clock`, subtitleHtml: `${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Change policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})`, actionsHtml: `${renderDecoration(slaStateBadge(sla.resolutionState, { icon: 'bi-stopwatch' }))}`, headingId: "change-sla-title" })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-hourglass-split" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.slaTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.slaSubtitle', {
+        source: sourceLabel,
+        calendar: sla.calendarName || t('pages.changeDetail.slaCalendarFallback'),
+        timezone: sla.calendarTimezone || 'UTC',
+      })), actionsHtml: `${renderDecoration(slaStateBadge(sla.resolutionState, { icon: 'bi-stopwatch' }))}`, headingId: "change-sla-title" })}
       <div class="tt-card-body pt-1">
         <div class="d-flex flex-wrap gap-2 mb-2">
-          ${badge(`Implementation target ${sla.resolutionTargetMinutes} min`, 'secondary', 'bi-clock')}
-          ${sla.paused ? badge(`Paused ${Math.round((sla.pausedMs || 0) / 60000)} min`, 'warning', 'bi-pause-circle') : ''}
-          ${sla.nearBreach ? badge('Near breach', 'warning', 'bi-hourglass-split') : ''}
-          ${sla.resolutionBreached ? badge('Breached', 'danger', 'bi-exclamation-octagon') : ''}
+          ${badge(t('pages.changeDetail.slaTarget', { minutes: sla.resolutionTargetMinutes }), 'secondary', 'bi-clock')}
+          ${sla.paused ? badge(t('pages.changeDetail.slaPaused', { minutes: Math.round((sla.pausedMs || 0) / 60000) }), 'warning', 'bi-pause-circle') : ''}
+          ${sla.nearBreach ? badge(t('pages.changeDetail.slaNearBreach'), 'warning', 'bi-hourglass-split') : ''}
+          ${sla.resolutionBreached ? badge(t('pages.changeDetail.slaBreached'), 'danger', 'bi-exclamation-octagon') : ''}
         </div>
-        <div class="small text-body-secondary">Implementation due ${escapeHtml(String(sla.resolutionDueAt || '—').slice(0, 16).replace('T', ' '))} UTC${sla.resolvedAt ? ` · outcome recorded ${escapeHtml(String(sla.resolvedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}</div>
-        ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>Pause history:</strong> ${sla.pauseHistory.map((entry) => `${escapeHtml(String(entry.status || '').replace(/_/g, ' '))} at ${escapeHtml(String(entry.pausedAt || '').slice(0, 16).replace('T', ' '))}${entry.resumedAt ? ' → ' + escapeHtml(String(entry.resumedAt).slice(0, 16).replace('T', ' ')) : ' (ongoing)'}`).join(' · ')}</div>` : ''}
+        <div class="small text-body-secondary">${escapeHtml(t('pages.changeDetail.slaDue', { due }))}${sla.resolvedAt ? ` · ${escapeHtml(t('pages.changeDetail.slaOutcomeRecorded', { at: String(sla.resolvedAt).slice(0, 16).replace('T', ' ') }))}` : ''}</div>
+        ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>${escapeHtml(t('pages.changeDetail.pauseHistoryLabel'))}</strong> ${sla.pauseHistory.map((entry) => escapeHtml(t('pages.changeDetail.pauseEntry', {
+          status: String(entry.status || '').replace(/_/g, ' '),
+          pausedAt: String(entry.pausedAt || '').slice(0, 16).replace('T', ' '),
+          resume: resumeSuffix(entry),
+        }))).join(' · ')}</div>` : ''}
       </div>
     </section>`;
 }
@@ -105,42 +126,43 @@ function fullDetailHtml(vm) {
 
   let statusAlert = '';
   if (vm.status === 'draft') {
-    statusAlert = renderAlert({ tone: "info", icon: "bi-pencil-square", contentHtml: `<div><strong>Draft.</strong> Review the plan, then submit the change for approval by a change manager.${vm.hasFreezeConflict ? ' The planned window currently overlaps a change freeze and cannot be submitted until moved.' : ''}</div>` });
+    statusAlert = renderAlert({ tone: "info", icon: "bi-pencil-square", contentHtml: `<div><strong>${escapeHtml(t('pages.changeDetail.draftTitle'))}</strong> ${escapeHtml(t('pages.changeDetail.draftMessage'))}${vm.hasFreezeConflict ? ' ' + escapeHtml(t('pages.changeDetail.draftFreezeWarning')) : ''}</div>` });
   } else if (vm.status === 'submitted') {
     statusAlert = `<div class="alert ${vm.hasCollisions ? 'alert-danger' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-hourglass-split mt-1" aria-hidden="true"></i>
-      <div><strong>Awaiting change manager approval.</strong>${isOwn ? ' You created this change, so another change manager must approve or reject it.' : ''}${vm.hasCollisions ? ' Approval is currently blocked by the collision(s) below.' : ''}${vm.hasFreezeConflict ? ' Approval is currently blocked by a change freeze.' : ''}</div>
+      <div><strong>${escapeHtml(t('pages.changeDetail.submittedTitle'))}</strong>${isOwn ? ' ' + escapeHtml(t('pages.changeDetail.submittedOwn')) : ''}${vm.hasCollisions ? ' ' + escapeHtml(t('pages.changeDetail.submittedCollision')) : ''}${vm.hasFreezeConflict ? ' ' + escapeHtml(t('pages.changeDetail.submittedFreeze')) : ''}</div>
     </div>`;
   } else if (vm.status === 'approved') {
     statusAlert = `<div class="alert ${vm.hasCollisions ? 'alert-danger' : 'alert-success'} small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-check-circle mt-1" aria-hidden="true"></i>
-      <div><strong>Approved${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> Implementation can start when ready.${vm.hasCollisions ? ' Starting is currently blocked by the collision(s) below.' : ''}${vm.hasFreezeConflict ? ' Starting is currently blocked by a change freeze.' : ''}</div>
+      <div><strong>${escapeHtml(vm.decidedByName ? t('pages.changeDetail.approvedBy', { name: vm.decidedByName }) : t('pages.changeDetail.approvedTitle'))}</strong> ${escapeHtml(t('pages.changeDetail.approvedMessage'))}${vm.hasCollisions ? ' ' + escapeHtml(t('pages.changeDetail.approvedCollision')) : ''}${vm.hasFreezeConflict ? ' ' + escapeHtml(t('pages.changeDetail.approvedFreeze')) : ''}</div>
     </div>`;
   } else if (vm.status === 'rejected') {
-    statusAlert = renderAlert({ tone: "danger", icon: "bi-x-circle", role: "alert", contentHtml: `<div><strong>Rejected${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> ${escapeHtml(vm.decisionNote || 'No reason was recorded.')}<div class="mt-1">Edit the change to return it to draft, then resubmit it for approval.</div></div>` });
+    statusAlert = renderAlert({ tone: "danger", icon: "bi-x-circle", role: "alert", contentHtml: `<div><strong>${escapeHtml(vm.decidedByName ? t('pages.changeDetail.rejectedBy', { name: vm.decidedByName }) : t('pages.changeDetail.rejectedTitle'))}</strong> ${escapeHtml(vm.decisionNote || t('pages.changeDetail.rejectedNoReason'))}<div class="mt-1">${escapeHtml(t('pages.changeDetail.rejectedEditHint'))}</div></div>` });
   } else if (vm.status === 'in_progress') {
-    statusAlert = renderAlert({ tone: "warning", icon: "bi-lightning-charge-fill", contentHtml: `<div><strong>Implementation in progress</strong>${vm.startedByName ? ' — started by ' + escapeHtml(vm.startedByName) + ' ' + escapeHtml(vm.startedLabel) : ''}. Record the outcome when finished.</div>` });
+    statusAlert = renderAlert({ tone: "warning", icon: "bi-lightning-charge-fill", contentHtml: `<div><strong>${escapeHtml(t('pages.changeDetail.inProgressTitle'))}</strong>${vm.startedByName ? ' ' + escapeHtml(t('pages.changeDetail.inProgressStartedBy', { name: vm.startedByName, time: vm.startedLabel })) : ''}. ${escapeHtml(t('pages.changeDetail.inProgressMessage'))}</div>` });
   } else if (vm.status === 'completed') {
-    statusAlert = renderAlert({ tone: "success", icon: "bi-check2-all", contentHtml: `<div><strong>Implementation completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
+    statusAlert = renderAlert({ tone: "success", icon: "bi-check2-all", contentHtml: `<div><strong>${escapeHtml(t('events.change_completed'))}</strong> ${escapeHtml(t('pages.changeDetail.timeSuffix', { time: vm.actualEndLabel }))}${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
   } else if (vm.status === 'failed') {
-    statusAlert = renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", contentHtml: `<div><strong>Implementation failed or was rolled back</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
+    statusAlert = renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", contentHtml: `<div><strong>${escapeHtml(t('pages.changeDetail.failedTitle'))}</strong> ${escapeHtml(t('pages.changeDetail.timeSuffix', { time: vm.actualEndLabel }))}${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
   } else if (vm.status === 'cancelled') {
-    statusAlert = renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>Cancelled</strong>${vm.cancelledByName ? ' by ' + escapeHtml(vm.cancelledByName) : ''} ${escapeHtml(vm.cancelledLabel)}. ${escapeHtml(vm.cancelReason || '')}</div>` });
+    statusAlert = renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>${escapeHtml(t('domain.change.status.cancelled'))}</strong>${vm.cancelledByName ? ' ' + escapeHtml(t('pages.changeDetail.cancelledBySuffix', { name: vm.cancelledByName })) : ''} ${escapeHtml(vm.cancelledLabel)}. ${escapeHtml(vm.cancelReason || '')}</div>` });
   }
 
+  const byActor = (actorHtml) => t('pages.changeDetail.byActor', { actor: actorHtml });
   const approvalRows = [
-    vm.templateName ? infoRow('Template', `${escapeHtml(vm.templateName)} ${renderChip({ contentHtml: `v${escapeHtml(String(vm.templateVersion || 1))}` })}${vm.preApproved ? ' ' + badge('Pre-approved standard change', 'success', 'bi-shield-check') : ''}`) : '',
-    infoRow('Created', `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' by ' + contactButton(vm.createdById, vm.createdByName) : ''}`),
-    vm.submittedAt ? infoRow('Submitted for approval', `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' by ' + contactButton(vm.submittedById, vm.submittedByName) : ''}`) : '',
-    vm.decidedAt ? infoRow(vm.status === 'rejected' ? 'Rejected' : 'Approved', `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' by ' + contactButton(vm.decidedById, vm.decidedByName) : ''}${vm.selfApproved ? ' ' + badge('Self-approved — sole approver', 'warning', 'bi-person-check') : ''}`) : '',
-    vm.decidedAt && vm.decisionNote ? infoRow(vm.status === 'rejected' ? 'Rejection reason' : 'Approval note', escapeHtml(vm.decisionNote)) : '',
-    vm.startedAt ? infoRow('Implementation started', `${escapeHtml(vm.startedLabel)}${vm.startedByName ? ' by ' + contactButton(vm.startedById, vm.startedByName) : ''}`) : '',
-    vm.actualEndAt ? infoRow(vm.status === 'failed' ? 'Failed / rolled back' : 'Completed', escapeHtml(vm.actualEndLabel)) : '',
-    vm.cancelledAt ? infoRow('Cancelled', `${escapeHtml(vm.cancelledLabel)}${vm.cancelledByName ? ' by ' + contactButton(vm.cancelledById, vm.cancelledByName) : ''}`) : '',
+    vm.templateName ? infoRow(t('pages.changeDetail.rowTemplate'), `${escapeHtml(vm.templateName)} ${renderChip({ contentHtml: `v${escapeHtml(String(vm.templateVersion || 1))}` })}${vm.preApproved ? ' ' + badge(t('pages.changeDetail.preApprovedStandardChange'), 'success', 'bi-shield-check') : ''}`) : '',
+    infoRow(t('pages.changeDetail.rowCreated'), `${escapeHtml(vm.createdLabel)}${vm.createdByName ? ' ' + byActor(contactButton(vm.createdById, vm.createdByName)) : ''}`),
+    vm.submittedAt ? infoRow(t('domain.change.status.submitted'), `${escapeHtml(vm.submittedLabel)}${vm.submittedByName ? ' ' + byActor(contactButton(vm.submittedById, vm.submittedByName)) : ''}`) : '',
+    vm.decidedAt ? infoRow(vm.status === 'rejected' ? t('domain.change.status.rejected') : t('domain.change.status.approved'), `${escapeHtml(vm.decidedLabel)}${vm.decidedByName ? ' ' + byActor(contactButton(vm.decidedById, vm.decidedByName)) : ''}${vm.selfApproved ? ' ' + badge(t('pages.changeDetail.selfApproved'), 'warning', 'bi-person-check') : ''}`) : '',
+    vm.decidedAt && vm.decisionNote ? infoRow(vm.status === 'rejected' ? t('pages.changeDetail.rowRejectionReason') : t('pages.changeDetail.rowApprovalNote'), escapeHtml(vm.decisionNote)) : '',
+    vm.startedAt ? infoRow(t('events.change_started'), `${escapeHtml(vm.startedLabel)}${vm.startedByName ? ' ' + byActor(contactButton(vm.startedById, vm.startedByName)) : ''}`) : '',
+    vm.actualEndAt ? infoRow(vm.status === 'failed' ? t('domain.change.status.failed') : t('domain.change.status.completed'), escapeHtml(vm.actualEndLabel)) : '',
+    vm.cancelledAt ? infoRow(t('domain.change.status.cancelled'), `${escapeHtml(vm.cancelledLabel)}${vm.cancelledByName ? ' ' + byActor(contactButton(vm.cancelledById, vm.cancelledByName)) : ''}`) : '',
   ].filter(Boolean).join('');
 
   return `
-    <div class="tt-breadcrumb"><a href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
+    <div class="tt-breadcrumb"><a href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('nav.changes'))}</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="change-summary-title">
@@ -149,31 +171,31 @@ function fullDetailHtml(vm) {
               ${renderDecoration(changeStatusBadge(vm))}
               ${renderDecoration(changeTypeBadge(vm))}
               ${renderDecoration(changeRiskBadge(vm))}
-              ${badge(`Impact: ${metaLabel('changeImpacts', vm.impact, vm.impact, { short: true })}`, 'secondary', 'bi-speedometer2')}
+              ${badge(t('pages.changeDetail.impactBadge', { impact: metaLabel('changeImpacts', vm.impact, vm.impact, { short: true }) }), 'secondary', 'bi-speedometer2')}
               ${badge(metaLabel('changeCategories', vm.category, vm.category), 'secondary', 'bi-tags')}
-              ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
-              ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
-              ${vm.templateName ? badge(`Template: ${vm.templateName} v${vm.templateVersion || 1}`, 'info', 'bi-file-earmark-text') : ''}
-              ${vm.preApproved ? badge('Pre-approved standard', 'success', 'bi-shield-check') : ''}
+              ${vm.hasCollisions ? badge(t(vm.collisionCount === 1 ? 'pages.changes.collisionOne' : 'pages.changes.collisionMany', { count: vm.collisionCount }), 'danger', 'bi-exclamation-octagon-fill') : ''}
+              ${vm.hasFreezeConflict ? badge(t(vm.freezeCount === 1 ? 'pages.changes.freezeConflictOne' : 'pages.changes.freezeConflictMany', { count: vm.freezeCount }), 'danger', 'bi-snow') : ''}
+              ${vm.templateName ? badge(t('pages.changeDetail.templateBadge', { name: vm.templateName, version: vm.templateVersion || 1 }), 'info', 'bi-file-earmark-text') : ''}
+              ${vm.preApproved ? badge(t('pages.changeDetail.preApprovedStandard'), 'success', 'bi-shield-check') : ''}
             </div>
             <div class="tt-detail-meta mb-3">
               <span><span class="tt-mono">${escapeHtml(vm.reference)}</span></span>
               <span><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(vm.windowLabel)} <span class="text-body-secondary">(UTC)</span></span>
             </div>
-            <h2 class="tt-card-title mb-2" id="change-summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>What is changing</h2>
+            <h2 class="tt-card-title mb-2" id="change-summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.whatIsChanging'))}</h2>
             <div class="tt-prose mb-3">${escapeHtml(vm.description || '')}</div>
-            <h3 class="h6 fw-bold mb-2"><i class="bi bi-question-circle me-1 text-primary" aria-hidden="true"></i>Reason for change</h3>
+            <h3 class="h6 fw-bold mb-2"><i class="bi bi-question-circle me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.reasonForChange'))}</h3>
             <div class="tt-prose">${escapeHtml(vm.reason || '')}</div>
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-plans-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>Plans`, subtitleHtml: `Implementation, back-out and verification plans. Visible to change roles only.`, headingId: "change-plans-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.plansTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.plansSubtitle')), headingId: "change-plans-title" })}
           <div class="tt-card-body pt-1">
             <div class="row g-3">
-              ${planCard('Implementation plan', 'bi-tools', vm.implementationPlan)}
-              ${planCard('Rollback / back-out plan', 'bi-arrow-counterclockwise', vm.rollbackPlan)}
-              ${planCard('Test / verification plan', 'bi-clipboard-check', vm.testPlan)}
+              ${planCard(t('pages.changeDetail.implementationPlan'), 'bi-tools', vm.implementationPlan)}
+              ${planCard(t('pages.changeDetail.rollbackPlan'), 'bi-arrow-counterclockwise', vm.rollbackPlan)}
+              ${planCard(t('pages.changeDetail.testPlan'), 'bi-clipboard-check', vm.testPlan)}
             </div>
           </div>
         </section>
@@ -181,7 +203,7 @@ function fullDetailHtml(vm) {
         ${changeSlaHtml(vm.sla)}
 
         <section class="tt-card mb-4" aria-labelledby="change-approval-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>Approval &amp; implementation`, subtitleHtml: `Four-eyes approval by a change manager. Another eligible change manager must review your change; a sole eligible change manager may self-approve with an audit flag, unless strict four-eyes is enabled for the workspace.`, headingId: "change-approval-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.approvalTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.approvalSubtitle')), headingId: "change-approval-title" })}
           <div class="tt-card-body pt-1">
             ${statusAlert}
             <dl class="tt-info-list mb-0">${approvalRows}</dl>
@@ -189,7 +211,7 @@ function fullDetailHtml(vm) {
         </section>
 
         <section class="tt-card" aria-labelledby="change-timeline-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline`, subtitleHtml: `Every submission, decision and implementation event, in chronological order.`, headingId: "change-timeline-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.timelineTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.timelineSubtitle')), headingId: "change-timeline-title" })}
           <div class="tt-card-body pt-2">
             ${timelineHtml(vm.timeline)}
           </div>
@@ -198,32 +220,32 @@ function fullDetailHtml(vm) {
 
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="change-schedule-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; affected CIs`, headingId: "change-schedule-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.scheduleTitle'))}`, headingId: "change-schedule-title" })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-3">
-              ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}
-              ${infoRow('Planned end (UTC)', escapeHtml(vm.plannedEndLabel))}
-              ${infoRow('Created', escapeHtml(vm.createdLabel))}
-              ${infoRow('Last updated', `<span title="${escapeHtml(vm.updatedFull)}">${escapeHtml(vm.updatedLabel)}</span>`)}
+              ${infoRow(t('pages.changeDetail.plannedStart'), escapeHtml(vm.plannedStartLabel))}
+              ${infoRow(t('pages.changeDetail.plannedEnd'), escapeHtml(vm.plannedEndLabel))}
+              ${infoRow(t('pages.changeDetail.rowCreated'), escapeHtml(vm.createdLabel))}
+              ${infoRow(t('pages.changeDetail.rowLastUpdated'), `<span title="${escapeHtml(vm.updatedFull)}">${escapeHtml(vm.updatedLabel)}</span>`)}
             </dl>
-            <div class="small text-body-secondary mb-2">Affected configuration items (${escapeHtml(String(vm.assetCount))})</div>
+            <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.changeDetail.affectedCisCount', { count: vm.assetCount }))}</div>
             ${assetCardsHtml(vm, canViewAssets)}
-            <div class="tt-sla-note mt-3"><i class="bi bi-people me-1" aria-hidden="true"></i>Detailed CI information is available to CI owners in My CIs and to staff with asset access.</div>
+            <div class="tt-sla-note mt-3"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.ciInfoNote'))}</div>
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-collisions-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collisions`, subtitleHtml: `Overlap check against other approved or in-progress changes on the same CIs.`, headingId: "change-collisions-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(t('pages.changes.statCollisions'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.collisionsSubtitle')), headingId: "change-collisions-title" })}
           <div class="tt-card-body pt-1">
             ${collisionsHtml(vm)}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-freezes-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-snow" aria-hidden="true"></i>Change freezes`, subtitleHtml: `Global or CI-specific freeze windows that overlap this change.`, headingId: "change-freezes-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-snow" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.freezesTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.freezesSubtitle')), headingId: "change-freezes-title" })}
           <div class="tt-card-body pt-1">
-            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the planned window." })}
-            <a class="small" href="#/change-calendar">Open change calendar →</a>
+            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? escapeHtml(t('pages.changeCalendar.appliesEveryCi')) : escapeHtml(t('pages.changeCalendar.appliesTo', { assets: (f.assets || []).map((a) => `${a.ciNumber} ${a.name}`).join(', ') }))}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.changeDetail.noFreezeOverlap')) })}
+            <a class="small" href="#/change-calendar">${escapeHtml(t('pages.changeDetail.openCalendar'))}</a>
           </div>
         </section>
       </div>
@@ -232,7 +254,7 @@ function fullDetailHtml(vm) {
 
 function basicDetailHtml(vm) {
   return `
-    <div class="tt-breadcrumb"><a href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>My CI changes</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
+    <div class="tt-breadcrumb"><a href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.titleMine'))}</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(vm.reference)}</span></div>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4">
@@ -241,25 +263,28 @@ function basicDetailHtml(vm) {
               ${renderDecoration(changeStatusBadge(vm))}
               ${renderDecoration(changeTypeBadge(vm))}
               ${renderDecoration(changeRiskBadge(vm))}
-              ${badge(`Impact: ${metaLabel('changeImpacts', vm.impact, vm.impact, { short: true })}`, 'secondary', 'bi-speedometer2')}
+              ${badge(t('pages.changeDetail.impactBadge', { impact: metaLabel('changeImpacts', vm.impact, vm.impact, { short: true }) }), 'secondary', 'bi-speedometer2')}
             </div>
             <p class="tt-prose mb-3">${escapeHtml(vm.description || '')}</p>
-            <h2 class="h6 fw-bold mb-2"><i class="bi bi-question-circle me-1 text-primary" aria-hidden="true"></i>Reason for change</h2>
+            <h2 class="h6 fw-bold mb-2"><i class="bi bi-question-circle me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.reasonForChange'))}</h2>
             <p class="tt-prose mb-0">${escapeHtml(vm.reason || '')}</p>
           </div>
         </section>
-        ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators.</div>` })}
+        ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div>${t('pages.changeDetail.basicInfoAlert', {
+          coordinatorRole: `<strong>${escapeHtml('app:tiny_tickets:change_coordinator')}</strong>`,
+          managerRole: `<strong>${escapeHtml('app:tiny_tickets:change_manager')}</strong>`,
+        })}</div>` })}
       </div>
       <div class="col-xl-4">
         <section class="tt-card">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; your CIs` })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.scheduleYourCisTitle'))}` })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-3">
-              ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}
-              ${infoRow('Planned end (UTC)', escapeHtml(vm.plannedEndLabel))}
-              ${infoRow('Reference', `<span class="tt-mono">${escapeHtml(vm.reference)}</span>`)}
+              ${infoRow(t('pages.changeDetail.plannedStart'), escapeHtml(vm.plannedStartLabel))}
+              ${infoRow(t('pages.changeDetail.plannedEnd'), escapeHtml(vm.plannedEndLabel))}
+              ${infoRow(t('pages.changeDetail.rowReference'), `<span class="tt-mono">${escapeHtml(vm.reference)}</span>`)}
             </dl>
-            <div class="small text-body-secondary mb-2">Your affected configuration items</div>
+            <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.changeDetail.yourAffectedCis'))}</div>
             ${assetCardsHtml(vm, false)}
           </div>
         </section>
@@ -269,32 +294,32 @@ function basicDetailHtml(vm) {
 
 function headerActions(vm) {
   if (vm.scope === 'basic') {
-    return '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>My CI changes</a>';
+    return `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.titleMine'))}</a>`;
   }
   const permissions = vm.permissions || {};
   const parts = [];
   if (permissions.canEdit) {
-    parts.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-change"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit</button>');
+    parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-change"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionEdit'))}</button>`);
   }
   if (permissions.canSubmit) {
-    parts.push('<button type="button" class="btn btn-primary" data-action="submit-change"><i class="bi bi-send me-1" aria-hidden="true"></i>Submit for approval</button>');
+    parts.push(`<button type="button" class="btn btn-primary" data-action="submit-change"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionSubmitForApproval'))}</button>`);
   }
   if (permissions.canApprove) {
-    parts.push(`<button type="button" class="btn btn-success" data-action="approve-change"${vm.hasCollisions || vm.hasFreezeConflict ? ' disabled title="Resolve collisions or change freezes before approving"' : ''}><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Approve</button>`);
+    parts.push(`<button type="button" class="btn btn-success" data-action="approve-change"${vm.hasCollisions || vm.hasFreezeConflict ? ` disabled title="${escapeHtml(t('pages.changeDetail.approveDisabledTitle'))}"` : ''}><i class="bi bi-check-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionApprove'))}</button>`);
   }
   if (permissions.canReject) {
-    parts.push('<button type="button" class="btn btn-outline-danger" data-action="reject-change"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Reject</button>');
+    parts.push(`<button type="button" class="btn btn-outline-danger" data-action="reject-change"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionReject'))}</button>`);
   }
   if (permissions.canStart) {
-    parts.push(`<button type="button" class="btn btn-primary" data-action="start-change"${vm.hasCollisions || vm.hasFreezeConflict ? ' disabled title="Resolve collisions or change freezes before starting"' : ''}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>Start implementation</button>`);
+    parts.push(`<button type="button" class="btn btn-primary" data-action="start-change"${vm.hasCollisions || vm.hasFreezeConflict ? ` disabled title="${escapeHtml(t('pages.changeDetail.startDisabledTitle'))}"` : ''}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionStartImplementation'))}</button>`);
   }
   if (permissions.canComplete) {
-    parts.push('<button type="button" class="btn btn-primary" data-action="complete-change"><i class="bi bi-flag me-1" aria-hidden="true"></i>Record outcome</button>');
+    parts.push(`<button type="button" class="btn btn-primary" data-action="complete-change"><i class="bi bi-flag me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionRecordOutcome'))}</button>`);
   }
   if (permissions.canCancel) {
-    parts.push('<button type="button" class="btn btn-outline-danger" data-action="cancel-change"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Cancel</button>');
+    parts.push(`<button type="button" class="btn btn-outline-danger" data-action="cancel-change"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionCancel'))}</button>`);
   }
-  parts.push('<a class="btn btn-outline-secondary" href="#/changes" aria-label="Back to changes"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>');
+  parts.push(`<a class="btn btn-outline-secondary" href="#/changes" aria-label="${escapeHtml(t('pages.changeDetail.backToChanges'))}"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>`);
   return parts.join('');
 }
 
@@ -319,8 +344,8 @@ function editValues(change) {
 }
 
 function collisionReasonLabel(reason) {
-  if (reason === 'in_progress') return 'Another change is already in progress on this CI';
-  if (reason === 'overlap') return 'Planned windows overlap on this CI';
+  if (reason === 'in_progress') return t('pages.changeDetail.reasonInProgress');
+  if (reason === 'overlap') return t('pages.changeDetail.reasonOverlap');
   return String(reason || '');
 }
 
@@ -328,9 +353,9 @@ export async function renderChangeDetailPage(navCtx) {
   const id = navCtx.params.id;
   const screen = createDetailScreen({
     path: '/changes',
-    title: 'Change',
-    subtitle: 'Loading change…',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a>',
+    title: t('pages.changes.colChange'),
+    subtitle: t('pages.changeDetail.loading'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('nav.changes'))}</a>`,
   });
   const shell = screen.shell;
 
@@ -342,7 +367,7 @@ export async function renderChangeDetailPage(navCtx) {
     shell.setHeader({
       title: vm.title,
       subtitle: vm.scope === 'basic'
-        ? `${vm.reference} · basic information for CI owners`
+        ? t('pages.changeDetail.basicSubtitle', { reference: vm.reference })
         : `${vm.reference} · ${vm.windowLabel} (UTC)`,
       actionsHtml: headerActions(vm),
     });
@@ -362,14 +387,14 @@ export async function renderChangeDetailPage(navCtx) {
     } catch (error) {
       if (!navCtx.isCurrent()) return;
       if (silent) {
-        toast(error.message || 'Unable to refresh the change.', { type: 'danger' });
+        toast(error.message || t('pages.changeDetail.refreshFailed'), { type: 'danger' });
       } else {
         shell.setHeader({
-          title: 'Change not available',
-          subtitle: 'It may not exist or you may not have access to it.',
-          actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to changes</a>',
+          title: t('pages.changeDetail.notAvailableTitle'),
+          subtitle: t('pages.changeDetail.notAvailableSubtitle'),
+          actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.backToChanges'))}</a>`,
         });
-        screen.showError(error, 'Unable to open this change');
+        screen.showError(error, t('pages.changeDetail.unableOpen'));
       }
     }
   }
@@ -378,7 +403,7 @@ export async function renderChangeDetailPage(navCtx) {
   if (!navCtx.isCurrent()) return;
 
   const onMutationError = async (error, title) => {
-    toast(error && error.message ? error.message : 'The action could not be completed.', { type: 'danger', title });
+    toast(error && error.message ? error.message : t('pages.changeDetail.actionFailedMessage'), { type: 'danger', title });
     if (error && (error.code === 'change_collision' || error.status === 409 || error.status === 403)) {
       await refresh({ silent: true });
     }
@@ -398,23 +423,25 @@ export async function renderChangeDetailPage(navCtx) {
       const rejected = change.status === 'rejected';
       try {
         const updated = await openFormModal({
-          title: `Edit ${change.reference}`,
+          title: t('pages.routing.editAria', { name: change.reference }),
           formName: 'change',
           size: 'modal-xl',
           values: editValues(change),
           intro: rejected
-            ? renderAlert({ tone: "info", icon: null, contentHtml: `This change was rejected. Saving your edits returns it to <strong>draft</strong> so it can be resubmitted for approval.` })
+            ? renderAlert({ tone: "info", icon: null, contentHtml: t('pages.changeDetail.editRejectedIntro', { state: `<strong>${escapeHtml(t('pages.changeDetail.draftWord'))}</strong>` }) })
             : null,
-          submitLabel: 'Save change',
-          busyLabel: 'Saving change…',
+          submitLabel: t('pages.changeDetail.saveChangeSubmit'),
+          busyLabel: t('pages.changeDetail.saveChangeBusy'),
           onSubmit: async (values) => dataSource.updateChange(change.id, values),
         });
         if (updated) {
           renderChange(updated);
-          toast(updated.status === 'draft' && rejected ? `${updated.reference} was returned to draft. Submit it for approval again when ready.` : `${updated.reference} was updated.`, { type: 'success', title: 'Change saved' });
+          toast(updated.status === 'draft' && rejected
+            ? t('pages.changeDetail.updatedReturnedToDraftToast', { reference: updated.reference })
+            : t('pages.changeDetail.updatedToast', { reference: updated.reference }), { type: 'success', title: t('pages.changeDetail.savedTitle') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to save the change.', { type: 'danger', title: 'Save failed' });
+        toast(error.message || t('pages.changeDetail.saveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
       }
       return;
     }
@@ -422,9 +449,9 @@ export async function renderChangeDetailPage(navCtx) {
     if (action === 'submit-change') {
       const change = current;
       const confirmed = await confirmDialog({
-        title: `Submit ${change.reference} for approval?`,
-        message: 'A change manager — not the creator — will review the plan, schedule, affected CIs and any collisions before approving. You can still edit the change while it is awaiting approval.',
-        confirmLabel: 'Submit for approval',
+        title: t('pages.changeDetail.submitConfirmTitle', { reference: change.reference }),
+        message: t('pages.changeDetail.submitConfirmMessage'),
+        confirmLabel: t('pages.changeDetail.actionSubmitForApproval'),
         variant: 'primary',
         iconName: 'bi-send',
       });
@@ -432,9 +459,9 @@ export async function renderChangeDetailPage(navCtx) {
       try {
         const updated = await dataSource.submitChange(change.id);
         renderChange(updated);
-        toast(`${updated.reference} is awaiting change manager approval.`, { type: 'success', title: 'Submitted for approval' });
+        toast(t('pages.changeDetail.submittedToast', { reference: updated.reference }), { type: 'success', title: t('domain.change.status.submitted') });
       } catch (error) {
-        await onMutationError(error, 'Submit failed');
+        await onMutationError(error, t('pages.changeDetail.submitFailedTitle'));
       }
       return;
     }
@@ -443,9 +470,9 @@ export async function renderChangeDetailPage(navCtx) {
       const change = current;
       const view = toChangeView(change);
       const confirmed = await confirmDialog({
-        title: `Approve ${view.reference}?`,
-        message: `Approving authorises “${view.title}” for the planned window ${view.windowLabel} (UTC). Collisions with other approved or in-progress changes would block this action.`,
-        confirmLabel: 'Approve change',
+        title: t('pages.changeDetail.approveConfirmTitle', { reference: view.reference }),
+        message: t('pages.changeDetail.approveConfirmMessage', { title: view.title, window: view.windowLabel }),
+        confirmLabel: t('pages.changeDetail.approveConfirmLabel'),
         variant: 'success',
         iconName: 'bi-check-circle',
       });
@@ -453,9 +480,9 @@ export async function renderChangeDetailPage(navCtx) {
       try {
         const updated = await dataSource.approveChange(change.id, {});
         renderChange(updated);
-        toast(`${updated.reference} was approved. The change team can now start implementation.`, { type: 'success', title: 'Change approved' });
+        toast(t('pages.changeDetail.approvedToast', { reference: updated.reference }), { type: 'success', title: t('events.change_approved') });
       } catch (error) {
-        await onMutationError(error, 'Approval failed');
+        await onMutationError(error, t('pages.changeDetail.approvalFailedTitle'));
       }
       return;
     }
@@ -464,21 +491,21 @@ export async function renderChangeDetailPage(navCtx) {
       const change = current;
       try {
         const updated = await openFormModal({
-          title: `Reject ${change.reference}`,
+          title: t('pages.changeDetail.rejectModalTitle', { reference: change.reference }),
           formName: 'change_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: renderAlert({ tone: "warning", icon: "bi-x-circle", role: "alert", contentHtml: `Rejecting “${escapeHtml(change.title)}” returns it to the change team with your reason. They can edit it (which returns it to draft) and resubmit.` }),
-          submitLabel: 'Reject change',
-          busyLabel: 'Rejecting…',
+          intro: renderAlert({ tone: "warning", icon: "bi-x-circle", role: "alert", contentHtml: escapeHtml(t('pages.changeDetail.rejectIntro', { title: change.title })) }),
+          submitLabel: t('pages.changeDetail.rejectSubmit'),
+          busyLabel: t('pages.changeDetail.rejectingBusy'),
           onSubmit: async (values) => dataSource.rejectChange(change.id, { reason: values.reason }),
         });
         if (updated) {
           renderChange(updated);
-          toast(`${updated.reference} was rejected.`, { type: 'success', title: 'Change rejected' });
+          toast(t('pages.changeDetail.rejectedToast', { reference: updated.reference }), { type: 'success', title: t('events.change_rejected') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to reject the change.', { type: 'danger', title: 'Rejection failed' });
+        toast(error.message || t('pages.changeDetail.rejectFailedMessage'), { type: 'danger', title: t('pages.changeDetail.rejectionFailedTitle') });
       }
       return;
     }
@@ -486,9 +513,9 @@ export async function renderChangeDetailPage(navCtx) {
     if (action === 'start-change') {
       const change = current;
       const confirmed = await confirmDialog({
-        title: `Start implementation of ${change.reference}?`,
-        message: 'The change moves to Current. This is blocked if another approved or in-progress change collides on an affected CI.',
-        confirmLabel: 'Start implementation',
+        title: t('pages.changeDetail.startConfirmTitle', { reference: change.reference }),
+        message: t('pages.changeDetail.startConfirmMessage'),
+        confirmLabel: t('pages.changeDetail.actionStartImplementation'),
         variant: 'primary',
         iconName: 'bi-lightning-charge',
       });
@@ -496,9 +523,9 @@ export async function renderChangeDetailPage(navCtx) {
       try {
         const updated = await dataSource.startChange(change.id);
         renderChange(updated);
-        toast(`${updated.reference} is now in progress.`, { type: 'success', title: 'Implementation started' });
+        toast(t('pages.changeDetail.startedToast', { reference: updated.reference }), { type: 'success', title: t('events.change_started') });
       } catch (error) {
-        await onMutationError(error, 'Start failed');
+        await onMutationError(error, t('pages.changeDetail.startFailedTitle'));
       }
       return;
     }
@@ -507,20 +534,22 @@ export async function renderChangeDetailPage(navCtx) {
       const change = current;
       try {
         const updated = await openFormModal({
-          title: `Record outcome for ${change.reference}`,
+          title: t('pages.changeDetail.completeModalTitle', { reference: change.reference }),
           formName: 'change_complete',
           size: 'modal-lg',
           values: { outcome: 'completed', implementationNotes: '' },
-          submitLabel: 'Record outcome',
-          busyLabel: 'Recording outcome…',
+          submitLabel: t('pages.changeDetail.actionRecordOutcome'),
+          busyLabel: t('pages.changeDetail.recordingOutcomeBusy'),
           onSubmit: async (values) => dataSource.completeChange(change.id, values),
         });
         if (updated) {
           renderChange(updated);
-          toast(updated.status === 'failed' ? `${updated.reference} was recorded as failed / rolled back.` : `${updated.reference} was marked completed.`, { type: 'success', title: 'Outcome recorded' });
+          toast(updated.status === 'failed'
+            ? t('pages.changeDetail.outcomeFailedToast', { reference: updated.reference })
+            : t('pages.changeDetail.outcomeCompletedToast', { reference: updated.reference }), { type: 'success', title: t('pages.changeDetail.outcomeRecordedTitle') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to record the outcome.', { type: 'danger', title: 'Outcome failed' });
+        toast(error.message || t('pages.changeDetail.outcomeFailedMessage'), { type: 'danger', title: t('pages.changeDetail.outcomeFailedTitle') });
       }
       return;
     }
@@ -529,21 +558,21 @@ export async function renderChangeDetailPage(navCtx) {
       const change = current;
       try {
         const updated = await openFormModal({
-          title: `Cancel ${change.reference}`,
+          title: t('pages.changeDetail.cancelModalTitle', { reference: change.reference }),
           formName: 'change_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: `Cancelling “${escapeHtml(change.title)}” closes the change without implementation. It moves to Past and cannot be reopened.` }),
-          submitLabel: 'Cancel change',
-          busyLabel: 'Cancelling…',
+          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: escapeHtml(t('pages.changeDetail.cancelIntro', { title: change.title })) }),
+          submitLabel: t('pages.changeDetail.cancelSubmit'),
+          busyLabel: t('pages.changeDetail.cancellingBusy'),
           onSubmit: async (values) => dataSource.cancelChange(change.id, { reason: values.reason }),
         });
         if (updated) {
           renderChange(updated);
-          toast(`${updated.reference} was cancelled.`, { type: 'success', title: 'Change cancelled' });
+          toast(t('pages.changeDetail.cancelledToast', { reference: updated.reference }), { type: 'success', title: t('events.change_cancelled') });
         }
       } catch (error) {
-        toast(error.message || 'Unable to cancel the change.', { type: 'danger', title: 'Cancellation failed' });
+        toast(error.message || t('pages.changeDetail.cancelFailedMessage'), { type: 'danger', title: t('pages.changeDetail.cancellationFailedTitle') });
       }
     }
   });

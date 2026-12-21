@@ -12,6 +12,7 @@ import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
 import { renderFilterBar, renderChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function projectCard(p) {
   const stats = p.stats || {};
@@ -19,11 +20,19 @@ function projectCard(p) {
   const active = stats.activeSprint;
   const typeLinks = [];
   if (!p.archived) {
-    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/backlog">Backlog</a>`);
-    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/board">Board</a>`);
-    if (p.type === 'scrum') typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/planning">Planning</a>`);
-    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/standup">Standup</a>`);
+    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/backlog">${escapeHtml(t('domain.workItem.status.backlog'))}</a>`);
+    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/board">${escapeHtml(t('pages.projects.actionBoard'))}</a>`);
+    if (p.type === 'scrum') typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/planning">${escapeHtml(t('pages.projects.actionPlanning'))}</a>`);
+    typeLinks.push(`<a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(p.id)}/standup">${escapeHtml(t('pages.projects.actionStandup'))}</a>`);
   }
+  const memberCount = (p.members || []).length;
+  const memberLabel = t(memberCount === 1 ? 'pages.projects.memberOne' : 'pages.projects.memberMany', { count: memberCount });
+  const pointsSuffix = stats.pointsTotal
+    ? escapeHtml(t('pages.projects.pointsSuffix', { done: stats.pointsDone ?? 0, total: stats.pointsTotal }))
+    : '';
+  const activeSprintLabel = active
+    ? renderChip({ contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(t('pages.projects.activeSprintChip', { name: active.name, done: active.doneCount ?? 0, total: active.itemCount ?? 0 }))}` })
+    : '';
   return `<article class="tt-card tt-project-card" data-project-id="${escapeHtml(p.id)}">
     <div class="tt-card-body">
       <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start mb-3">
@@ -37,23 +46,23 @@ function projectCard(p) {
           ${p.description ? `<p class="text-body-secondary small mb-2">${escapeHtml(p.description)}</p>` : ''}
           <div class="d-flex flex-wrap gap-2 small text-body-secondary">
             ${p.leadName ? `<span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(p.leadName)}</span>` : ''}
-            ${p.targetDate ? `<span><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>Target ${escapeHtml(p.targetDate)}</span>` : ''}
+            ${p.targetDate ? `<span><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projects.targetDate', { date: p.targetDate }))}</span>` : ''}
             ${p.currentPhase ? `<span><i class="bi bi-water me-1" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', p.currentPhase, p.currentPhase))}</span>` : ''}
-            <span><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(String((p.members || []).length))} member${(p.members || []).length === 1 ? '' : 's'}</span>
+            <span><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(memberLabel)}</span>
           </div>
         </div>
         <div class="tt-project-progress tt-min-w-190">
-          <div class="d-flex justify-content-between small mb-1"><span>Delivery progress</span><strong>${escapeHtml(String(stats.progress ?? 0))}%</strong></div>
-          ${progressBarHtml(stats.progress ?? 0, stats.progress >= 100 ? 'success' : 'primary', `${p.name} progress`)}
-          <div class="small text-body-secondary mt-1">${escapeHtml(String(stats.done ?? 0))} of ${escapeHtml(String(stats.total ?? 0))} work items done${stats.pointsTotal ? ` · ${escapeHtml(String(stats.pointsDone ?? 0))}/${escapeHtml(String(stats.pointsTotal))} pts` : ''}</div>
+          <div class="d-flex justify-content-between small mb-1"><span>${escapeHtml(t('pages.projects.deliveryProgress'))}</span><strong>${escapeHtml(String(stats.progress ?? 0))}%</strong></div>
+          ${progressBarHtml(stats.progress ?? 0, stats.progress >= 100 ? 'success' : 'primary', t('pages.projects.progressAria', { name: p.name }))}
+          <div class="small text-body-secondary mt-1">${escapeHtml(t('pages.projects.workItemsDone', { done: stats.done ?? 0, total: stats.total ?? 0 }))}${pointsSuffix}</div>
         </div>
       </div>
       <div class="d-flex flex-wrap gap-2 mb-3 small">
-        ${renderChip({ contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(stats.todo ?? 0))} to do` })}
-        ${renderChip({ contentHtml: `<i class="bi bi-play-circle" aria-hidden="true"></i>${escapeHtml(String(stats.inProgress ?? 0))} in progress` })}
-        ${renderChip({ contentHtml: `<i class="bi bi-check2-all" aria-hidden="true"></i>${escapeHtml(String(stats.done ?? 0))} done` })}
-        ${renderChip({ contentHtml: `<i class="bi bi-cash-coin" aria-hidden="true"></i>Forecast ${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}` })}
-        ${active ? `${renderChip({ contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(active.name)} · ${escapeHtml(String(active.doneCount ?? 0))}/${escapeHtml(String(active.itemCount ?? 0))} done` })}` : ''}
+        ${renderChip({ contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(t('pages.projects.countTodo', { count: stats.todo ?? 0 }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-play-circle" aria-hidden="true"></i>${escapeHtml(t('pages.projects.countInProgress', { count: stats.inProgress ?? 0 }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-check2-all" aria-hidden="true"></i>${escapeHtml(t('pages.projects.countDone', { count: stats.done ?? 0 }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-cash-coin" aria-hidden="true"></i>${escapeHtml(t('pages.projects.forecastChip', { amount: formatMoney(forecast.forecastCost, forecast.currency) }))}` })}
+        ${active ? activeSprintLabel : ''}
       </div>
       <div class="d-flex flex-wrap gap-2">${typeLinks.join('')}</div>
     </div>
@@ -70,10 +79,10 @@ export async function renderProjectsPage(navCtx) {
   const search = query.search || '';
   const shell = renderShell({
     path: '/projects',
-    title: 'Projects',
-    subtitle: 'Plan and deliver work with Scrum, Kanban or Waterfall methodologies.',
-    actionsHtml: canManage ? '<button type="button" class="btn btn-primary" data-action="new-project"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New project</button>' : '',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading projects…</div></div>',
+    title: t('pages.projects.title'),
+    subtitle: t('pages.projects.subtitle'),
+    actionsHtml: canManage ? `<button type="button" class="btn btn-primary" data-action="new-project"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projects.newProject'))}</button>` : '',
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">${escapeHtml(t('pages.projects.loading'))}</div></div>`,
   });
 
   let data;
@@ -85,7 +94,7 @@ export async function renderProjectsPage(navCtx) {
     if (status === 'archived') params.includeArchived = '1';
     data = await dataSource.listProjects(params);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load projects', notFoundLabel: 'Page' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: t('pages.projects.unableLoad'), notFoundLabel: t('pages.notFound.entity') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -93,44 +102,45 @@ export async function renderProjectsPage(navCtx) {
   const projects = data.projects || [];
   const counts = data.counts || {};
   renderPortfolioSidebar(shell, projects, { active: 'projects' });
+  const projectTypeOptions = ['scrum', 'kanban', 'waterfall'].map((typeName) => `<option value="${typeName}"${type === typeName ? ' selected' : ''}>${escapeHtml(t(`domain.project.type.${typeName}`))}</option>`).join('');
   const filters = `<div class="d-flex flex-wrap gap-2 mb-3" data-portfolio-links>
-      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/roadmap"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Portfolio roadmap</a>
-      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/report"><i class="bi bi-clipboard-data me-1" aria-hidden="true"></i>Delivery report</a>
+      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/roadmap"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projects.portfolioRoadmap'))}</a>
+      <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/report"><i class="bi bi-clipboard-data me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projects.deliveryReport'))}</a>
     </div>
-    ${renderFilterBar({ ariaLabel: "Filter projects", filtersHtml: `    <div class="tt-filter">
-      <label for="projects-type">Methodology</label>
+    ${renderFilterBar({ ariaLabel: t('pages.projects.filterAria'), filtersHtml: `    <div class="tt-filter">
+      <label for="projects-type">${escapeHtml(t('pages.projects.methodology'))}</label>
       <select class="form-select" id="projects-type">
-        <option value="">All methodologies</option>
-        ${(['scrum', 'kanban', 'waterfall']).map((t) => `<option value="${t}"${type === t ? ' selected' : ''}>${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}
+        <option value="">${escapeHtml(t('pages.projects.allMethodologies'))}</option>
+        ${projectTypeOptions}
       </select>
     </div>
     <div class="tt-filter">
-      <label for="projects-status">Status</label>
+      <label for="projects-status">${escapeHtml(t('pages.routing.colStatus'))}</label>
       <select class="form-select" id="projects-status">
-        <option value="">All active views</option>
-        <option value="active"${status === 'active' ? ' selected' : ''}>Active</option>
-        <option value="on_hold"${status === 'on_hold' ? ' selected' : ''}>On hold</option>
-        <option value="completed"${status === 'completed' ? ' selected' : ''}>Completed</option>
-        <option value="archived"${status === 'archived' ? ' selected' : ''}>Archived</option>
+        <option value="">${escapeHtml(t('pages.projects.allActiveViews'))}</option>
+        <option value="active"${status === 'active' ? ' selected' : ''}>${escapeHtml(t('domain.project.status.active'))}</option>
+        <option value="on_hold"${status === 'on_hold' ? ' selected' : ''}>${escapeHtml(t('domain.project.status.on_hold'))}</option>
+        <option value="completed"${status === 'completed' ? ' selected' : ''}>${escapeHtml(t('domain.project.status.completed'))}</option>
+        <option value="archived"${status === 'archived' ? ' selected' : ''}>${escapeHtml(t('domain.project.status.archived'))}</option>
       </select>
     </div>
     <div class="tt-filter tt-filter-grow">
-      <label for="projects-search">Search</label>
-      <input class="form-control" id="projects-search" type="search" value="${escapeHtml(search)}" placeholder="Name, key or description">
+      <label for="projects-search">${escapeHtml(t('pages.projects.searchLabel'))}</label>
+      <input class="form-control" id="projects-search" type="search" value="${escapeHtml(search)}" placeholder="${escapeHtml(t('pages.projects.searchPlaceholder'))}">
     </div>
   ` })}
   <div class="d-flex flex-wrap gap-2 mb-3">
-    ${renderChip({ contentHtml: `<i class="bi bi-kanban" aria-hidden="true"></i>${escapeHtml(String(data.total ?? projects.length))} shown` })}
-    ${renderChip({ contentHtml: `<i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(String(counts.scrum ?? 0))} Scrum` })}
-    ${renderChip({ contentHtml: `<i class="bi bi-columns-gap" aria-hidden="true"></i>${escapeHtml(String(counts.kanban ?? 0))} Kanban` })}
-    ${renderChip({ contentHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(String(counts.waterfall ?? 0))} Waterfall` })}
-    ${badge('Forecasts are planning estimates', 'secondary', 'bi-calculator')}
+    ${renderChip({ contentHtml: `<i class="bi bi-kanban" aria-hidden="true"></i>${escapeHtml(t('pages.projects.shownChip', { count: data.total ?? projects.length }))}` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(t('pages.projects.scrumChip', { count: counts.scrum ?? 0 }))}` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-columns-gap" aria-hidden="true"></i>${escapeHtml(t('pages.projects.kanbanChip', { count: counts.kanban ?? 0 }))}` })}
+    ${renderChip({ contentHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(t('pages.projects.waterfallChip', { count: counts.waterfall ?? 0 }))}` })}
+    ${badge(t('pages.projects.forecastBadge'), 'secondary', 'bi-calculator')}
   </div>`;
 
   shell.contentEl.innerHTML = `${filters}
     <div class="tt-project-list">${projects.length
       ? projects.map(projectCard).join('')
-      : emptyBlock('bi-kanban', 'No projects match these filters', canManage ? 'Create a project or clear the filters to see the portfolio.' : 'Ask a project manager to create a project for this tenant.')}</div>`;
+      : emptyBlock('bi-kanban', t('pages.projects.emptyTitle'), canManage ? t('pages.projects.emptyMessageManager') : t('pages.projects.emptyMessageOther'))}</div>`;
 
   const navigate = (patch) => {
     const next = { type, status, search, ...patch };
@@ -157,18 +167,18 @@ export async function renderProjectsPage(navCtx) {
   const openNewProject = async () => {
     try {
       const created = await openFormModal({
-        title: 'New project',
+        title: t('pages.projects.newProject'),
         formName: 'project',
         values: { type: 'scrum', status: 'active', sprintLengthDays: 10 },
-        submitLabel: 'Create project',
+        submitLabel: t('pages.projects.createSubmit'),
         onSubmit: (values) => dataSource.createProject(values),
       });
       if (created && created.id) {
-        toast(`${created.key} · ${created.name} created.`, { type: 'success', title: 'Project created' });
+        toast(t('pages.projects.createdToast', { key: created.key, name: created.name }), { type: 'success', title: t('pages.projects.createdTitle') });
         window.location.hash = `#/projects/${encodeURIComponent(created.id)}`;
       }
     } catch (error) {
-      toast(error.message || 'Unable to create project.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || t('pages.projects.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') });
     }
   };
 

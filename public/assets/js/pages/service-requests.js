@@ -16,36 +16,67 @@ import { incidentPriorityBadge } from '../ui/decorators/incidents.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
 import { renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
 import { metaLabel } from '../ui/meta.js';
+import { t } from '../i18n/messages.js';
 
 function serviceRequestSlaHtml(sla) {
   if (!sla) return '';
-  const sourceLabels = { service_request_policy: 'Service request policy', contract: 'Contract entitlement', priority_sla: 'Priority SLA' };
+  const sourceLabels = {
+    service_request_policy: t('pages.serviceRequests.sourceServiceRequestPolicy'),
+    contract: t('pages.serviceRequests.sourceContract'),
+    priority_sla: t('pages.serviceRequests.sourcePrioritySla'),
+  };
   const tz = store.timezone();
+  const pauseHistory = Array.isArray(sla.pauseHistory) ? sla.pauseHistory.map((entry) => {
+    const status = String(entry.status || '').replace(/_/g, ' ');
+    const paused = formatDateTime(entry.pausedAt, tz);
+    return entry.resumedAt
+      ? t('pages.serviceRequests.pauseEntryResumed', { status, paused, resumed: formatDateTime(entry.resumedAt, tz) })
+      : t('pages.serviceRequests.pauseEntryOngoing', { status, paused });
+  }).join(' · ') : '';
   return `<div class="tt-rule-test-result mt-3" data-service-request-sla>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-      <h3 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-1 text-primary" aria-hidden="true"></i>Service request SLA clocks</h3>
-      <span class="small text-body-secondary">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Service request policy')} &middot; Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</span>
+      <h3 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.serviceRequests.slaClocksTitle'))}</h3>
+      <span class="small text-body-secondary">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || t('pages.serviceRequests.sourceServiceRequestPolicy'))} &middot; ${escapeHtml(t('pages.serviceRequests.slaCalendar', { calendar: sla.calendarName || t('pages.serviceRequests.fallbackCalendar'), timezone: sla.calendarTimezone || 'UTC' }))}</span>
     </div>
     <div class="d-flex flex-wrap gap-2 mb-2">
-      ${(() => { const b = slaStateBadge(sla.responseState, { icon: 'bi-reply' }); return renderDecoration({ ...b, label: `Response ${sla.responseTargetMinutes} min - ${b.label}` }); })()}
-      ${(() => { const b = slaStateBadge(sla.resolutionState, { icon: 'bi-check2-circle' }); return renderDecoration({ ...b, label: `Fulfilment ${sla.resolutionTargetMinutes} min - ${b.label}` }); })()}
-      ${sla.paused ? badge(`Paused ${formatDuration(sla.pausedMs || 0)}`, 'warning', 'bi-pause-circle') : ''}
-      ${sla.nearBreach ? badge('Near breach', 'warning', 'bi-hourglass-split') : ''}
+      ${(() => { const b = slaStateBadge(sla.responseState, { icon: 'bi-reply' }); return renderDecoration({ ...b, label: t('pages.serviceRequests.slaResponse', { target: sla.responseTargetMinutes, label: b.label }) }); })()}
+      ${(() => { const b = slaStateBadge(sla.resolutionState, { icon: 'bi-check2-circle' }); return renderDecoration({ ...b, label: t('pages.serviceRequests.slaFulfilment', { target: sla.resolutionTargetMinutes, label: b.label }) }); })()}
+      ${sla.paused ? badge(t('pages.serviceRequests.slaPaused', { duration: formatDuration(sla.pausedMs || 0) }), 'warning', 'bi-pause-circle') : ''}
+      ${sla.nearBreach ? badge(t('pages.serviceRequests.nearBreach'), 'warning', 'bi-hourglass-split') : ''}
     </div>
     <div class="small text-body-secondary">
-      Response due ${escapeHtml(formatDateTime(sla.responseDueAt, tz))}${sla.firstResponseAt ? ` &middot; first response ${escapeHtml(formatDateTime(sla.firstResponseAt, tz))}` : ''}
-      &middot; Fulfilment due ${escapeHtml(formatDateTime(sla.resolutionDueAt, tz))}${sla.resolvedAt ? ` &middot; fulfilled ${escapeHtml(formatDateTime(sla.resolvedAt, tz))}` : ''}
+      ${escapeHtml(t('pages.serviceRequests.responseDue', { due: formatDateTime(sla.responseDueAt, tz) }))}${sla.firstResponseAt ? ` &middot; ${escapeHtml(t('pages.serviceRequests.firstResponse', { when: formatDateTime(sla.firstResponseAt, tz) }))}` : ''}
+      &middot; ${escapeHtml(t('pages.serviceRequests.fulfilmentDue', { due: formatDateTime(sla.resolutionDueAt, tz) }))}${sla.resolvedAt ? ` &middot; ${escapeHtml(t('pages.serviceRequests.fulfilledAt', { when: formatDateTime(sla.resolvedAt, tz) }))}` : ''}
     </div>
-    ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>Pause history:</strong> ${sla.pauseHistory.map((entry) => `${escapeHtml(String(entry.status || '').replace(/_/g, ' '))} at ${escapeHtml(formatDateTime(entry.pausedAt, tz))}${entry.resumedAt ? ' -> ' + escapeHtml(formatDateTime(entry.resumedAt, tz)) : ' (ongoing)'}`).join(' &middot; ')}</div>` : ''}
+    ${pauseHistory ? `<div class="small text-body-secondary mt-1"><strong>${escapeHtml(t('pages.serviceRequests.pauseHistory'))}</strong> ${escapeHtml(pauseHistory)}</div>` : ''}
   </div>`;
+}
+
+const ACTION_KEYS = {
+  approve: { label: 'actionApprove', toast: 'toastApproved' },
+  reject: { label: 'actionReject', toast: 'toastRejected' },
+  start: { label: 'actionStart', toast: 'toastStarted' },
+  fulfill: { label: 'actionFulfill', toast: 'toastFulfilled' },
+  cancel: { label: 'actionCancel', toast: 'toastCancelled' },
+  reopen: { label: 'actionReopen', toast: 'toastReopened' },
+};
+
+function actionLabel(action) {
+  const entry = ACTION_KEYS[action];
+  return entry ? t(`pages.serviceRequests.${entry.label}`) : action;
+}
+
+function actionToast(action) {
+  const entry = ACTION_KEYS[action];
+  return entry ? t(`pages.serviceRequests.${entry.toast}`) : t('pages.serviceRequests.actionFailed');
 }
 
 export async function renderServiceRequestsPage(navCtx) {
   const canCreate = store.can('app:tiny_tickets:service_requests.create') || store.can('app:tiny_tickets:service_requests.manage');
   const shell = renderShell({
-    path: '/service-requests', title: 'Service requests', subtitle: 'Catalogue requests, approval and fulfilment - separate from incidents.',
-    actionsHtml: canCreate ? '<button class="btn btn-primary" data-action="new-sr"><i class="bi bi-plus-lg me-1"></i>New request</button>' : '',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading service requests...</div></div>',
+    path: '/service-requests', title: t('pages.serviceRequests.title'), subtitle: t('pages.serviceRequests.subtitle'),
+    actionsHtml: canCreate ? `<button class="btn btn-primary" data-action="new-sr"><i class="bi bi-plus-lg me-1"></i>${escapeHtml(t('pages.serviceRequests.newRequest'))}</button>` : '',
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.serviceRequests.loading'))}</div></div>`,
   });
   const isStaff = store.can('app:tiny_tickets:service_requests.viewAll') || store.can('app:tiny_tickets:service_requests.manage') || store.can('app:tiny_tickets:service_requests.viewGroup');
   const openedBy = navCtx.query?.openedBy === 'me' ? 'me' : '';
@@ -55,19 +86,19 @@ export async function renderServiceRequestsPage(navCtx) {
   const requestHref = (id) => `#/service-requests?open=${encodeURIComponent(id)}`;
 
   shell.contentEl.innerHTML = `${isStaff ? renderFilterBar({
-    ariaLabel: 'Filter service requests',
-    filtersHtml: `<div class="tt-filter"><label for="sr-opened-by">Opened by</label><select class="form-select" id="sr-opened-by"><option value="">Anyone</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option></select></div><div class="tt-filter"><label for="sr-queue-filter">Support queue</label><select class="form-select" id="sr-queue-filter"><option value="">All visible queues</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${queueFilter === g.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>`,
+    ariaLabel: t('pages.serviceRequests.filterAria'),
+    filtersHtml: `<div class="tt-filter"><label for="sr-opened-by">${escapeHtml(t('pages.serviceRequests.openedBy'))}</label><select class="form-select" id="sr-opened-by"><option value="">${escapeHtml(t('pages.serviceRequests.anyone'))}</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>${escapeHtml(t('pages.serviceRequests.openedByMe'))}</option></select></div><div class="tt-filter"><label for="sr-queue-filter">${escapeHtml(t('pages.serviceRequests.supportQueue'))}</label><select class="form-select" id="sr-queue-filter"><option value="">${escapeHtml(t('pages.serviceRequests.allQueues'))}</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${queueFilter === g.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>`,
   }) : ''}
-    <section class="tt-card tt-table-card" aria-label="Service requests list">
+    <section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.serviceRequests.listAria'))}">
       <div class="tt-card-body tt-card-body-flush">
-        <table id="service-requests-table" aria-label="Service requests"></table>
+        <table id="service-requests-table" aria-label="${escapeHtml(t('pages.serviceRequests.tableAria'))}"></table>
       </div>
     </section>`;
 
   const columns = [
     {
       field: 'reference',
-      title: 'Request',
+      title: t('pages.serviceRequests.colRequest'),
       sortable: true,
       class: 'tt-col-request',
       formatter: (value, row) => {
@@ -82,7 +113,7 @@ export async function renderServiceRequestsPage(navCtx) {
     },
     {
       field: 'status',
-      title: 'Status',
+      title: t('pages.serviceRequests.colStatus'),
       sortable: true,
       class: 'tt-col-status',
       width: 160,
@@ -91,23 +122,23 @@ export async function renderServiceRequestsPage(navCtx) {
     },
     {
       field: 'createdAt',
-      title: 'Details',
+      title: t('pages.serviceRequests.colDetails'),
       sortable: true,
       class: 'tt-col-schedule',
       formatter: (value, row) => `<div class="tt-change-meta flex-column align-items-start gap-1">
           <span><i class="bi bi-box-seam" aria-hidden="true"></i>${escapeHtml(row.catalogueItemName || metaLabel('serviceCatalog', row.catalogItem, row.catalogItem || ''))}</span>
-          <span><i class="bi bi-person" aria-hidden="true"></i>Requester: ${escapeHtml(row.requesterName || '')}</span>
-          ${row.supportGroupName ? `<span><i class="bi bi-people" aria-hidden="true"></i>Queue: ${escapeHtml(row.supportGroupName)}</span>` : ''}
-          ${row.assigneeName ? `<span><i class="bi bi-person-check" aria-hidden="true"></i>Assignee: ${escapeHtml(row.assigneeName)}</span>` : ''}
+          <span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(t('pages.serviceRequests.requester', { name: row.requesterName || '' }))}</span>
+          ${row.supportGroupName ? `<span><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('pages.serviceRequests.queue', { name: row.supportGroupName }))}</span>` : ''}
+          ${row.assigneeName ? `<span><i class="bi bi-person-check" aria-hidden="true"></i>${escapeHtml(t('pages.serviceRequests.assignee', { name: row.assigneeName }))}</span>` : ''}
         </div>`,
     },
   ];
 
   initServerTable('#service-requests-table', {
-    entityLabel: 'service requests',
+    entityLabel: t('pages.serviceRequests.entity'),
     tableClass: 'tt-table-stack',
     columns,
-    searchPlaceholder: 'Search service requests...',
+    searchPlaceholder: t('pages.serviceRequests.searchPlaceholder'),
     rowAttributes: (row) => ({ 'data-sr-row': row.id }),
     onRowClick: (row) => openDetail(row.id),
     queryParams: requestParams,
@@ -116,7 +147,7 @@ export async function renderServiceRequestsPage(navCtx) {
       return { total: typeof page?.total === 'number' ? page.total : rows.length, rows };
     }),
     onError: (error) => {
-      if (error && error.status !== 401) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load service requests');
+      if (error && error.status !== 401) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.serviceRequests.unableLoad'));
     },
   });
 
@@ -132,7 +163,7 @@ export async function renderServiceRequestsPage(navCtx) {
       if (['approved','in_progress'].includes(r.status) && store.can('app:tiny_tickets:service_requests.manage')) actions.push('fulfill');
       if (!['fulfilled','rejected','cancelled'].includes(r.status)) actions.push('cancel');
       if (['rejected','cancelled'].includes(r.status)) actions.push('reopen');
-      const modal = openModal({ title: `${r.reference} - ${r.title}`, bodyHtml: `<div class="mb-2">${renderDecoration(serviceRequestStatusBadge(r.status))}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>Requester</dt><dd>${contactButton(r.requestedById, r.requesterName)} &middot; ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>Catalogue item</dt><dd>${escapeHtml(r.catalogueItemName || metaLabel('serviceCatalog', r.catalogItem, r.catalogItem || ''))}${r.catalogueItemVersion ? ` ${renderChip({ contentHtml: `v${escapeHtml(String(r.catalogueItemVersion))}` })}` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>Approval policy</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` &middot; threshold ${escapeHtml(String(r.approvalPolicy.thresholdCost))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>Support queue</dt><dd>${escapeHtml(r.supportGroupName || r.supportGroupId || '-')}${r.assigneeName ? ` ${renderChip({ label: r.assigneeName })}` : ''}</dd></div><div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(metaLabel('serviceRequestCategories', r.category, r.category || ''))}</dd></div><div class="tt-info-row"><dt>CIs</dt><dd>${(r.assets||[]).map(a=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: a.ciNumber + ' - ' + a.name })).join('') || '-'}</dd></div></dl>${serviceRequestSlaHtml(r.sla)}${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">Submitted request fields</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.map((entry) => (entry && typeof entry === 'object' ? `${entry.ciNumber || ''} ${entry.name || ''}`.trim() : String(entry))).join(', ') : (v && typeof v === 'object' ? `${v.ciNumber || ''} ${v.name || ''}`.trim() : (v === null || v === undefined ? '-' : String(v))))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${a}</button>`).join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${r.reference} - ${r.title}`, bodyHtml: `<div class="mb-2">${renderDecoration(serviceRequestStatusBadge(r.status))}</div><p>${escapeHtml(r.description)}</p><dl class="tt-info-list"><div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.requesterLabel'))}</dt><dd>${contactButton(r.requestedById, r.requesterName)} &middot; ${escapeHtml(r.requesterEmail)}${r.requesterJobTitle ? `<div class="tt-cell-sub">${escapeHtml(r.requesterJobTitle)}</div>` : ''}${r.requesterPhone ? `<div class="tt-cell-sub">${escapeHtml(r.requesterPhone)}</div>` : ''}${r.requesterLocation ? `<div class="tt-cell-sub">${escapeHtml(r.requesterLocation)}</div>` : ''}</dd></div><div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.catalogueItem'))}</dt><dd>${escapeHtml(r.catalogueItemName || metaLabel('serviceCatalog', r.catalogItem, r.catalogItem || ''))}${r.catalogueItemVersion ? ` ${renderChip({ contentHtml: `v${escapeHtml(String(r.catalogueItemVersion))}` })}` : ''}</dd></div>${r.estimatedCost !== null && r.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.estimatedCost'))}</dt><dd>${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}</dd></div>` : ''}${r.approvalPolicy?.required ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.approvalPolicy'))}</dt><dd>${escapeHtml(r.approvalPolicy.approverType || 'required')}${r.approvalPolicy.thresholdCost !== null && r.approvalPolicy.thresholdCost !== undefined ? ` &middot; ${escapeHtml(t('pages.serviceRequests.threshold', { value: r.approvalPolicy.thresholdCost }))}` : ''}</dd></div>` : ''}<div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.supportQueue'))}</dt><dd>${escapeHtml(r.supportGroupName || r.supportGroupId || '-')}${r.assigneeName ? ` ${renderChip({ label: r.assigneeName })}` : ''}</dd></div><div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.category'))}</dt><dd>${escapeHtml(metaLabel('serviceRequestCategories', r.category, r.category || ''))}</dd></div><div class="tt-info-row"><dt>${escapeHtml(t('pages.serviceRequests.cis'))}</dt><dd>${(r.assets||[]).map(a=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: a.ciNumber + ' - ' + a.name })).join('') || '-'}</dd></div></dl>${serviceRequestSlaHtml(r.sla)}${r.formData && Object.keys(r.formData).length ? `<div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.serviceRequests.submittedFields'))}</h3><dl class="tt-info-list">${Object.entries(r.formData).map(([k,v])=>`<div class="tt-info-row"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(Array.isArray(v) ? v.map((entry) => (entry && typeof entry === 'object' ? `${entry.ciNumber || ''} ${entry.name || ''}`.trim() : String(entry))).join(', ') : (v && typeof v === 'object' ? `${v.ciNumber || ''} ${v.name || ''}`.trim() : (v === null || v === undefined ? '-' : String(v))))}</dd></div>`).join('')}</dl></div>` : ''}${actions.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${actions.map(a=>`<button class="btn btn-sm btn-${a==='cancel'||a==='reject'?'danger':'primary'}" data-sr-action="${a}">${escapeHtml(actionLabel(a))}</button>`).join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'service_request',
         entityId: r.id,
@@ -141,12 +172,12 @@ export async function renderServiceRequestsPage(navCtx) {
       appendWorkflowPanel(shell, { parentType: 'service_request', parentId: r.id, container: modal.body });
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-sr-action]'); if (!b) return;
-        const action = b.dataset.srAction; const note = ['reject','cancel','fulfill'].includes(action) ? window.prompt(action === 'fulfill' ? 'Fulfilment notes?' : `${action} reason?`) : '';
+        const action = b.dataset.srAction; const note = ['reject','cancel','fulfill'].includes(action) ? window.prompt(action === 'fulfill' ? t('pages.serviceRequests.fulfilPrompt') : t('pages.serviceRequests.reasonPrompt', { action: actionLabel(action) })) : '';
         if (['reject','cancel'].includes(action) && !note) return;
-        try { await dataSource.actionServiceRequest(id, { action, reason: note || '', note: note || '' }); modal.hide(); refreshServerTable('#service-requests-table', { resetPage: true }); toast(`Request ${action}ed.`, { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
+        try { await dataSource.actionServiceRequest(id, { action, reason: note || '', note: note || '' }); modal.hide(); refreshServerTable('#service-requests-table', { resetPage: true }); toast(actionToast(action), { type: 'success' }); } catch (err) { toast(err.message || t('pages.serviceRequests.actionFailed'), { type: 'danger' }); }
       });
       modal.show();
-    } catch (e) { toast(e.message || 'Unable to open request.', { type: 'danger' }); }
+    } catch (e) { toast(e.message || t('pages.serviceRequests.openFailed'), { type: 'danger' }); }
   }
   async function refreshRequests() {
     refreshServerTable('#service-requests-table', { resetPage: true });
@@ -154,9 +185,9 @@ export async function renderServiceRequestsPage(navCtx) {
 
   async function openLegacyNewRequest() {
     try {
-      const created = await openFormModal({ title: 'New service request', formName: 'service_request', values: { catalogItem: 'other', category: 'other', priority: 'medium', assetIds: [] }, submitLabel: 'Submit request', onRenderer: (renderer) => attachRequesterAutocomplete(renderer), onSubmit: (v) => dataSource.createServiceRequest(v) });
-      if (created) { toast(`${created.reference} submitted.`, { type: 'success' }); await refreshRequests(); }
-    } catch (err) { toast(err.message || 'Unable to create request.', { type: 'danger' }); }
+      const created = await openFormModal({ title: t('pages.serviceRequests.newRequestTitle'), formName: 'service_request', values: { catalogItem: 'other', category: 'other', priority: 'medium', assetIds: [] }, submitLabel: t('pages.serviceRequests.submitRequest'), onRenderer: (renderer) => attachRequesterAutocomplete(renderer), onSubmit: (v) => dataSource.createServiceRequest(v) });
+      if (created) { toast(t('pages.serviceRequests.submittedToast', { reference: created.reference }), { type: 'success' }); await refreshRequests(); }
+    } catch (err) { toast(err.message || t('pages.serviceRequests.createFailed'), { type: 'danger' }); }
   }
 
   async function openNewRequest() {
@@ -177,11 +208,11 @@ export async function renderServiceRequestsPage(navCtx) {
       }
     }
     const modal = openModal({
-      title: 'New service request',
+      title: t('pages.serviceRequests.newRequestTitle'),
       size: 'modal-xl',
       scrollable: true,
-      bodyHtml: `<div class="mb-3"><label class="form-label fw-semibold" for="sr-catalogue-select">Service catalogue item</label><select class="form-select" id="sr-catalogue-select">${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.category ? ` &middot; ${escapeHtml(item.category)}` : ''}</option>`).join('')}</select><div class="form-text" data-sr-cat-desc></div></div><div data-sr-cat-form-host></div>`,
-      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+      bodyHtml: `<div class="mb-3"><label class="form-label fw-semibold" for="sr-catalogue-select">${escapeHtml(t('pages.serviceRequests.catalogueItemLabel'))}</label><select class="form-select" id="sr-catalogue-select">${items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.category ? ` &middot; ${escapeHtml(item.category)}` : ''}</option>`).join('')}</select><div class="form-text" data-sr-cat-desc></div></div><div data-sr-cat-form-host></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.serviceRequests.close'))}</button>`,
     });
     const select = modal.el.querySelector('#sr-catalogue-select');
     const descEl = modal.el.querySelector('[data-sr-cat-desc]');
@@ -191,12 +222,12 @@ export async function renderServiceRequestsPage(navCtx) {
       const item = items.find((x) => x.id === select.value) || items[0];
       if (!item) return;
       renderedItemId = item.id;
-      descEl.textContent = item.description || 'Complete the request fields below.';
+      descEl.textContent = item.description || t('pages.serviceRequests.completeFields');
       const fields = Array.isArray(item.formFields) && item.formFields.length
         ? item.formFields
-        : [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }, { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 }];
+        : [{ name: 'title', label: t('pages.serviceRequests.defaultSummary'), type: 'text', required: true, col: 12 }, { name: 'description', label: t('pages.serviceRequests.defaultDetails'), type: 'textarea', required: true, col: 12, rows: 3 }];
       const renderer = new FormRenderer({
-        form: { id: `catalogue-${item.code || item.id}`, fields, submitLabel: 'Submit request' },
+        form: { id: `catalogue-${item.code || item.id}`, fields, submitLabel: t('pages.serviceRequests.submitRequest') },
         meta: { ...store.state.meta, ciReferences },
         permissions: store.state.permissions,
         values: {},
@@ -205,7 +236,7 @@ export async function renderServiceRequestsPage(navCtx) {
           const created = await dataSource.createServiceRequest({ catalogueItemId: item.id, formData: values });
           if (created) {
             modal.hide();
-            toast(`${created.reference || 'Request'} submitted from ${created.catalogueItemName || item.name}.`, { type: 'success' });
+            toast(t('pages.serviceRequests.submittedFromToast', { reference: created.reference || t('pages.serviceRequests.fallbackRequest'), item: created.catalogueItemName || item.name }), { type: 'success' });
             await refreshRequests();
           }
         },

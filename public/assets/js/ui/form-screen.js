@@ -4,6 +4,7 @@
  * FormRenderer with optional before/side slots.
  */
 import { dataSource } from '../data/index.js';
+import { t } from '../i18n/messages.js';
 import { store } from '../core/store.js';
 import { renderShell } from './shell.js';
 import { renderTableSkeleton } from './components.js';
@@ -43,7 +44,7 @@ export function createFormScreen({
 export async function mountFormScreen(screen, navCtx, {
   formName,
   formOptions = {},
-  errorTitle = 'Unable to load the form',
+  errorTitle = t('ui.formScreen.loadError'),
   onMounted = null,
 } = {}) {
   let template;

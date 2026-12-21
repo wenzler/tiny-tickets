@@ -20,7 +20,7 @@ import { MODULES, moduleEnabled } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
-import { initI18n } from './i18n/messages.js';
+import { initI18n, t, tOptional } from './i18n/messages.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
@@ -40,18 +40,18 @@ function redirect(path) {
 }
 
 function renderFatal(error) {
-  const message = error && error.message ? error.message : 'An unexpected error occurred while rendering this page.';
+  const message = error && error.message ? error.message : t('app.fatalMessage');
   const card = `
     <div class="tt-card">
       <div class="tt-card-body tt-error-page">
         <div class="tt-stat-icon mx-auto mb-3" style="--stat-color:#f0586b;width:54px;height:54px;font-size:1.45rem;"><i class="bi bi-bug" aria-hidden="true"></i></div>
-        <h2 class="h5 fw-bold mb-2">Something went wrong</h2>
+        <h2 class="h5 fw-bold mb-2">${escapeHtml(t('app.fatalTitle'))}</h2>
         <p class="text-body-secondary mb-4">${escapeHtml(message)}</p>
-        <a class="btn btn-outline-secondary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reload page</a>
+        <a class="btn btn-outline-secondary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('app.reload'))}</a>
       </div>
     </div>`;
   if (store.state.authenticated) {
-    renderShell({ path: '', title: 'Something went wrong', subtitle: 'The page could not be rendered.', contentHtml: card });
+    renderShell({ path: '', title: t('app.fatalTitle'), subtitle: t('app.fatalSubtitle'), contentHtml: card });
   } else {
     renderPublicLayout({ contentHtml: `<div class="tt-public-card tt-public-card-wide">${card}</div>`, showBrandLink: false });
   }
@@ -80,7 +80,7 @@ const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(asyn
     renderForbiddenPage({
       path: ctx.path,
       pluginId: plugin || app || '',
-      message: 'This app is disabled for the current tenant.',
+      message: t('app.disabledApp'),
     });
     return;
   }
@@ -88,7 +88,7 @@ const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(asyn
     renderForbiddenPage({
       path: ctx.path,
       pluginId: plugin || app || '',
-      message: 'Your role does not include permission to open this page.',
+      message: t('app.forbidden'),
     });
     return;
   }
@@ -178,9 +178,9 @@ async function boot() {
       <div class="app-boot">
         <div class="tt-public-card text-center" style="max-width:480px;">
           <span class="tt-stat-icon mx-auto mb-3" style="--stat-color:#f0586b;width:54px;height:54px;font-size:1.45rem;"><i class="bi bi-cloud-slash" aria-hidden="true"></i></span>
-          <h1 class="h5 fw-bold mb-2">Tiny Tickets could not start</h1>
-          <p class="text-body-secondary mb-4">${escapeHtml(error && error.message ? error.message : 'The server did not respond.')}</p>
-          <a class="btn btn-primary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}">Try again</a>
+          <h1 class="h5 fw-bold mb-2">${escapeHtml(tOptional('app.bootTitle') ?? 'Tiny Tickets could not start')}</h1>
+          <p class="text-body-secondary mb-4">${escapeHtml(error && error.message ? error.message : (tOptional('app.bootMessage') ?? 'The server did not respond.'))}</p>
+          <a class="btn btn-primary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}">${escapeHtml(tOptional('app.tryAgain') ?? 'Try again')}</a>
         </div>
       </div>`;
     return;

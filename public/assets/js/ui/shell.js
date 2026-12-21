@@ -377,13 +377,13 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         await dataSource.setPlatformMainApp(nextId);
         const context = await dataSource.getContext();
         store.applyContext(context);
-        toast(`Main app set to ${nextLabel}. It opens after sign-in.`, { type: 'success', title: 'Main app updated' });
+        toast(t('shell.mainAppUpdated', { name: nextLabel }), { type: 'success', title: t('shell.mainAppUpdatedTitle') });
         userMainApp.disabled = false;
       } catch (error) {
         userMainApp.value = previous;
         userMainApp.disabled = false;
         const fields = error?.fields || {};
-        toast(Object.values(fields)[0] || error.message || 'Unable to save main app.', { type: 'danger' });
+        toast(Object.values(fields)[0] || error.message || t('shell.unableSaveMainApp'), { type: 'danger' });
       }
     });
   }
@@ -399,7 +399,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         const context = await dataSource.switchTenant(nextId);
         store.applyContext(context);
         dataSource.clearFormCache();
-        toast(`Switched to ${store.state.tenant.name}.`, { type: 'success', title: 'Tenant changed' });
+        toast(t('shell.tenantChanged', { name: store.state.tenant.name }), { type: 'success', title: t('shell.tenantChangedTitle') });
         if (window.location.hash === '#/dashboard') {
           window.dispatchEvent(new HashChangeEvent('hashchange'));
         } else {
@@ -408,7 +408,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       } catch (error) {
         tenantSelect.value = previous;
         tenantSelect.disabled = false;
-        toast(error.message || 'Unable to switch tenant.', { type: 'danger' });
+        toast(error.message || t('shell.unableSwitchTenant'), { type: 'danger' });
       }
     });
   }

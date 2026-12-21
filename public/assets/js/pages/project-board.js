@@ -12,15 +12,16 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
 import { renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
   if (item.assigneeName) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(item.assigneeName)}` })}`);
-  if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(item.storyPoints))} pts` })}`);
+  if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.pointsChip', { points: item.storyPoints }))}` })}`);
   if (item.estimateHours !== null && item.estimateHours !== undefined) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatHours(item.estimateHours))}` })}`);
-  if (item.epicReference) meta.push(`${renderChip({ title: "escapeHtml(item.epicTitle || '')}", contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(item.epicReference)}` })}`);
+  if (item.epicReference) meta.push(`${renderChip({ title: "escapeHtml(item.epicTitle || '')", contentHtml: `<i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(item.epicReference)}` })}`);
   if (item.phase) meta.push(`${renderChip({ contentHtml: `<i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', item.phase, item.phase))}` })}`);
-  const move = canWork ? `<select class="form-select form-select-sm tt-board-move" data-move-item="${escapeHtml(item.id)}" aria-label="Move ${escapeHtml(item.reference)} to status">
+  const move = canWork ? `<select class="form-select form-select-sm tt-board-move" data-move-item="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('pages.projectBoard.moveAria', { reference: item.reference }))}">
     ${allStatuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === currentColumnId ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
   </select>` : '';
   return `<article class="tt-board-card" draggable="${canWork ? 'true' : 'false'}" data-board-item="${escapeHtml(item.id)}">
@@ -31,7 +32,7 @@ function boardCard(item, canWork, allStatuses, currentColumnId) {
     </div>
     <a class="tt-board-card-title" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(item.title)}</a>
     ${meta.length ? `<div class="tt-work-item-meta mt-2">${meta.join('')}</div>` : ''}
-    ${canWork ? `<div class="mt-2 d-flex gap-2 align-items-center"><div class="flex-grow-1">${move}</div><button type="button" class="btn btn-sm btn-outline-secondary" data-edit-item-btn="${escapeHtml(item.id)}" title="Edit item" aria-label="Edit ${escapeHtml(item.reference)}"><i class="bi bi-pencil" aria-hidden="true"></i></button></div>` : ''}
+    ${canWork ? `<div class="mt-2 d-flex gap-2 align-items-center"><div class="flex-grow-1">${move}</div><button type="button" class="btn btn-sm btn-outline-secondary" data-edit-item-btn="${escapeHtml(item.id)}" title="${escapeHtml(t('pages.projectBoard.editItemTitle'))}" aria-label="${escapeHtml(t('pages.knowledge.editTitle', { reference: item.reference }))}"><i class="bi bi-pencil" aria-hidden="true"></i></button></div>` : ''}
   </article>`;
 }
 
@@ -41,7 +42,7 @@ export async function renderProjectBoardPage(navCtx) {
   try {
     data = await dataSource.getProjectBoard(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load board', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: t('pages.projectBoard.unableLoad'), notFoundLabel: t('pages.projectBoard.notFoundProject'), backHref: '#/projects', backLabel: t('pages.projectBoard.backToProjects') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -51,9 +52,9 @@ export async function renderProjectBoardPage(navCtx) {
   const allStatuses = data.statuses || [];
   const shell = renderShell({
     path: '/projects',
-    title: `${project.name} board`,
-    subtitle: 'Move work through the flow; status changes are recorded on each item timeline.',
-    actionsHtml: canWork ? '<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>' : '',
+    title: t('pages.projectBoard.title', { name: project.name }),
+    subtitle: t('pages.projectBoard.subtitle'),
+    actionsHtml: canWork ? `<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.newWorkItem'))}</button>` : '',
     contentHtml: '',
   });
 
@@ -61,35 +62,36 @@ export async function renderProjectBoardPage(navCtx) {
   const supportsSprints = project.type === 'scrum';
   let body = '';
   if (supportsSprints && !active) {
-    body = `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-calendar2-range', 'No active sprint', 'Start a sprint from planning before moving work on the Scrum board.')}<div class="text-center"><a class="btn btn-primary" href="#/projects/${encodeURIComponent(project.id)}/planning"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>Open sprint planning</a></div></div></div>`;
+    body = `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-calendar2-range', t('pages.projectBoard.noActiveSprintTitle'), t('pages.projectBoard.noActiveSprintMessage'))}<div class="text-center"><a class="btn btn-primary" href="#/projects/${encodeURIComponent(project.id)}/planning"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.openPlanning'))}</a></div></div></div>`;
   } else {
     body = `<div class="tt-board" data-board>
-      ${columns.map((col) => `<section class="tt-board-column${col.overLimit ? ' is-over-limit' : ''}" data-column="${escapeHtml(col.id)}" aria-label="${escapeHtml(col.label)} column">
+      ${columns.map((col) => `<section class="tt-board-column${col.overLimit ? ' is-over-limit' : ''}" data-column="${escapeHtml(col.id)}" aria-label="${escapeHtml(t('pages.projectBoard.columnAria', { label: col.label }))}">
         <header class="tt-board-column-head">
           <div class="d-flex align-items-center gap-2 min-w-0">
             <span class="tt-board-column-dot bg-${escapeHtml(col.color || 'secondary')}"></span>
             <h2 class="tt-board-column-title">${escapeHtml(col.label)}</h2>
             ${renderChip({ contentHtml: `${escapeHtml(String(col.count ?? 0))}${col.wipLimit ? ` / ${escapeHtml(String(col.wipLimit))}` : ''}` })}
-            ${col.overLimit ? badge('Over WIP limit', 'danger', 'bi-exclamation-triangle') : ''}
+            ${col.overLimit ? badge(t('pages.projectBoard.overWipLimit'), 'danger', 'bi-exclamation-triangle') : ''}
           </div>
-          <div class="small text-body-secondary mt-1">${escapeHtml(col.description || '')}${col.points ? ` · ${escapeHtml(String(col.points))} pts` : ''}</div>
+          <div class="small text-body-secondary mt-1">${escapeHtml(col.description || '')}${col.points ? escapeHtml(t('pages.projectBoard.pointsSuffix', { points: col.points })) : ''}</div>
         </header>
         <div class="tt-board-column-body" data-column-body="${escapeHtml(col.id)}">
-          ${(col.items || []).length ? col.items.map((item) => boardCard(item, canWork, allStatuses, col.id)).join('') : '<div class="tt-board-empty">No items</div>'}
+          ${(col.items || []).length ? col.items.map((item) => boardCard(item, canWork, allStatuses, col.id)).join('') : `<div class="tt-board-empty">${escapeHtml(t('pages.projectBoard.columnEmpty'))}</div>`}
         </div>
       </section>`).join('')}
     </div>
-    ${(data.columns || []).flatMap((c) => c.items || []).length === 0 ? `<div class="tt-card mt-3"><div class="tt-card-body">${emptyBlock('bi-kanban', 'The board is empty', canWork ? 'Create a work item or pull items from the backlog.' : 'No work items are in the current flow.')}</div></div>` : ''}`;
+    ${(data.columns || []).flatMap((c) => c.items || []).length === 0 ? `<div class="tt-card mt-3"><div class="tt-card-body">${emptyBlock('bi-kanban', t('pages.projectBoard.boardEmptyTitle'), canWork ? t('pages.projectBoard.boardEmptyMessageCanWork') : t('pages.projectBoard.boardEmptyMessageOther'))}</div></div>` : ''}`;
   }
 
   renderProjectSidebar(shell, project, 'board', { sprint: data.activeSprint ? { id: data.activeSprint.id, name: data.activeSprint.name } : null });
+  const boardKindLabel = data.capabilities?.sprints ? t('pages.projectBoard.boardKindScrum') : (project.type === 'kanban' ? t('pages.projectBoard.boardKindKanban') : t('pages.projectBoard.boardKindWaterfall'));
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'board')}
-    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectBoard.archivedReadOnly')) }) : ''}
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-      ${data.activeSprint ? badge(`Active sprint: ${active.name}`, 'primary', 'bi-lightning-charge') : badge(data.capabilities?.sprints ? 'Scrum board' : (project.type === 'kanban' ? 'Kanban flow' : 'Waterfall phases'), 'info', 'bi-kanban')}
-      ${renderChip({ contentHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(String(data.total ?? 0))} item(s) on board` })}
-      ${Number(data.unboarded || 0) > 0 ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(project.id)}/backlog`, contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(String(data.unboarded))} in backlog/not on board` })}` : ''}
-      ${project.type === 'kanban' && Object.keys(project.wipLimits || {}).length ? renderChip({ contentHtml: "<i class=\"bi bi-speedometer2\" aria-hidden=\"true\"></i>WIP limits active" }) : ''}
+      ${data.activeSprint ? badge(t('pages.projectBoard.activeSprintBadge', { name: active.name }), 'primary', 'bi-lightning-charge') : badge(boardKindLabel, 'info', 'bi-kanban')}
+      ${renderChip({ contentHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.itemCountBoard', { count: data.total ?? 0 }))}` })}
+      ${Number(data.unboarded || 0) > 0 ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(project.id)}/backlog`, contentHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.inBacklogChip', { count: data.unboarded }))}` })}` : ''}
+      ${project.type === 'kanban' && Object.keys(project.wipLimits || {}).length ? renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.projectBoard.wipLimitsActive'))}` }) : ''}
     </div>${body}`;
 
   const showEdit = async (itemId) => {
@@ -97,14 +99,14 @@ export async function renderProjectBoardPage(navCtx) {
     if (!item) return;
     try {
       const updated = await openFormModal({
-        title: `Edit ${item.reference}`,
+        title: t('pages.knowledge.editTitle', { reference: item.reference }),
         formName: 'work_item',
         values: workItemFormValues(item),
-        submitLabel: 'Save work item',
+        submitLabel: t('pages.projectBoard.saveSubmit'),
         onSubmit: (values) => dataSource.updateWorkItem(item.id, values),
       });
-      if (updated) { toast(`${item.reference} updated.`, { type: 'success', title: 'Saved' }); location.reload(); }
-    } catch (error) { toast(error.message || 'Unable to update work item.', { type: 'danger', title: 'Update failed' }); }
+      if (updated) { toast(t('pages.projectBoard.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBoard.savedTitle') }); location.reload(); }
+    } catch (error) { toast(error.message || t('pages.projectBoard.updateFailedMessage'), { type: 'danger', title: t('pages.projectBoard.updateFailedTitle') }); }
   };
 
   shell.contentEl.addEventListener('change', async (event) => {
@@ -113,10 +115,13 @@ export async function renderProjectBoardPage(navCtx) {
     const itemId = select.dataset.moveItem;
     try {
       const updated = await dataSource.moveWorkItem(itemId, { status: select.value });
-      toast(`${updated.reference || 'Item'} moved to ${metaLabel('workItemStatuses', updated.status || select.value, updated.status || select.value)}.`, { type: 'success', title: 'Status updated' });
+      toast(t('pages.projectBoard.movedToast', {
+        reference: updated.reference || t('pages.projectBoard.itemFallback'),
+        status: metaLabel('workItemStatuses', updated.status || select.value, updated.status || select.value),
+      }), { type: 'success', title: t('pages.projectBoard.statusUpdatedTitle') });
       location.reload();
     } catch (error) {
-      toast(error.message || 'Unable to move work item.', { type: 'danger', title: 'Move failed' });
+      toast(error.message || t('pages.projectBoard.moveFailedMessage'), { type: 'danger', title: t('pages.projectBoard.moveFailedTitle') });
     }
   });
   shell.contentEl.addEventListener('dragstart', (event) => {
@@ -149,9 +154,9 @@ export async function renderProjectBoardPage(navCtx) {
     if (!itemId || !status) return;
     try {
       await dataSource.moveWorkItem(itemId, { status });
-      toast('Work item moved.', { type: 'success', title: 'Status updated' });
+      toast(t('pages.projectBoard.movedSimple'), { type: 'success', title: t('pages.projectBoard.statusUpdatedTitle') });
       location.reload();
-    } catch (error) { toast(error.message || 'Unable to move work item.', { type: 'danger', title: 'Move failed' }); }
+    } catch (error) { toast(error.message || t('pages.projectBoard.moveFailedMessage'), { type: 'danger', title: t('pages.projectBoard.moveFailedTitle') }); }
   });
 
   shell.app.addEventListener('click', async (event) => {
@@ -160,13 +165,13 @@ export async function renderProjectBoardPage(navCtx) {
     if (!event.target.closest('[data-action="new-item"]')) return;
     try {
       const created = await openFormModal({
-        title: `New work item in ${project.key}`,
+        title: t('pages.projectBoard.newItemTitle', { key: project.key }),
         formName: 'work_item',
         values: { type: 'story', status: data.activeSprint ? (columns[0]?.id || 'backlog') : (columns[0]?.id || 'backlog'), priority: 'medium', sprintId: data.activeSprint?.id || '' },
-        submitLabel: 'Create work item',
+        submitLabel: t('pages.projectBoard.createSubmit'),
         onSubmit: (values) => dataSource.createWorkItem(project.id, values),
       });
-      if (created) { toast(`${created.reference} created.`, { type: 'success', title: 'Work item created' }); location.reload(); }
-    } catch (error) { toast(error.message || 'Unable to create work item.', { type: 'danger', title: 'Create failed' }); }
+      if (created) { toast(t('pages.projectBoard.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBoard.createdTitle') }); location.reload(); }
+    } catch (error) { toast(error.message || t('pages.projectBoard.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') }); }
   });
 }

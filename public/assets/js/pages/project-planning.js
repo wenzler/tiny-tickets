@@ -16,6 +16,7 @@ import {
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -23,7 +24,7 @@ export async function renderProjectPlanningPage(navCtx) {
   try {
     data = await dataSource.getPlanning(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load sprint planning', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: t('pages.projectPlanning.unableLoad'), notFoundLabel: t('pages.projectPlanning.notFoundProject'), backHref: '#/projects', backLabel: t('pages.projectPlanning.backToProjects') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -43,9 +44,9 @@ export async function renderProjectPlanningPage(navCtx) {
 
   const shell = renderShell({
     path: '/projects',
-    title: `${project.name} sprint planning`,
-    subtitle: 'Refine and estimate the backlog, agree a sprint goal and commit to a time-box.',
-    actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies?ceremonyId=sprint_planning${active ? `&sprintId=${encodeURIComponent(active.id)}` : ''}"><i class="bi bi-easel me-1" aria-hidden="true"></i>Open facilitation panel</a>${canCeremony ? ' <button type="button" class="btn btn-primary" data-action="new-sprint"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New sprint</button>' : ''}`,
+    title: t('pages.projectPlanning.titleWithProject', { project: project.name }),
+    subtitle: t('pages.projectPlanning.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies?ceremonyId=sprint_planning${active ? `&sprintId=${encodeURIComponent(active.id)}` : ''}"><i class="bi bi-easel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.openFacilitationPanel'))}</a>${canCeremony ? ` <button type="button" class="btn btn-primary" data-action="new-sprint"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.newSprint'))}</button>` : ''}`,
     contentHtml: '',
   });
 
@@ -55,84 +56,84 @@ export async function renderProjectPlanningPage(navCtx) {
     const isActive = statusKey === 'active';
     const actions = [];
     if (isActive) {
-      actions.push(`<a class="btn btn-sm btn-primary" href="#/sprints/${encodeURIComponent(sprint.id)}/review"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>Review &amp; complete</a>`);
+      actions.push(`<a class="btn btn-sm btn-primary" href="#/sprints/${encodeURIComponent(sprint.id)}/review"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.reviewAndComplete'))}</a>`);
     } else if (canCeremony) {
-      actions.push(`<button type="button" class="btn btn-sm btn-success" data-action="start-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start sprint</button>`);
-      actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>`);
-      actions.push(`<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>`);
+      actions.push(`<button type="button" class="btn btn-sm btn-success" data-action="start-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.startSprint'))}</button>`);
+      actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>`);
+      actions.push(`<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-sprint" data-sprint-id="${escapeHtml(sprint.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>${escapeHtml(t('catalogue.fields.delete'))}</button>`);
     }
     const itemRows = items.length ? items.map((item) => workItemRowHtml(item, {
       compact: true,
-      actionsHtml: canWork ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-remove-from-sprint="${escapeHtml(item.id)}" title="Return to backlog" aria-label="Return ${escapeHtml(item.reference)} to backlog"><i class="bi bi-box-arrow-left" aria-hidden="true"></i><span class="visually-hidden">Return to backlog</span></button>` : '',
-    })).join('') : emptyBlock('bi-inbox', 'No committed items yet', 'Pull work from the backlog into this sprint.');
+      actionsHtml: canWork ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-remove-from-sprint="${escapeHtml(item.id)}" title="${escapeHtml(t('pages.projectPlanning.returnToBacklog'))}" aria-label="${escapeHtml(t('pages.projectPlanning.returnToBacklogAria', { reference: item.reference }))}"><i class="bi bi-box-arrow-left" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.projectPlanning.returnToBacklog'))}</span></button>` : '',
+    })).join('') : emptyBlock('bi-inbox', t('pages.projectPlanning.noCommittedItemsTitle'), t('pages.projectPlanning.noCommittedItemsMessage'));
     return `<section class="tt-card tt-pm-sprint-card mb-3" data-sprint-id="${escapeHtml(sprint.id)}">
       ${renderCardHead({
         titleHtml: escapeHtml(sprint.name),
-        subtitleHtml: escapeHtml(sprint.goal ? sprint.goal : 'No sprint goal recorded yet.'),
+        subtitleHtml: escapeHtml(sprint.goal ? sprint.goal : t('pages.projectPlanning.noSprintGoal')),
         extraHtml: `<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             ${renderDecoration(sprintStatusBadge(sprint))}
             ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(sprint.startDate))} – ${escapeHtml(formatDate(sprint.endDate))}` })}
-            ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(sprint.capacityPoints ?? '—'))} pts` })}
+            ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.capacityChip', { points: sprint.capacityPoints ?? '—' }))}` })}
           </div>
-          <div class="small text-body-secondary">${escapeHtml(String(items.length))} item(s) · ${escapeHtml(String(doneCount))} done · committed ${escapeHtml(String(sprint.committedPoints ?? 0))} pts · completed ${escapeHtml(String(sprint.completedPoints ?? 0))} pts</div>`,
+          <div class="small text-body-secondary">${escapeHtml(t('pages.projectPlanning.sprintMeta', { items: items.length, done: doneCount, committed: sprint.committedPoints ?? 0, completed: sprint.completedPoints ?? 0 }))}</div>`,
         actionsHtml: actions.join(' '),
       })}
       <div class="tt-card-body pt-1">
-        ${progressBarHtml(sprint.capacityPoints ? Math.min(100, Math.round(((sprint.committedPoints || 0) / sprint.capacityPoints) * 100)) : 0, (sprint.committedPoints || 0) > (sprint.capacityPoints || 0) ? 'warning' : 'primary', 'Sprint commitment against capacity')}
+        ${progressBarHtml(sprint.capacityPoints ? Math.min(100, Math.round(((sprint.committedPoints || 0) / sprint.capacityPoints) * 100)) : 0, (sprint.committedPoints || 0) > (sprint.capacityPoints || 0) ? 'warning' : 'primary', t('pages.projectPlanning.commitmentProgress'))}
         <div class="tt-pm-sprint-items mt-3">${itemRows}</div>
       </div>
     </section>`;
   };
 
   const backlogHtml = backlog.length ? backlog.map((item) => {
-    const options = [`<option value="">Add to sprint…</option>`]
-      .concat(sprintTargets.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.status === 'active' ? ' (active)' : ''}</option>`)).join('');
+    const options = [`<option value="">${escapeHtml(t('pages.projectPlanning.addToSprint'))}</option>`]
+      .concat(sprintTargets.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.status === 'active' ? t('pages.projectPlanning.sprintOptionActive', { name: s.name }) : s.name)}</option>`)).join('');
     return workItemRowHtml(item, {
       compact: true,
-      actionsHtml: `<select class="form-select form-select-sm" data-push-item="${escapeHtml(item.id)}" aria-label="Add ${escapeHtml(item.reference)} to a sprint"${!canWork || !sprintTargets.length ? ' disabled' : ''}>${options}</select>`,
+      actionsHtml: `<select class="form-select form-select-sm" data-push-item="${escapeHtml(item.id)}" aria-label="${escapeHtml(t('pages.projectPlanning.addToSprintAria', { reference: item.reference }))}"${!canWork || !sprintTargets.length ? ' disabled' : ''}>${options}</select>`,
     });
-  }).join('') : emptyBlock('bi-inbox', 'Backlog is empty', 'Create work items in the backlog to plan them into a sprint.');
+  }).join('') : emptyBlock('bi-inbox', t('pages.projectPlanning.backlogEmptyTitle'), t('pages.projectPlanning.backlogEmptyMessage'));
 
   renderProjectSidebar(shell, project, 'planning', { sprint: active ? { id: active.id, name: active.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'planning')}
-    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectPlanning.archivedReadOnly')) }) : ''}
     <div class="row g-4">
       <div class="col-xl-8">
-        ${active ? `<h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Active sprint</h2>${sprintCard(active, 'active')}` : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-lightning-charge', 'No active sprint', canCeremony ? 'Start a planned sprint or create one to begin delivery.' : 'A project coordinator will start the next sprint.')}</div></div>`}
-        <h2 class="tt-section-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Planned sprints ${renderChip({ contentHtml: `${escapeHtml(String(planned.length))}` })}</h2>
-        ${planned.length ? planned.map((s) => sprintCard(s, 'planned')).join('') : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-calendar-plus', 'No planned sprints', canCeremony ? 'Create the next sprint with a goal, dates and capacity.' : 'No upcoming sprint has been planned yet.')}</div></div>`}
-        <h2 class="tt-section-title"><i class="bi bi-inbox" aria-hidden="true"></i>Backlog ${renderChip({ contentHtml: `${escapeHtml(String(backlog.length))}` })}</h2>
-        <div class="tt-card"><div class="tt-card-body"><p class="small text-body-secondary">Only items without a sprint appear here. Use the selector to commit an item to the active or a planned sprint.</p>${backlogHtml}</div></div>
-        ${completed.length ? `<h2 class="tt-section-title mt-4"><i class="bi bi-check2-circle" aria-hidden="true"></i>Recently completed</h2><div class="tt-card"><div class="tt-card-body">${completed.map((s) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="fw-semibold" href="#/sprints/${encodeURIComponent(s.id)}/review">${escapeHtml(s.name)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(s.startDate))} – ${escapeHtml(formatDate(s.endDate))} · ${escapeHtml(String(s.doneCount ?? 0))}/${escapeHtml(String(s.itemCount ?? 0))} done · ${escapeHtml(String(s.completedPoints ?? 0))}/${escapeHtml(String(s.committedPoints ?? 0))} pts</div></div>${badge('Completed', 'success', 'bi-check2-circle')}</div>`).join('')}</div></div>` : ''}
+        ${active ? `<h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.activeSprint'))}</h2>${sprintCard(active, 'active')}` : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-lightning-charge', t('pages.projectPlanning.noActiveSprintTitle'), canCeremony ? t('pages.projectPlanning.noActiveSprintStart') : t('pages.projectPlanning.noActiveSprintCoordinator'))}</div></div>`}
+        <h2 class="tt-section-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.plannedSprints'))} ${renderChip({ contentHtml: `${escapeHtml(String(planned.length))}` })}</h2>
+        ${planned.length ? planned.map((s) => sprintCard(s, 'planned')).join('') : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-calendar-plus', t('pages.projectPlanning.noPlannedSprintsTitle'), canCeremony ? t('pages.projectPlanning.noPlannedSprintsCreate') : t('pages.projectPlanning.noPlannedSprintsNone'))}</div></div>`}
+        <h2 class="tt-section-title"><i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(t('domain.workItem.status.backlog'))} ${renderChip({ contentHtml: `${escapeHtml(String(backlog.length))}` })}</h2>
+        <div class="tt-card"><div class="tt-card-body"><p class="small text-body-secondary">${escapeHtml(t('pages.projectPlanning.backlogHelp'))}</p>${backlogHtml}</div></div>
+        ${completed.length ? `<h2 class="tt-section-title mt-4"><i class="bi bi-check2-circle" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.recentlyCompleted'))}</h2><div class="tt-card"><div class="tt-card-body">${completed.map((s) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="fw-semibold" href="#/sprints/${encodeURIComponent(s.id)}/review">${escapeHtml(s.name)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(s.startDate))} – ${escapeHtml(formatDate(s.endDate))} · ${escapeHtml(t('pages.projectPlanning.completedSprintMeta', { done: s.doneCount ?? 0, items: s.itemCount ?? 0, completed: s.completedPoints ?? 0, committed: s.committedPoints ?? 0 }))}</div></div>${badge(t('domain.sprint.status.completed'), 'success', 'bi-check2-circle')}</div>`).join('')}</div></div>` : ''}
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="planning-techniques">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>Planning techniques`, subtitleHtml: `Facilitation aids for estimation and commitment.`, headingId: "planning-techniques" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.planningTechniquesTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPlanning.planningTechniquesSubtitle')), headingId: "planning-techniques" })}
           <div class="tt-card-body">
             ${techniques.map((t, i) => `<details class="tt-pm-technique"${i === 0 ? ' open' : ''}>
               <summary><span class="fw-semibold">${escapeHtml(t.label || t.id)}</span><span class="small text-body-secondary d-block">${escapeHtml(t.bestFor || '')}</span></summary>
               <p class="small mb-2">${escapeHtml(t.description || '')}</p>
               <ol class="small ps-3 mb-0">${(t.steps || []).map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>
-            </details>`).join('') || '<p class="text-body-secondary mb-0">No techniques configured.</p>'}
+            </details>`).join('') || `<p class="text-body-secondary mb-0">${escapeHtml(t('pages.projectPlanning.noTechniques'))}</p>`}
             <div class="tt-hands-widget mt-3" data-facilitation-cta>
-              <div class="fw-semibold small mb-1"><i class="bi bi-easel me-1" aria-hidden="true"></i>Facilitated planning session</div>
-              <p class="small text-body-secondary mb-2">Run the planning ritual on a shared screen: facilitator asks, the team answers, votes and estimates are saved with the session, and one-liners are refined into sprint-ready items.</p>
-              <a class="btn btn-sm btn-primary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies?ceremonyId=sprint_planning${active ? `&sprintId=${encodeURIComponent(active.id)}` : ''}"><i class="bi bi-easel me-1" aria-hidden="true"></i>Open facilitator panel</a>
+              <div class="fw-semibold small mb-1"><i class="bi bi-easel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.facilitatedSessionTitle'))}</div>
+              <p class="small text-body-secondary mb-2">${escapeHtml(t('pages.projectPlanning.facilitatedSessionBody'))}</p>
+              <a class="btn btn-sm btn-primary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies?ceremonyId=sprint_planning${active ? `&sprintId=${encodeURIComponent(active.id)}` : ''}"><i class="bi bi-easel me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.openFacilitatorPanel'))}</a>
             </div>
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="planning-dod">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>Definition of done`, headingId: "planning-dod" })}
-          <div class="tt-card-body"><ul class="small mb-0">${doneDefs.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>Not configured.</li>'}</ul></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.definitionOfDone'))}`, headingId: "planning-dod" })}
+          <div class="tt-card-body"><ul class="small mb-0">${doneDefs.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || `<li>${escapeHtml(t('pages.projectPlanning.notConfigured'))}</li>`}</ul></div>
         </section>
         <section class="tt-card" aria-labelledby="planning-check">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Planning checklist`, headingId: "planning-check" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>${escapeHtml(t('pages.projectPlanning.planningChecklist'))}`, headingId: "planning-check" })}
           <div class="tt-card-body"><ol class="small ps-3 mb-0">
-            <li>Groom and split large stories; confirm acceptance criteria.</li>
-            <li>Estimate with Planning Poker or Hands of Five.</li>
-            <li>Prioritise with dot voting if needed.</li>
-            <li>Set a clear sprint goal and check capacity (${escapeHtml(String(data.sprintLengthDays ?? 10))}-day sprint).</li>
-            <li>Commit items and confirm the team is confident.</li>
+            <li>${escapeHtml(t('pages.projectPlanning.checkGroom'))}</li>
+            <li>${escapeHtml(t('pages.projectPlanning.checkEstimate'))}</li>
+            <li>${escapeHtml(t('pages.projectPlanning.checkPrioritise'))}</li>
+            <li>${escapeHtml(t('pages.projectPlanning.checkGoal', { days: data.sprintLengthDays ?? 10 }))}</li>
+            <li>${escapeHtml(t('pages.projectPlanning.checkCommit'))}</li>
           </ol></div>
         </section>
       </div>
@@ -143,9 +144,9 @@ export async function renderProjectPlanningPage(navCtx) {
     if (!select || !select.value) return;
     try {
       const item = await dataSource.updateWorkItem(select.dataset.pushItem, { sprintId: select.value });
-      toast(`${item.reference} added to ${item.sprintName || 'the sprint'}.`, { type: 'success', title: 'Sprint updated' });
+      toast(t('pages.projectPlanning.itemAddedToast', { reference: item.reference, sprint: item.sprintName || t('pages.projectPlanning.theSprint') }), { type: 'success', title: t('pages.projectPlanning.sprintUpdatedTitle') });
       location.reload();
-    } catch (error) { toast(error.message || 'Unable to add item to sprint.', { type: 'danger', title: 'Planning update failed' }); select.value = ''; }
+    } catch (error) { toast(error.message || t('pages.projectPlanning.addItemFailed'), { type: 'danger', title: t('pages.projectPlanning.planningUpdateFailedTitle') }); select.value = ''; }
   });
 
   shell.app.addEventListener('click', async (event) => {
@@ -153,9 +154,9 @@ export async function renderProjectPlanningPage(navCtx) {
     if (removeBtn) {
       try {
         const item = await dataSource.updateWorkItem(removeBtn.dataset.removeFromSprint, { sprintId: '' });
-        toast(`${item.reference} returned to the backlog.`, { type: 'success' });
+        toast(t('pages.projectPlanning.itemReturnedToast', { reference: item.reference }), { type: 'success' });
         location.reload();
-      } catch (error) { toast(error.message || 'Unable to return item to backlog.', { type: 'danger' }); }
+      } catch (error) { toast(error.message || t('pages.projectPlanning.returnItemFailed'), { type: 'danger' }); }
       return;
     }
     const actionBtn = event.target.closest('[data-action]');
@@ -167,39 +168,39 @@ export async function renderProjectPlanningPage(navCtx) {
       if (action === 'new-sprint') {
         const end = new Date(Date.now() + ((data.sprintLengthDays || 10) - 1) * 86400000).toISOString().slice(0, 10);
         const created = await openFormModal({
-          title: 'New sprint',
+          title: t('pages.projectPlanning.newSprintModalTitle'),
           formName: 'sprint',
-          values: { name: `Sprint ${planned.length + 1}`, capacityPoints: '', startDate: today, endDate: end, goal: '' },
-          submitLabel: 'Create sprint',
+          values: { name: t('pages.projectPlanning.defaultSprintName', { number: planned.length + 1 }), capacityPoints: '', startDate: today, endDate: end, goal: '' },
+          submitLabel: t('pages.projectPlanning.createSprintSubmit'),
           onSubmit: (values) => dataSource.createSprint(project.id, values),
         });
-        if (created) { toast(`${created.name} planned.`, { type: 'success', title: 'Sprint created' }); location.reload(); }
+        if (created) { toast(t('pages.projectPlanning.sprintPlannedToast', { name: created.name }), { type: 'success', title: t('pages.projectPlanning.sprintCreatedTitle') }); location.reload(); }
         return;
       }
       if (action === 'edit-sprint' && sprint) {
         const updated = await openFormModal({
-          title: `Edit ${sprint.name}`,
+          title: t('pages.routing.editModalTitle', { name: sprint.name }),
           formName: 'sprint',
           values: { name: sprint.name, capacityPoints: sprint.capacityPoints ?? '', startDate: sprint.startDate, endDate: sprint.endDate, goal: sprint.goal || '' },
-          submitLabel: 'Save sprint',
+          submitLabel: t('pages.projectPlanning.saveSprintSubmit'),
           onSubmit: (values) => dataSource.updateSprint(sprint.id, values),
         });
-        if (updated) { toast('Sprint updated.', { type: 'success' }); location.reload(); }
+        if (updated) { toast(t('pages.projectPlanning.sprintSavedToast'), { type: 'success' }); location.reload(); }
         return;
       }
       if (action === 'start-sprint' && sprint) {
         await dataSource.startSprint(sprint.id);
-        toast(`${sprint.name} is now active.`, { type: 'success', title: 'Sprint started' });
+        toast(t('pages.projectPlanning.sprintStartedToast', { name: sprint.name }), { type: 'success', title: t('pages.projectPlanning.sprintStartedTitle') });
         location.reload();
         return;
       }
       if (action === 'delete-sprint' && sprint) {
-        const ok = window.confirm(`Delete ${sprint.name}? Move any committed items out first.`);
+        const ok = window.confirm(t('pages.projectPlanning.deleteConfirm', { name: sprint.name }));
         if (!ok) return;
         await dataSource.deleteSprint(sprint.id);
-        toast('Sprint deleted.', { type: 'success' });
+        toast(t('pages.projectPlanning.sprintDeletedToast'), { type: 'success' });
         location.reload();
       }
-    } catch (error) { toast(error.message || 'Sprint action failed.', { type: 'danger', title: 'Sprint planning' }); }
+    } catch (error) { toast(error.message || t('pages.projectPlanning.sprintActionFailed'), { type: 'danger', title: t('pages.projectPlanning.sprintPlanningTitle') }); }
   });
 }

@@ -1,12 +1,13 @@
 import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 import { store } from '../core/store.js';
 import { mainAppHash, mainAppLabel } from '../core/main-app.js';
 import { renderShell } from './shell.js';
 import { hydratePluginSidebar } from './plugin-sidebar.js';
 
 /** Friendly inline error card used when a page cannot load its data. */
-export function pageErrorHtml(error, title = 'Unable to load this page') {
-  const message = error && error.message ? error.message : 'Something went wrong. Please try again.';
+export function pageErrorHtml(error, title = t('ui.pageError.defaultTitle')) {
+  const message = error && error.message ? error.message : t('ui.pageError.defaultMessage');
   return `
     <div class="card tt-card">
       <div class="card-body tt-card-body text-center py-5">
@@ -16,7 +17,7 @@ export function pageErrorHtml(error, title = 'Unable to load this page') {
         <h2 class="h5 fw-bold mb-2">${escapeHtml(title)}</h2>
         <p class="text-body-secondary mb-3">${escapeHtml(message)}</p>
         <a class="btn btn-outline-secondary btn-sm" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}">
-          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Try again
+          <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('ui.pageError.tryAgain'))}
         </a>
       </div>
     </div>`;
@@ -30,7 +31,7 @@ export function errorStatus(error) {
 
 function errorMessage(error, fallback = '') {
   const message = String(error?.message || fallback || '').trim();
-  return message || 'Something went wrong. Please try again.';
+  return message || t('ui.pageError.defaultMessage');
 }
 
 function errorCardHtml({ code, heading, message, hint, mainHref, mainLabel, backHref, backLabel, canReload = false }) {
@@ -42,9 +43,9 @@ function errorCardHtml({ code, heading, message, hint, mainHref, mainLabel, back
         <p class="text-body-secondary mb-2">${escapeHtml(message)}</p>
         ${hint ? `<p class="small text-body-secondary mb-4">${escapeHtml(hint)}</p>` : '<div class="mb-4"></div>'}
         <div class="d-flex justify-content-center flex-wrap gap-2">
-          <a class="btn btn-primary" href="${escapeHtml(mainHref)}" data-error-main-app title="${escapeHtml(mainLabel)}"><i class="bi bi-house-door me-1" aria-hidden="true"></i>Go to main page</a>
-          ${backHref ? `<a class="btn btn-outline-secondary" href="${escapeHtml(backHref)}" data-error-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(backLabel || 'Go back')}</a>` : ''}
-          ${canReload ? `<a class="btn btn-outline-secondary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}" data-error-reload><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Try again</a>` : ''}
+          <a class="btn btn-primary" href="${escapeHtml(mainHref)}" data-error-main-app title="${escapeHtml(mainLabel)}"><i class="bi bi-house-door me-1" aria-hidden="true"></i>${escapeHtml(t('ui.pageError.goToMainPage'))}</a>
+          ${backHref ? `<a class="btn btn-outline-secondary" href="${escapeHtml(backHref)}" data-error-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(backLabel || t('ui.pageError.goBack'))}</a>` : ''}
+          ${canReload ? `<a class="btn btn-outline-secondary" href="${escapeHtml(window.location.pathname + window.location.search + window.location.hash)}" data-error-reload><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('ui.pageError.tryAgain'))}</a>` : ''}
         </div>
       </div>
     </div>`;
@@ -59,9 +60,9 @@ export function renderErrorPage({
   path = '',
   error = null,
   kind = '',
-  title = 'Unable to load this page',
+  title = t('ui.pageError.defaultTitle'),
   subtitle = '',
-  notFoundLabel = 'Page',
+  notFoundLabel = t('pages.notFound.entity'),
   backHref = '',
   backLabel = '',
   pluginId = '',
@@ -81,25 +82,25 @@ export function renderErrorPage({
   let canReload = false;
 
   if (status === 403) {
-    headerTitle = 'Access denied';
-    headerSubtitle = 'Your role does not include permission to open this page.';
+    headerTitle = t('ui.pageError.accessDeniedTitle');
+    headerSubtitle = t('ui.pageError.accessDeniedSubtitle');
     code = '403';
-    heading = 'You do not have access to this area';
-    bodyMessage = message || errorMessage(error, 'You do not have access to this area.');
-    hint = 'If you believe you need this permission, ask a tenant administrator to review your role.';
+    heading = t('ui.pageError.noAccessHeading');
+    bodyMessage = message || errorMessage(error, t('ui.pageError.noAccessMessage'));
+    hint = t('ui.pageError.accessHint');
   } else if (status === 404) {
-    headerTitle = `${notFoundLabel} not found`;
-    headerSubtitle = 'It may have been moved, deleted, or you may not have access to it.';
+    headerTitle = t('ui.pageError.notFoundTitle', { label: notFoundLabel });
+    headerSubtitle = t('ui.pageError.notFoundSubtitle');
     code = '404';
-    heading = 'We could not find that page';
-    bodyMessage = message || errorMessage(error, 'The page you were looking for does not exist or is no longer available.');
-    hint = 'Check the address, or go back to the main page.';
+    heading = t('ui.pageError.notFoundHeading');
+    bodyMessage = message || errorMessage(error, t('ui.pageError.notFoundMessage'));
+    hint = t('ui.pageError.notFoundHint');
   } else {
     headerTitle = title;
-    headerSubtitle = subtitle || 'The page could not be loaded.';
+    headerSubtitle = subtitle || t('ui.pageError.pageCouldNotLoad');
     heading = title;
     bodyMessage = message || errorMessage(error);
-    hint = 'If this keeps happening, try again or return to the main page.';
+    hint = t('ui.pageError.errorHint');
     canReload = true;
   }
 
@@ -131,8 +132,8 @@ export function renderErrorPage({
  */
 export function renderPluginLoadError(navCtx, error, {
   path = '',
-  title = 'Unable to load this page',
-  notFoundLabel = 'Page',
+  title = t('ui.pageError.defaultTitle'),
+  notFoundLabel = t('pages.notFound.entity'),
   backHref = '',
   backLabel = '',
   pluginId = '',

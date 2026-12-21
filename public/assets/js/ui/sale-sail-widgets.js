@@ -19,7 +19,7 @@ import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
-import { tOptional } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 
 export const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
@@ -34,12 +34,12 @@ export const SAMPLE_COLD_CALL_TABLE = [
   { companyName: 'Cedar Retail Group', contactName: 'Sofia Martins', email: 'sofia.martins@cedarretail.example', phone: '+44 20 7946 0305', jobTitle: 'Finance Director', interest: 'Budget planning for next year IT support', callReason: 'Share predictable per-user support pricing', currentSolution: 'Ad-hoc support invoices', stakeholders: 'CEO and Store Ops', bestCallTime: 'Wed 11:00-13:00', notes: 'Sample test contact for cold-call practice.' },
 ];
 
-export function saleSailLeadLabel(leadId, fallback = 'Lead') {
+export function saleSailLeadLabel(leadId, fallback = t('ui.saleSailWidgets.leadFallback')) {
   if (!leadId) return fallback;
   return metaLabel('saleSailLeads', leadId, fallback);
 }
 
-export function saleSailOpportunityLabel(opportunityId, fallback = 'Opportunity') {
+export function saleSailOpportunityLabel(opportunityId, fallback = t('ui.saleSailWidgets.opportunityFallback')) {
   if (!opportunityId) return fallback;
   return metaLabel('saleSailOpportunities', opportunityId, fallback);
 }
@@ -52,10 +52,10 @@ export function saleSailOfferTypeLabel(offerType) {
 export function saleSailOwnerOptionsHtml(selected = '', { unassigned = true, all = false } = {}) {
   const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
   const parts = [];
-  if (unassigned) parts.push(`<option value=""${selected === '' ? ' selected' : ''}>Unassigned</option>`);
-  if (all) parts.push(`<option value="all"${selected === 'all' ? ' selected' : ''}>All owners</option>`);
-  parts.push(`<option value="me"${selected === 'me' ? ' selected' : ''}>My records</option>`);
-  parts.push(`<option value="unassigned"${selected === 'unassigned' ? ' selected' : ''}>Unassigned</option>`);
+  if (unassigned) parts.push(`<option value=""${selected === '' ? ' selected' : ''}>${escapeHtml(t('pages.problemDetail.unassigned'))}</option>`);
+  if (all) parts.push(`<option value="all"${selected === 'all' ? ' selected' : ''}>${escapeHtml(t('ui.saleSailWidgets.allOwners'))}</option>`);
+  parts.push(`<option value="me"${selected === 'me' ? ' selected' : ''}>${escapeHtml(t('ui.saleSailWidgets.myRecords'))}</option>`);
+  parts.push(`<option value="unassigned"${selected === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.problemDetail.unassigned'))}</option>`);
   for (const owner of owners) {
     const id = String(owner.id ?? owner.value ?? '');
     if (!id || id === 'me' || id === 'unassigned') continue;
@@ -74,7 +74,7 @@ export function normaliseMultiline(value) {
 
 export function sourceLabel(value) {
   const translated = value ? tOptional(`domain.saleSail.source.${value}`) : null;
-  return translated ?? SOURCE_LABELS[value] ?? titleCase(value || 'Unknown');
+  return translated ?? SOURCE_LABELS[value] ?? (value ? titleCase(value) : t('pages.problemDetail.unknown'));
 }
 
 export function money(amount, currency = '') {
@@ -104,10 +104,10 @@ export function telLink(phone, extraClass = '') {
 
 export function errorMessage(error) {
   const fields = error?.fields && typeof error.fields === 'object' ? Object.values(error.fields) : [];
-  return fields.find(Boolean) || error?.message || 'Something went wrong. Please try again.';
+  return fields.find(Boolean) || error?.message || t('ui.saleSailWidgets.somethingWentWrong');
 }
 
-export function showError(error, title = 'Action failed') {
+export function showError(error, title = t('pages.groups.actionFailedTitle')) {
   toast(errorMessage(error), { type: 'danger', title });
 }
 
@@ -164,7 +164,7 @@ export async function openLeadModal(lead, onSaved, presets = {}) {
   } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', ...presets };
   try {
     const saved = await openFormModal({
-      title: lead ? `Edit lead — ${lead.companyName}` : 'New lead',
+      title: lead ? t('ui.saleSailWidgets.editLeadTitle', { company: lead.companyName }) : t('ui.saleSailWidgets.newLeadTitle'),
       formName: 'sale_sail_lead',
       values,
       localDateTime: true,
@@ -175,11 +175,11 @@ export async function openLeadModal(lead, onSaved, presets = {}) {
     });
     if (saved) {
       if (!lead && saved.id) pendingPrepState.leadId = saved.id;
-      toast(lead ? 'Lead updated.' : 'Lead created.', { type: 'success', title: 'Sale Sail' });
+      toast(lead ? t('ui.saleSailWidgets.leadUpdatedToast') : t('ui.saleSailWidgets.leadCreatedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Lead not saved');
+    showError(error, t('ui.saleSailWidgets.leadNotSavedTitle'));
   }
 }
 
@@ -203,7 +203,7 @@ export async function openOpportunityModal(opportunity, onSaved, presets = {}) {
   } : { stage: 'prospecting', currency: 'EUR', ...presets };
   try {
     const saved = await openFormModal({
-      title: opportunity ? `Edit opportunity — ${opportunity.name}` : 'New opportunity',
+      title: opportunity ? t('ui.saleSailWidgets.editOpportunityTitle', { name: opportunity.name }) : t('ui.saleSailWidgets.newOpportunityTitle'),
       formName: 'sale_sail_opportunity',
       values,
       onSubmit: async (payload) => (opportunity
@@ -212,18 +212,18 @@ export async function openOpportunityModal(opportunity, onSaved, presets = {}) {
     });
     if (saved) {
       if (!opportunity) rememberSaleSailOpportunity(saved);
-      toast(opportunity ? 'Opportunity updated.' : 'Opportunity created.', { type: 'success', title: 'Sale Sail' });
+      toast(opportunity ? t('ui.saleSailWidgets.opportunityUpdatedToast') : t('ui.saleSailWidgets.opportunityCreatedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Opportunity not saved');
+    showError(error, t('ui.saleSailWidgets.opportunityNotSavedTitle'));
   }
 }
 
 export function opportunityPresetsFromLead(lead) {
   return {
     leadId: lead.id || '',
-    name: `${lead.companyName || 'Prospect'} — ${lead.contactName || 'Contact'}`,
+    name: t('ui.saleSailWidgets.opportunityNameFromLead', { company: lead.companyName || t('domain.saleSail.companyStatus.prospect'), contact: lead.contactName || t('ui.saleSailWidgets.contactFallback') }),
     companyName: lead.companyName || '',
     contactName: lead.contactName || '',
     email: lead.email || lead.contact?.email || '',
@@ -248,7 +248,7 @@ export function defaultLeadOpportunity(lead) {
 export function offerPresetsFromLead(lead, opportunity = null) {
   return {
     opportunityId: opportunity?.id || '',
-    title: `${lead.companyName || 'Prospect'} — offer`,
+    title: t('ui.saleSailWidgets.offerTitleFromLead', { company: lead.companyName || t('domain.saleSail.companyStatus.prospect') }),
     amount: opportunity?.amount ?? lead.estimatedValue,
     currency: opportunity?.currency || lead.currency || 'EUR',
     offerType: store.state.meta?.saleSailDefaultOfferType || 'formal',
@@ -278,7 +278,7 @@ export async function openOfferModal(offer, onSaved, presets = {}, { opportunity
   let savedOfferId = offer?.id || '';
   try {
     const saved = await openFormModal({
-      title: offer ? `Edit offer — ${offer.title}` : 'New offer',
+      title: offer ? t('ui.saleSailWidgets.editOfferDialogTitle', { title: offer.title }) : t('ui.saleSailWidgets.newOfferTitle'),
       formName: 'sale_sail_offer',
       values,
       context: Array.isArray(opportunityIds) && opportunityIds.length ? { opportunityIds } : {},
@@ -286,10 +286,10 @@ export async function openOfferModal(offer, onSaved, presets = {}, { opportunity
         const wrap = document.createElement('div');
         wrap.className = 'row g-2 mt-1';
         const existingHtml = existingAttachments.length
-          ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-existing-files>Current attachments: ${existingAttachments.map((attachment) => escapeHtml(attachment.filename || 'attachment')).join(', ')}</div>`
+          ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-existing-files>${escapeHtml(t('ui.saleSailWidgets.currentAttachments', { files: existingAttachments.map((attachment) => attachment.filename || t('ui.saleSailWidgets.attachmentFallback')).join(', ') }))}</div>`
           : '';
         wrap.innerHTML = `<div class="col-12">
-          <label class="form-label tt-label" for="sale-sail-offer-pdf">Offer PDF <span class="text-body-secondary fw-normal" data-sale-sail-offer-pdf-optional>${existingAttachments.length ? '(replaces the current PDF on save)' : ''}</span></label>
+          <label class="form-label tt-label" for="sale-sail-offer-pdf">${escapeHtml(t('ui.saleSailWidgets.offerPdfLabel'))} <span class="text-body-secondary fw-normal" data-sale-sail-offer-pdf-optional>${existingAttachments.length ? escapeHtml(t('ui.saleSailWidgets.replacesPdfOnSave')) : ''}</span></label>
           <input class="form-control form-control-sm" type="file" id="sale-sail-offer-pdf" accept="application/pdf,.pdf" data-sale-sail-offer-pdf>
           ${existingHtml}
           <div class="form-text" data-sale-sail-offer-pdf-hint></div>
@@ -303,13 +303,13 @@ export async function openOfferModal(offer, onSaved, presets = {}, { opportunity
           const requiresPdf = offerTypeRequiresPdf(typeSelect?.value || 'formal');
           if (hint) {
             hint.textContent = requiresPdf
-              ? 'PDF only, checked for type and integrity. Required before submitting this offer type to a sales manager for approval.'
-              : 'PDF only, checked for type and integrity. Optional for preliminary offers; attach it when available.';
+              ? t('ui.saleSailWidgets.offerPdfHintRequired')
+              : t('ui.saleSailWidgets.offerPdfHintOptional');
           }
           if (optionalLabel) {
             optionalLabel.textContent = existingAttachments.length
-              ? '(replaces the current PDF on save)'
-              : (requiresPdf ? '(required before approval)' : '(optional)');
+              ? t('ui.saleSailWidgets.replacesPdfOnSave')
+              : (requiresPdf ? t('ui.saleSailWidgets.requiredBeforeApproval') : t('ui.saleSailWidgets.optional'));
           }
         };
         typeSelect?.addEventListener('change', syncPdfHint);
@@ -317,7 +317,7 @@ export async function openOfferModal(offer, onSaved, presets = {}, { opportunity
         input?.addEventListener('change', () => {
           const file = input.files?.[0] || null;
           if (file && !/\.pdf$/i.test(file.name || '')) {
-            toast('Choose a PDF file for the offer.', { type: 'warning', title: 'Sale Sail offers' });
+            toast(t('ui.saleSailWidgets.choosePdfToast'), { type: 'warning', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
             input.value = '';
             selectedPdf = null;
             return;
@@ -349,24 +349,24 @@ export async function openOfferModal(offer, onSaved, presets = {}, { opportunity
       },
     });
     if (saved) {
-      toast(offer ? 'Offer updated.' : 'Offer saved.', { type: 'success', title: 'Sale Sail' });
+      toast(offer ? t('ui.saleSailWidgets.offerUpdatedToast') : t('ui.saleSailWidgets.offerSavedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Offer not saved');
+    showError(error, t('ui.saleSailWidgets.offerNotSavedTitle'));
   }
 }
 
-export function openApprovalDecisionModal({ title, intro = '', noteLabel = 'Note', requireNote = false, submitLabel = 'Approve', onSubmit }) {
+export function openApprovalDecisionModal({ title, intro = '', noteLabel = t('ui.saleSailWidgets.noteLabel'), requireNote = false, submitLabel = t('ui.saleSailWidgets.approveButton'), onSubmit }) {
   const controller = openModal({
     title,
     bodyHtml: `<div data-sale-sail-decision-modal>
       ${intro ? `<p class="small text-body-secondary">${escapeHtml(intro)}</p>` : ''}
-      <label class="form-label small" for="sale-sail-decision-note">${escapeHtml(noteLabel)}${requireNote ? ' <span class="text-danger" aria-hidden="true">*</span>' : ' <span class="text-body-secondary fw-normal">(optional)</span>'}</label>
-      <textarea class="form-control" id="sale-sail-decision-note" rows="3" maxlength="1000" data-sale-sail-decision-note placeholder="${requireNote ? 'Explain what needs to change…' : 'Optional note for the owner…'}"></textarea>
+      <label class="form-label small" for="sale-sail-decision-note">${escapeHtml(noteLabel)}${requireNote ? ' <span class="text-danger" aria-hidden="true">*</span>' : ` <span class="text-body-secondary fw-normal">${escapeHtml(t('ui.saleSailWidgets.optional'))}</span>`}</label>
+      <textarea class="form-control" id="sale-sail-decision-note" rows="3" maxlength="1000" data-sale-sail-decision-note placeholder="${escapeHtml(requireNote ? t('ui.saleSailWidgets.decisionNoteRequiredPlaceholder') : t('ui.saleSailWidgets.decisionNoteOptionalPlaceholder'))}"></textarea>
       <div class="small text-danger mt-1 d-none" data-sale-sail-decision-error role="alert"></div>
     </div>`,
-    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-sale-sail-decision-submit>${escapeHtml(submitLabel)}</button>`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.problemDetail.actionCancel'))}</button><button type="button" class="btn btn-primary" data-sale-sail-decision-submit>${escapeHtml(submitLabel)}</button>`,
   });
   const noteEl = controller.el.querySelector('[data-sale-sail-decision-note]');
   const errorEl = controller.el.querySelector('[data-sale-sail-decision-error]');
@@ -374,7 +374,7 @@ export function openApprovalDecisionModal({ title, intro = '', noteLabel = 'Note
   button?.addEventListener('click', async () => {
     const note = noteEl?.value?.trim() || '';
     if (requireNote && !note) {
-      if (errorEl) { errorEl.textContent = 'Enter a note explaining the decision.'; errorEl.classList.remove('d-none'); }
+      if (errorEl) { errorEl.textContent = t('ui.saleSailWidgets.decisionNoteRequiredMessage'); errorEl.classList.remove('d-none'); }
       noteEl?.focus();
       return;
     }
@@ -400,7 +400,7 @@ export async function openCampaignModal(campaign, onSaved) {
   } : {};
   try {
     const saved = await openFormModal({
-      title: campaign ? `Edit campaign — ${campaign.name}` : 'New campaign',
+      title: campaign ? t('ui.saleSailWidgets.editCampaignDialogTitle', { name: campaign.name }) : t('ui.saleSailWidgets.newCampaignTitle'),
       formName: 'sale_sail_campaign',
       values,
       onSubmit: async (payload) => (campaign
@@ -408,11 +408,11 @@ export async function openCampaignModal(campaign, onSaved) {
         : dataSource.createSaleSailCampaign(payload)),
     });
     if (saved) {
-      toast(campaign ? 'Campaign updated.' : 'Campaign created.', { type: 'success', title: 'Sale Sail' });
+      toast(campaign ? t('ui.saleSailWidgets.campaignUpdatedToast') : t('ui.saleSailWidgets.campaignCreatedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Campaign not saved');
+    showError(error, t('ui.saleSailWidgets.campaignNotSavedTitle'));
   }
 }
 
@@ -422,35 +422,35 @@ export async function renderCampaigns(shell) {
     const data = await dataSource.listSaleSailCampaigns();
     const campaigns = Array.isArray(data.items) ? data.items : [];
     shell.setHeader({
-      title: 'Campaigns',
-      subtitle: 'Campaign briefs and product context that power the call script for a set of leads',
-      actionsHtml: canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-campaign><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New campaign</button>' : '',
+      title: t('ui.saleSailWidgets.campaignsTitle'),
+      subtitle: t('ui.saleSailWidgets.campaignsSubtitle'),
+      actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-campaign><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.newCampaignButton'))}</button>` : '',
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-campaigns>
-      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `Set the product/portfolio, owned call script, info materials and email template here. Leads pick a campaign and may override the script per lead.` })}
-      ${campaigns.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-campaigns-table" aria-label="Campaigns"></table></div></div></div>' : renderEmptyState({ title: 'No campaigns yet. Create one before adding campaign leads.' })}
+      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: t('ui.saleSailWidgets.campaignsIntro') })}
+      ${campaigns.length ? `<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-campaigns-table" aria-label="${escapeHtml(t('ui.saleSailWidgets.campaignsTitle'))}"></table></div></div></div>` : renderEmptyState({ title: t('ui.saleSailWidgets.noCampaignsYet') })}
     </div>`;
     if (campaigns.length) {
       initDataTable('#sale-sail-campaigns-table', {
         data: campaigns,
         tableClass: 'tt-table-stack',
-        entityLabel: 'campaigns',
-        searchPlaceholder: 'Search campaigns…',
+        entityLabel: t('ui.saleSailWidgets.campaignsEntity'),
+        searchPlaceholder: t('ui.saleSailWidgets.searchCampaignsPlaceholder'),
         pagination: campaigns.length > 10,
         columns: [
           {
-            field: 'name', title: 'Campaign', sortable: true,
-            formatter: (value, campaign) => `<div data-sale-sail-campaign="${escapeHtml(campaign.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><span class="fw-semibold">${escapeHtml(campaign.name)}</span>${campaign.product ? badge(campaign.product, 'primary', 'bi-box') : ''}</div>${badge(`${Number(campaign.openLeadCount ?? 0)} open / ${Number(campaign.leadCount ?? 0)} leads`, 'light')}<div class="small text-body-secondary mt-1">${campaign.context ? escapeHtml(campaign.context) : 'No campaign context captured yet.'}</div></div>`,
+            field: 'name', title: t('ui.saleSailWidgets.campaignColumnTitle'), sortable: true,
+            formatter: (value, campaign) => `<div data-sale-sail-campaign="${escapeHtml(campaign.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><span class="fw-semibold">${escapeHtml(campaign.name)}</span>${campaign.product ? badge(campaign.product, 'primary', 'bi-box') : ''}</div>${badge(t('ui.saleSailWidgets.campaignLeadCounts', { open: String(Number(campaign.openLeadCount ?? 0)), total: String(Number(campaign.leadCount ?? 0)) }), 'light')}<div class="small text-body-secondary mt-1">${campaign.context ? escapeHtml(campaign.context) : escapeHtml(t('ui.saleSailWidgets.noCampaignContext'))}</div></div>`,
           },
           {
-            field: 'keyMessages', title: 'Key messages / objections', sortable: false,
-            formatter: (value, campaign) => `<div class="small">${campaign.keyMessages ? `<div><strong>Key:</strong> ${escapeHtml(campaign.keyMessages)}</div>` : ''}${campaign.objectionHandling ? `<div class="text-body-secondary"><strong>Objections:</strong> ${escapeHtml(campaign.objectionHandling)}</div>` : ''}</div>`,
+            field: 'keyMessages', title: t('ui.saleSailWidgets.keyMessagesColumnTitle'), sortable: false,
+            formatter: (value, campaign) => `<div class="small">${campaign.keyMessages ? `<div><strong>${escapeHtml(t('ui.saleSailWidgets.keyPrefix'))}</strong> ${escapeHtml(campaign.keyMessages)}</div>` : ''}${campaign.objectionHandling ? `<div class="text-body-secondary"><strong>${escapeHtml(t('ui.saleSailWidgets.objectionsPrefix'))}</strong> ${escapeHtml(campaign.objectionHandling)}</div>` : ''}</div>`,
           },
           {
-            field: 'callScript', title: 'Call script & materials', sortable: false,
-            formatter: (value, campaign) => `<div class="small">${campaign.callScript ? `<details><summary class="fw-semibold tt-cursor-pointer" >Call script</summary><div class="mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(campaign.callScript))}</div></details>` : '<span class="text-body-secondary">No base script yet</span>'}${Array.isArray(campaign.materials) && campaign.materials.length ? `<div class="mt-1"><strong>Materials:</strong> ${campaign.materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}</div>`,
+            field: 'callScript', title: t('ui.saleSailWidgets.callScriptColumnTitle'), sortable: false,
+            formatter: (value, campaign) => `<div class="small">${campaign.callScript ? `<details><summary class="fw-semibold tt-cursor-pointer" >${escapeHtml(t('ui.saleSailWidgets.callScriptSummary'))}</summary><div class="mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(campaign.callScript))}</div></details>` : `<span class="text-body-secondary">${escapeHtml(t('ui.saleSailWidgets.noBaseScript'))}</span>`}${Array.isArray(campaign.materials) && campaign.materials.length ? `<div class="mt-1"><strong>${escapeHtml(t('ui.saleSailWidgets.materialsPrefix'))}</strong> ${campaign.materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}</div>`,
           },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 96, formatter: (value, campaign) => `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-campaign="${escapeHtml(campaign.id)}" title="Edit campaign"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-campaign="${escapeHtml(campaign.id)}" title="Delete campaign"><i class="bi bi-trash3" aria-hidden="true"></i></button>` }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 96, formatter: (value, campaign) => `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-campaign="${escapeHtml(campaign.id)}" title="${escapeHtml(t('ui.saleSailWidgets.editCampaignAction'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-campaign="${escapeHtml(campaign.id)}" title="${escapeHtml(t('ui.saleSailWidgets.deleteCampaignAction'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` }] : []),
         ],
       });
     }
@@ -459,7 +459,7 @@ export async function renderCampaigns(shell) {
     shell.contentEl.querySelectorAll('[data-sale-sail-edit-campaign]').forEach((btn) => btn.addEventListener('click', () => openCampaignModal(byId.get(btn.getAttribute('data-sale-sail-edit-campaign')), draw)));
     shell.contentEl.querySelectorAll('[data-sale-sail-delete-campaign]').forEach((btn) => btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-sale-sail-delete-campaign');
-      confirmAndDelete({ title: 'Delete campaign', message: 'Delete this campaign? Reassign its leads first.', action: () => dataSource.deleteSaleSailCampaign(id), done: draw });
+      confirmAndDelete({ title: t('ui.saleSailWidgets.deleteCampaignAction'), message: t('ui.saleSailWidgets.deleteCampaignConfirmMessage'), action: () => dataSource.deleteSaleSailCampaign(id), done: draw });
     }));
   };
   await draw();
@@ -468,24 +468,24 @@ export async function renderCampaigns(shell) {
 export async function openActivityModal(defaults, onSaved) {
   try {
     const saved = await openFormModal({
-      title: 'Log activity',
+      title: t('ui.saleSailWidgets.logActivityTitle'),
       formName: 'sale_sail_activity',
       values: { type: 'call', direction: 'outbound', ...(defaults || {}) },
       onSubmit: async (payload) => dataSource.createSaleSailActivity(payload),
     });
     if (saved) {
-      toast('Activity logged.', { type: 'success', title: 'Sale Sail' });
+      toast(t('ui.saleSailWidgets.activityLoggedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Activity not logged');
+    showError(error, t('ui.saleSailWidgets.activityNotLoggedTitle'));
   }
 }
 
 export async function openCompanyModal(company, onSaved) {
   try {
     const saved = await openFormModal({
-      title: company ? `Edit ${company.name}` : 'New prospect company',
+      title: company ? t('pages.routing.editModalTitle', { name: company.name }) : t('ui.saleSailWidgets.newCompanyTitle'),
       formName: 'sale_sail_company',
       values: company ? {
         name: company.name, status: company.status, website: company.website, industry: company.industry,
@@ -494,18 +494,18 @@ export async function openCompanyModal(company, onSaved) {
       onSubmit: async (payload) => (company ? dataSource.updateSaleSailCompany(company.id, payload) : dataSource.createSaleSailCompany(payload)),
     });
     if (saved) {
-      toast(company ? 'Company updated.' : 'Company created.', { type: 'success', title: 'Sale Sail' });
+      toast(company ? t('ui.saleSailWidgets.companyUpdatedToast') : t('ui.saleSailWidgets.companyCreatedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Company not saved');
+    showError(error, t('ui.saleSailWidgets.companyNotSavedTitle'));
   }
 }
 
 export async function openContactModal(contact, onSaved) {
   try {
     const saved = await openFormModal({
-      title: contact ? `Edit ${contact.name}` : 'New prospect contact',
+      title: contact ? t('pages.routing.editModalTitle', { name: contact.name }) : t('ui.saleSailWidgets.newContactTitle'),
       formName: 'sale_sail_contact',
       values: contact ? {
         companyId: contact.companyId || '', name: contact.name, email: contact.email,
@@ -514,23 +514,23 @@ export async function openContactModal(contact, onSaved) {
       onSubmit: async (payload) => (contact ? dataSource.updateSaleSailContact(contact.id, payload) : dataSource.createSaleSailContact(payload)),
     });
     if (saved) {
-      toast(contact ? 'Contact updated.' : 'Contact created.', { type: 'success', title: 'Sale Sail' });
+      toast(contact ? t('ui.saleSailWidgets.contactUpdatedToast') : t('ui.saleSailWidgets.contactCreatedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
       if (typeof onSaved === 'function') await onSaved(saved);
     }
   } catch (error) {
-    showError(error, 'Contact not saved');
+    showError(error, t('ui.saleSailWidgets.contactNotSavedTitle'));
   }
 }
 
 export async function confirmAndDelete({ title, message, action, done }) {
-  const ok = await confirmDialog({ title, message, confirmLabel: 'Delete', variant: 'danger' });
+  const ok = await confirmDialog({ title, message, confirmLabel: t('catalogue.fields.delete'), variant: 'danger' });
   if (!ok) return;
   try {
     await action();
-    toast('Deleted.', { type: 'success', title: 'Sale Sail' });
+    toast(t('ui.saleSailWidgets.deletedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailTitle') });
     if (typeof done === 'function') await done();
   } catch (error) {
-    showError(error, 'Delete failed');
+    showError(error, t('pages.routing.deleteFailedTitle'));
   }
 }
 
@@ -539,7 +539,7 @@ export async function confirmAndDelete({ title, message, action, done }) {
 export function actionTypeLabel(value) {
   const match = ACTION_TYPES.find(([key]) => key === value);
   const translated = value ? tOptional(`domain.saleSail.action.${value}`) : null;
-  return translated ?? (match ? match[1] : titleCase(value || 'Next action'));
+  return translated ?? (match ? match[1] : (value ? titleCase(value) : t('ui.saleSailWidgets.nextActionFallback')));
 }
 
 export function checklistFieldHtml(item, field, readonly, prefix) {
@@ -559,7 +559,7 @@ export function checklistFieldHtml(item, field, readonly, prefix) {
   } else if (type === 'select') {
     const options = Array.isArray(field.options) ? field.options : [];
     const hasCurrent = options.some((option) => String(typeof option === 'object' ? option.value : option) === String(value));
-    const optionHtml = `${!field.required && !hasCurrent ? '<option value="">—</option>' : (!hasCurrent ? '<option value="">Select…</option>' : '')}${options.map((option) => {
+    const optionHtml = `${!field.required && !hasCurrent ? '<option value="">—</option>' : (!hasCurrent ? `<option value="">${escapeHtml(t('ui.saleSailWidgets.selectPlaceholder'))}</option>` : '')}${options.map((option) => {
       const optValue = typeof option === 'object' ? option.value : option;
       const optLabel = typeof option === 'object' ? (option.label || option.value) : option;
       return `<option value="${escapeHtml(String(optValue))}" ${String(optValue) === String(value) ? 'selected' : ''}>${escapeHtml(titleCase(String(optLabel)))}</option>`;
@@ -574,7 +574,7 @@ export function checklistFieldHtml(item, field, readonly, prefix) {
   return `<div class="col-md-6 ${type === 'textarea' || type === 'url' ? 'col-12' : ''}"><div>${label}${control}</div></div>`;
 }
 
-export function checklistHtml(state, { readonly = false, attrs = '', label = 'Prep assistant' } = {}) {
+export function checklistHtml(state, { readonly = false, attrs = '', label = t('ui.saleSailWidgets.prepAssistantDefault') } = {}) {
   const items = Array.isArray(state?.items) ? state.items : [];
   const done = Number(state?.done ?? 0);
   const total = Number(state?.total ?? items.length);
@@ -584,16 +584,16 @@ export function checklistHtml(state, { readonly = false, attrs = '', label = 'Pr
     return `<button type="button" class="btn btn-sm text-start d-flex align-items-center gap-2 ${item.done ? 'btn-success' : 'btn-outline-secondary'}" id="${escapeHtml(id)}" data-sale-sail-checklist-edit="${escapeHtml(item.id)}" data-sale-sail-checklist-step="${escapeHtml(item.id)}" data-sale-sail-checklist-item="${escapeHtml(item.id)}" aria-pressed="${item.done ? 'true' : 'false'}" title="${escapeHtml(item.hint || item.label || '')}" ${readonly ? 'disabled' : ''}>
       <i class="bi ${item.done ? 'bi-check-circle-fill' : 'bi-circle'}" aria-hidden="true"></i>
       <span class="flex-grow-1 text-truncate">${escapeHtml(item.label)}</span>
-      ${item.id === state.next && !complete ? '<span class="badge text-bg-primary">Next</span>' : ''}
+      ${item.id === state.next && !complete ? `<span class="badge text-bg-primary">${escapeHtml(t('pages.i18n.next'))}</span>` : ''}
     </button>`;
   }).join('');
   return `<section class="tt-card mb-3" data-sale-sail-assistant>
     <div class="tt-card-body py-2">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <h2 class="tt-card-title mb-0"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(label)}</h2>
-        ${badge(complete ? 'Done' : `${done}/${total}`, complete ? 'success' : 'primary', complete ? 'bi-check-circle' : 'bi-list-check')}
+        ${badge(complete ? t('domain.workItem.status.done') : `${done}/${total}`, complete ? 'success' : 'primary', complete ? 'bi-check-circle' : 'bi-list-check')}
       </div>
-      <div class="d-grid gap-1" data-sale-sail-checklist>${listHtml || '<div class="text-body-secondary small">No checklist steps configured.</div>'}</div>
+      <div class="d-grid gap-1" data-sale-sail-checklist>${listHtml || `<div class="text-body-secondary small">${escapeHtml(t('ui.saleSailWidgets.noChecklistSteps'))}</div>`}</div>
     </div>
   </section>`;
 }
@@ -601,16 +601,16 @@ export function checklistHtml(state, { readonly = false, attrs = '', label = 'Pr
 export function openChecklistStepModal({ item, attrs = '', onSave, onReopen = null }) {
   const fields = Array.isArray(item.fields) ? item.fields : [];
   const controller = openModal({
-    title: item.label || 'Preparation step',
+    title: item.label || t('ui.saleSailWidgets.preparationStepTitle'),
     size: 'modal-lg',
     bodyHtml: `<div data-sale-sail-checklist-modal>
       ${item.hint ? `<p class="small text-body-secondary">${escapeHtml(item.hint)}</p>` : ''}
-      ${fields.length ? `<div class="row g-2">${fields.map((field) => checklistFieldHtml(item, field, false, `modal-${attrs}-${item.id}`)).join('')}</div>` : '<p class="small text-body-secondary">No extra details to fill for this step.</p>'}
-      <div class="form-text mt-2">Saving updates the lead/company/contact and marks the step complete when its required fields are filled.</div>
+      ${fields.length ? `<div class="row g-2">${fields.map((field) => checklistFieldHtml(item, field, false, `modal-${attrs}-${item.id}`)).join('')}</div>` : `<p class="small text-body-secondary">${escapeHtml(t('ui.saleSailWidgets.noExtraStepDetails'))}</p>`}
+      <div class="form-text mt-2">${escapeHtml(t('ui.saleSailWidgets.checklistSaveHint'))}</div>
     </div>`,
-    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-      ${item.done && typeof onReopen === 'function' ? '<button type="button" class="btn btn-outline-warning" data-sale-sail-checklist-modal-reopen><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reopen step</button>' : ''}
-      <button type="button" class="btn btn-primary" data-sale-sail-checklist-modal-save><i class="bi bi-save me-1" aria-hidden="true"></i>Save step</button>`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.routing.close'))}</button>
+      ${item.done && typeof onReopen === 'function' ? `<button type="button" class="btn btn-outline-warning" data-sale-sail-checklist-modal-reopen><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.reopenStepButton'))}</button>` : ''}
+      <button type="button" class="btn btn-primary" data-sale-sail-checklist-modal-save><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.saveStepButton'))}</button>`,
   });
   const saveBtn = controller.el.querySelector('[data-sale-sail-checklist-modal-save]');
   saveBtn?.addEventListener('click', async () => {
@@ -624,7 +624,7 @@ export function openChecklistStepModal({ item, attrs = '', onSave, onReopen = nu
       controller.hide();
     } catch (error) {
       saveBtn.disabled = false;
-      showError(error, 'Checklist step not saved');
+      showError(error, t('ui.saleSailWidgets.checklistStepNotSavedTitle'));
     }
   });
   controller.el.querySelector('[data-sale-sail-checklist-modal-reopen]')?.addEventListener('click', async (event) => {
@@ -635,7 +635,7 @@ export function openChecklistStepModal({ item, attrs = '', onSave, onReopen = nu
       controller.hide();
     } catch (error) {
       btn.disabled = false;
-      showError(error, 'Checklist step not reopened');
+      showError(error, t('ui.saleSailWidgets.checklistStepNotReopenedTitle'));
     }
   });
   controller.show();
@@ -643,7 +643,7 @@ export function openChecklistStepModal({ item, attrs = '', onSave, onReopen = nu
 
 export function activitiesHtml(activities, { showLinks = true } = {}) {
   if (!Array.isArray(activities) || !activities.length) {
-    return renderEmptyState({ icon: "bi-inbox", contentHtml: "No activities logged yet." });
+    return renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('ui.saleSailWidgets.noActivitiesYet')) });
   }
   return `<div class="list-group list-group-flush" data-sale-sail-activities>${activities.map((activity) => {
     const icon = ACTIVITY_ICONS[activity.type] || 'bi-journal-text';
@@ -657,16 +657,16 @@ export function activitiesHtml(activities, { showLinks = true } = {}) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             ${renderChip({ contentHtml: `<i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}` })}
             ${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}
-            ${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}
-            ${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}
+            ${activity.done ? badge(t('domain.workItem.status.done'), 'success', 'bi-check2') : badge(t('domain.improvement.action.open'), 'warning', 'bi-hourglass')}
+            ${activity.source === 'inbound_email' ? badge(t('domain.saleSail.source.inbound_email'), 'info', 'bi-envelope-arrow-down') : ''}
           </div>
           <div class="fw-semibold">${escapeHtml(activity.subject)}</div>
           ${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}
-          <div class="small text-body-secondary mt-1">${safeDate(activity.createdAt, true)}${linked ? ` · ${linked}` : ''}${activity.dueAt ? ` · Due ${safeDate(activity.dueAt)}` : ''}${activity.completedAt ? ` · Completed ${safeDate(activity.completedAt, true)}` : ''}</div>
+          <div class="small text-body-secondary mt-1">${safeDate(activity.createdAt, true)}${linked ? ` · ${linked}` : ''}${activity.dueAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.activityDueInline', { date: safeDate(activity.dueAt) }))}` : ''}${activity.completedAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.activityCompletedInline', { date: safeDate(activity.completedAt, true) }))}` : ''}</div>
         </div>
         <div class="d-flex flex-wrap gap-1 align-items-start">
-          ${!activity.done ? `<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-complete-activity="${escapeHtml(activity.id)}" title="Mark complete"><i class="bi bi-check2" aria-hidden="true"></i></button>` : ''}
-          ${store.can('app:sale_sail:manage') ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-activity="${escapeHtml(activity.id)}" title="Delete activity"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}
+          ${!activity.done ? `<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-complete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('ui.saleSailWidgets.markCompleteTitle'))}"><i class="bi bi-check2" aria-hidden="true"></i></button>` : ''}
+          ${store.can('app:sale_sail:manage') ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('ui.saleSailWidgets.deleteActivityTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}
         </div>
       </div>
     </article>`;
@@ -690,47 +690,47 @@ export function offerPermissions(offer, canManage = false) {
   };
 }
 
-export function offersCardHtml(offers, { canManage = false, canApprove = false, leadId = '', opportunityId = '', heading = 'Offers & price history', showNew = true } = {}) {
+export function offersCardHtml(offers, { canManage = false, canApprove = false, leadId = '', opportunityId = '', heading = t('ui.saleSailWidgets.offersHeadingDefault'), showNew = true } = {}) {
   const items = Array.isArray(offers) ? offers : [];
   const latest = items[0] || null;
   const list = items.map((offer) => {
     const perms = offerPermissions(offer, canManage);
     const status = String(offer.status || 'draft');
     const actions = [];
-    if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-submit-offer="${escapeHtml(offer.id)}" title="Submit for manager approval"><i class="bi bi-send-check me-1" aria-hidden="true"></i>Submit for approval</button>`);
-    if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success btn-sm" data-sale-sail-approve-offer="${escapeHtml(offer.id)}" title="Approve offer"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Approve</button>`);
-    if (perms.canRequestChanges) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-request-changes-offer="${escapeHtml(offer.id)}" title="Request changes"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Request changes</button>`);
-    if (perms.canSendOffer) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-send-offer="${escapeHtml(offer.id)}" title="Email this approved offer to the customer"><i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>Send offer</button>`);
-    if (perms.canMarkAccepted) actions.push(`<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-offer-status="accepted" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Mark accepted</button>`);
-    if (perms.canMarkDeclined) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-offer-status="declined" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Mark declined</button>`);
-    if (perms.canSupersede) actions.push(`<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-status="superseded" data-sale-sail-offer-id="${escapeHtml(offer.id)}">Supersede</button>`);
-    if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-offer="${escapeHtml(offer.id)}" title="Edit offer" aria-label="Edit offer ${escapeHtml(offer.title || '')}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`);
-    if (perms.canDelete) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-offer="${escapeHtml(offer.id)}" title="Delete offer" aria-label="Delete offer ${escapeHtml(offer.title || '')}"><i class="bi bi-trash3" aria-hidden="true"></i></button>`);
+    if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-submit-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.submitForApprovalTitle'))}"><i class="bi bi-send-check me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.submitForApprovalButton'))}</button>`);
+    if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success btn-sm" data-sale-sail-approve-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.approveOfferTitle'))}"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.approveButton'))}</button>`);
+    if (perms.canRequestChanges) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-request-changes-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.requestChanges'))}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.requestChanges'))}</button>`);
+    if (perms.canSendOffer) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-send-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.sendOfferTooltip'))}"><i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.sendOfferButton'))}</button>`);
+    if (perms.canMarkAccepted) actions.push(`<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-offer-status="accepted" data-sale-sail-offer-id="${escapeHtml(offer.id)}">${escapeHtml(t('ui.saleSailWidgets.markAcceptedButton'))}</button>`);
+    if (perms.canMarkDeclined) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-offer-status="declined" data-sale-sail-offer-id="${escapeHtml(offer.id)}">${escapeHtml(t('ui.saleSailWidgets.markDeclinedButton'))}</button>`);
+    if (perms.canSupersede) actions.push(`<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-status="superseded" data-sale-sail-offer-id="${escapeHtml(offer.id)}">${escapeHtml(t('ui.saleSailWidgets.supersedeButton'))}</button>`);
+    if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.editOfferTitle'))}" aria-label="${escapeHtml(t('ui.saleSailWidgets.editOfferAria', { title: offer.title || '' }))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`);
+    if (perms.canDelete) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.deleteOfferTitle'))}" aria-label="${escapeHtml(t('ui.saleSailWidgets.deleteOfferAria', { title: offer.title || '' }))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>`);
     const approvalBits = [];
-    if (offer.submittedByName) approvalBits.push(`Submitted by ${escapeHtml(offer.submittedByName)}${offer.submittedAt ? ` · ${safeDate(offer.submittedAt, true)}` : ''}`);
-    if (offer.decidedByName) approvalBits.push(`${status === 'changes_requested' ? 'Changes requested' : 'Decided'} by ${escapeHtml(offer.decidedByName)}${offer.decidedAt ? ` · ${safeDate(offer.decidedAt, true)}` : ''}`);
-    if (offer.sentAt) approvalBits.push(`Emailed${offer.recipientEmail ? ` to ${escapeHtml(offer.recipientEmail)}` : ''}${offer.sentByName ? ` by ${escapeHtml(offer.sentByName)}` : ''} · ${safeDate(offer.sentAt, true)}`);
-    if (offer.selfApproved) approvalBits.push('Self-approved — sole eligible approver');
-    if (status === 'pending_approval' && offer.permissions?.selfApprovalSole) approvalBits.push('You are the sole eligible approver; approving your own offer will be recorded as self-approved');
-    if (status === 'pending_approval' && offer.permissions?.selfApprovalBlocked) approvalBits.push('Another eligible approver must review this offer');
+    if (offer.submittedByName) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.submittedBy', { name: offer.submittedByName }))}${offer.submittedAt ? ` · ${safeDate(offer.submittedAt, true)}` : ''}`);
+    if (offer.decidedByName) approvalBits.push(`${escapeHtml(t(status === 'changes_requested' ? 'ui.saleSailWidgets.changesRequestedBy' : 'ui.saleSailWidgets.decidedBy', { name: offer.decidedByName }))}${offer.decidedAt ? ` · ${safeDate(offer.decidedAt, true)}` : ''}`);
+    if (offer.sentAt) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.emailedSummary'))}${offer.recipientEmail ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedTo', { email: offer.recipientEmail }))}` : ''}${offer.sentByName ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedBy', { name: offer.sentByName }))}` : ''} · ${safeDate(offer.sentAt, true)}`);
+    if (offer.selfApproved) approvalBits.push(t('ui.saleSailWidgets.selfApprovedNote'));
+    if (status === 'pending_approval' && offer.permissions?.selfApprovalSole) approvalBits.push(t('ui.saleSailWidgets.soleApproverNote'));
+    if (status === 'pending_approval' && offer.permissions?.selfApprovalBlocked) approvalBits.push(t('ui.saleSailWidgets.otherApproverNote'));
     return `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-offer="${escapeHtml(offer.id)}" data-offer-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-          <span class="fw-semibold">${escapeHtml(offer.title || 'Offer')}</span>
+          <span class="fw-semibold">${escapeHtml(offer.title || t('ui.saleSailWidgets.offerFallback'))}</span>
           ${badge(saleSailOfferTypeLabel(offer.offerType), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
           ${renderDecoration(saleSailOfferStatusBadge({ status }))}
           ${offer.mailStatus ? renderDecoration(saleSailOfferMailBadge(offer.mailStatus)) : ''}
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
         <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
-        ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">Wording:</span> <span class="tt-pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
-        ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
+        ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">${escapeHtml(t('ui.saleSailWidgets.wordingLabel'))}</span> <span class="tt-pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
+        ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="${escapeHtml(t('ui.saleSailWidgets.downloadAttachmentTitle', { filename: attachment.filename || t('ui.saleSailWidgets.attachmentFallback') }))}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || t('ui.saleSailWidgets.attachmentFallback'))}</button>`).join('')}</div>` : ''}
         ${offer.notes ? `<div class="small text-body-secondary mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
-        ${offer.mailError ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mt-1 mb-0", dataAttrs: { "data-sale-sail-offer-mail-error": "" }, contentHtml: `Email delivery failed: ${escapeHtml(offer.mailError)}` }) : ''}
+        ${offer.mailError ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mt-1 mb-0", dataAttrs: { "data-sale-sail-offer-mail-error": "" }, contentHtml: escapeHtml(t('ui.saleSailWidgets.emailDeliveryFailed', { error: offer.mailError })) }) : ''}
         ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' · ')}</div>` : ''}
-        ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
-        <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.ownerId === null ? ' · Unassigned' : (offer.ownerName ? ` · Owner ${escapeHtml(offer.ownerName)}` : '')}${offer.leadId && !leadId ? ` · ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
+        ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>${escapeHtml(t('ui.saleSailWidgets.reviewNoteLabel'))}</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
+        <div class="small text-body-secondary mt-1">${escapeHtml(t('ui.saleSailWidgets.recordedAt', { date: safeDate(offer.createdAt, true) }))}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.updatedAt', { date: safeDate(offer.updatedAt, true) }))}` : ''}${offer.ownerId === null ? ` · ${escapeHtml(t('pages.problemDetail.unassigned'))}` : (offer.ownerName ? ` · ${escapeHtml(t('ui.saleSailWidgets.ownerInline', { name: offer.ownerName }))}` : '')}${offer.leadId && !leadId ? ` · ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
       </div>
       ${actions.length ? `<div class="d-flex flex-wrap gap-1 align-items-start justify-content-end">${actions.join('')}</div>` : ''}
     </div>
@@ -739,11 +739,11 @@ export function offersCardHtml(offers, { canManage = false, canApprove = false, 
   return `<div class="tt-card mb-3" data-sale-sail-offers>
     <div class="tt-card-body">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` ${renderChip({ contentHtml: `Latest ${money(latest.amount, latest.currency)}` })}` : ''}</h2>
-        ${canManage && showNew ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New offer</button>` : ''}
+        <h2 class="tt-card-title mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>${escapeHtml(heading)}${latest ? ` ${renderChip({ contentHtml: escapeHtml(t('ui.saleSailWidgets.latestOffer', { amount: money(latest.amount, latest.currency) })) })}` : ''}</h2>
+        ${canManage && showNew ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.newOfferButton'))}</button>` : ''}
       </div>
-      <p class="small text-body-secondary mb-2">Priced offers with wording and the offer PDF for this lead${opportunityId ? ' and opportunity' : ''}. Reps prepare drafts and submit them to a sales manager; approved offers stay visible as negotiation and audit history.</p>
-      ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No priced offers yet. Record an offer to track its monetary value and approval history." })}
+      <p class="small text-body-secondary mb-2">${escapeHtml(t('ui.saleSailWidgets.offersIntro', { scope: opportunityId ? t('ui.saleSailWidgets.offersScopeLeadAndOpportunity') : t('ui.saleSailWidgets.offersScopeLead') }))}</p>
+      ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('ui.saleSailWidgets.noOffersYet')) })}
     </div>
   </div>`;
 }
@@ -759,8 +759,8 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
     const offer = byId.get(btn.getAttribute('data-sale-sail-delete-offer'));
     if (!offer) return;
     confirmAndDelete({
-      title: 'Delete offer',
-      message: `Delete “${offer.title || 'price offer'}” (${offer.currency || ''} ${Number(offer.amount ?? 0).toFixed(2)}) from this price history?`,
+      title: t('ui.saleSailWidgets.deleteOfferTitle'),
+      message: t('ui.saleSailWidgets.deleteOfferConfirmMessage', { title: offer.title || t('ui.saleSailWidgets.priceOfferFallback'), currency: offer.currency || '', amount: Number(offer.amount ?? 0).toFixed(2) }),
       action: () => dataSource.deleteSaleSailOffer(offer.id),
       done: redraw,
     });
@@ -770,28 +770,28 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
     btn.disabled = true;
     try {
       await dataSource.submitSaleSailOffer(id);
-      toast('Offer submitted to a sales manager for approval.', { type: 'success', title: 'Sale Sail offers' });
+      toast(t('ui.saleSailWidgets.offerSubmittedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
       await redraw();
     } catch (error) {
       btn.disabled = false;
-      showError(error, 'Offer not submitted');
+      showError(error, t('ui.saleSailWidgets.offerNotSubmittedTitle'));
     }
   }));
   shell.contentEl.querySelectorAll('[data-sale-sail-approve-offer]').forEach((btn) => btn.addEventListener('click', () => {
     const offer = byId.get(btn.getAttribute('data-sale-sail-approve-offer'));
     if (!offer) return;
     const recipientNote = offer.recipientEmail
-      ? ` Once approved, the owner can send this offer email with its wording and PDF attachment to ${offer.recipientEmail}.`
-      : ' No contact email is set on the lead/opportunity yet — add one before sending the offer email.';
+      ? ` ${t('ui.saleSailWidgets.approveRecipientNote', { email: offer.recipientEmail })}`
+      : ` ${t('ui.saleSailWidgets.approveNoRecipientNote')}`;
     openApprovalDecisionModal({
-      title: `Approve offer — ${offer.title || 'Price offer'}`,
-      intro: `Approve ${money(offer.amount, offer.currency)} for ${offer.opportunityName || saleSailLeadLabel(offer.leadId, 'this lead')}?${recipientNote}`,
-      noteLabel: 'Approval note',
+      title: t('ui.saleSailWidgets.approveOfferDialogTitle', { title: offer.title || t('ui.saleSailWidgets.priceOfferFallback') }),
+      intro: t('ui.saleSailWidgets.approveOfferIntro', { amount: money(offer.amount, offer.currency), target: offer.opportunityName || saleSailLeadLabel(offer.leadId, t('ui.saleSailWidgets.thisLeadFallback')), note: recipientNote }),
+      noteLabel: t('ui.saleSailWidgets.approvalNoteLabel'),
       requireNote: false,
-      submitLabel: 'Approve offer',
+      submitLabel: t('ui.saleSailWidgets.approveOfferTitle'),
       onSubmit: async (note) => {
         await dataSource.approveSaleSailOffer(offer.id, { decisionNote: note });
-        toast('Offer approved.', { type: 'success', title: 'Sale Sail offers' });
+        toast(t('ui.saleSailWidgets.offerApprovedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
         await redraw();
       },
     });
@@ -800,14 +800,14 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
     const offer = byId.get(btn.getAttribute('data-sale-sail-request-changes-offer'));
     if (!offer) return;
     openApprovalDecisionModal({
-      title: `Request changes — ${offer.title || 'Price offer'}`,
-      intro: 'Return this offer to the owner with a clear change request. It becomes editable again and can be resubmitted.',
-      noteLabel: 'What needs to change?',
+      title: t('ui.saleSailWidgets.requestChangesDialogTitle', { title: offer.title || t('ui.saleSailWidgets.priceOfferFallback') }),
+      intro: t('ui.saleSailWidgets.requestChangesIntro'),
+      noteLabel: t('ui.saleSailWidgets.whatNeedsToChangeLabel'),
       requireNote: true,
-      submitLabel: 'Request changes',
+      submitLabel: t('ui.saleSailWidgets.requestChanges'),
       onSubmit: async (note) => {
         await dataSource.requestChangesSaleSailOffer(offer.id, { decisionNote: note });
-        toast('Changes requested from the offer owner.', { type: 'info', title: 'Sale Sail offers' });
+        toast(t('ui.saleSailWidgets.changesRequestedToast'), { type: 'info', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
         await redraw();
       },
     });
@@ -826,7 +826,7 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
       link.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      showError(error, 'Download failed');
+      showError(error, t('ui.saleSailWidgets.downloadFailedTitle'));
     } finally {
       button.disabled = false;
     }
@@ -837,11 +837,14 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
     btn.disabled = true;
     try {
       await dataSource.sendSaleSailOffer(offer.id);
-      toast(`Offer email queued for delivery${offer.recipientEmail ? ` to ${offer.recipientEmail}` : ''}.`, { type: 'success', title: 'Sale Sail offers' });
+      const queuedMessage = offer.recipientEmail
+        ? t('ui.saleSailWidgets.offerEmailQueuedTo', { email: offer.recipientEmail })
+        : t('ui.saleSailWidgets.offerEmailQueued');
+      toast(queuedMessage, { type: 'success', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
       await redraw();
     } catch (error) {
       btn.disabled = false;
-      showError(error, 'Offer not sent');
+      showError(error, t('ui.saleSailWidgets.offerNotSentTitle'));
     }
   }));
   shell.contentEl.querySelectorAll('[data-sale-sail-offer-status]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -851,11 +854,11 @@ export function bindOfferControls(shell, offers, { redraw, canManage = false, cr
     btn.disabled = true;
     try {
       await dataSource.updateSaleSailOffer(id, { status });
-      toast(`Offer marked ${titleCase(status)}.`, { type: 'success', title: 'Sale Sail offers' });
+      toast(t('ui.saleSailWidgets.offerMarkedStatus', { status: titleCase(status) }), { type: 'success', title: t('ui.saleSailWidgets.saleSailOffersTitle') });
       await redraw();
     } catch (error) {
       btn.disabled = false;
-      showError(error, 'Offer status not changed');
+      showError(error, t('ui.saleSailWidgets.offerStatusNotChangedTitle'));
     }
   }));
 }
@@ -884,37 +887,40 @@ export function mailMessageHtml(message, { canSend = false } = {}) {
   const perms = mailMessagePermissions(message, canSend);
   const status = String(message.status || 'draft');
   const actions = [];
-  if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-edit-draft="${escapeHtml(message.id || '')}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit draft</button>`);
-  if (perms.canSend) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-mail-send="${escapeHtml(message.id || '')}"><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>`);
-  if (perms.canRetry || (canSend && message.status === 'failed' && direction === 'outbound')) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-mail-retry="${escapeHtml(message.id || '')}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Retry delivery</button>`);
+  if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-edit-draft="${escapeHtml(message.id || '')}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.editDraftButton'))}</button>`);
+  if (perms.canSend) actions.push(`<button type="button" class="btn btn-primary btn-sm" data-sale-sail-mail-send="${escapeHtml(message.id || '')}"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.sendEmailButton'))}</button>`);
+  if (perms.canRetry || (canSend && message.status === 'failed' && direction === 'outbound')) actions.push(`<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-mail-retry="${escapeHtml(message.id || '')}"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.retryDeliveryButton'))}</button>`);
+  const statusText = direction === 'inbound'
+    ? t('domain.saleSail.mailStatus.received')
+    : t(`domain.saleSail.mailStatus.${status === 'draft' ? 'draft' : (status === 'queued' || status === 'leased' ? 'queued' : (status === 'failed' ? 'failed' : 'sent'))}`);
   return `<article class="border rounded p-2 mb-2${direction === 'inbound' ? ' bg-body-tertiary' : ''}" data-sale-sail-mail-message="${escapeHtml(message.id || '')}" data-mail-direction="${escapeHtml(direction)}" data-mail-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
-      <div class="small"><span class="fw-semibold">${direction === 'inbound' ? 'Received' : titleCase(status === 'draft' ? 'draft' : (status === 'queued' || status === 'leased' ? 'queued' : (status === 'failed' ? 'failed' : 'sent')))}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
+      <div class="small"><span class="fw-semibold">${escapeHtml(statusText)}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
       <div class="d-flex flex-wrap align-items-center gap-1">${renderDecoration(saleSailMailStatusBadge(status))}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
     </div>
     ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
     <div class="small mb-1 tt-pre-wrap"  data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
     ${message.error ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mb-2", contentHtml: `${escapeHtml(message.error)}` }) : ''}
-    ${attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-mail-attachments>${attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
+    ${attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-mail-attachments>${attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-attachment="${escapeHtml(attachment.id || '')}" title="${escapeHtml(t('ui.saleSailWidgets.downloadAttachmentTitle', { filename: attachment.filename || t('ui.saleSailWidgets.attachmentFallback') }))}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || t('ui.saleSailWidgets.attachmentFallback'))}</button>`).join('')}</div>` : ''}
     ${actions.length ? `<div class="d-flex flex-wrap gap-1 mt-2">${actions.join('')}</div>` : ''}
   </article>`;
 }
 
 export function mailThreadsHtml(threads, { canSend = false, showLinks = false } = {}) {
   const list = Array.isArray(threads) ? threads : [];
-  if (!list.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: "No mail yet. Compose a plain-text email to start a thread." });
+  if (!list.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('ui.saleSailWidgets.noMailYet')) });
   return `<div class="d-grid gap-3" data-sale-sail-mail-thread-list>${list.map((thread) => {
     const messages = Array.isArray(thread.messages) ? thread.messages : [];
     const canCompose = thread.permissions ? Boolean(thread.permissions.canCompose) : canSend;
     return `<section class="border rounded p-2" data-sale-sail-mail-thread="${escapeHtml(thread.id || '')}">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-          <div class="fw-semibold">${escapeHtml(thread.subject || '(no subject)')}</div>
-          <div class="small text-body-secondary">${escapeHtml(String(messages.length))} message${messages.length === 1 ? '' : 's'}${thread.lastMessageAt ? ` · last ${safeDate(thread.lastMessageAt, true)}` : ''}${thread.ownerName ? ` · ${escapeHtml(thread.ownerName)}` : (thread.ownerId === null ? ' · Unassigned' : '')}</div>
+          <div class="fw-semibold">${escapeHtml(thread.subject || t('ui.saleSailWidgets.noSubjectFallback'))}</div>
+          <div class="small text-body-secondary">${escapeHtml(t(messages.length === 1 ? 'ui.saleSailWidgets.threadMessageCountOne' : 'ui.saleSailWidgets.threadMessageCountMany', { count: String(messages.length) }))}${thread.lastMessageAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.threadLastMessageInline', { date: safeDate(thread.lastMessageAt, true) }))}` : ''}${thread.ownerName ? ` · ${escapeHtml(thread.ownerName)}` : (thread.ownerId === null ? ` · ${escapeHtml(t('pages.problemDetail.unassigned'))}` : '')}</div>
         </div>
-        ${canCompose ? `<div class="d-flex flex-wrap gap-1"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-reply="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-reply me-1" aria-hidden="true"></i>Reply</button><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-forward="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-forward me-1" aria-hidden="true"></i>Forward</button></div>` : ''}
+        ${canCompose ? `<div class="d-flex flex-wrap gap-1"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-reply="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.replyButton'))}</button><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-forward="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-forward me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.forwardButton'))}</button></div>` : ''}
       </div>
-      ${messages.map((message) => mailMessageHtml(message, { canSend })).join('') || '<div class="small text-body-secondary">No messages in this thread.</div>'}
+      ${messages.map((message) => mailMessageHtml(message, { canSend })).join('') || `<div class="small text-body-secondary">${escapeHtml(t('ui.saleSailWidgets.noThreadMessages'))}</div>`}
     </section>`;
   }).join('')}</div>`;
 }
@@ -925,22 +931,23 @@ export function mailComposeHtml({ lead = null, thread = null, replyMessage = nul
   const toDefault = draft ? (Array.isArray(draft.toEmails) ? draft.toEmails.join(', ') : '') : (mode === 'new' ? (lead?.email || lead?.contact?.email || '') : (replyMessage?.direction === 'inbound' ? (replyMessage.fromEmail || '') : (lead?.email || '')));
   const ccDefault = draft && Array.isArray(draft.ccEmails) ? draft.ccEmails.join(', ') : '';
   const subjectSource = thread?.subject || replyMessage?.subject || '';
-  const subject = draft ? (draft.subject || '') : (prefillSubject !== '' ? prefillSubject : (mode === 'reply' ? `Re: ${subjectSource.replace(/^(re:\s*)+/i, '')}` : (mode === 'forward' ? `Fwd: ${subjectSource}` : '')));
-  const bodyDefault = draft ? (draft.bodyText || '') : (prefillBody !== '' ? prefillBody : (mode === 'forward' && replyMessage ? `\n\n---------- Forwarded message ----------\nFrom: ${replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail}\nSubject: ${replyMessage.subject || ''}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\nOn ${formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone())}, ${replyMessage.fromEmail || ''} wrote:\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : '')));
+  const subject = draft ? (draft.subject || '') : (prefillSubject !== '' ? prefillSubject : (mode === 'reply' ? `${t('ui.saleSailWidgets.replySubjectPrefix')}${subjectSource.replace(/^(re:\s*)+/i, '')}` : (mode === 'forward' ? `${t('ui.saleSailWidgets.forwardSubjectPrefix')}${subjectSource}` : '')));
+  const forwardFrom = replyMessage ? (replyMessage.fromName ? `${replyMessage.fromName} <${replyMessage.fromEmail}>` : replyMessage.fromEmail) : '';
+  const bodyDefault = draft ? (draft.bodyText || '') : (prefillBody !== '' ? prefillBody : (mode === 'forward' && replyMessage ? `\n\n${t('ui.saleSailWidgets.forwardHeader')}\n${t('ui.saleSailWidgets.forwardFrom', { from: forwardFrom })}\n${t('ui.saleSailWidgets.forwardSubject', { subject: replyMessage.subject || '' })}\n\n${normaliseMultiline(replyMessage.bodyText || '')}` : (mode === 'reply' && replyMessage ? `\n\n${t('ui.saleSailWidgets.replyAttribution', { date: formatDateTime(replyMessage.createdAt || replyMessage.receivedAt || '', browserTimeZone()), email: replyMessage.fromEmail || '' })}\n${normaliseMultiline(replyMessage.bodyText || '').split('\n').map((line) => `> ${line}`).join('\n')}` : '')));
   const existingAttachments = draft && Array.isArray(draft.attachments) ? draft.attachments : [];
   const meEmail = String(store.state.user?.email || '').trim();
   return `<div data-sale-sail-mail-compose>
-    <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked. Sending queues the message through your shared mail account and external mail agent.</p>
-    ${accounts.length ? '' : renderAlert({ tone: "warning", icon: null, role: "alert", contentHtml: "No enabled outbound mail account is configured. Add one under <a href=\"#/admin/mail\">Administration \u2192 Mail accounts</a> or set the default under <a href=\"#/admin/sale-sail/mail\">Sale Sail mail</a>." })}
+    <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.composeIntro'))}</p>
+    ${accounts.length ? '' : renderAlert({ tone: "warning", icon: null, role: "alert", contentHtml: t('ui.saleSailWidgets.noOutboundAccountAlert') })}
     <form data-sale-sail-mail-compose-form novalidate>
       <div class="row g-2">
-        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">From account</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">First outbound account</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
-        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-to">To</label><input class="form-control" id="sale-sail-mail-to" data-sale-sail-mail-to value="${escapeHtml(toDefault)}" placeholder="name@example.com" required></div>
-        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">Cc <span class="text-body-secondary fw-normal">(optional)</span></label>
-          <div class="input-group"><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc value="${escapeHtml(ccDefault)}" placeholder="colleague@example.com">${meEmail ? `<button type="button" class="btn btn-outline-secondary" data-sale-sail-mail-cc-me data-cc-me-email="${escapeHtml(meEmail)}" title="Add ${escapeHtml(meEmail)} to Cc" aria-pressed="false"><i class="bi bi-person-check me-1" aria-hidden="true"></i>CC me</button>` : ''}</div></div>
-        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-subject">Subject</label><input class="form-control" id="sale-sail-mail-subject" data-sale-sail-mail-subject value="${escapeHtml(subject)}" maxlength="200"></div>
-        <div class="col-12"><label class="form-label small" for="sale-sail-mail-body">Message (plain text)</label><textarea class="form-control font-monospace" id="sale-sail-mail-body" data-sale-sail-mail-body rows="9" maxlength="100000">${escapeHtml(normaliseMultiline(bodyDefault).replace(/^\n+/, ''))}</textarea></div>
-        <div class="col-12"><label class="form-label small" for="sale-sail-mail-files">Attachments <span class="text-body-secondary fw-normal">(optional)</span></label><input class="form-control form-control-sm" type="file" id="sale-sail-mail-files" data-sale-sail-mail-files multiple>${existingAttachments.length ? `<div class="small text-body-secondary mt-1">Existing attachments: ${existingAttachments.map((a) => escapeHtml(a.filename || 'attachment')).join(', ')}</div>` : ''}<div class="form-text">Allowed: PDF, images, text/CSV/JSON, Office documents and ZIP. Files are checked for type and integrity.</div></div>
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">${escapeHtml(t('ui.saleSailWidgets.fromAccountLabel'))}</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">${escapeHtml(t('ui.saleSailWidgets.firstOutboundAccountOption'))}</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
+        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-to">${escapeHtml(t('ui.saleSailWidgets.toLabel'))}</label><input class="form-control" id="sale-sail-mail-to" data-sale-sail-mail-to value="${escapeHtml(toDefault)}" placeholder="name@example.com" required></div>
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">${escapeHtml(t('ui.saleSailWidgets.ccLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('ui.saleSailWidgets.optional'))}</span></label>
+          <div class="input-group"><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc value="${escapeHtml(ccDefault)}" placeholder="colleague@example.com">${meEmail ? `<button type="button" class="btn btn-outline-secondary" data-sale-sail-mail-cc-me data-cc-me-email="${escapeHtml(meEmail)}" title="${escapeHtml(t('ui.saleSailWidgets.addToCcTitle', { email: meEmail }))}" aria-pressed="false"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.ccMeButton'))}</button>` : ''}</div></div>
+        <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-subject">${escapeHtml(t('ui.saleSailWidgets.subjectLabel'))}</label><input class="form-control" id="sale-sail-mail-subject" data-sale-sail-mail-subject value="${escapeHtml(subject)}" maxlength="200"></div>
+        <div class="col-12"><label class="form-label small" for="sale-sail-mail-body">${escapeHtml(t('ui.saleSailWidgets.messagePlainTextLabel'))}</label><textarea class="form-control font-monospace" id="sale-sail-mail-body" data-sale-sail-mail-body rows="9" maxlength="100000">${escapeHtml(normaliseMultiline(bodyDefault).replace(/^\n+/, ''))}</textarea></div>
+        <div class="col-12"><label class="form-label small" for="sale-sail-mail-files">${escapeHtml(t('ui.saleSailWidgets.attachmentsLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('ui.saleSailWidgets.optional'))}</span></label><input class="form-control form-control-sm" type="file" id="sale-sail-mail-files" data-sale-sail-mail-files multiple>${existingAttachments.length ? `<div class="small text-body-secondary mt-1">${escapeHtml(t('ui.saleSailWidgets.existingAttachments', { files: existingAttachments.map((a) => a.filename || t('ui.saleSailWidgets.attachmentFallback')).join(', ') }))}</div>` : ''}<div class="form-text">${escapeHtml(t('ui.saleSailWidgets.attachmentsHelp'))}</div></div>
       </div>
       <div class="small text-danger mt-2 d-none" data-sale-sail-mail-compose-error role="alert"></div>
     </form>
@@ -948,14 +955,16 @@ export function mailComposeHtml({ lead = null, thread = null, replyMessage = nul
 }
 
 export function openMailComposeModal({ lead = null, thread = null, replyMessage = null, mode = 'new', settings = {}, draft = null, prefillSubject = '', prefillBody = '', opportunityId = '', onSent = null } = {}) {
-  const title = draft ? 'Edit email draft' : (mode === 'reply' ? 'Reply (plain text)' : (mode === 'forward' ? 'Forward (plain text)' : 'Compose email'));
-  const primary = '<button type="button" class="btn btn-primary" data-sale-sail-mail-send><i class="bi bi-send me-1" aria-hidden="true"></i>Send email</button>';
+  const title = draft
+    ? t('ui.saleSailWidgets.editDraftDialogTitle')
+    : (mode === 'reply' ? t('ui.saleSailWidgets.replyDialogTitle') : (mode === 'forward' ? t('ui.saleSailWidgets.forwardDialogTitle') : t('ui.saleSailWidgets.composeEmailDialogTitle')));
+  const primary = `<button type="button" class="btn btn-primary" data-sale-sail-mail-send><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.sendEmailButton'))}</button>`;
   const controller = openModal({
     title,
     size: 'modal-lg',
     scrollable: true,
     bodyHtml: mailComposeHtml({ lead, thread, replyMessage, mode, settings, draft, prefillSubject, prefillBody }),
-    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-outline-primary" data-sale-sail-mail-save-draft><i class="bi bi-save me-1" aria-hidden="true"></i>Save draft</button>${primary}`,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.problemDetail.actionCancel'))}</button><button type="button" class="btn btn-outline-primary" data-sale-sail-mail-save-draft><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.saveDraftButton'))}</button>${primary}`,
   });
   const errorEl = controller.el.querySelector('[data-sale-sail-mail-compose-error]');
   const ccInput = controller.el.querySelector('[data-sale-sail-mail-cc]');
@@ -992,10 +1001,10 @@ export function openMailComposeModal({ lead = null, thread = null, replyMessage 
   });
   const run = async (action, button) => {
     const payload = gather();
-    if (action !== 'draft' && !payload.toEmails.length) { showError('Enter at least one recipient email address.'); return; }
-    if (action !== 'draft' && !payload.bodyText.trim()) { showError('Enter the plain-text message body.'); return; }
+    if (action !== 'draft' && !payload.toEmails.length) { showError(t('ui.saleSailWidgets.recipientRequiredError')); return; }
+    if (action !== 'draft' && !payload.bodyText.trim()) { showError(t('ui.saleSailWidgets.bodyRequiredError')); return; }
     const original = button.innerHTML;
-    if (button) { button.disabled = true; button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Working…'; }
+    if (button) { button.disabled = true; button.innerHTML = `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('ui.saleSailWidgets.working'))}`; }
     try {
       const fields = {
         accountId: payload.accountId,
@@ -1019,9 +1028,9 @@ export function openMailComposeModal({ lead = null, thread = null, replyMessage 
       }
       if (action === 'send') {
         await dataSource.sendSaleSailMailMessage(saved.id);
-        toast('Email queued for delivery.', { type: 'success', title: 'Sale Sail mail' });
+        toast(t('ui.saleSailWidgets.emailQueuedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailMailTitle') });
       } else {
-        toast('Draft saved.', { type: 'success', title: 'Sale Sail mail' });
+        toast(t('ui.saleSailWidgets.draftSavedToast'), { type: 'success', title: t('ui.saleSailWidgets.saleSailMailTitle') });
       }
       controller.hide();
       if (typeof onSent === 'function') await onSent();
@@ -1038,18 +1047,18 @@ export function openMailComposeModal({ lead = null, thread = null, replyMessage 
 export async function composeSaleSailMailFromLead({ lead = null, subject = '', bodyText = '', opportunityId = '', onSent = null } = {}) {
   const email = lead?.email || lead?.contact?.email || '';
   if (!email) {
-    toast('This lead has no contact email address.', { type: 'warning', title: 'Sale Sail mail' });
+    toast(t('ui.saleSailWidgets.noLeadEmailToast'), { type: 'warning', title: t('ui.saleSailWidgets.saleSailMailTitle') });
     return;
   }
   if (!store.can('app:sale_sail:mail.use') && !store.can('app:sale_sail:manage') && !store.can('app:sale_sail:mail.manage')) {
-    toast('Your role cannot compose Sale Sail mail.', { type: 'warning', title: 'Sale Sail mail' });
+    toast(t('ui.saleSailWidgets.composeNotAllowedToast'), { type: 'warning', title: t('ui.saleSailWidgets.saleSailMailTitle') });
     return;
   }
   try {
     const data = await dataSource.listSaleSailMailThreads({ leadId: lead?.id || '' });
     const settings = data?.settings || {};
     if (settings.canSend === false) {
-      toast('Mail sending is disabled for your role.', { type: 'warning', title: 'Sale Sail mail' });
+      toast(t('ui.saleSailWidgets.mailSendingDisabledToast'), { type: 'warning', title: t('ui.saleSailWidgets.saleSailMailTitle') });
       return;
     }
     openMailComposeModal({
@@ -1062,7 +1071,7 @@ export async function composeSaleSailMailFromLead({ lead = null, subject = '', b
       onSent,
     });
   } catch (error) {
-    showError(error, 'Sale Sail mail composer unavailable');
+    showError(error, t('ui.saleSailWidgets.mailComposerUnavailableTitle'));
   }
 }
 
@@ -1078,11 +1087,11 @@ export function bindMailThreadControls(root, { threads = [], settings = {}, lead
     button.disabled = true;
     try {
       await action();
-      toast(success, { type: 'success', title: 'Sale Sail mail' });
+      toast(success, { type: 'success', title: t('ui.saleSailWidgets.saleSailMailTitle') });
       if (typeof onChanged === 'function') await onChanged();
     } catch (error) {
       button.disabled = false;
-      showError(error, 'Mail action failed');
+      showError(error, t('ui.saleSailWidgets.mailActionFailedTitle'));
     }
   };
   root.querySelectorAll('[data-sale-sail-mail-compose]').forEach((button) => button.addEventListener('click', () => {
@@ -1109,11 +1118,11 @@ export function bindMailThreadControls(root, { threads = [], settings = {}, lead
   }));
   root.querySelectorAll('[data-sale-sail-mail-send]').forEach((button) => button.addEventListener('click', () => {
     const id = button.getAttribute('data-sale-sail-mail-send');
-    void messageAction(button, () => dataSource.sendSaleSailMailMessage(id), 'Email queued for delivery.');
+    void messageAction(button, () => dataSource.sendSaleSailMailMessage(id), t('ui.saleSailWidgets.emailQueuedToast'));
   }));
   root.querySelectorAll('[data-sale-sail-mail-retry]').forEach((button) => button.addEventListener('click', () => {
     const id = button.getAttribute('data-sale-sail-mail-retry');
-    void messageAction(button, () => dataSource.retrySaleSailMailMessage(id), 'Email queued for delivery.');
+    void messageAction(button, () => dataSource.retrySaleSailMailMessage(id), t('ui.saleSailWidgets.emailQueuedToast'));
   }));
   root.querySelectorAll('[data-sale-sail-mail-attachment]').forEach((button) => button.addEventListener('click', async () => {
     button.disabled = true;
@@ -1129,7 +1138,7 @@ export function bindMailThreadControls(root, { threads = [], settings = {}, lead
       link.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      showError(error, 'Download failed');
+      showError(error, t('ui.saleSailWidgets.downloadFailedTitle'));
     } finally {
       button.disabled = false;
     }
@@ -1146,15 +1155,15 @@ export async function hydrateLeadMailCard(shell, lead, canSend) {
     const settings = data?.settings || {};
     const canCompose = canSend && settings.canSend !== false;
     host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2>
-        ${canCompose ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : ''}
+        <h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.emailThreadsTitle'))}</h2>
+        ${canCompose ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.composeEmailButton'))}</button>` : ''}
       </div>
-      <div class="small text-body-secondary mb-2">Plain-text messages, protected attachments and delivery status are stored in Sale Sail; delivery runs through the external mail agent.</div>
+      <div class="small text-body-secondary mb-2">${escapeHtml(t('ui.saleSailWidgets.leadMailCardIntro'))}</div>
       ${mailThreadsHtml(threads, { canSend: canCompose })}`;
     bindMailThreadControls(host, { threads, settings, lead, onChanged: () => hydrateLeadMailCard(shell, lead, canSend) });
   } catch (error) {
     if (!host.isConnected) return;
-    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2></div>${renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `Sale Sail mail is unavailable: ${escapeHtml(errorMessage(error))}` })}`;
+    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.emailThreadsTitle'))}</h2></div>${renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('ui.saleSailWidgets.mailUnavailableDetail', { error: errorMessage(error) })) })}`;
   }
 }
 
@@ -1165,27 +1174,34 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '' }) 
   const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
   const draw = async () => {
     shell.setHeader({
-      title: 'Mail',
-      subtitle: 'Plain-text CRM email threads, delivery status and protected attachments',
-      actionsHtml: canUse ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose-global><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Compose email</button>' : '',
+      title: t('ui.saleSailWidgets.mailTitle'),
+      subtitle: t('ui.saleSailWidgets.mailSubtitle'),
+      actionsHtml: canUse ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-compose-global><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.composeEmailButton'))}</button>` : '',
     });
     let data;
     try {
       data = await dataSource.listSaleSailMailThreads({ status: state.status || '', ownerId: state.ownerId || '' });
     } catch (error) {
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Sale Sail mail unavailable');
+      shell.contentEl.innerHTML = pageErrorHtml(error, t('ui.saleSailWidgets.mailUnavailableTitle'));
       return;
     }
     const threads = Array.isArray(data?.items) ? data.items : [];
     const settings = data?.settings || {};
-    const statusOptions = [['', 'All statuses'], ['draft', 'Drafts'], ['queued', 'Queued'], ['sent', 'Sent'], ['failed', 'Failed'], ['received', 'Received']];
+    const statusOptions = [
+      ['', t('pages.tickets.allStatuses')],
+      ['draft', t('ui.saleSailWidgets.statusDrafts')],
+      ['queued', t('domain.saleSail.mailStatus.queued')],
+      ['sent', t('domain.saleSail.mailStatus.sent')],
+      ['failed', t('domain.saleSail.mailStatus.failed')],
+      ['received', t('domain.saleSail.mailStatus.received')],
+    ];
     shell.contentEl.innerHTML = `<div data-sale-sail-mailbox>
-      ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Reps send their own drafts directly; offers use the separate approvals queue. ${canApproveOffers ? '<a href="#/sale-sail/approvals">Open offer approvals</a>.' : ''} Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>` })}
+      ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>${escapeHtml(t('ui.saleSailWidgets.mailboxIntroLead'))}</strong> ${escapeHtml(t('ui.saleSailWidgets.mailboxIntroBody'))} ${canApproveOffers ? `<a href="#/sale-sail/approvals">${escapeHtml(t('ui.saleSailWidgets.mailboxOpenApprovals'))}</a>.` : ''} ${t('ui.saleSailWidgets.mailboxAdminSettings')}</div>` })}
       <div class="tt-card mb-3"><div class="tt-card-body py-2"><div class="d-flex flex-wrap gap-2 align-items-center">
-        <label class="small text-body-secondary" for="sale-sail-mail-status-filter">Status</label>
-        <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter class="form-select form-select-sm tt-max-w-200">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
-        <label class="small text-body-secondary" for="sale-sail-mail-owner-filter">Owner</label>
-        <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter class="tt-max-w-220"><option value="">All visible mail</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My mail</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
+        <label class="small text-body-secondary" for="sale-sail-mail-status-filter">${escapeHtml(t('pages.i18n.status'))}</label>
+        <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter class="form-select form-select-sm tt-max-w-200">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+        <label class="small text-body-secondary" for="sale-sail-mail-owner-filter">${escapeHtml(t('pages.problemDetail.owner'))}</label>
+        <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter class="tt-max-w-220"><option value="">${escapeHtml(t('ui.saleSailWidgets.allVisibleMailOption'))}</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>${escapeHtml(t('ui.saleSailWidgets.myMailOption'))}</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.problemDetail.unassigned'))}</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
       </div></div></div>
       <div class="tt-card"><div class="tt-card-body">
         ${mailThreadsHtml(threads, { canSend: canUse && settings.canSend !== false, showLinks: true })}
@@ -1203,32 +1219,33 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '' }) 
 }
 
 export function quickActivityDefaults(lead, type, opportunityId = '') {
-  const company = lead.companyName || lead.company?.name || 'Company';
-  const contact = lead.contactName || lead.contact?.name || 'contact';
-  const interest = lead.interest || 'their needs';
+  const company = lead.companyName || lead.company?.name || t('ui.saleSailWidgets.companyFallback');
+  const contact = lead.contactName || lead.contact?.name || t('ui.saleSailWidgets.contactFallbackLower');
+  const interest = lead.interest || t('ui.saleSailWidgets.theirNeedsFallback');
+  const email = lead.email || lead.contact?.email || '';
   const subjects = {
-    info_email: `Information email — ${company}`,
-    info_package: `Information package — ${company}`,
-    offering: `Offering — ${company}`,
-    follow_up: `Follow-up — ${contact}`,
-    recap: `Recap — ${company}`,
-    transfer: `Transfer lead — ${company}`,
-    call: `Call — ${contact}`,
+    info_email: t('ui.saleSailWidgets.quickInfoEmailSubject', { company }),
+    info_package: t('ui.saleSailWidgets.quickInfoPackageSubject', { company }),
+    offering: t('ui.saleSailWidgets.quickOfferingSubject', { company }),
+    follow_up: t('ui.saleSailWidgets.quickFollowUpSubject', { contact }),
+    recap: t('ui.saleSailWidgets.quickRecapSubject', { company }),
+    transfer: t('ui.saleSailWidgets.quickTransferSubject', { company }),
+    call: t('ui.saleSailWidgets.quickCallSubject', { contact }),
   };
   const bodies = {
-    info_email: `Send an information pack to ${contact} (${lead.email || lead.contact?.email || ''}) about ${interest}.`,
-    info_package: `Send the campaign information package to ${contact} (${lead.email || lead.contact?.email || ''}) about ${interest}.`,
-    offering: `Prepare and send an offering for ${company} based on ${interest}.`,
-    follow_up: `Follow up with ${contact} at the agreed time.`,
-    recap: `Send a recap email to ${contact} covering what was discussed and the agreed next action.`,
-    transfer: `Transfer this lead to a coworker / queue because it is out of scope or better owned elsewhere.`,
+    info_email: t('ui.saleSailWidgets.quickInfoEmailBody', { contact, email, interest }),
+    info_package: t('ui.saleSailWidgets.quickInfoPackageBody', { contact, email, interest }),
+    offering: t('ui.saleSailWidgets.quickOfferingBody', { company, interest }),
+    follow_up: t('ui.saleSailWidgets.quickFollowUpBody', { contact }),
+    recap: t('ui.saleSailWidgets.quickRecapBody', { contact }),
+    transfer: t('ui.saleSailWidgets.quickTransferBody'),
     call: '',
   };
   const campaignTemplateBody = type === 'info_package' && lead.campaign?.infoPackageBody ? lead.campaign.infoPackageBody : '';
   const campaignTemplateSubject = type === 'info_package' && lead.campaign?.infoPackageSubject ? lead.campaign.infoPackageSubject : '';
   const template = saleSailTemplates().find((tpl) => tpl.type === type || (type === 'info_package' && tpl.id === 'info_package'));
   const body = campaignTemplateBody ? mergeTemplate(campaignTemplateBody, lead) : (template?.body ? mergeTemplate(template.body, lead) : (bodies[type] || ''));
-  const subject = campaignTemplateSubject ? mergeTemplate(campaignTemplateSubject, lead) : (subjects[type] || `Activity — ${company}`);
+  const subject = campaignTemplateSubject ? mergeTemplate(campaignTemplateSubject, lead) : (subjects[type] || t('ui.saleSailWidgets.quickActivitySubject', { company }));
   return {
     leadId: lead.id || '', opportunityId: opportunityId || '',
     type: type === 'follow_up' ? 'follow_up' : type,
@@ -1246,16 +1263,40 @@ export function offeringTemplateBody(lead) {
 export function recapTemplatePreset(lead) {
   const template = saleSailTemplates().find((tpl) => tpl.id === 'recap');
   return {
-    subject: template?.subject ? mergeTemplate(template.subject, lead) : `Recap — ${lead.companyName || 'call'}`,
+    subject: template?.subject ? mergeTemplate(template.subject, lead) : t('ui.saleSailWidgets.recapPresetSubject', { company: lead.companyName || t('ui.saleSailWidgets.callFallbackLower') }),
     bodyText: template?.body ? mergeTemplate(template.body, lead) : '',
   };
 }
 
 export const DEFAULT_SALE_SAIL_TEMPLATES = [
-  { id: 'info_package', type: 'info_package', label: 'Info package', subject: 'Information for {{company}}', body: 'Hi {{firstName}},\n\nThanks for your time on the call. As discussed, here is a short overview of how we help teams like {{company}} with {{interest}}.\n\nWould it be worth a 20-minute follow-up to walk through the fit?\n\nBest regards,\n{{rep}}' },
-  { id: 'offering', type: 'offering', label: 'Offering', subject: 'Offering for {{company}}', body: 'Hi {{firstName}},\n\nBased on your priorities around {{interest}}, here is the proposed offering for {{company}}.\n\nNext step: {{nextStep}}\n\nLet me know if anything needs adjusting before we confirm.\n\nBest regards,\n{{rep}}' },
-  { id: 'follow_up', type: 'follow_up', label: 'Follow-up', subject: 'Following up — {{company}}', body: 'Hi {{firstName}},\n\nJust following up on our conversation about {{interest}}. Is there anything you need from my side to help move this forward?\n\nBest regards,\n{{rep}}' },
-  { id: 'recap', type: 'email', label: 'Call recap', subject: 'Recap — {{company}} call', body: 'Hi {{firstName}},\n\nThanks for the call. A quick recap:\n\n- Priority: {{interest}}\n- Current solution: {{currentSolution}}\n- Agreed next step: {{nextStep}}\n\nBest regards,\n{{rep}}' },
+  {
+    id: 'info_package',
+    type: 'info_package',
+    get label() { return t('ui.saleSailWidgets.defaultInfoPackageLabel'); },
+    get subject() { return t('ui.saleSailWidgets.defaultInfoPackageSubject'); },
+    get body() { return t('ui.saleSailWidgets.defaultInfoPackageBody'); },
+  },
+  {
+    id: 'offering',
+    type: 'offering',
+    get label() { return t('ui.saleSailWidgets.defaultOfferingLabel'); },
+    get subject() { return t('ui.saleSailWidgets.defaultOfferingSubject'); },
+    get body() { return t('ui.saleSailWidgets.defaultOfferingBody'); },
+  },
+  {
+    id: 'follow_up',
+    type: 'follow_up',
+    get label() { return t('domain.saleSail.action.follow_up'); },
+    get subject() { return t('ui.saleSailWidgets.defaultFollowUpSubject'); },
+    get body() { return t('ui.saleSailWidgets.defaultFollowUpBody'); },
+  },
+  {
+    id: 'recap',
+    type: 'email',
+    get label() { return t('ui.saleSailWidgets.defaultRecapLabel'); },
+    get subject() { return t('ui.saleSailWidgets.defaultRecapSubject'); },
+    get body() { return t('ui.saleSailWidgets.defaultRecapBody'); },
+  },
 ];
 
 export function saleSailTemplates() {
@@ -1265,27 +1306,27 @@ export function saleSailTemplates() {
 
 export function mergeTemplate(text, lead) {
   const contactName = String(lead.contactName || lead.contact?.name || '').trim();
-  const firstName = contactName.split(/\s+/)[0] || 'there';
+  const firstName = contactName.split(/\s+/)[0] || t('ui.saleSailWidgets.mergeThereFallback');
   const campaign = lead.campaign || {};
   const map = {
-    company: lead.companyName || lead.company?.name || 'your company',
-    contact: contactName || 'there',
-    firstName: firstName || 'there',
+    company: lead.companyName || lead.company?.name || t('ui.saleSailWidgets.mergeCompanyFallback'),
+    contact: contactName || t('ui.saleSailWidgets.mergeThereFallback'),
+    firstName: firstName || t('ui.saleSailWidgets.mergeThereFallback'),
     email: lead.email || lead.contact?.email || '',
-    interest: lead.interest || lead.notes || 'their current challenges',
-    nextStep: lead.nextStep || 'agree the next step',
-    currentSolution: lead.currentSolution || 'their current provider',
-    stakeholders: lead.stakeholders || 'key stakeholders',
-    keyPeople: lead.keyPeople || lead.stakeholders || 'the key decision makers',
+    interest: lead.interest || lead.notes || t('ui.saleSailWidgets.mergeInterestFallback'),
+    nextStep: lead.nextStep || t('ui.saleSailWidgets.mergeNextStepFallback'),
+    currentSolution: lead.currentSolution || t('ui.saleSailWidgets.mergeCurrentSolutionFallback'),
+    stakeholders: lead.stakeholders || t('ui.saleSailWidgets.mergeStakeholdersFallback'),
+    keyPeople: lead.keyPeople || lead.stakeholders || t('ui.saleSailWidgets.mergeKeyPeopleFallback'),
     callReason: lead.callReason || '',
     product: campaign.product || '',
     context: campaign.context || '',
-    budget: lead.budget || 'to confirm',
-    timeline: lead.timeline || 'to confirm',
+    budget: lead.budget || t('ui.saleSailWidgets.mergeToConfirmFallback'),
+    timeline: lead.timeline || t('ui.saleSailWidgets.mergeToConfirmFallback'),
     employees: lead.employees || '',
     annualTurnover: lead.annualTurnover || '',
     profitTrend: lead.profitTrend || '',
-    rep: store.state.user?.name || 'Sales',
+    rep: store.state.user?.name || t('ui.saleSailWidgets.mergeRepFallback'),
   };
   return normaliseMultiline(text).replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => map[key] ?? '');
 }

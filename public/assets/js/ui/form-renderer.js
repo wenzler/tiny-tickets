@@ -31,16 +31,16 @@ function hasEmptyOption(field) {
   return field.emptyOption !== undefined && field.emptyOption !== null;
 }
 function fieldAddLabel(field) {
-  return localizedText(field.addLabel, 'Add row');
+  return localizedText(field.addLabel, t('ui.formRenderer.addRow'));
 }
 function fieldKeyPlaceholder(field) {
-  return localizedText(field.keyPlaceholder, 'Field name');
+  return localizedText(field.keyPlaceholder, t('ui.formRenderer.fieldName'));
 }
 function fieldValuePlaceholder(field) {
-  return localizedText(field.valuePlaceholder, 'Value');
+  return localizedText(field.valuePlaceholder, t('ui.formRenderer.value'));
 }
 function fieldValueError(field) {
-  return localizedText(field.valueError, 'Enter a whole number for every value.');
+  return localizedText(field.valueError, t('ui.formRenderer.wholeNumber'));
 }
 function sectionTitle(section) {
   return localizedText(section.title, '');
@@ -198,14 +198,14 @@ export class FormRenderer {
     } else if (field.optionsSource === 'groups') {
       raw = (this.meta.groups || []).map((group) => ({
         value: group.id,
-        label: `${group.name}${group.active === false ? ' (inactive)' : ''}`,
+        label: `${group.name}${group.active === false ? t('ui.formRenderer.inactiveSuffix') : ''}`,
         active: group.active,
         raw: group,
       }));
     } else if (field.optionsSource === 'assignableUsers') {
       raw = (this.meta.assignableUsers || []).map((user) => ({
         value: user.id,
-        label: `${user.name}${user.active === false ? ' (inactive)' : ''}`,
+        label: `${user.name}${user.active === false ? t('ui.formRenderer.inactiveSuffix') : ''}`,
         active: user.active,
         raw: user,
       }));
@@ -229,7 +229,7 @@ export class FormRenderer {
               label = `${item.name} · ${String(item.start).slice(0, 16).replace('T', ' ')} → ${String(item.end).slice(11, 16)} UTC`;
             }
             if (!label) label = item.name ?? String(item.id ?? item.value);
-            if (item.active === false) label += ' (inactive)';
+            if (item.active === false) label += t('ui.formRenderer.inactiveSuffix');
             return {
               value: item.id ?? item.value,
               label,
@@ -278,7 +278,7 @@ export class FormRenderer {
       parts.push(`<option value="">${escapeHtml(fieldEmptyOption(field))}</option>`);
     }
     if (!options.length && !hasEmptyOption(field)) {
-      parts.push('<option value="">No options available</option>');
+      parts.push(`<option value="">${escapeHtml(t('ui.formRenderer.noOptions'))}</option>`);
     }
     options.forEach((option) => {
       const selected = String(option.value) === String(selectedValue) ? ' selected' : '';
@@ -286,7 +286,7 @@ export class FormRenderer {
     });
     if (selectedValue !== '' && selectedValue !== null && selectedValue !== undefined
       && !options.some((option) => String(option.value) === String(selectedValue))) {
-      parts.push(`<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(selectedValue)} (existing value)</option>`);
+      parts.push(`<option value="${escapeHtml(selectedValue)}" selected>${escapeHtml(t('ui.formRenderer.existingValue', { value: selectedValue }))}</option>`);
     }
     return parts.join('');
   }
@@ -316,7 +316,7 @@ export class FormRenderer {
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-assignment-rows" data-role-assignments></div>
-        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-assignment-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add scoped assignment</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-assignment-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.formRenderer.addScopedAssignment'))}</button>
         ${help}
         <div class="invalid-feedback" data-error></div>`;
       this.renderAssignmentRows(wrapper, field);
@@ -381,7 +381,7 @@ export class FormRenderer {
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</span>
         <div class="tt-check-grid" role="group" aria-label="${escapeHtml(fieldLabel(field))}" aria-describedby="${describedBy}">
-          ${items || '<span class="text-body-secondary small">No options available yet.</span>'}
+          ${items || `<span class="text-body-secondary small">${escapeHtml(t('ui.formRenderer.noOptionsYet'))}</span>`}
         </div>
         ${helpHtml}
         <div class="invalid-feedback" id="${errorId}" data-error></div>`;
@@ -479,13 +479,13 @@ export class FormRenderer {
       valueAttrs.push(`step="${escapeHtml(field.valueStep !== undefined ? field.valueStep : 1)}"`);
     }
     const keyControl = keyOptions
-      ? `<select class="form-select form-select-sm" data-kv-key aria-label="${escapeHtml(field.keyAriaLabel || 'Field name')}">${this.selectOptionsHtml({ emptyOption: field.keyEmptyOption ?? keyPlaceholder }, keyOptions, row.key ?? '')}</select>`
+      ? `<select class="form-select form-select-sm" data-kv-key aria-label="${escapeHtml(field.keyAriaLabel || t('ui.formRenderer.fieldName'))}">${this.selectOptionsHtml({ emptyOption: field.keyEmptyOption ?? keyPlaceholder }, keyOptions, row.key ?? '')}</select>`
       : `<input class="form-control form-control-sm" type="text" data-kv-key placeholder="${escapeHtml(keyPlaceholder)}" aria-label="${escapeHtml(field.keyAriaLabel || 'Field name')}" value="${escapeHtml(row.key || '')}">`;
-    const valueControl = `<input class="form-control form-control-sm" type="${numeric ? 'number' : 'text'}" data-kv-value placeholder="${escapeHtml(valuePlaceholder)}" aria-label="${escapeHtml(field.valueAriaLabel || 'Value')}" value="${escapeHtml(row.value ?? '')}"${valueAttrs.length ? ' ' + valueAttrs.join(' ') : ''}>`;
+    const valueControl = `<input class="form-control form-control-sm" type="${numeric ? 'number' : 'text'}" data-kv-value placeholder="${escapeHtml(valuePlaceholder)}" aria-label="${escapeHtml(field.valueAriaLabel || t('ui.formRenderer.value'))}" value="${escapeHtml(row.value ?? '')}"${valueAttrs.length ? ' ' + valueAttrs.join(' ') : ''}>`;
     return `<div class="tt-kv-row" data-kv-row>
       ${keyControl}
       ${valueControl}
-      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-kv-remove aria-label="Remove field" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-kv-remove aria-label="${escapeHtml(t('ui.formRenderer.removeField'))}" title="${escapeHtml(t('ui.formRenderer.remove'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
   }
 
@@ -529,7 +529,7 @@ export class FormRenderer {
       <div class="row g-2 align-items-end">
         ${(field.itemFields || []).map((sub) => this.listSubfieldHtml(sub, row[sub.name] ?? '')).join('')}
         <div class="col-auto">
-          <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-list-remove aria-label="Remove row" title="Remove row"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+          <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-list-remove aria-label="${escapeHtml(t('ui.formRenderer.removeRow'))}" title="${escapeHtml(t('ui.formRenderer.removeRow'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>`;
@@ -562,7 +562,7 @@ export class FormRenderer {
 
   assignmentScopeOptions(scopeType) {
     if (scopeType === 'queue') {
-      return (this.meta.groups || []).map((group) => ({ value: String(group.id), label: `${group.name}${group.active === false ? ' (inactive)' : ''}` }));
+      return (this.meta.groups || []).map((group) => ({ value: String(group.id), label: `${group.name}${group.active === false ? t('ui.formRenderer.inactiveSuffix') : ''}` }));
     }
     if (scopeType === 'ci') {
       const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
@@ -582,19 +582,19 @@ export class FormRenderer {
     const scopeType = ['tenant', 'queue', 'ci', 'project', 'drawer'].includes(item.scopeType) ? item.scopeType : 'tenant';
     const scopeOptions = this.assignmentScopeOptions(scopeType);
     const scopeSelect = scopeType === 'tenant'
-      ? '<select class="form-select form-select-sm" data-assignment-field="scopeId" disabled><option value="">Whole tenant</option></select>'
-      : `<select class="form-select form-select-sm" data-assignment-field="scopeId"><option value="">Select…</option>${scopeOptions.map((opt) => `<option value="${escapeHtml(opt.value)}"${String(item.scopeId || '') === opt.value ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
+      ? `<select class="form-select form-select-sm" data-assignment-field="scopeId" disabled><option value="">${escapeHtml(t('ui.formRenderer.wholeTenant'))}</option></select>`
+      : `<select class="form-select form-select-sm" data-assignment-field="scopeId"><option value="">${escapeHtml(t('ui.formRenderer.selectEllipsis'))}</option>${scopeOptions.map((opt) => `<option value="${escapeHtml(opt.value)}"${String(item.scopeId || '') === opt.value ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
     return `<div class="tt-assignment-row" data-assignment-row>
-      <select class="form-select form-select-sm" data-assignment-field="role" aria-label="Role"><option value="">Select role…</option>${roles}</select>
-      <select class="form-select form-select-sm" data-assignment-field="scopeType" aria-label="Scope type">
-        <option value="tenant"${scopeType === 'tenant' ? ' selected' : ''}>Tenant</option>
-        <option value="queue"${scopeType === 'queue' ? ' selected' : ''}>Support queue</option>
-        <option value="ci"${scopeType === 'ci' ? ' selected' : ''}>Configuration item</option>
-        <option value="project"${scopeType === 'project' ? ' selected' : ''}>Project</option>
-        <option value="drawer"${scopeType === 'drawer' ? ' selected' : ''}>Drawer</option>
+      <select class="form-select form-select-sm" data-assignment-field="role" aria-label="${escapeHtml(t('ui.formRenderer.role'))}"><option value="">${escapeHtml(t('ui.formRenderer.selectRoleEllipsis'))}</option>${roles}</select>
+      <select class="form-select form-select-sm" data-assignment-field="scopeType" aria-label="${escapeHtml(t('ui.formRenderer.scopeType'))}">
+        <option value="tenant"${scopeType === 'tenant' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.tenant'))}</option>
+        <option value="queue"${scopeType === 'queue' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.supportQueue'))}</option>
+        <option value="ci"${scopeType === 'ci' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.configurationItem'))}</option>
+        <option value="project"${scopeType === 'project' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.project'))}</option>
+        <option value="drawer"${scopeType === 'drawer' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.drawer'))}</option>
       </select>
       ${scopeSelect}
-      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-assignment-remove aria-label="Remove assignment" title="Remove assignment"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-assignment-remove aria-label="${escapeHtml(t('ui.formRenderer.removeAssignment'))}" title="${escapeHtml(t('ui.formRenderer.removeAssignment'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
   }
 
@@ -974,7 +974,7 @@ export class FormRenderer {
       if (!target) return;
       if (field.compute === 'priority') {
         const priority = this.computePriority();
-        const help = field.help || 'Derived automatically from impact, urgency and the major-incident flag.';
+        const help = fieldHelp(field) || t('ui.formRenderer.computedHelp');
         target.innerHTML = `${badge(priority.label, priority.color, priority.icon)}<div class="form-text">${escapeHtml(help)}</div>`;
       } else {
         target.textContent = '';
@@ -1039,7 +1039,7 @@ export class FormRenderer {
       if (field.type === 'role-assignments') {
         const rows = Array.isArray(value) ? value : [];
         if (rows.some((row) => !row.role || !row.scopeType || (row.scopeType !== 'tenant' && !row.scopeId))) {
-          errors[field.name] = 'Complete every role assignment row (role and scope).';
+          errors[field.name] = t('ui.formRenderer.completeRoleAssignment');
         }
         return;
       }
@@ -1051,24 +1051,24 @@ export class FormRenderer {
           const key = String(row.key ?? '').trim();
           const rawValue = row.value === null || row.value === undefined ? '' : String(row.value).trim();
           if (key === '') {
-            if (rawValue !== '') { errors[field.name] = 'Enter a name for every custom field value.'; break; }
+            if (rawValue !== '') { errors[field.name] = t('ui.formRenderer.enterNameForCustomField'); break; }
             continue;
           }
-          if (seen.has(key)) { errors[field.name] = 'Each entry key can only be used once.'; break; }
+          if (seen.has(key)) { errors[field.name] = t('ui.formRenderer.uniqueKey'); break; }
           seen.add(key);
           if (keyOptions && !keyOptions.some((option) => String(option.value) === key)) {
-            errors[field.name] = 'Select a valid option for every entry.';
+            errors[field.name] = t('ui.formRenderer.selectValidOptionEntry');
             break;
           }
           if (field.valueType === 'number') {
             const num = Number(rawValue);
             if (rawValue === '' || !Number.isFinite(num) || !Number.isInteger(num)) {
-              errors[field.name] = localizedText(field.valueError, 'Enter a whole number for every value.');
+              errors[field.name] = localizedText(field.valueError, t('ui.formRenderer.wholeNumber'));
               break;
             }
             if ((field.valueMin !== undefined && num < Number(field.valueMin))
               || (field.valueMax !== undefined && num > Number(field.valueMax))) {
-              errors[field.name] = localizedText(field.valueError, 'Enter a number within the allowed range.');
+              errors[field.name] = localizedText(field.valueError, t('ui.formRenderer.numberRange'));
               break;
             }
           }
@@ -1090,11 +1090,11 @@ export class FormRenderer {
 
       const text = String(value);
       if (field.minLength && text.length < Number(field.minLength)) {
-        errors[field.name] = `${fieldLabel(field)} must be at least ${Number(field.minLength)} characters.`;
+        errors[field.name] = t('ui.formRenderer.minLength', { field: fieldLabel(field), min: Number(field.minLength) });
         return;
       }
       if (field.maxLength && text.length > Number(field.maxLength)) {
-        errors[field.name] = `${fieldLabel(field)} must be ${Number(field.maxLength)} characters or fewer.`;
+        errors[field.name] = t('ui.formRenderer.maxLength', { field: fieldLabel(field), max: Number(field.maxLength) });
         return;
       }
       if (field.pattern) {
@@ -1105,31 +1105,31 @@ export class FormRenderer {
           pattern = null;
         }
         if (pattern && !pattern.test(text)) {
-          errors[field.name] = localizedText(field.patternMessage, `${fieldLabel(field)} has an invalid format.`);
+          errors[field.name] = localizedText(field.patternMessage, t('ui.formRenderer.invalidFormat', { field: fieldLabel(field) }));
           return;
         }
       }
       if (field.type === 'email' && !EMAIL_RE.test(text)) {
-        errors[field.name] = 'Enter a valid email address.';
+        errors[field.name] = t('ui.formRenderer.validEmail');
         return;
       }
       if (field.type === 'number') {
         const numeric = Number(text);
         if (!Number.isFinite(numeric)) {
-          errors[field.name] = `${fieldLabel(field)} must be a number.`;
+          errors[field.name] = t('ui.formRenderer.mustBeNumber', { field: fieldLabel(field) });
           return;
         }
         if (field.min !== undefined && numeric < Number(field.min)) {
-          errors[field.name] = `${fieldLabel(field)} must be ${field.min} or more.`;
+          errors[field.name] = t('ui.formRenderer.mustBeAtLeast', { field: fieldLabel(field), min: field.min });
           return;
         }
         if (field.max !== undefined && numeric > Number(field.max)) {
-          errors[field.name] = `${fieldLabel(field)} must be ${field.max} or less.`;
+          errors[field.name] = t('ui.formRenderer.mustBeAtMost', { field: fieldLabel(field), max: field.max });
           return;
         }
       }
       if (field.matchField && text !== String(this.values[field.matchField] ?? '')) {
-        errors[field.name] = localizedText(field.matchMessage, 'Values do not match.');
+        errors[field.name] = localizedText(field.matchMessage, t('ui.formRenderer.valuesDoNotMatch'));
       }
     });
 
@@ -1143,9 +1143,9 @@ export class FormRenderer {
 
   requiredMessage(field) {
     if (field.requiredMessage !== undefined) return localizedText(field.requiredMessage, '');
-    if (field.type === 'select' || field.type === 'ci-select') return `Select ${String(fieldLabel(field) || 'an option').toLowerCase()}.`;
-    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return 'Select at least one option.';
-    return `${fieldLabel(field) || 'This field'} is required.`;
+    if (field.type === 'select' || field.type === 'ci-select') return t('ui.formRenderer.selectField', { field: String(fieldLabel(field) || t('ui.formRenderer.anOption')).toLowerCase() });
+    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return t('ui.formRenderer.selectAtLeastOne');
+    return t('ui.formRenderer.fieldRequired', { field: fieldLabel(field) || t('ui.formRenderer.thisField') });
   }
 
   setErrors(errors) {
@@ -1156,11 +1156,11 @@ export class FormRenderer {
   handleError(error) {
     if (error && error.fields && typeof error.fields === 'object') {
       this.errors = { ...error.fields };
-      this.displayErrors(tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.');
+      this.displayErrors(tOptional('errors.code.validation_failed') || t('ui.formRenderer.validationSummary'));
       return;
     }
     this.errors = {};
-    this.displayErrors(error && error.message ? error.message : 'Something went wrong. Please try again.');
+    this.displayErrors(error && error.message ? error.message : t('ui.formRenderer.genericError'));
   }
 
   displayErrors(summaryMessage = null) {
@@ -1185,7 +1185,7 @@ export class FormRenderer {
     const summary = this.formEl.querySelector('[data-form-summary]');
     if (summary) {
       if (count > 0 || summaryMessage) {
-        summary.textContent = summaryMessage || tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.';
+        summary.textContent = summaryMessage || tOptional('errors.code.validation_failed') || t('ui.formRenderer.validationSummary');
         summary.classList.remove('d-none');
       } else {
         summary.textContent = '';
@@ -1208,7 +1208,7 @@ export class FormRenderer {
     if (button) {
       button.disabled = this.busy;
       button.innerHTML = this.busy
-        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(this.options.busyLabel || 'Working…')}`
+        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(this.options.busyLabel || t('ui.formRenderer.working'))}`
         : escapeHtml(this.submitLabel);
     }
     this.formEl.dispatchEvent(new CustomEvent('tt:busy', { detail: { busy: this.busy }, bubbles: true }));

@@ -12,6 +12,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { changeTypeBadge } from '../ui/decorators/changes.js';
 import { metaLabel } from '../ui/meta.js';
 import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function templateValues(template = {}) {
   return {
@@ -34,20 +35,28 @@ function templateValues(template = {}) {
   };
 }
 
-const SCHEDULE_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SCHEDULE_DAY_KEYS = [
+  'pages.changeTemplates.daySun',
+  'pages.changeTemplates.dayMon',
+  'pages.changeTemplates.dayTue',
+  'pages.changeTemplates.dayWed',
+  'pages.changeTemplates.dayThu',
+  'pages.changeTemplates.dayFri',
+  'pages.changeTemplates.daySat',
+];
 
 function formatSchedule(template = {}) {
   const day = template.scheduleDay;
   const start = template.scheduleStartTime;
   const duration = Number(template.scheduleDurationMinutes);
   if (day === null || day === undefined || !start || template.scheduleDurationMinutes === null || template.scheduleDurationMinutes === undefined) {
-    return 'No recurring window';
+    return t('pages.changeTemplates.noRecurringWindow');
   }
   const total = Number.isFinite(duration) ? Math.max(0, duration) : 0;
   const hours = Math.floor(total / 60);
   const mins = total % 60;
   const durationText = [hours > 0 ? `${hours}h` : '', mins > 0 ? `${mins}m` : ''].filter(Boolean).join(' ');
-  return `${SCHEDULE_DAYS[Number(day)] || '?'} ${start} UTC${durationText ? ` · ${durationText}` : ''}`;
+  return `${Number(day) >= 0 && Number(day) <= 6 ? t(SCHEDULE_DAY_KEYS[Number(day)]) : '?'} ${start} UTC${durationText ? ` · ${durationText}` : ''}`;
 }
 
 function templateCard(template) {
@@ -59,22 +68,22 @@ function templateCard(template) {
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <h2 class="h6 fw-bold mb-0">${escapeHtml(template.name)}</h2>
               ${renderDecoration(changeTypeBadge(template))}
-              ${template.preApproved ? badge('Pre-approved', 'success', 'bi-shield-check') : ''}
-              ${template.active === false ? badge('Inactive', 'secondary', 'bi-pause-circle') : ''}
+              ${template.preApproved ? badge(t('pages.changeTemplates.preApproved'), 'success', 'bi-shield-check') : ''}
+              ${template.active === false ? badge(t('pages.changeTemplates.inactive'), 'secondary', 'bi-pause-circle') : ''}
               ${renderChip({ contentHtml: `<i class="bi bi-clock" aria-hidden="true"></i>v${escapeHtml(String(template.version || 1))}` })}
             </div>
-            <div class="small text-body-secondary">${escapeHtml(template.description || 'No description')}</div>
+            <div class="small text-body-secondary">${escapeHtml(template.description || t('pages.routing.noDescription'))}</div>
             <div class="d-flex flex-wrap gap-2 mt-2 small">
-              ${renderChip({ contentHtml: `Risk: ${escapeHtml(metaLabel('changeRisks', template.risk, template.risk || ''))}` })}
-              ${renderChip({ contentHtml: `Impact: ${escapeHtml(metaLabel('changeImpacts', template.impact, template.impact || ''))}` })}
+              ${renderChip({ contentHtml: escapeHtml(t('pages.changeTemplates.riskChip', { value: metaLabel('changeRisks', template.risk, template.risk || '') })) })}
+              ${renderChip({ contentHtml: escapeHtml(t('pages.changeTemplates.impactChip', { value: metaLabel('changeImpacts', template.impact, template.impact || '') })) })}
               ${renderChip({ contentHtml: `${escapeHtml(metaLabel('changeCategories', template.category, template.category || ''))}` })}
               ${renderChip({ contentHtml: `<i class="bi bi-calendar-week" aria-hidden="true"></i>${escapeHtml(formatSchedule(template))}` })}
             </div>
             <div class="tt-prose tt-prose-sm mt-2">${escapeHtml(template.titleTemplate || '')}</div>
           </div>
           <div class="d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-template" data-template-id="${escapeHtml(template.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>
-            ${template.active !== false ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="deactivate-template" data-template-id="${escapeHtml(template.id)}"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Deactivate</button>` : ''}
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-template" data-template-id="${escapeHtml(template.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>
+            ${template.active !== false ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="deactivate-template" data-template-id="${escapeHtml(template.id)}"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeTemplates.deactivate'))}</button>` : ''}
           </div>
         </div>
       </div>
@@ -84,10 +93,10 @@ function templateCard(template) {
 export async function renderChangeTemplatesPage(navCtx) {
   const shell = renderShell({
     path: '/changes',
-    title: 'Change templates',
-    subtitle: 'Pre-approved standard change models and reusable prefilled plans. Applying a template snapshots its name and version on the change.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a> <a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Change calendar</a> <button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New template</button>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading change templates…</div></div>',
+    title: t('pages.changeTemplates.title'),
+    subtitle: t('pages.changeTemplates.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.title'))}</a> <a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeTemplates.changeCalendar'))}</a> <button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeTemplates.newTemplate'))}</button>`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.changeTemplates.loading'))}</div></div>`,
   });
 
   let templates = [];
@@ -97,23 +106,29 @@ export async function renderChangeTemplatesPage(navCtx) {
       templates = await dataSource.listChangeTemplates(true);
       if (!navCtx.isCurrent()) return;
       shell.contentEl.innerHTML = templates.length
-        ? `${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `<div>Placeholders <code>${'${date}'}</code>, <code>${'${service}'}</code> and <code>${'${title}'}</code> are replaced when a coordinator applies a template. Pre-approved templates apply only to <strong>standard</strong> changes and are audited as <code>change_preapproved</code>.</div>` })}
+        ? `${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `<div>${t('pages.changeTemplates.placeholdersNote', {
+            date: `<code>${escapeHtml('${date}')}</code>`,
+            service: `<code>${escapeHtml('${service}')}</code>`,
+            title: `<code>${escapeHtml('${title}')}</code>`,
+            standard: `<strong>${escapeHtml(t('pages.changeTemplates.standard'))}</strong>`,
+            audit: `<code>${escapeHtml('change_preapproved')}</code>`,
+          })}</div>` })}
            <div data-template-list>${templates.map(templateCard).join('')}</div>`
-        : `<div class="tt-card"><div class="tt-card-body">${renderEmptyState({ icon: 'bi-file-earmark-text', title: 'No change templates yet', message: 'Create a reusable model for patch windows, certificate renewals or access reviews.', actionsHtml: '<button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New template</button>' })}</div></div>`;
+        : `<div class="tt-card"><div class="tt-card-body">${renderEmptyState({ icon: 'bi-file-earmark-text', title: t('pages.changeTemplates.emptyTitle'), message: t('pages.changeTemplates.emptyMessage'), actionsHtml: `<button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeTemplates.newTemplate'))}</button>` })}</div></div>`;
     } catch (error) {
-      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load change templates');
+      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.changeTemplates.unableLoad'));
     }
   }
 
   async function openTemplateEditor(template = null) {
     try {
       const saved = await openFormModal({
-        title: template ? `Edit ${template.name}` : 'New change template',
+        title: template ? t('pages.changeTemplates.editTitle', { name: template.name }) : t('pages.changeTemplates.newTitle'),
         formName: 'change_template',
         size: 'modal-xl',
         values: templateValues(template || {}),
         context: { isCreate: !template },
-        submitLabel: template ? 'Save template' : 'Create template',
+        submitLabel: template ? t('pages.changeTemplates.saveSubmit') : t('pages.changeTemplates.createSubmit'),
         onSubmit: async (values) => {
           const payload = {
             ...values,
@@ -126,29 +141,29 @@ export async function renderChangeTemplatesPage(navCtx) {
         },
       });
       if (saved) {
-        toast(`Template “${saved.name}” v${saved.version} saved.`, { type: 'success', title: 'Template saved' });
+        toast(t('pages.changeTemplates.savedToast', { name: saved.name, version: saved.version }), { type: 'success', title: t('pages.changeTemplates.savedTitle') });
         await load();
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the template.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.changeTemplates.saveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
   async function deactivate(template) {
     const ok = await confirmDialog({
-      title: `Deactivate “${template.name}”?`,
-      message: 'Existing changes keep their template snapshot and remain valid. Coordinators will no longer be able to apply this template to new changes.',
-      confirmLabel: 'Deactivate template',
+      title: t('pages.changeTemplates.deactivateTitle', { name: template.name }),
+      message: t('pages.changeTemplates.deactivateMessage'),
+      confirmLabel: t('pages.changeTemplates.deactivateConfirm'),
       variant: 'danger',
       iconName: 'bi-slash-circle',
     });
     if (!ok) return;
     try {
       await dataSource.deactivateChangeTemplate(template.id);
-      toast(`Template “${template.name}” was deactivated.`, { type: 'success', title: 'Template deactivated' });
+      toast(t('pages.changeTemplates.deactivatedToast', { name: template.name }), { type: 'success', title: t('pages.changeTemplates.deactivatedTitle') });
       await load();
     } catch (error) {
-      toast(error.message || 'Unable to deactivate the template.', { type: 'danger', title: 'Update failed' });
+      toast(error.message || t('pages.changeTemplates.deactivateFailedMessage'), { type: 'danger', title: t('pages.changeTemplates.updateFailedTitle') });
     }
   }
 

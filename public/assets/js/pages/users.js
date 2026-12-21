@@ -13,16 +13,17 @@ import { toUserRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel, metaColor, API_TOKEN_TYPE_LABELS, apiTokenTypeLabel } from '../ui/meta.js';
+import { t } from '../i18n/messages.js';
 
 function scopeLabel(assignment) {
   const type = assignment?.scopeType || 'tenant';
   const scopeId = assignment?.scopeId ?? '';
-  if (type === 'global') return 'Global (above tenants)';
-  if (type === 'tenant') return 'Tenant';
-  if (type === 'queue') return metaLabel('groups', scopeId, 'Support queue');
-  if (type === 'ci') return scopeId || 'Configuration item';
-  if (type === 'project') return `Project ${scopeId}`;
-  if (type === 'drawer') return `Drawer ${scopeId}`;
+  if (type === 'global') return t('pages.users.scopeGlobal');
+  if (type === 'tenant') return t('pages.users.scopeTenant');
+  if (type === 'queue') return metaLabel('groups', scopeId, t('pages.users.scopeSupportQueue'));
+  if (type === 'ci') return scopeId || t('pages.users.scopeCi');
+  if (type === 'project') return t('pages.users.scopeProject', { id: scopeId });
+  if (type === 'drawer') return t('pages.users.scopeDrawer', { id: scopeId });
   return type;
 }
 
@@ -31,22 +32,22 @@ export async function renderUsersPage(navCtx) {
   const directory = store.state.meta?.tenantDirectory || { configured: false, enabled: false, authSource: 'local' };
   const isLdapTenant = Boolean(directory.configured);
   const localAllowed = !isLdapTenant || isMaster;
-  const localButtonLabel = isLdapTenant ? 'Add local master admin' : 'Add local user';
+  const localButtonLabel = isLdapTenant ? t('pages.users.addLocalMasterAdmin') : t('pages.users.addLocalUser');
   const actions = [];
-  if (localAllowed) actions.push(`<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${localButtonLabel}</button>`);
-  if (directory.configured) actions.push('<button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Add from directory</button>');
+  if (localAllowed) actions.push(`<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(localButtonLabel)}</button>`);
+  if (directory.configured) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.addFromDirectory'))}</button>`);
   const shell = renderShell({
     path: '/admin/users',
-    title: 'Users & roles',
-    subtitle: 'Control who can sign in, service accounts, scoped roles and API access.',
+    title: t('shell.usersRoles'),
+    subtitle: t('pages.users.subtitle'),
     actionsHtml: actions.join(' '),
     contentHtml: `
       ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div>${isLdapTenant
-          ? 'This tenant uses <strong>LDAP / Active Directory</strong>: all non-master accounts — people and service accounts — must be provisioned from the directory; only <strong>Master Administrators</strong> remain local break-glass accounts. '
-          : 'This tenant uses <strong>local accounts</strong> stored in <code>secrets.json</code> with hashed passwords. '}
-          Users can hold multiple roles with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong>. <strong>Service accounts</strong> are API-key-only principals with no interactive login. Master administrators alone grant Tenant Administrator / Master Administrator roles and configure directories. API tokens are shown once and stored hashed.</div>` })}
+          ? `${escapeHtml(t('pages.users.introLdapBefore'))}<strong>${escapeHtml(t('pages.users.introLdapStrong'))}</strong>${escapeHtml(t('pages.users.introLdapAfter'))}<strong>${escapeHtml(t('pages.users.introMasterAdminsStrong'))}</strong>${escapeHtml(t('pages.users.introLdapEnd'))}`
+          : `${escapeHtml(t('pages.users.introLocalBefore'))}<strong>${escapeHtml(t('pages.users.introLocalStrong'))}</strong>${escapeHtml(t('pages.users.introLocalMid'))}<code>secrets.json</code>${escapeHtml(t('pages.users.introLocalAfter'))}`}
+          ${escapeHtml(t('pages.users.introCommonBefore'))}<strong>${escapeHtml(t('pages.users.introScopeTenant'))}</strong>${escapeHtml(t('pages.users.introCommonComma'))}<strong>${escapeHtml(t('pages.users.introScopeQueue'))}</strong>${escapeHtml(t('pages.users.introCommonOr'))}<strong>${escapeHtml(t('pages.users.introScopeCi'))}</strong>${escapeHtml(t('pages.users.introCommonDot'))}<strong>${escapeHtml(t('pages.users.introServiceAccounts'))}</strong>${escapeHtml(t('pages.users.introCommonAfter'))}</div>` })}
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>People in ${escapeHtml(store.state.tenant.name)}`, subtitleHtml: `Only master administrators can grant or revoke the master administrator role. Nobody can change their own role or deactivate themselves.`, headingId: "users-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('pages.users.cardTitle', { tenant: store.state.tenant.name }))}`, subtitleHtml: escapeHtml(t('pages.users.cardSubtitle')), headingId: "users-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="users-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -67,28 +68,28 @@ export async function renderUsersPage(navCtx) {
   function renderTable() {
     const host = shell.app.querySelector('#users-table-host');
     if (!host) return;
-    host.innerHTML = '<table id="users-table" aria-label="Users"></table>';
+    host.innerHTML = `<table id="users-table" aria-label="${escapeHtml(t('pages.users.tableAria'))}"></table>`;
     initDataTable('#users-table', {
-      entityLabel: 'users',
+      entityLabel: t('pages.users.entity'),
       data: rows,
       pageSize: 10,
-      searchPlaceholder: 'Search users…',
+      searchPlaceholder: t('pages.users.searchPlaceholder'),
       columns: [
         {
           field: 'name',
-          title: 'User',
+          title: t('pages.users.colUser'),
           sortable: true,
-          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ` ${renderChip({ className: "ms-1", contentHtml: `You` })}` : ''}${row.accountType === 'service' ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-robot" aria-hidden="true"></i>Service` })}` : ''}${row.apiOnly ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-key" aria-hidden="true"></i>API only` })}` : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? 'API client · no interactive login' : 'No job title'))}</span></span></span>`,
+          formatter: (value, row) => `<span class="tt-person">${avatar(row.name, 'accent')}<span class="min-w-0"><span class="tt-cell-main">${escapeHtml(row.name)}${row.id === store.state.user.id ? ` ${renderChip({ className: "ms-1", contentHtml: escapeHtml(t('pages.users.youChip')) })}` : ''}${row.accountType === 'service' ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-robot" aria-hidden="true"></i>${escapeHtml(t('domain.asset.type.service'))}` })}` : ''}${row.apiOnly ? ` ${renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-key" aria-hidden="true"></i>${escapeHtml(t('pages.users.apiOnlyChip'))}` })}` : ''}</span><span class="tt-cell-sub">${escapeHtml(row.title || (row.accountType === 'service' ? t('pages.users.apiClientSubtitle') : t('pages.users.noJobTitle')))}</span></span></span>`,
         },
         {
           field: 'email',
-          title: 'Email',
+          title: t('catalogue.fields.type.email'),
           sortable: true,
           cell: { renderer: 'textMain' },
         },
         {
           field: 'role',
-          title: 'Roles',
+          title: t('pages.users.colRoles'),
           sortable: false,
           formatter: (value, row) => {
             const assignments = Array.isArray(row.assignments) ? row.assignments : [];
@@ -97,7 +98,7 @@ export async function renderUsersPage(navCtx) {
             const badges = roles.map((roleId, index) => {
               const roleLabel = metaLabel('roles', roleId, roleId);
               const roleScopes = scoped.filter((a) => a.role === roleId).map(scopeLabel);
-              const title = roleScopes.length ? `Scoped: ${roleScopes.join(', ')}` : 'Tenant-wide';
+              const title = roleScopes.length ? t('pages.users.scopedTitle', { scopes: roleScopes.join(', ') }) : t('pages.users.tenantWide');
               return `<span title="${escapeHtml(title)}">${badge(roleLabel, metaColor('roles', roleId, index === 0 ? 'secondary' : 'secondary'), 'bi-person-badge')}</span>`;
             }).join('');
             return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${metaLabel('roles', a.role, a.role)}: ${scopeLabel(a)}`).join(' · '))}</span>` : ''}`;
@@ -105,10 +106,10 @@ export async function renderUsersPage(navCtx) {
         },
         {
           field: 'groupNames',
-          title: 'Support groups',
+          title: t('pages.users.colSupportGroups'),
           sortable: false,
           formatter: (value, row) => {
-            if (!row.groupNames || !row.groupNames.length) return '<span class="text-body-secondary">None</span>';
+            if (!row.groupNames || !row.groupNames.length) return `<span class="text-body-secondary">${escapeHtml(t('pages.users.none'))}</span>`;
             const shown = row.groupNames.slice(0, 2).map((name) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(name)}` })}`).join('');
             const more = row.groupNames.length > 2 ? `${renderChip({ contentHtml: `+${row.groupNames.length - 2}` })}` : '';
             return shown + more;
@@ -116,13 +117,13 @@ export async function renderUsersPage(navCtx) {
         },
         {
           field: 'active',
-          title: 'Status',
+          title: t('pages.routing.colStatus'),
           sortable: true,
-          cell: { renderer: 'booleanBadge', trueLabel: 'Active', falseLabel: 'Inactive' },
+          cell: { renderer: 'booleanBadge', trueLabel: t('domain.project.status.active'), falseLabel: t('pages.groups.inactive') },
         },
         {
           field: 'lastLoginLabel',
-          title: 'Last sign-in',
+          title: t('pages.users.colLastLogin'),
           sortable: false,
           cell: { renderer: 'muted' },
         },
@@ -134,11 +135,11 @@ export async function renderUsersPage(navCtx) {
           formatter: (value, row) => {
             const self = row.id === store.state.user.id;
             return `<span class="tt-row-actions">
-              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-tokens" data-user-id="${escapeHtml(row.id)}" aria-label="API tokens for ${escapeHtml(row.name)}" title="API tokens"><i class="bi bi-key" aria-hidden="true"></i></button>
-              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-user" data-user-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit user"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-tokens" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.users.tokensAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.tokensTitle'))}"><i class="bi bi-key" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-user" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
               ${self ? '' : row.active
-                ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="deactivate-user" data-user-id="${escapeHtml(row.id)}" aria-label="Deactivate ${escapeHtml(row.name)}" title="Deactivate user"><i class="bi bi-person-slash" aria-hidden="true"></i></button>`
-                : `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="activate-user" data-user-id="${escapeHtml(row.id)}" aria-label="Activate ${escapeHtml(row.name)}" title="Activate user"><i class="bi bi-person-check" aria-hidden="true"></i></button>`}
+                ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="deactivate-user" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.groups.deactivateGroupAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.deactivateTitle'))}"><i class="bi bi-person-slash" aria-hidden="true"></i></button>`
+                : `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="activate-user" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.groups.activateGroupAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.activateTitle'))}"><i class="bi bi-person-check" aria-hidden="true"></i></button>`}
             </span>`;
           },
         },
@@ -154,7 +155,7 @@ export async function renderUsersPage(navCtx) {
       renderTable();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load users');
+      shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.users.unableLoad'));
     }
   }
 
@@ -198,12 +199,12 @@ export async function renderUsersPage(navCtx) {
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add local user',
+        title: t('pages.users.addLocalUser'),
         formName: 'user',
         values: { accountType: 'person', apiOnly: false, roles: ['app:tiny_tickets:support_agent'], assignments: [], groupIds: [], active: true },
         context: { isCreate: true },
-        submitLabel: 'Create user',
-        busyLabel: 'Creating user…',
+        submitLabel: t('pages.users.createUser'),
+        busyLabel: t('pages.users.creatingUser'),
         onSubmit: async (values) => {
           const payload = prepareUserPayload(values);
           payload.active = values.active === undefined ? true : values.active;
@@ -212,18 +213,18 @@ export async function renderUsersPage(navCtx) {
       });
       if (created) {
         if (created.accountType === 'service' || created.apiOnly) {
-          toast(`${created.name} was created as an API-key-only account. Create its first API token now.`, { type: 'success', title: 'Service account created', delay: 6000 });
+          toast(t('pages.users.serviceAccountCreatedToast', { name: created.name }), { type: 'success', title: t('pages.users.serviceAccountCreatedTitle'), delay: 6000 });
           await refreshContext();
           await loadUsers();
           await openTokens(created);
         } else {
-          toast(`${created.name} can now sign in as ${metaLabel('roles', created.role, created.role || '')}.`, { type: 'success', title: 'User created' });
+          toast(t('pages.users.userCreatedToast', { name: created.name, role: metaLabel('roles', created.role, created.role || '') }), { type: 'success', title: t('pages.users.userCreatedTitle') });
           await refreshContext();
           await loadUsers();
         }
       }
     } catch (error) {
-      toast(error.message || 'Unable to create the user.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || t('pages.users.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') });
     }
   }
 
@@ -237,7 +238,7 @@ export async function renderUsersPage(navCtx) {
         scopeId: a.scopeId,
       }));
       const updated = await openFormModal({
-        title: `Edit ${user.name}`,
+        title: t('pages.routing.editAria', { name: user.name }),
         formName: 'user',
         values: {
           name: user.name,
@@ -255,36 +256,36 @@ export async function renderUsersPage(navCtx) {
           passwordConfirm: '',
         },
         context: { isCreate: false },
-        submitLabel: 'Save user',
-        busyLabel: 'Saving user…',
+        submitLabel: t('pages.users.saveUser'),
+        busyLabel: t('pages.users.savingUser'),
         onSubmit: async (values) => dataSource.updateUser(user.id, prepareUserPayload(values)),
       });
       if (updated) {
-        toast(`${updated.name} was updated.`, { type: 'success', title: 'User saved' });
+        toast(t('pages.users.userUpdatedToast', { name: updated.name }), { type: 'success', title: t('pages.users.userSavedTitle') });
         await refreshContext();
         await loadUsers();
       }
     } catch (error) {
-      toast(error.message || 'Unable to update the user.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.users.saveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
   async function openTokens(user) {
     const typeOptions = Object.entries(API_TOKEN_TYPE_LABELS);
     const modal = openModal({
-      title: `API tokens — ${user.name}`,
+      title: t('pages.users.tokensModalTitle', { name: user.name }),
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        ${renderAlert({ tone: "info", icon: null, contentHtml: `Tokens inherit the user’s roles and are restricted by type. The plaintext token is shown once; only its hash is stored. Revoke unused tokens immediately.` })}
+        ${renderAlert({ tone: "info", icon: null, contentHtml: escapeHtml(t('pages.users.tokensInfo')) })}
         <div class="alert alert-danger d-none" data-token-error role="alert"></div>
         <div class="alert alert-warning d-none" data-token-created role="status"></div>
         <div class="row g-2 align-items-end mb-3">
-          <div class="col-md-5"><label class="form-label small" for="tt-token-name">Token name</label><input class="form-control" id="tt-token-name" maxlength="80" placeholder="e.g. mail-agent-1"></div>
-          <div class="col-md-5"><label class="form-label small" for="tt-token-type">Token type</label><select class="form-select" id="tt-token-type">${typeOptions.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join('')}</select></div>
-          <div class="col-md-2"><button type="button" class="btn btn-primary w-100" data-action="token-create"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create</button></div>
+          <div class="col-md-5"><label class="form-label small" for="tt-token-name">${escapeHtml(t('pages.users.tokenNameLabel'))}</label><input class="form-control" id="tt-token-name" maxlength="80" placeholder="${escapeHtml(t('pages.users.tokenNamePlaceholder'))}"></div>
+          <div class="col-md-5"><label class="form-label small" for="tt-token-type">${escapeHtml(t('pages.users.tokenTypeLabel'))}</label><select class="form-select" id="tt-token-type">${typeOptions.map(([v, l]) => `<option value="${v}">${escapeHtml(l)}</option>`).join('')}</select></div>
+          <div class="col-md-2"><button type="button" class="btn btn-primary w-100" data-action="token-create"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.createTokenButton'))}</button></div>
         </div>
-        <div data-token-list><div class="text-body-secondary small">Loading tokens…</div></div>`,
+        <div data-token-list><div class="text-body-secondary small">${escapeHtml(t('pages.users.loadingTokens'))}</div></div>`,
     });
     const errorEl = modal.el.querySelector('[data-token-error]');
     const createdEl = modal.el.querySelector('[data-token-created]');
@@ -298,14 +299,19 @@ export async function renderUsersPage(navCtx) {
       try {
         const result = await dataSource.listUserTokens(user.id);
         const tokens = result.rows || [];
-        listEl.innerHTML = tokens.length ? `<div class="list-group">${tokens.map((t) => `
+        listEl.innerHTML = tokens.length ? `<div class="list-group">${tokens.map((token) => {
+          const lastUsed = token.lastUsedAt
+            ? t('pages.users.tokenLastUsed', { date: formatDateTime(token.lastUsedAt, store.timezone()) })
+            : t('pages.users.tokenNeverUsed');
+          return `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-            <div><div class="fw-semibold">${escapeHtml(t.name)} ${renderChip({ label: apiTokenTypeLabel(t.type), className: 'ms-1' })}</div>
-              <div class="small text-body-secondary">Created ${escapeHtml(formatDateTime(t.createdAt, store.timezone()))} · Last used ${t.lastUsedAt ? escapeHtml(formatDateTime(t.lastUsedAt, store.timezone())) : 'never'}</div></div>
-            <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(t.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Revoke</button>
-          </div>`).join('')}</div>` : '<div class="text-body-secondary small">No API tokens yet.</div>';
+            <div><div class="fw-semibold">${escapeHtml(token.name)} ${renderChip({ label: apiTokenTypeLabel(token.type), className: 'ms-1' })}</div>
+              <div class="small text-body-secondary">${escapeHtml(t('pages.users.tokenCreatedAt', { date: formatDateTime(token.createdAt, store.timezone()) }))} · ${escapeHtml(lastUsed)}</div></div>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(token.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.revoke'))}</button>
+          </div>`;
+        }).join('')}</div>` : `<div class="text-body-secondary small">${escapeHtml(t('pages.users.noTokens'))}</div>`;
       } catch (error) {
-        showTokenError(error.message || 'Unable to load tokens.');
+        showTokenError(error.message || t('pages.users.loadTokensFailed'));
       }
     }
     modal.el.addEventListener('click', async (event) => {
@@ -315,17 +321,17 @@ export async function renderUsersPage(navCtx) {
         createdEl.classList.add('d-none');
         const name = modal.el.querySelector('#tt-token-name').value.trim();
         const type = modal.el.querySelector('#tt-token-type').value;
-        if (!name) { showTokenError('Enter a token name.'); return; }
+        if (!name) { showTokenError(t('pages.users.tokenNameRequired')); return; }
         createBtn.disabled = true;
         try {
           const result = await dataSource.createUserToken(user.id, { name, type });
           modal.el.querySelector('#tt-token-name').value = '';
-          createdEl.innerHTML = `<div class="fw-semibold mb-1">Token created — copy it now, it will not be shown again:</div><code class="d-block text-break user-select-all">${escapeHtml(result.token)}</code>`;
+          createdEl.innerHTML = `<div class="fw-semibold mb-1">${escapeHtml(t('pages.users.tokenCreatedNotice'))}</div><code class="d-block text-break user-select-all">${escapeHtml(result.token)}</code>`;
           createdEl.classList.remove('d-none');
           await loadTokens();
           await loadUsers();
         } catch (error) {
-          showTokenError(error.message || 'Unable to create token.');
+          showTokenError(error.message || t('pages.users.createTokenFailed'));
         } finally {
           createBtn.disabled = false;
         }
@@ -333,14 +339,14 @@ export async function renderUsersPage(navCtx) {
       }
       const revokeBtn = event.target.closest('[data-action="token-revoke"]');
       if (revokeBtn) {
-        const confirmed = await confirmDialog({ title: 'Revoke API token?', message: 'Requests using this token will immediately fail.', confirmLabel: 'Revoke token', variant: 'danger' });
+        const confirmed = await confirmDialog({ title: t('pages.users.revokeConfirmTitle'), message: t('pages.users.revokeConfirmMessage'), confirmLabel: t('pages.users.revokeConfirmLabel'), variant: 'danger' });
         if (!confirmed) return;
         try {
           await dataSource.revokeUserToken(user.id, revokeBtn.dataset.tokenId);
           await loadTokens();
           await loadUsers();
         } catch (error) {
-          showTokenError(error.message || 'Unable to revoke token.');
+          showTokenError(error.message || t('pages.users.revokeTokenFailed'));
         }
       }
     });
@@ -350,26 +356,26 @@ export async function renderUsersPage(navCtx) {
 
   async function openDirectoryUser() {
     const modal = openModal({
-      title: 'Add user from LDAP / Active Directory',
+      title: t('pages.users.addDirectoryUserTitle'),
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        <p class="text-body-secondary small">Search the master-configured tenant directory, choose a user, then edit their tenant-wide roles (for example Tenant Administrator) or scoped assignments. Directory users have no local password.</p>
+        <p class="text-body-secondary small">${escapeHtml(t('pages.users.directoryIntro'))}</p>
         <div class="alert alert-danger d-none" data-dir-error role="alert"></div>
         <div class="row g-2 mb-3">
-          <div class="col-md-6"><label class="form-label small" for="tt-dir-account-type">Account type</label>
+          <div class="col-md-6"><label class="form-label small" for="tt-dir-account-type">${escapeHtml(t('pages.users.accountTypeLabel'))}</label>
             <select class="form-select" id="tt-dir-account-type">
-              <option value="person">Person (interactive LDAP account)</option>
-              <option value="service">Service account (API-key-only)</option>
+              <option value="person">${escapeHtml(t('pages.users.accountTypePerson'))}</option>
+              <option value="service">${escapeHtml(t('pages.users.accountTypeService'))}</option>
             </select></div>
-          <div class="col-md-6"><label class="form-label small" for="tt-dir-role">Initial role</label>
+          <div class="col-md-6"><label class="form-label small" for="tt-dir-role">${escapeHtml(t('pages.users.initialRole'))}</label>
             <select class="form-select" id="tt-dir-role">
               ${(store.state.meta?.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${role.id === 'app:tiny_tickets:service_requester' ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('')}
             </select></div>
         </div>
         <div class="input-group mb-3">
-          <input class="form-control" id="tt-dir-query" placeholder="Name, email or username…" autocomplete="off">
-          <button class="btn btn-primary" type="button" data-action="dir-search"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+          <input class="form-control" id="tt-dir-query" placeholder="${escapeHtml(t('pages.users.directorySearchPlaceholder'))}" autocomplete="off">
+          <button class="btn btn-primary" type="button" data-action="dir-search"><i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.searchButton'))}</button>
         </div>
         <div data-dir-results></div>`,
     });
@@ -380,20 +386,20 @@ export async function renderUsersPage(navCtx) {
     async function search() {
       showError('');
       const query = queryEl.value.trim();
-      if (!query) { showError('Enter a search term.'); return; }
-      resultsEl.innerHTML = '<div class="text-body-secondary small">Searching directory…</div>';
+      if (!query) { showError(t('pages.users.searchRequired')); return; }
+      resultsEl.innerHTML = `<div class="text-body-secondary small">${escapeHtml(t('pages.users.searchingDirectory'))}</div>`;
       try {
         const result = await dataSource.searchDirectoryUsers(query);
         const rows = result.rows || [];
         resultsEl.innerHTML = rows.length ? `<div class="list-group">${rows.map((row, index) => `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
             <div><div class="fw-semibold">${escapeHtml(row.name || row.email)}</div><div class="small text-body-secondary">${escapeHtml(row.email)} · <span class="tt-mono">${escapeHtml(row.dn)}</span></div></div>
-            <button type="button" class="btn btn-sm btn-primary" data-action="dir-add" data-index="${index}">Add user</button>
-          </div>`).join('')}</div>` : '<div class="text-body-secondary small">No matching directory users.</div>';
+            <button type="button" class="btn btn-sm btn-primary" data-action="dir-add" data-index="${index}">${escapeHtml(t('pages.users.addUserButton'))}</button>
+          </div>`).join('')}</div>` : `<div class="text-body-secondary small">${escapeHtml(t('pages.users.noDirectoryUsers'))}</div>`;
         modal._directoryRows = rows;
       } catch (error) {
         resultsEl.innerHTML = '';
-        showError(error.message || 'Directory search failed.');
+        showError(error.message || t('pages.users.directorySearchFailed'));
       }
     }
     modal.el.addEventListener('click', async (event) => {
@@ -424,14 +430,14 @@ export async function renderUsersPage(navCtx) {
           await refreshContext();
           await loadUsers();
           if (created.accountType === 'service' || created.apiOnly) {
-            toast(`${created.name} was provisioned as an API-key-only service account. Create its token now.`, { type: 'success', title: 'Directory service account added', delay: 7000 });
+            toast(t('pages.users.directoryServiceAddedToast', { name: created.name }), { type: 'success', title: t('pages.users.directoryServiceAddedTitle'), delay: 7000 });
             await openTokens(created);
           } else {
-            toast(`${created.name} was provisioned from the directory. Edit the user to grant Tenant Administrator or other roles.`, { type: 'success', title: 'Directory user added', delay: 7000 });
+            toast(t('pages.users.directoryUserAddedToast', { name: created.name }), { type: 'success', title: t('pages.users.directoryUserAddedTitle'), delay: 7000 });
           }
         } catch (error) {
           addBtn.disabled = false;
-          showError(error.message || 'Unable to provision directory user.');
+          showError(error.message || t('pages.users.directoryProvisionFailed'));
         }
       }
     });
@@ -444,9 +450,9 @@ export async function renderUsersPage(navCtx) {
   async function toggleUser(user, activate) {
     if (!activate) {
       const confirmed = await confirmDialog({
-        title: `Deactivate ${user.name}?`,
-        message: 'They will no longer be able to sign in and routing will skip them. Their incident history and audit trail are kept.',
-        confirmLabel: 'Deactivate user',
+        title: t('pages.groups.deactivateConfirmTitle', { name: user.name }),
+        message: t('pages.users.deactivateConfirmMessage'),
+        confirmLabel: t('pages.users.deactivateTitle'),
         variant: 'danger',
         iconName: 'bi-person-slash',
       });
@@ -455,11 +461,11 @@ export async function renderUsersPage(navCtx) {
     try {
       if (activate) await dataSource.updateUser(user.id, { active: true });
       else await dataSource.deactivateUser(user.id);
-      toast(activate ? `${user.name} can sign in again.` : `${user.name} was deactivated.`, { type: 'success', title: activate ? 'User activated' : 'User deactivated' });
+      toast(activate ? t('pages.users.activatedToast', { name: user.name }) : t('pages.users.deactivatedToast', { name: user.name }), { type: 'success', title: activate ? t('pages.users.activatedTitle') : t('pages.users.deactivatedTitle') });
       await refreshContext();
       await loadUsers();
     } catch (error) {
-      toast(error.message || 'Unable to change the user.', { type: 'danger', title: 'Action failed' });
+      toast(error.message || t('pages.users.actionFailedMessage'), { type: 'danger', title: t('pages.groups.actionFailedTitle') });
     }
   }
 

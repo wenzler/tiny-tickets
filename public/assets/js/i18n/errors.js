@@ -22,7 +22,7 @@ export function localizeApiError(error) {
 }
 
 export function localizedValidationSummary() {
-  return tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.';
+  return tOptional('errors.code.validation_failed') || tOptional('ui.formRenderer.validationSummary') || 'Please correct the highlighted fields.';
 }
 
 export function localizeFieldErrors(fields, fieldErrors) {

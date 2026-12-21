@@ -3,6 +3,7 @@
  * parses the API error envelope and normalises network failures.
  */
 import { localizeApiError, localizeFieldErrors, localizedValidationSummary } from '../i18n/errors.js';
+import { tOptional } from '../i18n/messages.js';
 
 export class ApiError extends Error {
   constructor(status, code, message, details = null, fields = null) {
@@ -59,7 +60,7 @@ export class HttpClient {
     try {
       response = await fetch(this.buildUrl(path, query), init);
     } catch (networkError) {
-      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: 'Unable to reach the server. Check your connection and try again.' }));
+      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: tOptional('ui.http.networkError') ?? 'Unable to reach the server. Check your connection and try again.' }));
     }
 
     const text = await response.text();
@@ -129,7 +130,7 @@ export class HttpClient {
         body: formData,
       });
     } catch (networkError) {
-      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: 'Unable to reach the server. Check your connection and try again.' }));
+      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: tOptional('ui.http.networkError') ?? 'Unable to reach the server. Check your connection and try again.' }));
     }
     const text = await response.text();
     let payload = null;
@@ -141,7 +142,7 @@ export class HttpClient {
       const rawFields = error.details && error.details.fields ? error.details.fields : null;
       const fields = localizeFieldErrors(rawFields, error.details && error.details.fieldErrors);
       const code = error.code || 'http_error';
-      const fallbackMessage = error.message || `The upload failed (HTTP ${response.status}).`;
+      const fallbackMessage = error.message || tOptional('ui.http.uploadFailed', { status: response.status }) || `The upload failed (HTTP ${response.status}).`;
       const apiError = new ApiError(response.status, code, localizeApiError({ code, details: error.details || null, message: fallbackMessage, status: response.status }), error.details || null, fields);
       apiError.serverMessage = fallbackMessage;
       if (response.status === 401 && typeof this.unauthorizedHandler === 'function') this.unauthorizedHandler(apiError);
@@ -160,7 +161,7 @@ export class HttpClient {
         cache: 'no-store',
       });
     } catch (networkError) {
-      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: 'Unable to reach the server. Check your connection and try again.' }));
+      throw new ApiError(0, 'network_error', localizeApiError({ code: 'network_error', message: tOptional('ui.http.networkError') ?? 'Unable to reach the server. Check your connection and try again.' }));
     }
     if (!response.ok) {
       const text = await response.text();
@@ -168,7 +169,7 @@ export class HttpClient {
       if (text) { try { payload = JSON.parse(text); } catch (parseError) { payload = null; } }
       const error = payload && payload.error ? payload.error : {};
       const code = error.code || 'http_error';
-      const fallbackMessage = error.message || `The download failed (HTTP ${response.status}).`;
+      const fallbackMessage = error.message || tOptional('ui.http.downloadFailed', { status: response.status }) || `The download failed (HTTP ${response.status}).`;
       const apiError = new ApiError(response.status, code, localizeApiError({ code, details: error.details || null, message: fallbackMessage, status: response.status }));
       apiError.serverMessage = fallbackMessage;
       if (response.status === 401 && typeof this.unauthorizedHandler === 'function') this.unauthorizedHandler(apiError);

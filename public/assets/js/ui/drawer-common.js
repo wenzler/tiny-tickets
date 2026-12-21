@@ -10,6 +10,7 @@ import { openModal, openFormModal } from './modal.js';
 import { renderDrawerSidebar } from './plugin-sidebar.js';
 import { renderDrawerMarkdown } from '../../vendor/doc-drawer/doc-drawer-renderer.js';
 import { initDataTable } from './table.js';
+import { t } from '../i18n/messages.js';
 
 import { fileContentUrl, drawerAssetUrl, formatBytes, drawerVisibilityBadge } from './drawer-utils.js';
 export { fileContentUrl, drawerAssetUrl, formatBytes, drawerVisibilityBadge };
@@ -20,8 +21,8 @@ function drawioErrorHtml(message) {
 
 function drawioFigureHtml(fileId, caption = '', height = '') {
   return `<figure class="tt-drawio-embed" data-drawio-embed data-drawio-file-id="${escapeHtml(fileId)}"${caption ? ` data-drawio-caption="${escapeHtml(caption)}"` : ''}${height ? ` data-drawio-height="${escapeHtml(String(height))}"` : ''}>
-    <div class="tt-drawio-toolbar"><span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>draw.io diagram</span><a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(fileContentUrl(fileId, true))}" data-drawio-download="${escapeHtml(fileId)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Download .drawio</a></div>
-    <div class="tt-drawio-canvas" data-drawio-canvas><div class="small text-body-secondary">Loading draw.io diagram...</div></div>
+    <div class="tt-drawio-toolbar"><span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('ui.drawerCommon.drawioDiagram'))}</span><a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(fileContentUrl(fileId, true))}" data-drawio-download="${escapeHtml(fileId)}"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerCommon.downloadDrawio'))}</a></div>
+    <div class="tt-drawio-canvas" data-drawio-canvas><div class="small text-body-secondary">${escapeHtml(t('ui.drawerCommon.loadingDrawio'))}</div></div>
     ${caption ? `<figcaption class="small text-body-secondary mt-2">${escapeHtml(caption)}</figcaption>` : ''}
   </figure>`;
 }
@@ -32,8 +33,8 @@ function connectorErrorHtml(message) {
 
 function connectorMetaBadge(mode) {
   return mode === 'live'
-    ? badge('Live data', 'warning', 'bi-broadcast')
-    : badge('Snapshot', 'info', 'bi-snow');
+    ? badge(t('ui.drawerCommon.liveData'), 'warning', 'bi-broadcast')
+    : badge(t('ui.drawerCommon.snapshot'), 'info', 'bi-snow');
 }
 
 function connectorFigureHtml(config, lineNo) {
@@ -48,8 +49,8 @@ function connectorFigureHtml(config, lineNo) {
   };
   const title = normalized.title || normalized.operation;
   return `<figure class="tt-connector-embed" data-connector-embed data-connector-id="${escapeHtml(normalized.connector)}" data-connector-operation="${escapeHtml(normalized.operation)}" data-connector-mode="${escapeHtml(mode)}" data-connector-key="${escapeHtml(normalized.key)}" data-connector-config="${escapeHtml(JSON.stringify(normalized))}">
-    <div class="tt-connector-toolbar"><div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip"><i class="bi bi-plug" aria-hidden="true"></i>Connector</span>${connectorMetaBadge(mode)}<span class="small fw-semibold" data-connector-title>${escapeHtml(title)}</span></div><span class="small text-body-secondary" data-connector-meta>${mode === 'live' ? 'Fetched live through the server proxy' : 'Frozen with this revision snapshot'}</span></div>
-    <div class="tt-connector-canvas" data-connector-canvas><div class="small text-body-secondary">Loading connector data...</div></div>
+    <div class="tt-connector-toolbar"><div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip"><i class="bi bi-plug" aria-hidden="true"></i>${escapeHtml(t('ui.drawerCommon.connector'))}</span>${connectorMetaBadge(mode)}<span class="small fw-semibold" data-connector-title>${escapeHtml(title)}</span></div><span class="small text-body-secondary" data-connector-meta>${escapeHtml(t(mode === 'live' ? 'ui.drawerCommon.fetchedLive' : 'ui.drawerCommon.frozenSnapshot'))}</span></div>
+    <div class="tt-connector-canvas" data-connector-canvas><div class="small text-body-secondary">${escapeHtml(t('ui.drawerCommon.loadingConnectorData'))}</div></div>
   </figure>`;
 }
 
@@ -58,11 +59,11 @@ let connectorTableCounter = 0;
 function connectorResultHtml(payload) {
   const kind = String(payload?.kind || 'table');
   if (kind === 'html') {
-    return `<iframe class="tt-connector-html-frame" data-connector-html-frame sandbox="" referrerpolicy="no-referrer" title="Connector HTML content"></iframe>`;
+    return `<iframe class="tt-connector-html-frame" data-connector-html-frame sandbox="" referrerpolicy="no-referrer" title="${escapeHtml(t('ui.drawerCommon.connectorHtmlTitle'))}"></iframe>`;
   }
   const columns = Array.isArray(payload?.columns) ? payload.columns : [];
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
-  if (!columns.length) return '<div class="small text-body-secondary">The connector returned no table columns.</div>';
+  if (!columns.length) return `<div class="small text-body-secondary">${escapeHtml(t('ui.drawerCommon.noConnectorColumns'))}</div>`;
   const tableId = `tt-connector-table-${++connectorTableCounter}`;
   const escRows = rows.map((row) => {
     const out = {};
@@ -92,7 +93,7 @@ function hydrateConnectorIntoFigure(figure, canvas, payload, entry) {
     canvas.innerHTML = connectorResultHtml(payload);
     const frame = canvas.querySelector('[data-connector-html-frame]');
     if (frame) {
-      frame.setAttribute('title', String(entry?.title || figure.dataset.connectorOperation || 'Connector HTML content'));
+      frame.setAttribute('title', String(entry?.title || figure.dataset.connectorOperation || t('ui.drawerCommon.connectorHtmlTitle')));
       frame.srcdoc = String(payload.html || '');
     }
   } else {
@@ -115,7 +116,7 @@ function hydrateConnectorIntoFigure(figure, canvas, payload, entry) {
           data,
           pagination: data.length > 10,
           search: data.length > 5,
-          entityLabel: 'rows',
+          entityLabel: t('ui.drawerCommon.rowsEntity'),
         });
       } catch (error) {
         canvas.innerHTML = connectorFallbackTableHtml(payload);
@@ -126,9 +127,14 @@ function hydrateConnectorIntoFigure(figure, canvas, payload, entry) {
     const meta = figure.querySelector('[data-connector-meta]');
     if (meta) {
       const count = rowsCount(payload);
-      const truncatedNote = payload?.truncated ? ' (truncated)' : '';
-      const fetched = entry?.fetchedAt ? ` - ${String(entry.fetchedAt).slice(0, 16).replace('T', ' ')} UTC` : '';
-      meta.textContent = `${entry?.mode === 'live' ? 'Live data' : 'Snapshot'}${fetched} - ${count} row(s)${truncatedNote}`;
+      const truncatedNote = payload?.truncated ? t('ui.drawerCommon.truncatedSuffix') : '';
+      const fetched = entry?.fetchedAt ? t('ui.drawerCommon.fetchedAtSuffix', { time: String(entry.fetchedAt).slice(0, 16).replace('T', ' ') }) : '';
+      meta.textContent = t('ui.drawerCommon.connectorMeta', {
+        mode: entry?.mode === 'live' ? t('ui.drawerCommon.liveData') : t('ui.drawerCommon.snapshot'),
+        fetched,
+        count,
+        truncated: truncatedNote,
+      });
     }
   }
   figure.dataset.connectorLoaded = '1';
@@ -171,7 +177,7 @@ export function renderMarkdownHtml(markdown) {
       flush();
       const match = line.match(/^[ \t]*:::connector[ \t]*(\{[^\r\n]*\})[ \t]*$/);
       if (!match) {
-        html += connectorErrorHtml('Invalid connector embed block. Use :::connector{"connector":"...","operation":"..."}.');
+        html += connectorErrorHtml(t('ui.drawerCommon.invalidConnectorBlock'));
         continue;
       }
       let config = null;
@@ -181,26 +187,26 @@ export function renderMarkdownHtml(markdown) {
         config = null;
       }
       if (!config || typeof config !== 'object' || Array.isArray(config)) {
-        html += connectorErrorHtml('Invalid connector embed configuration JSON.');
+        html += connectorErrorHtml(t('ui.drawerCommon.invalidConnectorConfigJson'));
         continue;
       }
       const connectorId = String(config.connector || '');
       if (!/^[A-Za-z0-9_.-]{1,100}$/.test(connectorId)) {
-        html += connectorErrorHtml('Connector embed requires a valid connector id.');
+        html += connectorErrorHtml(t('ui.drawerCommon.connectorIdRequired'));
         continue;
       }
       const builtInShape = connectorId.startsWith('scope_crepe.');
       const operation = String(config.operation || (builtInShape ? 'items' : '')).trim();
       if (!/^[A-Za-z0-9_-]{1,60}$/.test(operation)) {
-        html += connectorErrorHtml('Connector embed requires a valid operation id.');
+        html += connectorErrorHtml(t('ui.drawerCommon.operationIdRequired'));
         continue;
       }
       if (builtInShape && !['items', 'default'].includes(operation)) {
-        html += connectorErrorHtml('Built-in Scope Crepe connectors use the items operation.');
+        html += connectorErrorHtml(t('ui.drawerCommon.builtinConnectorOperation'));
         continue;
       }
       if (config.mode != null && !['snapshot', 'live'].includes(String(config.mode))) {
-        html += connectorErrorHtml('Connector embed mode must be snapshot or live.');
+        html += connectorErrorHtml(t('ui.drawerCommon.connectorModeInvalid'));
         continue;
       }
       const params = config.params && typeof config.params === 'object' && !Array.isArray(config.params) ? { ...config.params } : {};
@@ -217,7 +223,7 @@ export function renderMarkdownHtml(markdown) {
       flush();
       const match = line.match(/^[ \t]*:::drawio[ \t]*(\{[^\r\n]*\})[ \t]*$/);
       if (!match) {
-        html += drawioErrorHtml('Invalid draw.io embed block. Use :::drawio{"fileId":"..."}.');
+        html += drawioErrorHtml(t('ui.drawerCommon.invalidDrawioBlock'));
         continue;
       }
       let config = null;
@@ -227,12 +233,12 @@ export function renderMarkdownHtml(markdown) {
         config = null;
       }
       if (!config || typeof config !== 'object' || Array.isArray(config)) {
-        html += drawioErrorHtml('Invalid draw.io embed configuration JSON.');
+        html += drawioErrorHtml(t('ui.drawerCommon.invalidDrawioConfigJson'));
         continue;
       }
       const fileId = String(config.fileId || '').trim();
       if (!/^[A-Za-z0-9_]+$/.test(fileId)) {
-        html += drawioErrorHtml('Draw.io embed requires a valid fileId.');
+        html += drawioErrorHtml(t('ui.drawerCommon.drawioFileIdRequired'));
         continue;
       }
       const caption = config.caption != null ? String(config.caption).trim() : '';
@@ -240,7 +246,7 @@ export function renderMarkdownHtml(markdown) {
       if (config.height != null && config.height !== '') {
         const numeric = Number(config.height);
         if (!Number.isFinite(numeric)) {
-          html += drawioErrorHtml('Draw.io embed height must be a number.');
+          html += drawioErrorHtml(t('ui.drawerCommon.drawioHeightNumber'));
           continue;
         }
         height = String(Math.max(80, Math.min(2000, Math.round(numeric))));
@@ -264,7 +270,7 @@ export async function hydrateDrawioEmbeds(container) {
     try {
       const diagram = await dataSource.getDrawerDiagram(fileId);
       const svg = String(diagram?.svg || '').trim();
-      if (!svg.startsWith('<svg')) throw new Error('The server returned an invalid diagram payload.');
+      if (!svg.startsWith('<svg')) throw new Error(t('ui.drawerCommon.invalidDiagramPayload'));
       canvas.innerHTML = svg;
       const svgEl = canvas.querySelector('svg');
       if (svgEl) {
@@ -284,8 +290,9 @@ export async function hydrateDrawioEmbeds(container) {
       }
       figure.dataset.drawioLoaded = '1';
     } catch (error) {
-      const raw = error?.message || 'The diagram file is missing or invalid.';
-      const message = /^Unable to render draw\.io diagram:/i.test(raw) ? raw : `Unable to render draw.io diagram: ${raw}`;
+      const raw = error?.message || t('ui.drawerCommon.diagramMissingOrInvalid');
+      const prefix = t('ui.drawerCommon.drawioRenderFailedPrefix');
+      const message = raw.toLowerCase().startsWith(prefix.toLowerCase()) ? raw : t('ui.drawerCommon.drawioRenderFailed', { message: raw });
       canvas.innerHTML = drawioErrorHtml(message);
       figure.dataset.drawioError = '1';
       const errorEl = canvas.querySelector('[data-drawio-embed-error]');
@@ -308,7 +315,7 @@ export async function hydrateConnectorEmbeds(container, { nodeId = '', connector
       config = null;
     }
     if (!config || !config.connector || !config.operation) {
-      canvas.innerHTML = connectorErrorHtml('Invalid connector embed configuration.');
+      canvas.innerHTML = connectorErrorHtml(t('ui.drawerCommon.invalidConnectorConfig'));
       figure.dataset.connectorError = '1';
       return;
     }
@@ -322,13 +329,13 @@ export async function hydrateConnectorEmbeds(container, { nodeId = '', connector
         });
       } else {
         entry = snapshots.find((row) => row && row.key === config.key) || null;
-        if (!entry) throw new Error('Snapshot data is unavailable for this connector block.');
+        if (!entry) throw new Error(t('ui.drawerCommon.snapshotUnavailable'));
       }
       const payload = entry?.payload || entry;
-      if (!payload || typeof payload !== 'object') throw new Error('The connector returned an invalid response payload.');
+      if (!payload || typeof payload !== 'object') throw new Error(t('ui.drawerCommon.invalidConnectorResponse'));
       hydrateConnectorIntoFigure(figure, canvas, payload, entry);
     } catch (error) {
-      const message = error?.message || 'Unable to load connector data.';
+      const message = error?.message || t('ui.drawerCommon.unableToLoadConnector');
       canvas.innerHTML = connectorErrorHtml(message);
       figure.dataset.connectorError = '1';
       const errorEl = canvas.querySelector('[data-connector-embed-error]');

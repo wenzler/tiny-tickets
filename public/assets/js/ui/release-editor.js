@@ -3,6 +3,7 @@
  * go/no-go checklist as one line per check; lines prefixed with [x] are done.
  */
 import { dataSource } from '../data/index.js';
+import { t } from '../i18n/messages.js';
 import { store } from '../core/store.js';
 import { openFormModal } from './modal.js';
 
@@ -50,12 +51,12 @@ export function releaseFormValues(release = {}) {
 
 export async function openReleaseEditor(release = null) {
   return openFormModal({
-    title: release ? `Edit ${release.reference} — ${release.name}` : 'New release',
+    title: release ? t('ui.releaseEditor.editTitle', { reference: release.reference, name: release.name }) : t('pages.releases.newRelease'),
     formName: 'release',
     size: 'modal-xl',
     values: releaseFormValues(release || {}),
-    submitLabel: release ? 'Save release' : 'Create release',
-    busyLabel: release ? 'Saving release…' : 'Creating release…',
+    submitLabel: release ? t('ui.releaseEditor.saveSubmit') : t('ui.releaseEditor.createSubmit'),
+    busyLabel: release ? t('ui.releaseEditor.saveBusy') : t('ui.releaseEditor.createBusy'),
     onSubmit: async (values) => {
       const payload = { ...values, goNoGo: parseGoNoGoText(values.goNoGo) };
       return release ? dataSource.updateRelease(release.id, payload) : dataSource.createRelease(payload);

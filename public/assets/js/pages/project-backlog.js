@@ -13,6 +13,23 @@ import {
   projectHeaderHtml, workItemRowHtml, workItemFormValues, emptyBlock, workItemStatusBadge,
 } from '../ui/project-widgets.js';
 import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
+
+const WORK_ITEM_TYPE_KEYS = {
+  epic: 'domain.workItem.type.epic',
+  story: 'pages.projectBacklog.typeStory',
+  task: 'domain.workItem.type.task',
+  bug: 'domain.workItem.type.bug',
+  subtask: 'domain.workItem.type.subtask',
+};
+
+const WORK_ITEM_STATUS_KEYS = {
+  backlog: 'pages.projectBacklog.statusBacklog',
+  ready: 'pages.projectBacklog.statusReady',
+  in_progress: 'pages.projectBacklog.statusInProgress',
+  review: 'pages.projectBacklog.statusReview',
+  done: 'pages.projectBacklog.statusDone',
+};
 
 export async function renderProjectBacklogPage(navCtx) {
   const id = navCtx.params.id;
@@ -20,7 +37,7 @@ export async function renderProjectBacklogPage(navCtx) {
   try {
     data = await dataSource.getProjectBacklog(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: 'Unable to load backlog', notFoundLabel: 'Project', backHref: '#/projects', backLabel: 'Back to projects' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/projects', title: t('pages.projectBacklog.unableLoad'), notFoundLabel: t('pages.projectBacklog.notFoundProject'), backHref: '#/projects', backLabel: t('pages.projectBacklog.backToProjects') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -30,41 +47,48 @@ export async function renderProjectBacklogPage(navCtx) {
   const epics = data.epics || [];
   const shell = renderShell({
     path: '/projects',
-    title: `${project.name} backlog`,
-    subtitle: 'Epics, user stories, tasks and bugs waiting to be scheduled.',
-    actionsHtml: canWork ? '<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New work item</button>' : '',
+    title: t('pages.projectBacklog.title', { name: project.name }),
+    subtitle: t('pages.projectBacklog.subtitle'),
+    actionsHtml: canWork ? `<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.newWorkItem'))}</button>` : '',
     contentHtml: '',
   });
 
   const renderList = () => `${epics.length ? `<section class="mb-4">
-    <h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Epics ${renderChip({ label: String(epics.length) })}</h2>
+    <h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.epicsHeading'))} ${renderChip({ label: String(epics.length) })}</h2>
     <div class="tt-pm-epic-grid">${epics.map((epic) => `<article class="tt-card tt-pm-epic-card">
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(epic.id)}">${escapeHtml(epic.reference)}</a>
           ${workItemStatusBadge(epic)}
-          ${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(epic.storyPoints ?? 0))} pts` })}
+          ${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.pointsChip', { points: epic.storyPoints ?? 0 }))}` })}
         </div>
         <a class="tt-change-card-title d-block mb-1" href="#/work-items/${encodeURIComponent(epic.id)}">${escapeHtml(epic.title)}</a>
         ${epic.description ? `<p class="small text-body-secondary mb-2">${escapeHtml(epic.description)}</p>` : ''}
         ${epic.assigneeName ? `<div class="small"><i class="bi bi-person me-1" aria-hidden="true"></i>${escapeHtml(epic.assigneeName)}</div>` : ''}
-        ${epic.dueDate ? `<div class="small text-body-secondary"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>Due ${escapeHtml(epic.dueDate)}</div>` : ''}
-        ${canWork ? `<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-edit-item="${escapeHtml(epic.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit epic</button>` : ''}
+        ${epic.dueDate ? `<div class="small text-body-secondary"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.due', { date: epic.dueDate }))}</div>` : ''}
+        ${canWork ? `<button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-edit-item="${escapeHtml(epic.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.editEpic'))}</button>` : ''}
       </div>
     </article>`).join('')}</div>
   </section>` : ''}
   <section>
-    <h2 class="tt-section-title"><i class="bi bi-list-task" aria-hidden="true"></i>Work items ${renderChip({ dataAttrs: {"data-backlog-count": ""}, contentHtml: `${escapeHtml(String(items.length))}` })}</h2>
+    <h2 class="tt-section-title"><i class="bi bi-list-task" aria-hidden="true"></i>${escapeHtml(t('pages.projectBacklog.workItemsHeading'))} ${renderChip({ dataAttrs: {"data-backlog-count": ""}, contentHtml: `${escapeHtml(String(items.length))}` })}</h2>
     <div class="tt-card"><div class="tt-card-body" data-backlog-items></div></div>
   </section>`;
 
   const activeSprint = (data.sprints || []).find((s) => s.status === 'active') || null;
   renderProjectSidebar(shell, project, 'backlog', { sprint: activeSprint ? { id: activeSprint.id, name: activeSprint.name } : null });
+  const workItemTypes = data.capabilities?.workItemTypes || ['epic', 'story', 'task', 'bug', 'subtask'];
+  const typeOptions = workItemTypes.map((type) => {
+    const key = WORK_ITEM_TYPE_KEYS[type];
+    const label = key ? t(key) : (type ? type[0].toUpperCase() + type.slice(1) : '');
+    return `<option value="${escapeHtml(type)}">${escapeHtml(label)}</option>`;
+  }).join('');
+  const statusOptions = ['backlog', 'ready', 'in_progress', 'review', 'done'].map((status) => `<option value="${status}">${escapeHtml(t(WORK_ITEM_STATUS_KEYS[status]))}</option>`).join('');
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'backlog')}
-    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
-    ${renderFilterBar({ ariaLabel: "Filter work items", filtersHtml: `      <div class="tt-filter"><label for="backlog-type">Type</label><select class="form-select" id="backlog-type"><option value="">All types</option>${(data.capabilities?.workItemTypes || ['epic', 'story', 'task', 'bug', 'subtask']).map((t) => `<option value="${t}">${escapeHtml(t === 'subtask' ? 'Sub-task' : t[0].toUpperCase() + t.slice(1))}</option>`).join('')}</select></div>
-      <div class="tt-filter"><label for="backlog-status">Status</label><select class="form-select" id="backlog-status"><option value="">All statuses</option>${['backlog', 'ready', 'in_progress', 'review', 'done'].map((s) => `<option value="${s}">${escapeHtml(s.replace(/_/g, ' '))}</option>`).join('')}</select></div>
-      <div class="tt-filter tt-filter-grow"><label for="backlog-search">Search</label><input class="form-control" id="backlog-search" type="search" placeholder="Reference or title"></div>
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.projectBacklog.archivedReadOnly')) }) : ''}
+    ${renderFilterBar({ ariaLabel: t('pages.projectBacklog.filterAria'), filtersHtml: `      <div class="tt-filter"><label for="backlog-type">${escapeHtml(t('catalogue.fields.fieldType'))}</label><select class="form-select" id="backlog-type"><option value="">${escapeHtml(t('pages.projectBacklog.allTypes'))}</option>${typeOptions}</select></div>
+      <div class="tt-filter"><label for="backlog-status">${escapeHtml(t('pages.routing.colStatus'))}</label><select class="form-select" id="backlog-status"><option value="">${escapeHtml(t('pages.tickets.allStatuses'))}</option>${statusOptions}</select></div>
+      <div class="tt-filter tt-filter-grow"><label for="backlog-search">${escapeHtml(t('pages.projects.searchLabel'))}</label><input class="form-control" id="backlog-search" type="search" placeholder="${escapeHtml(t('pages.projectBacklog.searchPlaceholder'))}"></div>
     ` })}
     <div data-backlog-groups>${renderList()}</div>`;
 
@@ -79,12 +103,12 @@ export async function renderProjectBacklogPage(navCtx) {
       && (!search || `${item.reference} ${item.title} ${item.description || ''}`.toLowerCase().includes(search)));
     countChip.textContent = String(filtered.length);
     if (!filtered.length) {
-      itemsHost.innerHTML = emptyBlock('bi-inbox', 'No work items match', canWork ? 'Create a work item or adjust the filters.' : 'No work items matched the selected filters.');
+      itemsHost.innerHTML = emptyBlock('bi-inbox', t('pages.projectBacklog.emptyTitle'), canWork ? t('pages.projectBacklog.emptyMessageCanWork') : t('pages.projectBacklog.emptyMessageReadOnly'));
       return;
     }
     itemsHost.innerHTML = filtered.map((item) => workItemRowHtml(item, {
       showProject: false,
-      actionsHtml: canWork ? `<a class="btn btn-sm btn-outline-secondary" href="#/work-items/${encodeURIComponent(item.id)}">Open</a><button type="button" class="btn btn-sm btn-outline-secondary" data-edit-item="${escapeHtml(item.id)}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">Edit ${escapeHtml(item.reference)}</span></button>` : `<a class="btn btn-sm btn-outline-secondary" href="#/work-items/${encodeURIComponent(item.id)}">Open</a>`,
+      actionsHtml: canWork ? `<a class="btn btn-sm btn-outline-secondary" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(t('pages.projectBacklog.actionOpen'))}</a><button type="button" class="btn btn-sm btn-outline-secondary" data-edit-item="${escapeHtml(item.id)}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.knowledge.editTitle', { reference: item.reference }))}</span></button>` : `<a class="btn btn-sm btn-outline-secondary" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(t('pages.projectBacklog.actionOpen'))}</a>`,
     })).join('');
   };
   renderItems();
@@ -102,14 +126,14 @@ export async function renderProjectBacklogPage(navCtx) {
     if (newBtn) {
       try {
         const created = await openFormModal({
-          title: `New work item in ${project.key}`,
+          title: t('pages.projectBacklog.newItemTitle', { key: project.key }),
           formName: 'work_item',
           values: { type: 'story', status: 'backlog', priority: 'medium' },
-          submitLabel: 'Create work item',
+          submitLabel: t('pages.projectBacklog.createSubmit'),
           onSubmit: (values) => dataSource.createWorkItem(project.id, values),
         });
-        if (created) { toast(`${created.reference} created.`, { type: 'success', title: 'Work item created' }); location.reload(); }
-      } catch (error) { toast(error.message || 'Unable to create work item.', { type: 'danger', title: 'Create failed' }); }
+        if (created) { toast(t('pages.projectBacklog.createdToast', { reference: created.reference }), { type: 'success', title: t('pages.projectBacklog.createdTitle') }); location.reload(); }
+      } catch (error) { toast(error.message || t('pages.projectBacklog.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') }); }
       return;
     }
     const editBtn = event.target.closest('[data-edit-item]');
@@ -118,13 +142,13 @@ export async function renderProjectBacklogPage(navCtx) {
     if (!item) return;
     try {
       const updated = await openFormModal({
-        title: `Edit ${item.reference}`,
+        title: t('pages.knowledge.editTitle', { reference: item.reference }),
         formName: 'work_item',
         values: workItemFormValues(item),
-        submitLabel: 'Save work item',
+        submitLabel: t('pages.projectBacklog.saveSubmit'),
         onSubmit: (values) => dataSource.updateWorkItem(item.id, values),
       });
-      if (updated) { toast(`${item.reference} updated.`, { type: 'success', title: 'Saved' }); location.reload(); }
-    } catch (error) { toast(error.message || 'Unable to update work item.', { type: 'danger', title: 'Update failed' }); }
+      if (updated) { toast(t('pages.projectBacklog.updatedToast', { reference: item.reference }), { type: 'success', title: t('pages.projectBacklog.savedTitle') }); location.reload(); }
+    } catch (error) { toast(error.message || t('pages.projectBacklog.updateFailedMessage'), { type: 'danger', title: t('pages.projectBacklog.updateFailedTitle') }); }
   });
 }

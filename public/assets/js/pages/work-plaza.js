@@ -19,6 +19,7 @@ import { workflowStatusBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
 import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
 import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 import { TABS, VISIBILITY_LABELS, pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from '../ui/work-plaza-widgets.js';
 
 export async function renderWorkPlazaPage(navCtx) {
@@ -27,10 +28,10 @@ export async function renderWorkPlazaPage(navCtx) {
   const tab = TABS.includes(requestedTab) ? requestedTab : 'offerings';
   const shell = renderShell({
     path,
-    title: 'Work Plaza',
-    subtitle: 'Self-service offerings, requests and approvals.',
+    title: t('pages.workPlaza.title'),
+    subtitle: t('pages.workPlaza.subtitle'),
     actionsHtml: '',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading Work Plaza…</div></div>',
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.workPlaza.loading'))}</div></div>`,
   });
 
   let overview = null;
@@ -73,11 +74,11 @@ export async function renderWorkPlazaPage(navCtx) {
           <p class="small text-body-secondary flex-grow-1">${escapeHtml(item.description || '')}</p>
           <div class="d-flex flex-wrap gap-1 mb-2">
             ${pricingChipsHtml(item)}
-            ${item.billingModel === 'subscription' ? renderChip({ contentHtml: "<i class=\"bi bi-arrow-repeat\" aria-hidden=\"true\"></i>Subscription" }) : ''}
-            ${item.approvalRequired ? renderChip({ contentHtml: "<i class=\"bi bi-check2-square\" aria-hidden=\"true\"></i>Manager approval" }) : ''}
-            ${item.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(String(item.fulfilmentDurationMinutes))} min` })}` : ''}
+            ${item.billingModel === 'subscription' ? renderChip({ contentHtml: `<i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.subscription'))}` }) : ''}
+            ${item.approvalRequired ? renderChip({ contentHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.managerApproval'))}` }) : ''}
+            ${item.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.fulfilmentMinutes', { minutes: item.fulfilmentDurationMinutes }))}` })}` : ''}
           </div>
-          <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>Request</button>
+          <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
         </div>
       </article>
     </div>`).join('');
@@ -87,12 +88,12 @@ export async function renderWorkPlazaPage(navCtx) {
     const host = shell.contentEl.querySelector('#plaza-offering-list');
     if (!host) return;
     const countEl = shell.contentEl.querySelector('#plaza-offering-count');
-    if (countEl) countEl.textContent = `${offeringState.total} offering${offeringState.total === 1 ? '' : 's'}`;
+    if (countEl) countEl.textContent = t(offeringState.total === 1 ? 'pages.workPlaza.offeringsCountOne' : 'pages.workPlaza.offeringsCountMany', { count: offeringState.total });
     if (!offeringState.items.length) {
-      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No offerings match this category or search." });
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noOfferingsMatch')) });
       return;
     }
-    host.innerHTML = `<div class="row g-3">${offeringCardsHtml()}</div>${offeringState.items.length < offeringState.total ? '<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>Load more offerings</button></div>' : ''}`;
+    host.innerHTML = `<div class="row g-3">${offeringCardsHtml()}</div>${offeringState.items.length < offeringState.total ? `<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.loadMoreOfferings'))}</button></div>` : ''}`;
   }
 
   function categoryLabel(id) {
@@ -103,11 +104,11 @@ export async function renderWorkPlazaPage(navCtx) {
   function renderCategoryLanding() {
     shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings" data-plaza-category-entry>
       <div class="tt-card mb-3"><div class="tt-card-body">
-        <h2 class="tt-card-title mb-1"><i class="bi bi-shop-window me-1" aria-hidden="true"></i>Browse categories</h2>
-        <p class="tt-card-subtitle mb-3">Choose a category to see eligible offerings, or search the catalogue.</p>
+        <h2 class="tt-card-title mb-1"><i class="bi bi-shop-window me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.browseCategories'))}</h2>
+        <p class="tt-card-subtitle mb-3">${escapeHtml(t('pages.workPlaza.browseCategoriesHint'))}</p>
         <form class="row g-2 align-items-end" data-plaza-offering-search-form>
-          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" placeholder="Search offerings by name or description"></div>
-          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search offerings</button></div>
+          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">${escapeHtml(t('pages.workPlaza.searchOfferings'))}</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" placeholder="${escapeHtml(t('pages.workPlaza.searchOfferingsPlaceholder'))}"></div>
+          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.searchOfferings'))}</button></div>
         </form>
       </div></div>
       ${categories.length ? `<div class="row g-3" data-plaza-category-grid>${categories.map((c) => `<div class="col-sm-6 col-xl-4">
@@ -118,7 +119,7 @@ export async function renderWorkPlazaPage(navCtx) {
             <p class="small text-body-secondary mb-0">${escapeHtml(c.description || '')}</p>
           </div>
         </a>
-      </div>`).join('')}</div>` : renderEmptyState({ title: 'No catalogue categories have been configured yet.' })}
+      </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.workPlaza.noCategories') })}
     </div>`;
   }
 
@@ -131,7 +132,7 @@ export async function renderWorkPlazaPage(navCtx) {
       offeringState.items = Array.isArray(data.items) ? data.items : [];
       offeringState.total = Number(data.total || offeringState.items.length);
     } catch (error) {
-      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings">${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `${escapeHtml(error.message || 'Unable to load offerings.')}` })}</div>`;
+      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings">${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `${escapeHtml(error.message || t('pages.workPlaza.unableLoadOfferings'))}` })}</div>`;
       return;
     }
     const categoryMeta = categories.find((c) => String(c.id) === String(category));
@@ -139,17 +140,17 @@ export async function renderWorkPlazaPage(navCtx) {
       <div class="tt-card mb-3"><div class="tt-card-body">
         <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start mb-2">
           <div>
-            <a class="btn btn-sm btn-outline-secondary mb-2" href="${plazaHref({})}" data-plaza-categories-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Categories</a>
-            <h2 class="tt-card-title mb-1">${category ? `<i class="bi ${escapeHtml(categoryMeta?.icon || 'bi-tag')} me-1" aria-hidden="true"></i>${escapeHtml(categoryMeta?.label || categoryLabel(category))}` : '<i class="bi bi-search me-1" aria-hidden="true"></i>Search results'}</h2>
-            <p class="tt-card-subtitle mb-0">${categoryMeta?.description ? escapeHtml(categoryMeta.description) : 'Eligible offerings matching your search.'}</p>
+            <a class="btn btn-sm btn-outline-secondary mb-2" href="${plazaHref({})}" data-plaza-categories-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.categories'))}</a>
+            <h2 class="tt-card-title mb-1">${category ? `<i class="bi ${escapeHtml(categoryMeta?.icon || 'bi-tag')} me-1" aria-hidden="true"></i>${escapeHtml(categoryMeta?.label || categoryLabel(category))}` : `<i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.searchResults'))}`}</h2>
+            <p class="tt-card-subtitle mb-0">${categoryMeta?.description ? escapeHtml(categoryMeta.description) : escapeHtml(t('pages.workPlaza.searchResultsSubtitle'))}</p>
           </div>
           ${renderChip({ contentHtml: `` })}
         </div>
         <form class="row g-2 align-items-end" data-plaza-offering-search-form>
-          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="Search offerings by name or description"></div>
-          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button></div>
+          <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">${escapeHtml(t('pages.workPlaza.searchOfferings'))}</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="${escapeHtml(t('pages.workPlaza.searchOfferingsPlaceholder'))}"></div>
+          <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.searchButton'))}</button></div>
         </form>
-        ${overview?.permissions?.canSubmitRequests ? '' : renderAlert({ tone: "warning", icon: null, className: "mt-3 mb-0", contentHtml: "Your account does not have permission to submit requests." })}
+        ${overview?.permissions?.canSubmitRequests ? '' : renderAlert({ tone: "warning", icon: null, className: "mt-3 mb-0", contentHtml: escapeHtml(t('pages.workPlaza.noSubmitPermission')) })}
       </div></div>
       <div id="plaza-offering-list"></div>
     </div>`;
@@ -161,7 +162,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const host = shell.contentEl.querySelector('#plaza-products-list');
     if (!host) return;
     if (!products.length) {
-      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "${productScope === 'all' ? 'No product inventory entries in this tenant.' : 'You have no active or removed products yet.'}" });
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t(productScope === 'all' ? 'pages.workPlaza.noProductInventory' : 'pages.workPlaza.noOwnProducts')) });
       return;
     }
     host.innerHTML = products.map((product) => productCardHtml(product, productScope === 'all', overview?.permissions?.canSubmitRequests !== false)).join('');
@@ -169,39 +170,39 @@ export async function renderWorkPlazaPage(navCtx) {
 
   async function openProductRemoval(product) {
     if (!overview?.permissions?.canSubmitRequests) {
-      toast('Your account cannot submit service requests.', { type: 'warning' });
+      toast(t('pages.workPlaza.cannotSubmitRequests'), { type: 'warning' });
       return;
     }
     const offering = product.removalOffering || {
       id: product.removalCatalogItemId,
-      name: 'Product removal',
+      name: t('pages.workPlaza.productRemovalFallback'),
       formFields: [
-        { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
-        { name: 'description', label: 'Removal details', type: 'textarea', required: true, col: 12, rows: 3 },
+        { name: 'title', label: t('pages.workPlaza.requestSummaryLabel'), type: 'text', required: true, col: 12 },
+        { name: 'description', label: t('pages.workPlaza.removalDetailsLabel'), type: 'textarea', required: true, col: 12, rows: 3 },
       ],
     };
     const fields = Array.isArray(offering.formFields) && offering.formFields.length
       ? offering.formFields
       : [
-        { name: 'title', label: 'Request summary', type: 'text', required: true, col: 12 },
-        { name: 'description', label: 'Removal details', type: 'textarea', required: true, col: 12, rows: 3 },
+        { name: 'title', label: t('pages.workPlaza.requestSummaryLabel'), type: 'text', required: true, col: 12 },
+        { name: 'description', label: t('pages.workPlaza.removalDetailsLabel'), type: 'textarea', required: true, col: 12, rows: 3 },
       ];
     const values = {};
     fields.forEach((field) => {
-      if (field.name === 'title') values[field.name] = `Remove ${product.offeringName || 'product'}`;
-      else if (field.name === 'description') values[field.name] = `Please remove ${product.quantity || 1} x ${product.offeringName || 'product'} from my Work Plaza products.`;
+      if (field.name === 'title') values[field.name] = t('pages.workPlaza.removeProductPrefill', { product: product.offeringName || t('pages.workPlaza.productFallback') });
+      else if (field.name === 'description') values[field.name] = t('pages.workPlaza.removeProductDescription', { quantity: product.quantity || 1, product: product.offeringName || t('pages.workPlaza.productFallback') });
       else if (field.default !== undefined) values[field.name] = field.default;
       else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') values[field.name] = [];
     });
     const modal = openModal({
-      title: `Request removal - ${product.offeringName || 'Product'}`,
+      title: t('pages.workPlaza.requestRemovalTitle', { product: product.offeringName || t('pages.workPlaza.productLabel') }),
       size: 'modal-lg',
       scrollable: true,
-      bodyHtml: `<p class="small text-body-secondary">Submitting a removal request starts a normal service request against <strong>${escapeHtml(offering.name || 'the removal offering')}</strong>. The product stays active until the service desk fulfils the request.</p><div data-plaza-removal-form></div>`,
-      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+      bodyHtml: `<p class="small text-body-secondary">${escapeHtml(t('pages.workPlaza.removalRequestBefore'))} <strong>${escapeHtml(offering.name || t('pages.workPlaza.removalOfferingFallback'))}</strong>${escapeHtml(t('pages.workPlaza.removalRequestAfter'))}</p><div data-plaza-removal-form></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
     const renderer = new FormRenderer({
-      form: { id: `plaza-removal-${product.id}`, fields, submitLabel: 'Submit removal request' },
+      form: { id: `plaza-removal-${product.id}`, fields, submitLabel: t('pages.workPlaza.submitRemovalRequest') },
       meta: store.state.meta,
       permissions: store.state.permissions,
       values,
@@ -209,7 +210,7 @@ export async function renderWorkPlazaPage(navCtx) {
       onSubmit: async (formData) => {
         const created = await dataSource.removePlazaProduct(product.id, { formData });
         modal.hide();
-        toast(`Removal request ${created.request?.reference || 'submitted'}.`, { type: 'success', title: 'Removal requested' });
+        toast(t('pages.workPlaza.removalRequestToast', { reference: created.request?.reference || t('pages.workPlaza.submittedFallback') }), { type: 'success', title: t('pages.workPlaza.removalRequestedTitle') });
         window.location.hash = '#/plaza?tab=requests';
         return created;
       },
@@ -224,7 +225,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const search = (shell.contentEl.querySelector('#plaza-help-search')?.value || '').trim().toLowerCase();
     const filtered = helpArticles.filter((a) => !search || `${a.title} ${a.summary} ${a.category} ${(a.tags || []).join(' ')}`.toLowerCase().includes(search));
     if (!filtered.length) {
-      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No help articles match your search." });
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noHelpArticles')) });
       return;
     }
     host.innerHTML = `<div class="tt-change-list">${filtered.map((a) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(a.id)}" data-plaza-help-open="${escapeHtml(a.id)}">
@@ -241,7 +242,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const host = shell.contentEl.querySelector('#plaza-approvals-list');
     if (!host) return;
     if (!approvals.length) {
-      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No service requests are waiting for your approval." });
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noPendingApprovals')) });
       return;
     }
     host.innerHTML = approvals.map((row) => {
@@ -254,16 +255,16 @@ export async function renderWorkPlazaPage(navCtx) {
               <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
                 ${renderDecoration(workflowStatusBadge(approval.status || 'pending', { tone: 'warning', icon: 'bi-hourglass-split' }))}
                 <span class="tt-ticket-number">${escapeHtml(request.reference || approval.parentId || '')}</span>
-                <span class="small text-body-secondary">${escapeHtml(approval.chainName || 'Service request approval')}</span>
+                <span class="small text-body-secondary">${escapeHtml(approval.chainName || t('pages.workPlaza.serviceRequestApprovalFallback'))}</span>
               </div>
-              <h2 class="h6 fw-bold mb-1">${escapeHtml(request.title || approval.title || 'Service request')}</h2>
+              <h2 class="h6 fw-bold mb-1">${escapeHtml(request.title || approval.title || t('pages.workPlaza.serviceRequestFallback'))}</h2>
               <p class="small text-body-secondary mb-1">${escapeHtml(request.description || '')}</p>
-              <div class="small text-body-secondary">${escapeHtml(request.catalogueItemName || 'Offering')} · Requested by ${escapeHtml(request.requesterName || 'Requester')} · ${escapeHtml(request.createdAt ? formatDateTime(request.createdAt, store.timezone()) : '')}</div>
-              ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="small mt-1">Estimated cost: ${escapeHtml(String(request.estimatedCost))} ${escapeHtml(request.currency || '')}</div>` : ''}
+              <div class="small text-body-secondary">${escapeHtml(request.catalogueItemName || t('pages.workPlaza.offeringFallback'))} · ${escapeHtml(t('pages.workPlaza.requestedBy', { requester: request.requesterName || t('pages.workPlaza.requesterFallback') }))} · ${escapeHtml(request.createdAt ? formatDateTime(request.createdAt, store.timezone()) : '')}</div>
+              ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="small mt-1">${escapeHtml(t('pages.workPlaza.estimatedCostLine', { amount: String(request.estimatedCost), currency: request.currency || '' }))}</div>` : ''}
             </div>
             <div class="d-flex flex-wrap gap-2">
-              <button type="button" class="btn btn-sm btn-success" data-plaza-approve="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-check2 me-1" aria-hidden="true"></i>Approve</button>
-              <button type="button" class="btn btn-sm btn-outline-danger" data-plaza-reject="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Reject</button>
+              <button type="button" class="btn btn-sm btn-success" data-plaza-approve="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.approve'))}</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-plaza-reject="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-x-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.reject'))}</button>
             </div>
           </div>
         </div>
@@ -273,12 +274,12 @@ export async function renderWorkPlazaPage(navCtx) {
 
   async function openOfferingModal(item) {
     if (!overview?.permissions?.canSubmitRequests) {
-      toast('Your account cannot submit service requests.', { type: 'warning' });
+      toast(t('pages.workPlaza.cannotSubmitRequests'), { type: 'warning' });
       return;
     }
     const fields = Array.isArray(item.formFields) && item.formFields.length
       ? item.formFields
-      : [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }, { name: 'description', label: 'Details', type: 'textarea', required: true, col: 12, rows: 3 }];
+      : [{ name: 'title', label: t('pages.workPlaza.summaryLabel'), type: 'text', required: true, col: 12 }, { name: 'description', label: t('pages.workPlaza.detailsLabel'), type: 'textarea', required: true, col: 12, rows: 3 }];
     let ciReferences = [];
     if (fields.some((field) => field.type === 'ci-select' || field.type === 'ci-multiselect')) {
       try {
@@ -289,16 +290,16 @@ export async function renderWorkPlazaPage(navCtx) {
       }
     }
     const modal = openModal({
-      title: `Request ${item.name}`,
+      title: t('pages.workPlaza.requestItemTitle', { name: item.name }),
       size: 'modal-xl',
       scrollable: true,
       bodyHtml: `<p class="small text-body-secondary">${escapeHtml(item.description || '')}</p>
-        <div class="d-flex flex-wrap gap-2 mb-3">${pricingChipsHtml(item)} ${item.billingModel === 'subscription' ? badge('Subscription - added to My products on fulfilment', 'info', 'bi-arrow-repeat') : ''} ${item.approvalRequired ? badge('Manager approval required', 'warning', 'bi-check2-square') : ''}</div>
+        <div class="d-flex flex-wrap gap-2 mb-3">${pricingChipsHtml(item)} ${item.billingModel === 'subscription' ? badge(t('pages.workPlaza.subscriptionFulfilmentBadge'), 'info', 'bi-arrow-repeat') : ''} ${item.approvalRequired ? badge(t('pages.workPlaza.approvalRequiredBadge'), 'warning', 'bi-check2-square') : ''}</div>
         <div data-plaza-request-form></div>`,
-      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
     const renderer = new FormRenderer({
-      form: { id: `plaza-offering-${item.code || item.id}`, fields, submitLabel: 'Submit request' },
+      form: { id: `plaza-offering-${item.code || item.id}`, fields, submitLabel: t('pages.workPlaza.submitRequest') },
       meta: { ...store.state.meta, ciReferences },
       permissions: store.state.permissions,
       values: {},
@@ -306,7 +307,7 @@ export async function renderWorkPlazaPage(navCtx) {
       onSubmit: async (values) => {
         const created = await dataSource.createPlazaRequest({ catalogueItemId: item.id, formData: values });
         modal.hide();
-        toast(`${created.reference || 'Request'} submitted${created.approvalPending ? ' for manager approval' : ''}.`, { type: 'success', title: 'Request submitted' });
+        toast(t(created.approvalPending ? 'pages.workPlaza.requestSubmittedApprovalToast' : 'pages.workPlaza.requestSubmittedToast', { reference: created.reference || t('pages.workPlaza.requestLabel') }), { type: 'success', title: t('pages.workPlaza.requestSubmittedTitle') });
         window.location.hash = '#/plaza?tab=requests';
         return created;
       },
@@ -320,45 +321,45 @@ export async function renderWorkPlazaPage(navCtx) {
     try {
       request = await dataSource.getPlazaRequest(id);
     } catch (error) {
-      toast(error.message || 'Unable to load the request.', { type: 'danger' });
+      toast(error.message || t('pages.workPlaza.unableLoadRequest'), { type: 'danger' });
       return;
     }
     const modal = openModal({
       title: `${request.reference} — ${request.title}`,
       size: 'modal-lg',
       scrollable: true,
-      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(workPlazaRequestStatusBadge(request))}${request.approvalPending ? badge('Awaiting manager approval', 'warning', 'bi-hourglass-split') : ''}</div>
+      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(workPlazaRequestStatusBadge(request))}${request.approvalPending ? badge(t('pages.workPlaza.awaitingManagerApproval'), 'warning', 'bi-hourglass-split') : ''}</div>
         <p>${escapeHtml(request.description || '')}</p>
         <dl class="tt-info-list">
-          <div class="tt-info-row"><dt>Offering</dt><dd>${escapeHtml(request.catalogueItemName || 'Service request')}</dd></div>
-          ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(request.estimatedCost))} ${escapeHtml(request.currency || '')}</dd></div>` : ''}
-          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(workPlazaRequestStatusBadge(request).label)}</dd></div>
-          <div class="tt-info-row"><dt>Submitted</dt><dd>${escapeHtml(formatDateTime(request.createdAt, store.timezone()))}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.offeringLabel'))}</dt><dd>${escapeHtml(request.catalogueItemName || t('pages.workPlaza.serviceRequestFallback'))}</dd></div>
+          ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.estimatedCostLabel'))}</dt><dd>${escapeHtml(String(request.estimatedCost))} ${escapeHtml(request.currency || '')}</dd></div>` : ''}
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.statusLabel'))}</dt><dd>${escapeHtml(workPlazaRequestStatusBadge(request).label)}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.submittedLabel'))}</dt><dd>${escapeHtml(formatDateTime(request.createdAt, store.timezone()))}</dd></div>
         </dl>
         ${formDataRowsHtml(request.formData)}
-        <div class="mt-3"><h3 class="h6 fw-bold">Updates</h3>${timelineHtml(request.events || [])}</div>
-        ${request.permissions?.canMessage ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-request-message">Add a follow-up message</label><textarea class="form-control form-control-sm" id="plaza-request-message" rows="3" maxlength="2000" placeholder="Ask a question or add details for the service desk"></textarea><div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-request-message="${escapeHtml(request.id)}"><i class="bi bi-send me-1" aria-hidden="true"></i>Send message</button></div>` : ''}
+        <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.workPlaza.updatesTitle'))}</h3>${timelineHtml(request.events || [])}</div>
+        ${request.permissions?.canMessage ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-request-message">${escapeHtml(t('pages.workPlaza.addFollowUpMessage'))}</label><textarea class="form-control form-control-sm" id="plaza-request-message" rows="3" maxlength="2000" placeholder="${escapeHtml(t('pages.workPlaza.followUpPlaceholder'))}"></textarea><div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-request-message="${escapeHtml(request.id)}"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendMessage'))}</button></div>` : ''}
         <div class="d-flex flex-wrap gap-2 mt-3">
-          ${request.permissions?.canCancel ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-request-action="cancel" data-request-id="${escapeHtml(request.id)}">Cancel request</button>` : ''}
-          ${request.permissions?.canReopen ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-request-action="reopen" data-request-id="${escapeHtml(request.id)}">Reopen request</button>` : ''}
+          ${request.permissions?.canCancel ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-request-action="cancel" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.cancelRequest'))}</button>` : ''}
+          ${request.permissions?.canReopen ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-request-action="reopen" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.reopenRequest'))}</button>` : ''}
         </div>`,
-      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
     modal.el.addEventListener('click', async (event) => {
       const send = event.target.closest('[data-plaza-send-request-message]');
       if (send) {
         const body = modal.el.querySelector('#plaza-request-message')?.value || '';
         const errorEl = modal.el.querySelector('[data-plaza-modal-error]');
-        if (body.trim().length < 3) { errorEl.textContent = 'Enter a message before sending.'; errorEl.classList.remove('d-none'); return; }
+        if (body.trim().length < 3) { errorEl.textContent = t('pages.workPlaza.enterMessageError'); errorEl.classList.remove('d-none'); return; }
         send.disabled = true;
         try {
           await dataSource.messagePlazaRequest(request.id, { body });
           modal.hide();
-          toast('Follow-up message sent to the service desk.', { type: 'success' });
+          toast(t('pages.workPlaza.followUpSentToast'), { type: 'success' });
           await reloadCurrent();
         } catch (error) {
           send.disabled = false;
-          errorEl.textContent = error.message || 'Unable to send the message.';
+          errorEl.textContent = error.message || t('pages.workPlaza.unableSendMessage');
           errorEl.classList.remove('d-none');
         }
         return;
@@ -366,17 +367,17 @@ export async function renderWorkPlazaPage(navCtx) {
       const actionBtn = event.target.closest('[data-plaza-request-action]');
       if (actionBtn) {
         const action = actionBtn.dataset.plazaRequestAction;
-        const reason = action === 'cancel' ? window.prompt('Why are you cancelling this request?') : '';
+        const reason = action === 'cancel' ? window.prompt(t('pages.workPlaza.cancelPrompt')) : '';
         if (action === 'cancel' && !reason) return;
         actionBtn.disabled = true;
         try {
           await dataSource.actionPlazaRequest(request.id, { action, reason: reason || '' });
           modal.hide();
-          toast(`Request ${action === 'cancel' ? 'cancelled' : 'reopened'}.`, { type: 'success' });
+          toast(t(action === 'cancel' ? 'pages.workPlaza.requestCancelledToast' : 'pages.workPlaza.requestReopenedToast'), { type: 'success' });
           await reloadCurrent();
         } catch (error) {
           actionBtn.disabled = false;
-          toast(error.message || 'Unable to update the request.', { type: 'danger' });
+          toast(error.message || t('pages.workPlaza.unableUpdateRequest'), { type: 'danger' });
         }
       }
     });
@@ -388,7 +389,7 @@ export async function renderWorkPlazaPage(navCtx) {
     try {
       incident = await dataSource.getPlazaIncident(id);
     } catch (error) {
-      toast(error.message || 'Unable to open the incident.', { type: 'danger' });
+      toast(error.message || t('pages.workPlaza.unableOpenIncident'), { type: 'danger' });
       return;
     }
     const feedback = incident.feedback;
@@ -399,33 +400,33 @@ export async function renderWorkPlazaPage(navCtx) {
       bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(incidentStatusBadge(incident))}${renderDecoration(incidentPriorityBadge(incident))}</div>
         <p>${escapeHtml(incident.description || '')}</p>
         <dl class="tt-info-list">
-          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(metaLabel('statuses', incident.status, incident.status || ''))}</dd></div>
-          <div class="tt-info-row"><dt>Created</dt><dd>${escapeHtml(formatDateTime(incident.createdAt, store.timezone()))}</dd></div>
-          ${incident.expectedResponseAt ? `<div class="tt-info-row"><dt>Expected first response</dt><dd>${escapeHtml(formatDateTime(incident.expectedResponseAt, store.timezone()))}</dd></div>` : ''}
-          ${incident.expectedResolutionAt ? `<div class="tt-info-row"><dt>Expected resolution</dt><dd>${escapeHtml(formatDateTime(incident.expectedResolutionAt, store.timezone()))}</dd></div>` : ''}
-          ${incident.resolvedAt ? `<div class="tt-info-row"><dt>Resolved</dt><dd>${escapeHtml(formatDateTime(incident.resolvedAt, store.timezone()))}</dd></div>` : ''}
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.statusLabel'))}</dt><dd>${escapeHtml(metaLabel('statuses', incident.status, incident.status || ''))}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.createdLabel'))}</dt><dd>${escapeHtml(formatDateTime(incident.createdAt, store.timezone()))}</dd></div>
+          ${incident.expectedResponseAt ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.expectedFirstResponseLabel'))}</dt><dd>${escapeHtml(formatDateTime(incident.expectedResponseAt, store.timezone()))}</dd></div>` : ''}
+          ${incident.expectedResolutionAt ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.expectedResolutionLabel'))}</dt><dd>${escapeHtml(formatDateTime(incident.expectedResolutionAt, store.timezone()))}</dd></div>` : ''}
+          ${incident.resolvedAt ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.resolvedLabel'))}</dt><dd>${escapeHtml(formatDateTime(incident.resolvedAt, store.timezone()))}</dd></div>` : ''}
         </dl>
-        ${feedback?.url ? renderAlert({ tone: "info", icon: null, className: "justify-content-between mt-3", contentHtml: `<span>How did we do? Share post-closure feedback for this incident.</span><a class="btn btn-sm btn-primary" href="${escapeHtml(feedback.url)}">Give feedback</a>` }) : ''}
-        <div class="mt-3"><h3 class="h6 fw-bold">Updates &amp; public replies</h3>${timelineHtml(incident.timeline || [])}</div>
-        ${incident.permissions?.canReply ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-incident-reply">Reply to the service desk</label><textarea class="form-control form-control-sm" id="plaza-incident-reply" rows="3" maxlength="5000" placeholder="Add an update or ask a question"></textarea>${incident.permissions.replyReopens ? '<div class="form-text">Replying to a resolved or closed incident reopens it automatically.</div>' : ''}<div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-incident-reply="${escapeHtml(incident.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>Send reply</button></div>` : ''}`,
-      footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+        ${feedback?.url ? renderAlert({ tone: "info", icon: null, className: "justify-content-between mt-3", contentHtml: `<span>${escapeHtml(t('pages.workPlaza.feedbackPrompt'))}</span><a class="btn btn-sm btn-primary" href="${escapeHtml(feedback.url)}">${escapeHtml(t('pages.workPlaza.giveFeedback'))}</a>` }) : ''}
+        <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.workPlaza.updatesPublicRepliesTitle'))}</h3>${timelineHtml(incident.timeline || [])}</div>
+        ${incident.permissions?.canReply ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-incident-reply">${escapeHtml(t('pages.workPlaza.replyToServiceDesk'))}</label><textarea class="form-control form-control-sm" id="plaza-incident-reply" rows="3" maxlength="5000" placeholder="${escapeHtml(t('pages.workPlaza.replyPlaceholder'))}"></textarea>${incident.permissions.replyReopens ? `<div class="form-text">${escapeHtml(t('pages.workPlaza.replyReopensNote'))}</div>` : ''}<div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-incident-reply="${escapeHtml(incident.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendReply'))}</button></div>` : ''}`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
     modal.el.addEventListener('click', async (event) => {
       const send = event.target.closest('[data-plaza-send-incident-reply]');
       if (!send) return;
       const body = modal.el.querySelector('#plaza-incident-reply')?.value || '';
       const errorEl = modal.el.querySelector('[data-plaza-modal-error]');
-      if (body.trim().length < 2) { errorEl.textContent = 'Enter a reply before sending.'; errorEl.classList.remove('d-none'); return; }
+      if (body.trim().length < 2) { errorEl.textContent = t('pages.workPlaza.enterReplyError'); errorEl.classList.remove('d-none'); return; }
       send.disabled = true;
       try {
         const before = incident.status;
         const updated = await dataSource.replyPlazaIncident(incident.id, { body });
         modal.hide();
-        toast(['resolved', 'closed'].includes(before) && !['resolved', 'closed'].includes(updated.status) ? 'Reply sent and the incident was reopened.' : 'Reply sent to the service desk.', { type: 'success' });
+        toast(t(['resolved', 'closed'].includes(before) && !['resolved', 'closed'].includes(updated.status) ? 'pages.workPlaza.replyReopenedToast' : 'pages.workPlaza.replySentToast'), { type: 'success' });
         await reloadCurrent();
       } catch (error) {
         send.disabled = false;
-        errorEl.textContent = error.message || 'Unable to send the reply.';
+        errorEl.textContent = error.message || t('pages.workPlaza.unableSendReply');
         errorEl.classList.remove('d-none');
       }
     });
@@ -437,29 +438,29 @@ export async function renderWorkPlazaPage(navCtx) {
     const request = row.request || {};
     const reject = action === 'reject';
     const modal = openModal({
-      title: `${reject ? 'Reject' : 'Approve'} ${request.reference || 'service request'}`,
+      title: t(reject ? 'pages.workPlaza.rejectRequestTitle' : 'pages.workPlaza.approveRequestTitle', { reference: request.reference || t('pages.workPlaza.serviceRequestLowerFallback') }),
       bodyHtml: `<p class="small text-body-secondary">${escapeHtml(request.title || approval.title || '')}</p>
         ${formDataRowsHtml(request.formData)}
-        <label class="form-label small fw-semibold mt-3" for="plaza-decision-note">${reject ? 'Rejection reason (required)' : 'Approval note (optional)'}</label>
-        <textarea class="form-control form-control-sm" id="plaza-decision-note" rows="3" maxlength="1000" placeholder="${reject ? 'Explain why this request is not approved' : 'Optional note for the requester'}"></textarea>
+        <label class="form-label small fw-semibold mt-3" for="plaza-decision-note">${escapeHtml(t(reject ? 'pages.workPlaza.rejectionReasonLabel' : 'pages.workPlaza.approvalNoteLabel'))}</label>
+        <textarea class="form-control form-control-sm" id="plaza-decision-note" rows="3" maxlength="1000" placeholder="${escapeHtml(t(reject ? 'pages.workPlaza.rejectionReasonPlaceholder' : 'pages.workPlaza.approvalNotePlaceholder'))}"></textarea>
         <div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div>`,
-      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn ${reject ? 'btn-danger' : 'btn-success'}" data-plaza-save-decision>${reject ? 'Reject request' : 'Approve request'}</button>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.cancel'))}</button><button type="button" class="btn ${reject ? 'btn-danger' : 'btn-success'}" data-plaza-save-decision>${escapeHtml(t(reject ? 'pages.workPlaza.rejectRequestSubmit' : 'pages.workPlaza.approveRequestSubmit'))}</button>`,
     });
     modal.el.addEventListener('click', async (event) => {
       const save = event.target.closest('[data-plaza-save-decision]');
       if (!save) return;
       const note = modal.el.querySelector('#plaza-decision-note')?.value.trim() || '';
       const errorEl = modal.el.querySelector('[data-plaza-modal-error]');
-      if (reject && note.length < 3) { errorEl.textContent = 'Enter a rejection reason (at least 3 characters).'; errorEl.classList.remove('d-none'); return; }
+      if (reject && note.length < 3) { errorEl.textContent = t('pages.workPlaza.rejectionReasonRequiredError'); errorEl.classList.remove('d-none'); return; }
       save.disabled = true;
       try {
         await dataSource.decidePlazaApproval(approval.id, { action, note });
         modal.hide();
-        toast(`${request.reference || 'Service request'} ${reject ? 'rejected' : 'approved'}.`, { type: 'success', title: 'Decision recorded' });
+        toast(t(reject ? 'pages.workPlaza.requestRejectedToast' : 'pages.workPlaza.requestApprovedToast', { reference: request.reference || t('pages.workPlaza.serviceRequestFallback') }), { type: 'success', title: t('pages.workPlaza.decisionRecordedTitle') });
         await reloadCurrent();
       } catch (error) {
         save.disabled = false;
-        errorEl.textContent = error.message || 'Unable to record the decision.';
+        errorEl.textContent = error.message || t('pages.workPlaza.unableRecordDecision');
         errorEl.classList.remove('d-none');
       }
     });
@@ -476,11 +477,11 @@ export async function renderWorkPlazaPage(navCtx) {
         bodyHtml: `<div class="d-flex flex-wrap gap-2 mb-2">${renderChip({ contentHtml: `${escapeHtml(humanizeKey(article.category || 'other'))}` })}<span class="small text-body-secondary">${escapeHtml(article.reference || '')}</span></div>
           ${article.summary ? `<p class="text-body-secondary">${escapeHtml(article.summary)}</p>` : ''}
           <div class="small tt-pre-wrap" >${escapeHtml(article.body || '')}</div>`,
-        footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
+        footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
       });
       modal.show();
     } catch (error) {
-      toast(error.message || 'Unable to open the help article.', { type: 'danger' });
+      toast(error.message || t('pages.workPlaza.unableOpenHelpArticle'), { type: 'danger' });
     }
   }
 
@@ -490,7 +491,7 @@ export async function renderWorkPlazaPage(navCtx) {
       renderWorkPlazaSidebar(shell, tab);
       await renderTab(tab);
     } catch (error) {
-      toast(error.message || 'Unable to refresh Work Plaza.', { type: 'danger' });
+      toast(error.message || t('pages.workPlaza.unableRefresh'), { type: 'danger' });
     }
   }
 
@@ -516,8 +517,8 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaRequests();
       requests = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="requests">
-        <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>My requests ${renderChip({ contentHtml: `${escapeHtml(String(requests.length))}` })}</h2>
-        ${requests.length ? requests.map(requestCardHtml).join('') : renderEmptyState({ title: 'You have not submitted any service requests yet.', actionsHtml: '<a class="btn btn-sm btn-primary" href="#/plaza">Browse offerings</a>' })}
+        <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myRequestsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(requests.length))}` })}</h2>
+        ${requests.length ? requests.map(requestCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noRequestsYet'), actionsHtml: `<a class="btn btn-sm btn-primary" href="#/plaza">${escapeHtml(t('pages.workPlaza.browseOfferings'))}</a>` })}
       </div>`;
       return;
     }
@@ -528,10 +529,10 @@ export async function renderWorkPlazaPage(navCtx) {
       products = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="products">
         <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
-          <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${productScope === 'all' ? 'Product inventory' : 'My products'} ${renderChip({ contentHtml: `${escapeHtml(String(products.length))}` })}</h2>
-          ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="Inventory scope"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="#/plaza?tab=products">My products</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="#/plaza?tab=products&scope=all">All products</a></div>` : ''}
+          <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${escapeHtml(t(productScope === 'all' ? 'pages.workPlaza.productInventoryHeading' : 'pages.workPlaza.myProductsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(products.length))}` })}</h2>
+          ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(t('pages.workPlaza.inventoryScopeAria'))}"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="#/plaza?tab=products">${escapeHtml(t('pages.workPlaza.myProductsHeading'))}</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="#/plaza?tab=products&scope=all">${escapeHtml(t('pages.workPlaza.allProducts'))}</a></div>` : ''}
         </div>
-        <p class="small text-body-secondary">Products and subscriptions activated from fulfilled Work Plaza requests. Removing a product submits a normal removal request; the product stays active until fulfilment.</p>
+        <p class="small text-body-secondary">${escapeHtml(t('pages.workPlaza.productsIntro'))}</p>
         <div id="plaza-products-list"></div>
       </div>`;
       renderProductsList();
@@ -541,21 +542,21 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaIncidents();
       incidents = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="incidents">
-        <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>My incidents ${renderChip({ contentHtml: `${escapeHtml(String(incidents.length))}` })}</h2>
-        ${incidents.length ? incidents.map(incidentCardHtml).join('') : renderEmptyState({ title: 'No incidents have been reported with your email address.' })}
+        <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myIncidentsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(incidents.length))}` })}</h2>
+        ${incidents.length ? incidents.map(incidentCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noIncidents') })}
       </div>`;
       return;
     }
     if (activeTab === 'approvals') {
       if (!overview?.permissions?.canViewApprovals) {
-        shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">${renderEmptyState({ title: 'The manager approval inbox is not available for your account.' })}</div>`;
+        shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">${renderEmptyState({ title: t('pages.workPlaza.approvalsUnavailable') })}</div>`;
         return;
       }
       const data = await dataSource.listPlazaApprovals();
       approvals = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">
-        <h2 class="tt-section-title"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Approval inbox ${renderChip({ contentHtml: `${escapeHtml(String(approvals.length))}` })}</h2>
-        <p class="small text-body-secondary">Pending service requests assigned to you through the shared approval chain. Decisions update the request, its audit event and notify the requester.</p>
+        <h2 class="tt-section-title"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.approvalInboxHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(approvals.length))}` })}</h2>
+        <p class="small text-body-secondary">${escapeHtml(t('pages.workPlaza.approvalInboxIntro'))}</p>
         <div id="plaza-approvals-list"></div>
       </div>`;
       renderApprovals();
@@ -565,16 +566,16 @@ export async function renderWorkPlazaPage(navCtx) {
       const data = await dataSource.listPlazaFeedback();
       feedback = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="feedback">
-        <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>Feedback ${renderChip({ contentHtml: `${escapeHtml(String(feedback.length))}` })}</h2>
-        ${feedback.length ? feedback.map(feedbackCardHtml).join('') : renderEmptyState({ title: 'No feedback invitations or responses for your incidents yet.' })}
+        <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.feedbackHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(feedback.length))}` })}</h2>
+        ${feedback.length ? feedback.map(feedbackCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noFeedback') })}
       </div>`;
       return;
     }
     const data = await dataSource.listPlazaHelp();
     helpArticles = Array.isArray(data.items) ? data.items : [];
     shell.contentEl.innerHTML = `<div data-work-plaza-tab="help">
-      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Help &amp; self-service articles ${renderChip({ contentHtml: `${escapeHtml(String(helpArticles.length))}` })}</h2></div>
-      <div class="mb-3"><label class="form-label small" for="plaza-help-search">Search published help articles</label><input class="form-control form-control-sm" id="plaza-help-search" type="search" placeholder="Search help articles"></div>
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.helpArticlesHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(helpArticles.length))}` })}</h2></div>
+      <div class="mb-3"><label class="form-label small" for="plaza-help-search">${escapeHtml(t('pages.workPlaza.searchHelpLabel'))}</label><input class="form-control form-control-sm" id="plaza-help-search" type="search" placeholder="${escapeHtml(t('pages.workPlaza.searchHelpPlaceholder'))}"></div>
       <div id="plaza-help-list"></div>
     </div>`;
     renderHelpCards();
@@ -585,13 +586,13 @@ export async function renderWorkPlazaPage(navCtx) {
     if (!navCtx.isCurrent()) return;
     renderWorkPlazaSidebar(shell, tab);
     shell.setHeader({
-      title: 'Work Plaza',
-      subtitle: `${overview.portal.tenantName} · Offerings, requests, approvals and help`,
+      title: t('pages.workPlaza.title'),
+      subtitle: t('pages.workPlaza.portalSubtitle', { tenant: overview.portal.tenantName }),
       actionsHtml: '',
     });
     await renderTab(tab);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path, title: 'Unable to load Work Plaza', notFoundLabel: 'Page' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path, title: t('pages.workPlaza.unableLoadTitle'), notFoundLabel: t('pages.workPlaza.notFoundLabel') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -607,13 +608,13 @@ export async function renderWorkPlazaPage(navCtx) {
     if (dismissProduct) {
       const product = products.find((row) => row.id === dismissProduct.dataset.plazaDismissProduct);
       if (!product) return;
-      if (!(await confirmDialog({ title: 'Mark product removed?', message: `Mark ${product.offeringName || 'this product'} as removed for ${product.userName || 'this user'}? Use this to reconcile stale or ghost inventory entries.`, confirmLabel: 'Mark removed', variant: 'danger' }))) return;
+      if (!(await confirmDialog({ title: t('pages.workPlaza.markRemovedConfirmTitle'), message: t('pages.workPlaza.markRemovedConfirmMessage', { product: product.offeringName || t('pages.workPlaza.thisProductFallback'), user: product.userName || t('pages.workPlaza.thisUserFallback') }), confirmLabel: t('pages.workPlaza.markRemovedConfirmLabel'), variant: 'danger' }))) return;
       try {
-        await dataSource.updatePlazaProduct(product.id, { status: 'removed', note: 'Marked removed by Work Plaza product inventory manager.' });
-        toast('Product inventory entry marked removed.', { type: 'success' });
+        await dataSource.updatePlazaProduct(product.id, { status: 'removed', note: t('pages.workPlaza.markRemovedNote') });
+        toast(t('pages.workPlaza.productMarkedRemovedToast'), { type: 'success' });
         await reloadCurrent();
       } catch (error) {
-        toast(error.message || 'Unable to update the product.', { type: 'danger' });
+        toast(error.message || t('pages.workPlaza.unableUpdateProduct'), { type: 'danger' });
       }
       return;
     }
@@ -630,7 +631,7 @@ export async function renderWorkPlazaPage(navCtx) {
         renderOfferingCards();
       } catch (error) {
         loadMore.disabled = false;
-        toast(error.message || 'Unable to load more offerings.', { type: 'danger' });
+        toast(error.message || t('pages.workPlaza.unableLoadMoreOfferings'), { type: 'danger' });
       }
       return;
     }

@@ -11,12 +11,13 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { renderEmptyState } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 const TABS = [
-  { id: 'organisations', label: 'Organisations', icon: 'bi-buildings' },
-  { id: 'contacts', label: 'Contacts', icon: 'bi-person-rolodex' },
-  { id: 'sites', label: 'Sites', icon: 'bi-geo-alt' },
-  { id: 'contracts', label: 'Contracts', icon: 'bi-file-earmark-text' },
+  { id: 'organisations', labelKey: 'pages.customers.tabOrganisations', icon: 'bi-buildings' },
+  { id: 'contacts', labelKey: 'pages.customers.tabContacts', icon: 'bi-person-rolodex' },
+  { id: 'sites', labelKey: 'pages.customers.tabSites', icon: 'bi-geo-alt' },
+  { id: 'contracts', labelKey: 'pages.customers.tabContracts', icon: 'bi-file-earmark-text' },
 ];
 
 function orgValues(org) {
@@ -60,10 +61,10 @@ export async function renderCustomersPage(navCtx) {
   const canManageContracts = store.can('app:tiny_tickets:contracts.manage');
   const shell = renderShell({
     path: '/customers',
-    title: 'Customers',
-    subtitle: 'Client organisations, contacts, sites and contracts. Directory users become contacts on demand when they log in or an agent logs a request for them.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>Tenant users</a>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading customers...</div></div>',
+    title: t('nav.customers'),
+    subtitle: t('pages.customers.subtitle'),
+    actionsHtml: `<a class="btn btn-outline-secondary" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.customers.tenantUsers'))}</a>`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.customers.loading'))}</div></div>`,
   });
 
   let activeTab = 'organisations';
@@ -85,10 +86,10 @@ export async function renderCustomersPage(navCtx) {
 
   function renderToolbar() {
     const actions = {
-      organisations: canManageCustomers ? '<button type="button" class="btn btn-primary btn-sm" data-action="new-organisation"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New organisation</button>' : '',
-      contacts: canManageCustomers ? '<button type="button" class="btn btn-primary btn-sm" data-action="new-contact"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New contact</button>' : '',
-      sites: canManageCustomers ? '<button type="button" class="btn btn-primary btn-sm" data-action="new-site"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New site</button>' : '',
-      contracts: canManageContracts ? '<button type="button" class="btn btn-primary btn-sm" data-action="new-contract"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New contract</button>' : '',
+      organisations: canManageCustomers ? `<button type="button" class="btn btn-primary btn-sm" data-action="new-organisation"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.customers.newOrganisation'))}</button>` : '',
+      contacts: canManageCustomers ? `<button type="button" class="btn btn-primary btn-sm" data-action="new-contact"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.customers.newContact'))}</button>` : '',
+      sites: canManageCustomers ? `<button type="button" class="btn btn-primary btn-sm" data-action="new-site"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.customers.newSite'))}</button>` : '',
+      contracts: canManageContracts ? `<button type="button" class="btn btn-primary btn-sm" data-action="new-contract"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.customers.newContract'))}</button>` : '',
     };
     return `<div class="d-flex justify-content-end mb-3">${actions[activeTab] || ''}</div>`;
   }
@@ -96,34 +97,34 @@ export async function renderCustomersPage(navCtx) {
   function organisationColumns() {
     const columns = [
       {
-        field: 'name', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        field: 'name', title: t('pages.customers.colOrganisation'), sortable: true, class: 'tt-col-org',
         formatter: (value, o) => `<div data-customer-org-card="${escapeHtml(o.id)}">
-          <div class="fw-semibold">${escapeHtml(o.name)} ${o.source === 'ldap' ? badge('LDAP scope', 'info', 'bi-diagram-2') : ''}</div>
-          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '-')}</span>${o.directoryScope ? ` &middot; scope ${escapeHtml(o.directoryScope)}` : ''}</div>
+          <div class="fw-semibold">${escapeHtml(o.name)} ${o.source === 'ldap' ? badge(t('pages.customers.ldapScope'), 'info', 'bi-diagram-2') : ''}</div>
+          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '-')}</span>${o.directoryScope ? ` &middot; ${escapeHtml(t('pages.customers.directoryScope', { scope: o.directoryScope }))}` : ''}</div>
           ${o.description ? `<div class="small text-body-secondary mt-1">${escapeHtml(o.description)}</div>` : ''}
         </div>`,
       },
       {
-        field: 'accountManagerName', title: 'Account manager', sortable: true, class: 'tt-col-manager',
-        formatter: (value, o) => o.accountManagerName ? escapeHtml(o.accountManagerName) : '<span class="text-body-secondary">Unassigned</span>',
+        field: 'accountManagerName', title: t('pages.customers.colAccountManager'), sortable: true, class: 'tt-col-manager',
+        formatter: (value, o) => o.accountManagerName ? escapeHtml(o.accountManagerName) : `<span class="text-body-secondary">${escapeHtml(t('pages.problemDetail.unassigned'))}</span>`,
       },
       {
-        field: 'contactCount', title: 'Relationships', sortable: false, class: 'tt-col-counts',
+        field: 'contactCount', title: t('pages.customers.colRelationships'), sortable: false, class: 'tt-col-counts',
         formatter: (value, o) => `<div class="tt-change-meta flex-column align-items-start gap-1">
-          <span><i class="bi bi-person-rolodex" aria-hidden="true"></i>Contacts: ${escapeHtml(String(o.contactCount ?? 0))}</span>
-          <span><i class="bi bi-geo-alt" aria-hidden="true"></i>Sites: ${escapeHtml(String(o.siteCount ?? 0))}</span>
-          <span><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Contracts: ${escapeHtml(String(o.contractCount ?? 0))}</span>
+          <span><i class="bi bi-person-rolodex" aria-hidden="true"></i>${escapeHtml(t('pages.customers.contactsCount', { count: o.contactCount ?? 0 }))}</span>
+          <span><i class="bi bi-geo-alt" aria-hidden="true"></i>${escapeHtml(t('pages.customers.sitesCount', { count: o.siteCount ?? 0 }))}</span>
+          <span><i class="bi bi-file-earmark-text" aria-hidden="true"></i>${escapeHtml(t('pages.customers.contractsCount', { count: o.contractCount ?? 0 }))}</span>
         </div>`,
       },
       {
-        field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        field: 'status', title: t('pages.problems.colStatus'), sortable: true, class: 'tt-col-status', width: 120,
         cell: { renderer: 'customer.status' },
       },
     ];
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, o) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="Edit ${escapeHtml(o.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, o) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: o.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
       });
     }
     return columns;
@@ -132,34 +133,34 @@ export async function renderCustomersPage(navCtx) {
   function contactColumns() {
     const columns = [
       {
-        field: 'name', title: 'Contact', sortable: true, class: 'tt-col-contact',
+        field: 'name', title: t('pages.customers.colContact'), sortable: true, class: 'tt-col-contact',
         formatter: (value, c) => `<div data-customer-contact-card="${escapeHtml(c.id)}">
           <div class="fw-semibold">${escapeHtml(c.name)} ${c.vip ? badge('VIP', 'warning', 'bi-star-fill') : ''} ${c.source === 'ldap' ? badge('LDAP', 'info', 'bi-diagram-2') : ''}</div>
           <div class="tt-cell-sub">${escapeHtml(c.email)}</div>
         </div>`,
       },
       {
-        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        field: 'organisationName', title: t('pages.customers.colOrganisation'), sortable: true, class: 'tt-col-org',
         formatter: (value, c) => escapeHtml(c.organisationName || orgName(c.organisationId)),
       },
       {
-        field: 'jobTitle', title: 'Role / contact', sortable: true, class: 'tt-col-role',
+        field: 'jobTitle', title: t('pages.customers.colRole'), sortable: true, class: 'tt-col-role',
         formatter: (value, c) => `<div class="small">${escapeHtml(c.jobTitle || '-')}</div>
           <div class="small text-body-secondary">${escapeHtml([c.phone, c.location].filter(Boolean).join(' - ') || '')}</div>`,
       },
       {
-        field: 'userName', title: 'Tenant user', sortable: true, class: 'tt-col-user',
-        formatter: (value, c) => c.userName ? escapeHtml(c.userName) : '<span class="text-body-secondary small">Not linked</span>',
+        field: 'userName', title: t('pages.customers.colTenantUser'), sortable: true, class: 'tt-col-user',
+        formatter: (value, c) => c.userName ? escapeHtml(c.userName) : `<span class="text-body-secondary small">${escapeHtml(t('pages.customers.notLinked'))}</span>`,
       },
       {
-        field: 'active', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
-        formatter: (value, c) => c.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle'),
+        field: 'active', title: t('pages.problems.colStatus'), sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, c) => c.active ? badge(t('pages.groups.active'), 'success', 'bi-check-circle') : badge(t('pages.groups.inactive'), 'secondary', 'bi-pause-circle'),
       },
     ];
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
       });
     }
     return columns;
@@ -168,33 +169,33 @@ export async function renderCustomersPage(navCtx) {
   function siteColumns() {
     const columns = [
       {
-        field: 'name', title: 'Site', sortable: true, class: 'tt-col-site',
+        field: 'name', title: t('pages.customers.colSite'), sortable: true, class: 'tt-col-site',
         formatter: (value, s) => `<div data-customer-site-card="${escapeHtml(s.id)}">
           <div class="fw-semibold">${escapeHtml(s.name)}</div>
           ${s.address ? `<div class="small text-body-secondary">${escapeHtml(s.address)}</div>` : ''}
         </div>`,
       },
       {
-        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        field: 'organisationName', title: t('pages.customers.colOrganisation'), sortable: true, class: 'tt-col-org',
         formatter: (value, s) => escapeHtml(s.organisationName || orgName(s.organisationId)),
       },
       {
-        field: 'location', title: 'Location', sortable: true, class: 'tt-col-location',
+        field: 'location', title: t('pages.customers.colLocation'), sortable: true, class: 'tt-col-location',
         formatter: (value, s) => `<span class="small">${escapeHtml([s.location, s.country].filter(Boolean).join(', ') || '-')}</span>`,
       },
       {
-        field: 'timezone', title: 'Timezone / hours', sortable: true, class: 'tt-col-hours',
-        formatter: (value, s) => `<div class="small">${escapeHtml(s.timezone || 'Inherit tenant')}</div><div class="small text-body-secondary">${escapeHtml(s.serviceHours || '')}</div>`,
+        field: 'timezone', title: t('pages.customers.colTimezoneHours'), sortable: true, class: 'tt-col-hours',
+        formatter: (value, s) => `<div class="small">${escapeHtml(s.timezone || t('pages.customers.inheritTenant'))}</div><div class="small text-body-secondary">${escapeHtml(s.serviceHours || '')}</div>`,
       },
       {
-        field: 'active', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
-        formatter: (value, s) => s.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-pause-circle'),
+        field: 'active', title: t('pages.problems.colStatus'), sortable: true, class: 'tt-col-status', width: 120,
+        formatter: (value, s) => s.active ? badge(t('pages.groups.active'), 'success', 'bi-check-circle') : badge(t('pages.groups.inactive'), 'secondary', 'bi-pause-circle'),
       },
     ];
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, s) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="Edit ${escapeHtml(s.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, s) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: s.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
       });
     }
     return columns;
@@ -203,75 +204,75 @@ export async function renderCustomersPage(navCtx) {
   function contractColumns() {
     const columns = [
       {
-        field: 'name', title: 'Contract', sortable: true, class: 'tt-col-contract',
+        field: 'name', title: t('pages.customers.colContract'), sortable: true, class: 'tt-col-contract',
         formatter: (value, c) => `<div data-customer-contract-card="${escapeHtml(c.id)}">
           <div class="fw-semibold">${escapeHtml(c.name)}</div>
           <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(c.reference)}</span></div>
         </div>`,
       },
       {
-        field: 'organisationName', title: 'Organisation', sortable: true, class: 'tt-col-org',
+        field: 'organisationName', title: t('pages.customers.colOrganisation'), sortable: true, class: 'tt-col-org',
         formatter: (value, c) => escapeHtml(c.organisationName || orgName(c.organisationId)),
       },
       {
-        field: 'startDate', title: 'Term', sortable: true, class: 'tt-col-term',
-        formatter: (value, c) => c.startDate || c.endDate ? `<span class="small">${escapeHtml(c.startDate || '-')} -> ${escapeHtml(c.endDate || 'open')}</span>` : '<span class="text-body-secondary">No dates</span>',
+        field: 'startDate', title: t('pages.customers.colTerm'), sortable: true, class: 'tt-col-term',
+        formatter: (value, c) => c.startDate || c.endDate ? `<span class="small">${escapeHtml(c.startDate || '-')} -> ${escapeHtml(c.endDate || t('pages.customers.termOpen'))}</span>` : `<span class="text-body-secondary">${escapeHtml(t('pages.customers.noDates'))}</span>`,
       },
       {
-        field: 'serviceHours', title: 'Entitlement', sortable: false, class: 'tt-col-entitlement',
+        field: 'serviceHours', title: t('pages.customers.colEntitlement'), sortable: false, class: 'tt-col-entitlement',
         formatter: (value, c) => `<div class="small">
-          ${c.incidentResponseMinutes || c.incidentResolutionMinutes ? `<div>Response: ${escapeHtml(String(c.incidentResponseMinutes ?? '-'))} min &middot; Resolution: ${escapeHtml(String(c.incidentResolutionMinutes ?? '-'))} min</div>` : ''}
+          ${c.incidentResponseMinutes || c.incidentResolutionMinutes ? `<div>${escapeHtml(t('pages.customers.responseResolution', { response: c.incidentResponseMinutes ?? '-', resolution: c.incidentResolutionMinutes ?? '-' }))}</div>` : ''}
           ${c.serviceHours ? `<div>${escapeHtml(c.serviceHours)}</div>` : ''}
           ${c.availabilityTarget ? `<div>${escapeHtml(c.availabilityTarget)}</div>` : ''}
-          ${c.coveredAssetCount ? `<div class="text-body-secondary">${escapeHtml(String(c.coveredAssetCount))} covered CI${c.coveredAssetCount === 1 ? '' : 's'}</div>` : '<div class="text-body-secondary">Covers all CIs</div>'}
+          ${c.coveredAssetCount ? `<div class="text-body-secondary">${escapeHtml(t(c.coveredAssetCount === 1 ? 'pages.customers.coveredCiOne' : 'pages.customers.coveredCiMany', { count: c.coveredAssetCount }))}</div>` : `<div class="text-body-secondary">${escapeHtml(t('pages.customers.coversAllCis'))}</div>`}
         </div>`,
       },
       {
-        field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
+        field: 'status', title: t('pages.problems.colStatus'), sortable: true, class: 'tt-col-status', width: 120,
         cell: { renderer: 'customer.status' },
       },
     ];
     if (canManageContracts) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="Edit ${escapeHtml(c.name)}" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
       });
     }
     return columns;
   }
 
-  const emptyState = (icon, title, text) => renderEmptyState({ icon: "${icon}", contentHtml: "<div class=\"fw-semibold mb-1\">${title}</div><div class=\"small text-body-secondary\">${text}</div>", className: 'py-2' });
+  const emptyState = (icon, title, text) => renderEmptyState({ icon, contentHtml: `<div class="fw-semibold mb-1">${escapeHtml(title)}</div><div class="small text-body-secondary">${escapeHtml(text)}</div>`, className: 'py-2' });
 
   function render() {
     const counts = { organisations: data.organisations.length, contacts: data.contacts.length, sites: data.sites.length, contracts: data.contracts.length };
-    const tabs = TABS.map((t) => `<button type="button" class="tt-change-tab${activeTab === t.id ? ' active' : ''}" data-customer-tab="${t.id}" role="tab" aria-selected="${activeTab === t.id ? 'true' : 'false'}"><i class="bi ${t.icon}" aria-hidden="true"></i>${escapeHtml(t.label)} <span class="tt-change-tab-count">${escapeHtml(String(counts[t.id]))}</span></button>`).join('');
+    const tabs = TABS.map((tab) => `<button type="button" class="tt-change-tab${activeTab === tab.id ? ' active' : ''}" data-customer-tab="${tab.id}" role="tab" aria-selected="${activeTab === tab.id ? 'true' : 'false'}"><i class="bi ${tab.icon}" aria-hidden="true"></i>${escapeHtml(t(tab.labelKey))} <span class="tt-change-tab-count">${escapeHtml(String(counts[tab.id]))}</span></button>`).join('');
     const rows = data[activeTab] || [];
     const configs = {
       organisations: {
-        icon: 'bi-buildings', entity: 'organisations', search: 'Search organisations...', columns: organisationColumns,
-        emptyTitle: 'No customer organisations yet', emptyText: 'Add an organisation, or it is created automatically when a directory user signs in / is selected by an agent.',
+        icon: 'bi-buildings', entity: t('pages.customers.entityOrganisations'), search: t('pages.customers.searchOrganisations'), tableAria: t('pages.customers.tableAriaOrganisations'), columns: organisationColumns,
+        emptyTitle: t('pages.customers.emptyOrganisationsTitle'), emptyText: t('pages.customers.emptyOrganisationsText'),
         rowAttributes: (o) => ({ 'data-customer-org-id': o.id }),
       },
       contacts: {
-        icon: 'bi-person-rolodex', entity: 'contacts', search: 'Search contacts...', columns: contactColumns,
-        emptyTitle: 'No customer contacts yet', emptyText: 'Directory users are added only when they log in or an agent selects/logs a request for them.',
+        icon: 'bi-person-rolodex', entity: t('pages.customers.entityContacts'), search: t('pages.customers.searchContacts'), tableAria: t('pages.customers.tableAriaContacts'), columns: contactColumns,
+        emptyTitle: t('pages.customers.emptyContactsTitle'), emptyText: t('pages.customers.emptyContactsText'),
         rowAttributes: (c) => ({ 'data-customer-contact-id': c.id }),
       },
       sites: {
-        icon: 'bi-geo-alt', entity: 'sites', search: 'Search sites...', columns: siteColumns,
-        emptyTitle: 'No customer sites yet', emptyText: 'Record offices and data centre locations for customer contacts and CIs.',
+        icon: 'bi-geo-alt', entity: t('pages.customers.entitySites'), search: t('pages.customers.searchSites'), tableAria: t('pages.customers.tableAriaSites'), columns: siteColumns,
+        emptyTitle: t('pages.customers.emptySitesTitle'), emptyText: t('pages.customers.emptySitesText'),
         rowAttributes: (s) => ({ 'data-customer-site-id': s.id }),
       },
       contracts: {
-        icon: 'bi-file-earmark-text', entity: 'contracts', search: 'Search contracts...', columns: contractColumns,
-        emptyTitle: 'No customer contracts yet', emptyText: 'Define support hours, availability targets and incident SLA overrides per customer organisation.',
+        icon: 'bi-file-earmark-text', entity: t('pages.customers.entityContracts'), search: t('pages.customers.searchContracts'), tableAria: t('pages.customers.tableAriaContracts'), columns: contractColumns,
+        emptyTitle: t('pages.customers.emptyContractsTitle'), emptyText: t('pages.customers.emptyContractsText'),
         rowAttributes: (c) => ({ 'data-customer-contract-id': c.id }),
       },
     };
     const cfg = configs[activeTab];
     const tableId = `customers-${activeTab}-table`;
-    const body = rows.length ? `<table id="${tableId}" aria-label="Customer ${activeTab}"></table>` : emptyState(cfg.icon, cfg.emptyTitle, cfg.emptyText);
-    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="Customer sections">${tabs}</div>${renderToolbar()}<section class="tt-card${rows.length ? ' tt-table-card' : ''}"><div class="${rows.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body p-0'}">${body}</div></section>`;
+    const body = rows.length ? `<table id="${tableId}" aria-label="${escapeHtml(cfg.tableAria)}"></table>` : emptyState(cfg.icon, cfg.emptyTitle, cfg.emptyText);
+    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="${escapeHtml(t('pages.customers.sectionsAria'))}">${tabs}</div>${renderToolbar()}<section class="tt-card${rows.length ? ' tt-table-card' : ''}"><div class="${rows.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body p-0'}">${body}</div></section>`;
     if (rows.length) {
       initDataTable(`#${tableId}`, {
         data: rows,
@@ -296,76 +297,76 @@ export async function renderCustomersPage(navCtx) {
       data = { organisations: organisations || [], contacts: contacts || [], sites: sites || [], contracts: contracts || [] };
       if (navCtx.isCurrent()) render();
     } catch (error) {
-      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load customers');
+      if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.customers.unableLoad'));
     }
   }
 
   async function openOrganisation(org = null) {
     try {
       const saved = await openFormModal({
-        title: org ? `Edit ${org.name}` : 'New customer organisation', formName: 'customer_organisation',
-        values: orgValues(org), submitLabel: org ? 'Save organisation' : 'Create organisation',
+        title: org ? t('pages.routing.editAria', { name: org.name }) : t('pages.customers.newOrganisationTitle'), formName: 'customer_organisation',
+        values: orgValues(org), submitLabel: org ? t('pages.customers.saveOrganisation') : t('pages.customers.createOrganisation'),
         onSubmit: async (values) => (org ? dataSource.updateCustomerOrganisation(org.id, values) : dataSource.createCustomerOrganisation(values)),
       });
       if (saved) {
-        if (saved.pending) { toast('Organisation change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Organisation "${saved.name}" saved.`, { type: 'success', title: 'Organisation saved' }); await refreshContext(); await load(); }
+        if (saved.pending) { toast(t('pages.customers.organisationPendingToast'), { type: 'info', title: t('pages.routing.pendingTitle'), delay: 6000 }); }
+        else { toast(t('pages.customers.organisationSavedToast', { name: saved.name }), { type: 'success', title: t('pages.customers.organisationSavedTitle') }); await refreshContext(); await load(); }
       }
-    } catch (error) { toast(error.message || 'Unable to save the organisation.', { type: 'danger', title: 'Save failed' }); }
+    } catch (error) { toast(error.message || t('pages.customers.saveOrganisationFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') }); }
   }
 
   async function openContact(contact = null) {
     if (!data.organisations.length) {
-      toast('Create a customer organisation first.', { type: 'info', title: 'Organisation required' });
+      toast(t('pages.customers.createOrganisationFirst'), { type: 'info', title: t('pages.customers.organisationRequiredTitle') });
       return;
     }
     try {
       const saved = await openFormModal({
-        title: contact ? `Edit ${contact.name}` : 'New customer contact', formName: 'customer_contact', size: 'modal-lg',
-        values: contactValues(contact), submitLabel: contact ? 'Save contact' : 'Create contact',
+        title: contact ? t('pages.routing.editAria', { name: contact.name }) : t('pages.customers.newContactTitle'), formName: 'customer_contact', size: 'modal-lg',
+        values: contactValues(contact), submitLabel: contact ? t('pages.customers.saveContact') : t('pages.customers.createContact'),
         onSubmit: async (values) => (contact ? dataSource.updateCustomerContact(contact.id, values) : dataSource.createCustomerContact(values)),
       });
       if (saved) {
-        if (saved.pending) { toast('Contact change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Contact "${saved.name}" saved.`, { type: 'success', title: 'Contact saved' }); await refreshContext(); await load(); }
+        if (saved.pending) { toast(t('pages.customers.contactPendingToast'), { type: 'info', title: t('pages.routing.pendingTitle'), delay: 6000 }); }
+        else { toast(t('pages.customers.contactSavedToast', { name: saved.name }), { type: 'success', title: t('pages.customers.contactSavedTitle') }); await refreshContext(); await load(); }
       }
-    } catch (error) { toast(error.message || 'Unable to save the contact.', { type: 'danger', title: 'Save failed' }); }
+    } catch (error) { toast(error.message || t('pages.customers.saveContactFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') }); }
   }
 
   async function openSite(site = null) {
     if (!data.organisations.length) {
-      toast('Create a customer organisation first.', { type: 'info', title: 'Organisation required' });
+      toast(t('pages.customers.createOrganisationFirst'), { type: 'info', title: t('pages.customers.organisationRequiredTitle') });
       return;
     }
     try {
       const saved = await openFormModal({
-        title: site ? `Edit ${site.name}` : 'New customer site', formName: 'customer_site', size: 'modal-lg',
-        values: siteValues(site), submitLabel: site ? 'Save site' : 'Create site',
+        title: site ? t('pages.routing.editAria', { name: site.name }) : t('pages.customers.newSiteTitle'), formName: 'customer_site', size: 'modal-lg',
+        values: siteValues(site), submitLabel: site ? t('pages.customers.saveSite') : t('pages.customers.createSite'),
         onSubmit: async (values) => (site ? dataSource.updateCustomerSite(site.id, values) : dataSource.createCustomerSite(values)),
       });
       if (saved) {
-        if (saved.pending) { toast('Site change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Site "${saved.name}" saved.`, { type: 'success', title: 'Site saved' }); await refreshContext(); await load(); }
+        if (saved.pending) { toast(t('pages.customers.sitePendingToast'), { type: 'info', title: t('pages.routing.pendingTitle'), delay: 6000 }); }
+        else { toast(t('pages.customers.siteSavedToast', { name: saved.name }), { type: 'success', title: t('pages.customers.siteSavedTitle') }); await refreshContext(); await load(); }
       }
-    } catch (error) { toast(error.message || 'Unable to save the site.', { type: 'danger', title: 'Save failed' }); }
+    } catch (error) { toast(error.message || t('pages.customers.saveSiteFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') }); }
   }
 
   async function openContract(contract = null) {
     if (!data.organisations.length) {
-      toast('Create a customer organisation first.', { type: 'info', title: 'Organisation required' });
+      toast(t('pages.customers.createOrganisationFirst'), { type: 'info', title: t('pages.customers.organisationRequiredTitle') });
       return;
     }
     try {
       const saved = await openFormModal({
-        title: contract ? `Edit ${contract.name}` : 'New customer contract', formName: 'customer_contract', size: 'modal-xl',
-        values: contractValues(contract), submitLabel: contract ? 'Save contract' : 'Create contract',
+        title: contract ? t('pages.routing.editAria', { name: contract.name }) : t('pages.customers.newContractTitle'), formName: 'customer_contract', size: 'modal-xl',
+        values: contractValues(contract), submitLabel: contract ? t('pages.customers.saveContract') : t('pages.customers.createContract'),
         onSubmit: async (values) => (contract ? dataSource.updateContract(contract.id, values) : dataSource.createContract(values)),
       });
       if (saved) {
-        if (saved.pending) { toast('Contract change submitted for Data Manager approval.', { type: 'info', title: 'Pending approval', delay: 6000 }); }
-        else { toast(`Contract "${saved.name}" saved.`, { type: 'success', title: 'Contract saved' }); await refreshContext(); await load(); }
+        if (saved.pending) { toast(t('pages.customers.contractPendingToast'), { type: 'info', title: t('pages.routing.pendingTitle'), delay: 6000 }); }
+        else { toast(t('pages.customers.contractSavedToast', { name: saved.name }), { type: 'success', title: t('pages.customers.contractSavedTitle') }); await refreshContext(); await load(); }
       }
-    } catch (error) { toast(error.message || 'Unable to save the contract.', { type: 'danger', title: 'Save failed' }); }
+    } catch (error) { toast(error.message || t('pages.customers.saveContractFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') }); }
   }
 
   shell.app.addEventListener('click', (event) => {

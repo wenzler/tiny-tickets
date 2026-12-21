@@ -64,7 +64,7 @@ export async function renderListScreen(name, navCtx, {
     contentHtml: `<table id="${escapeHtml(tableId)}" aria-label="${escapeHtml(table.ariaLabelKey ? t(table.ariaLabelKey, params) : (table.ariaLabel || title))}"></table>`,
   });
   shell.contentEl.innerHTML = `${resolvedIntroHtml}${tableHtml}`;
-  const entityLabel = table.entityLabelKey ? t(table.entityLabelKey, params) : (table.entityLabel || 'records');
+  const entityLabel = table.entityLabelKey ? t(table.entityLabelKey, params) : (table.entityLabel || t('ui.table.entityRecords'));
   const common = {
     entityLabel,
     tableClass: table.tableClass || '',
@@ -72,7 +72,7 @@ export async function renderListScreen(name, navCtx, {
     sortName: table.sortName || 'updatedAt',
     sortOrder: table.sortOrder || 'desc',
     pageSize: table.pageSize || 10,
-    searchPlaceholder: table.searchPlaceholderKey ? t(table.searchPlaceholderKey, params) : (table.searchPlaceholder || 'Search…'),
+    searchPlaceholder: table.searchPlaceholderKey ? t(table.searchPlaceholderKey, params) : (table.searchPlaceholder || t('ui.table.searchPlaceholder')),
     ...tableOptions,
   };
   if (table.mode === 'client' || Array.isArray(data)) {

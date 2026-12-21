@@ -5,7 +5,7 @@
  * missing.
  */
 import { store } from '../core/store.js';
-import { tOptional } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 
 const OPTION_META_KEYS = {
   asset_locations: 'assetLocations',
@@ -81,27 +81,28 @@ export function metaSubcategoryLabel(categoryId, subcategoryId, fallback = '') {
 export function assetOptionLabel(asset) {
   if (!asset) return '';
   const type = metaLabel('assetTypes', asset.type, '');
-  const suffix = asset.isDecommissioned || asset.active === false ? ' — decommissioned' : '';
+  const suffix = asset.isDecommissioned || asset.active === false ? t('ui.meta.decommissionedSuffix') : '';
   return `${asset.ciNumber || ''} · ${asset.name || ''}${type ? ` (${type})` : ''}${suffix}`;
 }
 
 export const API_TOKEN_TYPE_LABELS = {
-  full: 'Full API (inherits user roles)',
-  mail_gateway: 'Mail gateway',
-  sale_sail_inbound: 'Sale Sail inbound mail',
-  sale_sail_mail_gateway: 'Sale Sail mail gateway',
-  ci_register: 'CI discovery — register new only',
-  ci_register_update: 'CI discovery — register & update any',
+  full: 'ui.meta.tokenFull',
+  mail_gateway: 'ui.meta.tokenMailGateway',
+  sale_sail_inbound: 'ui.meta.tokenSaleSailInbound',
+  sale_sail_mail_gateway: 'ui.meta.tokenSaleSailGateway',
+  ci_register: 'ui.meta.tokenCiRegister',
+  ci_register_update: 'ui.meta.tokenCiRegisterUpdate',
 };
 
 export function apiTokenTypeLabel(type) {
-  return API_TOKEN_TYPE_LABELS[type] || String(type || '');
+  const key = API_TOKEN_TYPE_LABELS[type];
+  return key ? t(key) : String(type || '');
 }
 
 export function authHandlerLabel(handler) {
   if (handler === 'ldap') return 'LDAP / Active Directory';
-  if (handler === 'local') return 'Local accounts';
-  return humanizeId(handler) || 'Local accounts';
+  if (handler === 'local') return t('ui.meta.localAccounts');
+  return humanizeId(handler) || t('ui.meta.localAccounts');
 }
 
 export function providerLabel(id, meta = store.state.meta || {}) {
@@ -114,8 +115,8 @@ export function ceremonyLabel(ceremonyId, fallback = '') {
   return metaLabel('ceremonyDefinitions', ceremonyId, fallback || humanizeId(ceremonyId));
 }
 
-export function ceremonyStepNotesLabel(ceremonyId, stepId, fallback = 'Notes') {
+export function ceremonyStepNotesLabel(ceremonyId, stepId, fallback = null) {
   const definition = metaEntry('ceremonyDefinitions', ceremonyId);
   const step = (definition?.steps || []).find((item) => String(item.id) === String(stepId));
-  return String(step?.notesLabel || fallback);
+  return String(step?.notesLabel || fallback || t('ui.meta.notes'));
 }

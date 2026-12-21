@@ -7,6 +7,7 @@ import { contactButton } from './contacts.js';
 import { renderDecoration } from './decoration.js';
 import { incidentPriorityBadge, incidentStatusBadge, majorIncidentBadge } from './decorators/incidents.js';
 import { renderEmptyState } from './components.js';
+import { t } from '../i18n/messages.js';
 
 export function statusBadge(ticket) {
   return renderDecoration(incidentStatusBadge(ticket));
@@ -57,7 +58,7 @@ function slaLine(kind, label, sla) {
 
 export function slaCellHtml(vm) {
   if (!vm.sla) return '—';
-  return `<div class="tt-sla-cell">${slaLine('response', 'Response', vm.sla)}${slaLine('resolution', 'Resolution', vm.sla)}</div>`;
+  return `<div class="tt-sla-cell">${slaLine('response', t('ui.ticketWidgets.response'), vm.sla)}${slaLine('resolution', t('ui.ticketWidgets.resolution'), vm.sla)}</div>`;
 }
 
 export function timelineItemHtml(item) {
@@ -66,8 +67,8 @@ export function timelineItemHtml(item) {
     const markerIcon = item.isInternalComment ? 'bi-lock-fill' : 'bi-chat-left-text-fill';
     const roleChip = item.actorRoleLabel ? `<span class="tt-chip">${escapeHtml(item.actorRoleLabel)}</span>` : '';
     const flag = item.isInternalComment
-      ? '<span class="tt-comment-flag"><i class="bi bi-lock-fill" aria-hidden="true"></i>Internal note · never emailed</span>'
-      : '<span class="tt-comment-flag text-info-emphasis" style="color: var(--bs-link-color);"><i class="bi bi-globe2" aria-hidden="true"></i>Public reply</span>';
+      ? `<span class="tt-comment-flag"><i class="bi bi-lock-fill" aria-hidden="true"></i>${escapeHtml(t('ui.ticketWidgets.internalNoteFlag'))}</span>`
+      : `<span class="tt-comment-flag text-info-emphasis" style="color: var(--bs-link-color);"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(t('events.comment.public'))}</span>`;
     return `
       <div class="tt-timeline-item">
         <span class="tt-timeline-marker ${markerClass}">${icon(markerIcon)}</span>
@@ -90,7 +91,7 @@ export function timelineItemHtml(item) {
       <span class="tt-timeline-marker ${markerClass}">${icon(item.eventIcon)}</span>
       <div class="tt-timeline-content">
         <div class="tt-timeline-meta">
-          <strong>${contactButton(item.actorId, item.actorName || 'System')}</strong>
+          <strong>${contactButton(item.actorId, item.actorName || t('pages.problemDetail.system'))}</strong>
           <span>${escapeHtml(item.eventTitle)}</span>
           <span class="tt-timeline-at" title="${escapeHtml(item.atLabel)}">${escapeHtml(item.atRelative)}</span>
         </div>
@@ -101,7 +102,7 @@ export function timelineItemHtml(item) {
 
 export function timelineHtml(items) {
   if (!Array.isArray(items) || items.length === 0) {
-    return renderEmptyState({ icon: 'bi-chat-square-text', title: 'No activity yet.' });
+    return renderEmptyState({ icon: 'bi-chat-square-text', title: t('ui.ticketWidgets.noActivity') });
   }
   return `<div class="tt-timeline">${items.map(timelineItemHtml).join('')}</div>`;
 }

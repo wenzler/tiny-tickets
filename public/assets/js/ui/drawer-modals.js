@@ -8,6 +8,7 @@ import { escapeHtml, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
 import { renderDrawerSidebar } from './plugin-sidebar.js';
 import { formatBytes, fileContentUrl, drawerAssetUrl } from './drawer-utils.js';
+import { t } from '../i18n/messages.js';
 
 export async function loadDrawerNavigation(shell, context = {}) {
   try {
@@ -25,14 +26,14 @@ export async function loadDrawerNavigation(shell, context = {}) {
   }
 }
 
-export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmit, size = 'modal-lg', onReady = null }) {
+export function openDrawerModal({ title, bodyHtml, submitLabel = t('actions.save'), onSubmit, size = 'modal-lg', onReady = null }) {
   return new Promise((resolve) => {
     let settled = false;
     const controller = openModal({
       title,
       size,
       scrollable: true,
-      bodyHtml: `<form data-drawer-modal-form><div data-drawer-modal-error class="alert alert-danger small d-none"></div>${bodyHtml}<div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary" data-drawer-modal-submit>${escapeHtml(submitLabel)}</button></div></form>`,
+      bodyHtml: `<form data-drawer-modal-form><div data-drawer-modal-error class="alert alert-danger small d-none"></div>${bodyHtml}<div class="d-flex justify-content-end gap-2 mt-3"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="submit" class="btn btn-primary" data-drawer-modal-submit>${escapeHtml(submitLabel)}</button></div></form>`,
     });
     const form = controller.el.querySelector('[data-drawer-modal-form]');
     const errorEl = controller.el.querySelector('[data-drawer-modal-error]');
@@ -55,7 +56,7 @@ export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmi
       } catch (error) {
         submit.disabled = false;
         const fields = error?.fields || {};
-        const message = Object.values(fields)[0] || error?.message || 'Unable to save.';
+        const message = Object.values(fields)[0] || error?.message || t('ui.drawerModals.unableToSave');
         errorEl.textContent = message;
         errorEl.classList.remove('d-none');
       }
@@ -71,7 +72,7 @@ export function openDrawerModal({ title, bodyHtml, submitLabel = 'Save', onSubmi
 
 function templateOptionsHtml(selected = '') {
   const templates = Array.isArray(store.state.meta?.drawerTemplates) ? store.state.meta.drawerTemplates : [];
-  return `<option value="">Blank page</option>${templates.map((t) => `<option value="${escapeHtml(t.id)}" data-title-prefix="${escapeHtml(t.titlePrefix || '')}"${t.id === selected ? ' selected' : ''}>${escapeHtml(t.label || t.id)}${t.builtIn === false ? ' (custom)' : ''}</option>`).join('')}`;
+  return `<option value="">${escapeHtml(t('ui.drawerModals.blankPage'))}</option>${templates.map((tpl) => `<option value="${escapeHtml(tpl.id)}" data-title-prefix="${escapeHtml(tpl.titlePrefix || '')}"${tpl.id === selected ? ' selected' : ''}>${escapeHtml(tpl.label || tpl.id)}${tpl.builtIn === false ? escapeHtml(t('ui.drawerModals.customSuffix')) : ''}</option>`).join('')}`;
 }
 
 function bindTemplateTitlePrefix(form) {
@@ -93,19 +94,19 @@ function bindTemplateTitlePrefix(form) {
 
 export function parentOptionsHtml(nodes = [], selectedId = '') {
   const selectable = nodes.filter((node) => ['folder', 'page'].includes(node.type));
-  return `<option value="">Root level</option>${selectable.map((node) => `<option value="${escapeHtml(node.id)}"${node.id === selectedId ? ' selected' : ''}>${escapeHtml(node.type === 'folder' ? '📁 ' : '📄 ')}${escapeHtml(node.title || '')}</option>`).join('')}`;
+  return `<option value="">${escapeHtml(t('ui.drawerModals.rootLevel'))}</option>${selectable.map((node) => `<option value="${escapeHtml(node.id)}"${node.id === selectedId ? ' selected' : ''}>${escapeHtml(node.type === 'folder' ? '📁 ' : '📄 ')}${escapeHtml(node.title || '')}</option>`).join('')}`;
 }
 
 export async function openNewDrawerModal() {
   const created = await openFormModal({
-    title: 'New drawer',
+    title: t('ui.drawerModals.newDrawerTitle'),
     formName: 'drawer',
     values: { visibility: 'tenant', restricted: false },
-    submitLabel: 'Create drawer',
+    submitLabel: t('ui.drawerModals.createDrawerSubmit'),
     onSubmit: (values) => dataSource.createDrawer(values),
   });
   if (created && created.id) {
-    toast(`${created.key} · ${created.name} created.`, { type: 'success', title: 'Drawer created' });
+    toast(t('ui.drawerModals.drawerCreatedToast', { key: created.key, name: created.name }), { type: 'success', title: t('ui.drawerModals.drawerCreatedTitle') });
     window.location.hash = `#/drawer/drawers/${encodeURIComponent(created.id)}`;
   }
   return created;
@@ -119,20 +120,20 @@ export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' 
   const editable = editableDrawers(drawers);
   const choices = editable.length ? editable : drawers.filter((d) => !d.archived);
   if (!choices.length) {
-    toast('Create a drawer before adding documents.', { type: 'warning' });
+    toast(t('ui.drawerModals.createDrawerFirstToast'), { type: 'warning' });
     return null;
   }
   return openDrawerModal({
-    title: 'New document',
-    submitLabel: 'Create draft',
+    title: t('ui.drawerModals.newDocumentTitle'),
+    submitLabel: t('pages.knowledge.createDraft'),
     bodyHtml: `
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-space">Drawer</label>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-space">${escapeHtml(t('ui.drawerModals.drawerLabel'))}</label>
         <select class="form-select" id="drawer-new-space" name="drawerId">${choices.map((d) => `<option value="${escapeHtml(d.id)}"${d.id === defaultDrawerId ? ' selected' : ''}>${escapeHtml(d.key)} · ${escapeHtml(d.name)}</option>`).join('')}</select></div>
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-template">Template</label>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-template">${escapeHtml(t('ui.drawerModals.templateLabel'))}</label>
         <select class="form-select" id="drawer-new-template" name="templateId">${templateOptionsHtml()}</select>
-        <div class="form-text">Choose a starter scaffold or keep a blank page. Templates only pre-populate Markdown and remain fully editable.</div></div>
-      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-new-title">Document title</label>
-        <input class="form-control" id="drawer-new-title" name="title" maxlength="200" required placeholder="e.g. VPN maintenance summary"></div>`,
+        <div class="form-text">${escapeHtml(t('ui.drawerModals.templateHelp'))}</div></div>
+      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-new-title">${escapeHtml(t('ui.drawerModals.documentTitleLabel'))}</label>
+        <input class="form-control" id="drawer-new-title" name="title" maxlength="200" required placeholder="${escapeHtml(t('ui.drawerModals.documentTitlePlaceholder'))}"></div>`,
     onReady: (form) => bindTemplateTitlePrefix(form),
     onSubmit: async (form) => {
       const drawerId = form.querySelector('[name="drawerId"]').value;
@@ -140,7 +141,7 @@ export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' 
       const templateId = form.querySelector('[name="templateId"]')?.value || '';
       const detail = await dataSource.createDrawerNode(drawerId, { type: 'page', title, ...(templateId ? { templateId } : {}) });
       const nodeId = detail.node?.id;
-      toast('Document draft created.', { type: 'success' });
+      toast(t('ui.drawerModals.draftCreatedToast'), { type: 'success' });
       window.location.hash = nodeId ? `#/drawer/pages/${encodeURIComponent(nodeId)}/edit` : `#/drawer/drawers/${encodeURIComponent(drawerId)}`;
       return detail;
     },
@@ -149,16 +150,16 @@ export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' 
 
 export async function openNewFolderModal(drawerId, nodes = [], parentId = '') {
   return openDrawerModal({
-    title: 'New folder',
-    submitLabel: 'Create folder',
+    title: t('ui.drawerModals.newFolderTitle'),
+    submitLabel: t('ui.drawerModals.createFolderSubmit'),
     bodyHtml: `
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-folder-title">Folder title</label><input class="form-control" id="drawer-folder-title" name="title" maxlength="200" required></div>
-      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-folder-parent">Parent</label><select class="form-select" id="drawer-folder-parent" name="parentId">${parentOptionsHtml(nodes, parentId)}</select></div>`,
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-folder-title">${escapeHtml(t('ui.drawerModals.folderTitleLabel'))}</label><input class="form-control" id="drawer-folder-title" name="title" maxlength="200" required></div>
+      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-folder-parent">${escapeHtml(t('ui.drawerModals.parentLabel'))}</label><select class="form-select" id="drawer-folder-parent" name="parentId">${parentOptionsHtml(nodes, parentId)}</select></div>`,
     onSubmit: async (form) => {
       const detail = await dataSource.createDrawerNode(drawerId, {
         type: 'folder', title: form.querySelector('[name="title"]').value.trim(), parentId: form.querySelector('[name="parentId"]').value,
       });
-      toast('Folder created.', { type: 'success' });
+      toast(t('ui.drawerModals.folderCreatedToast'), { type: 'success' });
       location.reload();
       return detail;
     },
@@ -172,29 +173,29 @@ export async function openUploadFileModal(drawerId, nodes = [], parentId = '') {
   const accept = extensions.map((ext) => `.${String(ext).replace(/^\./, '')}`).join(',');
   const typeList = allowed.map((spec) => {
     const exts = Array.isArray(spec.extensions) ? spec.extensions.map((ext) => `.${String(ext).replace(/^\./, '')}`).join('/') : '';
-    return `${escapeHtml(spec.label || spec.id || 'File')}${exts ? ` (${escapeHtml(exts)})` : ''}`;
+    return `${escapeHtml(spec.label || spec.id || t('ui.drawerModals.fileLabel'))}${exts ? ` (${escapeHtml(exts)})` : ''}`;
   }).join(' · ');
   const maxBytes = Number(limits.effectiveMaxBytes || 0);
   const limitNote = maxBytes > 0
-    ? `Maximum upload size: <strong>${escapeHtml(formatBytes(maxBytes))}</strong> (also limited by the server's PHP upload settings).`
-    : 'Upload size is limited by the server upload settings.';
+    ? t('ui.drawerModals.maxUploadSizeNote', { size: `<strong>${escapeHtml(formatBytes(maxBytes))}</strong>` })
+    : t('ui.drawerModals.uploadServerLimitNote');
   return openDrawerModal({
-    title: 'Upload file',
-    submitLabel: 'Upload file',
+    title: t('ui.drawerModals.uploadFile'),
+    submitLabel: t('ui.drawerModals.uploadFile'),
     bodyHtml: `
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-input">File</label><input class="form-control" id="drawer-file-input" name="file" type="file"${accept ? ` accept="${escapeHtml(accept)}"` : ''} required>
-        <div class="form-text" data-upload-limits>${limitNote}${typeList ? `<div class="mt-1"><strong>Allowed file types:</strong> ${typeList}</div>` : ''}</div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-input">${escapeHtml(t('ui.drawerModals.fileLabel'))}</label><input class="form-control" id="drawer-file-input" name="file" type="file"${accept ? ` accept="${escapeHtml(accept)}"` : ''} required>
+        <div class="form-text" data-upload-limits>${limitNote}${typeList ? `<div class="mt-1"><strong>${escapeHtml(t('ui.drawerModals.allowedFileTypes'))}</strong> ${typeList}</div>` : ''}</div>
       </div>
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-title">Title (optional)</label><input class="form-control" id="drawer-file-title" name="title" maxlength="200" placeholder="Defaults to filename"></div>
-      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-file-parent">Parent</label><select class="form-select" id="drawer-file-parent" name="parentId">${parentOptionsHtml(nodes, parentId)}</select></div>`,
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-file-title">${escapeHtml(t('ui.drawerModals.titleOptionalLabel'))}</label><input class="form-control" id="drawer-file-title" name="title" maxlength="200" placeholder="${escapeHtml(t('ui.drawerModals.titlePlaceholder'))}"></div>
+      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-file-parent">${escapeHtml(t('ui.drawerModals.parentLabel'))}</label><select class="form-select" id="drawer-file-parent" name="parentId">${parentOptionsHtml(nodes, parentId)}</select></div>`,
     onSubmit: async (form) => {
       const file = form.querySelector('[name="file"]').files?.[0];
-      if (!file) throw new Error('Choose a file to upload.');
+      if (!file) throw new Error(t('ui.drawerModals.chooseFileError'));
       const detail = await dataSource.uploadDrawerFile(drawerId, file, {
         parentId: form.querySelector('[name="parentId"]').value,
         title: form.querySelector('[name="title"]').value.trim(),
       });
-      toast('File uploaded.', { type: 'success' });
+      toast(t('ui.drawerModals.fileUploadedToast'), { type: 'success' });
       const nodeId = detail.node?.id;
       window.location.hash = nodeId ? `#/drawer/files/${encodeURIComponent(nodeId)}` : `#/drawer/drawers/${encodeURIComponent(drawerId)}`;
       return detail;
@@ -216,28 +217,28 @@ const DRAWER_PERMISSION_KEYS = ['view', 'edit', 'review', 'publish', 'manage'];
 
 export function effectiveAccessPreviewHtml(rows = [], { nodeMode = false } = {}) {
   const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return '<div class="small text-body-secondary">No active users are mapped to this drawer yet.</div>';
+  if (!list.length) return `<div class="small text-body-secondary">${escapeHtml(t('ui.drawerModals.noActiveUsers'))}</div>`;
   const permissionText = (perms = {}) => {
     const enabled = DRAWER_PERMISSION_KEYS.filter((key) => perms[key]);
-    return enabled.length ? enabled.join(', ') : 'none';
+    return enabled.length ? enabled.join(', ') : t('ui.drawerModals.permissionNone');
   };
   const rowsHtml = list.map((row) => `<tr data-effective-user="${escapeHtml(row.userId || '')}">
-    <td><strong>${escapeHtml(row.userName || row.userId || 'Unknown')}</strong><div class="small text-body-secondary">${escapeHtml(row.email || '')}</div>${row.tenantAdminOverride ? '<span class="tt-chip"><i class="bi bi-shield-lock" aria-hidden="true"></i>Tenant admin override</span>' : ''}${row.directDrawerAdmin ? ' <span class="tt-chip"><i class="bi bi-shield-check" aria-hidden="true"></i>Direct drawer admin</span>' : ''}</td>
-    <td>${(row.roles || []).length ? row.roles.map((role) => `<span class="tt-chip">${escapeHtml(role)}</span>`).join(' ') : '<span class="text-body-secondary small">No drawer role</span>'}</td>
+    <td><strong>${escapeHtml(row.userName || row.userId || t('pages.problemDetail.unknown'))}</strong><div class="small text-body-secondary">${escapeHtml(row.email || '')}</div>${row.tenantAdminOverride ? `<span class="tt-chip"><i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.tenantAdminOverride'))}</span>` : ''}${row.directDrawerAdmin ? ` <span class="tt-chip"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.directDrawerAdmin'))}</span>` : ''}</td>
+    <td>${(row.roles || []).length ? row.roles.map((role) => `<span class="tt-chip">${escapeHtml(role)}</span>`).join(' ') : `<span class="text-body-secondary small">${escapeHtml(t('ui.drawerModals.noDrawerRole'))}</span>`}</td>
     <td class="small">${escapeHtml(permissionText(row.drawerPermissions || row.permissions || {}))}</td>
-    ${nodeMode ? `<td class="small" data-effective-node-permissions>${escapeHtml(permissionText(row.permissions || {}))}${row.blockedByNode ? ' <span class="tt-chip tt-chip-warning"><i class="bi bi-slash-circle" aria-hidden="true"></i>Blocked by node override</span>' : ''}</td>` : ''}
+    ${nodeMode ? `<td class="small" data-effective-node-permissions>${escapeHtml(permissionText(row.permissions || {}))}${row.blockedByNode ? ` <span class="tt-chip tt-chip-warning"><i class="bi bi-slash-circle" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.blockedByNodeOverride'))}</span>` : ''}</td>` : ''}
   </tr>`).join('');
   return `<div class="table-responsive" data-effective-access-preview${nodeMode ? ' data-node-preview' : ''}><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>User / source</th><th>Drawer roles</th><th>Drawer permissions</th>${nodeMode ? '<th>Effective node permissions</th>' : ''}</tr></thead>
+    <thead><tr><th>${escapeHtml(t('ui.drawerModals.colUserSource'))}</th><th>${escapeHtml(t('ui.drawerModals.colDrawerRoles'))}</th><th>${escapeHtml(t('ui.drawerModals.colDrawerPermissions'))}</th>${nodeMode ? `<th>${escapeHtml(t('ui.drawerModals.colEffectiveNodePermissions'))}</th>` : ''}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table></div>`;
 }
 
 export function accessEventsHtml(events = []) {
   const list = Array.isArray(events) ? events : [];
-  if (!list.length) return '<div class="small text-body-secondary">No access changes recorded yet.</div>';
+  if (!list.length) return `<div class="small text-body-secondary">${escapeHtml(t('ui.drawerModals.noAccessEvents'))}</div>`;
   return list.slice(0, 12).map((event) => `<div class="small border-bottom py-1" data-access-event="${escapeHtml(event.type || '')}">
-    <span class="text-body-secondary">${escapeHtml(String(event.at || '').slice(0, 16).replace('T', ' '))} UTC</span> - ${escapeHtml(event.summary || event.type || '')} <span class="text-body-secondary">by ${escapeHtml(event.byName || event.by || 'System')}</span>${event.nodeTitle ? ` <span class="tt-chip">${escapeHtml(event.nodeTitle)}</span>` : ''}
+    <span class="text-body-secondary">${escapeHtml(String(event.at || '').slice(0, 16).replace('T', ' '))} UTC</span> - ${escapeHtml(event.summary || event.type || '')} <span class="text-body-secondary">${escapeHtml(t('ui.drawerModals.accessEventBy', { name: event.byName || event.by || t('pages.problemDetail.system') }))}</span>${event.nodeTitle ? ` <span class="tt-chip">${escapeHtml(event.nodeTitle)}</span>` : ''}
   </div>`).join('');
 }
 
@@ -246,7 +247,7 @@ export async function openNodeAccessModal(nodeId) {
   try {
     data = await dataSource.getDrawerNodeAccess(nodeId);
   } catch (error) {
-    toast(Object.values(error?.fields || {})[0] || error?.message || 'Unable to load node access.', { type: 'danger', title: 'Node access' });
+    toast(Object.values(error?.fields || {})[0] || error?.message || t('ui.drawerModals.unableToLoadNodeAccess'), { type: 'danger', title: t('ui.drawerModals.nodeAccessTitle') });
     return null;
   }
   const meta = store.state.meta || {};
@@ -254,60 +255,60 @@ export async function openNodeAccessModal(nodeId) {
   const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
   const roles = Array.isArray(meta.drawerRoles) && meta.drawerRoles.length
     ? meta.drawerRoles
-    : [{ id: 'app:doc_drawer:drawer_reader', label: 'Reader' }, { id: 'app:doc_drawer:drawer_author', label: 'Author' }, { id: 'app:doc_drawer:drawer_reviewer', label: 'Reviewer' }, { id: 'app:doc_drawer:drawer_publisher', label: 'Publisher' }, { id: 'app:doc_drawer:drawer_admin', label: 'Admin' }];
+    : [{ id: 'app:doc_drawer:drawer_reader', label: t('ui.drawerModals.roleReader') }, { id: 'app:doc_drawer:drawer_author', label: t('ui.drawerModals.roleAuthor') }, { id: 'app:doc_drawer:drawer_reviewer', label: t('ui.drawerModals.roleReviewer') }, { id: 'app:doc_drawer:drawer_publisher', label: t('ui.drawerModals.rolePublisher') }, { id: 'app:doc_drawer:drawer_admin', label: t('ui.drawerModals.roleAdmin') }];
   const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
   const principalOptions = (type, selected = '') => {
     if (type === 'user') {
-      return `<option value="">Select user...</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
+      return `<option value="">${escapeHtml(t('ui.drawerModals.selectUser'))}</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
     }
     if (type === 'group') {
-      return `<option value="">Select team / group...</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+      return `<option value="">${escapeHtml(t('ui.drawerModals.selectTeamGroup'))}</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
     }
     return '';
   };
   const rowHtml = (entry = {}) => {
     const type = ['user', 'group', 'directory_group'].includes(entry.principalType) ? entry.principalType : 'user';
     return `<div class="tt-access-row" data-node-access-row>
-      <select class="form-select form-select-sm" data-node-access-type aria-label="Principal type">
-        <option value="user"${type === 'user' ? ' selected' : ''}>User</option>
-        <option value="group"${type === 'group' ? ' selected' : ''}>Team / group</option>
-        <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>AD / LDAP group</option>
+      <select class="form-select form-select-sm" data-node-access-type aria-label="${escapeHtml(t('ui.drawerModals.principalTypeAria'))}">
+        <option value="user"${type === 'user' ? ' selected' : ''}>${escapeHtml(t('ui.drawerModals.userOption'))}</option>
+        <option value="group"${type === 'group' ? ' selected' : ''}>${escapeHtml(t('pages.groups.colName'))}</option>
+        <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>${escapeHtml(t('ui.drawerModals.directoryGroupOption'))}</option>
       </select>
-      <select class="form-select form-select-sm" data-node-access-principal aria-label="Principal"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>
-      <input class="form-control form-control-sm" data-node-access-directory placeholder="AD group name or DN" value="${escapeHtml(type === 'directory_group' ? (entry.principalId || '') : '')}" aria-label="Directory group"${type === 'user' || type === 'group' ? ' hidden' : ''}>
-      <select class="form-select form-select-sm" data-node-access-role aria-label="Allowed drawer role"><option value="">Select role...</option>${roleOptions(entry.role || '')}</select>
-      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-node-access aria-label="Remove access entry" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <select class="form-select form-select-sm" data-node-access-principal aria-label="${escapeHtml(t('ui.drawerModals.principalAria'))}"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>
+      <input class="form-control form-control-sm" data-node-access-directory placeholder="${escapeHtml(t('ui.drawerModals.directoryPlaceholder'))}" value="${escapeHtml(type === 'directory_group' ? (entry.principalId || '') : '')}" aria-label="${escapeHtml(t('ui.drawerModals.directoryGroupAria'))}"${type === 'user' || type === 'group' ? ' hidden' : ''}>
+      <select class="form-select form-select-sm" data-node-access-role aria-label="${escapeHtml(t('ui.drawerModals.allowedDrawerRoleAria'))}"><option value="">${escapeHtml(t('ui.drawerModals.selectRole'))}</option>${roleOptions(entry.role || '')}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-node-access aria-label="${escapeHtml(t('ui.drawerModals.removeAccessAria'))}" title="${escapeHtml(t('ui.drawerModals.removeTitle'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
   };
   const warnings = Array.isArray(data.warnings) ? data.warnings : [];
   const modal = openModal({
-    title: `Node access - ${data.node?.title || 'Document'}`,
+    title: t('ui.drawerModals.nodeAccessModalTitle', { title: data.node?.title || t('ui.drawerModals.documentFallback') }),
     size: 'modal-xl',
     scrollable: true,
     bodyHtml: `
       <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
         <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
         <div>
-          Folder/page overrides are <strong>restrict-only allowlists</strong>: they narrow inherited permissions and never grant access beyond the drawer-level role ceiling. By default a node inherits its parent chain; breaking inheritance ignores parent folder/page restrictions while still respecting the drawer ceiling.
+          ${escapeHtml(t('ui.drawerModals.nodeOverrideInfoBefore'))}<strong>${escapeHtml(t('ui.drawerModals.nodeOverrideRestrictOnly'))}</strong>${escapeHtml(t('ui.drawerModals.nodeOverrideInfoAfter'))}
         </div>
       </div>
-      ${warnings.length ? `<div class="alert alert-warning small" role="note" data-node-access-warning><strong>Access coverage</strong><ul class="mb-0 mt-1">${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
-      <div class="mb-3"><div class="small text-body-secondary">Drawer <span class="tt-mono">${escapeHtml(data.drawer?.key || '')}</span> - ${escapeHtml(data.drawer?.name || '')}${data.node?.restricted ? ' - node marked restricted' : ''}</div></div>
+      ${warnings.length ? `<div class="alert alert-warning small" role="note" data-node-access-warning><strong>${escapeHtml(t('ui.drawerModals.accessCoverage'))}</strong><ul class="mb-0 mt-1">${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
+      <div class="mb-3"><div class="small text-body-secondary">${escapeHtml(t('ui.drawerModals.drawerLabel'))} <span class="tt-mono">${escapeHtml(data.drawer?.key || '')}</span> - ${escapeHtml(data.drawer?.name || '')}${data.node?.restricted ? escapeHtml(t('ui.drawerModals.nodeMarkedRestrictedSuffix')) : ''}</div></div>
       <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" id="drawer-node-inherit-access" data-node-inherit-access ${data.inheritAccess ? 'checked' : ''}>
-        <label class="form-check-label small" for="drawer-node-inherit-access">Inherit parent folder/page restrictions</label>
-        <div class="form-text">Uncheck to explicitly break inheritance from parent overrides for this node and its descendants.</div>
+        <label class="form-check-label small" for="drawer-node-inherit-access">${escapeHtml(t('ui.drawerModals.inheritRestrictionsLabel'))}</label>
+        <div class="form-text">${escapeHtml(t('ui.drawerModals.inheritRestrictionsHelp'))}</div>
       </div>
       <div class="alert alert-danger small d-none" data-node-access-error role="alert"></div>
       <div data-node-access-rows>${(data.access || []).map((entry) => rowHtml(entry)).join('') || rowHtml({})}</div>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-node-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add allowlist entry</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-node-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.addAllowlistEntry'))}</button>
       <hr>
-      <h3 class="h6 fw-bold">Effective access preview</h3>
-      <p class="small text-body-secondary">Resolved effective permissions for active tenant users at this node, matching backend enforcement.</p>
+      <h3 class="h6 fw-bold">${escapeHtml(t('ui.drawerModals.effectiveAccessPreview'))}</h3>
+      <p class="small text-body-secondary">${escapeHtml(t('ui.drawerModals.effectiveAccessHelp'))}</p>
       <div data-node-effective-access>${effectiveAccessPreviewHtml(data.effectiveAccess || [], { nodeMode: true })}</div>
-      <h3 class="h6 fw-bold mt-3">Access audit history</h3>
+      <h3 class="h6 fw-bold mt-3">${escapeHtml(t('ui.drawerModals.accessAuditHistory'))}</h3>
       <div data-node-access-events>${accessEventsHtml(data.events || [])}</div>`,
-    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-node-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save node access</button>',
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-node-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.saveNodeAccess'))}</button>`,
   });
   const errorEl = modal.el.querySelector('[data-node-access-error]');
   modal.el.addEventListener('change', (event) => {
@@ -343,13 +344,13 @@ export async function openNodeAccessModal(nodeId) {
     save.disabled = true;
     try {
       await dataSource.updateDrawerNodeAccess(nodeId, { inheritAccess, access: rows });
-      toast('Node access updated.', { type: 'success', title: 'Access saved' });
+      toast(t('ui.drawerModals.nodeAccessUpdatedToast'), { type: 'success', title: t('ui.drawerModals.accessSavedTitle') });
       modal.hide();
       location.reload();
       return true;
     } catch (error) {
       const fields = error?.fields || {};
-      errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to save node access.';
+      errorEl.textContent = Object.values(fields)[0] || error?.message || t('ui.drawerModals.unableToSaveNodeAccess');
       errorEl.classList.remove('d-none');
       save.disabled = false;
       return null;

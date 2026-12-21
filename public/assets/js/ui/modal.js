@@ -28,7 +28,7 @@ export function openModal({
       <div class="modal-content tt-modal">
         <div class="modal-header">
           <h2 class="modal-title fs-5" data-modal-title></h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${escapeHtml(t('ui.modal.close'))}"></button>
         </div>
         <div class="modal-body" data-modal-body></div>
         ${footerHtml ? `<div class="modal-footer" data-modal-footer>${footerHtml}</div>` : ''}
@@ -106,7 +106,7 @@ export async function openFormModal({
   context = {},
   size = 'modal-lg',
   submitLabel = null,
-  busyLabel = 'Saving…',
+  busyLabel = null,
   onSubmit,
   intro = null,
   onRenderer = null,
@@ -115,6 +115,7 @@ export async function openFormModal({
   const template = await dataSource.getForm(formName);
   const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
   const label = submitLabel || localizedText(template.submitLabel, '') || t('actions.save');
+  const resolvedBusyLabel = busyLabel || t('ui.modal.saving');
   const templateDescription = localizedText(template.description, '');
   const introHtml = intro === null ? (templateDescription ? `<p class="text-body-secondary small mb-3">${escapeHtml(templateDescription)}</p>` : '') : intro;
   const controller = openModal({
@@ -123,7 +124,7 @@ export async function openFormModal({
     scrollable: true,
     bodyHtml: `<div class="tt-modal-form">${introHtml}<div data-form-host></div></div>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('ui.modal.cancel'))}</button>
       <button type="submit" form="${formId}" class="btn btn-primary" data-modal-submit>${escapeHtml(label)}</button>`,
   });
 
@@ -162,7 +163,7 @@ export async function openFormModal({
       const busy = Boolean(event.detail && event.detail.busy);
       submitButton.disabled = busy;
       submitButton.innerHTML = busy
-        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(busyLabel)}`
+        ? `<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(resolvedBusyLabel)}`
         : escapeHtml(label);
     });
 

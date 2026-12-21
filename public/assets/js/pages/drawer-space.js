@@ -12,35 +12,36 @@ import {
   openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
 } from '../ui/drawer-common.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 function nodeAccessButton(node) {
   if (!['folder', 'page'].includes(node.type)) return '';
-  return `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn ms-1" data-action="node-access" data-node-id="${escapeHtml(node.id)}" title="Node access override" aria-label="Access settings for ${escapeHtml(node.title || 'document')}"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>`;
+  return `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn ms-1" data-action="node-access" data-node-id="${escapeHtml(node.id)}" title="${escapeHtml(t('pages.drawerSpace.nodeAccessTitle'))}" aria-label="${escapeHtml(t('pages.drawerSpace.accessSettingsAria', { title: node.title || t('pages.drawerSpace.documentFallback') }))}"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>`;
 }
 
 function treeHtml(nodes, canManage = false) {
   if (!nodes?.length) return '';
   return nodes.map((node) => {
     const id = encodeURIComponent(node.id);
-    const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: 'Node access override', contentHtml: '<i class="bi bi-shield-lock" aria-hidden="true"></i>Restricted subtree' })}` : '';
+    const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: t('pages.drawerSpace.nodeAccessTitle'), contentHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restrictedSubtree'))}` })}` : '';
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || '<li class="small text-body-secondary">Empty folder</li>'}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || `<li class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.emptyFolder'))}</li>`}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>Restricted` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
+    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
   }).join('');
 }
 
 function openNewPageInDrawer(drawerId, nodes) {
   const templates = Array.isArray(store.state.meta?.drawerTemplates) ? store.state.meta.drawerTemplates : [];
   return openDrawerModal({
-    title: 'New document',
-    submitLabel: 'Create draft',
+    title: t('pages.drawerSpace.newDocumentTitle'),
+    submitLabel: t('pages.drawerSpace.createDraftSubmit'),
     bodyHtml: `
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-template">Template</label><select class="form-select" id="drawer-page-template" name="templateId"><option value="">Blank page</option>${templates.map((t) => `<option value="${escapeHtml(t.id)}" data-title-prefix="${escapeHtml(t.titlePrefix || '')}">${escapeHtml(t.label || t.id)}${t.builtIn === false ? ' (custom)' : ''}</option>`).join('')}</select></div>
-      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-title">Document title</label><input class="form-control" id="drawer-page-title" name="title" maxlength="200" required></div>
-      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-page-parent">Parent</label><select class="form-select" id="drawer-page-parent" name="parentId">${parentOptionsHtml(nodes)}</select></div>`,
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-template">${escapeHtml(t('pages.drawerSpace.templateLabel'))}</label><select class="form-select" id="drawer-page-template" name="templateId"><option value="">${escapeHtml(t('pages.drawerSpace.blankPageOption'))}</option>${templates.map((tpl) => `<option value="${escapeHtml(tpl.id)}" data-title-prefix="${escapeHtml(tpl.titlePrefix || '')}">${escapeHtml(tpl.label || tpl.id)}${tpl.builtIn === false ? escapeHtml(t('pages.drawerSpace.customSuffix')) : ''}</option>`).join('')}</select></div>
+      <div class="mb-3"><label class="form-label fw-semibold" for="drawer-page-title">${escapeHtml(t('pages.drawerSpace.documentTitleLabel'))}</label><input class="form-control" id="drawer-page-title" name="title" maxlength="200" required></div>
+      <div class="mb-2"><label class="form-label fw-semibold" for="drawer-page-parent">${escapeHtml(t('pages.drawerSpace.parentLabel'))}</label><select class="form-select" id="drawer-page-parent" name="parentId">${parentOptionsHtml(nodes)}</select></div>`,
     onReady: (form) => {
       const select = form.querySelector('[name="templateId"]');
       const title = form.querySelector('[name="title"]');
@@ -60,7 +61,7 @@ function openNewPageInDrawer(drawerId, nodes) {
         ...(templateId ? { templateId } : {}),
       });
       const nodeId = detail.node?.id;
-      toast('Document draft created.', { type: 'success' });
+      toast(t('pages.drawerSpace.draftCreatedToast'), { type: 'success' });
       window.location.hash = nodeId ? `#/drawer/pages/${encodeURIComponent(nodeId)}/edit` : `#/drawer/drawers/${encodeURIComponent(drawerId)}`;
       return detail;
     },
@@ -68,11 +69,11 @@ function openNewPageInDrawer(drawerId, nodes) {
 }
 
 const DEFAULT_DRAWER_ROLES = [
-  { id: 'app:doc_drawer:drawer_reader', label: 'Reader' },
-  { id: 'app:doc_drawer:drawer_author', label: 'Author' },
-  { id: 'app:doc_drawer:drawer_reviewer', label: 'Reviewer' },
-  { id: 'app:doc_drawer:drawer_publisher', label: 'Publisher' },
-  { id: 'app:doc_drawer:drawer_admin', label: 'Admin' },
+  { id: 'app:doc_drawer:drawer_reader', labelKey: 'pages.drawerSpace.roleReader' },
+  { id: 'app:doc_drawer:drawer_author', labelKey: 'pages.drawerSpace.roleAuthor' },
+  { id: 'app:doc_drawer:drawer_reviewer', labelKey: 'pages.drawerSpace.roleReviewer' },
+  { id: 'app:doc_drawer:drawer_publisher', labelKey: 'pages.drawerSpace.rolePublisher' },
+  { id: 'app:doc_drawer:drawer_admin', labelKey: 'pages.drawerSpace.roleAdmin' },
 ];
 
 function openAccessModal(drawer) {
@@ -80,57 +81,57 @@ function openAccessModal(drawer) {
   const users = Array.isArray(meta.drawerUsers) && meta.drawerUsers.length ? meta.drawerUsers : (meta.assignableUsers || []);
   const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
   const roles = Array.isArray(meta.drawerRoles) && meta.drawerRoles.length ? meta.drawerRoles : DEFAULT_DRAWER_ROLES;
-  const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
+  const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || (role.labelKey ? t(role.labelKey) : '') || role.id)}</option>`).join('');
   const principalOptions = (type, selected = '') => {
     if (type === 'user') {
-      return `<option value="">Select user…</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
+      return `<option value="">${escapeHtml(t('pages.drawerSpace.selectUser'))}</option>${users.map((u) => `<option value="${escapeHtml(u.id)}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.name || u.label || u.id)}${u.email ? ` (${escapeHtml(u.email)})` : ''}</option>`).join('')}`;
     }
     if (type === 'group') {
-      return `<option value="">Select team / group…</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
+      return `<option value="">${escapeHtml(t('pages.drawerSpace.selectTeamGroup'))}</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === selected ? ' selected' : ''}>${escapeHtml(g.name || g.label || g.id)}${g.code ? ` (${escapeHtml(g.code)})` : ''}</option>`).join('')}`;
     }
     return '';
   };
   const rowHtml = (entry = {}) => {
     const type = ['user', 'group', 'directory_group'].includes(entry.principalType) ? entry.principalType : 'user';
     return `<div class="tt-access-row" data-access-row>
-      <select class="form-select form-select-sm" data-access-type aria-label="Principal type">
-        <option value="user"${type === 'user' ? ' selected' : ''}>User</option>
-        <option value="group"${type === 'group' ? ' selected' : ''}>Team / group</option>
-        <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>AD / LDAP group</option>
+      <select class="form-select form-select-sm" data-access-type aria-label="${escapeHtml(t('pages.drawerSpace.principalTypeAria'))}">
+        <option value="user"${type === 'user' ? ' selected' : ''}>${escapeHtml(t('pages.drawerSpace.userOption'))}</option>
+        <option value="group"${type === 'group' ? ' selected' : ''}>${escapeHtml(t('pages.groups.colName'))}</option>
+        <option value="directory_group"${type === 'directory_group' ? ' selected' : ''}>${escapeHtml(t('pages.drawerSpace.directoryGroupOption'))}</option>
       </select>
-      <select class="form-select form-select-sm" data-access-principal aria-label="Principal"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>
-      <input class="form-control form-control-sm" data-access-directory placeholder="AD group name or DN (e.g. TinyTickets-Editors)" value="${escapeHtml(type === 'directory_group' ? (entry.principalId || '') : '')}" aria-label="Directory group"${type === 'user' || type === 'group' ? ' hidden' : ''}>
-      <select class="form-select form-select-sm" data-access-role aria-label="Drawer role"><option value="">Select role…</option>${roleOptions(entry.role || '')}</select>
-      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-access aria-label="Remove access entry" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <select class="form-select form-select-sm" data-access-principal aria-label="${escapeHtml(t('pages.drawerSpace.principalAria'))}"${type === 'directory_group' ? ' hidden' : ''}>${principalOptions(type, entry.principalId || '')}</select>
+      <input class="form-control form-control-sm" data-access-directory placeholder="${escapeHtml(t('pages.drawerSpace.directoryPlaceholder'))}" value="${escapeHtml(type === 'directory_group' ? (entry.principalId || '') : '')}" aria-label="${escapeHtml(t('pages.drawerSpace.directoryGroupAria'))}"${type === 'user' || type === 'group' ? ' hidden' : ''}>
+      <select class="form-select form-select-sm" data-access-role aria-label="${escapeHtml(t('pages.drawerSpace.drawerRoleAria'))}"><option value="">${escapeHtml(t('pages.drawerSpace.selectRole'))}</option>${roleOptions(entry.role || '')}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-access aria-label="${escapeHtml(t('pages.drawerSpace.removeAccessAria'))}" title="${escapeHtml(t('pages.drawerSpace.removeTitle'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
   };
   const modal = openModal({
-    title: `Drawer access — ${drawer.key} · ${drawer.name}`,
+    title: t('pages.drawerSpace.accessModalTitle', { key: drawer.key, name: drawer.name }),
     size: 'modal-xl',
     scrollable: true,
     bodyHtml: `
       ${renderAlert({ tone: "info", icon: "bi-people", contentHtml: `<div>
-          Drawer roles inherit to every folder, page and file in this drawer. <strong>Tenant-wide read</strong> makes published content readable by every user in the tenant; mark the drawer <strong>restricted</strong> (or mark individual pages restricted) to require a drawer role.
+          ${escapeHtml(t('pages.drawerSpace.accessIntroLead'))} <strong>${escapeHtml(t('pages.drawerSpace.tenantWideRead'))}</strong>${escapeHtml(t('pages.drawerSpace.accessIntroMid'))}<strong>${escapeHtml(t('pages.drawerSpace.restrictedLower'))}</strong>${escapeHtml(t('pages.drawerSpace.accessIntroAfter'))}
           <ul class="mb-0 mt-1 ps-3">
-            <li><strong>Reader</strong>: view published content in restricted drawers/pages</li>
-            <li><strong>Author</strong>: create/edit drafts, upload files, submit for review</li>
-            <li><strong>Reviewer</strong>: review submitted revisions and request changes</li>
-            <li><strong>Publisher</strong>: edit, review, approve and publish</li>
-            <li><strong>Admin</strong>: manage drawer settings/access and approve restricted content (tenant admins can always act as higher-tier admins)</li>
+            <li><strong>${escapeHtml(t('pages.drawerSpace.roleReader'))}</strong>: ${escapeHtml(t('pages.drawerSpace.roleReaderDesc'))}</li>
+            <li><strong>${escapeHtml(t('pages.drawerSpace.roleAuthor'))}</strong>: ${escapeHtml(t('pages.drawerSpace.roleAuthorDesc'))}</li>
+            <li><strong>${escapeHtml(t('pages.drawerSpace.roleReviewer'))}</strong>: ${escapeHtml(t('pages.drawerSpace.roleReviewerDesc'))}</li>
+            <li><strong>${escapeHtml(t('pages.drawerSpace.rolePublisher'))}</strong>: ${escapeHtml(t('pages.drawerSpace.rolePublisherDesc'))}</li>
+            <li><strong>${escapeHtml(t('pages.drawerSpace.roleAdmin'))}</strong>: ${escapeHtml(t('pages.drawerSpace.roleAdminDesc'))}</li>
           </ul>
         </div>` })}
-      <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against directory groups refreshed on next sign-in or by an administrator from Administration -> Authentication (Refresh directory groups). Manual drawer role assignments on the Users page are also honoured. Folder and page overrides are restrict-only allowlists configured per node from the drawer tree.</div>
-      ${(drawer.warnings || []).length ? `${renderAlert({ tone: "warning", icon: null, dataAttrs: {"data-drawer-access-warning": ""}, contentHtml: `<strong>Access coverage</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` })}` : ''}
+      <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.drawerSpace.directoryHelp'))}</div>
+      ${(drawer.warnings || []).length ? `${renderAlert({ tone: "warning", icon: null, dataAttrs: {"data-drawer-access-warning": ""}, contentHtml: `<strong>${escapeHtml(t('pages.drawerSpace.accessCoverage'))}</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` })}` : ''}
       <div class="alert alert-danger small d-none" data-access-error role="alert"></div>
       <div data-access-rows>${(drawer.access || []).map((entry) => rowHtml(entry)).join('') || rowHtml({})}</div>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add access entry</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-access><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.addAccessEntry'))}</button>
       <hr>
-      <h3 class="h6 fw-bold">Effective access preview</h3>
-      <p class="small text-body-secondary">Resolved drawer-level permissions for active tenant users. Node overrides can further restrict individual folders/pages.</p>
+      <h3 class="h6 fw-bold">${escapeHtml(t('pages.drawerSpace.effectiveAccessTitle'))}</h3>
+      <p class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.effectiveAccessHelp'))}</p>
       <div data-drawer-effective-access>${effectiveAccessPreviewHtml(drawer.effectiveAccess || [])}</div>
-      <h3 class="h6 fw-bold mt-3">Access audit history</h3>
+      <h3 class="h6 fw-bold mt-3">${escapeHtml(t('pages.drawerSpace.accessAuditTitle'))}</h3>
       <div data-drawer-access-events>${accessEventsHtml(drawer.accessEvents || [])}</div>`,
-    footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save access</button>',
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-access><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.saveAccess'))}</button>`,
   });
   const errorEl = modal.el.querySelector('[data-access-error]');
   modal.el.addEventListener('change', (event) => {
@@ -165,12 +166,12 @@ function openAccessModal(drawer) {
     save.disabled = true;
     try {
       await dataSource.updateDrawerAccess(drawer.id, { access: rows });
-      toast('Drawer access updated.', { type: 'success', title: 'Access saved' });
+      toast(t('pages.drawerSpace.accessSavedToast'), { type: 'success', title: t('pages.drawerSpace.accessSavedTitle') });
       modal.hide();
       location.reload();
     } catch (error) {
       const fields = error?.fields || {};
-      errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to save drawer access.';
+      errorEl.textContent = Object.values(fields)[0] || error?.message || t('pages.drawerSpace.accessSaveFailed');
       errorEl.classList.remove('d-none');
       save.disabled = false;
     }
@@ -184,7 +185,7 @@ export async function renderDrawerSpacePage(navCtx) {
   try {
     data = await dataSource.getDrawer(id);
   } catch (error) {
-    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: 'Unable to load drawer', notFoundLabel: 'Drawer', backHref: '#/drawer', backLabel: 'Back to drawers' });
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/drawer', title: t('pages.drawerSpace.unableLoad'), notFoundLabel: t('pages.drawerSpace.notFoundEntity'), backHref: '#/drawer', backLabel: t('pages.drawerSpace.backToDrawers') });
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -192,19 +193,19 @@ export async function renderDrawerSpacePage(navCtx) {
   const canManage = Boolean(data.permissions?.canManage);
   const actions = [];
   if (canEdit) {
-    actions.push('<button type="button" class="btn btn-primary" data-action="new-page"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New document</button>');
-    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="new-folder"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>New folder</button>');
-    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="upload-file"><i class="bi bi-upload me-1" aria-hidden="true"></i>Upload file</button>');
+    actions.push(`<button type="button" class="btn btn-primary" data-action="new-page"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.newDocumentTitle'))}</button>`);
+    actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="new-folder"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.newFolder'))}</button>`);
+    actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="upload-file"><i class="bi bi-upload me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.uploadFile'))}</button>`);
   }
   if (canManage) {
-    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="access-drawer"><i class="bi bi-people me-1" aria-hidden="true"></i>Access</button>');
-    actions.push('<button type="button" class="btn btn-outline-secondary" data-action="edit-drawer"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Settings</button>');
+    actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="access-drawer"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.accessAction'))}</button>`);
+    actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-drawer"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.settingsAction'))}</button>`);
   }
 
   const shell = renderShell({
     path: `/drawer/drawers/${encodeURIComponent(id)}`,
     title: `${data.key} · ${data.name}`,
-    subtitle: data.description || 'Documentation drawer space.',
+    subtitle: data.description || t('pages.drawerSpace.subtitleFallback'),
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -212,28 +213,28 @@ export async function renderDrawerSpacePage(navCtx) {
   if (!navCtx.isCurrent()) return;
 
   const counts = data.counts || {};
-  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(data.key)}</span></div>
-    ${data.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "This drawer is archived and read-only." }) : ''}
+  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(data.key)}</span></div>
+    ${data.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: escapeHtml(t('pages.drawerSpace.archivedAlert')) }) : ''}
     <div class="d-flex flex-wrap gap-2 mb-4">
-      ${renderChip({ contentHtml: `<i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages` })}
-      ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders` })}
-      ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(String(counts.files || 0))} files` })}
-      ${badge(data.visibility === 'restricted' ? 'Restricted' : 'Tenant-wide read', data.visibility === 'restricted' ? 'warning' : 'info', data.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
+      ${renderChip({ contentHtml: `<i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.pageCount', { count: String(counts.pages || 0) }))}` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.folderCount', { count: String(counts.folders || 0) }))}` })}
+      ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.fileCount', { count: String(counts.files || 0) }))}` })}
+      ${badge(data.visibility === 'restricted' ? t('pages.drawerSpace.restricted') : t('pages.drawerSpace.tenantWideRead'), data.visibility === 'restricted' ? 'warning' : 'info', data.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
     </div>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card" aria-labelledby="drawer-tree-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Pages &amp; files`, subtitleHtml: `Section index for this drawer.`, headingId: "drawer-tree-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.pagesAndFilesTitle'))}`, subtitleHtml: escapeHtml(t('pages.drawerSpace.treeSubtitle')), headingId: "drawer-tree-title" })}
           <div class="tt-card-body">
-            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage)}</ul>` : emptyBlock('bi-journal-plus', 'This drawer is empty', canEdit ? 'Create a document or folder to get started.' : 'No documents have been added yet.')}
+            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage)}</ul>` : emptyBlock('bi-journal-plus', t('pages.drawerSpace.emptyTitle'), canEdit ? t('pages.drawerSpace.emptyMessageEdit') : t('pages.drawerSpace.emptyMessageRead'))}
           </div>
         </section>
       </div>
       <div class="col-xl-4">
         <section class="tt-card" aria-labelledby="drawer-recent-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Recently updated`, headingId: "drawer-recent-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.recentlyUpdated'))}`, headingId: "drawer-recent-title" })}
           <div class="tt-card-body">
-            ${(data.recentPages || []).length ? data.recentPages.map((page) => `<div class="py-2 border-bottom"><a class="fw-semibold" href="#/drawer/pages/${encodeURIComponent(page.id)}">${escapeHtml(page.title)}</a><div class="small text-body-secondary">${escapeHtml(String(page.updatedAt || '').slice(0, 16).replace('T', ' '))} UTC</div></div>`).join('') : '<span class="small text-body-secondary">No documents yet.</span>'}
+            ${(data.recentPages || []).length ? data.recentPages.map((page) => `<div class="py-2 border-bottom"><a class="fw-semibold" href="#/drawer/pages/${encodeURIComponent(page.id)}">${escapeHtml(page.title)}</a><div class="small text-body-secondary">${escapeHtml(String(page.updatedAt || '').slice(0, 16).replace('T', ' '))} UTC</div></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.noDocuments'))}</span>`}
           </div>
         </section>
       </div>
@@ -253,17 +254,17 @@ export async function renderDrawerSpacePage(navCtx) {
     } else if (action === 'edit-drawer') {
       try {
         const updated = await openFormModal({
-          title: `Settings for ${data.key}`,
+          title: t('pages.drawerSpace.settingsTitle', { key: data.key }),
           formName: 'drawer',
           values: { key: data.key, name: data.name, description: data.description || '', visibility: data.visibility, restricted: data.visibility === 'restricted' },
-          submitLabel: 'Save drawer',
+          submitLabel: t('pages.drawerSpace.saveDrawer'),
           onSubmit: (values) => dataSource.updateDrawer(data.id, values),
         });
         if (updated) {
-          toast('Drawer updated.', { type: 'success' });
+          toast(t('pages.drawerSpace.drawerUpdatedToast'), { type: 'success' });
           location.reload();
         }
-      } catch (error) { toast(error.message || 'Unable to update drawer.', { type: 'danger' }); }
+      } catch (error) { toast(error.message || t('pages.drawerSpace.updateFailed'), { type: 'danger' }); }
     }
   });
 }

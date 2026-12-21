@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { escapeHtml, setButtonLoading } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 function slugify(value) {
   const slug = String(value || '')
@@ -34,17 +35,17 @@ export async function renderSetupPage() {
   };
   const sections = Array.isArray(template.sections) && template.sections.length
     ? template.sections
-    : [{ id: '', title: 'Get started', description: template.description || '' }];
+    : [{ id: '', title: t('pages.setup.defaultSectionTitle'), description: template.description || '' }];
 
   const app = renderPublicLayout({
     contentHtml: `
       <div class="tt-setup-wrap">
         <div class="tt-setup-head">
-          <span class="tt-eyebrow">First-run setup</span>
-          <h1>Launch your incident desk in a few short steps</h1>
-          <p>Create the first tenant, its master administrator, authentication source and a first support group. You can add more groups, people and routing rules straight after.</p>
+          <span class="tt-eyebrow">${escapeHtml(t('pages.setup.eyebrow'))}</span>
+          <h1>${escapeHtml(t('pages.setup.heading'))}</h1>
+          <p>${escapeHtml(t('pages.setup.lead'))}</p>
         </div>
-        <div class="tt-steps" data-steps aria-label="Setup progress"></div>
+        <div class="tt-steps" data-steps aria-label="${escapeHtml(t('pages.setup.progressAria'))}"></div>
         <div class="tt-setup-grid">
           <section class="tt-setup-card" aria-live="polite">
             <div class="alert alert-danger d-none" data-setup-error role="alert"></div>
@@ -52,21 +53,21 @@ export async function renderSetupPage() {
             <div data-form-host></div>
             <div class="tt-setup-wizard-foot">
               <button type="button" class="btn btn-outline-secondary" data-action="back">
-                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionBack'))}
               </button>
               <span class="text-body-secondary small ms-auto me-1" data-step-count></span>
               <button type="button" class="btn btn-primary" data-action="next">
-                <span data-next-label>Continue</span><i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+                <span data-next-label>${escapeHtml(t('pages.setup.continue'))}</span><i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
               </button>
             </div>
           </section>
           <aside class="tt-setup-aside">
-            <h3><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i>What you get</h3>
+            <h3><i class="bi bi-stars me-2 text-warning" aria-hidden="true"></i>${escapeHtml(t('pages.setup.benefitsTitle'))}</h3>
             <ul class="tt-aside-list">
-              <li><i class="bi bi-diagram-3" aria-hidden="true"></i><span>ITSM incident handling<small>Priority matrix, SLA clocks, workflow and full audit timeline.</small></span></li>
-              <li><i class="bi bi-signpost-split" aria-hidden="true"></i><span>Rule-based routing<small>Round robin, least-load or group queue, per tenant.</small></span></li>
-              <li><i class="bi bi-envelope-check" aria-hidden="true"></i><span>Privacy-first email updates<small>Minimal transactional emails with an unsubscribe link. Internal notes never leave the desk.</small></span></li>
-              <li><i class="bi bi-shield-lock" aria-hidden="true"></i><span>Protected by design<small>Hashed passwords in secrets.json, role-based access and tenant isolation.</small></span></li>
+              <li><i class="bi bi-diagram-3" aria-hidden="true"></i><span>${escapeHtml(t('pages.setup.benefit1Title'))}<small>${escapeHtml(t('pages.setup.benefit1Text'))}</small></span></li>
+              <li><i class="bi bi-signpost-split" aria-hidden="true"></i><span>${escapeHtml(t('pages.setup.benefit2Title'))}<small>${escapeHtml(t('pages.setup.benefit2Text'))}</small></span></li>
+              <li><i class="bi bi-envelope-check" aria-hidden="true"></i><span>${escapeHtml(t('pages.setup.benefit3Title'))}<small>${escapeHtml(t('pages.setup.benefit3Text'))}</small></span></li>
+              <li><i class="bi bi-shield-lock" aria-hidden="true"></i><span>${escapeHtml(t('pages.setup.benefit4Title'))}<small>${escapeHtml(t('pages.setup.benefit4Text'))}</small></span></li>
             </ul>
             <div class="tt-aside-review" data-review></div>
           </aside>
@@ -105,27 +106,27 @@ export async function renderSetupPage() {
       const num = index < stepIndex ? '<i class="bi bi-check-lg" aria-hidden="true"></i>' : String(index + 1);
       return `${index > 0 ? '<span class="tt-step-sep" aria-hidden="true"></span>' : ''}
         <span class="tt-step ${stateClass}"${index === stepIndex ? ' aria-current="step"' : ''}>
-          <span class="tt-step-num">${num}</span>${escapeHtml(section.title || `Step ${index + 1}`)}
+          <span class="tt-step-num">${num}</span>${escapeHtml(section.title || t('pages.setup.stepFallback', { number: index + 1 }))}
         </span>`;
     }).join('');
   }
 
   function renderReview() {
     const rows = [
-      ['Organisation', collected.tenantName],
-      ['Workspace slug', collected.tenantSlug],
-      ['Master admin', collected.adminEmail],
-      ['Authentication', collected.authBackend === 'ldap' ? 'LDAP / Active Directory' : 'Local accounts'],
-      ['First group', collected.groupName],
-      ['Demo tenant', collected.includeDemoTenant === false ? 'Not included' : 'Northwind (Demo) — demo@northwind.example / demo'],
+      [t('pages.setup.reviewOrganisation'), collected.tenantName],
+      [t('pages.setup.reviewWorkspaceSlug'), collected.tenantSlug],
+      [t('pages.setup.reviewMasterAdmin'), collected.adminEmail],
+      [t('shell.authentication'), collected.authBackend === 'ldap' ? t('pages.setup.authLdap') : t('pages.setup.authLocal')],
+      [t('pages.setup.reviewFirstGroup'), collected.groupName],
+      [t('pages.setup.reviewDemoTenant'), collected.includeDemoTenant === false ? t('pages.setup.demoNotIncluded') : t('pages.setup.demoIncluded')],
     ];
     reviewEl.innerHTML = rows.map(([label, value]) => (
-      `<div><span>${escapeHtml(label)}</span><span>${escapeHtml(value || 'Not set yet')}</span></div>`
+      `<div><span>${escapeHtml(label)}</span><span>${escapeHtml(value || t('pages.setup.notSetYet'))}</span></div>`
     )).join('');
   }
 
   function nextLabelText() {
-    return stepIndex === sections.length - 1 ? (template.submitLabel || 'Create workspace') : 'Continue';
+    return stepIndex === sections.length - 1 ? (template.submitLabel || t('pages.setup.createWorkspaceFallback')) : t('pages.setup.continue');
   }
 
   function updateNextLabel() {
@@ -147,7 +148,7 @@ export async function renderSetupPage() {
     const section = sections[stepIndex];
     renderSteps();
     stepHeadEl.innerHTML = `
-      <span class="tt-eyebrow">Step ${stepIndex + 1} of ${sections.length}</span>
+      <span class="tt-eyebrow">${escapeHtml(t('pages.setup.stepOf', { current: stepIndex + 1, total: sections.length }))}</span>
       <h2>${escapeHtml(section.title || '')}</h2>
       <p>${escapeHtml(section.description || '')}</p>`;
     backBtn.hidden = stepIndex === 0;
@@ -212,7 +213,7 @@ export async function renderSetupPage() {
 
     // Final step: submit everything.
     showError('');
-    setButtonLoading(nextBtn, true, 'Creating workspace…');
+    setButtonLoading(nextBtn, true, t('pages.setup.creatingWorkspace'));
     backBtn.disabled = true;
     try {
       await dataSource.completeSetup(collected);
@@ -230,12 +231,12 @@ export async function renderSetupPage() {
         if (targetSection >= 0 && targetSection !== stepIndex) {
           stepIndex = targetSection;
           renderStep();
-          showError('Please correct the highlighted fields from this step.');
+          showError(t('pages.setup.fixHighlightedFields'));
         } else {
           renderer.setErrors(error.fields);
         }
       } else {
-        showError(error && error.message ? error.message : 'Setup could not be completed. Please try again.');
+        showError(error && error.message ? error.message : t('pages.setup.completeFailed'));
       }
     }
   }

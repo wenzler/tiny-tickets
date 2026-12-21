@@ -8,17 +8,18 @@ import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { severityBadge } from '../ui/decorators/operations.js';
 import { renderEmptyState, renderChip, renderLinkChip } from '../ui/components.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
-  const shell = renderShell({ path: '/reports', title: 'Reports', subtitle: 'Service reports, operations and improvement - select a service to inspect detailed performance.', contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading report...</div></div>' });
+  const shell = renderShell({ path: '/reports', title: t('nav.reports'), subtitle: t('pages.reports.subtitle'), contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">${escapeHtml(t('pages.reports.loading'))}</div></div>` });
   let r;
   let profileData = { items: [] };
   try {
     const [report, profiles] = await Promise.all([dataSource.getServiceOwnerReport(serviceId), dataSource.listServiceProfiles().catch(() => ({ items: [] }))]);
     r = report;
     profileData = profiles || { items: [] };
-  } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load report'); return; }
+  } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, t('pages.reports.unableLoad')); return; }
   if (!navCtx.isCurrent()) return;
   const assetHref = (id) => `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
   const health = r.cmdbHealth || {};
@@ -27,16 +28,18 @@ export async function renderReportsPage(navCtx) {
   const backlog = r.backlog || {};
   const vulnSummary = (sum) => {
     const c = sum?.bySeverity || {};
-    return `${renderChip({ className: "me-1", contentHtml: `<i class="bi bi-shield-exclamation" aria-hidden="true"></i>${sum?.total || 0} finding${(sum?.total || 0) === 1 ? '' : 's'}` })}` +
-      (c.critical ? ' ' + badge(`Critical ${c.critical}`, 'danger', 'bi-exclamation-octagon-fill') : '') +
-      (c.high ? ' ' + badge(`High ${c.high}`, 'danger', 'bi-exclamation-triangle-fill') : '') +
-      (c.medium ? ' ' + badge(`Medium ${c.medium}`, 'warning', 'bi-exclamation-triangle') : '') +
-      (c.low ? ' ' + badge(`Low ${c.low}`, 'info', 'bi-info-circle') : '');
+    const total = sum?.total || 0;
+    return `${renderChip({ className: "me-1", contentHtml: `<i class="bi bi-shield-exclamation" aria-hidden="true"></i>${escapeHtml(t(total === 1 ? 'pages.reports.findingOne' : 'pages.reports.findingMany', { count: total }))}` })}` +
+      (c.critical ? ' ' + badge(t('pages.reports.criticalCount', { count: c.critical }), 'danger', 'bi-exclamation-octagon-fill') : '') +
+      (c.high ? ' ' + badge(t('pages.reports.highCount', { count: c.high }), 'danger', 'bi-exclamation-triangle-fill') : '') +
+      (c.medium ? ' ' + badge(t('pages.reports.mediumCount', { count: c.medium }), 'warning', 'bi-exclamation-triangle') : '') +
+      (c.low ? ' ' + badge(t('pages.reports.lowCount', { count: c.low }), 'info', 'bi-info-circle') : '');
   };
   const csatLine = (sat) => {
-    if (!sat || !sat.responses) return '<span class="text-body-secondary">No feedback responses yet' + (sat?.pending ? ` (${escapeHtml(String(sat.pending))} awaiting)` : '') + '</span>';
+    if (!sat || !sat.responses) return `<span class="text-body-secondary">${escapeHtml(t('pages.reports.noFeedback'))}${sat?.pending ? ` ${escapeHtml(t('pages.reports.awaitingParens', { count: sat.pending }))}` : ''}</span>`;
     const tone = sat.satisfactionPercent >= 80 ? 'success' : sat.satisfactionPercent >= 60 ? 'warning' : 'danger';
-    return `${badge(`${sat.satisfactionPercent}% satisfied`, tone, 'bi-emoji-smile')} <span class="small text-body-secondary">${escapeHtml(String(sat.averageScore))} / 5 avg &middot; ${escapeHtml(String(sat.responses))} response${sat.responses === 1 ? '' : 's'}${sat.pending ? ` &middot; ${escapeHtml(String(sat.pending))} awaiting` : ''}</span>`;
+    const responseKey = sat.responses === 1 ? 'pages.reports.responseOne' : 'pages.reports.responseMany';
+    return `${badge(t('pages.reports.satisfied', { percent: sat.satisfactionPercent }), tone, 'bi-emoji-smile')} <span class="small text-body-secondary">${escapeHtml(t('pages.reports.csatAverage', { average: sat.averageScore }))} &middot; ${escapeHtml(t(responseKey, { count: sat.responses }))}${sat.pending ? ` &middot; ${escapeHtml(t('pages.reports.awaitingCount', { count: sat.pending }))}` : ''}</span>`;
   };
   const reportHref = (key, id) => {
     if (key === 'incidents') return `#/tickets/${encodeURIComponent(id)}`;
@@ -48,17 +51,17 @@ export async function renderReportsPage(navCtx) {
   const serviceOptions = (profileData.items || []).map((item) => `<option value="${escapeHtml(item.id)}"${item.id === serviceId ? ' selected' : ''}>${item.ciNumber ? `${escapeHtml(item.ciNumber)} &middot; ` : ''}${escapeHtml(item.name || '')}</option>`).join('');
   const reportsHeader = `${reportsTreeHtml('service')}
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
-      <div><h2 class="h5 fw-bold mb-1">Service reports</h2><p class="small text-body-secondary mb-0">Detailed service performance, SLO trends, CSAT, vulnerabilities and backlog for visible services.</p></div>
-      <div class="d-flex align-items-center gap-2"><label class="form-label small fw-semibold mb-0" for="reports-service-select">Service</label>
-        <select class="form-select form-select-sm" id="reports-service-select" class="tt-max-w-320" aria-label="Select service report"><option value="">All visible services</option>${serviceOptions}</select>
+      <div><h2 class="h5 fw-bold mb-1">${escapeHtml(t('pages.reports.serviceReportsHeading'))}</h2><p class="small text-body-secondary mb-0">${escapeHtml(t('pages.reports.serviceReportsSubtitle'))}</p></div>
+      <div class="d-flex align-items-center gap-2"><label class="form-label small fw-semibold mb-0" for="reports-service-select">${escapeHtml(t('domain.asset.type.service'))}</label>
+        <select class="form-select form-select-sm" id="reports-service-select" class="tt-max-w-320" aria-label="${escapeHtml(t('pages.reports.selectServiceAria'))}"><option value="">${escapeHtml(t('pages.reports.allVisibleServices'))}</option>${serviceOptions}</select>
       </div>
     </div>`;
 
   const healthGroups = [
-    ['refreshDue', 'Refresh / revalidation due'],
-    ['eol', 'End of support / EOL'],
-    ['vendorSupport', 'Vendor support ending'],
-    ['compliance', 'Compliance flags expiring / issues'],
+    ['refreshDue', t('pages.reports.healthRefresh')],
+    ['eol', t('pages.reports.healthEol')],
+    ['vendorSupport', t('pages.reports.healthVendor')],
+    ['compliance', t('pages.reports.healthCompliance')],
   ];
   const healthRows = healthGroups.flatMap(([key, label]) => (health[key] || []).map((x, index) => ({
     id: `${key}:${x.id ?? index}`,
@@ -67,15 +70,15 @@ export async function renderReportsPage(navCtx) {
     ciNumber: x.ciNumber || '',
     name: x.name || '',
     date: x.date || '-',
-    statusText: x.status ? String(x.status).replace(/_/g, ' ') : x.overdue ? 'Overdue' : 'Due within 90 days',
+    statusText: x.status ? String(x.status).replace(/_/g, ' ') : x.overdue ? t('pages.reports.overdue') : t('pages.reports.dueWithin90'),
     statusTone: x.status ? 'danger' : x.overdue ? 'danger' : 'warning',
   })));
 
   const backlogDefs = [
-    ['incidents', 'Open incidents'],
-    ['changes', 'Active changes'],
-    ['problems', 'Open problems'],
-    ['serviceRequests', 'Open service requests'],
+    ['incidents', t('pages.reports.backlogIncidents')],
+    ['changes', t('pages.reports.backlogChanges')],
+    ['problems', t('pages.reports.backlogProblems')],
+    ['serviceRequests', t('pages.reports.backlogServiceRequests')],
   ];
   const backlogRows = backlogDefs.flatMap(([key, label]) => (backlog[key] || []).map((x, index) => ({
     id: `${key}:${x.id ?? index}`,
@@ -88,61 +91,64 @@ export async function renderReportsPage(navCtx) {
   })));
   const backlogTotal = Object.values(backlog.counts || {}).reduce((a, b) => a + (Number(b) || 0), 0) || backlogRows.length;
 
+  const importedCount = r.vulnerabilities?.importedCount ?? 0;
+  const affectedCiCount = r.vulnerabilities?.summary?.affectedCiCount ?? 0;
+
   shell.contentEl.innerHTML = `${reportsHeader}
     <div class="row g-3 mb-4">
-      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned CIs</span><span class="tt-stat-icon"><i class="bi bi-hdd-stack"></i></span></div><div class="tt-stat-value">${r.ownedCiCount}</div></div></div>
-      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Owned services</span><span class="tt-stat-icon"><i class="bi bi-diagram-3"></i></span></div><div class="tt-stat-value">${r.ownedServiceCount}</div></div></div>
-      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">KCS gaps</span><span class="tt-stat-icon"><i class="bi bi-journal-bookmark"></i></span></div><div class="tt-stat-value">${r.kcsMissingCoverage?.length || 0}</div></div></div>
-      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">Backlog items</span><span class="tt-stat-icon"><i class="bi bi-list-task"></i></span></div><div class="tt-stat-value">${backlogTotal}</div></div></div>
+      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.reports.ownedCis'))}</span><span class="tt-stat-icon"><i class="bi bi-hdd-stack"></i></span></div><div class="tt-stat-value">${r.ownedCiCount}</div></div></div>
+      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.reports.ownedServices'))}</span><span class="tt-stat-icon"><i class="bi bi-diagram-3"></i></span></div><div class="tt-stat-value">${r.ownedServiceCount}</div></div></div>
+      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.reports.kcsGaps'))}</span><span class="tt-stat-icon"><i class="bi bi-journal-bookmark"></i></span></div><div class="tt-stat-value">${r.kcsMissingCoverage?.length || 0}</div></div></div>
+      <div class="col-md-3"><div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(t('pages.reports.backlogItems'))}</span><span class="tt-stat-icon"><i class="bi bi-list-task"></i></span></div><div class="tt-stat-value">${backlogTotal}</div></div></div>
     </div>
-    <h2 class="h5 fw-bold mb-3">Customer satisfaction (CSAT) - owned CIs &amp; services</h2>
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.satisfactionHeading'))}</h2>
     <div class="tt-card mb-4" data-satisfaction-report>
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${csatLine(r.satisfaction)}</div>
-        ${services.length ? `<div class="small text-body-secondary">${services.map((s) => `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}: ${s.satisfaction?.responses ? `${escapeHtml(String(s.satisfaction.satisfactionPercent))}% (${escapeHtml(String(s.satisfaction.responses))} response${s.satisfaction.responses === 1 ? '' : 's'})` : 'no feedback yet'}`).join(' &middot; ')}</div>` : '<div class="small text-body-secondary">Feedback is tenant-wide on the improvement page; per-service satisfaction appears here for incidents linked to owned services.</div>'}
+        ${services.length ? `<div class="small text-body-secondary">${services.map((s) => `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}: ${s.satisfaction?.responses ? `${escapeHtml(String(s.satisfaction.satisfactionPercent))}% (${escapeHtml(t(s.satisfaction.responses === 1 ? 'pages.reports.responseOne' : 'pages.reports.responseMany', { count: s.satisfaction.responses }))})` : escapeHtml(t('pages.reports.noFeedbackYet'))}`).join(' &middot; ')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.reports.feedbackNote'))}</div>`}
       </div>
     </div>
-    <h2 class="h5 fw-bold mb-3">Owned services &amp; SLO trends</h2>
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.ownedServicesSloTitle'))}</h2>
     ${services.length
-      ? `<section class="tt-card tt-table-card mb-4" aria-label="Owned services"><div class="tt-card-body tt-card-body-flush"><table id="report-services-table" aria-label="Owned services and SLO trends"></table></div></section>`
-      : `<div class="tt-card mb-4"><div class="tt-card-body">${renderEmptyState({ title: 'You do not own any service CIs yet.' })}</div></div>`}
-    <h2 class="h5 fw-bold mb-3">KCS coverage gaps</h2>
-    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}` })).join('') : '<span class="text-body-secondary">All owned services have published knowledge coverage.</span>'}</div></div>
-    <h2 class="h5 fw-bold mb-3">Vulnerability management &mdash; NIST NVD findings</h2>
+      ? `<section class="tt-card tt-table-card mb-4" aria-label="${escapeHtml(t('pages.reports.ownedServices'))}"><div class="tt-card-body tt-card-body-flush"><table id="report-services-table" aria-label="${escapeHtml(t('pages.reports.servicesTableAria'))}"></table></div></section>`
+      : `<div class="tt-card mb-4"><div class="tt-card-body">${renderEmptyState({ title: t('pages.reports.noOwnedServices') })}</div></div>`}
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.kcsCoverageTitle'))}</h2>
+    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}` })).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.reports.kcsCovered'))}</span>`}</div></div>
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.vulnerabilityHeading'))}</h2>
     <div class="tt-card mb-4" data-vulnerability-report>
       <div class="tt-card-body pb-2">
-        <div class="d-flex flex-wrap align-items-center gap-2">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">&middot; ${escapeHtml(String(r.vulnerabilities?.importedCount ?? 0))} CVE definition${(r.vulnerabilities?.importedCount ?? 0) === 1 ? '' : 's'} imported &middot; ${escapeHtml(String(r.vulnerabilities?.summary?.affectedCiCount ?? 0))} affected CI${(r.vulnerabilities?.summary?.affectedCiCount ?? 0) === 1 ? '' : 's'}</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">&middot; ${escapeHtml(t(importedCount === 1 ? 'pages.reports.cveDefinitionOne' : 'pages.reports.cveDefinitionMany', { count: importedCount }))} &middot; ${escapeHtml(t(affectedCiCount === 1 ? 'pages.reports.affectedCiOne' : 'pages.reports.affectedCiMany', { count: affectedCiCount }))}</span></div>
       </div>
       ${findings.length
-        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-vulnerabilities-table" aria-label="Vulnerability findings"></table></div>`
-        : '<div class="tt-card-body pt-0"><div class="small text-body-secondary">No imported vulnerabilities match the CIs and service dependencies you own. External integrations can post generic vulnerability objects or a NIST NVD payload via <code>POST /api/vulnerabilities/import</code>.</div></div>'}
+        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-vulnerabilities-table" aria-label="${escapeHtml(t('pages.reports.vulnerabilitiesTableAria'))}"></table></div>`
+        : `<div class="tt-card-body pt-0"><div class="small text-body-secondary">${escapeHtml(t('pages.reports.noFindingsBefore'))} <code>POST /api/vulnerabilities/import</code>.</div></div>`}
     </div>
-    <h2 class="h5 fw-bold mb-3">CMDB health - refresh, EOL, vendor support &amp; compliance</h2>
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.cmdbHealthHeading'))}</h2>
     <div class="tt-card mb-4" data-cmdb-health-report>
       ${healthRows.length
-        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-health-table" aria-label="CMDB health items"></table></div>`
-        : '<div class="tt-card-body"><span class="text-body-secondary small">Nothing due.</span></div>'}
+        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-health-table" aria-label="${escapeHtml(t('pages.reports.healthTableAria'))}"></table></div>`
+        : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.reports.healthEmpty'))}</span></div>`}
     </div>
-    <h2 class="h5 fw-bold mb-3">Backlog</h2>
+    <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.backlogTitle'))}</h2>
     <div class="tt-card mb-4" data-report-backlog>
       ${backlogRows.length
-        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-backlog-table" aria-label="Open backlog"></table></div>`
-        : '<div class="tt-card-body"><span class="text-body-secondary small">None</span></div>'}
+        ? `<div class="tt-card-body tt-card-body-flush"><table id="report-backlog-table" aria-label="${escapeHtml(t('pages.reports.backlogTableAria'))}"></table></div>`
+        : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.reports.backlogEmpty'))}</span></div>`}
     </div>`;
 
   if (services.length) {
     initDataTable('#report-services-table', {
       data: services,
       tableClass: 'tt-table-stack',
-      entityLabel: 'services',
-      searchPlaceholder: 'Search services...',
+      entityLabel: t('pages.reports.servicesEntity'),
+      searchPlaceholder: t('pages.reports.searchServices'),
       pagination: services.length > 10,
       rowAttributes: (row) => ({ 'data-service-row': row.id }),
       rowHref: (row) => assetHref(row.id),
       columns: [
         {
           field: 'name',
-          title: 'Service',
+          title: t('domain.asset.type.service'),
           sortable: true,
           class: 'tt-col-service',
           formatter: (value, row) => {
@@ -151,35 +157,35 @@ export async function renderReportsPage(navCtx) {
             const sla = row.slaLevel;
             return `<div data-service-card="${escapeHtml(row.id)}">
               <a class="tt-ticket-link" href="${assetHref(row.id)}">${escapeHtml(row.ciNumber)} &middot; ${escapeHtml(row.name)}</a>
-              <span class="tt-cell-sub">${escapeHtml(row.criticality)} &middot; ${escapeHtml(row.environment)} &middot; SLA ${escapeHtml(sla?.name || 'not set')} (${sla?.responseMinutes ?? '-'}m / ${sla?.resolutionMinutes ?? '-'}m)</span>
-              <span class="tt-cell-sub">Open incidents ${row.counts?.openIncidents ?? 0} &middot; Active changes ${row.counts?.activeChanges ?? 0} &middot; Open problems ${row.counts?.openProblems ?? 0} &middot; Open service requests ${row.counts?.openServiceRequests ?? 0}</span>
-              <span class="tt-cell-sub">Incidents ${row.trend?.currentYear} vs ${row.trend?.lastYear}: ${cur.total ?? 0} vs ${last.total ?? 0}</span>
+              <span class="tt-cell-sub">${escapeHtml(row.criticality)} &middot; ${escapeHtml(row.environment)} &middot; ${escapeHtml(t('pages.tickets.colSla'))} ${escapeHtml(sla?.name || t('pages.reports.slaNotSet'))} (${sla?.responseMinutes ?? '-'}m / ${sla?.resolutionMinutes ?? '-'}m)</span>
+              <span class="tt-cell-sub">${escapeHtml(t('pages.reports.serviceCounts', { incidents: row.counts?.openIncidents ?? 0, changes: row.counts?.activeChanges ?? 0, problems: row.counts?.openProblems ?? 0, requests: row.counts?.openServiceRequests ?? 0 }))}</span>
+              <span class="tt-cell-sub">${escapeHtml(t('pages.reports.incidentTrend', { currentYear: row.trend?.currentYear, lastYear: row.trend?.lastYear, current: cur.total ?? 0, last: last.total ?? 0 }))}</span>
             </div>`;
           },
         },
         {
           field: 'trend',
-          title: 'SLO trends & KCS',
+          title: t('pages.reports.sloTrendsTitle'),
           sortable: false,
           class: 'tt-col-trends',
           formatter: (value, row) => {
             const cur = row.years?.[row.trend?.currentYear] || {};
             const last = row.years?.[row.trend?.lastYear] || {};
             return `<div class="tt-report-metrics">
-              <div><span class="tt-cell-sub">Resolution SLO met %</span><strong>${cur.resolutionCompliance ?? '-'}% vs ${last.resolutionCompliance ?? '-'}%</strong></div>
-              <div><span class="tt-cell-sub">Response SLO met %</span><strong>${cur.responseCompliance ?? '-'}% vs ${last.responseCompliance ?? '-'}%</strong></div>
-              <div><span class="tt-cell-sub">KCS coverage</span><span class="fw-semibold">${row.kcs?.publishedCount ?? 0} published</span> ${row.kcs?.missingCoverage ? badge('Missing coverage', 'danger', 'bi-exclamation-triangle') : badge('Covered', 'success', 'bi-check-circle')}</div>
+              <div><span class="tt-cell-sub">${escapeHtml(t('pages.reports.resolutionSloMet'))}</span><strong>${escapeHtml(t('pages.reports.complianceComparison', { current: cur.resolutionCompliance ?? '-', previous: last.resolutionCompliance ?? '-' }))}</strong></div>
+              <div><span class="tt-cell-sub">${escapeHtml(t('pages.reports.responseSloMet'))}</span><strong>${escapeHtml(t('pages.reports.complianceComparison', { current: cur.responseCompliance ?? '-', previous: last.responseCompliance ?? '-' }))}</strong></div>
+              <div><span class="tt-cell-sub">${escapeHtml(t('pages.reports.kcsCoverage'))}</span><span class="fw-semibold">${escapeHtml(t('pages.reports.publishedCount', { count: row.kcs?.publishedCount ?? 0 }))}</span> ${row.kcs?.missingCoverage ? badge(t('pages.reports.missingCoverage'), 'danger', 'bi-exclamation-triangle') : badge(t('pages.reports.covered'), 'success', 'bi-check-circle')}</div>
             </div>`;
           },
         },
         {
           field: 'satisfaction',
-          title: 'Satisfaction & risk',
+          title: t('pages.reports.satisfactionRiskTitle'),
           sortable: false,
           class: 'tt-col-coverage',
           formatter: (value, row) => `<div class="d-flex flex-column gap-2">
-            <div class="small d-flex flex-wrap align-items-center gap-1" data-service-satisfaction><span class="text-body-secondary me-1"><i class="bi bi-emoji-smile me-1" aria-hidden="true"></i>Service satisfaction (linked incidents):</span>${csatLine(row.satisfaction)}</div>
-            ${row.vulnerabilities ? `<div class="small d-flex flex-wrap align-items-center gap-1"><span class="text-body-secondary me-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Vulnerabilities (service + dependencies):</span>${vulnSummary(row.vulnerabilities.summary)}</div>` : ''}
+            <div class="small d-flex flex-wrap align-items-center gap-1" data-service-satisfaction><span class="text-body-secondary me-1"><i class="bi bi-emoji-smile me-1" aria-hidden="true"></i>${escapeHtml(t('pages.reports.serviceSatisfaction'))}</span>${csatLine(row.satisfaction)}</div>
+            ${row.vulnerabilities ? `<div class="small d-flex flex-wrap align-items-center gap-1"><span class="text-body-secondary me-1"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>${escapeHtml(t('pages.reports.serviceVulnerabilities'))}</span>${vulnSummary(row.vulnerabilities.summary)}</div>` : ''}
           </div>`,
         },
       ],
@@ -190,14 +196,14 @@ export async function renderReportsPage(navCtx) {
     initDataTable('#report-vulnerabilities-table', {
       data: findings,
       tableClass: 'tt-table-stack',
-      entityLabel: 'vulnerabilities',
-      searchPlaceholder: 'Search vulnerability findings...',
+      entityLabel: t('pages.reports.vulnerabilitiesEntity'),
+      searchPlaceholder: t('pages.reports.searchVulnerabilities'),
       pagination: findings.length > 10,
       rowHref: (row) => `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(row.cveId)}`,
       columns: [
         {
           field: 'cveId',
-          title: 'Finding',
+          title: t('pages.reports.colFinding'),
           sortable: true,
           class: 'tt-col-cve',
           formatter: (value, row) => {
@@ -209,7 +215,7 @@ export async function renderReportsPage(navCtx) {
         },
         {
           field: 'severity',
-          title: 'Severity',
+          title: t('pages.reports.colSeverity'),
           sortable: true,
           class: 'tt-col-severity',
           width: 170,
@@ -217,7 +223,7 @@ export async function renderReportsPage(navCtx) {
         },
         {
           field: 'asset',
-          title: 'CI',
+          title: t('pages.reports.colCi'),
           sortable: false,
           class: 'tt-col-ci',
           formatter: (value, row) => `<a href="${assetHref(row.asset.id)}"><span class="tt-mono">${escapeHtml(row.asset.ciNumber)}</span> &middot; ${escapeHtml(row.asset.name)}</a>
@@ -225,10 +231,10 @@ export async function renderReportsPage(navCtx) {
         },
         {
           field: 'matchedProduct',
-          title: 'Matched product / version',
+          title: t('pages.reports.colMatchedProduct'),
           sortable: true,
           class: 'tt-col-product',
-          formatter: (value, row) => `<div class="tt-mono">${escapeHtml(row.matchedProduct)}</div>${row.matchedVersion ? `<div class="text-body-secondary">matched ${escapeHtml(row.matchedVersion)}${row.versionUnknown ? ' (version unknown)' : ''}</div>` : row.versionUnknown ? '<div class="text-warning">version unknown</div>' : ''}`,
+          formatter: (value, row) => `<div class="tt-mono">${escapeHtml(row.matchedProduct)}</div>${row.matchedVersion ? `<div class="text-body-secondary">${escapeHtml(t('pages.reports.matchedVersion', { version: row.matchedVersion }))}${row.versionUnknown ? ` ${escapeHtml(t('pages.reports.versionUnknownParens'))}` : ''}</div>` : row.versionUnknown ? `<div class="text-warning">${escapeHtml(t('pages.reports.versionUnknown'))}</div>` : ''}`,
         },
       ],
     });
@@ -238,20 +244,20 @@ export async function renderReportsPage(navCtx) {
     initDataTable('#report-health-table', {
       data: healthRows,
       tableClass: 'tt-table-stack',
-      entityLabel: 'CMDB health items',
-      searchPlaceholder: 'Search CMDB health...',
+      entityLabel: t('pages.reports.healthEntity'),
+      searchPlaceholder: t('pages.reports.searchHealth'),
       pagination: healthRows.length > 10,
       rowHref: (row) => assetHref(row.assetId),
       columns: [
-        { field: 'categoryLabel', title: 'Category', sortable: true, class: 'tt-col-category' },
+        { field: 'categoryLabel', title: t('pages.problemDetail.category'), sortable: true, class: 'tt-col-category' },
         {
-          field: 'ciNumber', title: 'CI', sortable: true, class: 'tt-col-ci',
+          field: 'ciNumber', title: t('pages.reports.colCi'), sortable: true, class: 'tt-col-ci',
           formatter: (value, row) => `<a class="tt-mono" href="${assetHref(row.assetId)}">${escapeHtml(row.ciNumber)}</a>`,
         },
-        { field: 'name', title: 'Name', sortable: true, class: 'tt-col-name' },
-        { field: 'date', title: 'Date', sortable: true, class: 'tt-col-date' },
+        { field: 'name', title: t('pages.reports.colName'), sortable: true, class: 'tt-col-name' },
+        { field: 'date', title: t('catalogue.fields.type.date'), sortable: true, class: 'tt-col-date' },
         {
-          field: 'statusText', title: 'Status', sortable: true, class: 'tt-col-status',
+          field: 'statusText', title: t('pages.tickets.status'), sortable: true, class: 'tt-col-status',
           formatter: (value, row) => badge(row.statusText, row.statusTone),
         },
       ],
@@ -262,14 +268,14 @@ export async function renderReportsPage(navCtx) {
     initDataTable('#report-backlog-table', {
       data: backlogRows,
       tableClass: 'tt-table-stack',
-      entityLabel: 'backlog items',
-      searchPlaceholder: 'Search backlog...',
+      entityLabel: t('pages.reports.backlogEntity'),
+      searchPlaceholder: t('pages.reports.searchBacklog'),
       pagination: backlogRows.length > 10,
       rowHref: (row) => row.href,
       columns: [
-        { field: 'categoryLabel', title: 'Type', sortable: true, class: 'tt-col-category', width: 180 },
+        { field: 'categoryLabel', title: t('catalogue.fields.fieldType'), sortable: true, class: 'tt-col-category', width: 180 },
         {
-          field: 'reference', title: 'Item', sortable: true, class: 'tt-col-item',
+          field: 'reference', title: t('pages.reports.colItem'), sortable: true, class: 'tt-col-item',
           formatter: (value, row) => `<a class="tt-ticket-number" href="${row.href}">${escapeHtml(row.reference)}</a>
             <div class="mt-1"><a class="tt-ticket-link" href="${row.href}">${escapeHtml(row.title)}</a></div>
             <span class="tt-cell-sub">${escapeHtml(row.status)}${row.service ? ` &middot; ${escapeHtml(row.service)}` : ''}</span>`,

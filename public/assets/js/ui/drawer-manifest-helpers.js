@@ -3,10 +3,11 @@
  */
 import { apiBaseUrl } from '../data/index.js';
 import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 export function crumbsHtml(data) {
   const { node, drawer } = data;
-  const parts = [`<a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a>`, `<a href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.key)} · ${escapeHtml(drawer.name)}</a>`];
+  const parts = [`<a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerManifestHelpers.drawersBreadcrumb'))}</a>`, `<a href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.key)} · ${escapeHtml(drawer.name)}</a>`];
   for (const crumb of node.breadcrumbs || []) {
     parts.push(crumb.type === 'page'
       ? `<a href="#/drawer/pages/${encodeURIComponent(crumb.id)}">${escapeHtml(crumb.title)}</a>`
@@ -40,7 +41,7 @@ export function arrayBufferToBase64(buffer) {
 export function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Unable to read the selected PDF file.'));
+    reader.onerror = () => reject(new Error(t('ui.drawerManifestHelpers.unableToReadPdf')));
     reader.onload = () => {
       const value = String(reader.result || '');
       const comma = value.indexOf(',');
@@ -61,7 +62,7 @@ export function base64UrlToBytes(value) {
 
 export async function getOrCreateSigningKey() {
   const subtle = globalThis.crypto?.subtle || window.crypto?.subtle;
-  if (!subtle) throw new Error('Browser cryptography (Web Crypto) is unavailable in this browser.');
+  if (!subtle) throw new Error(t('ui.drawerManifestHelpers.webCryptoUnavailable'));
   const storageKey = 'tt.drawer.signingKey';
   let stored = null;
   try {
@@ -72,12 +73,12 @@ export async function getOrCreateSigningKey() {
   }
   if (stored?.privateJwk && stored?.publicJwk) {
     const privateKey = await subtle.importKey('jwk', stored.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-    return { subtle, privateKey, publicJwk: stored.publicJwk, label: stored.label || 'Browser signing key' };
+    return { subtle, privateKey, publicJwk: stored.publicJwk, label: stored.label || t('ui.drawerManifestHelpers.browserSigningKey') };
   }
   const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const privateJwk = await subtle.exportKey('jwk', pair.privateKey);
   const publicJwk = await subtle.exportKey('jwk', pair.publicKey);
-  const key = { privateJwk, publicJwk, label: 'Browser signing key' };
+  const key = { privateJwk, publicJwk, label: t('ui.drawerManifestHelpers.browserSigningKey') };
   try {
     localStorage.setItem(storageKey, JSON.stringify(key));
   } catch (error) {

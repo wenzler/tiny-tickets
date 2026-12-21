@@ -12,10 +12,11 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { toTenantRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, toast, setButtonLoading, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { t } from '../i18n/messages.js';
 
 function approvalPolicyControlHtml(strict) {
   const enabled = Boolean(strict);
-  return `<button type="button" class="btn ${enabled ? 'btn-primary' : 'btn-outline-secondary'}" data-action="toggle-strict-four-eyes" data-strict="${enabled ? '1' : '0'}" aria-pressed="${enabled ? 'true' : 'false'}"><i class="bi ${enabled ? 'bi-shield-check' : 'bi-shield-slash'} me-1" aria-hidden="true"></i>Strict four-eyes: ${enabled ? 'On' : 'Off'}</button>`;
+  return `<button type="button" class="btn ${enabled ? 'btn-primary' : 'btn-outline-secondary'}" data-action="toggle-strict-four-eyes" data-strict="${enabled ? '1' : '0'}" aria-pressed="${enabled ? 'true' : 'false'}"><i class="bi ${enabled ? 'bi-shield-check' : 'bi-shield-slash'} me-1" aria-hidden="true"></i>${escapeHtml(t(enabled ? 'pages.tenants.strictFourEyesOn' : 'pages.tenants.strictFourEyesOff'))}</button>`;
 }
 
 export async function renderTenantsPage(navCtx) {
@@ -26,33 +27,33 @@ export async function renderTenantsPage(navCtx) {
     : '';
   const shell = renderShell({
     path: '/admin/tenants',
-    title: isMaster ? 'Tenants & workspaces' : 'Workspace settings',
+    title: isMaster ? t('pages.tenants.title') : t('shell.workspaceSettings'),
     subtitle: isMaster
-      ? `${currentLabel ? `Current workspace: ${currentLabel}. ` : ''}Installation tenant management: create, clone, import/export or delete isolated workspaces, and open a tenant for administration.`
-      : 'Branding, timezone and service desk contact details for your workspace.',
-    actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>Clone from bundle</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
+      ? `${currentLabel ? `${t('pages.tenants.currentWorkspace', { label: currentLabel })}` : ''}${t('pages.tenants.subtitleMaster')}`
+      : t('pages.tenants.subtitleTenant'),
+    actionsHtml: isMaster ? `<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.cloneFromBundle'))}</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addDemoTenant'))}</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addTenant'))}</button>` : '',
     contentHtml: `
       ${renderAlert({ tone: "info", icon: "bi-buildings", contentHtml: `<div>${isMaster
-          ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo@northwind.example / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
-          : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>` })}
+          ? `${escapeHtml(t('pages.tenants.introMasterBefore'))}<strong>${escapeHtml(t('pages.tenants.introMasterStrong'))}</strong>${escapeHtml(t('pages.tenants.introMasterAfter'))}`
+          : escapeHtml(t('pages.tenants.introTenant'))}</div>` })}
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
-        ${renderCardHead({ titleHtml: `<i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins`, subtitleHtml: `Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.`, headingId: "workspace-plugins-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-puzzle" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.workspacePluginsTitle'))}`, subtitleHtml: escapeHtml(t('pages.tenants.workspacePluginsSubtitle')), headingId: "workspace-plugins-title" })}
         <div class="tt-card-body" id="workspace-plugins-host"></div>
       </section>
       <section class="tt-card mb-4" aria-labelledby="workspace-approval-policy-title" id="workspace-approval-policy-card">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>Approval policy`, subtitleHtml: `Control whether a sole eligible approver may approve their own submission.`, headingId: "workspace-approval-policy-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.approvalPolicyTitle'))}`, subtitleHtml: escapeHtml(t('pages.tenants.approvalPolicySubtitle')), headingId: "workspace-approval-policy-title" })}
         <div class="tt-card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
             <div class="small text-body-secondary tt-max-w-62rem">
-              <strong class="text-body">Strict four-eyes approvals</strong><br>
-              When off (default), self-approval is blocked whenever another active human approver is eligible for the same record and scope. If you are the only eligible approver, self-approval is allowed and recorded as <em>self-approved — sole approver</em> in the audit trail. When on, self-approval is always blocked — even when only one eligible approver exists — so another change manager, sales manager/approver, drawer admin/publisher or approval-chain approver must review it. Applies to Sale Sail offers, Tiny Tickets changes and service requests/approval chains, and Doc Drawer revisions.
+              <strong class="text-body">${escapeHtml(t('pages.tenants.strictFourEyesTitle'))}</strong><br>
+              ${escapeHtml(t('pages.tenants.strictFourEyesHelpBefore'))}<em>${escapeHtml(t('pages.tenants.strictFourEyesSelfApproved'))}</em>${escapeHtml(t('pages.tenants.strictFourEyesHelpAfter'))}
             </div>
             <div id="workspace-approval-policy-control">${approvalPolicyControlHtml(currentTenant.strictFourEyes)}</div>
           </div>
         </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings" aria-hidden="true"></i>${isMaster ? 'Workspaces' : 'Your workspace'}`, subtitleHtml: `The service desk email is shown as the privacy contact. Authentication and directory configuration are managed under Administration → Authentication.`, headingId: "tenants-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings" aria-hidden="true"></i>${escapeHtml(t(isMaster ? 'pages.tenants.workspacesTitle' : 'pages.tenants.yourWorkspaceTitle'))}`, subtitleHtml: escapeHtml(t('pages.tenants.tableCardSubtitle')), headingId: "tenants-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="tenants-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -64,35 +65,35 @@ export async function renderTenantsPage(navCtx) {
   function renderTable() {
     const host = shell.app.querySelector('#tenants-table-host');
     if (!host) return;
-    host.innerHTML = '<table id="tenants-table" aria-label="Tenants"></table>';
+    host.innerHTML = `<table id="tenants-table" aria-label="${escapeHtml(t('shell.tenants'))}"></table>`;
     const columns = [
       {
         field: 'name',
-        title: 'Tenant',
+        title: t('pages.tenants.colTenant'),
         sortable: true,
-        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? renderChip({ className: "ms-1", contentHtml: "<i class=\"bi bi-check2-circle\" aria-hidden=\"true\"></i>Current" }) : ''}${/demo/i.test(row.name) || /demo/i.test(row.slug) ? `${renderChip({ className: "ms-1", contentHtml: `${badge('Demo', 'warning', 'bi-stars')}` })}` : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
+        formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)} ${row.isCurrent ? renderChip({ className: "ms-1", contentHtml: `<i class="bi bi-check2-circle" aria-hidden="true"></i>${escapeHtml(t('pages.changes.tabCurrent'))}` }) : ''}${/demo/i.test(row.name) || /demo/i.test(row.slug) ? `${renderChip({ className: "ms-1", contentHtml: `${badge(t('pages.tenants.demoBadge'), 'warning', 'bi-stars')}` })}` : ''}</span><span class="tt-cell-sub"><span class="tt-mono">${escapeHtml(row.slug)}</span></span>`,
       },
       {
         field: 'supportEmail',
-        title: 'Service desk / privacy contact',
+        title: t('pages.tenants.colSupportEmail'),
         sortable: false,
-        formatter: (value) => value ? `<span class="fw-normal">${escapeHtml(value)}</span>` : '<span class="text-body-secondary">Not set</span>',
+        formatter: (value) => value ? `<span class="fw-normal">${escapeHtml(value)}</span>` : `<span class="text-body-secondary">${escapeHtml(t('pages.tenants.notSet'))}</span>`,
       },
       {
         field: 'timezoneLabel',
-        title: 'Timezone',
+        title: t('pages.tenants.colTimezone'),
         sortable: false,
         cell: { renderer: 'chip', icon: 'bi-globe2' },
       },
       {
         field: 'brandColor',
-        title: 'Accent colour',
+        title: t('pages.tenants.colBrandColor'),
         sortable: false,
         formatter: (value) => `<span class="d-inline-flex align-items-center gap-2"><span class="tt-color-swatch" style="background:${escapeHtml(value)};"></span><span class="tt-mono">${escapeHtml(value)}</span></span>`,
       },
       {
         field: 'createdLabel',
-        title: 'Created',
+        title: t('pages.tenants.colCreated'),
         sortable: false,
         cell: { renderer: 'muted' },
       },
@@ -102,22 +103,22 @@ export async function renderTenantsPage(navCtx) {
         align: 'right',
         sortable: false,
         formatter: (value, row) => `<span class="tt-row-actions">
-          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="Switch to this workspace"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Use workspace</button>` : ''}
-          <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} layout" title="Export configuration blueprint (no secrets)"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
-          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="Export ${escapeHtml(row.name)} full data" title="Export full bundle including transactions and attachments"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
-          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Import bundle into ${escapeHtml(row.name)}" title="Import a tenant bundle into this tenant"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
-          <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Edit ${escapeHtml(row.name)}" title="Edit tenant"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="Delete ${escapeHtml(row.name)}" title="Delete tenant and all its data"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
+          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="${escapeHtml(t('pages.tenants.switchTitle'))}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.useWorkspace'))}</button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.exportLayoutAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.exportBlueprintTitle'))}"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
+          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.exportFullAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.exportFullTitle'))}"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
+          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.importIntoAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.importTitle'))}"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.deleteAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
         </span>`,
       },
     ];
     initDataTable('#tenants-table', {
-      entityLabel: 'tenants',
+      entityLabel: t('pages.tenants.entity'),
       data: rows,
       pageSize: 10,
       pagination: rows.length > 10,
       search: rows.length > 6,
-      searchPlaceholder: 'Search tenants…',
+      searchPlaceholder: t('pages.tenants.searchPlaceholder'),
       columns,
     });
   }
@@ -135,7 +136,7 @@ export async function renderTenantsPage(navCtx) {
       renderTable();
     } catch (error) {
       if (!navCtx.isCurrent()) return;
-      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load tenants');
+      shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.tenants.unableLoad'));
     }
   }
 
@@ -144,28 +145,28 @@ export async function renderTenantsPage(navCtx) {
   async function openCreate() {
     try {
       const created = await openFormModal({
-        title: 'Add tenant',
+        title: t('pages.tenants.addTenant'),
         formName: 'tenant',
         values: { supportEmail: '', timezone: 'UTC', brandColor: '#4f8cff', strictFourEyes: false },
         context: { isCreate: true },
-        submitLabel: 'Create tenant',
-        busyLabel: 'Creating tenant…',
+        submitLabel: t('pages.tenants.createTenant'),
+        busyLabel: t('pages.tenants.creatingTenant'),
         onSubmit: async (values) => dataSource.createTenant(values),
       });
       if (created) {
-        toast(`Tenant “${created.name}” was created. Switch to it to add its first support group and users.`, { type: 'success', title: 'Tenant created', delay: 6000 });
+        toast(t('pages.tenants.createdToast', { name: created.name }), { type: 'success', title: t('pages.tenants.createdTitle'), delay: 6000 });
         await refreshContext();
         await loadTenants();
       }
     } catch (error) {
-      toast(error.message || 'Unable to create the tenant.', { type: 'danger', title: 'Create failed' });
+      toast(error.message || t('pages.tenants.createFailedMessage'), { type: 'danger', title: t('pages.routing.createFailedTitle') });
     }
   }
 
   async function openEdit(tenant) {
     try {
       const updated = await openFormModal({
-        title: `Edit ${tenant.name}`,
+        title: t('pages.routing.editAria', { name: tenant.name }),
         formName: 'tenant',
         values: {
           name: tenant.name,
@@ -176,12 +177,12 @@ export async function renderTenantsPage(navCtx) {
           strictFourEyes: Boolean(tenant.strictFourEyes),
         },
         context: { isCreate: false },
-        submitLabel: 'Save tenant',
-        busyLabel: 'Saving tenant…',
+        submitLabel: t('pages.tenants.saveTenant'),
+        busyLabel: t('pages.tenants.savingTenant'),
         onSubmit: async (values) => dataSource.updateTenant(tenant.id, values),
       });
       if (updated) {
-        toast(`Tenant “${updated.name}” was updated.`, { type: 'success', title: 'Tenant saved' });
+        toast(t('pages.tenants.updatedToast', { name: updated.name }), { type: 'success', title: t('pages.tenants.savedTitle') });
         await refreshContext();
         if (updated.id === store.state.tenant.id) {
           await renderTenantsPage(navCtx);
@@ -190,30 +191,30 @@ export async function renderTenantsPage(navCtx) {
         }
       }
     } catch (error) {
-      toast(error.message || 'Unable to save the tenant.', { type: 'danger', title: 'Save failed' });
+      toast(error.message || t('pages.tenants.saveFailedMessage'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
     }
   }
 
   async function openCreateDemo() {
     const confirmed = await confirmDialog({
-      title: 'Create demo tenant?',
-      message: 'This creates a separate “Northwind Technology Group (Demo)” workspace with ~100 servers, incidents, changes, problems, service requests, knowledge articles and a demo@northwind.example / demo login. Seeding takes a few seconds. You can delete it later from this page.',
-      confirmLabel: 'Create demo tenant',
+      title: t('pages.tenants.createDemoConfirmTitle'),
+      message: t('pages.tenants.createDemoConfirmMessage'),
+      confirmLabel: t('pages.tenants.createDemoConfirmLabel'),
       variant: 'primary',
       iconName: 'bi-stars',
     });
     if (!confirmed) return;
     const button = shell.actionsEl.querySelector('[data-action="add-demo-tenant"]');
-    setButtonLoading(button, true, 'Seeding demo tenant…');
+    setButtonLoading(button, true, t('pages.tenants.seedingDemo'));
     try {
       const result = await dataSource.createDemoTenant();
       const demo = result.demo || {};
       const login = demo.login || { email: 'demo@northwind.example', password: 'demo' };
-      toast(`Demo workspace created. Login: ${login.email} / ${login.password}. Switch to it with “Use workspace”.`, { type: 'success', title: 'Demo tenant ready', delay: 8000 });
+      toast(t('pages.tenants.demoCreatedToast', { email: login.email, password: login.password }), { type: 'success', title: t('pages.tenants.demoReadyTitle'), delay: 8000 });
       await refreshContext();
       await loadTenants();
     } catch (error) {
-      toast(error.message || 'Unable to create the demo tenant.', { type: 'danger', title: 'Demo tenant failed', delay: 6500 });
+      toast(error.message || t('pages.tenants.demoCreateFailed'), { type: 'danger', title: t('pages.tenants.demoFailedTitle'), delay: 6500 });
     } finally {
       if (button) setButtonLoading(button, false);
     }
@@ -221,20 +222,20 @@ export async function renderTenantsPage(navCtx) {
 
   async function deleteTenant(tenant) {
     const confirmed = await confirmDialog({
-      title: `Delete “${tenant.name}”?`,
-      message: `This permanently deletes the workspace “${tenant.slug}” and every record inside it: users, support groups, CIs, incidents, changes, problems, service requests, knowledge articles, attachments, categories, lists, SLA levels, mail queues and counters. This cannot be undone.`,
-      confirmLabel: 'Delete tenant permanently',
+      title: t('pages.tenants.deleteConfirmTitle', { name: tenant.name }),
+      message: t('pages.tenants.deleteConfirmMessage', { slug: tenant.slug }),
+      confirmLabel: t('pages.tenants.deleteConfirmLabel'),
       variant: 'danger',
       iconName: 'bi-trash',
     });
     if (!confirmed) return;
     try {
       await dataSource.deleteTenant(tenant.id, { confirmSlug: tenant.slug });
-      toast(`Tenant “${tenant.name}” and all its data were deleted.`, { type: 'success', title: 'Tenant deleted' });
+      toast(t('pages.tenants.deletedToast', { name: tenant.name }), { type: 'success', title: t('pages.tenants.deletedTitle') });
       await refreshContext();
       await loadTenants();
     } catch (error) {
-      toast(error.message || 'Unable to delete the tenant.', { type: 'danger', title: 'Delete failed' });
+      toast(error.message || t('pages.tenants.deleteFailedMessage'), { type: 'danger', title: t('pages.routing.deleteFailedTitle') });
     }
   }
 
@@ -243,30 +244,30 @@ export async function renderTenantsPage(navCtx) {
     try {
       current = await dataSource.getTenantDirectory(tenant.id);
     } catch (error) {
-      toast(error.message || 'Unable to load directory settings.', { type: 'danger', title: 'Directory unavailable' });
+      toast(error.message || t('pages.tenants.directoryLoadFailed'), { type: 'danger', title: t('pages.tenants.directoryUnavailableTitle') });
       return;
     }
     if (!current) {
-      toast('Configure the LDAP / Active Directory connection for this tenant first (master administrator).', { type: 'info', title: 'Directory not configured', delay: 6000 });
+      toast(t('pages.tenants.directoryNotConfiguredMessage'), { type: 'info', title: t('pages.tenants.directoryNotConfiguredTitle'), delay: 6000 });
       return;
     }
     const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
-      <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
-      <select class="form-select form-select-sm tt-max-w-260"  data-map-role><option value="">Select role…</option>${roleOptions}</select>
-      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="Remove mapping" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="${escapeHtml(t('pages.tenants.adGroupPlaceholder'))}" value="${escapeHtml(mapping.group || '')}">
+      <select class="form-select form-select-sm tt-max-w-260"  data-map-role><option value="">${escapeHtml(t('pages.tenants.selectRole'))}</option>${roleOptions}</select>
+      <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="${escapeHtml(t('pages.tenants.removeMappingAria'))}" title="${escapeHtml(t('pages.tenants.removeMappingTitle'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
     const modal = openModal({
-      title: `AD group → role mappings — ${tenant.name}`,
+      title: t('pages.tenants.roleMappingsTitle', { tenant: tenant.name }),
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>` })}
-        <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
+        ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>${escapeHtml(t('pages.tenants.roleMappingsInfoBefore'))}<code>${escapeHtml(current.groupAttribute || 'memberOf')}</code>${escapeHtml(t('pages.tenants.roleMappingsInfoAfter'))}</div>` })}
+        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.tenants.directoryScopeLabel'))}<span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span>${escapeHtml(t('pages.tenants.directoryDefaultRoleLabel'))}<strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
-      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>Save mappings</button>`,
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addMapping'))}</button>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.saveMappings'))}</button>`,
     });
     Array.from(modal.el.querySelectorAll('[data-map-role]')).forEach((select, index) => {
       const mapping = (current.roleMappings || [])[index];
@@ -291,10 +292,13 @@ export async function renderTenantsPage(navCtx) {
       save.disabled = true;
       try {
         await dataSource.saveTenantDirectoryRoleMappings(tenant.id, rows);
-        toast(`Saved ${rows.length} AD role mapping${rows.length === 1 ? '' : 's'} for ${tenant.name}.`, { type: 'success', title: 'Role mappings saved' });
+        const savedBody = rows.length === 1
+          ? t('pages.tenants.roleMappingsSavedOne', { count: rows.length, tenant: tenant.name })
+          : t('pages.tenants.roleMappingsSavedMany', { count: rows.length, tenant: tenant.name });
+        toast(savedBody, { type: 'success', title: t('pages.tenants.roleMappingsSavedTitle') });
         modal.hide();
       } catch (error) {
-        toast(error.message || 'Unable to save role mappings.', { type: 'danger', title: 'Save failed' });
+        toast(error.message || t('pages.tenants.roleMappingsSaveFailed'), { type: 'danger', title: t('pages.routing.saveFailedTitle') });
         save.disabled = false;
       }
     });
@@ -333,20 +337,20 @@ export async function renderTenantsPage(navCtx) {
         autoProvision: true, defaultRole: 'app:tiny_tickets:service_requester', organisationName: '', organisationAttribute: 'company', groupAttribute: 'memberOf',
       };
       const saved = await openFormModal({
-        title: `LDAP / Active Directory — ${tenant.name}`,
+        title: t('pages.tenants.directoryModalTitle', { tenant: tenant.name }),
         formName: 'directory',
         size: 'modal-xl',
         values,
         context: { isCreate: !current },
-        submitLabel: 'Save directory connection',
-        busyLabel: 'Saving directory…',
+        submitLabel: t('pages.tenants.saveDirectory'),
+        busyLabel: t('pages.tenants.savingDirectory'),
         onSubmit: async (payload) => dataSource.saveTenantDirectory(tenant.id, payload),
       });
       if (saved) {
-        toast(`Directory settings for ${tenant.name} were saved.`, { type: 'success', title: 'Directory saved' });
+        toast(t('pages.tenants.directorySavedToast', { tenant: tenant.name }), { type: 'success', title: t('pages.tenants.directorySavedTitle') });
       }
     } catch (error) {
-      toast(error.message || 'Unable to save directory settings.', { type: 'danger', title: 'Directory failed' });
+      toast(error.message || t('pages.tenants.directorySaveFailed'), { type: 'danger', title: t('pages.tenants.directoryFailedTitle') });
     }
   }
 
@@ -366,44 +370,44 @@ export async function renderTenantsPage(navCtx) {
     const counts = Object.entries(result.counts || {}).filter(([, value]) => Number(value) > 0).map(([key, value]) => `${renderChip({ className: "me-1 mb-1", contentHtml: `${escapeHtml(key)}: ${escapeHtml(String(value))}` })}`).join('');
     return `
       <div class="alert ${result.dryRun ? 'alert-info' : 'alert-success'} small mb-2">
-        <strong>${result.dryRun ? 'Validation passed (dry run — nothing was written).' : 'Import completed.'}</strong>
-        ${result.tenant ? `<div class="mt-1">Target: <strong>${escapeHtml(result.tenant.name || '')}</strong>${result.tenant.slug ? ` (<span class="tt-mono">${escapeHtml(result.tenant.slug)}</span>)` : ''}</div>` : ''}
-        <div class="mt-2">${counts || '<span class="text-body-secondary">No records to transfer.</span>'}</div>
+        <strong>${escapeHtml(t(result.dryRun ? 'pages.tenants.dryRunPassed' : 'pages.tenants.importCompleted'))}</strong>
+        ${result.tenant ? `<div class="mt-1">${escapeHtml(t('pages.tenants.targetLabel'))}<strong>${escapeHtml(result.tenant.name || '')}</strong>${result.tenant.slug ? ` (<span class="tt-mono">${escapeHtml(result.tenant.slug)}</span>)` : ''}</div>` : ''}
+        <div class="mt-2">${counts || `<span class="text-body-secondary">${escapeHtml(t('pages.tenants.noRecordsToTransfer'))}</span>`}</div>
         ${result.warnings && result.warnings.length ? `<ul class="mb-0 mt-2 ps-3">${result.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
       </div>`;
   }
 
   function openTransferModal(kind, tenant = null) {
     const isClone = kind === 'clone';
-    const title = isClone ? 'Clone tenant from bundle' : `Import bundle into ${tenant.name}`;
+    const title = isClone ? t('pages.tenants.cloneModalTitle') : t('pages.tenants.importModalTitle', { tenant: tenant.name });
     const modal = openModal({
       title,
       size: 'modal-xl',
       scrollable: true,
       bodyHtml: `
-        ${renderAlert({ tone: "warning", icon: "bi-shield-lock", contentHtml: `<div>Bundles are integrity-checked JSON exports. They never contain password hashes, API tokens or LDAP bind secrets. Imported local users receive unguessable passwords and must have a password set by an administrator before signing in. Imported records are re-keyed and references remapped; master roles are stripped. ${isClone ? 'Cloning creates a brand-new tenant; if you cancel or an error occurs the new tenant is rolled back.' : 'Importing merges/upserts into this existing tenant; dry-run first to preview counts and warnings.'}</div>` })}
+        ${renderAlert({ tone: "warning", icon: "bi-shield-lock", contentHtml: `<div>${escapeHtml(t('pages.tenants.transferWarningPrefix'))} ${escapeHtml(t(isClone ? 'pages.tenants.transferWarningClone' : 'pages.tenants.transferWarningImport'))}</div>` })}
         ${isClone ? `<div class="row g-3 mb-3">
-          <div class="col-md-6"><label class="form-label tt-label" for="transfer-name">New tenant name</label><input class="form-control" id="transfer-name" placeholder="e.g. Northwind (staging)"></div>
-          <div class="col-md-6"><label class="form-label tt-label" for="transfer-slug">Slug (optional)</label><input class="form-control" id="transfer-slug" placeholder="northwind-staging"><div class="form-text">Lowercase letters, numbers and hyphens; leave blank to derive automatically.</div></div>
+          <div class="col-md-6"><label class="form-label tt-label" for="transfer-name">${escapeHtml(t('pages.tenants.newTenantName'))}</label><input class="form-control" id="transfer-name" placeholder="${escapeHtml(t('pages.tenants.newTenantNamePlaceholder'))}"></div>
+          <div class="col-md-6"><label class="form-label tt-label" for="transfer-slug">${escapeHtml(t('pages.tenants.slugOptional'))}</label><input class="form-control" id="transfer-slug" placeholder="${escapeHtml(t('pages.tenants.slugPlaceholder'))}"><div class="form-text">${escapeHtml(t('pages.tenants.slugHelp'))}</div></div>
         </div>` : ''}
         <div class="mb-3">
-          <label class="form-label tt-label" for="transfer-file">Bundle file</label>
+          <label class="form-label tt-label" for="transfer-file">${escapeHtml(t('pages.tenants.bundleFile'))}</label>
           <input class="form-control" type="file" id="transfer-file" accept="application/json,.json">
-          <div class="form-text">Or paste the export JSON below.</div>
+          <div class="form-text">${escapeHtml(t('pages.tenants.pasteJsonHelp'))}</div>
         </div>
         <div class="mb-3">
-          <label class="form-label tt-label" for="transfer-json">Bundle JSON</label>
-          <textarea class="form-control tt-mono" id="transfer-json" rows="7" placeholder='{"format":"tiny-tickets-tenant","schemaVersion":1,...}'></textarea>
+          <label class="form-label tt-label" for="transfer-json">${escapeHtml(t('pages.tenants.bundleJson'))}</label>
+          <textarea class="form-control tt-mono" id="transfer-json" rows="7" placeholder="${escapeHtml(t('pages.tenants.bundleJsonPlaceholder'))}"></textarea>
         </div>
         <div class="row g-3 mb-3">
-          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-users" checked><label class="form-check-label" for="transfer-users">Include users (unmatched by email)</label></div></div>
-          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-transactions" checked><label class="form-check-label" for="transfer-transactions">Include transactional records if bundle is full</label></div></div>
+          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-users" checked><label class="form-check-label" for="transfer-users">${escapeHtml(t('pages.tenants.includeUsers'))}</label></div></div>
+          <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="transfer-transactions" checked><label class="form-check-label" for="transfer-transactions">${escapeHtml(t('pages.tenants.includeTransactions'))}</label></div></div>
         </div>
         <div data-transfer-result></div>
         <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-          <button type="button" class="btn btn-outline-primary" data-transfer-action="validate"><i class="bi bi-search me-1" aria-hidden="true"></i>Validate (dry run)</button>
-          <button type="button" class="btn btn-primary" data-transfer-action="run"><i class="bi ${isClone ? 'bi-copy' : 'bi-upload'} me-1" aria-hidden="true"></i>${isClone ? 'Clone tenant' : 'Run import'}</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.routing.close'))}</button>
+          <button type="button" class="btn btn-outline-primary" data-transfer-action="validate"><i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.validateDryRun'))}</button>
+          <button type="button" class="btn btn-primary" data-transfer-action="run"><i class="bi ${isClone ? 'bi-copy' : 'bi-upload'} me-1" aria-hidden="true"></i>${escapeHtml(t(isClone ? 'pages.tenants.cloneTenant' : 'pages.tenants.runImport'))}</button>
         </div>`,
     });
     const fileInput = modal.el.querySelector('#transfer-file');
@@ -415,18 +419,18 @@ export async function renderTenantsPage(navCtx) {
       try {
         jsonInput.value = await file.text();
       } catch (error) {
-        toast('Unable to read the selected file.', { type: 'danger' });
+        toast(t('pages.tenants.fileReadFailed'), { type: 'danger' });
       }
     });
     const parseAndRead = () => {
       if (!jsonInput.value.trim()) {
-        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: "Choose a bundle file or paste the export JSON first." });
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('pages.tenants.chooseBundleFirst')) });
         return null;
       }
       try {
         return JSON.parse(jsonInput.value);
       } catch (error) {
-        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: "The bundle is not valid JSON. Check that the whole export file was selected." });
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('pages.tenants.invalidBundleJson')) });
         return null;
       }
     };
@@ -445,15 +449,15 @@ export async function renderTenantsPage(navCtx) {
       }
       const buttons = modal.el.querySelectorAll('[data-transfer-action]');
       buttons.forEach((b) => { b.disabled = true; });
-      resultHost.innerHTML = '<div class="small text-body-secondary py-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Reading bundle…</div>';
+      resultHost.innerHTML = `<div class="small text-body-secondary py-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.tenants.readingBundle'))}</div>`;
       try {
         if (!dryRun) {
           const confirmed = await confirmDialog({
-            title: isClone ? 'Clone tenant from this bundle?' : `Import bundle into ${tenant.name}?`,
+            title: isClone ? t('pages.tenants.cloneConfirmTitle') : t('pages.tenants.importConfirmTitle', { tenant: tenant.name }),
             message: isClone
-              ? 'A new isolated tenant and its records will be created. If importing fails partway, the new tenant and all partial data are purged automatically.'
-              : 'Records will be merged into this tenant with new identifiers. Existing users are matched by email; groups by code; CIs by CI number. This changes data in the selected tenant.',
-            confirmLabel: isClone ? 'Clone tenant' : 'Run import',
+              ? t('pages.tenants.cloneConfirmMessage')
+              : t('pages.tenants.importConfirmMessage'),
+            confirmLabel: t(isClone ? 'pages.tenants.cloneTenant' : 'pages.tenants.runImport'),
             variant: 'primary',
             iconName: isClone ? 'bi-copy' : 'bi-upload',
           });
@@ -469,13 +473,13 @@ export async function renderTenantsPage(navCtx) {
         resultHost.innerHTML = transferSummaryHtml(result);
         if (!dryRun) {
           toast(isClone
-            ? `Tenant “${result.tenant?.name || 'copy'}” created from bundle.`
-            : `Bundle merged into “${result.tenant?.name || tenant.name}”.`, { type: 'success', title: isClone ? 'Tenant cloned' : 'Import complete', delay: 7000 });
+            ? t('pages.tenants.cloneToast', { name: result.tenant?.name || t('catalogue.fields.copySuffix') })
+            : t('pages.tenants.importToast', { name: result.tenant?.name || tenant.name }), { type: 'success', title: isClone ? t('pages.tenants.clonedTitle') : t('pages.tenants.importCompleteTitle'), delay: 7000 });
           await refreshContext();
           await loadTenants();
         }
       } catch (error) {
-        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `<strong>Transfer failed.</strong><div class="mt-1">${escapeHtml(error.message || 'The bundle could not be processed.')}</div>` });
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `<strong>${escapeHtml(t('pages.tenants.transferFailedTitle'))}</strong><div class="mt-1">${escapeHtml(error.message || t('pages.tenants.transferFailedMessage'))}</div>` });
       } finally {
         buttons.forEach((b) => { b.disabled = false; });
       }
@@ -494,24 +498,24 @@ export async function renderTenantsPage(navCtx) {
       const bundle = await dataSource.exportTenant(tenant.id, { mode, attachments: '1' });
       const stamp = new Date().toISOString().slice(0, 10);
       downloadJson(`${tenant.slug}-${mode}-${stamp}.json`, bundle);
-      toast(`${mode === 'full' ? 'Full data' : 'Configuration blueprint'} for “${tenant.name}” exported. Secrets were excluded.`, { type: 'success', title: 'Export ready', delay: 6000 });
+      toast(t(mode === 'full' ? 'pages.tenants.exportFullToast' : 'pages.tenants.exportBlueprintToast', { name: tenant.name }), { type: 'success', title: t('pages.tenants.exportReadyTitle'), delay: 6000 });
     } catch (error) {
-      toast(error.message || 'Unable to export the tenant.', { type: 'danger', title: 'Export failed' });
+      toast(error.message || t('pages.tenants.exportFailedMessage'), { type: 'danger', title: t('pages.tenants.exportFailedTitle') });
       setButtonLoading(button, false);
     }
   }
 
   async function switchTenant(tenant, button) {
-    setButtonLoading(button, true, 'Switching…');
+    setButtonLoading(button, true, t('pages.tenants.switching'));
     try {
       const context = await dataSource.switchTenant(tenant.id);
       store.applyContext(context);
       dataSource.clearFormCache();
-      toast(`You are now working in ${context.tenant.name}.`, { type: 'success', title: 'Workspace switched' });
+      toast(t('pages.tenants.switchedToast', { tenant: context.tenant.name }), { type: 'success', title: t('pages.tenants.switchedTitle') });
       await renderTenantsPage(navCtx);
     } catch (error) {
       setButtonLoading(button, false);
-      toast(error.message || 'Unable to switch workspace.', { type: 'danger', title: 'Switch failed' });
+      toast(error.message || t('pages.tenants.switchFailedMessage'), { type: 'danger', title: t('pages.tenants.switchFailedTitle') });
     }
   }
 
@@ -527,12 +531,12 @@ export async function renderTenantsPage(navCtx) {
       host.innerHTML = plugins.length ? `<div class="tt-plugin-grid">${plugins.map((plugin) => `<div class="tt-plugin-card" data-plugin-id="${escapeHtml(plugin.id)}">
         <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
           <div class="min-w-0">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong>${escapeHtml(plugin.brand || plugin.label || plugin.id)}</strong>${plugin.enabled ? badge('Enabled', 'success', 'bi-check2-circle') : badge('Disabled', 'secondary', 'bi-slash-circle')}</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong>${escapeHtml(plugin.brand || plugin.label || plugin.id)}</strong>${plugin.enabled ? badge(t('pages.tenants.pluginEnabled'), 'success', 'bi-check2-circle') : badge(t('pages.tenants.pluginDisabled'), 'secondary', 'bi-slash-circle')}</div>
             <p class="small text-body-secondary mb-0">${escapeHtml(plugin.description || '')}</p>
           </div>
-          <button type="button" class="btn btn-sm ${plugin.enabled ? 'btn-outline-danger' : 'btn-primary'}" data-action="toggle-plugin" data-plugin-id="${escapeHtml(plugin.id)}" data-enabled="${plugin.enabled ? '1' : '0'}"><i class="bi ${plugin.enabled ? 'bi-slash-circle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>${plugin.enabled ? 'Disable' : 'Enable'}</button>
+          <button type="button" class="btn btn-sm ${plugin.enabled ? 'btn-outline-danger' : 'btn-primary'}" data-action="toggle-plugin" data-plugin-id="${escapeHtml(plugin.id)}" data-enabled="${plugin.enabled ? '1' : '0'}"><i class="bi ${plugin.enabled ? 'bi-slash-circle' : 'bi-check2-circle'} me-1" aria-hidden="true"></i>${escapeHtml(t(plugin.enabled ? 'pages.tenants.disable' : 'pages.tenants.enable'))}</button>
         </div>
-      </div>`).join('')}</div>` : '<span class="small text-body-secondary">No workspace plugins are available.</span>';
+      </div>`).join('')}</div>` : `<span class="small text-body-secondary">${escapeHtml(t('pages.tenants.noPlugins'))}</span>`;
     } catch (error) {
       card.hidden = true;
     }
@@ -541,14 +545,14 @@ export async function renderTenantsPage(navCtx) {
   async function togglePlugin(button) {
     const pluginId = button.dataset.pluginId;
     const enable = button.dataset.enabled !== '1';
-    setButtonLoading(button, true, enable ? 'Enabling…' : 'Disabling…');
+    setButtonLoading(button, true, t(enable ? 'pages.tenants.enabling' : 'pages.tenants.disabling'));
     try {
       await dataSource.updateWorkspacePlugin(pluginId, enable);
       await refreshContext();
-      toast(`${pluginId === 'scope_crepe' ? 'Scope Crepe' : pluginId} ${enable ? 'enabled' : 'disabled'} for this workspace.`, { type: 'success', title: 'Workspace plugin updated' });
+      toast(t(enable ? 'pages.tenants.pluginEnabledToast' : 'pages.tenants.pluginDisabledToast', { plugin: pluginId === 'scope_crepe' ? 'Scope Crepe' : pluginId }), { type: 'success', title: t('pages.tenants.pluginUpdatedTitle') });
       await loadPlugins();
     } catch (error) {
-      toast(error.message || 'Unable to update workspace plugin.', { type: 'danger', title: 'Plugin update failed' });
+      toast(error.message || t('pages.tenants.pluginUpdateFailed'), { type: 'danger', title: t('pages.tenants.pluginUpdateFailedTitle') });
       setButtonLoading(button, false);
     }
   }
@@ -557,15 +561,15 @@ export async function renderTenantsPage(navCtx) {
     const tenantId = button.dataset.tenantId || store.state.tenant?.id || currentTenant.id || '';
     if (!tenantId) return;
     const enable = button.dataset.strict !== '1';
-    setButtonLoading(button, true, enable ? 'Enabling…' : 'Disabling…');
+    setButtonLoading(button, true, t(enable ? 'pages.tenants.enabling' : 'pages.tenants.disabling'));
     try {
       const updated = await dataSource.updateTenant(tenantId, { strictFourEyes: enable });
       const control = shell.app.querySelector('#workspace-approval-policy-control');
       if (control) control.innerHTML = approvalPolicyControlHtml(Boolean(updated?.strictFourEyes ?? enable));
       await refreshContext();
-      toast(`Strict four-eyes approvals ${enable ? 'enabled' : 'disabled'} for this workspace.`, { type: 'success', title: 'Approval policy updated' });
+      toast(t(enable ? 'pages.tenants.strictFourEyesEnabledToast' : 'pages.tenants.strictFourEyesDisabledToast'), { type: 'success', title: t('pages.tenants.approvalPolicyUpdatedTitle') });
     } catch (error) {
-      toast(error.message || 'Unable to update the approval policy.', { type: 'danger', title: 'Approval policy failed' });
+      toast(error.message || t('pages.tenants.approvalPolicyUpdateFailed'), { type: 'danger', title: t('pages.tenants.approvalPolicyFailedTitle') });
       setButtonLoading(button, false);
     }
   }
