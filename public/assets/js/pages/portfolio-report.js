@@ -10,6 +10,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
+import { renderStatCard } from '../ui/components.js';
 import {
   projectTypeBadge, projectStatusBadge, progressBarHtml, formatMoney, formatHours, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
@@ -59,10 +60,6 @@ function reportCsv(data) {
     lines.push(values.map(csvCell).join(','));
   }
   return `${lines.join('\r\n')}\r\n`;
-}
-
-function statCard(label, value, hint, iconName) {
-  return `<div class="tt-card tt-stat-card"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(label)}</span><span class="tt-stat-icon"><i class="bi ${escapeHtml(iconName)}" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(value))}</div><div class="tt-stat-hint">${escapeHtml(hint)}</div></div>`;
 }
 
 function filterOptions(rows, selected, allLabel) {
@@ -191,20 +188,20 @@ export async function renderPortfolioReportPage(navCtx) {
     ? store.list('projectStatuses')
     : [{ id: 'active', label: 'Active' }, { id: 'on_hold', label: 'On hold' }, { id: 'completed', label: 'Completed' }, { id: 'archived', label: 'Archived' }];
   const itemProgress = Number(totals.total) > 0 ? Math.round((Number(totals.done) / Number(totals.total)) * 100) : 0;
-  const currencyCards = currencyTotals.map((bucket) => statCard(
-    `Forecast (${bucket.currency})`,
-    formatMoney(bucket.forecastCost, bucket.currency),
-    `${bucket.projects} project(s) - completed ${formatMoney(bucket.completedCost, bucket.currency)} - remaining ${formatMoney(bucket.remainingCost, bucket.currency)}`,
-    'bi-cash-stack',
-  )).join('');
+  const currencyCards = currencyTotals.map((bucket) => renderStatCard({
+    label: `Forecast (${bucket.currency})`,
+    value: formatMoney(bucket.forecastCost, bucket.currency),
+    hint: `${bucket.projects} project(s) - completed ${formatMoney(bucket.completedCost, bucket.currency)} - remaining ${formatMoney(bucket.remainingCost, bucket.currency)}`,
+    icon: 'bi-cash-stack',
+  })).join('');
 
   const summaryCards = `<div class="tt-pm-stat-grid mb-3" data-report-summary>
-    ${statCard('Projects', totals.projects ?? 0, `${totals.total ?? 0} work items across the accessible portfolio`, 'bi-kanban')}
-    ${statCard('Delivery progress', `${itemProgress}%`, `${totals.done ?? 0}/${totals.total ?? 0} items done - ${totals.pointsDone ?? 0}/${totals.pointsTotal ?? 0} pts`, 'bi-graph-up-arrow')}
-    ${statCard('Hours', `${formatHours(totals.completedHours ?? 0)} / ${formatHours(totals.totalHours ?? 0)}`, `${formatHours(totals.remainingHours ?? 0)} remaining across projects`, 'bi-clock-history')}
-    ${statCard('Ceremony records', totals.ceremonyRecords ?? 0, `${totals.ceremonyDecisions ?? 0} decisions - ${totals.openCeremonyActions ?? 0} open action(s)`, 'bi-archive')}
-    ${statCard('Linked risks and blockers', `${totals.openRisks ?? 0} / ${totals.blockers ?? 0}`, `${totals.incidents ?? 0} incident(s), ${totals.problems ?? 0} problem(s), ${totals.blockedItems ?? 0} blocked item(s)`, 'bi-exclamation-triangle')}
-    ${statCard('PRINCE2 decisions', totals.prince2Decisions ?? 0, `${totals.pendingPrince2Decisions ?? 0} pending board/stage decision(s)`, 'bi-shield-check')}
+    ${renderStatCard({ label: 'Projects', value: totals.projects ?? 0, hint: `${totals.total ?? 0} work items across the accessible portfolio`, icon: 'bi-kanban' })}
+    ${renderStatCard({ label: 'Delivery progress', value: `${itemProgress}%`, hint: `${totals.done ?? 0}/${totals.total ?? 0} items done - ${totals.pointsDone ?? 0}/${totals.pointsTotal ?? 0} pts`, icon: 'bi-graph-up-arrow' })}
+    ${renderStatCard({ label: 'Hours', value: `${formatHours(totals.completedHours ?? 0)} / ${formatHours(totals.totalHours ?? 0)}`, hint: `${formatHours(totals.remainingHours ?? 0)} remaining across projects`, icon: 'bi-clock-history' })}
+    ${renderStatCard({ label: 'Ceremony records', value: totals.ceremonyRecords ?? 0, hint: `${totals.ceremonyDecisions ?? 0} decisions - ${totals.openCeremonyActions ?? 0} open action(s)`, icon: 'bi-archive' })}
+    ${renderStatCard({ label: 'Linked risks and blockers', value: `${totals.openRisks ?? 0} / ${totals.blockers ?? 0}`, hint: `${totals.incidents ?? 0} incident(s), ${totals.problems ?? 0} problem(s), ${totals.blockedItems ?? 0} blocked item(s)`, icon: 'bi-exclamation-triangle' })}
+    ${renderStatCard({ label: 'PRINCE2 decisions', value: totals.prince2Decisions ?? 0, hint: `${totals.pendingPrince2Decisions ?? 0} pending board/stage decision(s)`, icon: 'bi-shield-check' })}
     ${currencyCards}
   </div>`;
 

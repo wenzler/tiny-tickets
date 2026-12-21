@@ -8,6 +8,8 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { changeTypeBadge } from '../ui/decorators/changes.js';
 
 function templateValues(template = {}) {
   return {
@@ -54,7 +56,7 @@ function templateCard(template) {
           <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <h2 class="h6 fw-bold mb-0">${escapeHtml(template.name)}</h2>
-              ${badge(template.changeTypeLabel || template.changeType, template.changeType === 'standard' ? 'success' : 'primary', 'bi-arrow-left-right')}
+              ${renderDecoration(changeTypeBadge(template))}
               ${template.preApproved ? badge('Pre-approved', 'success', 'bi-shield-check') : ''}
               ${template.active === false ? badge('Inactive', 'secondary', 'bi-pause-circle') : ''}
               <span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>v${escapeHtml(String(template.version || 1))}</span>

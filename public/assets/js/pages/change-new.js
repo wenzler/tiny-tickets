@@ -8,6 +8,8 @@ import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { changeStatusBadge, changeWindowTypeBadge } from '../ui/decorators/changes.js';
 
 export async function renderChangeNewPage(navCtx) {
   const shell = renderShell({
@@ -220,9 +222,9 @@ export async function renderChangeNewPage(navCtx) {
         const dayChanges = changes.filter((c) => c.plannedStart.slice(0, 10) <= day && c.plannedEnd.slice(0, 10) >= day);
         const dayWindows = windows.filter((w) => w.start.slice(0, 10) <= day && w.end.slice(0, 10) >= day);
         const blocked = dayWindows.some((w) => w.type === 'freeze');
-        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? ' · planned start' : ''}</div>${dayWindows.map((w) => `<div class="small mb-1">${badge(w.type === 'freeze' ? 'Freeze' : 'Maintenance', w.type === 'freeze' ? 'danger' : 'info', w.type === 'freeze' ? 'bi-snow' : 'bi-tools')} <span class="${w.type === 'freeze' ? 'text-danger' : 'text-body-secondary'}">${escapeHtml(w.name)}</span></div>`).join('')}${dayChanges.length ? dayChanges.map((c) => {
+        days.push(`<div class="mb-2"><div class="small fw-semibold ${day === start ? 'text-primary' : ''}">${escapeHtml(day)}${day === start ? ' · planned start' : ''}</div>${dayWindows.map((w) => `<div class="small mb-1">${renderDecoration(changeWindowTypeBadge(w.type))} <span class="${w.type === 'freeze' ? 'text-danger' : 'text-body-secondary'}">${escapeHtml(w.name)}</span></div>`).join('')}${dayChanges.length ? dayChanges.map((c) => {
           const shared = selectedAssets.length && Array.isArray(c.assetIds) && c.assetIds.some((id) => selectedAssets.includes(id));
-          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${badge(c.statusLabel || c.status, c.statusColor || 'secondary')} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ' <span class="text-danger">⚠ shared CI</span>' : ''} ${c.hasFreezeConflict ? '<span class="text-danger">⚠ freeze</span> ' : ''}<span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
+          return `<a class="d-block small text-decoration-none mb-1" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.title)}">${renderDecoration(changeStatusBadge(c))} <span class="tt-mono">${escapeHtml(c.reference)}</span>${shared ? ' <span class="text-danger">⚠ shared CI</span>' : ''} ${c.hasFreezeConflict ? '<span class="text-danger">⚠ freeze</span> ' : ''}<span class="text-body-secondary">${escapeHtml(c.plannedStart.slice(11, 16))}–${escapeHtml(c.plannedEnd.slice(11, 16))} ${escapeHtml(c.title)}</span></a>`;
         }).join('') : (blocked ? '<div class="small text-danger">Change freeze — avoid scheduling</div>' : '<div class="small text-body-secondary">Free</div>')}</div>`);
       }
       calHost.innerHTML = days.join('');

@@ -9,6 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
 import { toReleaseView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderStatCard } from '../ui/components.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
@@ -17,17 +18,6 @@ import { releaseStatusBadge } from '../ui/decorators/changes.js';
 function normalizePage(data) {
   const rows = Array.isArray(data?.rows) ? data.rows : Array.isArray(data?.items) ? data.items : [];
   return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
-}
-
-function statCard(tone, iconName, label, value, hint) {
-  return `
-    <div class="col-6 col-xl-3">
-      <div class="tt-card tt-stat-card tt-stat-${tone}">
-        <div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(label)}</span><span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span></div>
-        <div class="tt-stat-value">${escapeHtml(String(value))}</div>
-        <div class="tt-stat-hint">${escapeHtml(hint)}</div>
-      </div>
-    </div>`;
 }
 
 export async function renderReleasesPage(navCtx) {
@@ -114,10 +104,10 @@ export async function renderReleasesPage(navCtx) {
 
   shell.contentEl.innerHTML = `
     <div class="row g-3 mb-4">
-      ${statCard('primary', 'bi-rocket-takeoff', 'Active releases', counts.active ?? ((counts.planned || 0) + (counts.ready || 0) + (counts.deploying || 0)), `${counts.planned || 0} planned / ${counts.ready || 0} ready / ${counts.deploying || 0} deploying`)}
-      ${statCard('success', 'bi-check2-circle', 'Deployed', counts.deployed || 0, 'Completed deployment outcomes')}
-      ${statCard((counts.rolledBack || 0) > 0 ? 'danger' : 'warning', 'bi-arrow-counterclockwise', 'Rolled back / failed', counts.rolledBack || 0, `${counts.failed || 0} failed outcome${(counts.failed || 0) === 1 ? '' : 's'}`)}
-      ${statCard('secondary', 'bi-slash-circle', 'Cancelled', counts.cancelled || 0, 'Planned or ready releases cancelled')}
+      ${renderStatCard({ tone: 'primary', icon: 'bi-rocket-takeoff', label: 'Active releases', value: counts.active ?? ((counts.planned || 0) + (counts.ready || 0) + (counts.deploying || 0)), hint: `${counts.planned || 0} planned / ${counts.ready || 0} ready / ${counts.deploying || 0} deploying`, columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: 'success', icon: 'bi-check2-circle', label: 'Deployed', value: counts.deployed || 0, hint: 'Completed deployment outcomes', columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: (counts.rolledBack || 0) > 0 ? 'danger' : 'warning', icon: 'bi-arrow-counterclockwise', label: 'Rolled back / failed', value: counts.rolledBack || 0, hint: `${counts.failed || 0} failed outcome${(counts.failed || 0) === 1 ? '' : 's'}`, columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: 'secondary', icon: 'bi-slash-circle', label: 'Cancelled', value: counts.cancelled || 0, hint: 'Planned or ready releases cancelled', columnClass: 'col-6 col-xl-3' })}
     </div>
     <div class="tt-change-tabs" role="tablist" aria-label="Release filters">
       ${[['all', 'All', 'bi-collection'], ['active', 'Active', 'bi-rocket-takeoff'], ['past', 'Past', 'bi-clock-history']].map(([key, label, icon]) => `<button type="button" class="tt-change-tab${activeTab === key ? ' active' : ''}" data-release-tab="${key}" role="tab" aria-selected="${activeTab === key ? 'true' : 'false'}"><i class="bi ${icon}" aria-hidden="true"></i>${label} <span class="tt-change-tab-count">${key === 'all' ? (counts.total || 0) : key === 'active' ? ((counts.planned || 0) + (counts.ready || 0) + (counts.deploying || 0)) : ((counts.deployed || 0) + (counts.rolledBack || 0) + (counts.cancelled || 0))}</span></button>`).join('')}

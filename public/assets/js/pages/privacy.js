@@ -3,6 +3,8 @@
  * email-footer route and authenticated shell: public request intake, signed
  * verification/status tracking, and a staff privacy queue for handlers.
  */
+import { renderDecoration } from '../ui/decoration.js';
+import { PRIVACY_REQUEST_STATUSES, privacyRequestStatusBadge, privacyRequestStatusLabel } from '../ui/decorators/privacy.js';
 import { dataSource, apiBaseUrl } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell, renderPublicLayout } from '../ui/shell.js';
@@ -89,14 +91,6 @@ function routeQuery() {
   return new URLSearchParams(idx >= 0 ? hash.slice(idx + 1) : '');
 }
 
-const STATUS_TONES = {
-  submitted: 'secondary', identity_pending: 'warning', verified: 'info', in_progress: 'primary',
-  awaiting_requester: 'warning', completed: 'success', rejected: 'danger', withdrawn: 'secondary',
-};
-
-function statusLabel(status) {
-  return String(status || 'submitted').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-}
 
 function formatWhen(value) {
   if (!value) return '-';
@@ -120,7 +114,7 @@ function requesterStatusHtml(status) {
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <span class="tt-mono fw-semibold" data-privacy-status-reference>${escapeHtml(status.reference || '')}</span>
-          ${badge(statusLabel(status.status), STATUS_TONES[status.status] || 'secondary', 'bi-shield-check')}
+          ${renderDecoration(privacyRequestStatusBadge(status.status))}
           ${status.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}
         </div>
         <div class="small text-body-secondary">Type: <strong>${escapeHtml(String(status.type || '').replace(/_/g, ' '))}</strong> - Submitted ${escapeHtml(formatWhen(status.submittedAt))} - Due ${escapeHtml(formatWhen(status.dueAt))}</div>
@@ -171,7 +165,7 @@ function staffQueueHtml(data) {
   const filters = `<div class="tt-filter-bar" role="search" aria-label="Filter privacy requests">
       <div class="tt-filter"><label for="privacy-queue-status">Status</label><select class="form-select" id="privacy-queue-status">
         <option value="">All statuses</option>
-        ${Object.keys(STATUS_TONES).map((s) => `<option value="${s}">${escapeHtml(statusLabel(s))} (${escapeHtml(String(counts[s] ?? 0))})</option>`).join('')}
+        ${PRIVACY_REQUEST_STATUSES.map((s) => `<option value="${s}">${escapeHtml(privacyRequestStatusLabel(s))} (${escapeHtml(String(counts[s] ?? 0))})</option>`).join('')}
       </select></div>
       <div class="tt-filter tt-filter-grow"><label>Summary</label><div class="d-flex flex-wrap gap-2 pt-1">
         <span class="tt-chip" data-privacy-total>${escapeHtml(String(data.total ?? rows.length))} shown</span>
@@ -188,7 +182,7 @@ function staffQueueHtml(data) {
       <td><span class="tt-mono fw-semibold">${escapeHtml(row.reference)}</span><div class="small text-body-secondary">${escapeHtml(formatWhen(row.submittedAt))}</div></td>
       <td>${escapeHtml(row.requesterName)}<div class="small text-body-secondary">${escapeHtml(row.requesterEmail)}</div></td>
       <td>${escapeHtml(String(row.type || '').replace(/_/g, ' '))}</td>
-      <td>${badge(statusLabel(row.status), STATUS_TONES[row.status] || 'secondary', 'bi-shield-check')} ${row.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}</td>
+      <td>${renderDecoration(privacyRequestStatusBadge(row.status))} ${row.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}</td>
       <td class="small">${escapeHtml(formatWhen(row.dueAt))}</td>
       <td class="small">${row.exportReleased ? badge('Released', 'success') : (row.hasExport ? badge('Prepared', 'info') : '<span class="text-body-secondary">-</span>')}</td>
       <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-open="${escapeHtml(row.id)}" data-privacy-action="open-request">Open</button></td>
@@ -201,7 +195,7 @@ function privacyDetailHtml(request) {
   const linked = request.linked || {};
   const counts = linked.counts || {};
   const exportData = request.export || null;
-  const statusOptions = Object.keys(STATUS_TONES).map((s) => `<option value="${s}"${s === request.status ? ' selected' : ''}>${escapeHtml(statusLabel(s))}</option>`).join('');
+  const statusOptions = PRIVACY_REQUEST_STATUSES.map((s) => `<option value="${s}"${s === request.status ? ' selected' : ''}>${escapeHtml(privacyRequestStatusLabel(s))}</option>`).join('');
   const restrictions = Array.isArray(request.restrictions) ? request.restrictions : [];
   const isRestricted = restrictions.some((row) => String(row.email || '').toLowerCase() === String(request.requesterEmail || '').toLowerCase());
   const erasureUi = request.type === 'erasure' ? `<hr><h3 class="h6 fw-bold">Erasure / anonymisation</h3>
@@ -231,7 +225,7 @@ function privacyDetailHtml(request) {
       <div>
         <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
           <span class="tt-mono fw-semibold">${escapeHtml(request.reference)}</span>
-          ${badge(statusLabel(request.status), STATUS_TONES[request.status] || 'secondary', 'bi-shield-check')}
+          ${renderDecoration(privacyRequestStatusBadge(request.status))}
           ${badge(String(request.type || '').replace(/_/g, ' '), 'info')}
           ${request.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}
           ${request.verified ? badge('Verified', 'success', 'bi-person-check') : badge('Unverified', 'warning', 'bi-hourglass-split')}

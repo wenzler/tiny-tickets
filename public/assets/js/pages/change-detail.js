@@ -17,22 +17,11 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { infoRow } from '../ui/components.js';
+import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
+import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 
-function changeStatusBadge(vm) {
-  return badge(vm.statusLabel, vm.statusColor, vm.statusIcon);
-}
-
-function changeTypeBadge(vm) {
-  return badge(vm.typeLabel, vm.typeColor, vm.typeIcon);
-}
-
-function changeRiskBadge(vm) {
-  return badge(`Risk: ${vm.riskLabel}`, vm.riskColor, vm.riskIcon);
-}
-
-function infoRow(label, valueHtml) {
-  return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd></div>`;
-}
 
 function assetCardsHtml(vm, linkable) {
   const assets = Array.isArray(vm.assets) ? vm.assets : [];
@@ -43,7 +32,7 @@ function assetCardsHtml(vm, linkable) {
       <span class="tt-asset-linked-main">
         <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
         <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(asset.typeLabel)}</span>
-        <span class="tt-asset-linked-meta">${badge(asset.lifecycleLabel, asset.lifecycleColor, asset.lifecycleIcon)}</span>
+        <span class="tt-asset-linked-meta">${renderDecoration(assetLifecycleBadge(asset))}</span>
       </span>
       ${linkable ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
     return linkable
@@ -73,7 +62,7 @@ function collisionsHtml(vm) {
         <a class="tt-collision-item" href="#/changes/${encodeURIComponent(collision.changeId)}">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <span class="tt-ticket-number">${escapeHtml(collision.reference)}</span>
-            ${badge(collision.statusLabel, collision.statusColor, collision.status === 'in_progress' ? 'bi-lightning-charge-fill' : 'bi-check-circle-fill')}
+            ${renderDecoration(changeStatusBadge(collision))}
           </div>
           <div class="fw-semibold small mt-1">${escapeHtml(collision.title)}</div>
           <div class="small text-body-secondary mt-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(collision.reasonLabel)}</div>
@@ -168,9 +157,9 @@ function fullDetailHtml(vm) {
         <section class="tt-card mb-4" aria-labelledby="change-summary-title">
           <div class="tt-card-body">
             <div class="tt-detail-badges mb-3">
-              ${changeStatusBadge(vm)}
-              ${changeTypeBadge(vm)}
-              ${changeRiskBadge(vm)}
+              ${renderDecoration(changeStatusBadge(vm))}
+              ${renderDecoration(changeTypeBadge(vm))}
+              ${renderDecoration(changeRiskBadge(vm))}
               ${badge(`Impact: ${vm.impactShortLabel}`, 'secondary', 'bi-speedometer2')}
               ${badge(vm.categoryLabel, 'secondary', 'bi-tags')}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
@@ -287,9 +276,9 @@ function basicDetailHtml(vm) {
         <section class="tt-card mb-4">
           <div class="tt-card-body">
             <div class="tt-detail-badges mb-3">
-              ${changeStatusBadge(vm)}
-              ${changeTypeBadge(vm)}
-              ${changeRiskBadge(vm)}
+              ${renderDecoration(changeStatusBadge(vm))}
+              ${renderDecoration(changeTypeBadge(vm))}
+              ${renderDecoration(changeRiskBadge(vm))}
               ${badge(`Impact: ${vm.impactShortLabel}`, 'secondary', 'bi-speedometer2')}
             </div>
             <p class="tt-prose mb-3">${escapeHtml(vm.description || '')}</p>

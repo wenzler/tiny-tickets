@@ -83,3 +83,6 @@
   flex-direction: column;
   gap: var(--tt-page-gap);
 }
+
+.tt-stat-secondary { --stat-color: var(--tt-muted, #8fa1bb); }
+.tt-stat-info { --stat-color: var(--tt-tone-info-bg); }

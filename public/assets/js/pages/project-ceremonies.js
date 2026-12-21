@@ -13,23 +13,12 @@ import {
   projectHeaderHtml, emptyBlock, workItemStatusBadge, formatDate,
 } from '../ui/project-widgets.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 
 function formatClock(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function kindBadge(kind) {
-  const map = {
-    discussion: ['Discussion', 'info', 'bi-chat-dots'],
-    notes: ['Notes', 'secondary', 'bi-journal-text'],
-    checklist: ['Checklist', 'primary', 'bi-list-check'],
-    vote: ['Vote', 'warning', 'bi-hand-thumbs-up'],
-    estimate: ['Refine & estimate', 'success', 'bi-diamond'],
-    decision: ['Decision', 'primary', 'bi-signpost-split'],
-  };
-  const [label, color, icon] = map[kind] || [kind || 'Step', 'secondary', 'bi-circle'];
-  return badge(label, color, icon);
 }
 
 export async function renderProjectCeremoniesPage(navCtx) {
@@ -154,7 +143,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
     stepBody = `<section class="tt-ceremony-current" data-ceremony-current-step="${escapeHtml(currentStep.id || '')}">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <div><div class="small text-body-secondary text-uppercase">Step ${escapeHtml(String(stepIndex + 1))} of ${escapeHtml(String(steps.length))}</div><h2 class="h3 fw-bold mb-1">${escapeHtml(currentStep.label || currentStep.id)}</h2></div>
-        ${kindBadge(kind)}
+        ${renderDecoration(ceremonyKindBadge(kind))}
       </div>
       <p class="tt-ceremony-prompt">${escapeHtml(currentStep.prompt || '')}</p>
       ${controls}

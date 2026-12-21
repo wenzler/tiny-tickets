@@ -18,12 +18,9 @@ import { emptyState, statusBadge, priorityBadge } from '../ui/ticket-widgets.js'
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderInfoRow } from '../ui/components.js';
+import { infoRow } from '../ui/components.js';
 import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../ui/decorators/assets.js';
 
-function infoRow(label, valueHtml, muted = false) {
-  return renderInfoRow({ label, valueHtml, muted });
-}
 
 function valueOrDash(value) {
   return value === null || value === undefined || value === '' ? '<span class="text-body-secondary fw-normal">—</span>' : escapeHtml(value);

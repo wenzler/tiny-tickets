@@ -32,3 +32,14 @@
 <template id="tt-row-actions">
   <span class="tt-row-actions" data-tt-slot="actions"></span>
 </template>
+
+<template id="tt-stat-card">
+  <div class="tt-card tt-stat-card" data-tt-class="toneClass">
+    <div class="tt-stat-top">
+      <span class="tt-stat-icon" data-tt-if="icon"><i class="bi" data-tt-class="iconClass" aria-hidden="true"></i></span>
+      <span class="tt-stat-label" data-tt-text="label"></span>
+    </div>
+    <div class="tt-stat-value" data-tt-text="value"></div>
+    <div class="tt-stat-hint" data-tt-if="hint" data-tt-text="hint"></div>
+  </div>
+</template>

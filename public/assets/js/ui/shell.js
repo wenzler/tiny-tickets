@@ -11,6 +11,7 @@ import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarPlaceholderHtml, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
+import { renderTemplate } from './view.js';
 
 
 /**
@@ -266,14 +267,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         </header>
         <main class="tt-content" id="tt-main-content">
           <div class="tt-content-inner">
-            <div class="tt-page-head">
-              <div class="min-w-0">
-                <h1 class="tt-page-title" data-page-title></h1>
-                <p class="tt-page-subtitle" data-page-subtitle></p>
-              </div>
-              <div class="tt-page-actions" data-page-actions></div>
-            </div>
-            <div class="tt-page-body" data-page-body></div>
+            <div data-page-layout-host></div>
           </div>
         </main>
         <footer class="tt-footer">
@@ -283,8 +277,19 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       </div>
     </div>`;
 
+  const layoutHost = app.querySelector('[data-page-layout-host]');
+  const layout = renderTemplate('tt-page-layout', { title, subtitle, actions: actionsHtml, content: contentHtml });
+  if (layout) {
+    const nodes = Array.from(layout.childNodes);
+    layoutHost.replaceWith(...nodes);
+  } else {
+    layoutHost.outerHTML = `<div class="tt-page-head">
+        <div class="min-w-0"><h1 class="tt-page-title" data-page-title></h1><p class="tt-page-subtitle" data-page-subtitle></p></div>
+        <div class="tt-page-actions" data-page-actions></div>
+      </div>
+      <div class="tt-page-body" data-page-body>${contentHtml}</div>`;
+  }
   const contentEl = app.querySelector('[data-page-body]');
-  contentEl.innerHTML = contentHtml;
   const titleEl = app.querySelector('[data-page-title]');
   const subtitleEl = app.querySelector('[data-page-subtitle]');
   const actionsEl = app.querySelector('[data-page-actions]');
@@ -390,24 +395,25 @@ export function renderPublicLayout({ contentHtml = '', showBrandLink = false, to
       ? '<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></a>'
       : '<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></div>')
     : '<div aria-hidden="true"></div>';
-  app.innerHTML = `
-    <div class="tt-public">
-      <div class="tt-public-bg" aria-hidden="true"><span></span><span></span><span></span></div>
-      <header class="tt-public-top">
-        ${brandHtml}
+  const headerHtml = `${brandHtml}
         <div class="d-flex align-items-center gap-2">
           ${topRightHtml}
           <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="Toggle colour mode"></button>
-        </div>
-      </header>
-      <main class="tt-public-main">
-        ${contentHtml}
-      </main>
-      <footer class="tt-public-foot">
-        <span>${escapeHtml(footerNote || 'Tiny Tickets · small, private, data-driven ITSM')}</span>
-        <span>English (UK)</span>
-      </footer>
-    </div>`;
+        </div>`;
+  const footerHtml = `<span>${escapeHtml(footerNote || 'Tiny Tickets · small, private, data-driven ITSM')}</span>
+        <span>English (UK)</span>`;
+  const layout = renderTemplate('tt-public-layout', { top: headerHtml, content: contentHtml, footer: footerHtml });
+  if (layout) {
+    app.replaceChildren(layout);
+  } else {
+    app.innerHTML = `
+      <div class="tt-public">
+        <div class="tt-public-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+        <header class="tt-public-top">${headerHtml}</header>
+        <main class="tt-public-main">${contentHtml}</main>
+        <footer class="tt-public-foot">${footerHtml}</footer>
+      </div>`;
+  }
   bindThemeToggles(app);
   return app;
 }

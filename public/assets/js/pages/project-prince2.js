@@ -11,11 +11,9 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { initDataTable } from '../ui/table.js';
 import { projectHeaderHtml, emptyBlock, formatDate } from '../ui/project-widgets.js';
-
-const TOLERANCE_TONE = { within: 'success', warning: 'warning', exceeded: 'danger' };
-const PRODUCT_TONE = { draft: 'secondary', in_review: 'info', approved: 'success', baselined: 'primary', closed: 'secondary' };
-const REGISTER_TONE = { open: 'warning', in_progress: 'info', deferred: 'secondary', closed: 'secondary', realised: 'success' };
-const DECISION_TONE = { pending: 'warning', approved: 'success', rejected: 'danger', deferred: 'secondary' };
+import { renderDecoration } from '../ui/decoration.js';
+import { prince2StatusBadge } from '../ui/decorators/projects.js';
+import { priorityBadge } from '../ui/decorators/operations.js';
 
 function label(value) {
   return String(value || '').replace(/_/g, ' ');
@@ -89,7 +87,7 @@ export async function renderProjectPrince2Page(navCtx) {
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
           <strong>${escapeHtml(tol.label)}</strong>
-          ${badge(tol.status, TOLERANCE_TONE[tol.status] || 'secondary', tol.status === 'exceeded' ? 'bi-exclamation-octagon' : tol.status === 'warning' ? 'bi-exclamation-triangle' : 'bi-check-circle')}
+          ${renderDecoration(prince2StatusBadge('tolerance', tol.status))}
         </div>
         <div class="small">Actual <strong>${escapeHtml(String(tol.actual))}</strong> / threshold <strong>${escapeHtml(String(tol.threshold))}</strong> ${escapeHtml(tol.unit || '')}</div>
         ${tol.baseline !== null && tol.baseline !== undefined ? `<div class="small text-body-secondary">Baseline ${escapeHtml(String(tol.baseline))}</div>` : ''}
@@ -107,7 +105,7 @@ export async function renderProjectPrince2Page(navCtx) {
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <strong>${escapeHtml(decision.title)}</strong>
-          ${badge(decision.status, DECISION_TONE[decision.status] || 'secondary', 'bi-signpost-split')}
+          ${renderDecoration(prince2StatusBadge('decision', decision.status))}
           ${badge(configLabel(config.decisionTypes, decision.type), 'info')}
           ${decision.toleranceStatus === 'exceeded' ? badge('Tolerance exceeded', 'danger', 'bi-exclamation-octagon') : badge('Within tolerance', 'success', 'bi-check-circle')}
         </div>
@@ -210,7 +208,7 @@ export async function renderProjectPrince2Page(navCtx) {
             field: 'title', title: 'Product', sortable: true,
             formatter: (v, p) => `<strong>${escapeHtml(p.title)}</strong>${p.stage ? `<div class="tt-cell-sub">${escapeHtml(p.stage)}</div>` : ''}${p.content ? `<div class="small text-body-secondary">${escapeHtml(String(p.content).slice(0, 120))}${String(p.content).length > 120 ? '...' : ''}</div>` : ''}`,
           },
-          { field: 'status', title: 'Status', sortable: true, formatter: (v, p) => `${badge(p.statusLabel || label(p.status), PRODUCT_TONE[p.status] || 'secondary', 'bi-circle')}<div class="tt-cell-sub">v${escapeHtml(String(p.version ?? 1))}</div>` },
+          { field: 'status', title: 'Status', sortable: true, formatter: (v, p) => `${renderDecoration(prince2StatusBadge('product', p.status, p.statusLabel || label(p.status)))}<div class="tt-cell-sub">v${escapeHtml(String(p.version ?? 1))}</div>` },
           { field: 'ownerName', title: 'Owner', sortable: true, formatter: (v, p) => (p.ownerName ? escapeHtml(p.ownerName) : '<span class="text-body-secondary">Unassigned</span>') },
           {
             field: 'dueDate', title: 'Linked / due', sortable: true,
@@ -240,7 +238,7 @@ export async function renderProjectPrince2Page(navCtx) {
           },
           {
             field: 'status', title: 'Status / priority', sortable: true,
-            formatter: (v, r) => `${badge(label(r.status), REGISTER_TONE[r.status] || 'secondary', 'bi-circle')} ${badge(label(r.priority), r.priority === 'critical' || r.priority === 'high' ? 'danger' : r.priority === 'medium' ? 'warning' : 'secondary', 'bi-flag')}${r.severity ? `<div class="tt-cell-sub">Severity: ${escapeHtml(r.severity)}${r.likelihood ? ` - L${escapeHtml(String(r.likelihood))}` : ''}</div>` : ''}`,
+            formatter: (v, r) => `${renderDecoration(prince2StatusBadge('register', r.status, label(r.status)))} ${renderDecoration(priorityBadge(r.priority))}${r.severity ? `<div class="tt-cell-sub">Severity: ${escapeHtml(r.severity)}${r.likelihood ? ` - L${escapeHtml(String(r.likelihood))}` : ''}</div>` : ''}`,
           },
           { field: 'ownerName', title: 'Owner / due', sortable: true, formatter: (v, r) => `${r.ownerName ? escapeHtml(r.ownerName) : '<span class="text-body-secondary">Unassigned</span>'}<div class="tt-cell-sub">${r.dueDate ? `Due ${escapeHtml(r.dueDate)}` : 'No due date'}</div>` },
           {

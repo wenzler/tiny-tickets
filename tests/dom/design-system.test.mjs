@@ -7,11 +7,18 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
-const { renderBadge, renderChip, renderEmptyState } = await import('../../public/assets/js/ui/components.js');
+const { renderBadge, renderChip, renderEmptyState, renderStatCard, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney } = await import('../../public/assets/js/ui/formatters.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
+const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
+const { serviceRequestStatusBadge } = await import('../../public/assets/js/ui/decorators/service-requests.js');
+const { knowledgeStatusBadge, knowledgeAudienceBadge } = await import('../../public/assets/js/ui/decorators/knowledge.js');
+const { saleSailLeadStatusBadge, saleSailStageBadge, SALE_SAIL_STAGE_IDS } = await import('../../public/assets/js/ui/decorators/sales.js');
+const { releaseOutcomeBadge, releaseStatusBadge } = await import('../../public/assets/js/ui/decorators/changes.js');
+const { majorStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
+const { prince2StatusBadge, sprintStatusBadge, ceremonyKindBadge } = await import('../../public/assets/js/ui/decorators/projects.js');
 const { initDataTable } = await import('../../public/assets/js/ui/table.js');
 
 beforeEach(() => {
@@ -115,4 +122,40 @@ test('unit and currency formatters keep raw numeric values and format locale-awa
   assert.equal(formatUnitValue(90, 'percent', { precision: 1 }), '90%');
   assert.equal(formatUnitValue(null, 'percent'), '—');
   assert.equal(formatMoney(1200, 'GBP'), '£1,200');
+});
+
+test('stat cards, info rows and layout templates are shared across pages', () => {
+  const card = renderStatCard({ label: 'Open incidents', value: 4, hint: '2 assigned to you', tone: 'warning', icon: 'bi-ticket', columnClass: 'col-6 col-xl-3' });
+  assert.ok(card.includes('col-6 col-xl-3'));
+  assert.ok(card.includes('tt-stat-card tt-stat-warning'));
+  assert.ok(card.includes('bi-ticket'));
+  assert.ok(card.includes('Open incidents'));
+  assert.ok(card.includes('2 assigned to you'));
+  const plain = renderStatCard({ label: 'Projects', value: 3 });
+  assert.ok(plain.startsWith('<div class="tt-card tt-stat-card'));
+  const row = infoRow('Owner', '<a href="#/users/usr_1">Dana</a>');
+  assert.match(row, /<dt[^>]*>Owner<\/dt>/);
+  assert.ok(row.includes('<a href="#/users/usr_1">Dana</a>'));
+  assert.ok(hasTemplate('tt-page-layout'));
+  assert.ok(hasTemplate('tt-public-layout'));
+});
+
+test('domain decorators cover privacy, requests, knowledge, projects and sales statuses', () => {
+  assert.equal(privacyRequestStatusLabel('identity_pending'), 'Identity pending');
+  assert.equal(privacyRequestStatusBadge('verified').tone, 'info');
+  assert.ok(PRIVACY_REQUEST_STATUSES.includes('awaiting_requester'));
+  assert.equal(serviceRequestStatusBadge('fulfilled').tone, 'success');
+  assert.equal(knowledgeStatusBadge('published').tone, 'success');
+  assert.equal(knowledgeAudienceBadge({ audience: 'end_user' }).label, 'End user');
+  assert.equal(saleSailLeadStatusBadge({ status: 'qualified' }).tone, 'success');
+  assert.equal(saleSailStageBadge({ stage: 'proposal' }).tone, 'warning');
+  assert.ok(SALE_SAIL_STAGE_IDS.includes('negotiation'));
+  assert.equal(releaseStatusBadge({ status: 'deployed', statusColor: 'success' }).tone, 'success');
+  assert.equal(releaseOutcomeBadge({ outcome: 'deployed', outcomeLabel: 'Deployed' }).tone, 'success');
+  assert.equal(majorStatusBadge({ majorStatus: 'monitoring' }).tone, 'warning');
+  assert.equal(prince2StatusBadge('tolerance', 'exceeded').tone, 'danger');
+  assert.equal(prince2StatusBadge('product', 'baselined').tone, 'primary');
+  assert.equal(ceremonyKindBadge('vote').tone, 'warning');
+  store.state.meta = { ...store.state.meta, sprintStatuses: [{ id: 'active', label: 'Active sprint', color: 'primary', icon: 'bi-play' }] };
+  assert.equal(sprintStatusBadge({ status: 'active' }).label, 'Active sprint');
 });

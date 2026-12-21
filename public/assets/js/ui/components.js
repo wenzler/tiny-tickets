@@ -95,6 +95,28 @@ export function renderRowActions(actionsHtml = '') {
   return `<span class="tt-row-actions">${actionsHtml ?? ''}</span>`;
 }
 
+export function renderStatCard({ label = '', value = '', hint = '', tone = 'primary', icon = null, className = '', columnClass = '' } = {}) {
+  const safeTone = normalizeTone(tone, 'primary');
+  const safeIcon = normalizeIcon(icon);
+  const toneClass = classNames(`tt-stat-${safeTone}`, className);
+  const iconClass = safeIcon || '';
+  const card = renderTemplateHtml('tt-stat-card', {
+    label: label === null || label === undefined ? '' : label,
+    value: value === null || value === undefined ? '' : value,
+    hint: hint === null || hint === undefined ? '' : hint,
+    toneClass,
+    icon: safeIcon,
+    iconClass,
+  }) ?? `<div class="${classNames('tt-card tt-stat-card', toneClass)}"><div class="tt-stat-top"><span class="tt-stat-icon"><i class="bi ${escape(iconClass)}" aria-hidden="true"></i></span><span class="tt-stat-label">${escape(label)}</span></div><div class="tt-stat-value">${escape(value)}</div>${hint ? `<div class="tt-stat-hint">${escape(hint)}</div>` : ''}</div>`;
+  const column = classNames(columnClass);
+  return column ? `<div class="${column}">${card}</div>` : card;
+}
+
+/** Positional helper for detail info rows; delegates to the shared template. */
+export function infoRow(label, valueHtml, muted = false) {
+  return renderInfoRow({ label, valueHtml, muted });
+}
+
 export function templatesAvailable() {
   return hasTemplate('tt-badge');
 }

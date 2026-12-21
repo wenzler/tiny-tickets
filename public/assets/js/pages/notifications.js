@@ -9,11 +9,6 @@ import { renderShell } from '../ui/shell.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
 
-function statusBadge(row) {
-  const iconName = row.status === 'sent' ? 'bi-check2-circle' : row.status === 'failed' ? 'bi-exclamation-octagon' : row.status === 'leased' ? 'bi-send' : 'bi-hourglass-split';
-  return badge(row.statusLabel, row.statusColor, iconName);
-}
-
 export async function renderNotificationsPage(navCtx) {
   const shell = renderShell({
     path: '/admin/notifications',
@@ -90,7 +85,7 @@ export async function renderNotificationsPage(navCtx) {
         title: 'Status',
         sortable: true,
         width: 118,
-        formatter: (value, row) => statusBadge(row),
+        cell: { renderer: 'outbox.status' },
       },
       {
         field: 'transport',

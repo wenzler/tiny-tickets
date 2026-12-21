@@ -7,6 +7,8 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { problemStatusBadge } from '../ui/decorators/problems.js';
 
 export async function renderProblemDetailPage(navCtx) {
   const id = navCtx.params.id;
@@ -28,7 +30,7 @@ export async function renderProblemDetailPage(navCtx) {
     actionsHtml: actions.join(' '),
     contentHtml: `
       <div class="tt-card mb-3"><div class="tt-card-body">
-        <div class="d-flex flex-wrap gap-2 mb-3">${badge(p.status.replace(/_/g, ' '), p.status === 'known_error' ? 'warning' : 'info', 'bi-life-preserver')}${p.isKnownError ? badge('Known error', 'warning', 'bi-exclamation-triangle') : ''}</div>
+        <div class="d-flex flex-wrap gap-2 mb-3">${renderDecoration(problemStatusBadge(p))}${p.isKnownError ? badge('Known error', 'warning', 'bi-exclamation-triangle') : ''}</div>
         <p class="tt-prose">${escapeHtml(p.description)}</p>
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(p.category)}</dd></div>

@@ -10,23 +10,15 @@ import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
 import { openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
-
-const SEVERITY_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info' };
-const CRITICALITY_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'secondary' };
-const STATUS_TONE = {
-  new: 'info', assigned: 'info', in_progress: 'primary', on_hold: 'warning', resolved: 'success', closed: 'secondary', cancelled: 'secondary',
-  draft: 'secondary', submitted: 'info', approved: 'success', rejected: 'danger', completed: 'success', failed: 'danger',
-  identified: 'info', known_error: 'warning', open: 'warning', fulfilled: 'success', archived: 'secondary', in_review: 'info', published: 'success',
-};
+import { infoRow } from '../ui/components.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { criticalityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
+import { improvementActionStatusBadge, improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 
 function text(value, fallback = '-') {
   return value === null || value === undefined || value === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(value));
 }
 function label(value) { return String(value || '').replace(/_/g, ' '); }
-function statusBadge(status, toneMap = STATUS_TONE, icon = 'bi-circle') {
-  const key = String(status || '');
-  return badge(label(key) || 'unknown', toneMap[key] || 'secondary', icon);
-}
 function assetHref(id) {
   return `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
 }
@@ -39,9 +31,6 @@ function itemHref(type, id) {
   return '#/dashboard';
 }
 function percent(value) { return value === null || value === undefined ? '-' : `${value}%`; }
-function infoRow(title, valueHtml) {
-  return `<div class="tt-info-row"><dt>${escapeHtml(title)}</dt><dd>${valueHtml}</dd></div>`;
-}
 
 export async function renderServicesPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:assets.manage');
@@ -86,7 +75,7 @@ export async function renderServicesPage(navCtx) {
           class: 'tt-col-service',
           formatter: (value, s) => `<div data-service-card="${escapeHtml(s.id)}">
             <a class="fw-semibold" href="${serviceHref(s.id)}">${escapeHtml(s.name)}</a>
-            <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(s.ciNumber)}</span> &middot; ${badge(label(s.criticality), CRITICALITY_TONE[s.criticality] || 'secondary')} ${badge(label(s.environment), 'secondary')} ${badge(label(s.lifecycleStatus), s.lifecycleStatus === 'active' ? 'success' : 'secondary')}</div>
+            <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(s.ciNumber)}</span> &middot; ${renderDecoration(criticalityBadge(s.criticality, { icon: null }))} ${badge(label(s.environment), 'secondary')} ${renderDecoration(workflowStatusBadge(s.lifecycleStatus))}</div>
           </div>`,
         },
         {
@@ -191,11 +180,11 @@ export async function renderServiceProfilePage(navCtx) {
     : '<span class="text-body-secondary small">None</span>';
   const backlogSection = (title, key) => {
     const rows = Array.isArray(backlog[key]) ? backlog[key] : [];
-    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${statusBadge(x.status)}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
+    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${renderDecoration(workflowStatusBadge(x.status))}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
   };
   const recentSection = (title, key) => {
     const rows = Array.isArray(recent[key]) ? recent[key] : [];
-    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${x.status ? statusBadge(x.status) : ''}${x.updatedAt ? ` <span class="text-body-secondary small">${escapeHtml(formatDateTime(x.updatedAt, store.timezone()))}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
+    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${x.status ? renderDecoration(workflowStatusBadge(x.status)) : ''}${x.updatedAt ? ` <span class="text-body-secondary small">${escapeHtml(formatDateTime(x.updatedAt, store.timezone()))}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
   };
 
   shell.contentEl.innerHTML = `
@@ -206,7 +195,7 @@ export async function renderServiceProfilePage(navCtx) {
             <div>
               <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <span class="tt-mono">${escapeHtml(s.ciNumber || '')}</span>
-                ${badge(label(s.criticality || 'medium'), CRITICALITY_TONE[s.criticality] || 'secondary', 'bi-exclamation-diamond')}
+                ${renderDecoration(criticalityBadge(s.criticality || 'medium'))}
                 ${badge(label(s.environment || 'production'), 'secondary', 'bi-hdd-network')}
                 ${badge(label(s.lifecycleStatus || 'active'), s.lifecycleStatus === 'active' ? 'success' : 'secondary', 'bi-check-circle')}
                 ${s.category ? badge(label(s.category), 'info') : ''}
@@ -236,7 +225,7 @@ export async function renderServiceProfilePage(navCtx) {
           <section class="tt-card mb-4" data-profile-risks>
             <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Attention &amp; risks (${risks.length})</h2><p class="tt-card-subtitle">Live signals from CMDB dates, compliance, vulnerabilities, SLA and knowledge coverage.</p></div></div>
             <div class="tt-card-body">
-              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${badge(label(r.severity), SEVERITY_TONE[r.severity] || 'secondary', 'bi-flag')} <span class="tt-report-item-main"><strong>${escapeHtml(r.title)}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No attention items detected.</span>'}
+              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><strong>${escapeHtml(r.title)}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No attention items detected.</span>'}
             </div>
           </section>
 
@@ -268,7 +257,7 @@ export async function renderServiceProfilePage(navCtx) {
           <section class="tt-card mb-4" data-profile-vulnerabilities>
             <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Vulnerabilities (service + dependencies)</h2></div>
             <div class="tt-card-body">
-              ${(p.vulnerabilities?.findings || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>CVE</th><th>Severity</th><th>CI</th><th>Summary</th></tr></thead><tbody>${(p.vulnerabilities.findings || []).slice(0, 12).map((f) => `<tr><td class="tt-mono">${escapeHtml(f.cveId)}</td><td>${badge(`${label(f.severity)}${f.cvssScore !== null && f.cvssScore !== undefined ? ' - ' + Number(f.cvssScore).toFixed(1) : ''}`, SEVERITY_TONE[f.severity] || 'secondary', 'bi-shield-exclamation')}</td><td><a href="${assetHref(f.asset.id)}"><span class="tt-mono">${escapeHtml(f.asset.ciNumber)}</span> &middot; ${escapeHtml(f.asset.name)}</a></td><td class="small">${escapeHtml(f.title || '')}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No vulnerability findings match this service or its dependencies.</span>'}
+              ${(p.vulnerabilities?.findings || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>CVE</th><th>Severity</th><th>CI</th><th>Summary</th></tr></thead><tbody>${(p.vulnerabilities.findings || []).slice(0, 12).map((f) => `<tr><td class="tt-mono">${escapeHtml(f.cveId)}</td><td>${renderDecoration(severityBadge(f.severity, `${label(f.severity)}${f.cvssScore !== null && f.cvssScore !== undefined ? ' - ' + Number(f.cvssScore).toFixed(1) : ''}`))}</td><td><a href="${assetHref(f.asset.id)}"><span class="tt-mono">${escapeHtml(f.asset.ciNumber)}</span> &middot; ${escapeHtml(f.asset.name)}</a></td><td class="small">${escapeHtml(f.title || '')}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No vulnerability findings match this service or its dependencies.</span>'}
             </div>
           </section>
         </div>
@@ -280,14 +269,14 @@ export async function renderServiceProfilePage(navCtx) {
               <div class="small mb-2">${p.kcs?.missingCoverage ? badge('Missing KCS coverage', 'danger', 'bi-exclamation-triangle') : badge('Published knowledge covers this service', 'success', 'bi-check-circle')} <span class="text-body-secondary">${escapeHtml(String(c.knowledgePublished ?? 0))} published &middot; ${escapeHtml(String(c.knowledgeDraft ?? 0))} draft/in review</span></div>
               ${(p.kcs?.published || []).length ? `<div class="tt-report-list mb-2">${p.kcs.published.slice(0, 5).map((k) => `<a class="tt-report-item" href="#/knowledge"><span class="tt-report-item-main"><span class="tt-mono">${escapeHtml(k.reference || '')}</span> &middot; ${escapeHtml(k.title)}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : ''}
               <div class="small fw-semibold mb-1">Linked post-incident reviews (${(recent.pirs || []).length})</div>
-              ${(recent.pirs || []).length ? `<div class="tt-report-list">${recent.pirs.map((pir) => `<a class="tt-report-item" href="#/improvement"><span class="tt-report-item-main"><strong>${escapeHtml(pir.title || 'PIR')}</strong> ${statusBadge(pir.status)} ${pir.ticketNumber ? `<span class="tt-mono small text-body-secondary">${escapeHtml(pir.ticketNumber)}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No linked PIRs.</span>'}
+              ${(recent.pirs || []).length ? `<div class="tt-report-list">${recent.pirs.map((pir) => `<a class="tt-report-item" href="#/improvement"><span class="tt-report-item-main"><strong>${escapeHtml(pir.title || 'PIR')}</strong> ${renderDecoration(improvementPirStatusBadge(pir.status))} ${pir.ticketNumber ? `<span class="tt-mono small text-body-secondary">${escapeHtml(pir.ticketNumber)}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No linked PIRs.</span>'}
             </div>
           </section>
 
           <section class="tt-card mb-4" data-profile-actions>
             <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clipboard2-check me-2" aria-hidden="true"></i>Improvement actions (${actions.length})</h2></div>
             <div class="tt-card-body">
-              ${actions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>Action</th><th>Owner</th><th>Status</th><th>Due</th></tr></thead><tbody>${actions.map((a) => `<tr class="${a.overdue ? 'table-danger' : ''}"><td><div class="fw-semibold small">${escapeHtml(a.title)}</div><div class="small text-body-secondary">${escapeHtml(a.sourceLabel || label(a.sourceType))}</div></td><td class="small">${text(a.ownerName, 'Unassigned')}</td><td>${statusBadge(a.status, { open: 'warning', in_progress: 'info', done: 'success', cancelled: 'secondary' })}</td><td class="small">${escapeHtml(a.dueDate || '-')}${a.overdue ? '<div class="text-danger">Overdue</div>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No improvement actions linked to this service yet.</span>'}
+              ${actions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>Action</th><th>Owner</th><th>Status</th><th>Due</th></tr></thead><tbody>${actions.map((a) => `<tr class="${a.overdue ? 'table-danger' : ''}"><td><div class="fw-semibold small">${escapeHtml(a.title)}</div><div class="small text-body-secondary">${escapeHtml(a.sourceLabel || label(a.sourceType))}</div></td><td class="small">${text(a.ownerName, 'Unassigned')}</td><td>${renderDecoration(improvementActionStatusBadge(a.status))}</td><td class="small">${escapeHtml(a.dueDate || '-')}${a.overdue ? '<div class="text-danger">Overdue</div>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No improvement actions linked to this service yet.</span>'}
             </div>
           </section>
 

@@ -5,6 +5,8 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -16,29 +18,6 @@ function crumbsHtml(data) {
   }
   parts.push(`<span>${escapeHtml(node.title)}</span>`);
   return `<div class="tt-breadcrumb">${parts.join('<span aria-hidden="true">/</span>')}</div>`;
-}
-
-function workflowStatusBadge(status) {
-  const map = {
-    draft: ['Draft', 'secondary', 'bi-pencil'],
-    in_review: ['In review', 'warning', 'bi-hourglass-split'],
-    approved: ['Approved', 'info', 'bi-check2-circle'],
-    published: ['Published', 'success', 'bi-globe2'],
-    changes_requested: ['Changes requested', 'danger', 'bi-arrow-counterclockwise'],
-    superseded: ['Superseded', 'secondary', 'bi-archive'],
-  };
-  const [label, color, icon] = map[status] || [String(status || 'draft').replace(/_/g, ' '), 'secondary', 'bi-circle'];
-  return badge(label, color, icon);
-}
-
-function manifestStatusBadge(status) {
-  const map = {
-    active: ['Active', 'success', 'bi-patch-check'],
-    superseded: ['Superseded', 'secondary', 'bi-archive'],
-    revoked: ['Revoked', 'danger', 'bi-slash-circle'],
-  };
-  const [label, color, icon] = map[status] || [String(status || 'unknown'), 'secondary', 'bi-circle'];
-  return badge(label, color, icon);
 }
 
 function manifestPdfUrl(id, download = false) {
@@ -198,7 +177,7 @@ export async function renderDrawerPagePage(navCtx) {
           <div class="tt-drawer-doc-head">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               ${badge(data.node.restricted ? 'Restricted' : 'Tenant-wide read', data.node.restricted ? 'warning' : 'info', data.node.restricted ? 'bi-lock' : 'bi-people')}
-              ${workflowStatusBadge(status)}
+              ${renderDecoration(drawerWorkflowStatusBadge(status))}
               ${revision ? `<span class="tt-chip"><i class="bi bi-clock-history" aria-hidden="true"></i>Revision ${escapeHtml(String(revision.revisionNumber))}</span><span class="tt-chip tt-mono" title="Content hash">${escapeHtml(String(revision.hash || '').slice(0, 10))}</span>` : ''}
             </div>
             <h1 class="tt-drawer-doc-title">${escapeHtml(revision?.title || data.node.title)}</h1>
@@ -312,7 +291,7 @@ export async function renderDrawerPagePage(navCtx) {
         ? `<ul class="small text-danger mb-1">${verification.issues.map((issue) => `<li>${escapeHtml(issue)}</li>`).join('')}</ul>` : '';
       return `<article class="border rounded p-3 mb-3" data-drawer-manifest="${escapeHtml(manifest.id)}" data-manifest-status="${escapeHtml(manifest.status || '')}">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-          ${manifestStatusBadge(manifest.status)}
+          ${renderDecoration(drawerManifestStatusBadge(manifest.status))}
           ${pdf ? badge('PDF snapshot', 'primary', 'bi-file-earmark-pdf') : badge('No PDF attached', 'secondary', 'bi-file-earmark')}
           ${badge(verification.valid ? 'Manifest verified' : 'Verification failed', verification.valid ? 'success' : 'danger', verification.valid ? 'bi-shield-check' : 'bi-shield-exclamation')}
         </div>

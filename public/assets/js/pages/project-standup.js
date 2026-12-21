@@ -12,6 +12,8 @@ import { escapeHtml, toast, badge } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { standupStatusBadge } from '../ui/decorators/projects.js';
 
 function formatClock(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
@@ -25,17 +27,6 @@ function notesHtml(notes, { own = false } = {}) {
     <div><dt>Today</dt><dd>${notes.today ? escapeHtml(notes.today) : '<span class="text-body-secondary">Nothing recorded</span>'}</dd></div>
     <div><dt>Blockers</dt><dd${notes.hasBlockers ? ' class="text-danger-emphasis"' : ''}>${notes.blockers ? escapeHtml(notes.blockers) : '<span class="text-body-secondary">None</span>'}</dd></div>
   </dl>`;
-}
-
-function statusBadge(status) {
-  const map = {
-    planned: ['Planned', 'secondary', 'bi-hourglass'],
-    active: ['In progress', 'primary', 'bi-broadcast'],
-    completed: ['Round complete', 'success', 'bi-check2-circle'],
-    closed: ['Closed', 'secondary', 'bi-lock'],
-  };
-  const [label, color, icon] = map[status] || map.planned;
-  return badge(label, color, icon);
 }
 
 export async function renderProjectStandupPage(navCtx) {
@@ -95,7 +86,7 @@ export async function renderProjectStandupPage(navCtx) {
     <div class="tt-filter-bar" role="search" aria-label="Standup date">
       <div class="tt-filter"><label for="standup-date">Standup date</label><input class="form-control" type="date" id="standup-date" value="${escapeHtml(date)}"></div>
       <div class="tt-filter tt-filter-grow"><label>Preparation</label><div class="d-flex flex-wrap gap-2 pt-1">
-        ${statusBadge(session.status)}
+        ${renderDecoration(standupStatusBadge(session.status))}
         ${badge(`${data.totalPrepared ?? team.filter((m) => m.prepared).length} prepared`, 'primary', 'bi-journal-check')}
         ${own ? badge('Your private notes are saved', 'success', 'bi-lock') : badge('You have not prepared notes yet', 'secondary', 'bi-pencil')}
       </div></div>

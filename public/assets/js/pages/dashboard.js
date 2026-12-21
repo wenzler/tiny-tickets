@@ -10,20 +10,7 @@ import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.j
 import { toTicketView } from '../transformers/view-models.js';
 import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-
-function statCard({ tone, iconName, label, value, hint }) {
-  return `
-    <div class="col-6 col-xl-3">
-      <div class="tt-card tt-stat-card tt-stat-${tone}">
-        <div class="tt-stat-top">
-          <span class="tt-stat-label">${escapeHtml(label)}</span>
-          <span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span>
-        </div>
-        <div class="tt-stat-value">${escapeHtml(value)}</div>
-        <div class="tt-stat-hint">${escapeHtml(hint)}</div>
-      </div>
-    </div>`;
-}
+import { renderStatCard } from '../ui/components.js';
 
 function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
@@ -101,10 +88,10 @@ export async function renderDashboardPage(navCtx) {
 
   shell.contentEl.innerHTML = `
     <div class="row g-3 mb-4">
-      ${statCard({ tone: 'primary', iconName: 'bi-ticket-detailed', label: 'Open incidents', value: stats.open ?? 0, hint: openHint })}
-      ${statCard({ tone: 'warning', iconName: 'bi-person-dash', label: 'Unassigned', value: stats.unassigned ?? 0, hint: 'Waiting for an owner' })}
-      ${statCard({ tone: 'danger', iconName: 'bi-alarm', label: 'SLA breached', value: stats.breached ?? 0, hint: breachHint })}
-      ${statCard({ tone: 'success', iconName: 'bi-check2-circle', label: 'Resolved today', value: stats.resolvedToday ?? 0, hint: 'UTC calendar day' })}
+      ${renderStatCard({ tone: 'primary', icon: 'bi-ticket-detailed', label: 'Open incidents', value: stats.open ?? 0, hint: openHint, columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: 'warning', icon: 'bi-person-dash', label: 'Unassigned', value: stats.unassigned ?? 0, hint: 'Waiting for an owner', columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: 'danger', icon: 'bi-alarm', label: 'SLA breached', value: stats.breached ?? 0, hint: breachHint, columnClass: 'col-6 col-xl-3' })}
+      ${renderStatCard({ tone: 'success', icon: 'bi-check2-circle', label: 'Resolved today', value: stats.resolvedToday ?? 0, hint: 'UTC calendar day', columnClass: 'col-6 col-xl-3' })}
     </div>
     <div class="row g-4">
       <div class="col-xl-7">

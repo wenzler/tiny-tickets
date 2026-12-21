@@ -13,6 +13,8 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, formatDate, emptyBlock, progressBarHtml,
 } from '../ui/project-widgets.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { sprintStatusBadge } from '../ui/decorators/projects.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -67,7 +69,7 @@ export async function renderProjectPlanningPage(navCtx) {
         <div>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <h2 class="tt-card-title mb-0">${escapeHtml(sprint.name)}</h2>
-            ${badge(sprint.statusLabel || sprint.status, sprint.statusColor || 'secondary', sprint.statusIcon || 'bi-calendar')}
+            ${renderDecoration(sprintStatusBadge(sprint))}
             <span class="tt-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(sprint.startDate))} – ${escapeHtml(formatDate(sprint.endDate))}</span>
             <span class="tt-chip"><i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(sprint.capacityPoints ?? '—'))} pts</span>
           </div>

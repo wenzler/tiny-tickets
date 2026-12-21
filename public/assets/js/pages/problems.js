@@ -5,6 +5,8 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { problemStatusBadge } from '../ui/decorators/problems.js';
 
 const TABS = [
   ['open', 'Open'],
@@ -26,12 +28,6 @@ function normalizePage(data, bucket) {
         ? data[bucket]
         : [];
   return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
-}
-
-function statusTone(status) {
-  if (status === 'known_error') return 'warning';
-  if (status === 'resolved' || status === 'closed') return 'success';
-  return 'info';
 }
 
 export async function renderProblemsPage(navCtx) {
@@ -79,7 +75,7 @@ export async function renderProblemsPage(navCtx) {
       sortable: true,
       class: 'tt-col-status',
       width: 170,
-      formatter: (value, row) => `${badge(String(row.status || '').replace(/_/g, ' '), statusTone(row.status), 'bi-life-preserver')}
+      formatter: (value, row) => `${renderDecoration(problemStatusBadge(row))}
         <span class="d-block mt-1">${badge(row.priorityLabel, 'secondary', 'bi-flag')}</span>
         ${row.ownerName ? `<span class="tt-cell-sub">Owner: ${escapeHtml(row.ownerName)}</span>` : ''}`,
     },

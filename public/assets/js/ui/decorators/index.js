@@ -3,6 +3,16 @@ import * as changes from './changes.js';
 import * as assets from './assets.js';
 import * as projects from './projects.js';
 import * as sales from './sales.js';
+import * as drawer from './drawer.js';
+import * as improvement from './improvement.js';
+import * as knowledge from './knowledge.js';
+import * as notifications from './notifications.js';
+import * as operations from './operations.js';
+import * as workPlaza from './work-plaza.js';
+import * as privacy from './privacy.js';
+import * as problems from './problems.js';
+import * as customers from './customers.js';
+import * as serviceRequests from './service-requests.js';
 
 /** Named cell renderers available to table column descriptors. */
 export const DECORATORS = {
@@ -24,6 +34,27 @@ export const DECORATORS = {
   'saleSail.leadRating': (_value, row) => sales.saleSailLeadRatingBadge(row),
   'saleSail.stage': (_value, row) => sales.saleSailStageBadge(row),
   'saleSail.offerStatus': (_value, row) => sales.saleSailOfferStatusBadge(row),
+  'drawer.workflowStatus': (_value, row) => drawer.drawerWorkflowStatusBadge(row?.status ?? row),
+  'drawer.manifestStatus': (_value, row) => drawer.drawerManifestStatusBadge(row?.status ?? row),
+  'knowledge.audience': (_value, row) => knowledge.knowledgeAudienceBadge(row),
+  'outbox.status': (_value, row) => notifications.outboxStatusBadge(row),
+  'operations.severity': (_value, row) => operations.severityBadge(row?.severity ?? row),
+  'operations.criticality': (_value, row) => operations.criticalityBadge(row?.criticality ?? row),
+  'operations.status': (_value, row) => operations.workflowStatusBadge(row?.status ?? row),
+  'workPlaza.requestStatus': (_value, row) => workPlaza.workPlazaRequestStatusBadge(row),
+  'privacy.status': (_value, row) => privacy.privacyRequestStatusBadge(row?.status ?? row),
+  'problem.status': (_value, row) => problems.problemStatusBadge(row),
+  'customer.status': (_value, row) => customers.customerOrganisationStatusBadge(row?.status ?? row),
+  'improvement.pirStatus': (_value, row) => improvement.improvementPirStatusBadge(row?.status ?? row),
+  'improvement.actionStatus': (_value, row) => improvement.improvementActionStatusBadge(row?.status ?? row),
+  'improvement.priority': (_value, row) => improvement.improvementActionPriorityBadge(row?.priority ?? row),
+  'knowledge.status': (_value, row) => knowledge.knowledgeStatusBadge(row?.status ?? row),
+  'serviceRequest.status': (_value, row) => serviceRequests.serviceRequestStatusBadge(row?.status ?? row),
+  'release.outcome': (_value, row) => changes.releaseOutcomeBadge(row),
+  'release.verification': (_value, row) => changes.releaseVerificationBadge(row),
+  'sprint.status': (_value, row) => projects.sprintStatusBadge(row),
+  'saleSail.companyStatus': (_value, row) => sales.saleSailCompanyStatusBadge(row),
+  'saleSail.contractStatus': (_value, row) => sales.saleSailContractStatusBadge(row),
 };
 
 export {
@@ -32,4 +63,14 @@ export {
   assets,
   projects,
   sales,
+  drawer,
+  improvement,
+  knowledge,
+  notifications,
+  operations,
+  workPlaza,
+  privacy,
+  problems,
+  customers,
+  serviceRequests,
 };

@@ -11,25 +11,14 @@ import {
   projectHeaderHtml, emptyBlock, formatDate,
 } from '../ui/project-widgets.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 
 function formatDateTime(value) {
   if (!value) return '—';
   const date = formatDate(value);
   const time = String(value).slice(11, 16);
   return time ? `${date} ${time} UTC` : date;
-}
-
-function kindBadge(kind) {
-  const map = {
-    discussion: ['Discussion', 'info', 'bi-chat-dots'],
-    notes: ['Notes', 'secondary', 'bi-journal-text'],
-    checklist: ['Checklist', 'primary', 'bi-list-check'],
-    vote: ['Vote', 'warning', 'bi-hand-thumbs-up'],
-    estimate: ['Refine & estimate', 'success', 'bi-diamond'],
-    decision: ['Decision', 'primary', 'bi-signpost-split'],
-  };
-  const [label, color, icon] = map[kind] || [kind || 'Step', 'secondary', 'bi-circle'];
-  return badge(label, color, icon);
 }
 
 function recordDownload(filename, content, type) {
@@ -103,7 +92,7 @@ function artifactHtml(record) {
     return `<article class="tt-artifact-step${step.hasContent ? '' : ' is-empty'}" data-artifact-step="${escapeHtml(step.id || '')}">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
         <h3 class="h6 fw-bold mb-0">${escapeHtml(step.label || step.id || '')}</h3>
-        ${kindBadge(step.kind)}
+        ${renderDecoration(ceremonyKindBadge(step.kind))}
       </div>
       ${step.prompt ? `<p class="small text-body-secondary mb-2">${escapeHtml(step.prompt)}</p>` : ''}
       ${vote}

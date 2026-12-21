@@ -12,6 +12,12 @@ import { escapeHtml, badge, avatar, formatDuration, formatDateTime, toast, confi
 import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { contactButton } from '../ui/contacts.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { incidentStatusBadge, majorStatusBadge, majorUpdateVisibilityBadge } from '../ui/decorators/incidents.js';
+import { assetCriticalityBadge, assetLifecycleBadge } from '../ui/decorators/assets.js';
+import { changeStatusBadge } from '../ui/decorators/changes.js';
+import { problemStatusBadge } from '../ui/decorators/problems.js';
+import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 
@@ -180,8 +186,8 @@ function assetLinksHtml(vm) {
               <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
               <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(asset.typeLabel)}${asset.isDecommissioned ? ' · decommissioned' : ''}</span>
               <span class="tt-asset-linked-meta">
-                ${badge(asset.lifecycleLabel, asset.lifecycleColor, asset.lifecycleIcon)}
-                ${badge(asset.criticalityLabel, asset.criticalityColor, asset.criticalityIcon)}
+                ${renderDecoration(assetLifecycleBadge(asset))}
+                ${renderDecoration(assetCriticalityBadge(asset))}
               </span>
             </span>
             ${canViewAssets ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
@@ -195,25 +201,13 @@ function assetLinksHtml(vm) {
     </section>`;
 }
 
-const MAJOR_STATUS_TONES = { declared: 'danger', monitoring: 'warning', resolving: 'info', resolved: 'success' };
-const MAJOR_STATUS_LABELS = { declared: 'Declared', monitoring: 'Monitoring', resolving: 'Resolving', resolved: 'Resolved' };
-const MAJOR_VISIBILITY_TONES = { public: 'info', stakeholder: 'primary', internal: 'secondary' };
-const MAJOR_VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal only' };
-
-function majorStatusBadge(panel) {
-  const status = panel.majorStatus || 'declared';
-  return badge(panel.majorStatusLabel || MAJOR_STATUS_LABELS[status] || status, MAJOR_STATUS_TONES[status] || 'danger', 'bi-exclamation-octagon-fill');
-}
 
 function majorUpdateHtml(update) {
   const visibility = update.visibility || 'public';
-  const tone = MAJOR_VISIBILITY_TONES[visibility] || 'secondary';
-  const visibilityLabel = update.visibilityLabel || MAJOR_VISIBILITY_LABELS[visibility] || visibility;
-  const icon = visibility === 'internal' ? 'bi-lock' : (visibility === 'stakeholder' ? 'bi-people' : 'bi-broadcast');
   return `<article class="border-bottom py-3" data-major-update="${escapeHtml(update.id)}" data-update-visibility="${escapeHtml(visibility)}">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
       <div class="d-flex flex-wrap align-items-center gap-2">
-        ${badge(visibilityLabel, tone, icon)}
+        ${renderDecoration(majorUpdateVisibilityBadge(update))}
         ${update.channelLabel ? `<span class="tt-chip"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(update.channelLabel)}</span>` : ''}
         <strong class="small">${escapeHtml(update.title || 'Major incident update')}</strong>
       </div>
@@ -261,7 +255,7 @@ function majorIncidentPanelHtml(panel) {
   const problemRows = problems.length ? problems.map((p) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-problem="${escapeHtml(p.id)}">
       <a class="tt-ticket-number" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.reference)}</a>
       <a class="small fw-semibold" href="#/problems/${encodeURIComponent(p.id)}">${escapeHtml(p.title)}</a>
-      ${badge(p.statusLabel || p.status || 'open', p.isKnownError ? 'warning' : 'secondary', p.isKnownError ? 'bi-lightbulb' : 'bi-life-preserver')}
+      ${renderDecoration(problemStatusBadge(p))}
       ${p.isKnownError ? '<span class="tt-chip">Known error</span>' : ''}
     </div>`).join('') : '<span class="small text-body-secondary">No linked problems or known errors.</span>';
 
@@ -269,7 +263,7 @@ function majorIncidentPanelHtml(panel) {
       <div class="d-flex flex-wrap align-items-center gap-2">
         <a class="tt-ticket-number" href="#/changes/${encodeURIComponent(c.id)}">${escapeHtml(c.reference)}</a>
         <a class="small fw-semibold" href="#/changes/${encodeURIComponent(c.id)}">${escapeHtml(c.title)}</a>
-        ${badge(c.statusLabel || c.status || 'draft', 'secondary', 'bi-arrow-left-right')}
+        ${renderDecoration(changeStatusBadge(c))}
         ${(c.freezeConflicts || []).length ? badge(`Freeze conflict: ${(c.freezeConflicts || [])[0].name || 'window'}`, 'danger', 'bi-snow') : ''}
       </div>
       <div class="small text-body-secondary">${escapeHtml(c.typeLabel || c.type || '')} · ${escapeHtml(c.riskLabel || c.risk || '')}${c.plannedStart ? ` · ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} – ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
@@ -282,7 +276,7 @@ function majorIncidentPanelHtml(panel) {
   const childRows = children.length ? children.map((child) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-child="${escapeHtml(child.id)}">
       <a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.number || child.reference)}</a>
       <a class="small fw-semibold" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a>
-      ${badge(child.statusLabel || child.status || 'new', 'secondary', 'bi-ticket')}
+      ${renderDecoration(incidentStatusBadge(child))}
       ${perms.canManage ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-action="unlink-major-child" data-child-id="${escapeHtml(child.id)}" aria-label="Unlink ${escapeHtml(child.number || child.reference)}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
     </div>`).join('') : '<span class="small text-body-secondary">No child or duplicate incidents linked.</span>';
 
@@ -299,7 +293,7 @@ function majorIncidentPanelHtml(panel) {
         <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Change freeze context</div>${freezeHtml}</div>
         <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">Affected CIs</div>${ciRows}</div>
         <div class="col-12"><div class="small fw-semibold text-body-secondary mb-1">Child / duplicate incidents</div>${childRows}${linkComposer}</div>
-        ${panel.pir ? `<div class="col-12"><div class="small fw-semibold text-body-secondary mb-1">Outcome &amp; post-incident review</div><div data-major-pir><a href="#/improvement" class="text-decoration-none">${badge(panel.pir.status || 'draft', panel.pir.status === 'published' ? 'success' : 'info', 'bi-journal-text')} <span class="small">${escapeHtml(panel.pir.title || 'Post-incident review')}</span></a></div></div>` : ''}
+        ${panel.pir ? `<div class="col-12"><div class="small fw-semibold text-body-secondary mb-1">Outcome &amp; post-incident review</div><div data-major-pir><a href="#/improvement" class="text-decoration-none">${renderDecoration(improvementPirStatusBadge(panel.pir.status || 'draft'))} <span class="small">${escapeHtml(panel.pir.title || 'Post-incident review')}</span></a></div></div>` : ''}
       </div>`
     : '';
 
@@ -310,7 +304,7 @@ function majorIncidentPanelHtml(panel) {
         <p class="tt-card-subtitle">Structured command roles and stakeholder updates for ${escapeHtml(panel.reference || '')}.</p>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
-        ${majorStatusBadge(panel)}
+        ${renderDecoration(majorStatusBadge(panel))}
         ${perms.canPostUpdate ? '<button type="button" class="btn btn-primary btn-sm" data-action="post-major-update"><i class="bi bi-megaphone me-1" aria-hidden="true"></i>Post update</button>' : ''}
         ${perms.canManage ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-action="edit-major"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit command</button>' : ''}
         ${perms.canManage ? '<button type="button" class="btn btn-outline-danger btn-sm" data-action="undeclare-major"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>Undeclare</button>' : ''}
@@ -512,7 +506,7 @@ function improvementHtml(vm) {
         : `${badge(feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'Invitation expired' : 'Awaiting response', feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'secondary' : 'info', 'bi-chat-heart')}<div class="small text-body-secondary mt-1">Link expires ${escapeHtml(feedback.expiresAt ? formatDateTime(feedback.expiresAt, store.timezone()) : '—')}</div>`}</dd></div>`
     : '';
   const pirHtml = vm.pir
-    ? `<div class="tt-info-row"><dt>PIR</dt><dd><a href="#/improvement" class="text-decoration-none">${badge(vm.pir.status ? vm.pir.status.replace('_', ' ') : 'draft', vm.pir.status === 'published' ? 'success' : 'info', 'bi-journal-text')} <span class="small">${escapeHtml(vm.pir.title || 'Post-incident review')}</span></a></dd></div>`
+    ? `<div class="tt-info-row"><dt>PIR</dt><dd><a href="#/improvement" class="text-decoration-none">${renderDecoration(improvementPirStatusBadge(vm.pir.status || 'draft'))} <span class="small">${escapeHtml(vm.pir.title || 'Post-incident review')}</span></a></dd></div>`
     : '';
   return `<section class="tt-card mb-4" aria-labelledby="improvement-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="improvement-title"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Feedback &amp; improvement</h2><p class="tt-card-subtitle">Post-closure CSAT and post-incident review.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list mb-0">${feedbackHtml}${pirHtml}${vm.permissions && (vm.permissions.canUpdate || vm.resolutionCode) ? '<div class="mt-2"><a class="small" href="#/improvement">Open continual improvement →</a></div>' : ''}</dl></div></section>`;
 }

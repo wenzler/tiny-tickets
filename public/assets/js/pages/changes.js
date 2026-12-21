@@ -11,6 +11,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderStatCard } from '../ui/components.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
@@ -30,20 +31,6 @@ function normalizePage(data, bucket) {
         ? data[bucket]
         : [];
   return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
-}
-
-function statCard(tone, iconName, label, value, hint) {
-  return `
-    <div class="col-6 col-xl-3">
-      <div class="tt-card tt-stat-card tt-stat-${tone}">
-        <div class="tt-stat-top">
-          <span class="tt-stat-label">${escapeHtml(label)}</span>
-          <span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span>
-        </div>
-        <div class="tt-stat-value">${escapeHtml(String(value))}</div>
-        <div class="tt-stat-hint">${escapeHtml(hint)}</div>
-      </div>
-    </div>`;
 }
 
 function changeColumns(scope) {
@@ -163,10 +150,10 @@ export async function renderChangesPage(navCtx) {
 
   const statsHtml = scope === 'full'
     ? `<div class="row g-3 mb-4">
-        ${statCard('warning', 'bi-lightning-charge', 'Current', counts.current || 0, 'Being implemented now')}
-        ${statCard('primary', 'bi-calendar2-range', 'Upcoming', counts.upcoming || 0, 'Draft, submitted or approved')}
-        ${statCard('success', 'bi-clock-history', 'Past', counts.past || 0, 'Completed, failed, rejected, cancelled')}
-        ${statCard(collisionCount > 0 ? 'danger' : 'primary', 'bi-exclamation-octagon', 'Collisions', collisionCount, collisionCount > 0 ? 'Active changes sharing CIs in overlapping windows' : 'No collisions in current or upcoming changes')}
+        ${renderStatCard({ tone: 'warning', icon: 'bi-lightning-charge', label: 'Current', value: counts.current || 0, hint: 'Being implemented now', columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'primary', icon: 'bi-calendar2-range', label: 'Upcoming', value: counts.upcoming || 0, hint: 'Draft, submitted or approved', columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'success', icon: 'bi-clock-history', label: 'Past', value: counts.past || 0, hint: 'Completed, failed, rejected, cancelled', columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: collisionCount > 0 ? 'danger' : 'primary', icon: 'bi-exclamation-octagon', label: 'Collisions', value: collisionCount, hint: collisionCount > 0 ? 'Active changes sharing CIs in overlapping windows' : 'No collisions in current or upcoming changes', columnClass: 'col-6 col-xl-3' })}
       </div>`
     : `<div class="alert alert-info small d-flex gap-2 align-items-start mb-4" role="note">
         <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>

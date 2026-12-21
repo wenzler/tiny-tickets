@@ -11,15 +11,10 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, progressBarHtml, formatDate, formatHours, formatMoney, emptyBlock,
 } from '../ui/project-widgets.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { lineChartHtml } from '../ui/delivery-charts.js';
-
-function metricCard(label, value, hint, tone, iconName) {
-  return `<div class="tt-stat-card tt-stat-${tone}">
-    <div class="tt-stat-top"><span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span><span class="tt-stat-label">${escapeHtml(label)}</span></div>
-    <div class="tt-stat-value">${escapeHtml(String(value))}</div>
-    <div class="tt-stat-hint">${escapeHtml(hint)}</div>
-  </div>`;
-}
+import { renderStatCard } from '../ui/components.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -171,17 +166,17 @@ export async function renderSprintReviewPage(navCtx) {
     <div class="tt-pm-review-head mb-4">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <h2 class="h4 fw-bold mb-0">${escapeHtml(review.name)}</h2>
-        ${badge(review.statusLabel || review.status, review.statusColor || 'secondary', review.statusIcon || 'bi-calendar')}
+        ${renderDecoration(sprintStatusBadge(review))}
         <span class="tt-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(review.startDate))} – ${escapeHtml(formatDate(review.endDate))}</span>
         <span class="tt-chip"><i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(review.capacityPoints ?? '—'))} pts</span>
       </div>
       <p class="text-body-secondary mb-0">${review.goal ? escapeHtml(review.goal) : 'No sprint goal was recorded.'}</p>
     </div>
     <div class="tt-pm-stat-grid mb-4">
-      ${metricCard('Items', `${metrics.doneCount ?? 0} / ${metrics.itemCount ?? 0}`, 'Completed against committed items', 'primary', 'bi-list-check')}
-      ${metricCard('Story points', `${metrics.completedPoints ?? 0} / ${metrics.committedPoints ?? 0}`, 'Completed against committed points', 'success', 'bi-diamond')}
-      ${metricCard('Completion', `${metrics.completionPercent ?? 0}%`, `Capacity ${metrics.capacityPoints ?? '—'} pts`, (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'warning', 'bi-graph-up-arrow')}
-      ${metricCard('Checklist', `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, 'Review checklist items checked', 'primary', 'bi-clipboard-check')}
+      ${renderStatCard({ label: 'Items', value: `${metrics.doneCount ?? 0} / ${metrics.itemCount ?? 0}`, hint: 'Completed against committed items', tone: 'primary', icon: 'bi-list-check' })}
+      ${renderStatCard({ label: 'Story points', value: `${metrics.completedPoints ?? 0} / ${metrics.committedPoints ?? 0}`, hint: 'Completed against committed points', tone: 'success', icon: 'bi-diamond' })}
+      ${renderStatCard({ label: 'Completion', value: `${metrics.completionPercent ?? 0}%`, hint: `Capacity ${metrics.capacityPoints ?? '—'} pts`, tone: (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'warning', icon: 'bi-graph-up-arrow' })}
+      ${renderStatCard({ label: 'Checklist', value: `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, hint: 'Review checklist items checked', tone: 'primary', icon: 'bi-clipboard-check' })}
     </div>
     <section class="tt-card mb-4" aria-labelledby="sprint-burndown-title" data-sprint-burndown>
       <div class="tt-card-head"><div><h2 class="tt-card-title" id="sprint-burndown-title"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown</h2><p class="tt-card-subtitle">Actual remaining points against ideal and capacity lines with scope-change markers.</p></div><span class="tt-chip" data-burndown-mode>Loading...</span></div>

@@ -12,17 +12,18 @@ import { toReleaseView } from '../transformers/view-models.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
+import { infoRow } from '../ui/components.js';
+import { incidentStatusBadge } from '../ui/decorators/incidents.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { changeStatusBadge, releaseOutcomeBadge, releaseStatusBadge, releaseVerificationBadge } from '../ui/decorators/changes.js';
 
-function infoRow(label, valueHtml) {
-  return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${valueHtml}</dd></div>`;
-}
 
 function changeLinkCard(change) {
   return `
     <a class="tt-collision-item" href="#/changes/${encodeURIComponent(change.id)}" data-release-change="${escapeHtml(change.id)}">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <span class="tt-ticket-number">${escapeHtml(change.reference)}</span>
-        ${badge(change.statusLabel, change.statusColor || 'secondary', change.statusIcon || 'bi-circle')}
+        ${renderDecoration(changeStatusBadge(change))}
       </div>
       <div class="fw-semibold small mt-1">${escapeHtml(change.title)}</div>
       <div class="small text-body-secondary mt-1"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(change.windowLabel || '')} (UTC)</div>
@@ -80,10 +81,10 @@ function detailHtml(vm) {
         <section class="tt-card mb-4" aria-labelledby="release-summary-title">
           <div class="tt-card-body">
             <div class="tt-detail-badges mb-3">
-              ${badge(vm.statusLabel, vm.statusColor, vm.statusIcon)}
+              ${renderDecoration(releaseStatusBadge(vm))}
               ${vm.version ? badge(`v${vm.version}`, 'secondary', 'bi-tag') : ''}
-              ${vm.outcomeLabel ? badge(vm.outcomeLabel, vm.status === 'deployed' ? 'success' : 'danger', vm.status === 'deployed' ? 'bi-check2-circle' : 'bi-arrow-counterclockwise') : ''}
-              ${vm.verificationResultLabel ? badge(`Verification: ${vm.verificationResultLabel}`, vm.verificationResult === 'verified' ? 'success' : 'danger', 'bi-patch-check') : ''}
+              ${vm.outcomeLabel ? renderDecoration(releaseOutcomeBadge(vm)) : ''}
+              ${vm.verificationResultLabel ? renderDecoration(releaseVerificationBadge(vm)) : ''}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
               ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
             </div>
@@ -196,7 +197,7 @@ function detailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${badge(incident.statusLabel || incident.status, incident.statusColor || 'secondary', 'bi-circle')}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : '<div class="tt-empty small py-3">No incidents linked.</div>'}
+            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : '<div class="tt-empty small py-3">No incidents linked.</div>'}
           </div>
         </section>
       </div>

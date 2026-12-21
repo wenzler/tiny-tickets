@@ -5,6 +5,13 @@
  * read-only Tiny Tickets customer views (via cross-app grants) and reports.
  */
 import { dataSource } from '../data/index.js';
+import { renderDecoration } from '../ui/decoration.js';
+import {
+  SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
+  saleSailFollowUpBadge, saleSailLeadRatingBadge, saleSailLeadStatusBadge,
+  saleSailMailStatusBadge, saleSailOfferMailBadge, saleSailOfferStatusBadge,
+  saleSailStageBadge,
+} from '../ui/decorators/sales.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -13,10 +20,6 @@ import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 
-const LEAD_STATUS_TONES = { new: 'info', working: 'primary', qualified: 'success', converted: 'dark', disqualified: 'secondary' };
-const LEAD_RATING_TONES = { hot: 'danger', warm: 'warning', cold: 'info' };
-const STAGE_TONES = { prospecting: 'info', qualification: 'primary', proposal: 'warning', negotiation: 'primary', won: 'success', lost: 'secondary' };
-const OFFER_STATUS_TONES = { draft: 'secondary', pending_approval: 'warning', changes_requested: 'danger', prepared: 'info', sent: 'primary', accepted: 'success', declined: 'danger', superseded: 'secondary' };
 const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
 const ACTION_TYPES = [['call', 'Call'], ['email', 'Email'], ['info_package', 'Send info package'], ['offering', 'Send offering'], ['follow_up', 'Follow-up'], ['recap', 'Recap email'], ['transfer', 'Transfer lead'], ['meeting', 'Meeting']];
@@ -699,8 +702,8 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <span class="fw-semibold">${escapeHtml(offer.title || 'Offer')}</span>
           ${badge(offer.offerTypeLabel || titleCase(offer.offerType || 'formal'), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
-          ${badge(titleCase(status || 'draft'), OFFER_STATUS_TONES[status] || 'secondary', 'bi-file-earmark-text')}
-          ${offer.mailStatus ? badge(offer.mailStatus === 'sent' ? 'Email sent' : (offer.mailStatus === 'failed' ? 'Email failed' : 'Email queued'), offer.mailStatus === 'sent' ? 'success' : (offer.mailStatus === 'failed' ? 'danger' : 'warning'), 'bi-envelope-check') : ''}
+          ${renderDecoration(saleSailOfferStatusBadge({ status }))}
+          ${offer.mailStatus ? renderDecoration(saleSailOfferMailBadge(offer.mailStatus)) : ''}
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
         <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
@@ -842,12 +845,6 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
 
 // --- Sale Sail mail ---------------------------------------------------------
 
-function mailStatusBadge(status) {
-  const tones = { draft: 'secondary', queued: 'warning', leased: 'info', sent: 'success', failed: 'danger', received: 'primary' };
-  const icons = { draft: 'bi-pencil', queued: 'bi-hourglass-split', leased: 'bi-send', sent: 'bi-check2-circle', failed: 'bi-exclamation-octagon', received: 'bi-inbox' };
-  return badge(titleCase(status || 'draft'), tones[status] || 'secondary', icons[status] || 'bi-envelope');
-}
-
 function splitMailAddresses(value) {
   return String(value || '').split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean);
 }
@@ -876,7 +873,7 @@ function mailMessageHtml(message, { canSend = false } = {}) {
   return `<article class="border rounded p-2 mb-2${direction === 'inbound' ? ' bg-body-tertiary' : ''}" data-sale-sail-mail-message="${escapeHtml(message.id || '')}" data-mail-direction="${escapeHtml(direction)}" data-mail-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
       <div class="small"><span class="fw-semibold">${direction === 'inbound' ? 'Received' : titleCase(status === 'draft' ? 'draft' : (status === 'queued' || status === 'leased' ? 'queued' : (status === 'failed' ? 'failed' : 'sent')))}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
-      <div class="d-flex flex-wrap align-items-center gap-1">${mailStatusBadge(status)}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
+      <div class="d-flex flex-wrap align-items-center gap-1">${renderDecoration(saleSailMailStatusBadge(status))}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
     </div>
     ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
     <div class="small mb-1" style="white-space:pre-wrap" data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
@@ -1223,7 +1220,7 @@ async function renderOverview(shell, ctx) {
     return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' · ') : '—';
   };
   const stageRows = (pipeline.stages || []).map((row) => `<tr>
-    <td>${badge(titleCase(row.stage), STAGE_TONES[row.stage] || 'secondary')}</td>
+    <td>${renderDecoration(saleSailStageBadge(row))}</td>
     <td class="text-end">${escapeHtml(String(row.count))}</td>
     <td class="text-end">${valueList(row.values)}</td>
   </tr>`).join('');
@@ -1254,7 +1251,7 @@ async function renderOverview(shell, ctx) {
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div><div class="fw-semibold">${escapeHtml(lead.companyName)} · ${escapeHtml(lead.contactName)}</div>
       <div class="small text-body-secondary">${escapeHtml(lead.email)} · ${escapeHtml(sourceLabel(lead.source))}</div></div>
-      <div class="text-end">${badge(titleCase(lead.status), LEAD_STATUS_TONES[lead.status] || 'secondary')}
+      <div class="text-end">${renderDecoration(saleSailLeadStatusBadge(lead))}
       <div class="small text-body-secondary mt-1">Checklist ${escapeHtml(String(lead.checklistDone ?? 0))}/${escapeHtml(String(lead.checklistTotal ?? 0))}</div></div>
     </div>
   </a>`).join('') || '<div class="tt-empty text-center py-4 text-body-secondary">No leads yet. Create the first lead to start calling.</div>';
@@ -1380,7 +1377,7 @@ async function renderLeads(shell, ctx = {}) {
         columns: [
           {
             field: 'companyName', title: 'Lead', sortable: true,
-            formatter: (value, lead) => `<div data-sale-sail-lead="${escapeHtml(lead.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><a class="fw-semibold" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}">${escapeHtml(lead.companyName)} · ${escapeHtml(lead.contactName)}</a>${badge(titleCase(lead.status), LEAD_STATUS_TONES[lead.status] || 'secondary')}${badge(titleCase(lead.rating), LEAD_RATING_TONES[lead.rating] || 'secondary')}${lead.campaignName ? badge(lead.campaignName, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}</div><div class="small text-body-secondary">${escapeHtml(lead.email)}${lead.phone ? ` · ${escapeHtml(lead.phone)}` : ''}${lead.jobTitle ? ` · ${escapeHtml(lead.jobTitle)}` : ''}</div><div class="small text-body-secondary">Source: ${escapeHtml(sourceLabel(lead.source))} · Value: <strong>${money(lead.estimatedValue, lead.currency)}</strong>${lead.ownerId === null ? ' · <span class="text-warning">Unassigned</span>' : (lead.ownerName ? ` · Owner ${escapeHtml(lead.ownerName)}` : '')}</div></div>`,
+            formatter: (value, lead) => `<div data-sale-sail-lead="${escapeHtml(lead.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><a class="fw-semibold" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}">${escapeHtml(lead.companyName)} · ${escapeHtml(lead.contactName)}</a>${renderDecoration(saleSailLeadStatusBadge(lead))}${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaignName ? badge(lead.campaignName, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}</div><div class="small text-body-secondary">${escapeHtml(lead.email)}${lead.phone ? ` · ${escapeHtml(lead.phone)}` : ''}${lead.jobTitle ? ` · ${escapeHtml(lead.jobTitle)}` : ''}</div><div class="small text-body-secondary">Source: ${escapeHtml(sourceLabel(lead.source))} · Value: <strong>${money(lead.estimatedValue, lead.currency)}</strong>${lead.ownerId === null ? ' · <span class="text-warning">Unassigned</span>' : (lead.ownerName ? ` · Owner ${escapeHtml(lead.ownerName)}` : '')}</div></div>`,
           },
           {
             field: 'nextActionAt', title: 'Next action', sortable: false,
@@ -1444,14 +1441,14 @@ async function renderLeadDetail(shell, id) {
         ${canManage && !converted ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-lead><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit lead</button>` : ''}
         ${canManage && !converted ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-lead><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete</button>` : ''}`,
     });
-    const statusBadges = `${badge(titleCase(lead.status), LEAD_STATUS_TONES[lead.status] || 'secondary', 'bi-person')} ${badge(titleCase(lead.rating), LEAD_RATING_TONES[lead.rating] || 'secondary', 'bi-fire')} ${lead.source ? badge(sourceLabel(lead.source), 'secondary', 'bi-signpost') : ''}${lead.doNotCall ? badge('Do not call', 'danger', 'bi-slash-circle') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}`;
+    const statusBadges = `${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))} ${lead.source ? badge(sourceLabel(lead.source), 'secondary', 'bi-signpost') : ''}${lead.doNotCall ? badge('Do not call', 'danger', 'bi-slash-circle') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}`;
     const convertedLinks = converted ? `<div class="alert alert-success" role="status" data-sale-sail-converted>
       <div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Transferred into Tiny Tickets${lead.convertedAt ? ` on ${safeDate(lead.convertedAt, true)}` : ''}</div>
       <div class="small">Tiny Tickets organisation <span class="tt-mono">${escapeHtml(lead.convertedOrganisationId || '—')}</span> · contact <span class="tt-mono">${escapeHtml(lead.convertedContactId || '—')}</span>${lead.convertedContractId ? ` · draft contract <span class="tt-mono">${escapeHtml(lead.convertedContractId)}</span>` : ''}.
       <a class="ms-1" href="#/sale-sail/customers">View Tiny Tickets customers</a></div>
     </div>` : '';
     const opportunities = (lead.opportunities || []).map((opp) => `<a class="list-group-item list-group-item-action px-0" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}" data-sale-sail-lead-opportunity="${escapeHtml(opp.id)}">
-      <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">${escapeHtml(opp.name)}</span>${badge(titleCase(opp.stage), STAGE_TONES[opp.stage] || 'secondary')}</div>
+      <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">${escapeHtml(opp.name)}</span>${renderDecoration(saleSailStageBadge(opp))}</div>
       <div class="small text-body-secondary">${money(opp.amount, opp.currency)} · ${escapeHtml(String(opp.probability))}% · weighted ${money(opp.weightedAmount ?? 0, opp.currency)}${opp.converted ? ' · Customer created' : ''}</div>
     </a>`).join('');
     const opportunitiesCard = `<div class="tt-card mb-3" data-sale-sail-lead-opportunities>
@@ -1674,7 +1671,7 @@ async function renderPipelineList(shell, ctx = {}) {
     const data = await dataSource.listSaleSailOpportunities(state);
     const counts = data.counts || {};
     const opportunities = Array.isArray(data.items) ? data.items : [];
-    const tabs = [['', 'All'], ...Object.keys(STAGE_TONES).map((stage) => [stage, titleCase(stage)])];
+    const tabs = [['', 'All'], ...SALE_SAIL_STAGE_IDS.map((stage) => [stage, titleCase(stage)])];
     shell.setHeader({
       title: 'Pipeline',
       subtitle: 'Opportunities by stage, probability-weighted value and expected close date',
@@ -1710,7 +1707,7 @@ async function renderPipelineList(shell, ctx = {}) {
         columns: [
           {
             field: 'name', title: 'Opportunity', sortable: true,
-            formatter: (value, opp) => `<div data-sale-sail-opportunity="${escapeHtml(opp.id)}"><div class="d-flex flex-wrap gap-2 align-items-center mb-1"><a class="fw-semibold" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}">${escapeHtml(opp.name)}</a>${badge(titleCase(opp.stage), STAGE_TONES[opp.stage] || 'secondary')}${opp.converted ? badge('Customer created', 'dark', 'bi-check-circle') : (opp.conversionReady ? badge('Ready to convert', 'success', 'bi-trophy') : '')}</div><div class="small text-body-secondary">${escapeHtml(opp.companyName)}${opp.contactName ? ` · ${escapeHtml(opp.contactName)}` : ''}${opp.email ? ` · ${escapeHtml(opp.email)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(opp.userName || '')}</div></div>`,
+            formatter: (value, opp) => `<div data-sale-sail-opportunity="${escapeHtml(opp.id)}"><div class="d-flex flex-wrap gap-2 align-items-center mb-1"><a class="fw-semibold" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}">${escapeHtml(opp.name)}</a>${renderDecoration(saleSailStageBadge(opp))}${opp.converted ? badge('Customer created', 'dark', 'bi-check-circle') : (opp.conversionReady ? badge('Ready to convert', 'success', 'bi-trophy') : '')}</div><div class="small text-body-secondary">${escapeHtml(opp.companyName)}${opp.contactName ? ` · ${escapeHtml(opp.contactName)}` : ''}${opp.email ? ` · ${escapeHtml(opp.email)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(opp.userName || '')}</div></div>`,
           },
           {
             field: 'amount', title: 'Commercial', sortable: true,
@@ -1799,7 +1796,7 @@ async function renderOpportunityDetail(shell, id) {
         <div class="col-lg-8">
           <div class="tt-card mb-3"><div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-              ${badge(titleCase(opp.stage), STAGE_TONES[opp.stage] || 'secondary', 'bi-briefcase')}
+              ${renderDecoration(saleSailStageBadge(opp))}
               ${opp.leadId ? `<a class="small" href="#/sale-sail/leads/${encodeURIComponent(opp.leadId)}">View source lead</a>` : ''}
               ${badge(opp.checklistComplete ? 'Prep ready' : 'Prep in progress', opp.checklistComplete ? 'success' : 'warning')}
               ${converted ? badge('Customer created', 'dark', 'bi-check-circle') : ''}
@@ -1974,7 +1971,7 @@ async function renderCompanies(shell) {
         columns: [
           {
             field: 'name', title: 'Company', sortable: true,
-            formatter: (value, c) => `<div data-sale-sail-company="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${badge(titleCase(c.status), c.status === 'active' ? 'success' : (c.status === 'prospect' ? 'info' : 'secondary'))}${c.converted ? badge('In Tiny Tickets', 'dark', 'bi-check-circle') : badge('Isolated in Sale Sail', 'light', 'bi-shield-lock')}</div><div class="small text-body-secondary">${escapeHtml(c.industry || 'Industry not set')}${c.city ? ` · ${escapeHtml(c.city)}` : ''}${c.country ? `, ${escapeHtml(c.country)}` : ''}${c.website ? ` · <a href="${escapeHtml(c.website)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}</div>${c.description ? `<div class="small text-body-secondary">${escapeHtml(c.description)}</div>` : ''}</div>`,
+            formatter: (value, c) => `<div data-sale-sail-company="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${renderDecoration(saleSailCompanyStatusBadge(c))}${c.converted ? badge('In Tiny Tickets', 'dark', 'bi-check-circle') : badge('Isolated in Sale Sail', 'light', 'bi-shield-lock')}</div><div class="small text-body-secondary">${escapeHtml(c.industry || 'Industry not set')}${c.city ? ` · ${escapeHtml(c.city)}` : ''}${c.country ? `, ${escapeHtml(c.country)}` : ''}${c.website ? ` · <a href="${escapeHtml(c.website)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}</div>${c.description ? `<div class="small text-body-secondary">${escapeHtml(c.description)}</div>` : ''}</div>`,
           },
           { field: 'contactCount', title: 'Contacts', sortable: true, width: 110, formatter: (value, c) => `${escapeHtml(String(c.contactCount ?? 0))}` },
           { field: 'source', title: 'Source', sortable: true, formatter: (value, c) => escapeHtml(sourceLabel(c.source)) },
@@ -3029,7 +3026,7 @@ async function renderColdCalling(shell) {
                   <h2 class="h4 mb-1">${escapeHtml(lead.contactName || contact?.name || 'Contact')}</h2>
                   <div class="text-body-secondary">${escapeHtml(lead.jobTitle || contact?.jobTitle || 'Role not set')} · <strong>${escapeHtml(lead.companyName || company?.name || 'Company')}</strong></div>
                 </div>
-                <div class="d-flex flex-wrap gap-1">${badge(titleCase(lead.status), LEAD_STATUS_TONES[lead.status] || 'secondary')} ${badge(titleCase(lead.rating), LEAD_RATING_TONES[lead.rating] || 'secondary')}${lead.campaign ? badge(lead.campaign.name, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}</div>
+                <div class="d-flex flex-wrap gap-1">${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaign ? badge(lead.campaign.name, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}</div>
               </div>
               ${blocked ? '<div class="alert alert-danger py-2 mb-2" role="alert" data-sale-sail-cold-dnc><strong>Do not call.</strong> This lead is flagged do not call and cannot be called from the queue. <a href="#/sale-sail/leads/' + encodeURIComponent(lead.id) + '">Open lead to remove the flag</a>.</div>' : ''}
               <div class="row g-3 small">
@@ -3354,7 +3351,7 @@ async function renderCustomers(shell) {
       columns: [
         { field: 'name', title: 'Contract', sortable: true, formatter: (value, c) => `<div data-sale-sail-tt-contract="${escapeHtml(c.id)}"><span class="fw-semibold">${escapeHtml(c.name || '')}</span> <span class="tt-mono small text-body-secondary">${escapeHtml(c.reference || '')}</span></div>` },
         { field: 'organisationName', title: 'Organisation', sortable: true, formatter: (value, c) => escapeHtml(c.organisationName || '—') },
-        { field: 'status', title: 'Status', sortable: true, formatter: (value, c) => badge(titleCase(c.status || 'draft'), c.status === 'active' ? 'success' : (c.status === 'draft' ? 'info' : 'secondary')) },
+        { field: 'status', title: 'Status', sortable: true, cell: { renderer: 'saleSail.contractStatus' } },
         { field: 'endDate', title: 'Ends', sortable: true, formatter: (value, c) => safeDate(c.endDate) },
       ],
     });
@@ -3412,7 +3409,6 @@ async function renderFollowUps(shell) {
   const itemHtml = (item) => {
     const isOpp = item.kind === 'opportunity_close' || item.opportunityId;
     const kindLabel = item.kind === 'callback' ? 'Callback' : (item.kind === 'opportunity_close' ? 'Expected close' : actionTypeLabel(item.actionType || 'follow_up'));
-    const tone = item.overdue ? 'warning' : (item.kind === 'callback' ? 'warning' : (item.kind === 'opportunity_close' ? 'info' : 'primary'));
     const href = isOpp ? `#/sale-sail/opportunities/${encodeURIComponent(item.opportunityId)}` : `#/sale-sail/leads/${encodeURIComponent(item.leadId)}`;
     return `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2" data-sale-sail-follow-up="${escapeHtml(item.leadId || item.opportunityId || '')}">
       <div class="min-w-0">
@@ -3420,7 +3416,7 @@ async function renderFollowUps(shell) {
         <div class="small text-body-secondary">${escapeHtml(item.name || kindLabel)}${item.kind === 'opportunity_close' ? ` · ${escapeHtml(titleCase(item.stage || ''))}` : ''}${item.overdue ? ' · overdue' : ''}</div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
-        ${badge(item.overdue ? `${kindLabel} overdue` : kindLabel, tone, 'bi-clock')}
+        ${renderDecoration(saleSailFollowUpBadge(item, kindLabel))}
         <span class="small text-body-secondary">${item.kind === 'opportunity_close' ? safeDate(item.at) : safeDate(item.at, true)}</span>
       </div>
     </div>`;
@@ -3472,7 +3468,7 @@ async function renderReports(shell, ctx = {}) {
       return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' · ') : '—';
     };
     const stages = (reports.pipeline || []).map((row) => `<tr>
-      <td>${badge(titleCase(row.stage), STAGE_TONES[row.stage] || 'secondary')}</td><td class="text-end">${escapeHtml(String(row.count))}</td><td class="text-end">${reportValueList(row.byCurrency, 'value')}</td><td class="text-end">${reportValueList(row.byCurrency, 'weighted')}</td>
+      <td>${renderDecoration(saleSailStageBadge(row))}</td><td class="text-end">${escapeHtml(String(row.count))}</td><td class="text-end">${reportValueList(row.byCurrency, 'value')}</td><td class="text-end">${reportValueList(row.byCurrency, 'weighted')}</td>
     </tr>`).join('');
     const forecastRows = (reports.forecast || []).map((row) => `<tr>
       <td>${row.month === 'unscheduled' ? '<span class="text-body-secondary">Unscheduled</span>' : escapeHtml(row.month)}</td>

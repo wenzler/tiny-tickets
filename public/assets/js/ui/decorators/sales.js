@@ -40,3 +40,53 @@ export function saleSailOfferStatusBadge(row) {
     icon: 'bi-file-earmark-text',
   });
 }
+
+export const SALE_SAIL_STAGE_IDS = Object.keys(STAGE_TONES);
+
+const MAIL_STATUS_TONES = { draft: 'secondary', queued: 'warning', leased: 'info', sent: 'success', failed: 'danger', received: 'primary' };
+const MAIL_STATUS_ICONS = { draft: 'bi-pencil', queued: 'bi-hourglass-split', leased: 'bi-send', sent: 'bi-check2-circle', failed: 'bi-exclamation-octagon', received: 'bi-inbox' };
+
+export function saleSailMailStatusBadge(status, labelOverride = null) {
+  const key = String(status || 'draft');
+  return badgeDescriptor({
+    label: labelOverride || humanize(key),
+    tone: MAIL_STATUS_TONES[key] || 'secondary',
+    icon: MAIL_STATUS_ICONS[key] || 'bi-envelope',
+  });
+}
+
+export function saleSailOfferMailBadge(mailStatus) {
+  const status = String(mailStatus || 'queued');
+  const label = status === 'sent' ? 'Email sent' : (status === 'failed' ? 'Email failed' : 'Email queued');
+  const tone = status === 'sent' ? 'success' : (status === 'failed' ? 'danger' : 'warning');
+  return badgeDescriptor({ label, tone, icon: status === 'sent' ? 'bi-envelope-check' : (status === 'failed' ? 'bi-envelope-exclamation' : 'bi-envelope') });
+}
+
+export function saleSailCompanyStatusBadge(row) {
+  const status = String(row?.status || 'active');
+  return badgeDescriptor({
+    label: row?.statusLabel || humanize(status),
+    tone: status === 'active' ? 'success' : (status === 'prospect' ? 'info' : 'secondary'),
+    icon: null,
+  });
+}
+
+export function saleSailContractStatusBadge(row) {
+  const status = String(row?.status || 'draft');
+  return badgeDescriptor({
+    label: row?.statusLabel || humanize(status),
+    tone: status === 'active' ? 'success' : (status === 'draft' ? 'info' : 'secondary'),
+    icon: null,
+  });
+}
+
+export function saleSailFollowUpBadge(item, kindLabel) {
+  const overdue = Boolean(item?.overdue);
+  const kind = item?.kind;
+  const tone = overdue ? 'warning' : (kind === 'callback' ? 'warning' : (kind === 'opportunity_close' ? 'info' : 'primary'));
+  return badgeDescriptor({
+    label: overdue ? `${kindLabel} overdue` : kindLabel,
+    tone,
+    icon: 'bi-clock',
+  });
+}

@@ -18,11 +18,6 @@ const TABS = [
   { id: 'contracts', label: 'Contracts', icon: 'bi-file-earmark-text' },
 ];
 
-function statusBadge(status) {
-  const tone = status === 'active' ? 'success' : status === 'draft' ? 'info' : status === 'expired' ? 'warning' : 'secondary';
-  return badge(status, tone, status === 'active' ? 'bi-check-circle' : 'bi-dash-circle');
-}
-
 function orgValues(org) {
   return {
     name: org?.name || '', code: org?.code || '', status: org?.status || 'active',
@@ -121,7 +116,7 @@ export async function renderCustomersPage(navCtx) {
       },
       {
         field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
-        formatter: (value, o) => statusBadge(o.status),
+        cell: { renderer: 'customer.status' },
       },
     ];
     if (canManageCustomers) {
@@ -232,7 +227,7 @@ export async function renderCustomersPage(navCtx) {
       },
       {
         field: 'status', title: 'Status', sortable: true, class: 'tt-col-status', width: 120,
-        formatter: (value, c) => statusBadge(c.status),
+        cell: { renderer: 'customer.status' },
       },
     ];
     if (canManageContracts) {

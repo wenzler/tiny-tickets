@@ -11,29 +11,14 @@ import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { renderStatCard } from '../ui/components.js';
+import {
+  improvementPirStatusBadge as statusBadge,
+  improvementScoreBadge as scoreBadge,
+} from '../ui/decorators/improvement.js';
 
-function scoreBadge(score) {
-  if (!score) return badge('No score', 'secondary', 'bi-dash');
-  const tone = score >= 4 ? 'success' : score === 3 ? 'warning' : 'danger';
-  return badge(`${score} / 5`, tone, 'bi-star-fill');
-}
-
-function statusBadge(status) {
-  const map = { draft: ['secondary', 'bi-pencil'], in_review: ['info', 'bi-eye'], published: ['success', 'bi-check-circle'], closed: ['secondary', 'bi-archive'] };
-  const [tone, icon] = map[status] || ['secondary', 'bi-question'];
-  return badge(status.replace('_', ' '), tone, icon);
-}
-
-function actionStatusBadge(status) {
-  const map = { open: ['warning', 'bi-circle'], in_progress: ['info', 'bi-arrow-repeat'], done: ['success', 'bi-check-circle-fill'], cancelled: ['secondary', 'bi-slash-circle'] };
-  const [tone, icon] = map[status] || ['secondary', 'bi-question'];
-  return badge(status.replace('_', ' '), tone, icon);
-}
-
-function priorityBadge(priority) {
-  const tone = priority === 'high' ? 'danger' : priority === 'low' ? 'secondary' : 'warning';
-  return badge(priority, tone, 'bi-flag');
-}
+function renderScore(score) { return renderDecoration(scoreBadge(score)); }
 
 function sourceLabel(source) {
   const map = { pir: 'Post-incident review', problem: 'Problem / known error', feedback: 'Customer feedback', change_failure: 'Failed change', release_failure: 'Failed / rolled-back release', audit: 'Audit finding', other: 'Other' };
@@ -56,10 +41,6 @@ export async function renderImprovementPage(navCtx) {
   let pirs = [];
   let actionsData = { items: [], summary: {} };
 
-  function statCard(tone, icon, label, value, hint) {
-    return `<div class="col-6 col-xl-3"><div class="tt-card tt-stat-card tt-stat-${tone}"><div class="tt-stat-top"><span class="tt-stat-label">${escapeHtml(label)}</span><span class="tt-stat-icon"><i class="bi ${icon}" aria-hidden="true"></i></span></div><div class="tt-stat-value">${escapeHtml(String(value))}</div><div class="tt-stat-hint">${escapeHtml(hint)}</div></div></div>`;
-  }
-
   function render() {
     const fs = feedbackData.summary || {};
     const as = actionsData.summary || {};
@@ -72,10 +53,10 @@ export async function renderImprovementPage(navCtx) {
     shell.contentEl.innerHTML = `${reportsTreeHtml('improvement')}
 
       <div class="row g-3 mb-4">
-        ${statCard(fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', 'bi-star-fill', 'CSAT average', fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', `${fs.responses || 0} response${fs.responses === 1 ? '' : 's'} · ${fs.pending || 0} awaiting`)}
-        ${statCard('primary', 'bi-emoji-smile', 'Satisfaction', fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', 'Scores of 4 or 5')}
-        ${statCard('warning', 'bi-journal-text', 'PIRs', pirs.length, `${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length} open review${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length === 1 ? '' : 's'}`)}
-        ${statCard(as.overdue > 0 ? 'danger' : 'success', 'bi-clipboard2-check', 'Improvement actions', as.total || 0, `${as.open || 0} open · ${as.inProgress || 0} in progress · ${as.overdue || 0} overdue`)}
+        ${renderStatCard({ tone: fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', icon: 'bi-star-fill', label: 'CSAT average', value: fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', hint: `${fs.responses || 0} response${fs.responses === 1 ? '' : 's'} · ${fs.pending || 0} awaiting`, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'primary', icon: 'bi-emoji-smile', label: 'Satisfaction', value: fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', hint: 'Scores of 4 or 5', columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'warning', icon: 'bi-journal-text', label: 'PIRs', value: pirs.length, hint: `${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length} open review${pirs.filter((p) => p.status === 'draft' || p.status === 'in_review').length === 1 ? '' : 's'}`, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: as.overdue > 0 ? 'danger' : 'success', icon: 'bi-clipboard2-check', label: 'Improvement actions', value: as.total || 0, hint: `${as.open || 0} open · ${as.inProgress || 0} in progress · ${as.overdue || 0} overdue`, columnClass: 'col-6 col-xl-3' })}
       </div>
 
       <div class="row g-4">
@@ -92,7 +73,7 @@ export async function renderImprovementPage(navCtx) {
                 <div class="border-bottom py-2" data-feedback-id="${escapeHtml(f.id)}">
                   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-2">
-                      ${scoreBadge(f.score)}
+                      ${renderScore(f.score)}
                       <a class="fw-semibold small" href="#/tickets/${encodeURIComponent(f.ticketId)}">${escapeHtml(f.ticketNumber || 'Incident')}</a>
                       ${f.resolved === true ? badge('Resolved first time', 'success', 'bi-check-circle') : f.resolved === false ? badge('Not fully resolved', 'warning', 'bi-arrow-counterclockwise') : ''}
                     </div>
@@ -120,7 +101,7 @@ export async function renderImprovementPage(navCtx) {
                 <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 border-bottom py-2" data-pir-id="${escapeHtml(p.id)}">
                   <div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                      ${statusBadge(p.status)}
+                      ${renderDecoration(statusBadge(p.status))}
                       ${p.ticketNumber ? `<a class="tt-mono small" href="#/tickets/${encodeURIComponent(p.ticketId || '')}">${escapeHtml(p.ticketNumber)}</a>` : ''}
                       <span class="fw-semibold small">${escapeHtml(p.title)}</span>
                     </div>
@@ -180,13 +161,13 @@ export async function renderImprovementPage(navCtx) {
             field: 'priority',
             title: 'Priority',
             sortable: true,
-            formatter: (value, a) => priorityBadge(a.priority),
+            cell: { renderer: 'improvement.priority' },
           },
           {
             field: 'status',
             title: 'Status',
             sortable: true,
-            formatter: (value, a) => actionStatusBadge(a.status),
+            cell: { renderer: 'improvement.actionStatus' },
           },
           {
             field: 'dueDate',

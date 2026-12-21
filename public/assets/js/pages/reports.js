@@ -5,6 +5,8 @@ import { escapeHtml, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { severityBadge } from '../ui/decorators/operations.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
@@ -22,8 +24,6 @@ export async function renderReportsPage(navCtx) {
   const services = Array.isArray(r.services) ? r.services : [];
   const findings = Array.isArray(r.vulnerabilities?.findings) ? r.vulnerabilities.findings : [];
   const backlog = r.backlog || {};
-  const sevTone = (sev) => ({ critical: 'danger', high: 'danger', medium: 'warning', low: 'info', unknown: 'secondary' }[sev] || 'secondary');
-  const sevIcon = (sev) => (sev === 'critical' ? 'bi-exclamation-octagon-fill' : sev === 'high' ? 'bi-exclamation-triangle-fill' : sev === 'medium' ? 'bi-exclamation-triangle' : 'bi-info-circle');
   const vulnSummary = (sum) => {
     const c = sum?.bySeverity || {};
     return `<span class="tt-chip me-1"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>${sum?.total || 0} finding${(sum?.total || 0) === 1 ? '' : 's'}</span>` +
@@ -212,7 +212,7 @@ export async function renderReportsPage(navCtx) {
           sortable: true,
           class: 'tt-col-severity',
           width: 170,
-          formatter: (value, row) => badge(`${String(row.severity || '').charAt(0).toUpperCase()}${String(row.severity || '').slice(1)}${row.cvssScore !== null && row.cvssScore !== undefined ? ` - ${Number(row.cvssScore).toFixed(1)}` : ''}`, sevTone(row.severity), sevIcon(row.severity)),
+          formatter: (value, row) => renderDecoration(severityBadge(row.severity, `${String(row.severity || '').charAt(0).toUpperCase()}${String(row.severity || '').slice(1)}${row.cvssScore !== null && row.cvssScore !== undefined ? ` - ${Number(row.cvssScore).toFixed(1)}` : ''}`)),
         },
         {
           field: 'asset',

@@ -7,6 +7,8 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -84,8 +86,8 @@ export async function renderChangeCalendarPage(navCtx) {
         <div class="tt-cal-day-num">${escapeHtml(String(date.getUTCDate()))}</div>
         <div class="tt-cal-day-items">
           ${dayWindows.map((w) => `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(w.typeLabel || w.type)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`).join('')}
-          ${dayReleases.map((r) => `<a class="tt-cal-event tt-cal-release" href="#/releases/${encodeURIComponent(r.id)}" data-cal-release="${escapeHtml(r.id)}" title="${escapeHtml(`${r.reference} · ${r.name} · ${r.plannedStart} → ${r.plannedEnd} UTC · ${r.changeCount} linked change${r.changeCount === 1 ? '' : 's'}`)}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${badge(r.statusLabel || r.status, r.statusColor || 'secondary')} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(String(r.changeCount || 0))} chg</span>${r.hasFreezeConflict ? ' ⚠' : ''}${r.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
-          ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' · ' + c.title)}">${badge(c.statusLabel || c.status, c.statusColor || 'secondary')} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' ⚠' : ''}${c.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
+          ${dayReleases.map((r) => `<a class="tt-cal-event tt-cal-release" href="#/releases/${encodeURIComponent(r.id)}" data-cal-release="${escapeHtml(r.id)}" title="${escapeHtml(`${r.reference} · ${r.name} · ${r.plannedStart} → ${r.plannedEnd} UTC · ${r.changeCount} linked change${r.changeCount === 1 ? '' : 's'}`)}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${renderDecoration(releaseStatusBadge(r))} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(String(r.changeCount || 0))} chg</span>${r.hasFreezeConflict ? ' ⚠' : ''}${r.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
+          ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' · ' + c.title)}">${renderDecoration(changeStatusBadge(c))} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' ⚠' : ''}${c.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
         </div>
       </div>`);
   }
@@ -122,7 +124,7 @@ export async function renderChangeCalendarPage(navCtx) {
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-window-id="${escapeHtml(w.id)}">
             <div>
               <div class="d-flex flex-wrap align-items-center gap-2">
-                ${badge(w.typeLabel || w.type, w.type === 'freeze' ? 'danger' : 'info', w.type === 'freeze' ? 'bi-snow' : 'bi-tools')}
+                ${renderDecoration(changeWindowTypeBadge(w.type, w.typeLabel || w.type))}
                 <span class="fw-semibold">${escapeHtml(w.name)}</span>
                 ${w.active === false ? badge('Inactive', 'secondary', 'bi-pause-circle') : ''}
               </div>
@@ -150,7 +152,7 @@ export async function renderChangeCalendarPage(navCtx) {
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-calendar-release-id="${escapeHtml(r.id)}">
             <div>
               <div class="d-flex flex-wrap align-items-center gap-2">
-                ${badge(r.statusLabel || r.status, r.statusColor || 'secondary', r.statusIcon || 'bi-rocket-takeoff')}
+                ${renderDecoration(releaseStatusBadge(r))}
                 <a class="fw-semibold" href="#/releases/${encodeURIComponent(r.id)}"><span class="tt-mono">${escapeHtml(r.reference)}</span> · ${escapeHtml(r.name)}</a>
                 ${r.version ? `<span class="tt-chip">v${escapeHtml(r.version)}</span>` : ''}
                 ${r.hasFreezeConflict ? badge(`${r.freezeCount} freeze conflict${r.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}

@@ -4,6 +4,8 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { loadDrawerNavigation } from '../ui/drawer-common.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
 
 function lineDiff(baseText, nextText) {
   const a = String(baseText || '').replace(/\r\n/g, '\n').split('\n');
@@ -37,19 +39,6 @@ function lineDiff(baseText, nextText) {
   return out;
 }
 
-function statusBadge(status) {
-  const map = {
-    draft: ['Draft', 'secondary', 'bi-pencil'],
-    in_review: ['In review', 'warning', 'bi-hourglass-split'],
-    approved: ['Approved', 'info', 'bi-check2-circle'],
-    published: ['Published', 'success', 'bi-globe2'],
-    changes_requested: ['Changes requested', 'danger', 'bi-arrow-counterclockwise'],
-    superseded: ['Superseded', 'secondary', 'bi-archive'],
-  };
-  const [label, color, icon] = map[status] || [String(status || 'draft').replace(/_/g, ' '), 'secondary', 'bi-circle'];
-  return badge(label, color, icon);
-}
-
 export async function renderDrawerHistoryPage(navCtx) {
   const id = navCtx.params.id;
   let data;
@@ -81,7 +70,7 @@ export async function renderDrawerHistoryPage(navCtx) {
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-revisions-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Revisions <span class="tt-chip">${escapeHtml(String(revisions.length))}</span></h2><p class="tt-card-subtitle">Every save is an immutable snapshot.</p></div></div>
           <div class="tt-card-body">
             <div class="tt-drawer-revision-list">${revisions.length ? revisions.map((rev) => `<div class="tt-drawer-revision-item${rev.id === currentId ? ' is-current' : ''}" data-revision-id="${escapeHtml(rev.id)}" data-revision-status="${escapeHtml(rev.status || 'draft')}">
-              <div class="d-flex flex-wrap justify-content-between gap-2 mb-1"><strong>r${escapeHtml(String(rev.revisionNumber))}</strong><span class="d-flex flex-wrap gap-1">${statusBadge(rev.status)}${rev.isPublished ? badge('Published version', 'success', 'bi-globe2') : ''}${rev.isCurrent && !rev.isPublished ? badge('Latest draft', 'secondary', 'bi-pencil') : ''}</span></div>
+              <div class="d-flex flex-wrap justify-content-between gap-2 mb-1"><strong>r${escapeHtml(String(rev.revisionNumber))}</strong><span class="d-flex flex-wrap gap-1">${renderDecoration(drawerWorkflowStatusBadge(rev.status))}${rev.isPublished ? badge('Published version', 'success', 'bi-globe2') : ''}${rev.isCurrent && !rev.isPublished ? badge('Latest draft', 'secondary', 'bi-pencil') : ''}</span></div>
               <div class="small text-body-secondary">${escapeHtml(rev.authorName || 'Unknown')} · ${escapeHtml(String(rev.createdAt || '').slice(0, 16).replace('T', ' '))} UTC</div>
               ${rev.message ? `<div class="small mt-1">${escapeHtml(rev.message)}</div>` : ''}
               ${rev.approval ? `<div class="small mt-1"><i class="bi bi-patch-check me-1" aria-hidden="true"></i>Approved by ${escapeHtml(rev.approval.byName || 'Unknown')}${rev.approval.selfApproved ? ' (self-approved)' : ''}${rev.approval.note ? ` — ${escapeHtml(rev.approval.note)}` : ''}</div>` : ''}

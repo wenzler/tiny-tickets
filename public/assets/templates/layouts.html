@@ -1,36 +1,22 @@
+<!-- Page-type layout skeletons. Markers are interpreted by ui/view.js. -->
 <template id="tt-page-layout">
-  <div class="tt-page" data-tt-class="pageClass">
-    <header class="tt-page-head" data-tt-if="hasHeader">
+  <div class="tt-page-chrome">
+    <div class="tt-page-head">
       <div class="min-w-0">
-        <h1 class="tt-page-title" data-tt-text="title"></h1>
-        <p class="tt-page-subtitle" data-tt-if="subtitle" data-tt-text="subtitle"></p>
+        <h1 class="tt-page-title" data-page-title data-tt-text="title"></h1>
+        <p class="tt-page-subtitle" data-page-subtitle data-tt-text="subtitle"></p>
       </div>
-      <div class="tt-page-actions" data-tt-if="actions" data-tt-slot="actions"></div>
-    </header>
-    <div class="tt-filter-bar-wrap" data-tt-if="filters" data-tt-slot="filters"></div>
-    <main class="tt-page-main" data-tt-slot="content"></main>
-    <aside class="tt-page-aside" data-tt-if="aside" data-tt-slot="aside"></aside>
-  </div>
-</template>
-
-<template id="tt-plugin-layout">
-  <div class="tt-plugin-page" data-tt-class="pageClass">
-    <header class="tt-page-head" data-tt-if="hasHeader">
-      <div class="min-w-0">
-        <h1 class="tt-page-title" data-tt-text="title"></h1>
-        <p class="tt-page-subtitle" data-tt-if="subtitle" data-tt-text="subtitle"></p>
-      </div>
-      <div class="tt-page-actions" data-tt-if="actions" data-tt-slot="actions"></div>
-    </header>
-    <div data-tt-slot="breadcrumb"></div>
-    <main data-tt-slot="content"></main>
+      <div class="tt-page-actions" data-page-actions data-tt-slot="actions"></div>
+    </div>
+    <div class="tt-page-body" data-page-body data-tt-slot="content"></div>
   </div>
 </template>
 
 <template id="tt-public-layout">
   <div class="tt-public">
-    <header class="tt-public-top" data-tt-if="hasTop" data-tt-slot="top"></header>
+    <div class="tt-public-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+    <header class="tt-public-top" data-tt-slot="top"></header>
     <main class="tt-public-main" data-tt-slot="content"></main>
-    <footer class="tt-public-foot" data-tt-if="footer" data-tt-slot="footer"></footer>
+    <footer class="tt-public-foot" data-tt-slot="footer"></footer>
   </div>
 </template>

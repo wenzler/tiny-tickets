@@ -9,17 +9,11 @@ import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { priorityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
 
-const SEVERITY_TONE = { high: 'danger', critical: 'danger', medium: 'warning', low: 'info' };
-const CRITICALITY_TONE = { critical: 'danger', high: 'warning', medium: 'info', low: 'secondary' };
-const STATUS_TONE = {
-  new: 'info', assigned: 'info', in_progress: 'primary', on_hold: 'warning', resolved: 'success', closed: 'secondary', cancelled: 'secondary',
-  draft: 'secondary', submitted: 'info', approved: 'success', rejected: 'danger', completed: 'success', failed: 'danger',
-  identified: 'info', known_error: 'warning', fulfilled: 'success', archived: 'secondary',
-};
 function label(v) { return String(v || '').replace(/_/g, ' '); }
 function text(v, fallback = '—') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
-function statusBadge(status, map = STATUS_TONE) { return badge(label(status) || 'unknown', map[status] || 'secondary', 'bi-circle'); }
 function hrefFor(type, id) {
   if (type === 'incidents') return `#/tickets/${encodeURIComponent(id)}`;
   if (type === 'changes') return `#/changes/${encodeURIComponent(id)}`;
@@ -74,7 +68,7 @@ export async function renderOperationsPage(navCtx) {
           <section class="tt-card mb-4" data-ops-risks>
             <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Top risks across services (${risks.length})</h2><p class="tt-card-subtitle">Derived from CMDB deadlines/compliance, vulnerabilities, KCS gaps, major incidents and open SLA breaches.</p></div></div>
             <div class="tt-card-body">
-              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${badge(label(r.severity), SEVERITY_TONE[r.severity] || 'secondary', 'bi-flag')} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No service risks detected in your visible scope.</span>'}
+              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No service risks detected in your visible scope.</span>'}
             </div>
           </section>
 
@@ -118,7 +112,7 @@ export async function renderOperationsPage(navCtx) {
           <section class="tt-card mb-4" data-ops-changes>
             <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>Active change pipeline (${changes.length})</h2></div>
             <div class="tt-card-body">
-              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${statusBadge(c.status)} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No active changes linked to visible services.</span>'}
+              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No active changes linked to visible services.</span>'}
             </div>
           </section>
         </div>
@@ -145,7 +139,7 @@ export async function renderOperationsPage(navCtx) {
           field: 'priority',
           title: 'Priority',
           sortable: true,
-          formatter: (value, t) => `<div>${badge(label(t.priority || 'medium'), t.priority === 'critical' ? 'danger' : t.priority === 'high' ? 'warning' : 'secondary', 'bi-flag')}</div><div class="mt-1">${statusBadge(t.status)}</div>`,
+          formatter: (value, t) => `<div>${renderDecoration(priorityBadge(t.priority || 'medium'))}</div><div class="mt-1">${renderDecoration(workflowStatusBadge(t.status))}</div>`,
         },
         {
           field: 'groupName',

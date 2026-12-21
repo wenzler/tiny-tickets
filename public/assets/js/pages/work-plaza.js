@@ -11,9 +11,12 @@ import { openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDateTime, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderWorkPlazaSidebar } from '../ui/plugin-sidebar.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { workPlazaRequestStatusBadge } from '../ui/decorators/work-plaza.js';
+import { incidentPriorityBadge, incidentStatusBadge } from '../ui/decorators/incidents.js';
+import { workflowStatusBadge } from '../ui/decorators/operations.js';
 
 const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
-const REQUEST_STATUS_TONES = { new: 'warning', approved: 'info', in_progress: 'warning', fulfilled: 'success', rejected: 'danger', cancelled: 'secondary' };
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
 
 function humanizeKey(key) {
@@ -28,10 +31,6 @@ function formatValue(value) {
     return Object.entries(value).map(([k, v]) => `${humanizeKey(k)}: ${formatValue(v)}`).join(' - ');
   }
   return String(value);
-}
-
-function statusTone(status) {
-  return REQUEST_STATUS_TONES[status] || 'primary';
 }
 
 function pricingLines(item) {
@@ -93,7 +92,7 @@ function requestCardHtml(r) {
         <div class="min-w-0">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="tt-ticket-number">${escapeHtml(r.reference)}</span>
-            ${badge(r.statusLabel || r.status, statusTone(r.status), 'bi-cart-check')}
+            ${renderDecoration(workPlazaRequestStatusBadge(r))}
             ${r.approvalPending ? badge('Awaiting manager approval', 'warning', 'bi-hourglass-split') : ''}
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(r.title)}</h2>
@@ -113,8 +112,8 @@ function incidentCardHtml(i) {
         <div class="min-w-0">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="tt-ticket-number">${escapeHtml(i.number)}</span>
-            ${badge(i.statusLabel || i.status, 'info', i.statusIcon || 'bi-ticket')}
-            ${badge(i.priorityLabel || i.priority || '', 'secondary', 'bi-flag')}
+            ${renderDecoration(incidentStatusBadge(i))}
+            ${renderDecoration(incidentPriorityBadge(i))}
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(i.title)}</h2>
           <div class="small text-body-secondary">${escapeHtml(i.categoryLabel || '')} · Updated ${escapeHtml(formatDateTime(i.updatedAt, store.timezone()))}${i.expectedResolutionAt ? ` · Expected resolution ${escapeHtml(formatDateTime(i.expectedResolutionAt, store.timezone()))}` : ''}</div>
@@ -389,7 +388,7 @@ export async function renderWorkPlazaPage(navCtx) {
           <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
             <div class="min-w-0">
               <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                ${badge(approval.statusLabel || approval.status || 'Pending', 'warning', 'bi-hourglass-split')}
+                ${renderDecoration(workflowStatusBadge(approval.status || 'pending', { label: approval.statusLabel || approval.status || 'Pending', tone: 'warning', icon: 'bi-hourglass-split' }))}
                 <span class="tt-ticket-number">${escapeHtml(request.reference || approval.parentId || '')}</span>
                 <span class="small text-body-secondary">${escapeHtml(approval.chainName || 'Service request approval')}</span>
               </div>
@@ -464,7 +463,7 @@ export async function renderWorkPlazaPage(navCtx) {
       title: `${request.reference} — ${request.title}`,
       size: 'modal-lg',
       scrollable: true,
-      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${badge(request.statusLabel || request.status, statusTone(request.status), 'bi-cart-check')}${request.approvalPending ? badge('Awaiting manager approval', 'warning', 'bi-hourglass-split') : ''}</div>
+      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(workPlazaRequestStatusBadge(request))}${request.approvalPending ? badge('Awaiting manager approval', 'warning', 'bi-hourglass-split') : ''}</div>
         <p>${escapeHtml(request.description || '')}</p>
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Offering</dt><dd>${escapeHtml(request.catalogueItemName || 'Service request')}</dd></div>
@@ -533,7 +532,7 @@ export async function renderWorkPlazaPage(navCtx) {
       title: `${incident.number} — ${incident.title}`,
       size: 'modal-lg',
       scrollable: true,
-      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${badge(incident.statusLabel || incident.status, 'info', incident.statusIcon || 'bi-ticket')}${badge(incident.priorityLabel || incident.priority || '', 'secondary', 'bi-flag')}</div>
+      bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(incidentStatusBadge(incident))}${renderDecoration(incidentPriorityBadge(incident))}</div>
         <p>${escapeHtml(incident.description || '')}</p>
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(incident.statusLabel || incident.status)}</dd></div>

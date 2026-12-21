@@ -10,22 +10,13 @@ import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
-  projectHeaderHtml, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
+  projectHeaderHtml, projectTypeBadge, progressBarHtml, formatMoney, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 import { openProjectAccessModal } from '../ui/project-access-modal.js';
+import { renderStatCard, infoRow as detailRow } from '../ui/components.js';
 
-function statCard(label, value, hint, tone, iconName) {
-  return `<div class="tt-stat-card tt-stat-${tone}">
-    <div class="tt-stat-top"><span class="tt-stat-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span><span class="tt-stat-label">${escapeHtml(label)}</span></div>
-    <div class="tt-stat-value">${escapeHtml(String(value))}</div>
-    <div class="tt-stat-hint">${escapeHtml(hint)}</div>
-  </div>`;
-}
 
-function detailRow(label, value) {
-  return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
-}
 
 function projectFormValues(project) {
   return {
@@ -230,10 +221,10 @@ export async function renderProjectOverviewPage(navCtx) {
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
     ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only. Restore it to create or move work.</div>' : ''}
     <div class="tt-pm-stat-grid mb-4">
-      ${statCard('Work items', stats.total ?? 0, `${stats.done ?? 0} done - ${stats.inProgress ?? 0} in progress`, 'primary', 'bi-list-check')}
-      ${statCard('Delivery progress', `${stats.progress ?? 0}%`, stats.pointsTotal ? `${stats.pointsDone ?? 0}/${stats.pointsTotal} story points` : 'Based on completed items', 'success', 'bi-graph-up-arrow')}
-      ${statCard('Forecast cost', formatMoney(forecast.forecastCost, forecast.currency), `${formatHours(forecast.totalHours)} total - ${formatHours(forecast.remainingHours)} remaining`, 'warning', 'bi-cash-coin')}
-      ${statCard('Active sprint', active ? active.name : 'None', active ? `${active.itemCount ?? 0} items - ${active.doneCount ?? 0} done` : (project.type === 'scrum' ? 'Start a sprint in planning' : 'Sprint cadence not used'), 'primary', 'bi-lightning-charge')}
+      ${renderStatCard({ label: 'Work items', value: stats.total ?? 0, hint: `${stats.done ?? 0} done - ${stats.inProgress ?? 0} in progress`, tone: 'primary', icon: 'bi-list-check' })}
+      ${renderStatCard({ label: 'Delivery progress', value: `${stats.progress ?? 0}%`, hint: stats.pointsTotal ? `${stats.pointsDone ?? 0}/${stats.pointsTotal} story points` : 'Based on completed items', tone: 'success', icon: 'bi-graph-up-arrow' })}
+      ${renderStatCard({ label: 'Forecast cost', value: formatMoney(forecast.forecastCost, forecast.currency), hint: `${formatHours(forecast.totalHours)} total - ${formatHours(forecast.remainingHours)} remaining`, tone: 'warning', icon: 'bi-cash-coin' })}
+      ${renderStatCard({ label: 'Active sprint', value: active ? active.name : 'None', hint: active ? `${active.itemCount ?? 0} items - ${active.doneCount ?? 0} done` : (project.type === 'scrum' ? 'Start a sprint in planning' : 'Sprint cadence not used'), tone: 'primary', icon: 'bi-lightning-charge' })}
     </div>
     <div class="row g-4">
       <div class="col-xl-8">
@@ -292,7 +283,7 @@ export async function renderProjectOverviewPage(navCtx) {
           <div class="tt-card-body">
             <dl class="tt-info-list">
               ${detailRow('Key', `<span class="tt-mono">${escapeHtml(project.key)}</span>`)}
-              ${detailRow('Methodology', `${projectStatusBadgeInline(project)}`)}
+              ${detailRow('Methodology', `${projectTypeBadge(project)}`)}
               ${detailRow('Lead', project.leadName ? escapeHtml(project.leadName) : 'Unassigned')}
               ${detailRow('Start', escapeHtml(formatDate(project.startDate)))}
               ${detailRow('Target', escapeHtml(formatDate(project.targetDate)))}
@@ -308,9 +299,6 @@ export async function renderProjectOverviewPage(navCtx) {
       </div>
     </div>`;
 
-  function projectStatusBadgeInline(p) {
-    return badge(p.typeLabel || p.type, p.typeColor || 'primary', p.typeIcon || 'bi-kanban');
-  }
 
   const insightsState = { from: isoDay(-30), to: isoDay(0), interval: 'day' };
   async function loadProjectInsights() {

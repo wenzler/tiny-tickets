@@ -1,5 +1,7 @@
 /** Doc Drawer home: drawer (space) portfolio and creation actions. */
 import { dataSource } from '../data/index.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { drawerConnectorTypeBadge } from '../ui/decorators/drawer.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -121,11 +123,7 @@ function openConnectorManager() {
   let testResult = null;
   let busy = false;
 
-  const typeBadge = (type) => {
-    const map = { jira: ['Jira', 'primary', 'bi-kanban'], http_json: ['HTTP JSON', 'info', 'bi-braces'], html: ['HTML', 'secondary', 'bi-code-slash'] };
-    const [label, color, icon] = map[type] || [String(type || 'connector'), 'secondary', 'bi-plug'];
-    return badge(label, color, icon);
-  };
+  const typeBadge = (type) => renderDecoration(drawerConnectorTypeBadge(type));
 
   const formHtml = (connector = null) => {
     const operations = connector?.operations?.length ? JSON.stringify(connector.operations, null, 2) : (connector?.type === 'jira' ? '' : '[\n  {\n    "id": "items",\n    "label": "List items",\n    "method": "GET",\n    "path": "/api/items",\n    "query": {"q": "{{q}}", "limit": "{{limit}}"},\n    "dataPath": "items",\n    "columns": [{"key": "id", "label": "ID"}, {"key": "name", "label": "Name"}],\n    "requiredParams": []\n  }\n]');
