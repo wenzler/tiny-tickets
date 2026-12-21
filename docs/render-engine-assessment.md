@@ -32,7 +32,7 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the cleanup/design-system commits thr
   - raw `tt-card-head`/`tt-card-title` pairs: 0 (all migrated to `renderCardHead`)
   - table `formatter:` callbacks: 142 across 22 pages (common mono/muted/textMain/booleanBadge/chip/codePill/mainSub/text cells migrated to declarative `cell` renderers)
 - Shell chrome/sidebar/topbar remain JS template literals; only the page header/body and public layout shells use templates. Plugin sidebars are still string builders.
-- Large pages remain (`sale-sail.js` 1,320 lines; `drawer-common.js` 708; `drawer-page.js` 630), while ticket-detail, Work Plaza, platform administration and Sale Sail helpers/modals/cold-calling/lead widgets were split into feature modules.
+- Large pages have been split into feature/widget modules: `sale-sail.js` 1,320 lines (with widgets/cold-calling/lead modules), `drawer-page.js` 537 (manifest helpers extracted), `drawer-common.js` 360 + `drawer-modals.js` 359 + `drawer-utils.js`, plus earlier ticket-detail/Work Plaza/platform admin widgets. Remaining large page is mainly the Sale Sail route shell.
 
 ### i18n
 - 2,450 keys cover shell chrome/navigation/theme/locale labels, static decorator labels, mapped core ITSM metadata descriptors, keyed config metadata lists/option-list base entries/subcategories, Sale Sail source/action/status/offer-type codes, timeline event titles/sentences, API error codes and common validation field codes, the visual request-form editor, all 55 form descriptors (1,381 keys), and login/not-found/groups/tickets/problems/problem-detail/releases/changes/knowledge/routing/support-queue/notification page copy. All meaningful form metadata has `de`/`ru` translations; remaining same-as-English values are technical identifiers, sample data or legitimate cognates. Remaining bespoke page prose, Sale Sail checklist/template prose, Work Plaza/Doc Drawer tenant-facing labels, uncommon validation prose and unknown/legacy timeline/email message prose are still English.
@@ -73,5 +73,5 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the cleanup/design-system commits thr
 
 1. **Page prose and remaining dynamic keys**: key remaining bespoke page prose, Sale Sail checklist/template prose and Work Plaza/Doc Drawer tenant-facing labels; extend validation field rules for less common server messages; strengthen dynamic-key checks for decorators.
 2. **Continue controller/primitives rollout**: migrate remaining standard CRUD/list pages to `list-screen`/descriptors or `detail-screen`/`form-screen`; migrate composite table cells into shared `ui/cells` components; convert hidden JS error containers to shared slots.
-4. **Split remaining large workspaces**: break up `sale-sail.js` feature modules, `drawer-page.js` and `drawer-common.js` into components/controllers.
+4. **Split remaining large workspaces**: break up the remaining `sale-sail.js` route renderers into feature modules.
 5. **Re-run assessment**: track remaining metrics after the controller/card rollout.

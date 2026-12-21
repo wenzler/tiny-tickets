@@ -1,107 +1,14 @@
 /** Read-only Doc Drawer page view with section indexes and print/PDF support. */
-import { dataSource, apiBaseUrl } from '../data/index.js';
+import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
+import { crumbsHtml, manifestPdfUrl, manifestBundleUrl, fileToBase64, signManifestHash } from '../ui/drawer-manifest-helpers.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-
-function crumbsHtml(data) {
-  const { node, drawer } = data;
-  const parts = [`<a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a>`, `<a href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.key)} · ${escapeHtml(drawer.name)}</a>`];
-  for (const crumb of node.breadcrumbs || []) {
-    parts.push(crumb.type === 'page'
-      ? `<a href="#/drawer/pages/${encodeURIComponent(crumb.id)}">${escapeHtml(crumb.title)}</a>`
-      : `<span>${escapeHtml(crumb.title)}</span>`);
-  }
-  parts.push(`<span>${escapeHtml(node.title)}</span>`);
-  return `<div class="tt-breadcrumb">${parts.join('<span aria-hidden="true">/</span>')}</div>`;
-}
-
-function manifestPdfUrl(id, download = false) {
-  return `${apiBaseUrl()}/drawer/manifests/${encodeURIComponent(id)}/pdf${download ? '?download=1' : ''}`;
-}
-
-function manifestBundleUrl(id) {
-  return `${apiBaseUrl()}/drawer/manifests/${encodeURIComponent(id)}/bundle`;
-}
-
-function bytesToBase64(bytes) {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-function arrayBufferToBase64(buffer) {
-  return bytesToBase64(new Uint8Array(buffer));
-}
-
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Unable to read the selected PDF file.'));
-    reader.onload = () => {
-      const value = String(reader.result || '');
-      const comma = value.indexOf(',');
-      resolve(comma >= 0 ? value.slice(comma + 1) : value);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function base64UrlToBytes(value) {
-  const normalized = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-async function getOrCreateSigningKey() {
-  const subtle = globalThis.crypto?.subtle || window.crypto?.subtle;
-  if (!subtle) throw new Error('Browser cryptography (Web Crypto) is unavailable in this browser.');
-  const storageKey = 'tt.drawer.signingKey';
-  let stored = null;
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (raw) stored = JSON.parse(raw);
-  } catch (error) {
-    stored = null;
-  }
-  if (stored?.privateJwk && stored?.publicJwk) {
-    const privateKey = await subtle.importKey('jwk', stored.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-    return { subtle, privateKey, publicJwk: stored.publicJwk, label: stored.label || 'Browser signing key' };
-  }
-  const pair = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const privateJwk = await subtle.exportKey('jwk', pair.privateKey);
-  const publicJwk = await subtle.exportKey('jwk', pair.publicKey);
-  const key = { privateJwk, publicJwk, label: 'Browser signing key' };
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(key));
-  } catch (error) {
-    // Signing still works for this page load even if storage is unavailable.
-  }
-  return { subtle, privateKey: pair.privateKey, publicJwk, label: key.label };
-}
-
-async function signManifestHash(manifestHash) {
-  const signer = await getOrCreateSigningKey();
-  const bytes = new TextEncoder().encode(String(manifestHash || ''));
-  const signature = await signer.subtle.sign({ name: 'ECDSA', hash: { name: 'SHA-256' } }, signer.privateKey, bytes);
-  return {
-    algorithm: 'ES256',
-    signatureBase64: arrayBufferToBase64(signature),
-    publicKeyJwk: signer.publicJwk,
-    keyLabel: signer.label,
-  };
-}
 
 export async function renderDrawerPagePage(navCtx) {
   const id = navCtx.params.id;
