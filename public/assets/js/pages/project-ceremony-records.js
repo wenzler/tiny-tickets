@@ -119,25 +119,21 @@ function artifactHtml(record) {
   </div>`).join('');
 
   return `<section class="tt-card mb-4" data-artifact-record="${escapeHtml(record.id || '')}">
-      <div class="tt-card-head">
-        <div>
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <h2 class="tt-card-title mb-0"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || 'Ceremony record'))}</h2>
-            ${badge('Recorded artifact', 'success', 'bi-lock')}
-          </div>
-          <p class="tt-card-subtitle mb-1">${record.ceremonyDescription ? escapeHtml(record.ceremonyDescription) : 'Read-only record of a completed ceremony session.'}</p>
+      ${renderCardHead({
+        titleHtml: `<i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || 'Ceremony record'))}`,
+        subtitleHtml: escapeHtml(record.ceremonyDescription ? record.ceremonyDescription : 'Read-only record of a completed ceremony session.'),
+        extraHtml: `<div class="d-flex flex-wrap align-items-center gap-2 mb-1">${badge('Recorded artifact', 'success', 'bi-lock')}</div>
           <div class="tt-record-meta">
             ${record.sprintName || record.contextId ? `<span><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(record.sprintName || record.contextId)}</span>` : ''}
             <span><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Completed ${escapeHtml(formatShortDateTimeUtc(record.completedAt))}</span>
             <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(record.facilitatorName || 'Facilitator not recorded')}</span>
-          </div>
-        </div>
-        <div class="d-flex flex-wrap gap-2 tt-record-actions">
+          </div>`,
+        actionsHtml: `<div class="d-flex flex-wrap gap-2 tt-record-actions">
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="print-record"><i class="bi bi-printer me-1" aria-hidden="true"></i>Print</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="export-record-json"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>JSON</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="export-record-md"><i class="bi bi-filetype-md me-1" aria-hidden="true"></i>Markdown</button>
-        </div>
-      </div>
+        </div>`,
+      })}
       <div class="tt-card-body">
         <div class="tt-ceremony-summary mb-3">
           <div class="small text-body-secondary text-uppercase mb-1">Summary &amp; documentation</div>

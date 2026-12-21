@@ -66,19 +66,17 @@ export async function renderProjectPlanningPage(navCtx) {
       actionsHtml: canWork ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-remove-from-sprint="${escapeHtml(item.id)}" title="Return to backlog" aria-label="Return ${escapeHtml(item.reference)} to backlog"><i class="bi bi-box-arrow-left" aria-hidden="true"></i><span class="visually-hidden">Return to backlog</span></button>` : '',
     })).join('') : emptyBlock('bi-inbox', 'No committed items yet', 'Pull work from the backlog into this sprint.');
     return `<section class="tt-card tt-pm-sprint-card mb-3" data-sprint-id="${escapeHtml(sprint.id)}">
-      <div class="tt-card-head">
-        <div>
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <h2 class="tt-card-title mb-0">${escapeHtml(sprint.name)}</h2>
+      ${renderCardHead({
+        titleHtml: escapeHtml(sprint.name),
+        subtitleHtml: escapeHtml(sprint.goal ? sprint.goal : 'No sprint goal recorded yet.'),
+        extraHtml: `<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             ${renderDecoration(sprintStatusBadge(sprint))}
             ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(sprint.startDate))} – ${escapeHtml(formatDate(sprint.endDate))}` })}
             ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>Capacity ${escapeHtml(String(sprint.capacityPoints ?? '—'))} pts` })}
           </div>
-          <p class="tt-card-subtitle mb-1">${sprint.goal ? escapeHtml(sprint.goal) : 'No sprint goal recorded yet.'}</p>
-          <div class="small text-body-secondary">${escapeHtml(String(items.length))} item(s) · ${escapeHtml(String(doneCount))} done · committed ${escapeHtml(String(sprint.committedPoints ?? 0))} pts · completed ${escapeHtml(String(sprint.completedPoints ?? 0))} pts</div>
-        </div>
-        <div class="d-flex flex-wrap gap-2">${actions.join(' ')}</div>
-      </div>
+          <div class="small text-body-secondary">${escapeHtml(String(items.length))} item(s) · ${escapeHtml(String(doneCount))} done · committed ${escapeHtml(String(sprint.committedPoints ?? 0))} pts · completed ${escapeHtml(String(sprint.completedPoints ?? 0))} pts</div>`,
+        actionsHtml: actions.join(' '),
+      })}
       <div class="tt-card-body pt-1">
         ${progressBarHtml(sprint.capacityPoints ? Math.min(100, Math.round(((sprint.committedPoints || 0) / sprint.capacityPoints) * 100)) : 0, (sprint.committedPoints || 0) > (sprint.capacityPoints || 0) ? 'warning' : 'primary', 'Sprint commitment against capacity')}
         <div class="tt-pm-sprint-items mt-3">${itemRows}</div>
