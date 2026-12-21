@@ -21,13 +21,6 @@ use TinyTickets\Support\Input;
 final class PirService
 {
     private const STATUSES = ['draft', 'in_review', 'published', 'closed'];
-    private const STATUS_LABELS = [
-        'draft' => 'Draft',
-        'in_review' => 'In review',
-        'published' => 'Published',
-        'closed' => 'Closed',
-    ];
-
     public function __construct(
         private readonly PirRepositoryInterface $repo,
         private readonly TicketRepositoryInterface $tickets,
@@ -185,7 +178,6 @@ final class PirService
     public function toApi(PirDTO $pir, array $users = []): array
     {
         $data = $pir->toArray();
-        $data['statusLabel'] = self::STATUS_LABELS[$pir->status] ?? ucfirst($pir->status);
         $data['facilitatorName'] = $pir->facilitatorId !== null ? ($users[$pir->facilitatorId] ?? null) : null;
         $data['createdByName'] = $users[$pir->createdById] ?? null;
         return $data;

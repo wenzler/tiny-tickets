@@ -16,15 +16,18 @@ import { renderDecoration } from '../ui/decoration.js';
 import { workPlazaRequestStatusBadge } from '../ui/decorators/work-plaza.js';
 import { incidentPriorityBadge, incidentStatusBadge } from '../ui/decorators/incidents.js';
 import { workflowStatusBadge } from '../ui/decorators/operations.js';
+import { metaLabel } from '../ui/meta.js';
 
 const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
 
 function formatValue(value) {
   if (value === null || value === undefined) return '-';
-  if (Array.isArray(value)) return value.length ? value.map((v) => (typeof v === 'object' ? v.label || v.value || JSON.stringify(v) : String(v))).join(', ') : '-';
+  if (Array.isArray(value)) return value.length ? value.map((v) => formatValue(v)).join(', ') : '-';
   if (typeof value === 'object') {
+    if (value.ciNumber || value.name) return `${value.ciNumber || ''} - ${value.name || ''}`.replace(/^ - /, '').replace(/ - $/, '');
     if (value.label) return String(value.label);
+    if (value.value !== undefined) return formatValue(value.value);
     return Object.entries(value).map(([k, v]) => `${humanizeKey(k)}: ${formatValue(v)}`).join(' - ');
   }
   return String(value);
@@ -113,7 +116,7 @@ function incidentCardHtml(i) {
             ${renderDecoration(incidentPriorityBadge(i))}
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(i.title)}</h2>
-          <div class="small text-body-secondary">${escapeHtml(i.categoryLabel || '')} · Updated ${escapeHtml(formatDateTime(i.updatedAt, store.timezone()))}${i.expectedResolutionAt ? ` · Expected resolution ${escapeHtml(formatDateTime(i.expectedResolutionAt, store.timezone()))}` : ''}</div>
+          <div class="small text-body-secondary">${escapeHtml(metaLabel('categories', i.category, i.category || ''))} · Updated ${escapeHtml(formatDateTime(i.updatedAt, store.timezone()))}${i.expectedResolutionAt ? ` · Expected resolution ${escapeHtml(formatDateTime(i.expectedResolutionAt, store.timezone()))}` : ''}</div>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-plaza-open-incident="${escapeHtml(i.id)}"><i class="bi bi-eye me-1" aria-hidden="true"></i>Open</button>
       </div>
@@ -385,7 +388,7 @@ export async function renderWorkPlazaPage(navCtx) {
           <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
             <div class="min-w-0">
               <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
-                ${renderDecoration(workflowStatusBadge(approval.status || 'pending', { label: approval.statusLabel || approval.status || 'Pending', tone: 'warning', icon: 'bi-hourglass-split' }))}
+                ${renderDecoration(workflowStatusBadge(approval.status || 'pending', { tone: 'warning', icon: 'bi-hourglass-split' }))}
                 <span class="tt-ticket-number">${escapeHtml(request.reference || approval.parentId || '')}</span>
                 <span class="small text-body-secondary">${escapeHtml(approval.chainName || 'Service request approval')}</span>
               </div>
@@ -465,7 +468,7 @@ export async function renderWorkPlazaPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Offering</dt><dd>${escapeHtml(request.catalogueItemName || 'Service request')}</dd></div>
           ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>Estimated cost</dt><dd>${escapeHtml(String(request.estimatedCost))} ${escapeHtml(request.currency || '')}</dd></div>` : ''}
-          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(request.statusLabel || request.status)}</dd></div>
+          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(workPlazaRequestStatusBadge(request).label)}</dd></div>
           <div class="tt-info-row"><dt>Submitted</dt><dd>${escapeHtml(formatDateTime(request.createdAt, store.timezone()))}</dd></div>
         </dl>
         ${formDataRowsHtml(request.formData)}
@@ -532,7 +535,7 @@ export async function renderWorkPlazaPage(navCtx) {
       bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(incidentStatusBadge(incident))}${renderDecoration(incidentPriorityBadge(incident))}</div>
         <p>${escapeHtml(incident.description || '')}</p>
         <dl class="tt-info-list">
-          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(incident.statusLabel || incident.status)}</dd></div>
+          <div class="tt-info-row"><dt>Status</dt><dd>${escapeHtml(metaLabel('statuses', incident.status, incident.status || ''))}</dd></div>
           <div class="tt-info-row"><dt>Created</dt><dd>${escapeHtml(formatDateTime(incident.createdAt, store.timezone()))}</dd></div>
           ${incident.expectedResponseAt ? `<div class="tt-info-row"><dt>Expected first response</dt><dd>${escapeHtml(formatDateTime(incident.expectedResponseAt, store.timezone()))}</dd></div>` : ''}
           ${incident.expectedResolutionAt ? `<div class="tt-info-row"><dt>Expected resolution</dt><dd>${escapeHtml(formatDateTime(incident.expectedResolutionAt, store.timezone()))}</dd></div>` : ''}

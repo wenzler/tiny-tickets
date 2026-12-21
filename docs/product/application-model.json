@@ -6562,7 +6562,7 @@
         "admin_governance"
       ],
       "consequences": [
-        "API consumers receive raw values/units plus metadata and stable identifiers; server prose cleanup continues for legacy transformers/events",
+        "API consumers receive raw values/units plus metadata and stable identifiers; legacy presentation label/color/icon fields and composite CI labels are removed, with stored snapshot/approval labels migrated offline by bin/migrate-remove-api-label-fields; server prose cleanup continues for events/errors",
         "Templates/components/decorators are the presentation layer; 169 composite table formatters and remaining raw markup patterns are migration candidates",
         "i18n catalogs are browser-cached static modules with a checker; page/form/metadata key coverage must be expanded",
         "Page descriptors standardize repetitive list screens while bespoke workspaces remain modular JS components"

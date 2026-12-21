@@ -36,14 +36,7 @@
  * @property {'incident'} type
  * @property {string} title
  * @property {string} status
- * @property {string} statusLabel
- * @property {string} statusColor
- * @property {string} statusIcon
  * @property {string} priority
- * @property {string} priorityLabel
- * @property {string} priorityShortLabel
- * @property {string} priorityColor
- * @property {string} priorityIcon
  * @property {string} impact
  * @property {string} urgency
  * @property {boolean} majorIncident
@@ -58,11 +51,8 @@
  * @property {string} stakeholderSummary
  * @property {string|null} duplicateOfTicketId
  * @property {string} category
- * @property {string} categoryLabel
  * @property {string|null} subcategory
- * @property {string|null} subcategoryLabel
  * @property {string} channel
- * @property {string} channelLabel
  * @property {string} requesterName
  * @property {string} requesterEmail
  * @property {string[]} assetIds linked configuration item ids
@@ -84,7 +74,6 @@
  * @property {RequesterDTO} requester
  * @property {string|null} assigneeEmail
  * @property {string|null} resolutionCode
- * @property {string|null} resolutionCodeLabel
  * @property {string|null} resolutionNotes
  * @property {string[]} allowedTransitions
  * @property {string[]} statusOptions
@@ -100,9 +89,7 @@
  * @property {string} title
  * @property {string} body
  * @property {'public'|'stakeholder'|'internal'} visibility
- * @property {string} visibilityLabel
  * @property {'portal'|'email'|'phone'|'status_page'|'other'} channel
- * @property {string} channelLabel
  * @property {string|null} nextUpdateDueAt
  * @property {string} authorId
  * @property {string} authorName
@@ -115,8 +102,6 @@
  * @property {string} email
  * @property {string} title
  * @property {string} role
- * @property {string} roleLabel
- * @property {string} roleColor
  * @property {string[]} roles
  * @property {string[]} groupIds
  * @property {Array<{id:string,name:string,code:string,active:boolean}>} groups
@@ -133,7 +118,6 @@
  * @property {string} description
  * @property {string|null} email
  * @property {string} routingStrategy
- * @property {string} routingStrategyLabel
  * @property {boolean} active
  * @property {Array<Object>} members
  * @property {number} memberCount
@@ -153,7 +137,6 @@
  * @property {string} groupId
  * @property {string|null} groupName
  * @property {string} strategy
- * @property {string} strategyLabel
  *
  * @typedef {Object} TenantDTO
  * @property {string} id
@@ -169,12 +152,9 @@
  * @property {string} ticketId
  * @property {string} ticketNumber
  * @property {string} kind
- * @property {string} kindLabel
  * @property {string} recipient
  * @property {string} subject
  * @property {'queued'|'sent'|'failed'} status
- * @property {string} statusLabel
- * @property {string} statusColor
  * @property {string|null} transport
  * @property {string|null} error
  * @property {number} attempts
@@ -196,30 +176,16 @@
  * @property {string} description
  * @property {string} reason
  * @property {'standard'|'normal'|'emergency'} type
- * @property {string} typeLabel
- * @property {string} typeColor
- * @property {string} typeIcon
  * @property {'draft'|'submitted'|'approved'|'rejected'|'in_progress'|'completed'|'failed'|'cancelled'} status
- * @property {string} statusLabel
- * @property {string} statusColor
- * @property {string} statusIcon
  * @property {'current'|'upcoming'|'past'} statusGroup
  * @property {string} risk
- * @property {string} riskLabel
- * @property {string} riskColor
- * @property {string} riskIcon
  * @property {string} impact
- * @property {string} impactLabel
- * @property {string} impactShortLabel
  * @property {string} category
- * @property {string} categoryLabel
  * @property {string} plannedStart
  * @property {string} plannedEnd
  * @property {string[]} assetIds
  * @property {Array<Object>} assets
  * @property {number} assetCount
- * @property {string} [descriptionLabel]
- * @property {string} [reasonLabel]
  * @property {string} [implementationPlan]
  * @property {string} [rollbackPlan]
  * @property {string} [testPlan]
@@ -236,20 +202,10 @@
  * @property {string} ciNumber
  * @property {string} name
  * @property {'service'|'software'|'server'} type
- * @property {string} typeLabel
- * @property {string} typeColor
- * @property {string} typeIcon
  * @property {string} description
  * @property {'planned'|'active'|'maintenance'|'decommissioned'} lifecycleStatus
- * @property {string} lifecycleLabel
- * @property {string} lifecycleColor
- * @property {string} lifecycleIcon
  * @property {string} criticality
- * @property {string} criticalityLabel
- * @property {string} criticalityColor
- * @property {string} criticalityIcon
  * @property {string} environment
- * @property {string} environmentLabel
  * @property {string|null} ownerId
  * @property {string|null} ownerName
  * @property {string|null} supportGroupId
@@ -260,7 +216,6 @@
  * @property {string|null} vendor
  * @property {string|null} version
  * @property {string|null} licenseType
- * @property {string|null} licenseTypeLabel
  * @property {number|null} licenseCount
  * @property {string|null} licenseExpiry
  * @property {string|null} hostname

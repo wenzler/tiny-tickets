@@ -53,18 +53,6 @@ final class ApiTokenDTO
         };
     }
 
-    public static function typeLabel(string $type): string
-    {
-        return match ($type) {
-            self::TYPE_FULL => 'Full API (inherits user roles)',
-            self::TYPE_MAIL_GATEWAY => 'Mail gateway',
-            self::TYPE_SALE_SAIL_INBOUND => 'Sale Sail inbound mail',
-            self::TYPE_SALE_SAIL_MAIL => 'Sale Sail mail gateway',
-            self::TYPE_CI_REGISTER => 'CI discovery — register new only',
-            self::TYPE_CI_REGISTER_UPDATE => 'CI discovery — register & update any',
-            default => $type,
-        };
-    }
 
     public static function fromArray(array $data): self
     {

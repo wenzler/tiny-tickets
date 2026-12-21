@@ -10,6 +10,7 @@ import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeTypeBadge } from '../ui/decorators/changes.js';
+import { metaLabel } from '../ui/meta.js';
 
 function templateValues(template = {}) {
   return {
@@ -63,9 +64,9 @@ function templateCard(template) {
             </div>
             <div class="small text-body-secondary">${escapeHtml(template.description || 'No description')}</div>
             <div class="d-flex flex-wrap gap-2 mt-2 small">
-              <span class="tt-chip">Risk: ${escapeHtml(template.riskLabel || template.risk)}</span>
-              <span class="tt-chip">Impact: ${escapeHtml(template.impactLabel || template.impact)}</span>
-              <span class="tt-chip">${escapeHtml(template.categoryLabel || template.category)}</span>
+              <span class="tt-chip">Risk: ${escapeHtml(metaLabel('changeRisks', template.risk, template.risk || ''))}</span>
+              <span class="tt-chip">Impact: ${escapeHtml(metaLabel('changeImpacts', template.impact, template.impact || ''))}</span>
+              <span class="tt-chip">${escapeHtml(metaLabel('changeCategories', template.category, template.category || ''))}</span>
               <span class="tt-chip"><i class="bi bi-calendar-week" aria-hidden="true"></i>${escapeHtml(formatSchedule(template))}</span>
             </div>
             <div class="tt-prose tt-prose-sm mt-2">${escapeHtml(template.titleTemplate || '')}</div>

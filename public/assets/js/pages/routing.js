@@ -11,6 +11,7 @@ import { initDataTable } from '../ui/table.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { toRuleRow } from '../transformers/view-models.js';
+import { metaLabel } from '../ui/meta.js';
 import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 
@@ -76,13 +77,13 @@ export async function renderRoutingPage(navCtx) {
           sortable: false,
           formatter: (value, row) => row.isCatchAll
             ? '<span class="tt-chip"><i class="bi bi-asterisk" aria-hidden="true"></i>Catch-all</span>'
-            : `<div class="tt-conditions">${row.conditions.map((condition) => `<span class="tt-chip"><i class="bi ${escapeHtml(condition.icon)}" aria-hidden="true"></i>${escapeHtml(condition.label)}</span>`).join('')}</div><span class="tt-cell-sub">${escapeHtml(row.matchLabel)}</span>`,
+            : `<div class="tt-conditions">${row.conditions.map((condition) => `<span class="tt-chip"><i class="bi ${escapeHtml(condition.icon)}" aria-hidden="true"></i>${escapeHtml(condition.label)}</span>`).join('')}</div><span class="tt-cell-sub">${escapeHtml(metaLabel('ruleMatchModes', row.match, row.match || ''))}</span>`,
         },
         {
           field: 'targetLabel',
           title: 'Route to',
           sortable: true,
-          formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)}</span><span class="tt-cell-sub">${escapeHtml(row.strategyLabel)}</span>`,
+          formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)}</span><span class="tt-cell-sub">${escapeHtml(metaLabel('routingStrategies', row.strategy, row.strategy || ''))}</span>`,
         },
         {
           field: 'active',
@@ -212,7 +213,7 @@ export async function renderRoutingPage(navCtx) {
           <dl class="tt-info-list mb-3">
             <div class="tt-info-row"><dt>Evaluation order</dt><dd>#${escapeHtml(String(result.ruleOrder))}</dd></div>
             <div class="tt-info-row"><dt>Target group</dt><dd>${escapeHtml(result.groupName)}</dd></div>
-            <div class="tt-info-row"><dt>Assignment</dt><dd>${escapeHtml(result.strategyLabel)}</dd></div>
+            <div class="tt-info-row"><dt>Assignment</dt><dd>${escapeHtml(metaLabel('routingStrategies', result.strategy, result.strategy || ''))}</dd></div>
             <div class="tt-info-row"><dt>Eligible members</dt><dd>${escapeHtml(String(result.eligibleMembers))}</dd></div>
           </dl>
           <p class="small text-body-secondary mb-0">${result.strategy === 'queue'

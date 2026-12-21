@@ -61,7 +61,7 @@ Forms: `config/forms/task.json` and `config/forms/approval_request.json` (auto-d
 
 ## Lifecycle, transfer and demo
 
-- Offline migration: `php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]` adds `strictFourEyes: false` to existing tenant rows and normalises legacy `approvals.json` `preventSelfApproval`/`allowSelfApproval` flags to the current policy (`true`/`false`). It is idempotent and must be run offline for existing data.
+- Offline migration: `php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]` adds `strictFourEyes: false` to existing tenant rows and normalises legacy `approvals.json` `preventSelfApproval`/`allowSelfApproval` flags to the current policy (`true`/`false`). `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]` removes legacy `approverLabel`/`statusLabel` fields from stored approval steps; the API resolves approver names from raw `approverType`/`approverId` references and metadata instead. Both scripts are idempotent and must be run offline for existing data.
 - Tenant export/clone/import includes `tasks` and `approvals` sections and remaps parent IDs, user/group principals, tasks/approval IDs, step IDs and events; cross-tenant skipped users/groups cause affected steps to be skipped safely. Tenant deletion/cascade purge removes tasks/approvals.
 - Demo seeding adds standing verification fixtures: tasks across all statuses/checklists on change/problem/service-request/PIR records and pending/approved approval chains using single/any/all/ordered modes, approved by a non-requester eligible approver (see `docs/demo.md`).
 

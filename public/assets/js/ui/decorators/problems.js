@@ -8,9 +8,9 @@ export function problemStatusBadge(row) {
         : 'info';
   return {
     ...badgeDescriptor({
-      label: row?.statusLabel || humanize(status) || 'Unknown',
-      tone: row?.statusColor || tone,
-      icon: row?.statusIcon || 'bi-life-preserver',
+      label: humanize(status) || 'Unknown',
+      tone,
+      icon: 'bi-life-preserver',
     }),
     labelKey: status ? `domain.problem.status.${status}` : null,
   };

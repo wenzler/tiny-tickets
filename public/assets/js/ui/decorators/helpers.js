@@ -25,15 +25,15 @@ export function chipDescriptor({ label = '', labelKey = null, tone = null, icon 
 }
 
 /**
- * Build a badge descriptor from metadata first, then API label fields as a
- * fallback. `prefix` is e.g. status/type/risk; row fields are `${prefix}Label`,
- * `${prefix}Color`, `${prefix}Icon`; metadata fields are label/color/icon.
+ * Build a badge descriptor from metadata entries only. Rows carry stable
+ * identifiers/codes; labels, tones and icons come from the metadata bundle or
+ * the domain decorator fallback catalog.
  */
-export function catalogOrRowBadge(row, { listName, id, fallbackLabel = '', fallbackTone = 'secondary', fallbackIcon = null, prefix = '', labelKeyPrefix = null } = {}) {
+export function catalogOrRowBadge(row, { listName, id, fallbackLabel = '', fallbackTone = 'secondary', fallbackIcon = null, labelKeyPrefix = null } = {}) {
   const entry = id !== undefined && id !== null ? catalogEntry(listName, id) : null;
-  const label = entry?.label ?? (prefix && row ? row[`${prefix}Label`] : null) ?? row?.label ?? fallbackLabel ?? (id ? humanize(id) : '');
-  const tone = entry?.color ?? (prefix && row ? row[`${prefix}Color`] : null) ?? row?.color ?? fallbackTone;
-  const icon = entry?.icon ?? (prefix && row ? row[`${prefix}Icon`] : null) ?? row?.icon ?? fallbackIcon;
+  const label = entry?.label ?? fallbackLabel ?? (id ? humanize(id) : '');
+  const tone = entry?.color ?? fallbackTone;
+  const icon = entry?.icon ?? fallbackIcon;
   const labelKey = labelKeyPrefix && id !== undefined && id !== null ? `${labelKeyPrefix}.${id}` : null;
   return badgeDescriptor({ label, labelKey, tone, icon });
 }

@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
+import { metaLabel } from './meta.js';
 
 function taskStatusBadge(status) {
   const map = {
@@ -147,13 +148,20 @@ function openRequestApprovalModal(parentType, parentId, onDone) {
   modal.show();
 }
 
+function approverDisplayName(step) {
+  if (step?.approverName) return step.approverName;
+  if (step?.approverType === 'role') return metaLabel('roles', step.approverId, step.approverId || '');
+  if (step?.approverType === 'group') return metaLabel('groups', step.approverId, step.approverId || '');
+  return step?.approverId || '';
+}
+
 function openDecisionModal(approvalId, step, action, onDone) {
   const isDelegate = action === 'delegate';
   const isReject = action === 'reject';
   const title = action === 'approve' ? 'Approve step' : (isReject ? 'Reject approval' : 'Delegate step');
   const body = isDelegate
     ? `<label class="form-label fw-semibold" for="wf-decision-user">Delegate to</label><select class="form-select mb-3" id="wf-decision-user"><option value="">Select user…</option>${usersList().map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name || u.label || u.id)}</option>`).join('')}</select><label class="form-label fw-semibold" for="wf-decision-note">Note (optional)</label><textarea class="form-control" id="wf-decision-note" rows="2" maxlength="1000"></textarea>`
-    : `<p class="small text-body-secondary">Step: <strong>${escapeHtml(step.name || 'Approval')}</strong> · ${escapeHtml(step.approverLabel || '')}</p><label class="form-label fw-semibold" for="wf-decision-note">${isReject ? 'Reason for rejection' : 'Approval note (optional)'}</label><textarea class="form-control" id="wf-decision-note" rows="3" maxlength="1000"${isReject ? ' required' : ''}></textarea>`;
+    : `<p class="small text-body-secondary">Step: <strong>${escapeHtml(step.name || 'Approval')}</strong> · ${escapeHtml(approverDisplayName(step))}</p><label class="form-label fw-semibold" for="wf-decision-note">${isReject ? 'Reason for rejection' : 'Approval note (optional)'}</label><textarea class="form-control" id="wf-decision-note" rows="3" maxlength="1000"${isReject ? ' required' : ''}></textarea>`;
   const modal = openModal({
     title,
     bodyHtml: `<div class="alert alert-danger small d-none" data-wf-modal-error role="alert"></div>${body}`,
@@ -221,7 +229,7 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
     const steps = (approval.steps || []).map((step) => `<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-2 border-bottom" data-wf-approval-step="${escapeHtml(step.id)}">
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip">${escapeHtml(String(step.order))}</span><strong>${escapeHtml(step.name)}</strong>${stepStatusBadge(step.status)}</div>
-        <div class="small text-body-secondary mt-1">Approver: ${escapeHtml(step.approverLabel || step.approverId)} (${escapeHtml(step.approverType)})${step.decidedByName ? ` · Decided by ${escapeHtml(step.decidedByName)}` : ''}${step.selfApproved ? ' (self-approved — sole approver)' : ''}${step.decidedAt ? ` · ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` · ${escapeHtml(step.decisionNote)}` : ''}</div>
+        <div class="small text-body-secondary mt-1">Approver: ${escapeHtml(approverDisplayName(step))} (${escapeHtml(step.approverType)})${step.decidedByName ? ` · Decided by ${escapeHtml(step.decidedByName)}` : ''}${step.selfApproved ? ' (self-approved — sole approver)' : ''}${step.decidedAt ? ` · ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` · ${escapeHtml(step.decisionNote)}` : ''}</div>
       </div>
       ${step.canDecide ? `<div class="d-flex flex-wrap gap-1">
         <button type="button" class="btn btn-sm btn-success" data-wf-action="decide" data-wf-decision="approve" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">Approve</button>

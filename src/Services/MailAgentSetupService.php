@@ -151,9 +151,7 @@ final class MailAgentSetupService
             'label' => $profile['label'],
             'description' => $profile['description'],
             'tokenType' => $profile['tokenType'],
-            'tokenTypeLabel' => ApiTokenDTO::typeLabel($profile['tokenType']),
             'requiredRole' => $profile['requiredRole'],
-            'requiredRoleLabel' => $this->config->roleLabel($profile['requiredRole']),
             'mailProfile' => $profile['mailProfile'],
             'apiEndpoint' => $profile['apiEndpoint'],
         ];

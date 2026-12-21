@@ -102,9 +102,9 @@ final class ReleaseModule implements ModuleInterface
             if (!$canOwn) {
                 continue;
             }
-            $owners[] = ['id' => $user->id, 'label' => $user->name . ($user->active ? '' : ' (inactive)'), 'name' => $user->name, 'active' => $user->active];
+            $owners[] = ['id' => $user->id, 'name' => $user->name, 'active' => $user->active];
         }
-        usort($owners, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        usort($owners, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
         $meta['releaseOwners'] = $owners;
 
         $groups = [];
@@ -112,9 +112,9 @@ final class ReleaseModule implements ModuleInterface
             if (!$groupAllowed($group->id)) {
                 continue;
             }
-            $groups[] = ['id' => $group->id, 'label' => $group->name . ($group->active ? '' : ' (inactive)'), 'name' => $group->name, 'active' => $group->active];
+            $groups[] = ['id' => $group->id, 'name' => $group->name, 'active' => $group->active];
         }
-        usort($groups, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        usort($groups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
         $meta['releaseSupportGroups'] = $groups;
 
         $changes = [];
@@ -124,11 +124,9 @@ final class ReleaseModule implements ModuleInterface
             }
             $changes[] = [
                 'id' => $change->id,
-                'label' => sprintf('%s · %s (%s)', $change->reference, $change->title, $app->itsm->changeStatusLabel($change->status)),
                 'reference' => $change->reference,
                 'title' => $change->title,
                 'status' => $change->status,
-                'statusLabel' => $app->itsm->changeStatusLabel($change->status),
             ];
         }
         $meta['releaseChanges'] = $changes;
@@ -144,12 +142,6 @@ final class ReleaseModule implements ModuleInterface
             }
             $windows[] = [
                 'id' => $window->id,
-                'label' => sprintf(
-                    '%s · %s → %s UTC',
-                    $window->name,
-                    str_replace('T', ' ', substr($window->start, 0, 16)),
-                    substr($window->end, 11, 5)
-                ),
                 'name' => $window->name,
                 'start' => $window->start,
                 'end' => $window->end,
@@ -167,7 +159,6 @@ final class ReleaseModule implements ModuleInterface
             }
             $incidents[] = [
                 'id' => $ticket->id,
-                'label' => sprintf('%s · %s (%s)', $ticket->number, $ticket->title, $app->itsm->statusLabel($ticket->status)),
                 'number' => $ticket->number,
                 'title' => $ticket->title,
                 'status' => $ticket->status,

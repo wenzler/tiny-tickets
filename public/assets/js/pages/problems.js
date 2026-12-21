@@ -9,6 +9,7 @@ import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { renderFilterBar } from '../ui/components.js';
 import { problemStatusBadge } from '../ui/decorators/problems.js';
+import { metaLabel, metaColor } from '../ui/meta.js';
 
 const TABS = [
   ['open', 'Open'],
@@ -67,7 +68,7 @@ export async function renderProblemsPage(navCtx) {
       class: 'tt-col-status',
       width: 170,
       formatter: (value, row) => `${renderDecoration(problemStatusBadge(row))}
-        <span class="d-block mt-1">${badge(row.priorityLabel, 'secondary', 'bi-flag')}</span>
+        <span class="d-block mt-1">${badge(metaLabel('priorities', row.priority, row.priority || '—'), metaColor('priorities', row.priority, 'secondary'), 'bi-flag')}</span>
         ${row.ownerName ? `<span class="tt-cell-sub">Owner: ${escapeHtml(row.ownerName)}</span>` : ''}`,
     },
     {

@@ -1,0 +1,211 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration removing legacy API presentation fields from tenant data.
+ *
+ * - Approvals: removes `approverLabel` (and any legacy `statusLabel`) from
+ *   approval steps; approver display names are resolved from the raw
+ *   approverType/approverId references at read time.
+ * - Service requests: removes the composite `label` field from CI snapshot
+ *   objects stored in request formData; snapshots keep raw id/ciNumber/name/type.
+ *
+ * Run once while the app is stopped (or after taking a backup). The current
+ * app generation reads only the current shapes; the script is idempotent.
+ *
+ * Usage:
+ *   php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]\n";
+        echo "Removes legacy approverLabel/statusLabel fields from approvals and composite CI snapshot labels from service requests.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$tenantsDir = $dataDir . '/tenants';
+if (!is_dir($tenantsDir)) {
+    echo "No tenant data tree found at {$tenantsDir}; nothing to migrate.\n";
+    exit(0);
+}
+
+$readDoc = static function (string $path): ?array {
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $doc = $raw === false ? null : json_decode($raw, true);
+    return is_array($doc) ? $doc : null;
+};
+
+$writeDoc = static function (string $path, array $doc): bool {
+    $encoded = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($encoded === false) {
+        return false;
+    }
+    $tmp = $path . '.tmp.' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $encoded . "\n", LOCK_EX) === false || !rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+};
+
+$scrubCiSnapshots = static function (mixed $value) use (&$scrubCiSnapshots): array {
+    $removed = 0;
+    if (!is_array($value)) {
+        return [0, $value];
+    }
+    $isSnapshot = array_key_exists('ciNumber', $value) && array_key_exists('name', $value)
+        && array_key_exists('type', $value) && array_key_exists('label', $value);
+    if ($isSnapshot) {
+        unset($value['label']);
+        $removed++;
+    }
+    foreach ($value as $key => $child) {
+        if (is_array($child)) {
+            [$childRemoved, $childValue] = $scrubCiSnapshots($child);
+            if ($childRemoved > 0) {
+                $value[$key] = $childValue;
+                $removed += $childRemoved;
+            }
+        }
+    }
+    return [$removed, $value];
+};
+
+$migrateApprovals = static function (array &$doc) use (&$approvalsChanged): bool {
+    $changed = false;
+    $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+    foreach ($items as &$approval) {
+        if (!is_array($approval)) {
+            continue;
+        }
+        foreach (['statusLabel', 'approverLabel'] as $legacy) {
+            if (array_key_exists($legacy, $approval)) {
+                unset($approval[$legacy]);
+                $approvalsChanged++;
+                $changed = true;
+            }
+        }
+        $steps = is_array($approval['steps'] ?? null) ? $approval['steps'] : [];
+        foreach ($steps as &$step) {
+            if (!is_array($step)) {
+                continue;
+            }
+            foreach (['approverLabel', 'statusLabel'] as $legacy) {
+                if (array_key_exists($legacy, $step)) {
+                    unset($step[$legacy]);
+                    $approvalsChanged++;
+                    $changed = true;
+                }
+            }
+        }
+        unset($step);
+        if ($steps !== $approval['steps']) {
+            $approval['steps'] = $steps;
+        }
+    }
+    unset($approval);
+    if ($changed) {
+        $doc['items'] = $items;
+    }
+    return $changed;
+};
+
+$migrateServiceRequests = static function (array &$doc) use (&$formSnapshotsChanged, $scrubCiSnapshots): bool {
+    $changed = false;
+    $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+    foreach ($items as &$request) {
+        if (!is_array($request) || !is_array($request['formData'] ?? null)) {
+            continue;
+        }
+        [$removed, $formData] = $scrubCiSnapshots($request['formData']);
+        if ($removed > 0) {
+            $request['formData'] = $formData;
+            $formSnapshotsChanged += $removed;
+            $changed = true;
+        }
+    }
+    unset($request);
+    if ($changed) {
+        $doc['items'] = $items;
+    }
+    return $changed;
+};
+
+$approvalsChanged = 0;
+$formSnapshotsChanged = 0;
+$requestsChanged = 0;
+$filesChanged = 0;
+$errors = [];
+
+$tenantDirs = glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [];
+foreach ($tenantDirs as $tenantDir) {
+    $approvalsPath = $tenantDir . '/approvals.json';
+    $approvalsDoc = $readDoc($approvalsPath);
+    if ($approvalsDoc === null && is_file($approvalsPath)) {
+        $errors[] = "Invalid JSON: {$approvalsPath}";
+    } elseif ($approvalsDoc !== null && $migrateApprovals($approvalsDoc)) {
+        if (!$dryRun && !$writeDoc($approvalsPath, $approvalsDoc)) {
+            $errors[] = "Unable to write: {$approvalsPath}";
+        } elseif (!$dryRun) {
+            $filesChanged++;
+        }
+    }
+
+    $requestPaths = [$tenantDir . '/service_requests.json'];
+    foreach (glob($tenantDir . '/archive/*/service_requests.json') ?: [] as $archived) {
+        $requestPaths[] = $archived;
+    }
+    foreach ($requestPaths as $requestPath) {
+        $requestDoc = $readDoc($requestPath);
+        if ($requestDoc === null && is_file($requestPath)) {
+            $errors[] = "Invalid JSON: {$requestPath}";
+            continue;
+        }
+        if ($requestDoc === null) {
+            continue;
+        }
+        if ($migrateServiceRequests($requestDoc)) {
+            $requestsChanged++;
+            if (!$dryRun && !$writeDoc($requestPath, $requestDoc)) {
+                $errors[] = "Unable to write: {$requestPath}";
+            } elseif (!$dryRun) {
+                $filesChanged++;
+            }
+        }
+    }
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Remove legacy API label fields migration ({$mode}) in {$dataDir}\n";
+echo "Approval fields removed: {$approvalsChanged}\n";
+echo "CI snapshot labels removed: {$formSnapshotsChanged}\n";
+echo "Service request files changed: {$requestsChanged}\n";
+echo "Files written: {$filesChanged}\n";
+foreach ($errors as $error) {
+    fwrite(STDERR, $error . "\n");
+}
+if ($errors !== []) {
+    exit(1);
+}
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

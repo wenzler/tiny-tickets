@@ -6,6 +6,7 @@
 import { store } from '../core/store.js';
 import { formatDateTime, formatDuration, relativeTime, initials } from '../core/dom.js';
 import { t, tOptional } from '../i18n/messages.js';
+import { metaLabel, metaSubcategoryLabel } from '../ui/meta.js';
 
 const OPEN_FALLBACK = ['new', 'assigned', 'in_progress', 'on_hold'];
 
@@ -76,7 +77,7 @@ export function toTicketView(ticket) {
     closedLabel: ticket.closedAt ? formatDateTime(ticket.closedAt, tz) : '—',
     groupLabel: ticket.groupName || 'Unrouted',
     assigneeLabel: ticket.assigneeName || 'Unassigned',
-    categoryFullLabel: ticket.subcategoryLabel ? `${ticket.categoryLabel} › ${ticket.subcategoryLabel}` : ticket.categoryLabel,
+    categoryFullLabel: ticket.category ? (ticket.subcategory ? `${metaLabel('categories', ticket.category, ticket.category)} › ${metaSubcategoryLabel(ticket.category, ticket.subcategory, ticket.subcategory)}` : metaLabel('categories', ticket.category, ticket.category)) : '',
     isOpen: openStatuses.includes(ticket.status),
     isMajor: Boolean(ticket.majorIncident),
   };
@@ -141,6 +142,7 @@ export function toTimelineItem(item) {
     isInternalEvent: !isComment && item.visibility === 'internal',
     authorInitials: item.actorInitials || initials(item.actorName || 'System'),
     eventTitle: tOptional(titleKey) ?? fallbackTitle,
+    actorRoleLabel: item.actorRole ? metaLabel('roles', item.actorRole, '') : '',
     eventIcon: isComment ? (item.visibility === 'internal' ? 'bi-lock' : 'bi-chat-left-text') : meta.icon,
     atLabel: formatDateTime(item.at, tz),
     atRelative: relativeTime(item.at, now, tz),
@@ -182,9 +184,9 @@ export function toGroupRow(group) {
 /** @param {import('../dto/definitions.js').RoutingRuleDTO} rule */
 export function toRuleRow(rule) {
   const conditions = [];
-  if (rule.category) conditions.push({ label: `Category: ${rule.categoryLabel || rule.category}`, icon: 'bi-tags' });
-  if (rule.priority) conditions.push({ label: `Priority: ${rule.priorityLabel || rule.priority}`, icon: 'bi-flag' });
-  if (rule.channel) conditions.push({ label: `Channel: ${rule.channelLabel || rule.channel}`, icon: 'bi-chat-square-text' });
+  if (rule.category) conditions.push({ label: `Category: ${metaLabel('categories', rule.category, rule.category)}`, icon: 'bi-tags' });
+  if (rule.priority) conditions.push({ label: `Priority: ${metaLabel('priorities', rule.priority, rule.priority)}`, icon: 'bi-flag' });
+  if (rule.channel) conditions.push({ label: `Channel: ${metaLabel('channels', rule.channel, rule.channel)}`, icon: 'bi-chat-square-text' });
   if (Array.isArray(rule.keywords) && rule.keywords.length) {
     conditions.push({ label: `Keywords: ${rule.keywords.join(', ')}`, icon: 'bi-search' });
   }

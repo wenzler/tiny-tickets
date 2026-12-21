@@ -10,6 +10,14 @@ import { renderShell } from '../ui/shell.js';
 import { openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { metaLabel } from '../ui/meta.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { incidentStatusBadge, incidentPriorityBadge } from '../ui/decorators/incidents.js';
+import { changeStatusBadge, changeRiskBadge } from '../ui/decorators/changes.js';
+import { problemStatusBadge } from '../ui/decorators/problems.js';
+import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
+import { knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
+import { assetLifecycleBadge, assetCriticalityBadge } from '../ui/decorators/assets.js';
 
 const ENTITY_OPTIONS = [
   ['tickets', 'Incidents'], ['changes', 'Changes'], ['problems', 'Problems'],
@@ -25,6 +33,34 @@ const PRESETS = {
 };
 function presetOptions(entity, selected = '') {
   return (PRESETS[entity] || [['', 'Any']]).map(([value, label]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+}
+
+function rowMetaText(row) {
+  if (row.entity === 'tickets') return [row.category ? metaLabel('categories', row.category, row.category) : '', row.requesterName].filter(Boolean).join(' · ');
+  if (row.entity === 'changes') return metaLabel('changeTypes', row.type, row.type || '');
+  if (row.entity === 'problems') return row.category ? metaLabel('problemCategories', row.category, row.category) : '';
+  if (row.entity === 'service_requests') return [row.catalogueItemName || (row.catalogItem ? metaLabel('serviceCatalog', row.catalogItem, row.catalogItem) : ''), row.requesterName].filter(Boolean).join(' · ');
+  if (row.entity === 'knowledge') return row.summary || '';
+  if (row.entity === 'assets') return [row.type ? metaLabel('assetTypes', row.type, row.type) : '', row.environment ? metaLabel('environments', row.environment, row.environment) : ''].filter(Boolean).join(' · ');
+  return '';
+}
+
+function rowBadgesHtml(row) {
+  const entity = row.entity;
+  const status = entity === 'tickets' ? incidentStatusBadge(row)
+    : entity === 'changes' ? changeStatusBadge(row)
+      : entity === 'problems' ? problemStatusBadge(row)
+        : entity === 'service_requests' ? serviceRequestStatusBadge(row.status)
+          : entity === 'knowledge' ? knowledgeStatusBadge(row.status)
+            : entity === 'assets' ? assetLifecycleBadge(row)
+              : null;
+  const priority = entity === 'tickets' ? incidentPriorityBadge(row)
+    : entity === 'changes' ? changeRiskBadge(row)
+      : entity === 'problems' ? incidentPriorityBadge(row)
+        : entity === 'service_requests' ? incidentPriorityBadge(row)
+          : entity === 'assets' ? assetCriticalityBadge(row)
+            : null;
+  return `${status ? renderDecoration(status) : ''}${priority ? renderDecoration(priority) : ''}`;
 }
 
 export async function renderViewsPage(navCtx) {
@@ -68,9 +104,9 @@ export async function renderViewsPage(navCtx) {
       const active = views.find((v) => v.id === activeId);
       const sectionHtml = results?.sections?.length ? results.sections.map((s) => `
         <section class="tt-card mb-3" data-view-section="${escapeHtml(s.entity)}">
-          <div class="tt-card-head"><div><h2 class="tt-card-title">${escapeHtml(s.label)} ${badge(String(s.total), 'secondary')}</h2><p class="tt-card-subtitle">${escapeHtml(filterSummary(s))}</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title">${escapeHtml(s.label || (ENTITY_OPTIONS.find(([value]) => value === s.entity) || [s.entity, s.entity])[1])} ${badge(String(s.total), 'secondary')}</h2><p class="tt-card-subtitle">${escapeHtml(filterSummary(s))}</p></div></div>
           <div class="tt-card-body pt-1">
-            ${s.error ? `<div class="alert alert-warning small mb-0">${escapeHtml(s.error)}</div>` : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(r.meta || '')}</span></span><span class="d-flex gap-1">${r.statusLabel ? badge(r.statusLabel, r.statusColor || 'secondary') : ''}${r.priorityLabel ? badge(r.priorityLabel, r.priorityColor || 'secondary') : ''}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">Showing first ${s.rows.length} of ${s.total}.</div>` : ''}` : '<div class="small text-body-secondary">Nothing matches this section right now.</div>'}
+            ${s.error ? `<div class="alert alert-warning small mb-0">${escapeHtml(s.error)}</div>` : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">Showing first ${s.rows.length} of ${s.total}.</div>` : ''}` : '<div class="small text-body-secondary">Nothing matches this section right now.</div>'}
           </div>
         </section>`).join('') : '<div class="tt-card"><div class="tt-card-body py-4 text-center text-body-secondary">Loading view…</div></div>';
       main = `

@@ -14,6 +14,7 @@ import {
   workItemTypeBadge as workItemTypeDescriptor,
   workItemPriorityBadge as workItemPriorityDescriptor,
 } from './decorators/projects.js';
+import { metaLabel } from './meta.js';
 
 export function formatDate(value) {
   return escapeHtml(formatShortDate(value));
@@ -61,7 +62,7 @@ export function workItemRowHtml(item, { showProject = false, actionsHtml = '', c
   if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(item.storyPoints))} pts</span>`);
   if (item.estimateHours !== null && item.estimateHours !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatHours(item.estimateHours))}</span>`);
   if (item.sprintName) meta.push(`<span class="tt-chip"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(item.sprintName)}</span>`);
-  if (item.phaseLabel) meta.push(`<span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(item.phaseLabel)}</span>`);
+  if (item.phase) meta.push(`<span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', item.phase, item.phase))}</span>`);
   if (item.dueDate) meta.push(`<span class="tt-chip"><i class="bi bi-calendar-event" aria-hidden="true"></i>Due ${escapeHtml(formatDate(item.dueDate))}</span>`);
   const subtitle = showProject && item.projectName ? `<span class="tt-change-card-desc">${escapeHtml(item.projectName)}</span>` : '';
   return `<div class="tt-work-item-row${compact ? ' tt-work-item-row-compact' : ''}" data-work-item-id="${escapeHtml(item.id)}">

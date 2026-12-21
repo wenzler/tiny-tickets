@@ -14,6 +14,7 @@ import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
 import { infoRow } from '../ui/components.js';
+import { metaLabel } from '../ui/meta.js';
 
 
 export async function renderWorkItemDetailPage(navCtx) {
@@ -90,7 +91,7 @@ export async function renderWorkItemDetailPage(navCtx) {
               ${item.archived ? badge('Archived · read-only', 'secondary', 'bi-archive') : ''}
               ${item.isDone ? badge('Done', 'success', 'bi-check2-circle') : ''}
               ${item.dependencyBlocked ? badge('Blocked by dependency', 'danger', 'bi-link-45deg') : ''}
-              ${item.phaseLabel ? badge(item.phaseLabel, 'warning', 'bi-water') : ''}
+              ${item.phase ? badge(metaLabel('waterfallPhases', item.phase, item.phase), 'warning', 'bi-water') : ''}
             </div>
             <h2 class="h4 fw-bold mb-2">${escapeHtml(item.title)}</h2>
             <p class="small text-body-secondary mb-3"><span class="tt-mono">${escapeHtml(item.reference)}</span>${item.projectName ? ` · ${escapeHtml(item.projectName)}` : ''} · created by ${escapeHtml(item.reporterName || 'Unknown')}</p>
@@ -137,7 +138,7 @@ export async function renderWorkItemDetailPage(navCtx) {
               ${infoRow('Remaining', item.remainingHours !== null && item.remainingHours !== undefined ? escapeHtml(formatHours(item.remainingHours)) : '—')}
               ${infoRow('Start date', escapeHtml(formatDate(item.startDate)))}
               ${infoRow('Due date', escapeHtml(formatDate(item.dueDate)))}
-              ${infoRow('Phase', escapeHtml(item.phaseLabel || '—'))}
+              ${infoRow('Phase', escapeHtml(item.phase ? metaLabel('waterfallPhases', item.phase, item.phase) : '—'))}
               ${infoRow('Completed', escapeHtml(formatDate(item.completedAt)))}
               ${infoRow('Updated', escapeHtml(formatDateTime(item.updatedAt, store.timezone())))}
             </dl>
@@ -161,7 +162,7 @@ export async function renderWorkItemDetailPage(navCtx) {
     if (!event.target.matches('[data-move-status]')) return;
     try {
       const updated = await dataSource.moveWorkItem(item.id, { status: event.target.value });
-      toast(`${updated.reference || item.reference} moved to ${updated.statusLabel || event.target.value}.`, { type: 'success', title: 'Status updated' });
+      toast(`${updated.reference || item.reference} moved to ${metaLabel('workItemStatuses', updated.status || event.target.value, updated.status || event.target.value)}.`, { type: 'success', title: 'Status updated' });
       location.reload();
     } catch (error) { toast(error.message || 'Unable to move work item.', { type: 'danger', title: 'Move failed' }); }
   });

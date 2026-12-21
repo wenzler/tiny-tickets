@@ -155,7 +155,7 @@ final class DrawerBuiltinConnectorService
                 $cmp = match ($order) {
                     'reference' => strnatcasecmp((string) ($a['reference'] ?? ''), (string) ($b['reference'] ?? '')),
                     'priority' => ((int) ($a['priorityRank'] ?? 99) <=> (int) ($b['priorityRank'] ?? 99)) ?: strnatcasecmp((string) ($a['reference'] ?? ''), (string) ($b['reference'] ?? '')),
-                    'status' => strcasecmp((string) ($a['statusLabel'] ?? $a['status'] ?? ''), (string) ($b['statusLabel'] ?? $b['status'] ?? '')) ?: ((int) ($a['rank'] ?? 0) <=> (int) ($b['rank'] ?? 0)),
+                    'status' => strcasecmp((string) ($a['status'] ?? ''), (string) ($b['status'] ?? '')) ?: ((int) ($a['rank'] ?? 0) <=> (int) ($b['rank'] ?? 0)),
                     'updated' => strcmp((string) ($a['updatedAt'] ?? ''), (string) ($b['updatedAt'] ?? '')),
                     'title' => strnatcasecmp((string) ($a['title'] ?? ''), (string) ($b['title'] ?? '')),
                     default => ((int) ($a['rank'] ?? 0) <=> (int) ($b['rank'] ?? 0)) ?: strnatcasecmp((string) ($a['reference'] ?? ''), (string) ($b['reference'] ?? '')),
@@ -166,10 +166,10 @@ final class DrawerBuiltinConnectorService
         $columns = $connectorId === self::BACKLOG
             ? [
                 ['key' => 'reference', 'label' => 'Reference'],
-                ['key' => 'typeLabel', 'label' => 'Type'],
+                ['key' => 'type', 'label' => 'Type'],
                 ['key' => 'title', 'label' => 'Title'],
-                ['key' => 'statusLabel', 'label' => 'Status'],
-                ['key' => 'priorityLabel', 'label' => 'Priority'],
+                ['key' => 'status', 'label' => 'Status'],
+                ['key' => 'priority', 'label' => 'Priority'],
                 ['key' => 'assigneeName', 'label' => 'Assignee'],
                 ['key' => 'sprintName', 'label' => 'Sprint'],
                 ['key' => 'epicReference', 'label' => 'Epic'],
@@ -177,10 +177,10 @@ final class DrawerBuiltinConnectorService
             ]
             : [
                 ['key' => 'reference', 'label' => 'Reference'],
-                ['key' => 'typeLabel', 'label' => 'Type'],
+                ['key' => 'type', 'label' => 'Type'],
                 ['key' => 'title', 'label' => 'Title'],
-                ['key' => 'statusLabel', 'label' => 'Status'],
-                ['key' => 'priorityLabel', 'label' => 'Priority'],
+                ['key' => 'status', 'label' => 'Status'],
+                ['key' => 'priority', 'label' => 'Priority'],
                 ['key' => 'assigneeName', 'label' => 'Assignee'],
                 ['key' => 'sprintName', 'label' => 'Sprint'],
                 ['key' => 'storyPoints', 'label' => 'Points'],

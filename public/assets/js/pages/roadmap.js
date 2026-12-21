@@ -13,6 +13,7 @@ import { renderPortfolioSidebar, renderProjectSidebar } from '../ui/plugin-sideb
 import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
+import { metaLabel } from '../ui/meta.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -61,7 +62,7 @@ function dependenciesHtml(dependencies) {
   const rows = dependencies.map((edge) => `<tr data-dependency-from="${escapeHtml(edge.from.id)}" data-dependency-to="${escapeHtml(edge.to.id)}"${edge.crossProject ? ' data-cross-project="true"' : ''}>
     <td><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.from.projectKey || '')} - ${escapeHtml(edge.from.type || '')}</div></td>
     <td>${badge('Depends on', 'secondary', 'bi-link-45deg')}</td>
-    <td><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.to.projectKey || '')} - ${escapeHtml(edge.to.statusLabel || edge.to.status || '')}</div></td>
+    <td><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.to.projectKey || '')} - ${escapeHtml(metaLabel('workItemStatuses', edge.to.status, edge.to.status || ''))}</div></td>
     <td>${edge.crossProject ? badge('Cross-project', 'info', 'bi-diagram-3') : badge('Same project', 'secondary', 'bi-folder')}</td>
     <td>${edge.blocked ? badge('Unresolved blocker', 'danger', 'bi-exclamation-octagon') : badge('Resolved', 'success', 'bi-check2-circle')}</td>
   </tr>`).join('');

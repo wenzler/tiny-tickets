@@ -376,7 +376,6 @@ final class SprintService
                 $records[] = [
                     'id' => $ceremony->id,
                     'ceremonyId' => $ceremony->ceremonyId,
-                    'ceremonyLabel' => (string) ($def['label'] ?? ucfirst(str_replace('_', ' ', $ceremony->ceremonyId))),
                     'completedAt' => $ceremony->completedAt,
                     'summary' => $ceremony->summary,
                     'actionCount' => count($ceremony->actionItems),
@@ -516,9 +515,6 @@ final class SprintService
             'name' => $sprint->name,
             'goal' => $sprint->goal,
             'status' => $sprint->status,
-            'statusLabel' => (string) ($statusDef['label'] ?? $sprint->status),
-            'statusColor' => (string) ($statusDef['color'] ?? 'secondary'),
-            'statusIcon' => (string) ($statusDef['icon'] ?? 'bi-calendar'),
             'startDate' => $sprint->startDate,
             'endDate' => $sprint->endDate,
             'capacityPoints' => $sprint->capacityPoints,
@@ -546,8 +542,6 @@ final class SprintService
             'key' => $project->key,
             'name' => $project->name,
             'type' => $project->type,
-            'typeLabel' => (string) ($type['label'] ?? $project->type),
-            'typeIcon' => (string) ($type['icon'] ?? 'bi-kanban'),
             'archived' => $project->archived,
         ];
     }

@@ -14,8 +14,8 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 - Unified `Intl` number/money/unit/short-date/hours/clock/SLA-target/humanize helpers and shared `normalizePagedRows`; project widgets and Sale Sail delegate to them; duplicated table loading skeletons use `renderTableSkeleton`.
 - Shared SLA state decorator; superseded legacy `.tt-badge-neutral/muted` and unused `.tt-page*`/`.tt-plugin-page` CSS removed.
 - Shared filter-bar component migrated on tickets/changes/problems/service-requests; link stat cards migrated for Sale Sail (inline `--bs-*` colour style removed); raw empty states migrated in ticket timeline, tables, knowledge, change calendar, improvement and services; timeline event titles localized from `events.<type>` keys.
-- `docs/api-contract.md` records raw-value rules and deprecated compatibility label fields.
-- `npm run test:all`: 156 PHP tests, 163 DOM tests, `bin/i18n-check.mjs` (239 keys × en/de/ru, 95 referenced keys + metadata descriptor keys).
+- Raw API presentation pass complete: all legacy `*Label`/`*Color`/`*Icon` response fields and composite CI/catalogue labels removed across transformers, services, portal APIs and admin/plugin projections; browser metadata/decorators are the sole presentation mapping; `bin/migrate-remove-api-label-fields` rewrites stored approval/CI-snapshot labels offline; `docs/api-contract.md` records raw-value rules and the removal/migration policy.
+- `npm run test:all`: 157 PHP tests, 163 DOM tests, `bin/i18n-check.mjs` (239 keys × en/de/ru, 95 referenced keys + metadata descriptor keys).
 
 ## A. Leftover legacy code and structures
 
@@ -39,7 +39,7 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 - `bin/i18n-check.mjs` validates static references, catalog/placeholder parity and mapped metadata descriptor keys; it does not yet scan form descriptors or dynamic key construction.
 
 ### API contract
-- Transformers still return resolved display labels/tones/icons (`statusLabel`, `priorityLabel`, `categoryLabel`, `*Color`, `*Icon`, etc.) alongside stable IDs. Decorators prefer metadata/IDs, but these fields remain compatibility fallbacks and duplicate presentation truth. `ViewService`, `OutboxTransformer` and `AssetTransformer::toOption()` still build display labels/colours server-side.
+- Legacy presentation fields are removed from API responses: stable IDs/codes and raw values are the contract; browser metadata/decorators resolve labels/tones/icons; `ViewService` rows, bank/outbox/project/portal/admin projections and CMDB reference options no longer ship display labels. Stored legacy approval labels and CI snapshot labels are migrated offline by `bin/migrate-remove-api-label-fields`.
 - Timeline/event messages, validation/error prose, generated emails and several insight/summary strings remain server-language English (some are audit/internal fallback text).
 - `ProjectService` forecast notes come from config; remaining preformatted unit/label strings should be audited when form/metadata keys are introduced.
 
@@ -64,13 +64,13 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 | Error/public cards | `page-error.js` error cards, feedback/unsubscribe local `cardHtml`, drawer-common modal/error helpers | Shared `renderMessageCard`/`renderErrorCard` component with icon/tone/title/body/action slots. |
 | Table formatters | 169 `formatter:` callbacks across 22 pages; repeated "stacked title + link + badges + sub" and "row actions" shapes | Build shared `ui/cells/` components (row link stack, stacked meta, action buttons) and descriptor names; keep `formatter` only for truly one-off cells. |
 | Page shell/controller boilerplate | Repeated `renderShell` + loading/error + `initServerTable` in pages; `normalizePage` in 3 pages; client-side `renderTable` patterns in 6 pages | Extend `list-screen` with client-table and filter/filter-query modes; add `detail-screen`/`form-screen` controllers and descriptors for standard CRUD pages. |
-| Server display labels vs client decorators | Transformers return `*Label/*Color/*Icon`, metadata also holds labels/colors, decorators also map tones/icons | Return stable IDs + raw values/units; serve base metadata once; client decorators are sole presentation mapping. Keep labels only on explicit compatibility endpoints if needed. |
+| Server display labels vs client decorators | Resolved: API returns stable IDs/raw values; metadata carries base definitions and client decorators own presentation mapping. Remaining duplication is only within metadata/decorator fallback catalogs. | Keep metadata as the single label/icon source; use local decorator fallback catalogs only for controlled codes absent from metadata. |
 | CSS tone classes vs Bootstrap utilities | Semantic `.tt-badge--*`/`.tt-chip--*` plus old `.tt-badge-neutral`/`.tt-badge-muted` and inline `--bs-*`/colour utility usage | Finish token-only components; remove superseded classes after all dynamic tone usage is mapped; move remaining inline colour styles to component variants. |
 | Layout CSS leftovers | `.tt-page`, `.tt-page-main`, `.tt-page-aside`, `.tt-plugin-page` definitions no longer used by layouts | Remove once confirmed unused; keep only active shell/template primitives. |
 
 ## Recommended next sequence
 
-1. **Finish API raw contract**: remove transformer display-label duplication or mark it deprecated; convert errors/timeline events to codes + structured params; audit remaining config notes.
+1. **Finish API raw contract (remaining)**: convert errors/timeline events to codes + structured params; audit remaining config notes/prose fallbacks.
 2. **i18n expansion**: key form metadata, base ITSM metadata IDs and common page actions/notices; add plural support and descriptor-key validation; convert shell sidebar/plugin sidebar strings.
 3. **Shared primitives migration**: empty states, alerts, filter bars, skeletons, card headers, date/time/pricing helpers, SLA/flag decorators.
 4. **Page controllers**: add client-list mode, filters, `detail-screen`, `form-screen`; migrate standard CRUD pages first; split the largest bespoke pages into components.

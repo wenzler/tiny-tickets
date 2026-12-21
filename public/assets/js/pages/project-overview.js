@@ -15,6 +15,7 @@ import {
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 import { openProjectAccessModal } from '../ui/project-access-modal.js';
 import { renderStatCard, infoRow as detailRow } from '../ui/components.js';
+import { metaLabel, ceremonyLabel } from '../ui/meta.js';
 
 
 
@@ -211,7 +212,7 @@ export async function renderProjectOverviewPage(navCtx) {
   const shell = renderShell({
     path: '/projects',
     title: project.name,
-    subtitle: `${project.key} - ${project.typeLabel} - ${project.statusLabel}`,
+    subtitle: `${project.key} - ${metaLabel('projectTypes', project.type, project.type || '')} - ${metaLabel('projectStatuses', project.status, project.status || '')}`,
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -247,7 +248,7 @@ export async function renderProjectOverviewPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="overview-method">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-method"><i class="bi bi-diagram-3" aria-hidden="true"></i>Methodology &amp; ceremonies</h2><p class="tt-card-subtitle">${escapeHtml(project.typeLabel)} way of working configured for this project.</p></div></div>
+          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-method"><i class="bi bi-diagram-3" aria-hidden="true"></i>Methodology &amp; ceremonies</h2><p class="tt-card-subtitle">${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} way of working configured for this project.</p></div></div>
           <div class="tt-card-body">
             <div class="mb-3"><div class="small text-body-secondary mb-1">Ceremonies</div><div class="d-flex flex-wrap gap-2">${ceremonies || '<span class="text-body-secondary">None configured</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Planning techniques</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
@@ -291,7 +292,7 @@ export async function renderProjectOverviewPage(navCtx) {
         <section class="tt-card mt-4" aria-labelledby="overview-records">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-records"><i class="bi bi-archive" aria-hidden="true"></i>Recent ceremony records</h2><p class="tt-card-subtitle">Completed planning, standup, review and retrospective artifacts.</p></div><div><a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-archive me-1" aria-hidden="true"></i>All records${project.ceremonyRecordCount ? ` (${escapeHtml(String(project.ceremonyRecordCount))})` : ''}</a></div></div>
           <div class="tt-card-body">
-            ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(rec.ceremonyLabel || rec.ceremonyId)}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} - ${escapeHtml(String(rec.actionCount || 0))} action(s) - ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
+            ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(ceremonyLabel(rec.ceremonyId, rec.ceremonyId))}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} - ${escapeHtml(String(rec.actionCount || 0))} action(s) - ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
           </div>
         </section>
       </div>
@@ -306,7 +307,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${detailRow('Start', escapeHtml(formatDate(project.startDate)))}
               ${detailRow('Target', escapeHtml(formatDate(project.targetDate)))}
               ${project.type === 'scrum' ? detailRow('Sprint length', `${escapeHtml(String(project.sprintLengthDays ?? 10))} days`) : ''}
-              ${project.type === 'waterfall' ? detailRow('Current phase', escapeHtml(project.currentPhaseLabel || 'Not set')) : ''}
+              ${project.type === 'waterfall' ? detailRow('Current phase', escapeHtml(project.currentPhase ? metaLabel('waterfallPhases', project.currentPhase, project.currentPhase) : 'Not set')) : ''}
               ${project.type === 'kanban' ? detailRow('WIP limits', wip) : ''}
               ${detailRow('Team', members || '—')}
             </dl>

@@ -22,6 +22,7 @@ import { infoRow } from '../ui/components.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
+import { metaLabel, metaIcon } from '../ui/meta.js';
 
 
 function assetCardsHtml(vm, linkable) {
@@ -29,10 +30,10 @@ function assetCardsHtml(vm, linkable) {
   if (!assets.length) return '<div class="tt-empty small">No configuration items listed.</div>';
   return `<div class="tt-list-tight">${assets.map((asset) => {
     const inner = `
-      <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(asset.typeIcon || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
+      <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
       <span class="tt-asset-linked-main">
         <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
-        <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(asset.typeLabel)}</span>
+        <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}</span>
         <span class="tt-asset-linked-meta">${renderDecoration(assetLifecycleBadge(asset))}</span>
       </span>
       ${linkable ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
@@ -66,7 +67,7 @@ function collisionsHtml(vm) {
             ${renderDecoration(changeStatusBadge(collision))}
           </div>
           <div class="fw-semibold small mt-1">${escapeHtml(collision.title)}</div>
-          <div class="small text-body-secondary mt-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(collision.reasonLabel)}</div>
+          <div class="small text-body-secondary mt-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(collisionReasonLabel(collision.reason))}</div>
           <div class="small text-body-secondary mt-1"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${collision.sharedAssets.map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>
         </a>`).join('')}
     </div>`;
@@ -159,8 +160,8 @@ function fullDetailHtml(vm) {
               ${renderDecoration(changeStatusBadge(vm))}
               ${renderDecoration(changeTypeBadge(vm))}
               ${renderDecoration(changeRiskBadge(vm))}
-              ${badge(`Impact: ${vm.impactShortLabel}`, 'secondary', 'bi-speedometer2')}
-              ${badge(vm.categoryLabel, 'secondary', 'bi-tags')}
+              ${badge(`Impact: ${metaLabel('changeImpacts', vm.impact, vm.impact, { short: true })}`, 'secondary', 'bi-speedometer2')}
+              ${badge(metaLabel('changeCategories', vm.category, vm.category), 'secondary', 'bi-tags')}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
               ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
               ${vm.templateName ? badge(`Template: ${vm.templateName} v${vm.templateVersion || 1}`, 'info', 'bi-file-earmark-text') : ''}
@@ -278,7 +279,7 @@ function basicDetailHtml(vm) {
               ${renderDecoration(changeStatusBadge(vm))}
               ${renderDecoration(changeTypeBadge(vm))}
               ${renderDecoration(changeRiskBadge(vm))}
-              ${badge(`Impact: ${vm.impactShortLabel}`, 'secondary', 'bi-speedometer2')}
+              ${badge(`Impact: ${metaLabel('changeImpacts', vm.impact, vm.impact, { short: true })}`, 'secondary', 'bi-speedometer2')}
             </div>
             <p class="tt-prose mb-3">${escapeHtml(vm.description || '')}</p>
             <h2 class="h6 fw-bold mb-2"><i class="bi bi-question-circle me-1 text-primary" aria-hidden="true"></i>Reason for change</h2>
@@ -358,6 +359,12 @@ function editValues(change) {
     customerOrganisationId: change.customerOrganisationId || '',
     contractId: change.contractId || '',
   };
+}
+
+function collisionReasonLabel(reason) {
+  if (reason === 'in_progress') return 'Another change is already in progress on this CI';
+  if (reason === 'overlap') return 'Planned windows overlap on this CI';
+  return String(reason || '');
 }
 
 export async function renderChangeDetailPage(navCtx) {

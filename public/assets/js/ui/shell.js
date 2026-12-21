@@ -13,6 +13,7 @@ import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 import { renderTemplate } from './view.js';
 import { t, getLocale, setLocale, SUPPORTED_LOCALES } from '../i18n/messages.js';
+import { metaLabel } from './meta.js';
 
 
 /**
@@ -121,7 +122,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
-  const roleLabel = user?.roleLabel || '';
+  const roleLabel = metaLabel('roles', user?.role, '');
   const canCreate = store.can('app:tiny_tickets:tickets.create');
   const meta = store.state.meta || {};
   const setupMode = path === '/admin' || path.startsWith('/admin/');

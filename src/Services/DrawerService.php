@@ -1732,29 +1732,16 @@ final class DrawerService
      */
     private function resolvedEntries(AuthContextDTO $ctx, array $entries): array
     {
-        $users = [];
-        foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
-            $users[$user->id] = $user->name;
-        }
-        $groups = [];
-        if ($this->groups !== null) {
-            foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {
-                $groups[$group->id] = $group->name;
-            }
-        }
         $roles = $this->access->rolePermissions();
         $out = [];
         foreach ($entries as $entry) {
             $type = (string) ($entry['principalType'] ?? '');
             $id = (string) ($entry['principalId'] ?? '');
             $role = (string) ($entry['role'] ?? '');
-            $label = $type === 'user' ? ($users[$id] ?? $id) : ($type === 'group' ? ($groups[$id] ?? $id) : $id);
             $out[] = [
                 'principalType' => $type,
                 'principalId' => $id,
-                'principalLabel' => $label,
                 'role' => $role,
-                'roleLabel' => ucfirst(str_replace('drawer_', '', $role)),
                 'permissions' => $roles[$role] ?? [],
             ];
         }

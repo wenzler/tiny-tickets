@@ -1026,7 +1026,8 @@ test('decommission is refused with open incidents, recorded, irreversible withou
     ]);
     $serviceSummary = firstById($afterRetire['assets'], $serviceAsset->id);
     ok($serviceSummary !== null && $serviceSummary['isDecommissioned'] === true);
-    same('Decommissioned', $serviceSummary['lifecycleLabel']);
+    same('decommissioned', $serviceSummary['lifecycleStatus']);
+    ok(!array_key_exists('lifecycleLabel', $serviceSummary) && !array_key_exists('typeLabel', $serviceSummary), 'ticket CI summary exposes raw lifecycle/type codes only');
     $requesterView = $app->ticketService->show($requesterCtx, $linkedAssetTicket['id']);
     $requesterService = firstById($requesterView['assets'], $serviceAsset->id);
     ok($requesterService !== null && $requesterService['isDecommissioned'] === true);
@@ -2679,7 +2680,8 @@ test('data management option lists are tenant-managed, base-immutable and drive 
     ]);
     same($catalog->id, $request->catalogItem);
     $shown = $app->serviceRequestService->show($adminCtx, $request->id);
-    same($catalog->label, $shown['catalogItemLabel']);
+    same($catalog->id, $shown['catalogItem']);
+    ok(!array_key_exists('catalogItemLabel', $shown), 'service request API returns raw catalogue key without preformatted label');
     expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, [
         'title' => 'Invalid catalogue ' . $tag, 'description' => 'Request with an unknown catalogue item id.',
         'catalogItem' => 'not-a-catalogue-item', 'priority' => 'medium',
@@ -5556,7 +5558,7 @@ test('saved cross-entity views support shared/private access, support-group filt
     $app->viewService->setDefault($adminCtx, $view->id, false);
     same($second->id, $app->viewService->overview($adminCtx)['defaultViewId'], 'clearing personal default falls back to shared default');
     $assetRun = $app->viewService->run($adminCtx, $second->id);
-    foreach ($assetRun['sections'][0]['rows'] as $row) { same('server', $row['meta'] !== '' ? 'server' : 'server'); }
+    foreach ($assetRun['sections'][0]['rows'] as $row) { same('server', $row['type']); ok(!array_key_exists('meta', $row) && !array_key_exists('statusLabel', $row), 'view rows expose raw fields without preformatted meta labels'); }
 
     // Tenant isolation and deletion.
     $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
@@ -6051,8 +6053,9 @@ test('service profile workspace composes commitments, health, risks, dependencie
     same('Profile Service ' . $tag, $profile['service']['name']);
     same('Tessa Admin', $profile['service']['owner']['name'] ?? null);
     same('Service Desk', $profile['service']['supportGroup']['name'] ?? null);
-    same('24×7', $profile['service']['serviceHoursLabel']);
-    same('99.9% monthly', $profile['service']['availabilityTargetLabel']);
+    same('24x7', $profile['service']['serviceHours']);
+    same('99.9% monthly', $profile['service']['availabilityTarget']);
+    ok(!array_key_exists('serviceHoursLabel', $profile['service']) && !array_key_exists('availabilityTargetLabel', $profile['service']), 'service profile returns raw controlled identifiers');
     ok($profile['commitments']['slaLevel'] !== null && $profile['commitments']['slaLevel']['criticality'] === 'critical');
     ok($profile['counts']['openIncidents'] >= 1 && $profile['counts']['openProblems'] >= 1);
     same(1, $profile['satisfaction']['responses']);
@@ -6931,7 +6934,8 @@ test('project access ACLs map users, support groups and directory groups with pr
     $composed = $app->projectAccess->listAccess($tessaCtx, $project->id);
     same(2, $composed['adminCoverage']['activeProjectManagers']);
     same([], array_values(array_filter($composed['warnings'], static fn (string $w): bool => str_contains($w, 'project manager'))));
-    ok(in_array('Users page project_manager', array_map(static fn (array $a): string => $a['userName'] . ' ' . $a['roleLabel'], $composed['directAssignments']), true) || count($composed['directAssignments']) >= 1);
+    ok(in_array('Users page app:scope_crepe:project_manager', array_map(static fn (array $a): string => $a['userName'] . ' ' . $a['role'], $composed['directAssignments']), true) || count($composed['directAssignments']) >= 1);
+    foreach ($composed['entries'] as $entryRow) { ok(!array_key_exists('principalLabel', $entryRow) && !array_key_exists('roleLabel', $entryRow), 'ACL entries expose principal/role identifiers only'); }
     $composedPreview = [];
     foreach ($composed['effectivePreview'] as $row) { $composedPreview[$row['userId']] = $row; }
     ok(isset($composedPreview[$directManager->id]) && ($composedPreview[$directManager->id]['permissions']['manage'] ?? false) === true);
@@ -7589,7 +7593,8 @@ test('ceremony records become immutable artifacts with action items and history'
     same(1, $records['total']);
     $artifact = $records['records'][0];
     same($sessionId, $artifact['id']);
-    same('Sprint planning', $artifact['ceremonyLabel']);
+    same('sprint_planning', $artifact['ceremonyId']);
+    ok(!array_key_exists('ceremonyLabel', $artifact), 'ceremony artifact uses stable ceremony identifier');
     same('Sprint Artifact', $artifact['sprintName']);
     same('Sprint goal agreed and story refined to 5 points.', $artifact['summary']);
     ok(count($artifact['steps']) >= 4, 'definition snapshot steps preserved on artifact');
@@ -7615,7 +7620,8 @@ test('ceremony records become immutable artifacts with action items and history'
     $detail = $app->projectService->show($tessaCtx, $project->id);
     same(1, $detail['ceremonyRecordCount']);
     same($sessionId, $detail['recentCeremonyRecords'][0]['id']);
-    same('Sprint planning', $detail['recentCeremonyRecords'][0]['ceremonyLabel']);
+    same('sprint_planning', $detail['recentCeremonyRecords'][0]['ceremonyId']);
+    ok(!array_key_exists('ceremonyLabel', $detail['recentCeremonyRecords'][0]));
     $review = $app->sprintService->review($tessaCtx, $sprint->id);
     same(1, count($review['ceremonyRecords']));
     same($sessionId, $review['ceremonyRecords'][0]['id']);
@@ -7670,7 +7676,7 @@ test('ceremony records become immutable artifacts with action items and history'
     $retroRecords = $app->ceremonyService->records($tessaCtx, $project->id, ['ceremonyId' => 'retrospective']);
     same(1, $retroRecords['total']);
     $retroArtifact = $retroRecords['records'][0];
-    same('Retrospective', $retroArtifact['ceremonyLabel']);
+    same('retrospective', $retroArtifact['ceremonyId']);
     same('Retro documentation captured.', $retroArtifact['summary']);
     $dataStep = null;
     foreach ($retroArtifact['steps'] as $step) {
@@ -9461,7 +9467,8 @@ test('Doc Drawer approval workflow, restricted admin self-approval and drawer ac
         ['principalType' => 'directory_group', 'principalId' => 'CN=DocReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
     ]]);
     same(5, count($updated['access']));
-    ok(in_array('Alice Drawer ' . $tag, array_column($updated['access'], 'principalLabel'), true));
+    ok(in_array($alice->id, array_column($updated['access'], 'principalId'), true));
+    foreach ($updated['access'] as $entryRow) { ok(!array_key_exists('principalLabel', $entryRow) && !array_key_exists('roleLabel', $entryRow), 'drawer access exposes raw principal/role identifiers'); }
 
     $aliceCtx = $ctx($alice); $bobCtx = $ctx($bob); $carolCtx = $ctx($carol);
     $daveCtx = $ctx($dave); $erinCtx = $ctx($erin); $outsiderCtx = $ctx($outsider);
@@ -10073,7 +10080,8 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
         'formData' => ['title' => 'Plaza laptop request ' . $tag, 'description' => 'Please provide a standard laptop for the new starter.'],
     ]);
     same('new', $submitted['status']);
-    same('Awaiting approval', $submitted['statusLabel']);
+    same('new', $submitted['status']);
+    ok(!array_key_exists('statusLabel', $submitted) && !array_key_exists('priorityLabel', $submitted), 'portal request returns raw status/priority codes');
     same(true, $submitted['approvalPending']);
     same($offering->id, $app->serviceRequestService->show($requesterCtx, $submitted['id'])['catalogueItemId']);
     $eventTypes = array_column($submitted['events'], 'type');
@@ -10566,7 +10574,7 @@ test('service-principal client credentials support scoped token issuance, rotati
     ok($appRow !== null);
     $credentialRow = firstById($appRow['credentials'] ?? [], $credentialId);
     ok($credentialRow !== null && ($credentialRow['active'] ?? false) === true && ($credentialRow['serviceUserId'] ?? '') === $worker->id && !array_key_exists('secretHash', $credentialRow), 'platform overview lists credential metadata without secret hash');
-    ok(($credentialRow['clientId'] ?? '') === $credentialId && ($credentialRow['providerLabel'] ?? '') === 'Tiny Tickets' && ($credentialRow['scopes'] ?? []) === ['service_catalog:read', 'knowledge:read'], 'credential metadata includes provider, client id and scope subset');
+    ok(($credentialRow['clientId'] ?? '') === $credentialId && ($credentialRow['provider'] ?? '') === 'tiny_tickets' && ($credentialRow['scopes'] ?? []) === ['service_catalog:read', 'knowledge:read'] && !array_key_exists('providerLabel', $credentialRow), 'credential metadata includes raw provider, client id and scope subset');
     $audit = $app->appGrants->auditEntries($tenantId, 120);
     $credentialAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['type'] ?? '') === 'app_credential' && ($e['outcome'] ?? '') === 'created' && ($e['credentialId'] ?? '') === $credentialId));
     ok($credentialAudit !== [] && ($credentialAudit[0]['actorId'] ?? '') === $adminCtx->user->id && ($credentialAudit[0]['serviceUserId'] ?? '') === $worker->id, 'credential creation audited');
@@ -10650,7 +10658,7 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $overview = $app->platformService->overview($ctx);
     same('local', $overview['auth']['handler']);
-    same('Local accounts', $overview['auth']['handlerLabel']);
+    ok(!array_key_exists('handlerLabel', $overview['auth']), 'auth handler summary exposes stable handler id only');
     same('json', $overview['storage']['driver']);
     same(true, $overview['permissions']['canAccessSetup']);
     ok($app->platformService->canAccessSetup($ctx));
@@ -11110,7 +11118,8 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     same('GBP', $request->currency);
     same(true, $request->approvalPolicy['required'] ?? null);
     $shown = $app->serviceRequestService->show($requesterCtx, $request->id);
-    same($item->name, $shown['catalogItemLabel'], 'shown snapshot label');
+    same($item->name, $shown['catalogueItemName'], 'shown snapshot name');
+    ok(!array_key_exists('catalogItemLabel', $shown), 'service request snapshot omits preformatted label');
     same($item->id, $shown['catalogueItemId']);
     same(['Pick device', 'Ship device'], $shown['approvalPolicy']['fulfilmentChecklist'] ?? null);
     $events = array_column($shown['events'], 'message');
@@ -11159,7 +11168,7 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     $updatedItem = $app->serviceCatalogService->update($adminCtx, $item->id, ['name' => 'Catalogue Equipment Renamed ' . $tag, 'cost' => 999.0]);
     same(2, $updatedItem->version);
     $oldShown = $app->serviceRequestService->show($requesterCtx, $request->id);
-    same($item->name, $oldShown['catalogItemLabel'], 'old snapshot label immutable');
+    same($item->name, $oldShown['catalogueItemName'], 'old snapshot name immutable');
     same(1, $oldShown['catalogueItemVersion']);
     same(850.5, $oldShown['estimatedCost']);
     $newRequest = $app->serviceRequestService->create($requesterCtx, [
@@ -11306,7 +11315,7 @@ test('releases group approved changes, enforce go/no-go, freeze/collision checks
     $marker = firstById($cal['releases'] ?? [], $release->id);
     ok($marker !== null, 'calendar includes release marker');
     same(2, $marker['linkedChangeCount'] ?? $marker['changeCount']);
-    ok(isset($marker['plannedStart'], $marker['plannedEnd'], $marker['statusLabel']));
+    ok(isset($marker['plannedStart'], $marker['plannedEnd'], $marker['status']) && !array_key_exists('statusLabel', $marker));
 
     // Freeze across the release window blocks start with 409 release_freeze.
     $freeze = $app->calendarWindowService->create($changeAgentCtx, [
@@ -11357,7 +11366,8 @@ test('releases group approved changes, enforce go/no-go, freeze/collision checks
     same('completed', $app->changesRepo->find($tenantId, $chg1->id)->status);
     same('completed', $app->changesRepo->find($tenantId, $chg2->id)->status);
     $detail = $app->releaseService->show($changeAgentCtx, $release->id);
-    same('Deployed', $detail['outcomeLabel']);
+    same('deployed', $detail['outcome']);
+    ok(!array_key_exists('outcomeLabel', $detail) && !array_key_exists('verificationResultLabel', $detail));
     same(1, count($detail['incidents']));
     ok(in_array('release_outcome_recorded', array_column($detail['events'], 'type'), true));
     expectHttp(fn () => $app->releaseService->update($changeAgentCtx, $release->id, ['name' => 'Edit after deployment']), 409, 'release_not_editable');
@@ -11412,7 +11422,8 @@ test('releases group approved changes, enforce go/no-go, freeze/collision checks
         'priority' => 'high', 'status' => 'open', 'ownerId' => $owner->id, 'dueDate' => '2026-12-31',
     ]);
     $rollbackDetail = $app->releaseService->show($changeAgentCtx, $rolled->id);
-    same('Failed and rolled back', $rollbackDetail['outcomeLabel']);
+    same('failed', $rollbackDetail['outcome']);
+    ok(!array_key_exists('outcomeLabel', $rollbackDetail));
     ok(in_array($pir->id, array_column($rollbackDetail['linkedPirs'], 'id'), true));
     ok(in_array($action->id, array_column($rollbackDetail['improvementActions'], 'id'), true));
     expectHttp(fn () => $app->pirService->create($adminCtx, ['ticketId' => $incident['id'], 'releaseId' => 'rel_missing', 'title' => 'Bad PIR release link']), 422, 'validation_failed');
@@ -12575,7 +12586,7 @@ test('Work Plaza CI reference grant returns minimal CMDB labels and validates dy
     ok(in_array($server->id, $ids, true) && in_array($service->id, $ids, true));
     ok(!in_array($gone->id, $ids, true), 'decommissioned CI excluded from reference lookup');
     $serverRef = firstById($refs['items'], $server->id);
-    same(['id', 'ciNumber', 'name', 'type', 'typeLabel', 'label'], array_keys($serverRef), 'only minimal CI reference fields are exposed');
+    same(['id', 'ciNumber', 'name', 'type'], array_keys($serverRef), 'only minimal raw CI reference fields are exposed');
     ok(!array_key_exists('notes', $serverRef), 'staff CMDB notes stay hidden');
     $typeFiltered = $app->workPlazaService->ciReferences($requesterCtx, ['search' => $tag, 'type' => 'server']);
     same($server->id, $typeFiltered['items'][0]['id'] ?? null);
@@ -12604,7 +12615,8 @@ test('Work Plaza CI reference grant returns minimal CMDB labels and validates dy
         'formData' => ['title' => 'CI picker request ' . $tag, 'description' => 'Valid CI selection for Work Plaza.', 'ciId' => $server->id, 'secondaryCiIds' => [$service->id]],
     ]);
     $ciValue = $app->serviceRequestsRepo->find($tenantId, $created['id'])->formData['ciId'] ?? null;
-    ok(is_array($ciValue) && $ciValue['id'] === $server->id && $ciValue['label'] === $server->ciNumber . ' - ' . $server->name, 'CI snapshot id and label stored');
+    same(['id', 'ciNumber', 'name', 'type'], array_keys($ciValue), 'CI snapshot stores raw reference fields only');
+    ok($ciValue['id'] === $server->id && $ciValue['ciNumber'] === $server->ciNumber && $ciValue['name'] === $server->name, 'CI snapshot id and names stored');
     ok(!array_key_exists('notes', $ciValue), 'CI snapshot has no staff fields');
     $secondary = $app->serviceRequestsRepo->find($tenantId, $created['id'])->formData['secondaryCiIds'][0] ?? null;
     same($service->id, $secondary['id'] ?? null);
@@ -13766,7 +13778,8 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
     same($opportunity['name'], $second['opportunityName']);
     same('Revised offer wording with out-of-hours cover and quarterly reviews.', $second['bodyText']);
     same('formal', $second['offerType']);
-    same('Formal offer', $second['offerTypeLabel']);
+    same('formal', $second['offerType']);
+    ok(!array_key_exists('offerTypeLabel', $second) && !array_key_exists('leadLabel', $second) && !array_key_exists('statusLabel', $second), 'offer API returns raw codes without preformatted labels');
     $missingSubmit = expectHttp(fn () => $app->saleSailService->submitOffer($repCtx, $second['id']), 422, 'validation_failed');
     ok(isset($missingSubmit->details['fields']['attachments']), 'submitting an offer requires its PDF attachment');
     $badOfferFilePath = $tmp . '/offer-' . $tag . '.txt';
@@ -13880,7 +13893,8 @@ test('Sale Sail price offers track monetary value and history on leads and oppor
         'opportunityId' => $opportunity['id'],
     ]);
     same('preliminary', $preliminaryOffer['offerType']);
-    same('Preliminary offer', $preliminaryOffer['offerTypeLabel']);
+    same('preliminary', $preliminaryOffer['offerType']);
+    ok(!array_key_exists('offerTypeLabel', $preliminaryOffer));
     ok($preliminaryOffer['offerTypeRequiresPdf'] === false, 'preliminary offers do not require a PDF');
     same('pending_approval', $app->saleSailService->submitOffer($repCtx, $preliminaryOffer['id'])['status'], 'preliminary offer can be submitted without a PDF');
     same('prepared', $app->saleSailService->approveOffer($managerCtx, $preliminaryOffer['id'], [])['status']);
@@ -14682,6 +14696,66 @@ test('approval policy allows audited sole-approver self-approval, blocks peers a
     @rmdir($migDir . '/tenants');
     @unlink($migDir . '/tenants.json');
     @rmdir($migDir);
+});
+
+test('offline API label-field migration strips stored approval labels and CI snapshot labels idempotently', function (): void {
+    $dir = sys_get_temp_dir() . '/tt-label-migration-' . bin2hex(random_bytes(4));
+    mkdir($dir . '/tenants/ten_labels/archive/2026', 0770, true);
+    file_put_contents($dir . '/tenants/ten_labels/approvals.json', json_encode(['version' => 1, 'items' => [[
+        'id' => 'apr_1', 'statusLabel' => 'Pending', 'steps' => [[
+            'id' => 'ast_1', 'approverType' => 'user', 'approverId' => 'usr_1', 'approverLabel' => 'Dana Demo', 'status' => 'pending',
+        ]],
+    ]]]));
+    $requestDoc = ['version' => 1, 'items' => [[
+        'id' => 'sr_1', 'formData' => [
+            'ciId' => ['id' => 'ast_1', 'ciNumber' => 'CI-000001', 'name' => 'Payroll', 'type' => 'server', 'label' => 'CI-000001 - Payroll'],
+            'ciIds' => [['id' => 'ast_2', 'ciNumber' => 'CI-000002', 'name' => 'Portal', 'type' => 'service', 'label' => 'CI-000002 - Portal']],
+            'summary' => 'Keep user-entered label fields',
+            'custom' => ['label' => 'Not a CI snapshot'],
+        ],
+    ]]];
+    file_put_contents($dir . '/tenants/ten_labels/service_requests.json', json_encode($requestDoc));
+    file_put_contents($dir . '/tenants/ten_labels/archive/2026/service_requests.json', json_encode($requestDoc));
+
+    $script = dirname(__DIR__) . '/bin/migrate-remove-api-label-fields';
+    $out = [];
+    $code = 0;
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' --dry-run 2>&1', $out, $code);
+    same(0, $code, 'label-field migration dry-run exits cleanly');
+    ok(str_contains(implode("\n", $out), 'Approval fields removed: 2') && str_contains(implode("\n", $out), 'CI snapshot labels removed: 4'), 'dry-run reports legacy labels to remove');
+    $approvalAfterDry = json_decode((string) file_get_contents($dir . '/tenants/ten_labels/approvals.json'), true);
+    same('Dana Demo', $approvalAfterDry['items'][0]['steps'][0]['approverLabel'] ?? null, 'dry-run leaves approvals untouched');
+
+    $out = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' 2>&1', $out, $code);
+    same(0, $code, 'label-field migration applies cleanly');
+    $approval = json_decode((string) file_get_contents($dir . '/tenants/ten_labels/approvals.json'), true)['items'][0] ?? [];
+    ok(!array_key_exists('statusLabel', $approval) && !array_key_exists('approverLabel', $approval['steps'][0] ?? []), 'approval labels removed while raw approver reference stays');
+    same('usr_1', $approval['steps'][0]['approverId'] ?? null);
+    $request = json_decode((string) file_get_contents($dir . '/tenants/ten_labels/service_requests.json'), true)['items'][0] ?? [];
+    same(['id', 'ciNumber', 'name', 'type'], array_keys($request['formData']['ciId'] ?? []), 'single CI snapshot keeps raw fields only');
+    same(['id', 'ciNumber', 'name', 'type'], array_keys($request['formData']['ciIds'][0] ?? []), 'multi CI snapshot keeps raw fields only');
+    same('Keep user-entered label fields', $request['formData']['summary'] ?? null);
+    same(['label' => 'Not a CI snapshot'], $request['formData']['custom'] ?? null, 'unrelated form data label kept');
+    $archived = json_decode((string) file_get_contents($dir . '/tenants/ten_labels/archive/2026/service_requests.json'), true)['items'][0] ?? [];
+    ok(!array_key_exists('label', $archived['formData']['ciId'] ?? []), 'archived service request snapshots migrated too');
+
+    $out2 = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' 2>&1', $out2, $code);
+    same(0, $code, 'label-field migration is idempotent');
+    ok(str_contains(implode("\n", $out2), 'Approval fields removed: 0') && str_contains(implode("\n", $out2), 'Files written: 0'), 'second run changes nothing');
+    foreach ([
+        $dir . '/tenants/ten_labels/archive/2026/service_requests.json',
+        $dir . '/tenants/ten_labels/archive/2026',
+        $dir . '/tenants/ten_labels/archive',
+        $dir . '/tenants/ten_labels/service_requests.json',
+        $dir . '/tenants/ten_labels/approvals.json',
+        $dir . '/tenants/ten_labels',
+        $dir . '/tenants',
+    ] as $path) {
+        is_dir($path) ? @rmdir($path) : @unlink($path);
+    }
+    @rmdir($dir);
 });
 
 echo "\n----------------------------------------\n";

@@ -232,7 +232,6 @@ final class ProjectService
                 $ceremony['recent'][] = [
                     'id' => $session->id,
                     'ceremonyId' => $session->ceremonyId,
-                    'ceremonyLabel' => (string) ($session->definitionSnapshot['label'] ?? $def['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
                     'completedAt' => $session->completedAt,
                     'decisions' => count($session->decisionLog),
                     'actions' => count($session->actionItems),
@@ -246,21 +245,13 @@ final class ProjectService
                 'pendingDecisions' => 0, 'approvedDecisions' => 0, 'rejectedDecisions' => 0,
                 'highRisks' => 0, 'openIssues' => 0,
             ];
-            $projectType = $this->catalog->projectType($project->type) ?? [];
-            $projectStatus = $this->catalog->projectStatus($project->status) ?? [];
             $rows[] = [
                 'project' => [
                     'id' => $project->id,
                     'key' => $project->key,
                     'name' => $project->name,
                     'type' => $project->type,
-                    'typeLabel' => (string) ($projectType['label'] ?? $project->type),
-                    'typeColor' => (string) ($projectType['color'] ?? 'primary'),
-                    'typeIcon' => (string) ($projectType['icon'] ?? 'bi-kanban'),
                     'status' => $project->status,
-                    'statusLabel' => (string) ($projectStatus['label'] ?? $project->status),
-                    'statusColor' => (string) ($projectStatus['color'] ?? 'secondary'),
-                    'statusIcon' => (string) ($projectStatus['icon'] ?? 'bi-circle'),
                     'archived' => $project->archived,
                     'governanceFramework' => $project->governanceFramework,
                     'currency' => $forecast['currency'],
@@ -470,7 +461,6 @@ final class ProjectService
         $sprints = $this->sprints->forProject($project->tenantId, $project->id);
         $stats = $this->statsFrom($project, $items, $sprints);
         $type = $this->catalog->projectType($project->type) ?? [];
-        $status = $this->catalog->projectStatus($project->status) ?? [];
         $leadName = $project->leadId !== null ? ($userNames[$project->leadId] ?? null) : null;
         $members = [];
         foreach ($project->memberIds as $memberId) {
@@ -484,13 +474,7 @@ final class ProjectService
             'name' => $project->name,
             'description' => $project->description,
             'type' => $project->type,
-            'typeLabel' => (string) ($type['label'] ?? $project->type),
-            'typeIcon' => (string) ($type['icon'] ?? 'bi-kanban'),
-            'typeColor' => (string) ($type['color'] ?? 'primary'),
             'status' => $project->status,
-            'statusLabel' => (string) ($status['label'] ?? $project->status),
-            'statusColor' => (string) ($status['color'] ?? 'secondary'),
-            'statusIcon' => (string) ($status['icon'] ?? 'bi-circle'),
             'leadId' => $project->leadId,
             'leadName' => $leadName,
             'memberIds' => $project->memberIds,
@@ -498,7 +482,6 @@ final class ProjectService
             'startDate' => $project->startDate,
             'targetDate' => $project->targetDate,
             'currentPhase' => $project->currentPhase,
-            'currentPhaseLabel' => $project->currentPhase !== null ? (string) ($this->catalog->waterfallPhase($project->currentPhase)['label'] ?? $project->currentPhase) : null,
             'sprintLengthDays' => $project->sprintLengthDays,
             'wipLimits' => $project->wipLimits,
             'hourlyRate' => $project->hourlyRate,
@@ -662,7 +645,7 @@ final class ProjectService
         ];
     }
 
-    /** @return array<int, array{id:string,name:string,roleLabel:string,active:bool}> */
+    /** @return array<int, array{id:string,name:string,role:string,active:bool}> */
     public function userOptions(string $tenantId): array
     {
         $rows = [];
@@ -673,7 +656,6 @@ final class ProjectService
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $role,
-                'roleLabel' => '',
                 'active' => $user->active,
             ];
         }
@@ -884,7 +866,6 @@ final class ProjectService
             $rows[] = [
                 'id' => $session->id,
                 'ceremonyId' => $session->ceremonyId,
-                'ceremonyLabel' => (string) ($session->definitionSnapshot['label'] ?? $def['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
                 'sprintId' => $session->sprintId,
                 'contextId' => $session->contextId,
                 'completedAt' => $session->completedAt,

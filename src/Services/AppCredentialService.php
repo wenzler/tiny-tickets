@@ -369,7 +369,6 @@ final class AppCredentialService
             'clientId' => (string) ($row['id'] ?? ''),
             'app' => (string) ($row['app'] ?? ''),
             'provider' => $provider,
-            'providerLabel' => $this->grants->providerLabel($provider),
             'name' => (string) ($row['name'] ?? ''),
             'scopes' => array_values(array_map('strval', is_array($row['scopes'] ?? null) ? $row['scopes'] : [])),
             'serviceUserId' => (string) ($row['serviceUserId'] ?? ''),

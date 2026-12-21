@@ -10,6 +10,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
+import { metaLabel } from '../ui/meta.js';
 
 function projectCard(p) {
   const stats = p.stats || {};
@@ -36,7 +37,7 @@ function projectCard(p) {
           <div class="d-flex flex-wrap gap-2 small text-body-secondary">
             ${p.leadName ? `<span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(p.leadName)}</span>` : ''}
             ${p.targetDate ? `<span><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>Target ${escapeHtml(p.targetDate)}</span>` : ''}
-            ${p.currentPhaseLabel ? `<span><i class="bi bi-water me-1" aria-hidden="true"></i>${escapeHtml(p.currentPhaseLabel)}</span>` : ''}
+            ${p.currentPhase ? `<span><i class="bi bi-water me-1" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', p.currentPhase, p.currentPhase))}</span>` : ''}
             <span><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(String((p.members || []).length))} member${(p.members || []).length === 1 ? '' : 's'}</span>
           </div>
         </div>

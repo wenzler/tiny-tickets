@@ -9,6 +9,7 @@ import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { problemStatusBadge } from '../ui/decorators/problems.js';
+import { metaLabel } from '../ui/meta.js';
 
 export async function renderProblemDetailPage(navCtx) {
   const id = navCtx.params.id;
@@ -26,14 +27,14 @@ export async function renderProblemDetailPage(navCtx) {
   if (!['closed','cancelled'].includes(p.status) && canManage) actions.push('<button class="btn btn-outline-danger" data-action="cancel">Cancel</button>');
   actions.push('<a class="btn btn-outline-secondary" href="#/problems">Back</a>');
   const shell = renderShell({
-    path: '/problems', title: p.title, subtitle: `${p.reference} · ${p.status.replace(/_/g, ' ')} · ${p.priorityLabel}`,
+    path: '/problems', title: p.title, subtitle: `${p.reference} · ${p.status.replace(/_/g, ' ')} · ${metaLabel('priorities', p.priority, p.priority || '')}`,
     actionsHtml: actions.join(' '),
     contentHtml: `
       <div class="tt-card mb-3"><div class="tt-card-body">
         <div class="d-flex flex-wrap gap-2 mb-3">${renderDecoration(problemStatusBadge(p))}${p.isKnownError ? badge('Known error', 'warning', 'bi-exclamation-triangle') : ''}</div>
         <p class="tt-prose">${escapeHtml(p.description)}</p>
         <dl class="tt-info-list">
-          <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(p.category)}</dd></div>
+          <div class="tt-info-row"><dt>Category</dt><dd>${escapeHtml(metaLabel('problemCategories', p.category, p.category || ''))}</dd></div>
           <div class="tt-info-row"><dt>Owner</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || 'Unknown') : escapeHtml(p.ownerName || 'Unassigned')}</dd></div>
           <div class="tt-info-row"><dt>Affected CIs</dt><dd>${(p.assets || []).map((a) => `<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}">${escapeHtml(a.ciNumber)} · ${escapeHtml(a.name)}</a>`).join('') || '—'}</dd></div>
           <div class="tt-info-row"><dt>Linked incidents</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> · ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '—')}</dd></div>

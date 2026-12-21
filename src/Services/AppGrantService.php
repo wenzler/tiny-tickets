@@ -172,7 +172,6 @@ final class AppGrantService
             $out[] = [
                 'app' => $provider,
                 'provider' => $provider,
-                'providerLabel' => $this->providerLabel($provider),
                 'requested' => $requested,
                 'exposed' => $exposed,
                 'granted' => $granted,

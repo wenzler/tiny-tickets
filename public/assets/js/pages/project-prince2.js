@@ -14,6 +14,7 @@ import { projectHeaderHtml, emptyBlock, formatDate } from '../ui/project-widgets
 import { renderDecoration } from '../ui/decoration.js';
 import { prince2StatusBadge } from '../ui/decorators/projects.js';
 import { priorityBadge } from '../ui/decorators/operations.js';
+import { metaLabel } from '../ui/meta.js';
 
 function label(value) {
   return String(value || '').replace(/_/g, ' ');
@@ -143,12 +144,12 @@ export async function renderProjectPrince2Page(navCtx) {
 
         <section class="tt-card mb-4" aria-labelledby="prince2-tailoring-title">
           <div class="tt-card-head">
-            <div><h2 class="tt-card-title" id="prince2-tailoring-title"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Tailoring and principles</h2><p class="tt-card-subtitle">${escapeHtml(project.typeLabel)} delivery wrapped with PRINCE2 v7 governance. Sprints, boards, standups and existing ceremonies stay available.</p></div>
+            <div><h2 class="tt-card-title" id="prince2-tailoring-title"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Tailoring and principles</h2><p class="tt-card-subtitle">${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} delivery wrapped with PRINCE2 v7 governance. Sprints, boards, standups and existing ceremonies stay available.</p></div>
             ${permissions.canManage && !archived ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-prince2-settings"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit tailoring, roles and tolerances</button>' : ''}
           </div>
           <div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 mb-3">
-              ${badge(`Approach: ${project.typeLabel}`, 'primary', 'bi-kanban')}
+              ${badge(`Approach: ${metaLabel('projectTypes', project.type, project.type || '')}`, 'primary', 'bi-kanban')}
               ${badge(`Size: ${configLabel(config.tailoringSizes, data.tailoring?.size)}`, 'info', 'bi-aspect-ratio')}
               ${badge(`Environment: ${configLabel(config.environments, data.tailoring?.environment)}`, 'secondary', 'bi-globe')}
               ${badge(`Currency: ${project.currency || 'EUR'}`, 'secondary', 'bi-cash-coin')}
@@ -213,12 +214,12 @@ export async function renderProjectPrince2Page(navCtx) {
         rowAttributes: (row) => ({ 'data-prince2-product': row.id }),
         onRowClick: permissions.canEdit && !archived ? (row) => openProductEditor(row) : null,
         columns: [
-          { field: 'type', title: 'Type', sortable: true, formatter: (v, p) => badge(p.typeLabel || configLabel(config.productTypes, p.type), 'info', 'bi-file-earmark-text') },
+          { field: 'type', title: 'Type', sortable: true, formatter: (v, p) => badge(configLabel(config.productTypes, p.type), 'info', 'bi-file-earmark-text') },
           {
             field: 'title', title: 'Product', sortable: true,
             formatter: (v, p) => `<strong>${escapeHtml(p.title)}</strong>${p.stage ? `<div class="tt-cell-sub">${escapeHtml(p.stage)}</div>` : ''}${p.content ? `<div class="small text-body-secondary">${escapeHtml(String(p.content).slice(0, 120))}${String(p.content).length > 120 ? '...' : ''}</div>` : ''}`,
           },
-          { field: 'status', title: 'Status', sortable: true, formatter: (v, p) => `${renderDecoration(prince2StatusBadge('product', p.status, p.statusLabel || label(p.status)))}<div class="tt-cell-sub">v${escapeHtml(String(p.version ?? 1))}</div>` },
+          { field: 'status', title: 'Status', sortable: true, formatter: (v, p) => `${renderDecoration(prince2StatusBadge('product', p.status, label(p.status)))}<div class="tt-cell-sub">v${escapeHtml(String(p.version ?? 1))}</div>` },
           { field: 'ownerName', title: 'Owner', sortable: true, formatter: (v, p) => (p.ownerName ? escapeHtml(p.ownerName) : '<span class="text-body-secondary">Unassigned</span>') },
           {
             field: 'dueDate', title: 'Linked / due', sortable: true,
@@ -241,7 +242,7 @@ export async function renderProjectPrince2Page(navCtx) {
         rowAttributes: (row) => ({ 'data-prince2-register': row.id, ...(row.severity === 'high' || row.severity === 'critical' ? {} : {}) }),
         onRowClick: permissions.canEdit && !archived ? (row) => openRegisterEditor(row) : null,
         columns: [
-          { field: 'registerType', title: 'Register', sortable: true, formatter: (v, r) => badge(r.registerTypeLabel || configLabel(config.registerTypes, r.registerType), 'info', 'bi-journal') },
+          { field: 'registerType', title: 'Register', sortable: true, formatter: (v, r) => badge(configLabel(config.registerTypes, r.registerType), 'info', 'bi-journal') },
           {
             field: 'reference', title: 'Entry', sortable: true,
             formatter: (v, r) => `<span class="tt-mono small">${escapeHtml(r.reference || '')}</span><div class="fw-semibold">${escapeHtml(r.title)}</div>${r.description ? `<div class="small text-body-secondary">${escapeHtml(String(r.description).slice(0, 120))}${String(r.description).length > 120 ? '...' : ''}</div>` : ''}`,

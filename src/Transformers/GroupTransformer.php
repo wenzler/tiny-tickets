@@ -31,7 +31,6 @@ final class GroupTransformer
                 'email' => $user->email,
                 'active' => $user->active,
                 'role' => $user->primaryRole(),
-                'roleLabel' => $this->config->roleLabel($user->primaryRole()),
             ];
         }
         usort($members, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
@@ -45,7 +44,6 @@ final class GroupTransformer
             'description' => $group->description,
             'email' => $group->email,
             'routingStrategy' => $group->routingStrategy,
-            'routingStrategyLabel' => $this->config->routingStrategyLabel($group->routingStrategy),
             'routingCursor' => $group->routingCursor,
             'active' => $group->active,
             'members' => $members,

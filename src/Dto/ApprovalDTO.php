@@ -47,7 +47,6 @@ final class ApprovalDTO
                 'order' => (int) ($step['order'] ?? 1),
                 'approverType' => in_array($step['approverType'] ?? 'user', ['user', 'role', 'group'], true) ? (string) $step['approverType'] : 'user',
                 'approverId' => (string) ($step['approverId'] ?? ''),
-                'approverLabel' => (string) ($step['approverLabel'] ?? ''),
                 'status' => in_array($step['status'] ?? 'pending', self::STEP_STATUSES, true) ? (string) $step['status'] : 'pending',
                 'decidedById' => isset($step['decidedById']) && $step['decidedById'] !== '' ? (string) $step['decidedById'] : null,
                 'decidedByName' => isset($step['decidedByName']) && $step['decidedByName'] !== '' ? (string) $step['decidedByName'] : null,

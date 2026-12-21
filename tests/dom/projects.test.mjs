@@ -26,6 +26,7 @@ const { brandForPath } = await import('../../public/assets/js/modules/index.js')
 const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
 
 const readForm = (name) => JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'));
+const projectsConfig = JSON.parse(fs.readFileSync(new URL('../../config/itsm/projects.json', import.meta.url), 'utf8'));
 const forms = {
   project: readForm('project'),
   work_item: readForm('work_item'),
@@ -54,6 +55,7 @@ function baseMeta() {
     assetTypes: [],
     categories: [],
     complianceStatuses: [],
+    ceremonyDefinitions: projectsConfig.ceremonyDefinitions,
     projectTypes: [
       { id: 'scrum', label: 'Scrum', color: 'primary', icon: 'bi-arrow-repeat' },
       { id: 'kanban', label: 'Kanban', color: 'info', icon: 'bi-columns-gap' },
@@ -1568,14 +1570,14 @@ test('Scope Crepe sidebar New project action opens the project modal via #/proje
 
 test('ceremony records page renders read-only artifacts, filters, sidebar tree and export controls', async () => {
   const record = {
-    id: 'cer_1', projectId: 'prj_1', ceremonyId: 'retrospective', ceremonyLabel: 'Retrospective',
+    id: 'cer_1', projectId: 'prj_1', ceremonyId: 'retrospective',
     ceremonyDescription: 'Reflect and improve.', status: 'completed', contextId: 'spr_1', sprintId: 'spr_1', sprintName: 'Sprint 1',
-    contextLabel: 'Sprint 1', facilitatorId: 'usr_demo', facilitatorName: 'Dana Demo', completedAt: '2026-02-10T16:30:00Z',
+    facilitatorId: 'usr_demo', facilitatorName: 'Dana Demo', completedAt: '2026-02-10T16:30:00Z',
     summary: 'Agreed to start review prep earlier.',
     steps: [
-      { id: 'data', label: 'Review data and items', kind: 'checklist', prompt: 'Review the sprint items.', notesLabel: 'Notes', notes: 'Reviewed items', vote: null, decision: '', checklist: [{ id: 'items_reviewed', label: 'Reviewed sprint items', checked: true, notes: 'All done' }], estimates: [], hasContent: true },
-      { id: 'confidence', label: 'Confidence vote', kind: 'vote', prompt: 'How confident?', notesLabel: 'Concerns', notes: '', vote: 4, decision: '', checklist: [], estimates: [], hasContent: true },
-      { id: 'document', label: 'Document outcomes', kind: 'notes', prompt: 'Document notes', notesLabel: 'Documentation', notes: '', vote: null, decision: '', checklist: [], estimates: [], hasContent: false },
+      { id: 'data', label: 'Review data and items', kind: 'checklist', prompt: 'Review the sprint items.', notes: 'Reviewed items', vote: null, decision: '', checklist: [{ id: 'items_reviewed', label: 'Reviewed sprint items', checked: true, notes: 'All done' }], estimates: [], hasContent: true },
+      { id: 'confidence', label: 'Confidence vote', kind: 'vote', prompt: 'How confident?', notes: '', vote: 4, decision: '', checklist: [], estimates: [], hasContent: true },
+      { id: 'document', label: 'Document outcomes', kind: 'notes', prompt: 'Document notes', notes: '', vote: null, decision: '', checklist: [], estimates: [], hasContent: false },
     ],
     decisionLog: [
       { id: 'dec_1', type: 'decision', text: 'Prep review earlier', byName: 'Dana Demo' },
@@ -1586,7 +1588,7 @@ test('ceremony records page renders read-only artifacts, filters, sidebar tree a
     ],
     refinedItems: [{ itemId: 'wi_1', reference: 'ATL-2', title: 'Refined story', storyPoints: 8 }],
   };
-  const otherRecord = { ...record, id: 'cer_2', ceremonyId: 'sprint_planning', ceremonyLabel: 'Sprint planning', summary: 'Planned sprint 2.' };
+  const otherRecord = { ...record, id: 'cer_2', ceremonyId: 'sprint_planning', summary: 'Planned sprint 2.' };
   let printed = false;
   window.print = () => { printed = true; };
   const filters = [];

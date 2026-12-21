@@ -13,6 +13,7 @@ import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderStatCard, renderFilterBar } from '../ui/components.js';
+import { metaLabel, metaIcon } from '../ui/meta.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
@@ -53,7 +54,7 @@ function changeColumns(scope) {
             </div>
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(vm.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(vm.description || '')}</div>
-            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `<span class="tt-chip"><i class="bi ${escapeHtml(asset.typeIcon || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}</span>`).join('')}</div>` : ''}
+            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `<span class="tt-chip"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}</span>`).join('')}</div>` : ''}
             ${!full ? `<div class="tt-change-reason"><strong>Reason:</strong> ${escapeHtml(vm.reason || '-')}</div>` : ''}
           </div>`;
       },
@@ -68,7 +69,7 @@ function changeColumns(scope) {
         return `<div class="tt-change-meta flex-column align-items-start gap-1">
           <span><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(vm.windowLabel)}</span>
           ${full ? `<span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.createdByName || 'Unknown creator')}</span>` : ''}
-          <span><i class="bi bi-speedometer2" aria-hidden="true"></i>Impact: ${escapeHtml(vm.impactShortLabel || '-')}</span>
+          <span><i class="bi bi-speedometer2" aria-hidden="true"></i>Impact: ${escapeHtml(vm.impact ? metaLabel('changeImpacts', vm.impact, vm.impact, { short: true }) : '-')}</span>
         </div>`;
       },
     },

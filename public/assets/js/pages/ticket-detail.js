@@ -21,6 +21,19 @@ import { problemStatusBadge } from '../ui/decorators/problems.js';
 import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
+import { metaLabel, metaSubcategoryLabel, metaIcon } from '../ui/meta.js';
+
+const MAJOR_CHANNEL_LABELS = {
+  portal: 'Self-service portal',
+  email: 'Email',
+  phone: 'Phone',
+  status_page: 'Status page',
+  other: 'Other',
+};
+
+function majorChannelLabel(channel) {
+  return MAJOR_CHANNEL_LABELS[channel] || metaLabel('channels', channel, channel || '');
+}
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -114,7 +127,7 @@ function slaCardHtml(vm) {
       <div class="tt-card-head">
         <div>
           <h2 class="tt-card-title" id="sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Service levels</h2>
-          <p class="tt-card-subtitle">${escapeHtml(vm.priorityLabel)} policy, snapshotted when the incident was created.</p>
+          <p class="tt-card-subtitle">${escapeHtml(metaLabel('priorities', vm.priority, vm.priority))} policy, snapshotted when the incident was created.</p>
           <div class="small text-body-secondary mt-1" data-sla-basis>${escapeHtml(basisLabel)}</div>
         </div>
         ${badge(sla.badgeLabel, sla.tone, sla.badgeIcon)}
@@ -145,7 +158,7 @@ function resolutionHtml(vm) {
     <div class="mt-4 pt-4 border-top" style="border-color: var(--tt-border) !important;">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <h2 class="tt-card-title mb-0"><i class="bi bi-patch-check" aria-hidden="true"></i>Resolution</h2>
-        ${vm.resolutionCodeLabel ? `<span class="tt-chip"><i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(vm.resolutionCodeLabel)}</span>` : ''}
+        ${vm.resolutionCode ? `<span class="tt-chip"><i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode))}</span>` : ''}
         ${vm.resolvedAt ? `<span class="tt-chip"><i class="bi bi-calendar-check" aria-hidden="true"></i>Resolved ${escapeHtml(vm.resolvedLabel)}</span>` : ''}
       </div>
       ${notes}
@@ -172,10 +185,10 @@ function assetLinksHtml(vm) {
       <div class="tt-card-body pt-1">
         ${assets.length ? `<div class="tt-list-tight">${assets.map((asset) => {
           const inner = `
-            <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(asset.typeIcon || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
+            <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
             <span class="tt-asset-linked-main">
               <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
-              <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(asset.typeLabel)}${asset.isDecommissioned ? ' · decommissioned' : ''}</span>
+              <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}${asset.isDecommissioned ? ' · decommissioned' : ''}</span>
               <span class="tt-asset-linked-meta">
                 ${renderDecoration(assetLifecycleBadge(asset))}
                 ${renderDecoration(assetCriticalityBadge(asset))}
@@ -199,7 +212,7 @@ function majorUpdateHtml(update) {
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
       <div class="d-flex flex-wrap align-items-center gap-2">
         ${renderDecoration(majorUpdateVisibilityBadge(update))}
-        ${update.channelLabel ? `<span class="tt-chip"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(update.channelLabel)}</span>` : ''}
+        ${update.channel ? `<span class="tt-chip"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(majorChannelLabel(update.channel))}</span>` : ''}
         <strong class="small">${escapeHtml(update.title || 'Major incident update')}</strong>
       </div>
       <span class="small text-body-secondary">${escapeHtml(update.authorName || 'Unknown')} · ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
@@ -257,7 +270,7 @@ function majorIncidentPanelHtml(panel) {
         ${renderDecoration(changeStatusBadge(c))}
         ${(c.freezeConflicts || []).length ? badge(`Freeze conflict: ${(c.freezeConflicts || [])[0].name || 'window'}`, 'danger', 'bi-snow') : ''}
       </div>
-      <div class="small text-body-secondary">${escapeHtml(c.typeLabel || c.type || '')} · ${escapeHtml(c.riskLabel || c.risk || '')}${c.plannedStart ? ` · ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} – ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
+      <div class="small text-body-secondary">${escapeHtml(metaLabel('changeTypes', c.type, c.type || ''))} · ${escapeHtml(metaLabel('changeRisks', c.risk, c.risk || ''))}${c.plannedStart ? ` · ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} – ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
     </div>`).join('') : '<span class="small text-body-secondary">No related changes affecting linked CIs.</span>';
 
   const freezeHtml = freezes.length ? `<div class="d-flex flex-wrap gap-2">${freezes.map((w) => badge(`${w.name || 'Change freeze'} · ${formatDateTime(w.start, store.timezone())} – ${formatDateTime(w.end, store.timezone())}`, 'danger', 'bi-snow')).join('')}</div>` : '<span class="small text-body-secondary">No active change freezes affecting linked CIs.</span>';
@@ -336,11 +349,11 @@ function detailHtml(vm) {
 
   const resolution = resolutionHtml(vm);
   const clarificationRows = [
-    ['Category', escapeHtml(vm.categoryLabel)],
-    ['Subcategory', escapeHtml(vm.subcategoryLabel || '—')],
-    ['Channel', escapeHtml(vm.channelLabel)],
-    ['Impact', escapeHtml(vm.impactLabel)],
-    ['Urgency', escapeHtml(vm.urgencyLabel)],
+    ['Category', escapeHtml(metaLabel('categories', vm.category, vm.category || ''))],
+    ['Subcategory', escapeHtml(vm.subcategory ? metaSubcategoryLabel(vm.category, vm.subcategory, vm.subcategory) : '—')],
+    ['Channel', escapeHtml(metaLabel('channels', vm.channel, vm.channel || ''))],
+    ['Impact', escapeHtml(metaLabel('impacts', vm.impact, vm.impact || ''))],
+    ['Urgency', escapeHtml(metaLabel('urgencies', vm.urgency, vm.urgency || ''))],
     ['Priority', priorityBadge(vm)],
     ['Major incident', vm.isMajor ? '<span class="text-danger fw-semibold">Yes</span>' : 'No'],
   ];
@@ -350,7 +363,7 @@ function detailHtml(vm) {
     ['Last updated', escapeHtml(vm.updatedFull)],
     ['Resolved', escapeHtml(vm.resolvedLabel)],
     ['Closed', escapeHtml(vm.closedLabel)],
-    ['Resolution code', escapeHtml(vm.resolutionCodeLabel || '—')],
+    ['Resolution code', escapeHtml(vm.resolutionCode ? metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode) : '—')],
     ['Version', `v${escapeHtml(String(vm.version))}`],
     ['Incident ID', `<span class="tt-mono small">${escapeHtml(vm.id)}</span>`],
   ];

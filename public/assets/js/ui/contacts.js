@@ -6,6 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { openModal } from './modal.js';
 import { escapeHtml, badge, avatar, toast } from '../core/dom.js';
+import { metaLabel } from './meta.js';
 
 export function contactButton(userId, name, extraClass = '') {
   if (!userId) return escapeHtml(name || '');
@@ -18,9 +19,9 @@ function contactBody(c) {
     ['Email', c.email ? `<a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : '—'],
     ['Phone', c.phone ? `<a href="tel:${escapeHtml(String(c.phone).replace(/[^+0-9]/g, ''))}">${escapeHtml(c.phone)}</a>` : '—'],
     ['Location', c.location || '—'],
-    ['Roles', (c.roleLabels || []).length ? c.roleLabels.map((r) => `<span class="tt-chip me-1 mb-1">${escapeHtml(r)}</span>`).join('') : '—'],
+    ['Roles', (c.roles || []).length ? c.roles.map((r) => `<span class="tt-chip me-1 mb-1">${escapeHtml(metaLabel('roles', r, r))}</span>`).join('') : '—'],
     ['Support groups', (c.groups || []).length ? c.groups.map((g) => `<span class="tt-chip me-1 mb-1">${escapeHtml(g.name)}</span>`).join('') : '—'],
-    ['Identity source', escapeHtml(c.authSourceLabel || c.authSourceLabel || 'Local account')],
+    ['Identity source', escapeHtml(c.authSource === 'ldap' ? 'LDAP / Active Directory' : 'Local account')],
   ];
   const status = c.active === false ? badge('Inactive', 'secondary', 'bi-slash-circle') : badge('Active', 'success', 'bi-check-circle');
   return `

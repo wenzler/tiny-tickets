@@ -14,6 +14,7 @@ import { renderStatCard } from '../ui/components.js';
 import {
   projectTypeBadge, projectStatusBadge, progressBarHtml, formatMoney, formatHours, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
+import { ceremonyLabel } from '../ui/meta.js';
 
 function reportDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -130,7 +131,7 @@ function projectReportHtml(row) {
         <div class="col-lg-4">
           <div class="small fw-semibold mb-1"><i class="bi bi-archive me-1" aria-hidden="true"></i>Ceremony and decision records</div>
           <div class="small" data-report-ceremony>${escapeHtml(String(c.records ?? 0))} completed record(s) - ${escapeHtml(String(c.decisions ?? 0))} decision(s) - ${escapeHtml(String(c.actions ?? 0))} action(s), ${escapeHtml(String(c.openActions ?? 0))} open</div>
-          ${(c.recent || []).length ? `<div class="small text-body-secondary mt-1">${(c.recent || []).slice(0, 3).map((rec) => `${escapeHtml(rec.ceremonyLabel || rec.ceremonyId)} (${escapeHtml(String(rec.decisions ?? 0))} decisions)`).join('; ')}</div>` : ''}
+          ${(c.recent || []).length ? `<div class="small text-body-secondary mt-1">${(c.recent || []).slice(0, 3).map((rec) => `${escapeHtml(ceremonyLabel(rec.ceremonyId, rec.ceremonyId))} (${escapeHtml(String(rec.decisions ?? 0))} decisions)`).join('; ')}</div>` : ''}
         </div>
         <div class="col-lg-4">
           <div class="small fw-semibold mb-1"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Governance</div>

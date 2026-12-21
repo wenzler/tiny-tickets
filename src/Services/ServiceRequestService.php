@@ -58,7 +58,7 @@ final class ServiceRequestService
         $counts=['total'=>count($rows)]; foreach(['new','approved','in_progress','fulfilled','rejected','cancelled'] as $s){ $counts[$s]=count(array_filter($rows,fn($x)=>$x['status']===$s)); }
         $catalog = $this->lists !== null ? $this->lists->optionsFor($ctx->tenant->id, DataListService::SERVICE_CATALOG) : ($this->config->all()['serviceCatalog']??[]);
         if(TableQuery::isTableRequest($params)){
-            $page=TableQuery::apply($rows,$params,['reference','title','description','catalogItemLabel','catalogueItemName','requesterName','requesterEmail','supportGroupName','assigneeName','status','priorityLabel','assets'],['reference','title','status','priority','updatedAt','createdAt','requesterName'],'createdAt','desc');
+            $page=TableQuery::apply($rows,$params,['reference','title','description','catalogueItemName','requesterName','requesterEmail','supportGroupName','assigneeName','status','priority','assets'],['reference','title','status','priority','updatedAt','createdAt','requesterName'],'createdAt','desc');
             return ['type'=>'service_requests','counts'=>$counts,'total'=>$page['total'],'rows'=>$page['rows'],'catalog'=>$catalog];
         }
         return ['type'=>'service_requests','items'=>$rows,'counts'=>$counts,'catalog'=>$catalog];
@@ -207,17 +207,16 @@ final class ServiceRequestService
     }
     private function createApprovalChain(AuthContextDTO $ctx, ServiceRequestDTO $request, string $itemName, string $approverType, ?string $ownerId): void {
         if($this->approvals===null) return;
-        $stepType='role'; $stepId='app:tiny_tickets:service_request_manager'; $stepLabel=$this->config->roleLabel($stepId);
+        $stepType='role'; $stepId='app:tiny_tickets:service_request_manager';
         if($approverType==='owner' && $ownerId!==null && $ownerId!==''){
             $owner=$this->users->findById($ownerId);
-            if($owner!==null && $owner->tenantId===$ctx->tenant->id && $owner->active){ $stepType='user'; $stepId=$owner->id; $stepLabel=$owner->name; }
+            if($owner!==null && $owner->tenantId===$ctx->tenant->id && $owner->active){ $stepType='user'; $stepId=$owner->id; }
         }
         $now=Dates::now();
         $title=mb_substr($request->reference.' — '.($itemName!==''?$itemName:$request->title),0,200);
         $steps=[[
             'id'=>Ids::new('ast'), 'name'=>'Service request approval', 'order'=>1,
-            'approverType'=>$stepType, 'approverId'=>$stepId, 'approverLabel'=>$stepLabel,
-            'status'=>'pending', 'decidedById'=>null, 'decidedByName'=>null, 'decidedAt'=>null,
+            'approverType'=>$stepType, 'approverId'=>$stepId, 'status'=>'pending', 'decidedById'=>null, 'decidedByName'=>null, 'decidedAt'=>null,
             'decisionNote'=>'', 'delegatedFromId'=>null,
         ]];
         $approval=new ApprovalDTO(
@@ -303,10 +302,9 @@ final class ServiceRequestService
     private function findOrFail(AuthContextDTO $ctx,string $id): ServiceRequestDTO { $r=$this->requests->find($ctx->tenant->id,$id); if($r===null) throw HttpException::notFound('Service request not found.','service_request_not_found'); return $r; }
     private function transform(ServiceRequestDTO $r,bool $detail=false): array {
         $assets=[]; foreach($r->assetIds as $id){ $a=$this->assets->find($r->tenantId,$id); if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
-        $label = $r->catalogueItemName ?? ($this->lists!==null ? $this->lists->labelFor($r->tenantId,DataListService::SERVICE_CATALOG,$r->catalogItem) : $r->catalogItem);
         $group = $r->supportGroupId!==null ? $this->groups->find($r->tenantId,$r->supportGroupId) : null;
         $assignee = $r->assigneeId!==null ? $this->users->findById($r->assigneeId) : null;
-        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogItemLabel'=>$label,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'priorityLabel'=>$this->config->priorityLabel($r->priority),'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null,'pricing'=>$r->pricing,'billingModel'=>$r->billingModel,'quantity'=>$r->quantity,'productKey'=>$r->productKey,'productId'=>$r->productId,'productAction'=>$r->productAction];
+        $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null,'pricing'=>$r->pricing,'billingModel'=>$r->billingModel,'quantity'=>$r->quantity,'productKey'=>$r->productKey,'productId'=>$r->productId,'productAction'=>$r->productAction];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
         return $d;
     }

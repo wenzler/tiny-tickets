@@ -24,12 +24,29 @@ Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a
 - Email outbox (`GET /api/notifications`): raw `kind`, `status`, mask/error/attempt fields; no `kindLabel`, `statusLabel` or `statusColor`; the browser resolves kind/status decoration.
 - Attachments keep numeric byte sizes; timestamps are ISO UTC; monetary Sale Sail reports keep `{currency, value, weighted}`.
 
-### Deprecated compatibility fields (planned removal)
+### Removed presentation compatibility fields
 
-The following presentation fields still ship for compatibility and older clients, but the browser does not rely on them when metadata/IDs are available:
+The breaking-contract pass removed the legacy display fields from API responses. Clients must use the stable IDs/codes plus the metadata bundle and browser decorators:
 
-- Ticket/change/asset/project work-item transformers: `statusLabel`, `priorityLabel`, `priorityShortLabel`, `categoryLabel`, `subcategoryLabel`, `channelLabel`, `impactLabel`, `urgencyLabel`, `typeLabel`, `riskLabel`, `lifecycleLabel`, `criticalityLabel`, `environmentLabel`, and matching `*Color`/`*Icon` fields.
-- Generic grouped labels built in transformers/services: `environmentLabel`, `locationLabel`, `label` composite option labels (e.g. CI option `"CI-0001 · Name (Type)"`), `groupNames`/`roleLabel` options and `ViewService` cross-entity display labels.
-- Server prose that remains in audit/timeline events (`TimelineEvent.message`), validation/error `message` fallbacks, generated emails and `ProjectService` forecast `note` (configuration help text).
+- Ticket/change/asset/project/sprint/work-item/approval/PIR/release/SLA-alert/drawer/portal responses no longer include `statusLabel`, `priorityLabel`, `priorityShortLabel`, `categoryLabel`, `subcategoryLabel`, `channelLabel`, `impactLabel`, `urgencyLabel`, `typeLabel`, `riskLabel`, `lifecycleLabel`, `criticalityLabel`, `environmentLabel`, `roleLabel`, `scopeLabel`, `outcomeLabel`, `verificationResultLabel`, `handlerLabel`, `kindLabel`, `providerLabel`, `leadLabel`, `opportunityLabel`, `offerTypeLabel`, `catalogItemLabel`, `resolutionCodeLabel`, `principalLabel` or matching `*Color`/`*Icon` fields.
+- Composite CI option/reference labels (`"CI-0001 · Name (Type)"`, `"CI-0001 - Name"`) were removed from CMDB options and Work Plaza CI references; clients compose them from `ciNumber`, `name` and metadata `assetTypes`.
+- `AssetTransformer::toOption()` returns raw `id`, `ciNumber`, `name`, `type`, `lifecycleStatus`, `active`; asset editors/metadata consumers compose labels client-side.
+- `ViewService` result rows return raw `status`, `priority`, entity fields (`category`, `type`, `catalogueItemName`, `environment`, etc.) without preformatted label/colour/meta fields; the Views page resolves badges and secondary text from them. Section labels remain user-authored data only.
+- Approval steps expose raw `approverType`/`approverId` and a resolved `approverName` only for user/group references; role names and tones come from metadata. Approval lists no longer ship step `statusLabel`.
+- Drawer access entries, project ACL entries and direct project assignments return raw `role`/`principalType`/`principalId`; the UI resolves names and role labels from metadata and directory lists.
+- Service request detail returns the raw catalogue key plus the immutable `catalogueItemName` snapshot instead of a preformatted `catalogItemLabel`; CI snapshots store raw `{id, ciNumber, name, type}` only.
+- Sale Sail offers/activities return raw `offerType`, `status`, `leadId`, `opportunityId` and `opportunityName`; lead display names and offer type labels come from metadata.
+- Metadata, tenant-authored fields and form/category definitions still use `label` as data (`meta.*`, form fields/options, catalogue categories, option lists, plugin manifest `railShortLabel`/`railIcon`). User-entered fields such as improvement-action `sourceLabel` and drawer signing `keyLabel`, plus tenant `brandColor`, are domain data rather than presentation compatibility fields. Emails/exports remain presentation artifacts and may format labels from metadata.
 
-Migration policy: new endpoints must not add preformatted presentation fields; UI migration replaces remaining fallback reads with stable IDs/metadata, after which deprecated transformer fields can be removed in a breaking-contract pass with tests and client updates. Audit/email prose is intentionally server-stored for durable records; clients may render event `type` + structured `meta` when available and keep server text as an archive fallback.
+### Offline migration for stored presentation fields
+
+Existing JSON tenant data that still contains legacy approval labels or composite CI snapshot labels is rewritten offline with:
+
+```bash
+php bin/migrate-remove-api-label-fields --dry-run
+php bin/migrate-remove-api-label-fields
+```
+
+The script removes `approverLabel`/`statusLabel` from `approvals.json` steps and composite `label` properties from CI snapshot objects inside `service_requests.json` (including archived request files). It is idempotent and must run before upgrading the runtime; the application has no runtime compatibility reader for these fields.
+
+Audit/email prose is intentionally server-stored for durable records; clients render event `type` + structured `meta`/stable keys when available and keep server text as an archive fallback. Validation/error messages remain fallback prose keyed by stable error codes/field names.

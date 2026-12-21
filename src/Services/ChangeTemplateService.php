@@ -55,14 +55,7 @@ final class ChangeTemplateService
     /** @return array<string, mixed> */
     public function toApi(ChangeTemplateDTO $t): array
     {
-        $data = $t->toArray();
-        $data['changeTypeLabel'] = $this->config->changeTypeLabel($t->changeType);
-        $data['riskLabel'] = $this->config->changeRiskLabel($t->risk);
-        $data['impactLabel'] = $this->config->changeImpactLabel($t->impact);
-        $data['categoryLabel'] = $this->categories !== null
-            ? $this->categories->labelFor($t->tenantId, 'change', $t->category)
-            : $this->config->changeCategoryLabel($t->category);
-        return $data;
+        return $t->toArray();
     }
 
     /** @return array<int, array<string, mixed>> */

@@ -217,11 +217,7 @@ final class SlaAlertService
         $limit = max(1, min(500, Input::int($params['limit'] ?? 200, 200) ?? 200));
         $items = [];
         foreach (array_slice($all, 0, $limit) as $alert) {
-            $row = $alert->toArray();
-            $row['entityTypeLabel'] = $this->entityTypeLabel($alert->entityType);
-            $row['clockLabel'] = ucfirst($alert->clock);
-            $row['thresholdLabel'] = $alert->threshold === 'breach' ? 'Breach' : 'Near breach';
-            $items[] = $row;
+            $items[] = $alert->toArray();
         }
         return ['items' => $items, 'total' => count($all), 'counts' => $counts];
     }

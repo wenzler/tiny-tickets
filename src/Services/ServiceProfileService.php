@@ -648,20 +648,12 @@ final class ServiceProfileService
         $site = $asset->siteId !== null ? $this->customerSites->find($tenantId, $asset->siteId) : null;
         $contract = $asset->contractId !== null ? $this->contracts->find($tenantId, $asset->contractId) : null;
 
-        $hoursLabel = $asset->serviceHours !== null
-            ? ($this->dataLists !== null ? $this->dataLists->labelFor($tenantId, 'service_hours', $asset->serviceHours) : $asset->serviceHours)
-            : null;
-        $availabilityLabel = $asset->availabilityTarget !== null
-            ? ($this->dataLists !== null ? $this->dataLists->labelFor($tenantId, 'availability_targets', $asset->availabilityTarget) : $asset->availabilityTarget)
-            : null;
-
         $assetById = $snapshot['assetsById'];
         $shapeAsset = static fn (AssetDTO $a): array => [
             'id' => $a->id,
             'ciNumber' => $a->ciNumber,
             'name' => $a->name,
             'type' => $a->type,
-            'typeLabel' => ucfirst(str_replace('_', ' ', $a->type)),
             'criticality' => $a->criticality,
             'environment' => $a->environment,
             'lifecycleStatus' => $a->lifecycleStatus,
@@ -799,9 +791,7 @@ final class ServiceProfileService
                 'supportGroupId' => $asset->supportGroupId,
                 'supportGroup' => $supportGroup !== null ? ['id' => $supportGroup->id, 'name' => $supportGroup->name, 'code' => $supportGroup->code] : null,
                 'serviceHours' => $asset->serviceHours,
-                'serviceHoursLabel' => $hoursLabel,
                 'availabilityTarget' => $asset->availabilityTarget,
-                'availabilityTargetLabel' => $availabilityLabel,
                 'goLiveDate' => $asset->goLiveDate,
                 'endOfSupportDate' => $asset->endOfSupportDate,
                 'refreshDate' => $asset->refreshDate,
@@ -816,18 +806,14 @@ final class ServiceProfileService
             'commitments' => [
                 'slaLevel' => $analysis['slaLevel'],
                 'serviceHours' => $asset->serviceHours,
-                'serviceHoursLabel' => $hoursLabel,
                 'availabilityTarget' => $asset->availabilityTarget,
-                'availabilityTargetLabel' => $availabilityLabel,
                 'customerOrganisation' => $organisation !== null ? ['id' => $organisation->id, 'name' => $organisation->name, 'code' => $organisation->code, 'status' => $organisation->status] : null,
                 'site' => $site !== null ? ['id' => $site->id, 'name' => $site->name, 'location' => $site->location, 'country' => $site->country, 'timezone' => $site->timezone, 'serviceHours' => $site->serviceHours] : null,
                 'contract' => $contract !== null ? [
                     'id' => $contract->id, 'name' => $contract->name, 'reference' => $contract->reference, 'status' => $contract->status,
                     'startDate' => $contract->startDate, 'endDate' => $contract->endDate,
                     'serviceHours' => $contract->serviceHours,
-                    'serviceHoursLabel' => $contract->serviceHours !== null ? ($this->dataLists !== null ? $this->dataLists->labelFor($tenantId, 'service_hours', $contract->serviceHours) : $contract->serviceHours) : null,
                     'availabilityTarget' => $contract->availabilityTarget,
-                    'availabilityTargetLabel' => $contract->availabilityTarget !== null ? ($this->dataLists !== null ? $this->dataLists->labelFor($tenantId, 'availability_targets', $contract->availabilityTarget) : $contract->availabilityTarget) : null,
                     'incidentResponseMinutes' => $contract->incidentResponseMinutes,
                     'incidentResolutionMinutes' => $contract->incidentResolutionMinutes,
                 ] : null,

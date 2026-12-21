@@ -14,6 +14,7 @@ import { infoRow, renderEmptyState } from '../ui/components.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { criticalityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
 import { improvementActionStatusBadge, improvementPirStatusBadge } from '../ui/decorators/improvement.js';
+import { metaLabel } from '../ui/meta.js';
 
 function text(value, fallback = '-') {
   return value === null || value === undefined || value === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(value));
@@ -241,12 +242,12 @@ export async function renderServiceProfilePage(navCtx) {
             <div class="tt-card-body">
               <dl class="tt-info-list mb-0">
                 ${infoRow('SLA level', p.slaLevel ? `${escapeHtml(p.slaLevel.name)} &middot; ${escapeHtml(String(p.slaLevel.responseMinutes))}m response / ${escapeHtml(String(p.slaLevel.resolutionMinutes))}m resolution${p.slaLevel.availabilityTarget ? ' &middot; ' + escapeHtml(p.slaLevel.availabilityTarget) : ''}` : text(null, 'Not configured'))}
-                ${infoRow('Service hours', text(commitments.serviceHoursLabel || commitments.serviceHours))}
-                ${infoRow('Availability target', text(commitments.availabilityTargetLabel || commitments.availabilityTarget))}
+                ${infoRow('Service hours', text(commitments.serviceHours ? metaLabel('serviceHours', commitments.serviceHours, commitments.serviceHours) : null))}
+                ${infoRow('Availability target', text(commitments.availabilityTarget ? metaLabel('availabilityTargets', commitments.availabilityTarget, commitments.availabilityTarget) : null))}
                 ${infoRow('Contract', contract ? `${escapeHtml(contract.name)} <span class="tt-mono small">${escapeHtml(contract.reference)}</span> ${badge(label(contract.status), contract.status === 'active' ? 'success' : 'secondary')}` : text(null, 'No contract linked'))}
-                ${contract ? infoRow('Contract hours / target', `${text(contract.serviceHoursLabel || contract.serviceHours)} &middot; ${text(contract.availabilityTargetLabel || contract.availabilityTarget)}`) : ''}
+                ${contract ? infoRow('Contract hours / target', `${text(contract.serviceHours ? metaLabel('serviceHours', contract.serviceHours, contract.serviceHours) : null)} &middot; ${text(contract.availabilityTarget ? metaLabel('availabilityTargets', contract.availabilityTarget, contract.availabilityTarget) : null)}`) : ''}
                 ${contract && (contract.incidentResponseMinutes || contract.incidentResolutionMinutes) ? infoRow('Contract SLA override', `Response ${escapeHtml(String(contract.incidentResponseMinutes ?? '-'))} min &middot; Resolution ${escapeHtml(String(contract.incidentResolutionMinutes ?? '-'))} min`) : ''}
-                ${commitments.site ? infoRow('Site hours', text(commitments.site.serviceHours)) : ''}
+                ${commitments.site ? infoRow('Site hours', text(commitments.site.serviceHours ? metaLabel('serviceHours', commitments.site.serviceHours, commitments.site.serviceHours) : null)) : ''}
               </dl>
             </div>
           </section>

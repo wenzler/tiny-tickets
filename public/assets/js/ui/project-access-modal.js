@@ -33,19 +33,26 @@ export async function openProjectAccessModal(projectId) {
   const render = () => {
     if (!payload) return;
     const canManage = Boolean(payload.permissions?.canManage) && !payload.project?.archived;
+    const roleLabelMap = Object.fromEntries((payload.roleOptions || []).map((role) => [String(role.value), role.label]));
+    const userNameMap = Object.fromEntries((payload.users || []).map((user) => [String(user.id), user.name]));
+    const groupNameMap = Object.fromEntries((payload.groups || []).map((group) => [String(group.id), group.name]));
+    const roleLabel = (role) => roleLabelMap[String(role)] || role;
+    const principalName = (entry) => entry.principalType === 'user'
+      ? (userNameMap[String(entry.principalId)] || entry.principalId)
+      : entry.principalType === 'group' ? (groupNameMap[String(entry.principalId)] || entry.principalId) : entry.principalId;
     const roleOptions = (payload.roleOptions || []).map((role) => `<option value="${escapeHtml(role.value)}">${escapeHtml(role.label)}</option>`).join('');
     const userOptions = (payload.users || []).map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name)} (${escapeHtml(user.email || '')})</option>`).join('');
     const groupOptions = (payload.groups || []).map((group) => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)}${group.code ? ` (${escapeHtml(group.code)})` : ''}</option>`).join('');
     const entriesHtml = (payload.entries || []).length
       ? payload.entries.map((entry, index) => `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2" data-project-access-entry="${index}">
-          <div><span class="tt-chip">${escapeHtml(typeLabel(entry.principalType))}</span> <strong>${escapeHtml(entry.principalLabel || entry.principalId)}</strong> ${badge(entry.roleLabel || entry.role, 'info', 'bi-person-badge')} ${entry.effective === false ? badge('Missing/inactive principal', 'warning', 'bi-exclamation-triangle') : ''}</div>
+          <div><span class="tt-chip">${escapeHtml(typeLabel(entry.principalType))}</span> <strong>${escapeHtml(principalName(entry))}</strong> ${badge(roleLabel(entry.role), 'info', 'bi-person-badge')} ${entry.effective === false ? badge('Missing/inactive principal', 'warning', 'bi-exclamation-triangle') : ''}</div>
           ${canManage ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-project-access-remove="${index}" aria-label="Remove access entry" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
         </div>`).join('')
       : '<div class="small text-body-secondary py-2">No project ACL entries yet. Users-page scoped role assignments and tenant administrators still apply.</div>';
     const directHtml = (payload.directAssignments || []).length
-      ? `<div class="mb-3"><div class="small fw-semibold mb-1">Users-page scoped assignments</div><div class="d-flex flex-wrap gap-2">${payload.directAssignments.map((a) => `<span class="tt-chip">${escapeHtml(a.userName)} - ${escapeHtml(a.roleLabel)}${a.active === false ? ' (inactive)' : ''}</span>`).join('')}</div></div>`
+      ? `<div class="mb-3"><div class="small fw-semibold mb-1">Users-page scoped assignments</div><div class="d-flex flex-wrap gap-2">${payload.directAssignments.map((a) => `<span class="tt-chip">${escapeHtml(a.userName)} - ${escapeHtml(roleLabel(a.role))}${a.active === false ? ' (inactive)' : ''}</span>`).join('')}</div></div>`
       : '';
-    const previewRows = (payload.effectivePreview || []).map((row) => `<tr data-effective-user="${escapeHtml(row.userId)}"><td>${escapeHtml(row.userName)}<div class="tt-cell-sub">${escapeHtml(row.email || '')}</div></td><td>${(row.roles || []).length ? row.roles.map((r) => `<span class="tt-chip">${escapeHtml(r)}</span>`).join(' ') : '<span class="text-body-secondary">-</span>'} ${row.tenantAdminOverride ? badge('Tenant admin override', 'secondary', 'bi-shield-lock') : ''}</td><td class="small">${row.permissions?.view ? 'view ' : ''}${row.permissions?.work ? 'work ' : ''}${row.permissions?.ceremony ? 'ceremony ' : ''}${row.permissions?.manage ? 'manage' : ''}</td></tr>`).join('');
+    const previewRows = (payload.effectivePreview || []).map((row) => `<tr data-effective-user="${escapeHtml(row.userId)}"><td>${escapeHtml(row.userName)}<div class="tt-cell-sub">${escapeHtml(row.email || '')}</div></td><td>${(row.roles || []).length ? row.roles.map((r) => `<span class="tt-chip">${escapeHtml(roleLabel(r))}</span>`).join(' ') : '<span class="text-body-secondary">-</span>'} ${row.tenantAdminOverride ? badge('Tenant admin override', 'secondary', 'bi-shield-lock') : ''}</td><td class="small">${row.permissions?.view ? 'view ' : ''}${row.permissions?.work ? 'work ' : ''}${row.permissions?.ceremony ? 'ceremony ' : ''}${row.permissions?.manage ? 'manage' : ''}</td></tr>`).join('');
     const events = (payload.events || []).slice(0, 8).map((ev) => `<div class="small text-body-secondary py-1 border-bottom">${escapeHtml(String(ev.at || '').slice(0, 16).replace('T', ' '))} UTC - ${escapeHtml(ev.summary || ev.type || '')} by ${escapeHtml(ev.byName || 'System')}</div>`).join('');
     host.innerHTML = `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><div><span class="tt-mono">${escapeHtml(payload.project?.key || '')}</span> <strong>${escapeHtml(payload.project?.name || '')}</strong></div>${badge(`${payload.adminCoverage?.activeProjectManagers ?? 0} active project manager(s)`, (payload.adminCoverage?.activeProjectManagers ?? 0) >= 2 ? 'success' : 'warning', 'bi-people')}</div>
       ${payload.project?.archived ? '<div class="alert alert-secondary small" role="note">This project is archived and access is read-only.</div>' : ''}

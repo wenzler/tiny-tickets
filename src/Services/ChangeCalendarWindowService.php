@@ -190,7 +190,6 @@ final class ChangeCalendarWindowService
         }
         $data['assets'] = $labels;
         $data['appliesToAll'] = $w->assetIds === [];
-        $data['typeLabel'] = $w->type === self::TYPE_FREEZE ? 'Change freeze' : 'Maintenance window';
         return $data;
     }
 

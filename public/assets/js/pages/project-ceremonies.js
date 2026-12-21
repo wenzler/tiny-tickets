@@ -16,6 +16,7 @@ import {
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
+import { metaLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;
@@ -110,7 +111,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
       </div>`;
     }
     controls += `<div class="mb-3">
-      <label class="form-label fw-semibold" for="ceremony-notes">${escapeHtml(currentStep.notesLabel || 'Notes and team answers')}</label>
+      <label class="form-label fw-semibold" for="ceremony-notes">${escapeHtml(ceremonyStepNotesLabel(definition.id, currentStep.id, 'Notes and team answers'))}</label>
       <textarea class="form-control" id="ceremony-notes" rows="4" maxlength="5000" data-ceremony-notes placeholder="Capture what the team says so the decision is documented."${!canEdit ? ' disabled' : ''}>${escapeHtml(String(notesValue))}</textarea>
     </div>`;
     if (kind === 'decision') {
@@ -169,7 +170,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
     </div>` : '';
 
   const itemsSummary = items.length ? items.map((item) => `<div class="tt-ceremony-item-row">
-      <div class="min-w-0 flex-grow-1"><a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(item.reference)}</a> <span class="fw-semibold">${escapeHtml(item.title)}</span><div class="small text-body-secondary">${escapeHtml(item.statusLabel || item.status || '')}${item.sprintName ? ` · ${escapeHtml(item.sprintName)}` : ''}</div></div>
+      <div class="min-w-0 flex-grow-1"><a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(item.reference)}</a> <span class="fw-semibold">${escapeHtml(item.title)}</span><div class="small text-body-secondary">${escapeHtml(metaLabel('workItemStatuses', item.status, item.status || ''))}${item.sprintName ? ` · ${escapeHtml(item.sprintName)}` : ''}</div></div>
       <span class="tt-chip"><i class="bi bi-diamond" aria-hidden="true"></i>${item.storyPoints !== null && item.storyPoints !== undefined ? escapeHtml(String(item.storyPoints)) : '—'} pts</span>
     </div>`).join('') : '<span class="small text-body-secondary">No work items in scope.</span>';
 
@@ -187,7 +188,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
       <div class="tt-filter tt-filter-grow"><label>Session</label><div class="d-flex flex-wrap gap-2 pt-1">
         ${badge(isRecord ? 'Recorded' : String(status).replace(/_/g, ' '), isRecord ? 'success' : status === 'active' ? 'primary' : 'secondary', isRecord ? 'bi-archive' : 'bi-stars')}
         <span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(String(definition.defaultMinutes || 30))} min planned</span>
-        <span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(project.typeLabel || project.type || '')}</span>
+        <span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))}</span>
         ${selectedSprint ? `<span class="tt-chip"><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(selectedSprint.name)} · ${escapeHtml(formatDate(selectedSprint.startDate))} – ${escapeHtml(formatDate(selectedSprint.endDate))}</span>` : ''}
       </div></div>
     </div>

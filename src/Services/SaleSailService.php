@@ -103,14 +103,6 @@ final class SaleSailService
 
         usort($activities, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
         usort($leads, static fn (SaleSailLeadDTO $a, SaleSailLeadDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
-        $leadLabels = [];
-        foreach ($leads as $lead) {
-            $leadLabels[$lead->id] = $lead->companyName . ' · ' . $lead->contactName;
-        }
-        $opportunityLabels = [];
-        foreach ($opportunities as $opportunity) {
-            $opportunityLabels[$opportunity->id] = $opportunity->name;
-        }
         $now = Dates::now();
         $reminders = ['overdue' => 0, 'stale' => 0, 'doNotCall' => 0];
         $attention = [];
@@ -179,7 +171,7 @@ final class SaleSailService
                 'percent' => $checklistTotal > 0 ? (int) round($checklistDone * 100 / $checklistTotal) : 0,
             ],
             'recentLeads' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead, $ctx), array_slice($leads, 0, 5)),
-            'recentActivities' => array_map(fn (SaleSailActivityDTO $activity): array => $this->activityView($activity, $leadLabels, $opportunityLabels), array_slice($activities, 0, 8)),
+            'recentActivities' => array_map(fn (SaleSailActivityDTO $activity): array => $this->activityView($activity), array_slice($activities, 0, 8)),
             'template' => $template,
             'permissions' => [
                 'canManage' => $this->canManage($ctx),
@@ -1777,15 +1769,7 @@ final class SaleSailService
             $items = array_values(array_filter($items, static fn (SaleSailActivityDTO $a): bool => $a->type === $type));
         }
         usort($items, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
-        $leadLabels = [];
-        foreach ($this->repo->leadsForTenant($ctx->tenant->id) as $lead) {
-            $leadLabels[$lead->id] = $lead->companyName . ' · ' . $lead->contactName;
-        }
-        $opportunityLabels = [];
-        foreach ($this->repo->opportunitiesForTenant($ctx->tenant->id) as $opportunity) {
-            $opportunityLabels[$opportunity->id] = $opportunity->name;
-        }
-        return ['items' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $items), 'total' => count($items)];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -2905,8 +2889,6 @@ final class SaleSailService
     {
         $created = [];
         $ownerId = $ownerId ?? $ctx->user->id;
-        $leadLabels = $leadId !== null ? [$leadId => $companyName . ' · ' . $contactName] : [];
-        $opportunityLabels = $opportunityId !== null ? [$opportunityId => $companyName . ' — onboarding'] : [];
         $key = $leadId ?? $opportunityId ?? Ids::new('ssa');
         foreach ($this->onboardingTemplate() as $step) {
             $dueDate = (new \DateTimeImmutable($now))
@@ -2930,7 +2912,7 @@ final class SaleSailService
                 $now
             );
             $this->repo->saveActivity($activity);
-            $created[] = $this->activityView($activity, $leadLabels, $opportunityLabels);
+            $created[] = $this->activityView($activity);
         }
         return $created;
     }
@@ -3209,11 +3191,7 @@ final class SaleSailService
         $row['campaign'] = $campaign?->toArray();
         $row['callScript'] = $this->callScriptForLead($campaign, $lead, $company, $contact);
         $row['activities'] = array_map(
-            fn (SaleSailActivityDTO $activity): array => $this->activityView(
-                $activity,
-                [$lead->id => $lead->companyName . ' · ' . $lead->contactName],
-                []
-            ),
+            fn (SaleSailActivityDTO $activity): array => $this->activityView($activity),
             $activities
         );
         return $row;
@@ -4316,17 +4294,12 @@ final class SaleSailService
         ));
         $state = $this->leadChecklistState($lead, $company, $contact, $template);
         $progress = $state['progress'];
-        $leadLabels = [$lead->id => $lead->companyName . ' · ' . $lead->contactName];
-        $opportunityLabels = [];
-        foreach ($opportunities as $opportunity) {
-            $opportunityLabels[$opportunity->id] = $opportunity->name;
-        }
         $onboardingActivities = array_values(array_filter(
             $activities,
             static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
         ));
         $onboardingItems = array_map(
-            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels),
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a),
             array_reverse($onboardingActivities)
         );
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
@@ -4346,7 +4319,7 @@ final class SaleSailService
                 'missingFields' => $state['missingFields'],
                 'fieldsComplete' => $state['missingFields'] === [],
             ],
-            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
+            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $activities),
             'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o, $ctx), $this->offersForLead($tenantId, $lead->id)),
             'opportunities' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o, $ctx), $opportunities),
             'onboarding' => [
@@ -4431,20 +4404,12 @@ final class SaleSailService
         ));
         usort($activities, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
         $progress = $this->checklistProgress($opportunity->checklist, $template);
-        $leadLabels = [];
-        if ($opportunity->leadId !== null) {
-            $lead = $this->repo->findLead($opportunity->tenantId, $opportunity->leadId);
-            if ($lead !== null) {
-                $leadLabels[$lead->id] = $lead->companyName . ' · ' . $lead->contactName;
-            }
-        }
-        $opportunityLabels = [$opportunity->id => $opportunity->name];
         $onboardingActivities = array_values(array_filter(
             $activities,
             static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
         ));
         $onboardingItems = array_map(
-            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels),
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a),
             array_reverse($onboardingActivities)
         );
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
@@ -4476,7 +4441,7 @@ final class SaleSailService
                 'missing' => $progress['missing'],
                 'next' => $progress['next'],
             ],
-            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $leadLabels, $opportunityLabels), $activities),
+            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $activities),
             'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o, $ctx), $this->offersForOpportunity($opportunity)),
             'onboarding' => [
                 'items' => $onboardingItems,
@@ -4587,17 +4552,13 @@ final class SaleSailService
     private function offerView(SaleSailOfferDTO $offer, ?AuthContextDTO $ctx = null): array
     {
         $row = $offer->toArray();
-        $row['statusLabel'] = ucfirst(str_replace('_', ' ', $offer->status));
         $typeDefinitions = $this->offerTypeDefinitions();
         $typeDefinition = $typeDefinitions[$offer->offerType] ?? ['label' => ucfirst($offer->offerType), 'requiresPdf' => true];
-        $row['offerTypeLabel'] = $typeDefinition['label'];
         $row['offerTypeRequiresPdf'] = $typeDefinition['requiresPdf'];
         if ($offer->leadId !== null) {
             $lead = $this->repo->findLead($offer->tenantId, $offer->leadId);
-            $row['leadLabel'] = $lead !== null ? $lead->companyName . ' · ' . $lead->contactName : '';
             $row['ownerId'] = $lead?->ownerId;
         } else {
-            $row['leadLabel'] = '';
             $row['ownerId'] = null;
         }
         if ($offer->opportunityId !== null) {
@@ -4804,35 +4765,11 @@ final class SaleSailService
         return $row;
     }
 
-    /**
-     * @param array<string, string>|null $leadLabels
-     * @param array<string, string>|null $opportunityLabels
-     * @return array<string, mixed>
-     */
-    private function activityView(SaleSailActivityDTO $activity, ?array $leadLabels = null, ?array $opportunityLabels = null): array
+    /** @return array<string, mixed> */
+    private function activityView(SaleSailActivityDTO $activity): array
     {
         $row = $activity->toArray();
         $row['done'] = $activity->completedAt !== null;
-        if ($activity->leadId !== null) {
-            if ($leadLabels !== null) {
-                $row['leadLabel'] = $leadLabels[$activity->leadId] ?? '';
-            } else {
-                $lead = $this->repo->findLead($activity->tenantId, $activity->leadId);
-                $row['leadLabel'] = $lead !== null ? $lead->companyName . ' · ' . $lead->contactName : '';
-            }
-        } else {
-            $row['leadLabel'] = '';
-        }
-        if ($activity->opportunityId !== null) {
-            if ($opportunityLabels !== null) {
-                $row['opportunityLabel'] = $opportunityLabels[$activity->opportunityId] ?? '';
-            } else {
-                $opportunity = $this->repo->findOpportunity($activity->tenantId, $activity->opportunityId);
-                $row['opportunityLabel'] = $opportunity !== null ? $opportunity->name : '';
-            }
-        } else {
-            $row['opportunityLabel'] = '';
-        }
         return $row;
     }
 

@@ -58,11 +58,9 @@ final class SupportQueueService
                 'description' => $group->description,
                 'active' => $group->active,
                 'routingStrategy' => $group->routingStrategy,
-                'routingStrategyLabel' => $this->config->routingStrategyLabel($group->routingStrategy),
                 'routingStrategyDescription' => (string) ($this->config->routingStrategy($group->routingStrategy)['description'] ?? ''),
                 'memberCount' => $members[$group->id] ?? 0,
                 'mailAccountId' => $account?->id,
-                'mailAccountLabel' => $account !== null ? $account->name . ' · ' . $account->email : null,
                 'inboundEnabled' => $binding['inboundEnabled'] ?? false,
             ];
         }

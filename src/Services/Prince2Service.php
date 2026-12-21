@@ -1135,16 +1135,6 @@ final class Prince2Service
     /** @return array<string, mixed> */
     private function decorateProduct(array $product, array $userNames): array
     {
-        $type = (string) ($product['type'] ?? '');
-        $typeLabels = [];
-        foreach (($this->catalog->prince2Config()['productTypes'] ?? []) as $def) {
-            if (is_array($def) && isset($def['id'])) {
-                $typeLabels[(string) $def['id']] = (string) ($def['label'] ?? $def['id']);
-            }
-        }
-        $statusLabels = ['draft' => 'Draft', 'in_review' => 'In review', 'approved' => 'Approved', 'baselined' => 'Baselined', 'closed' => 'Closed'];
-        $product['typeLabel'] = $typeLabels[$type] ?? $type;
-        $product['statusLabel'] = $statusLabels[(string) ($product['status'] ?? 'draft')] ?? (string) ($product['status'] ?? 'draft');
         $product['ownerName'] = isset($product['ownerId']) && is_string($product['ownerId']) ? ($userNames[$product['ownerId']] ?? null) : null;
         return $product;
     }
@@ -1152,14 +1142,6 @@ final class Prince2Service
     /** @return array<string, mixed> */
     private function decorateRegister(array $entry, array $userNames): array
     {
-        $type = (string) ($entry['registerType'] ?? '');
-        $types = [];
-        foreach (($this->catalog->prince2Config()['registerTypes'] ?? []) as $def) {
-            if (is_array($def) && isset($def['id'])) {
-                $types[(string) $def['id']] = (string) ($def['label'] ?? $def['id']);
-            }
-        }
-        $entry['registerTypeLabel'] = $types[$type] ?? $type;
         $entry['ownerName'] = isset($entry['ownerId']) && is_string($entry['ownerId']) ? ($userNames[$entry['ownerId']] ?? null) : null;
         return $entry;
     }
@@ -1262,7 +1244,6 @@ final class Prince2Service
                 'description' => (string) ($def['description'] ?? ''),
                 'threshold' => round($threshold, 2),
                 'baseline' => $baseline,
-                'baselineLabel' => $baselineLabel,
                 'actual' => round($actual, 2),
                 'percent' => $threshold > 0 ? round(($actual / $threshold) * 100, 1) : ($actual > 0 ? 100.0 : 0.0),
                 'status' => $status,
@@ -1474,9 +1455,6 @@ final class Prince2Service
             'key' => $project->key,
             'name' => $project->name,
             'type' => $project->type,
-            'typeLabel' => (string) ($type['label'] ?? $project->type),
-            'typeIcon' => (string) ($type['icon'] ?? 'bi-kanban'),
-            'typeColor' => (string) ($type['color'] ?? 'primary'),
             'governanceFramework' => $project->governanceFramework,
             'status' => $project->status,
             'archived' => $project->archived,

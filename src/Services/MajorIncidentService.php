@@ -96,7 +96,6 @@ final class MajorIncidentService
             'priority' => $ticket->priority,
             'majorIncident' => $ticket->majorIncident,
             'majorStatus' => $ticket->majorStatus,
-            'majorStatusLabel' => $ticket->majorStatus !== null ? (self::STATUS_LABELS[$ticket->majorStatus] ?? ucfirst($ticket->majorStatus)) : null,
             'majorIncidentDeclaredAt' => $ticket->majorIncidentDeclaredAt,
             'majorIncidentDeclaredById' => $ticket->majorIncidentDeclaredById,
             'stakeholderSummary' => $ticket->stakeholderSummary,
@@ -169,11 +168,8 @@ final class MajorIncidentService
                     'reference' => $change->reference,
                     'title' => $change->title,
                     'status' => $change->status,
-                    'statusLabel' => $this->config->changeStatusLabel($change->status),
                     'type' => $change->type,
-                    'typeLabel' => $this->config->changeTypeLabel($change->type),
                     'risk' => $change->risk,
-                    'riskLabel' => $this->config->changeRiskLabel($change->risk),
                     'plannedStart' => $change->plannedStart,
                     'plannedEnd' => $change->plannedEnd,
                     'freezeConflicts' => $freezes,
@@ -217,7 +213,6 @@ final class MajorIncidentService
                 'reference' => $other->number,
                 'title' => $other->title,
                 'status' => $other->status,
-                'statusLabel' => $this->config->statusLabel($other->status),
                 'priority' => $other->priority,
             ];
         }
@@ -636,8 +631,6 @@ final class MajorIncidentService
     private function transformUpdate(MajorIncidentUpdateDTO $update): array
     {
         return $update->toArray() + [
-            'visibilityLabel' => self::VISIBILITY_LABELS[$update->visibility] ?? ucfirst($update->visibility),
-            'channelLabel' => self::CHANNEL_LABELS[$update->channel] ?? ucfirst($update->channel),
         ];
     }
 
@@ -649,7 +642,6 @@ final class MajorIncidentService
             'reference' => $problem->reference,
             'title' => $problem->title,
             'status' => $problem->status,
-            'statusLabel' => ucfirst(str_replace('_', ' ', $problem->status)),
             'priority' => $problem->priority,
             'isKnownError' => $problem->status === 'known_error',
             'workaround' => $problem->status === 'known_error' ? $problem->workaround : '',

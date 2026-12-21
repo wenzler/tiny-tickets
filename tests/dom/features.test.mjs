@@ -794,6 +794,13 @@ test('views page loads the default cross-entity view, renders grouped results an
     { id: 'view_1', name: 'Team watchlist', description: 'Unassigned across groups + awaiting approval', icon: 'bi-collection', visibility: 'shared', isDefault: true, isSharedDefault: true, isPersonalDefault: false, isEffectiveDefault: true, canEdit: true, canDelete: true, sections: [] },
     { id: 'view_2', name: 'My private view', description: '', icon: 'bi-lock', visibility: 'private', isDefault: false, isSharedDefault: false, isPersonalDefault: false, isEffectiveDefault: false, canEdit: true, canDelete: true, sections: [] },
   ];
+  store.state.meta = {
+    ...baseMeta(),
+    categories: [{ id: 'network', label: 'Network', subcategories: [] }],
+    statuses: [{ id: 'new', label: 'New', color: 'info', icon: 'bi-circle' }],
+    priorities: [{ id: 'high', label: 'High', color: 'warning', icon: 'bi-flag' }, { id: 'medium', label: 'Medium', color: 'secondary', icon: 'bi-flag' }],
+    changeStatuses: [{ id: 'submitted', label: 'Submitted', color: 'info', icon: 'bi-circle' }],
+  };
   const defaultCalls = [];
   const resultsCalls = [];
   stubDataSource({
@@ -802,8 +809,8 @@ test('views page loads the default cross-entity view, renders grouped results an
       resultsCalls.push(id);
       return {
         view: views[0], total: 2, sections: [
-          { entity: 'tickets', label: 'Team inbox', filters: { preset: 'unassigned', groupIds: ['grp_1'] }, total: 1, rows: [{ id: 'tkt_1', reference: 'INC-000123', title: 'VPN drops for remote user', statusLabel: 'New', statusColor: 'info', priorityLabel: 'High', priorityColor: 'warning', meta: 'Network · Watch User', url: '#/tickets/tkt_1' }] },
-          { entity: 'changes', label: 'Awaiting approval', filters: { preset: 'awaiting_approval' }, total: 1, rows: [{ id: 'chg_1', reference: 'CHG-000007', title: 'Firewall firmware upgrade', statusLabel: 'Submitted', statusColor: 'info', priorityLabel: 'Medium', priorityColor: 'secondary', meta: 'Network', url: '#/changes/chg_1' }] },
+          { entity: 'tickets', label: 'Team inbox', filters: { preset: 'unassigned', groupIds: ['grp_1'] }, total: 1, rows: [{ entity: 'tickets', id: 'tkt_1', reference: 'INC-000123', title: 'VPN drops for remote user', status: 'new', priority: 'high', category: 'network', requesterName: 'Watch User', url: '#/tickets/tkt_1' }] },
+          { entity: 'changes', label: 'Awaiting approval', filters: { preset: 'awaiting_approval' }, total: 1, rows: [{ entity: 'changes', id: 'chg_1', reference: 'CHG-000007', title: 'Firewall firmware upgrade', status: 'submitted', priority: 'medium', type: 'normal', url: '#/changes/chg_1' }] },
         ],
       };
     },
@@ -817,6 +824,9 @@ test('views page loads the default cross-entity view, renders grouped results an
   assert.match(document.body.textContent, /INC-000123/);
   assert.match(document.body.textContent, /CHG-000007/);
   assert.match(document.body.textContent, /Groups: Service Desk/);
+  assert.match(document.body.textContent, /Network · Watch User/);
+  assert.match(document.body.textContent, /New/);
+  assert.match(document.body.textContent, /Submitted/);
   assert.ok(document.querySelector('a[href="#/tickets/tkt_1"]'));
   assert.ok(document.querySelector('a[href="#/changes/chg_1"]'));
   assert.deepEqual(resultsCalls, ['view_1']);

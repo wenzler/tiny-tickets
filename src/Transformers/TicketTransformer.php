@@ -58,18 +58,9 @@ final class TicketTransformer
             'type' => $ticket->type,
             'title' => $ticket->title,
             'status' => $ticket->status,
-            'statusLabel' => $this->config->statusLabel($ticket->status),
-            'statusColor' => $this->config->statusColor($ticket->status),
-            'statusIcon' => $this->config->statusIcon($ticket->status),
             'priority' => $ticket->priority,
-            'priorityLabel' => $this->config->priorityLabel($ticket->priority),
-            'priorityShortLabel' => $this->config->priorityShortLabel($ticket->priority),
-            'priorityColor' => $this->config->priorityColor($ticket->priority),
-            'priorityIcon' => $this->config->priorityIcon($ticket->priority),
             'impact' => $ticket->impact,
-            'impactLabel' => $this->config->impactLabel($ticket->impact),
             'urgency' => $ticket->urgency,
-            'urgencyLabel' => $this->config->urgencyLabel($ticket->urgency),
             'majorIncident' => $ticket->majorIncident,
             'majorStatus' => $ticket->majorStatus,
             'majorIncidentDeclaredAt' => $ticket->majorIncidentDeclaredAt,
@@ -85,12 +76,8 @@ final class TicketTransformer
             'nextUpdateDueAt' => $ticket->nextUpdateDueAt,
             'duplicateOfTicketId' => $ticket->duplicateOfTicketId,
             'category' => $ticket->category,
-            'categoryLabel' => $this->config->categoryLabel($ticket->category),
             'subcategory' => $ticket->subcategory,
-            'subcategoryLabel' => $this->config->subcategoryLabel($ticket->category, $ticket->subcategory),
             'channel' => $ticket->channel,
-            'channelLabel' => $this->config->channelLabel($ticket->channel),
-            'channelIcon' => $this->config->channelIcon($ticket->channel),
             'requesterName' => $ticket->requester->name,
             'requesterEmail' => $ticket->requester->email,
             'requesterUserId' => $requesterUserId,
@@ -154,7 +141,6 @@ final class TicketTransformer
                 'authorName' => $comment->authorName,
                 'authorInitials' => Html::initials($comment->authorName),
                 'authorRole' => $comment->authorRole,
-                'authorRoleLabel' => $this->config->roleLabel($comment->authorRole),
                 'body' => $comment->body,
                 'visibility' => $comment->visibility,
                 'viaEmail' => $comment->viaEmail,
@@ -208,7 +194,6 @@ final class TicketTransformer
                 'actorName' => $comment['authorName'],
                 'actorInitials' => $comment['authorInitials'],
                 'actorRole' => $comment['authorRole'],
-                'actorRoleLabel' => $comment['authorRoleLabel'],
                 'visibility' => $comment['visibility'],
                 'message' => null,
                 'body' => $comment['body'],
@@ -239,7 +224,6 @@ final class TicketTransformer
         ];
         $data['assigneeEmail'] = $assignee?->email;
         $data['resolutionCode'] = $ticket->resolutionCode;
-        $data['resolutionCodeLabel'] = $this->config->resolutionCodeLabel($ticket->resolutionCode);
         // Resolution notes are an internal record and are never sent to requesters.
         $data['resolutionNotes'] = $canInternal ? $ticket->resolutionNotes : null;
         $data['allowedTransitions'] = $transitions;
@@ -278,16 +262,8 @@ final class TicketTransformer
                 'ciNumber' => $asset->ciNumber,
                 'name' => $asset->name,
                 'type' => $asset->type,
-                'typeLabel' => $this->config->assetTypeLabel($asset->type),
-                'typeIcon' => $this->config->assetTypeIcon($asset->type),
-                'typeColor' => $this->config->assetTypeColor($asset->type),
                 'lifecycleStatus' => $asset->lifecycleStatus,
-                'lifecycleLabel' => $this->config->assetLifecycleLabel($asset->lifecycleStatus),
-                'lifecycleColor' => $this->config->assetLifecycleColor($asset->lifecycleStatus),
-                'lifecycleIcon' => $this->config->assetLifecycleIcon($asset->lifecycleStatus),
                 'criticality' => $asset->criticality,
-                'criticalityLabel' => $this->config->criticalityLabel($asset->criticality),
-                'criticalityColor' => $this->config->criticalityColor($asset->criticality),
                 'isDecommissioned' => $asset->isDecommissioned(),
             ];
         }

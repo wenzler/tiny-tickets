@@ -162,7 +162,7 @@ export class FormRenderer {
         .filter((ref) => !allowedTypes.length || allowedTypes.includes(String(ref.type || '')))
         .map((ref) => ({
           value: ref.id,
-          label: ref.label || `${ref.ciNumber || ''} ${ref.name || ''}`.trim(),
+          label: `${ref.ciNumber || ''} ${ref.name || ''}`.trim() || String(ref.id || ''),
           type: ref.type || '',
           raw: ref,
         }));
@@ -201,9 +201,17 @@ export class FormRenderer {
       if (Array.isArray(list)) {
         raw = list.map((item) => {
           if (item && typeof item === 'object') {
+            let label = item.label ?? item.name;
+            if (item.reference && item.title) label = `${item.reference} · ${item.title}`;
+            else if (item.number && item.title) label = `${item.number} · ${item.title}`;
+            else if (item.name && item.start && item.end && item.label === undefined) {
+              label = `${item.name} · ${String(item.start).slice(0, 16).replace('T', ' ')} → ${String(item.end).slice(11, 16)} UTC`;
+            }
+            if (!label) label = item.name ?? String(item.id ?? item.value);
+            if (item.active === false) label += ' (inactive)';
             return {
               value: item.id ?? item.value,
-              label: item.label ?? item.name ?? String(item.id ?? item.value),
+              label,
               permission: item.permission || null,
               icon: item.icon || null,
               color: item.color || null,
@@ -537,7 +545,7 @@ export class FormRenderer {
     }
     if (scopeType === 'ci') {
       const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
-      return assets.map((asset) => ({ value: String(asset.id), label: asset.label || `${asset.ciNumber || asset.id} · ${asset.name || ''}` }));
+      return assets.map((asset) => ({ value: String(asset.id), label: `${asset.ciNumber || asset.id} · ${asset.name || ''}`.trim() }));
     }
     if (scopeType === 'project') {
       return (this.meta.projects || []).map((project) => ({ value: String(project.id), label: project.label || `${project.key || project.id} · ${project.name || ''}` }));

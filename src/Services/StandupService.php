@@ -452,8 +452,6 @@ final class StandupService
             'key' => $project->key,
             'name' => $project->name,
             'type' => $project->type,
-            'typeLabel' => (string) ($type['label'] ?? $project->type),
-            'typeIcon' => (string) ($type['icon'] ?? 'bi-kanban'),
             'archived' => $project->archived,
             'capabilities' => $this->catalog->capabilities($project->type),
         ];

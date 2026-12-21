@@ -79,7 +79,7 @@ final class ServiceCatalogService
             if ($search !== '' && !str_contains(mb_strtolower($label . ' ' . $asset->name . ' ' . $typeLabel), $search)) {
                 continue;
             }
-            $rows[] = ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type, 'typeLabel' => $typeLabel, 'label' => $label];
+            $rows[] = ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type];
         }
         usort($rows, static fn (array $a, array $b): int => strnatcasecmp((string) $a['ciNumber'], (string) $b['ciNumber']));
         $total = count($rows);
@@ -107,10 +107,10 @@ final class ServiceCatalogService
         return $asset;
     }
 
-    /** @return array{id:string,ciNumber:string,name:string,type:string,label:string} */
+    /** @return array{id:string,ciNumber:string,name:string,type:string} */
     private function ciSnapshot(AssetDTO $asset): array
     {
-        return ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type, 'label' => $asset->ciNumber . ' - ' . $asset->name];
+        return ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name, 'type' => $asset->type];
     }
 
     /** @return array<int, array<string, mixed>> */

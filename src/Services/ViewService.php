@@ -189,7 +189,7 @@ final class ViewService
     private function runSection(AuthContextDTO $ctx, array $section): array
     {
         $entity = (string) ($section['entity'] ?? '');
-        $label = trim((string) ($section['label'] ?? '')) ?: $this->entityLabel($entity);
+        $label = trim((string) ($section['label'] ?? ''));
         $filters = is_array($section['filters'] ?? null) ? $section['filters'] : [];
         try {
             $result = match ($entity) {
@@ -228,11 +228,10 @@ final class ViewService
         foreach ($result['rows'] as $row) {
             $rows[] = [
                 'entity' => 'tickets', 'id' => $row['id'], 'reference' => $row['number'], 'title' => $row['title'],
-                'status' => $row['status'], 'statusLabel' => $row['statusLabel'], 'statusColor' => $row['statusColor'],
-                'priority' => $row['priority'], 'priorityLabel' => $row['priorityLabel'], 'priorityColor' => $row['priorityColor'],
-                'groupName' => $row['groupName'] ?? null, 'assigneeName' => $row['assigneeName'] ?? null,
-                'updatedAt' => $row['updatedAt'], 'url' => '#/tickets/' . rawurlencode($row['id']),
-                'meta' => trim(implode(' · ', array_filter([$row['categoryLabel'] ?? '', $row['requesterName'] ?? '']))),
+                'status' => $row['status'], 'priority' => $row['priority'], 'category' => $row['category'] ?? null,
+                'requesterName' => $row['requesterName'] ?? null, 'groupName' => $row['groupName'] ?? null,
+                'assigneeName' => $row['assigneeName'] ?? null, 'updatedAt' => $row['updatedAt'],
+                'url' => '#/tickets/' . rawurlencode($row['id']),
             ];
         }
         return ['total' => (int) $result['total'], 'rows' => $rows];
@@ -268,11 +267,10 @@ final class ViewService
             }
             $rows[] = [
                 'entity' => 'changes', 'id' => $c['id'], 'reference' => $c['reference'], 'title' => $c['title'],
-                'status' => $c['status'], 'statusLabel' => $c['statusLabel'], 'statusColor' => $c['statusColor'],
-                'priority' => $c['risk'] ?? null, 'priorityLabel' => $c['riskLabel'] ?? null, 'priorityColor' => $c['riskColor'] ?? 'secondary',
+                'status' => $c['status'], 'priority' => $c['risk'] ?? null, 'type' => $c['type'] ?? null,
+                'plannedStart' => $c['plannedStart'] ?? null, 'plannedEnd' => $c['plannedEnd'] ?? null,
                 'groupName' => null, 'assigneeName' => $c['createdByName'] ?? null,
                 'updatedAt' => $c['updatedAt'], 'url' => '#/changes/' . rawurlencode($c['id']),
-                'meta' => trim(implode(' · ', array_filter([$c['typeLabel'] ?? '', $c['windowLabel'] ?? '']))),
             ];
         }
         return ['total' => count($rows), 'rows' => array_slice($rows, 0, 100)];
@@ -306,11 +304,9 @@ final class ViewService
             }
             $rows[] = [
                 'entity' => 'problems', 'id' => $p['id'], 'reference' => $p['reference'], 'title' => $p['title'],
-                'status' => $status, 'statusLabel' => ucfirst(str_replace('_', ' ', $status)), 'statusColor' => $status === 'known_error' ? 'warning' : 'info',
-                'priority' => $p['priority'] ?? null, 'priorityLabel' => $p['priorityLabel'] ?? null, 'priorityColor' => 'secondary',
+                'status' => $status, 'priority' => $p['priority'] ?? null, 'category' => $p['category'] ?? null,
                 'groupName' => null, 'assigneeName' => $p['ownerName'] ?? null,
                 'updatedAt' => $p['updatedAt'] ?? null, 'url' => '#/problems/' . rawurlencode($p['id']),
-                'meta' => $p['priorityLabel'] ?? '',
             ];
         }
         return ['total' => count($rows), 'rows' => array_slice($rows, 0, 100)];
@@ -337,11 +333,10 @@ final class ViewService
             }
             $rows[] = [
                 'entity' => 'service_requests', 'id' => $r['id'], 'reference' => $r['reference'], 'title' => $r['title'],
-                'status' => $status, 'statusLabel' => ucfirst(str_replace('_', ' ', $status)), 'statusColor' => $status === 'new' ? 'info' : ($status === 'fulfilled' ? 'success' : 'secondary'),
-                'priority' => $r['priority'] ?? null, 'priorityLabel' => $r['priorityLabel'] ?? null, 'priorityColor' => 'secondary',
-                'groupName' => null, 'assigneeName' => null,
+                'status' => $status, 'priority' => $r['priority'] ?? null,
+                'catalogueItemName' => $r['catalogueItemName'] ?? null, 'catalogItem' => $r['catalogItem'] ?? null,
+                'requesterName' => $r['requesterName'] ?? null, 'groupName' => null, 'assigneeName' => null,
                 'updatedAt' => $r['updatedAt'] ?? null, 'url' => '#/service-requests?open=' . rawurlencode($r['id']),
-                'meta' => trim(implode(' · ', array_filter([$r['catalogItemLabel'] ?? '', $r['requesterName'] ?? '']))),
             ];
         }
         usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')) ?: strcmp($a['id'], $b['id']));
@@ -371,11 +366,9 @@ final class ViewService
             }
             $rows[] = [
                 'entity' => 'knowledge', 'id' => $k['id'], 'reference' => $k['reference'], 'title' => $k['title'],
-                'status' => $status, 'statusLabel' => ucfirst(str_replace('_', ' ', $status)), 'statusColor' => $status === 'published' ? 'success' : 'secondary',
-                'priority' => null, 'priorityLabel' => null, 'priorityColor' => 'secondary',
+                'status' => $status, 'priority' => null, 'summary' => $k['summary'] ?? '',
                 'groupName' => null, 'assigneeName' => null,
                 'updatedAt' => $k['updatedAt'] ?? null, 'url' => '#/knowledge',
-                'meta' => $k['summary'] ?? '',
             ];
         }
         return ['total' => count($rows), 'rows' => array_slice($rows, 0, 100)];
@@ -402,11 +395,9 @@ final class ViewService
             }
             $rows[] = [
                 'entity' => 'assets', 'id' => $a->id, 'reference' => $a->ciNumber, 'title' => $a->name,
-                'status' => $a->lifecycleStatus, 'statusLabel' => ucfirst($a->lifecycleStatus), 'statusColor' => $a->isDecommissioned() ? 'secondary' : 'success',
-                'priority' => $a->criticality, 'priorityLabel' => ucfirst($a->criticality), 'priorityColor' => $a->criticality === 'critical' ? 'danger' : 'secondary',
-                'groupName' => null, 'assigneeName' => null,
+                'status' => $a->lifecycleStatus, 'priority' => $a->criticality, 'type' => $a->type,
+                'environment' => $a->environment, 'groupName' => null, 'assigneeName' => null,
                 'updatedAt' => $a->updatedAt, 'url' => '#/configuration?view=' . rawurlencode($a->id),
-                'meta' => trim(implode(' · ', array_filter([$a->type, $a->environment]))),
             ];
         }
         return ['total' => count($rows), 'rows' => array_slice($rows, 0, 100)];
@@ -558,16 +549,4 @@ final class ViewService
         }, ['version' => 1, 'items' => []]);
     }
 
-    private function entityLabel(string $entity): string
-    {
-        return match ($entity) {
-            'tickets' => 'Incidents',
-            'changes' => 'Changes',
-            'problems' => 'Problems',
-            'service_requests' => 'Service requests',
-            'knowledge' => 'Knowledge',
-            'assets' => 'Configuration items',
-            default => ucfirst(str_replace('_', ' ', $entity)),
-        };
-    }
 }

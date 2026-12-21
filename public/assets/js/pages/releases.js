@@ -14,7 +14,7 @@ import { renderStatCard } from '../ui/components.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { releaseStatusBadge } from '../ui/decorators/changes.js';
+import { releaseOutcomeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
 
 export async function renderReleasesPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:changes.manage');
@@ -54,7 +54,7 @@ export async function renderReleasesPage(navCtx) {
               ${vm.version ? badge(`v${vm.version}`, 'secondary', 'bi-tag') : ''}
               ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}
-              ${vm.outcomeLabel ? badge(vm.outcomeLabel, vm.status === 'deployed' ? 'success' : 'danger', vm.status === 'deployed' ? 'bi-check2-circle' : 'bi-arrow-counterclockwise') : ''}
+              ${vm.outcome ? renderDecoration(releaseOutcomeBadge(vm)) : ''}
             </div>
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(vm.name)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(vm.description || '')}</div>

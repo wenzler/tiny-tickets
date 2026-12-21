@@ -152,7 +152,6 @@ final class ApprovalService
                 'order' => max(1, Input::int($raw['order'] ?? null, null) ?? ($index + 1)),
                 'approverType' => $approverType,
                 'approverId' => $approverId,
-                'approverLabel' => $label,
                 'status' => 'pending',
                 'decidedById' => null,
                 'decidedByName' => null,
@@ -225,7 +224,6 @@ final class ApprovalService
             }
             $approval->steps[$stepIndex]['approverType'] = 'user';
             $approval->steps[$stepIndex]['approverId'] = $delegate->id;
-            $approval->steps[$stepIndex]['approverLabel'] = $delegate->name;
             $approval->steps[$stepIndex]['delegatedFromId'] = $ctx->user->id;
             $this->addEvent($approval, 'approval_delegated', $ctx, 'Approval step delegated to ' . $delegate->name . '.', ['stepId' => $step['id'], 'toUserId' => $delegate->id, 'note' => $note], $now);
             $approval->updatedAt = $now;
@@ -346,14 +344,18 @@ final class ApprovalService
     private function transform(AuthContextDTO $ctx, ApprovalDTO $approval, ?array $parent = null): array
     {
         $steps = array_map(function (array $step) use ($ctx, $approval, $parent): array {
-            $status = (string) ($step['status'] ?? 'pending');
             $step['canDecide'] = $this->stepCanDecide($ctx, $approval, $step, $parent);
             $step['selfApproved'] = (bool) ($step['selfApproved'] ?? false);
-            if (($step['approverType'] ?? '') === 'user' && !empty($step['approverId'])) {
-                $u = $this->users->findById((string) $step['approverId']);
-                if ($u !== null && ($step['approverLabel'] ?? '') === '') $step['approverLabel'] = $u->name;
+            $approverType = (string) ($step['approverType'] ?? 'user');
+            $approverId = (string) ($step['approverId'] ?? '');
+            $step['approverName'] = null;
+            if ($approverId !== '') {
+                if ($approverType === 'user') {
+                    $step['approverName'] = $this->users->findById($approverId)?->name;
+                } elseif ($approverType === 'group') {
+                    $step['approverName'] = $this->groups->find($approval->tenantId, $approverId)?->name;
+                }
             }
-            $step['statusLabel'] = ucfirst(str_replace('_', ' ', $status));
             return $step;
         }, $approval->steps);
         return [
@@ -365,7 +367,6 @@ final class ApprovalService
             'chainName' => $approval->chainName,
             'mode' => $approval->mode,
             'status' => $approval->status,
-            'statusLabel' => ucfirst($approval->status),
             'requestedById' => $approval->requestedById,
             'requestedByName' => $this->users->findById($approval->requestedById)?->name,
             'requestedAt' => $approval->requestedAt,

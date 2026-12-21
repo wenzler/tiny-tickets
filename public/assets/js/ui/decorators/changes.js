@@ -46,9 +46,20 @@ export function releaseStatusBadge(row) {
   });
 }
 
+const OUTCOME_LABELS = {
+  deployed: 'Deployed',
+  rolled_back: 'Rolled back',
+  failed: 'Failed and rolled back',
+};
+
+export function releaseOutcomeLabel(outcome) {
+  const key = String(outcome || '');
+  return OUTCOME_LABELS[key] || (key ? key.replace(/_/g, ' ') : '');
+}
+
 export function releaseOutcomeBadge(row) {
   const outcome = String(row?.outcome || '');
-  const label = row?.outcomeLabel || (outcome ? outcome.replace(/_/g, ' ') : '');
+  const label = releaseOutcomeLabel(outcome);
   if (!label) return null;
   const success = outcome === 'deployed';
   return badgeDescriptor({
@@ -58,9 +69,20 @@ export function releaseOutcomeBadge(row) {
   });
 }
 
+const VERIFICATION_LABELS = {
+  verified: 'Verified',
+  failed: 'Verification failed',
+  not_verified: 'Not verified',
+};
+
+export function releaseVerificationLabel(result) {
+  const key = String(result || '');
+  return VERIFICATION_LABELS[key] || key;
+}
+
 export function releaseVerificationBadge(row) {
   const result = String(row?.verificationResult || '');
-  const label = row?.verificationResultLabel || result;
+  const label = releaseVerificationLabel(result);
   if (!label) return null;
   return badgeDescriptor({
     label: `Verification: ${label}`,

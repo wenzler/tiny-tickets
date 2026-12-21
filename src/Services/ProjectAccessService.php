@@ -314,9 +314,7 @@ final class ProjectAccessService
                 'id' => (string) ($entry['id'] ?? ''),
                 'principalType' => $type,
                 'principalId' => $principalId,
-                'principalLabel' => $label,
                 'role' => $role,
-                'roleLabel' => self::ROLE_LABELS[$role] ?? $role,
                 'effective' => $effective,
                 'createdAt' => $entry['createdAt'] ?? null,
                 'createdBy' => $entry['createdBy'] ?? null,
@@ -331,7 +329,6 @@ final class ProjectAccessService
                         'userName' => $user->name,
                         'active' => $user->active,
                         'role' => $assignment->role,
-                        'roleLabel' => self::ROLE_LABELS[$assignment->role],
                         'source' => 'users-page',
                     ];
                 }
@@ -396,7 +393,7 @@ final class ProjectAccessService
                     'userId' => $user->id,
                     'userName' => $user->name,
                     'email' => $user->email,
-                    'roles' => array_values(array_map(static fn (string $role): string => self::ROLE_LABELS[$role] ?? $role, array_keys($roles))),
+                    'roles' => array_keys($roles),
                     'sources' => array_keys($sources),
                     'tenantAdminOverride' => $tenantAdmin,
                     'permissions' => $grants,
@@ -412,7 +409,8 @@ final class ProjectAccessService
         }
         foreach ($entries as $entry) {
             if (!$entry['effective']) {
-                $warnings[] = sprintf('ACL entry %s (%s) references an inactive or missing principal.', $entry['principalLabel'], $entry['roleLabel']);
+                $roleLabel = self::ROLE_LABELS[$entry['role']] ?? $entry['role'];
+                $warnings[] = sprintf('ACL entry %s (%s) references an inactive or missing principal.', $entry['principalId'], $roleLabel);
             }
         }
         return [

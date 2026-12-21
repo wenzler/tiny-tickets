@@ -10,9 +10,9 @@ export function outboxStatusBadge(row) {
         : status === 'draft' ? 'bi-pencil'
           : 'bi-hourglass-split';
   return badgeDescriptor({
-    label: row?.statusLabel || humanize(status),
-    tone: row?.statusColor || FALLBACK_TONES[status] || 'secondary',
-    icon: row?.statusIcon || icon,
+    label: humanize(status),
+    tone: FALLBACK_TONES[status] || 'secondary',
+    icon,
   });
 }
 
@@ -27,5 +27,5 @@ const KIND_LABELS = {
 export function outboxKindBadge(row) {
   const kind = String(row?.kind || 'created');
   const [label, icon] = KIND_LABELS[kind] || [humanize(kind), 'bi-arrow-repeat'];
-  return { kind: 'chip', label: row?.kindLabel || label, icon };
+  return { kind: 'chip', label, icon };
 }

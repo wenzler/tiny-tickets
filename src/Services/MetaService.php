@@ -86,7 +86,6 @@ final class MetaService
                     'active' => $user->active,
                     'groupIds' => array_values($user->groupIds),
                     'role' => $user->primaryRole(),
-                    'roleLabel' => $this->config->roleLabel($user->primaryRole()),
                 ];
             }
             usort($assignable, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
@@ -123,7 +122,6 @@ final class MetaService
                     'email' => $user->email,
                     'active' => $user->active,
                     'role' => $role,
-                    'roleLabel' => $this->config->roleLabel($role),
                 ];
             }
             usort($assetOwners, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));

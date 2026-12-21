@@ -663,7 +663,6 @@ final class CeremonyService
                 'label' => (string) ($step['label'] ?? $stepId),
                 'kind' => (string) ($step['kind'] ?? 'discussion'),
                 'prompt' => (string) ($step['prompt'] ?? ''),
-                'notesLabel' => (string) ($step['notesLabel'] ?? 'Notes'),
                 'notes' => (string) ($state['notes'] ?? ''),
                 'checklist' => $checklist,
                 'vote' => $state['vote'] ?? null,
@@ -675,9 +674,6 @@ final class CeremonyService
         }
         $sprintId = $session->sprintId ?? (isset($sprintsById[$session->contextId]) ? $session->contextId : null);
         $sprint = $sprintId !== null ? ($sprintsById[$sprintId] ?? null) : null;
-        $contextLabel = $sprint !== null
-            ? $sprint->name
-            : (preg_match('/^\d{4}-\d{2}-\d{2}/', $session->contextId) === 1 ? $session->contextId : $session->contextId);
         $actionItems = [];
         foreach ($session->actionItems as $item) {
             $ownerId = is_string($item['ownerId'] ?? null) ? $item['ownerId'] : null;
@@ -712,13 +708,11 @@ final class CeremonyService
             'id' => $session->id,
             'projectId' => $session->projectId,
             'ceremonyId' => $session->ceremonyId,
-            'ceremonyLabel' => (string) ($definition['label'] ?? ucfirst(str_replace('_', ' ', $session->ceremonyId))),
             'ceremonyDescription' => (string) ($definition['description'] ?? ''),
             'status' => 'completed',
             'contextId' => $session->contextId,
             'sprintId' => $sprintId,
             'sprintName' => $sprint?->name,
-            'contextLabel' => $contextLabel,
             'facilitatorId' => $session->facilitatorId,
             'facilitatorName' => $facilitator?->name,
             'startedAt' => $session->startedAt,
@@ -762,14 +756,11 @@ final class CeremonyService
     /** @return array<string, mixed> */
     private function projectHeader(ProjectDTO $project): array
     {
-        $type = $this->catalog->projectType($project->type) ?? [];
         return [
             'id' => $project->id,
             'key' => $project->key,
             'name' => $project->name,
             'type' => $project->type,
-            'typeLabel' => (string) ($type['label'] ?? $project->type),
-            'typeIcon' => (string) ($type['icon'] ?? 'bi-kanban'),
             'archived' => $project->archived,
             'capabilities' => $this->catalog->capabilities($project->type),
         ];

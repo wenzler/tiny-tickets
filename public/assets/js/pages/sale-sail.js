@@ -21,6 +21,7 @@ import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, br
 import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
+import { metaLabel } from '../ui/meta.js';
 
 const SOURCE_LABELS = { outbound_call: 'Outbound cold call', inbound_email: 'Inbound email', referral: 'Referral', web: 'Website', event: 'Event', manual: 'Manual / other', existing_customer: 'Existing TT customer' };
 const ACTIVITY_ICONS = { call: 'bi-telephone', email: 'bi-envelope', info_email: 'bi-envelope-paper', offering: 'bi-file-earmark-text', follow_up: 'bi-arrow-repeat', meeting: 'bi-people', note: 'bi-journal-text', task: 'bi-check2-square' };
@@ -33,6 +34,21 @@ const SAMPLE_COLD_CALL_TABLE = [
   { companyName: 'Orchard & Vale Legal', contactName: 'Tom Bennett', email: 'tom.bennett@orchardvale.example', phone: '+44 20 7946 0304', jobTitle: 'Practice Director', interest: 'Concerned about document and email security', callReason: 'Talk through secure managed IT for legal teams', currentSolution: 'Break-fix IT provider', stakeholders: 'Managing Partner', bestCallTime: 'Tue 08:30-10:00', notes: 'Sample test contact for cold-call practice.' },
   { companyName: 'Cedar Retail Group', contactName: 'Sofia Martins', email: 'sofia.martins@cedarretail.example', phone: '+44 20 7946 0305', jobTitle: 'Finance Director', interest: 'Budget planning for next year IT support', callReason: 'Share predictable per-user support pricing', currentSolution: 'Ad-hoc support invoices', stakeholders: 'CEO and Store Ops', bestCallTime: 'Wed 11:00-13:00', notes: 'Sample test contact for cold-call practice.' },
 ];
+
+function saleSailLeadLabel(leadId, fallback = 'Lead') {
+  if (!leadId) return fallback;
+  return metaLabel('saleSailLeads', leadId, fallback);
+}
+
+function saleSailOpportunityLabel(opportunityId, fallback = 'Opportunity') {
+  if (!opportunityId) return fallback;
+  return metaLabel('saleSailOpportunities', opportunityId, fallback);
+}
+
+function saleSailOfferTypeLabel(offerType) {
+  const key = String(offerType || 'formal');
+  return metaLabel('saleSailOfferTypes', key, titleCase(key));
+}
 
 function saleSailOwnerOptionsHtml(selected = '', { unassigned = true, all = false } = {}) {
   const owners = Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [];
@@ -631,8 +647,8 @@ function activitiesHtml(activities, { showLinks = true } = {}) {
   return `<div class="list-group list-group-flush" data-sale-sail-activities>${activities.map((activity) => {
     const icon = ACTIVITY_ICONS[activity.type] || 'bi-journal-text';
     const linked = showLinks
-      ? [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(activity.leadLabel || 'Lead')}</a>` : '',
-        activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(activity.opportunityLabel || 'Opportunity')}</a>` : ''].filter(Boolean).join(' · ')
+      ? [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(saleSailLeadLabel(activity.leadId))}</a>` : '',
+        activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(saleSailOpportunityLabel(activity.opportunityId))}</a>` : ''].filter(Boolean).join(' · ')
       : '';
     return `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-activity="${escapeHtml(activity.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -701,7 +717,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
       <div class="min-w-0">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <span class="fw-semibold">${escapeHtml(offer.title || 'Offer')}</span>
-          ${badge(offer.offerTypeLabel || titleCase(offer.offerType || 'formal'), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
+          ${badge(saleSailOfferTypeLabel(offer.offerType), offer.offerType === 'preliminary' ? 'info' : 'secondary', 'bi-tag')}
           ${renderDecoration(saleSailOfferStatusBadge({ status }))}
           ${offer.mailStatus ? renderDecoration(saleSailOfferMailBadge(offer.mailStatus)) : ''}
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
@@ -713,7 +729,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
         ${offer.mailError ? `<div class="alert alert-danger py-1 px-2 small mt-1 mb-0" role="alert" data-sale-sail-offer-mail-error>Email delivery failed: ${escapeHtml(offer.mailError)}</div>` : ''}
         ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' · ')}</div>` : ''}
         ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
-        <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.ownerId === null ? ' · Unassigned' : (offer.ownerName ? ` · Owner ${escapeHtml(offer.ownerName)}` : '')}${offer.leadLabel && !leadId ? ` · ${escapeHtml(offer.leadLabel)}` : ''}</div>
+        <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.ownerId === null ? ' · Unassigned' : (offer.ownerName ? ` · Owner ${escapeHtml(offer.ownerName)}` : '')}${offer.leadId && !leadId ? ` · ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
       </div>
       ${actions.length ? `<div class="d-flex flex-wrap gap-1 align-items-start justify-content-end">${actions.join('')}</div>` : ''}
     </div>
@@ -768,7 +784,7 @@ function bindOfferControls(shell, offers, { redraw, canManage = false, createPre
       : ' No contact email is set on the lead/opportunity yet — add one before sending the offer email.';
     openApprovalDecisionModal({
       title: `Approve offer — ${offer.title || 'Price offer'}`,
-      intro: `Approve ${money(offer.amount, offer.currency)} for ${offer.opportunityName || offer.leadLabel || 'this lead'}?${recipientNote}`,
+      intro: `Approve ${money(offer.amount, offer.currency)} for ${offer.opportunityName || saleSailLeadLabel(offer.leadId, 'this lead')}?${recipientNote}`,
       noteLabel: 'Approval note',
       requireNote: false,
       submitLabel: 'Approve offer',
@@ -2518,7 +2534,7 @@ async function renderActivities(shell) {
           {
             field: 'leadId', title: 'Linked to', sortable: false,
             formatter: (value, activity) => {
-              const linked = [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(activity.leadLabel || 'Lead')}</a>` : '', activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(activity.opportunityLabel || 'Opportunity')}</a>` : ''].filter(Boolean).join('<br>');
+              const linked = [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(saleSailLeadLabel(activity.leadId))}</a>` : '', activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(saleSailOpportunityLabel(activity.opportunityId))}</a>` : ''].filter(Boolean).join('<br>');
               return linked || '<span class="text-body-secondary">—</span>';
             },
           },

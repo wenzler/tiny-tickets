@@ -21,6 +21,7 @@ import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { infoRow } from '../ui/components.js';
 import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../ui/decorators/assets.js';
+import { metaLabel, metaIcon, assetOptionLabel } from '../ui/meta.js';
 
 
 function valueOrDash(value) {
@@ -84,12 +85,12 @@ function assetDetailHtml(asset) {
   const linked = (asset.linkedIncidents || []).map(toTicketView);
   const typeFields = [];
   if (asset.type === 'service') {
-    typeFields.push(infoRow('Service hours', valueOrDash(asset.serviceHoursLabel || asset.serviceHours)));
-    typeFields.push(infoRow('Availability target', valueOrDash(asset.availabilityTargetLabel || asset.availabilityTarget)));
+    typeFields.push(infoRow('Service hours', valueOrDash(asset.serviceHours ? metaLabel('serviceHours', asset.serviceHours, asset.serviceHours) : null)));
+    typeFields.push(infoRow('Availability target', valueOrDash(asset.availabilityTarget ? metaLabel('availabilityTargets', asset.availabilityTarget, asset.availabilityTarget) : null)));
   } else if (asset.type === 'software') {
-    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor)));
+    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
     typeFields.push(infoRow('Version', valueOrDash(asset.version)));
-    typeFields.push(infoRow('Licence type', valueOrDash(asset.licenseTypeLabel)));
+    typeFields.push(infoRow('Licence type', valueOrDash(asset.licenseType ? metaLabel('licenseTypes', asset.licenseType, asset.licenseType) : null)));
     typeFields.push(infoRow('Licence count', valueOrDash(asset.licenseCount)));
     typeFields.push(infoRow('Licence expiry', valueOrDash(asset.licenseExpiryLabel)));
   } else if (asset.type === 'room') {
@@ -98,21 +99,21 @@ function assetDetailHtml(asset) {
     typeFields.push(infoRow('Room', valueOrDash(asset.roomId)));
     typeFields.push(infoRow('Rack capacity', valueOrDash(asset.rackCapacityU ? `${asset.rackCapacityU}U` : null)));
   } else if (asset.type === 'network') {
-    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor)));
+    typeFields.push(infoRow('Vendor', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
     typeFields.push(infoRow('Notes / subnet', valueOrDash(asset.notes)));
   } else if (asset.type === 'switch') {
     typeFields.push(infoRow('Hostname / FQDN', valueOrDash(asset.hostname)));
     typeFields.push(infoRow('IP address', valueOrDash(asset.ipAddress)));
-    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendorLabel || asset.vendor)));
+    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
     typeFields.push(infoRow('Model', valueOrDash(asset.model)));
-    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystemLabel || asset.operatingSystem)));
+    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
     typeFields.push(infoRow('Switch ports', valueOrDash(asset.portCount)));
     typeFields.push(infoRow('Rack position', valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} · ${asset.heightU || 1}U · ${asset.powerDrawWatts || 0}W` : null)));
   } else {
     typeFields.push(infoRow('Hostname / FQDN', valueOrDash(asset.hostname)));
     typeFields.push(infoRow('IP address', valueOrDash(asset.ipAddress)));
-    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystemLabel || asset.operatingSystem)));
-    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendorLabel || asset.vendor)));
+    typeFields.push(infoRow('Operating system', valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
+    typeFields.push(infoRow('Vendor / manufacturer', valueOrDash(asset.vendor ? metaLabel('assetVendors', asset.vendor, asset.vendor) : null)));
     typeFields.push(infoRow('Model', valueOrDash(asset.model)));
     typeFields.push(infoRow('Serial number', valueOrDash(asset.serialNumber)));
     typeFields.push(infoRow('Asset tag', valueOrDash(asset.assetTag)));
@@ -120,7 +121,7 @@ function assetDetailHtml(asset) {
 
   const assetLabel = (id) => {
     const row = (store.state.meta?.assets || []).find((a) => a.id === id);
-    return row ? row.label : id;
+    return row ? assetOptionLabel(row) : id;
   };
   const customFields = asset.customFields && typeof asset.customFields === 'object' && !Array.isArray(asset.customFields) ? Object.entries(asset.customFields) : [];
   const interfaces = Array.isArray(asset.networkInterfaces) ? asset.networkInterfaces : [];
@@ -156,7 +157,7 @@ function assetDetailHtml(asset) {
       ${renderDecoration(assetTypeBadge(asset))}
       ${renderDecoration(assetLifecycleBadge(asset))}
       ${renderDecoration(assetCriticalityBadge(asset))}
-      <span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(asset.environmentLabel)}</span>
+      <span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', asset.environment, asset.environment || ''))}</span>
       <span class="tt-chip"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(asset.incidentSummary)}</span>
     </div>
     <p class="tt-prose mb-3">${escapeHtml(asset.description || 'No description recorded for this configuration item.')}</p>
@@ -169,8 +170,8 @@ function assetDetailHtml(asset) {
             ${infoRow('Type', renderDecoration(assetTypeBadge(asset)))}
             ${infoRow('Lifecycle', renderDecoration(assetLifecycleBadge(asset)))}
             ${infoRow('Criticality', renderDecoration(assetCriticalityBadge(asset)))}
-            ${infoRow('Environment', escapeHtml(asset.environmentLabel))}
-            ${infoRow('Location', valueOrDash(asset.locationLabel || asset.location))}
+            ${infoRow('Environment', escapeHtml(metaLabel('environments', asset.environment, asset.environment || '')))}
+            ${infoRow('Location', valueOrDash(asset.location ? metaLabel('assetLocations', asset.location, asset.location) : null))}
             ${infoRow('CI owner', asset.ownerName ? contactButton(asset.ownerId, asset.ownerName) : valueOrDash(null))}
             ${infoRow('Support group', valueOrDash(asset.supportGroupName))}
           </dl>
@@ -178,7 +179,7 @@ function assetDetailHtml(asset) {
       </div>
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
-          <h3 class="h6 fw-bold mb-3"><i class="bi ${escapeHtml(asset.typeIcon)} me-1 text-primary" aria-hidden="true"></i>${escapeHtml(asset.typeLabel)} details</h3>
+          <h3 class="h6 fw-bold mb-3"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')} me-1 text-primary" aria-hidden="true"></i>${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))} details</h3>
           <dl class="tt-info-list mb-0">${typeFields.join('')}</dl>
         </div>
       </div>
@@ -376,14 +377,14 @@ export async function renderAssetsPage(navCtx) {
           },
         },
         {
-          field: 'lifecycleLabel',
+          field: 'lifecycleStatus',
           title: 'Lifecycle',
           sortable: true,
           width: 126,
           cell: { renderer: 'asset.lifecycle' },
         },
         {
-          field: 'criticalityLabel',
+          field: 'criticality',
           title: 'Criticality',
           sortable: true,
           width: 108,
@@ -396,11 +397,11 @@ export async function renderAssetsPage(navCtx) {
           formatter: (value, row) => `<span class="tt-cell-main ${row.ownerName ? '' : 'text-body-secondary fw-normal'}">${escapeHtml(row.ownerLabel)}</span><span class="tt-cell-sub">${escapeHtml(row.supportGroupLabel)}</span>`,
         },
         {
-          field: 'environmentLabel',
+          field: 'environment',
           title: 'Environment',
           sortable: true,
           width: 118,
-          formatter: (value, row) => `<span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(value)}</span>${row.location ? `<span class="tt-cell-sub">${escapeHtml(row.locationLabel || row.location)}</span>` : ''}`,
+          formatter: (value, row) => `<span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(metaLabel('environments', value, value || ''))}</span>${row.location ? `<span class="tt-cell-sub">${escapeHtml(metaLabel('assetLocations', row.location, row.location))}</span>` : ''}`,
         },
         {
           field: 'incidentCount',

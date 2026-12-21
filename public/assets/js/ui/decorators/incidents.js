@@ -41,11 +41,11 @@ const MAJOR_VISIBILITY = {
 export function majorStatusBadge(panel) {
   const status = String(panel?.majorStatus || 'declared');
   const [label, tone, icon] = MAJOR_STATUS[status] || [String(status || 'Declared'), 'danger', 'bi-exclamation-octagon-fill'];
-  return badgeDescriptor({ label: panel?.majorStatusLabel || label, tone, icon });
+  return badgeDescriptor({ label, tone, icon });
 }
 
 export function majorUpdateVisibilityBadge(update) {
   const visibility = String(update?.visibility || 'public');
   const [label, tone, icon] = MAJOR_VISIBILITY[visibility] || [String(visibility || 'Public'), 'secondary', 'bi-broadcast'];
-  return badgeDescriptor({ label: update?.visibilityLabel || label, tone, icon });
+  return badgeDescriptor({ label, tone, icon });
 }

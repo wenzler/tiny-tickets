@@ -168,7 +168,7 @@ final class ChangeService
             $page = TableQuery::apply(
                 $tableRows,
                 $params,
-                ['reference', 'title', 'description', 'typeLabel', 'statusLabel', 'riskLabel', 'impactLabel', 'createdByName', 'assets'],
+                ['reference', 'title', 'description', 'type', 'status', 'risk', 'impact', 'createdByName', 'assets'],
                 ['reference', 'title', 'status', 'plannedStart', 'updatedAt', 'createdAt', 'risk'],
                 'updatedAt',
                 'desc'
@@ -316,9 +316,6 @@ final class ChangeService
                     'version' => $release->version,
                     'description' => $release->description,
                     'status' => $release->status,
-                    'statusLabel' => $this->config->releaseStatusLabel($release->status),
-                    'statusColor' => $this->config->releaseStatusColor($release->status),
-                    'statusIcon' => $this->config->releaseStatusIcon($release->status),
                     'plannedStart' => $release->plannedStart,
                     'plannedEnd' => $release->plannedEnd,
                     'changeIds' => array_values($release->changeIds),
@@ -886,16 +883,11 @@ final class ChangeService
                 'reference' => $other->reference,
                 'title' => $other->title,
                 'status' => $other->status,
-                'statusLabel' => $this->config->changeStatusLabel($other->status),
-                'statusColor' => $this->config->changeStatusColor($other->status),
                 'plannedStart' => $other->plannedStart,
                 'plannedEnd' => $other->plannedEnd,
                 'sharedAssetIds' => $sharedIds,
                 'sharedAssets' => $sharedAssets,
                 'reason' => $reason,
-                'reasonLabel' => $reason === 'in_progress'
-                    ? 'Another change is already in progress on this CI'
-                    : 'Planned windows overlap on this CI',
             ];
         }
 

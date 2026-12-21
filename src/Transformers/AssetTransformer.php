@@ -50,22 +50,10 @@ final class AssetTransformer
             'ciNumber' => $asset->ciNumber,
             'name' => $asset->name,
             'type' => $asset->type,
-            'typeLabel' => $this->config->assetTypeLabel($asset->type),
-            'typeColor' => $this->config->assetTypeColor($asset->type),
-            'typeIcon' => $this->config->assetTypeIcon($asset->type),
             'description' => $asset->description,
             'lifecycleStatus' => $asset->lifecycleStatus,
-            'lifecycleLabel' => $this->config->assetLifecycleLabel($asset->lifecycleStatus),
-            'lifecycleColor' => $this->config->assetLifecycleColor($asset->lifecycleStatus),
-            'lifecycleIcon' => $this->config->assetLifecycleIcon($asset->lifecycleStatus),
             'criticality' => $asset->criticality,
-            'criticalityLabel' => $this->config->criticalityLabel($asset->criticality),
-            'criticalityColor' => $this->config->criticalityColor($asset->criticality),
-            'criticalityIcon' => $this->config->criticalityIcon($asset->criticality),
             'environment' => $asset->environment,
-            'environmentLabel' => $this->lists !== null
-                ? $this->lists->labelFor($asset->tenantId, DataListService::ENVIRONMENTS, $asset->environment)
-                : $this->config->environmentLabel($asset->environment),
             'ownerId' => $asset->ownerId,
             'ownerName' => $owner?->name,
             'ownerEmail' => $owner?->email,
@@ -73,23 +61,16 @@ final class AssetTransformer
             'supportGroupName' => $group?->name,
             'location' => $asset->location,
             'country' => $asset->country,
-            'countryLabel' => $asset->country !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_countries', $asset->country) : $asset->country,
-            'locationLabel' => $asset->location !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_locations', $asset->location) : $asset->location,
             'serviceHours' => $asset->serviceHours,
-            'serviceHoursLabel' => $asset->serviceHours !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'service_hours', $asset->serviceHours) : $asset->serviceHours,
             'availabilityTarget' => $asset->availabilityTarget,
-            'availabilityTargetLabel' => $asset->availabilityTarget !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'availability_targets', $asset->availabilityTarget) : $asset->availabilityTarget,
             'vendor' => $asset->vendor,
-            'vendorLabel' => $asset->vendor !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_vendors', $asset->vendor) : $asset->vendor,
             'version' => $asset->version,
             'licenseType' => $asset->licenseType,
-            'licenseTypeLabel' => $this->config->licenseTypeLabel($asset->licenseType),
             'licenseCount' => $asset->licenseCount,
             'licenseExpiry' => $asset->licenseExpiry,
             'hostname' => $asset->hostname,
             'ipAddress' => $asset->ipAddress,
             'operatingSystem' => $asset->operatingSystem,
-            'operatingSystemLabel' => $asset->operatingSystem !== null && $this->lists !== null ? $this->lists->labelFor($asset->tenantId, 'asset_operating_systems', $asset->operatingSystem) : $asset->operatingSystem,
             'model' => $asset->model,
             'serialNumber' => $asset->serialNumber,
             'assetTag' => $asset->assetTag,
@@ -137,26 +118,14 @@ final class AssetTransformer
      */
     public function toOption(AssetDTO $asset): array
     {
-        $typeLabel = $this->config->assetTypeLabel($asset->type);
         $decommissioned = $asset->isDecommissioned();
         return [
             'id' => $asset->id,
             'ciNumber' => $asset->ciNumber,
             'name' => $asset->name,
             'type' => $asset->type,
-            'typeLabel' => $typeLabel,
-            'typeIcon' => $this->config->assetTypeIcon($asset->type),
-            'typeColor' => $this->config->assetTypeColor($asset->type),
             'lifecycleStatus' => $asset->lifecycleStatus,
-            'lifecycleLabel' => $this->config->assetLifecycleLabel($asset->lifecycleStatus),
             'active' => !$decommissioned,
-            'label' => sprintf(
-                '%s · %s (%s)%s',
-                $asset->ciNumber,
-                $asset->name,
-                $typeLabel,
-                $decommissioned ? ' — decommissioned' : ''
-            ),
         ];
     }
 
@@ -172,16 +141,8 @@ final class AssetTransformer
             'ciNumber' => $asset->ciNumber,
             'name' => $asset->name,
             'type' => $asset->type,
-            'typeLabel' => $this->config->assetTypeLabel($asset->type),
-            'typeIcon' => $this->config->assetTypeIcon($asset->type),
-            'typeColor' => $this->config->assetTypeColor($asset->type),
             'lifecycleStatus' => $asset->lifecycleStatus,
-            'lifecycleLabel' => $this->config->assetLifecycleLabel($asset->lifecycleStatus),
-            'lifecycleColor' => $this->config->assetLifecycleColor($asset->lifecycleStatus),
-            'lifecycleIcon' => $this->config->assetLifecycleIcon($asset->lifecycleStatus),
             'criticality' => $asset->criticality,
-            'criticalityLabel' => $this->config->criticalityLabel($asset->criticality),
-            'criticalityColor' => $this->config->criticalityColor($asset->criticality),
             'isDecommissioned' => $asset->isDecommissioned(),
         ];
     }

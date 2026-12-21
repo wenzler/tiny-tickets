@@ -57,7 +57,6 @@ final class PlatformService
         $canViewDirectoryDetails = $canManageDirectory;
         $auth = [
             'handler' => $isDirectoryEnabled ? 'ldap' : 'local',
-            'handlerLabel' => $isDirectoryEnabled ? 'LDAP / Active Directory' : 'Local accounts',
             'availableHandlers' => [
                 ['id' => 'local', 'label' => 'Local accounts'],
                 ['id' => 'ldap', 'label' => 'LDAP / Active Directory'],

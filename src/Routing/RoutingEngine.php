@@ -162,7 +162,6 @@ final class RoutingEngine
                 'groupId' => $group->id,
                 'groupName' => $group->name,
                 'strategy' => $effectiveStrategy,
-                'strategyLabel' => $this->config->routingStrategyLabel($effectiveStrategy),
                 'eligibleMembers' => count($this->eligibleMembers($actor->tenant->id, $group)),
             ];
         }

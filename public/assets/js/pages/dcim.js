@@ -10,10 +10,11 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
 import { openModal, openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { metaLabel } from '../ui/meta.js';
 
 function roomCountry(room) {
   if (room.country) return room.country;
-  const location = String(room.locationLabel || room.location || '');
+  const location = String(room.location ? metaLabel('assetLocations', room.location, room.location) : '');
   if (/london|manchester|leeds|birmingham/i.test(location)) return 'United Kingdom';
   if (/frankfurt|berlin|munich/i.test(location)) return 'Germany';
   if (/amsterdam/i.test(location)) return 'Netherlands';
@@ -23,7 +24,7 @@ function roomCountry(room) {
 }
 
 function roomLocation(room) {
-  return room.locationLabel || room.location || 'Unspecified';
+  return room.location ? metaLabel('assetLocations', room.location, room.location) : 'Unspecified';
 }
 
 function assetRackLabel(asset) {

@@ -10,6 +10,7 @@ import { initDataTable } from '../ui/table.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { metaLabel, apiTokenTypeLabel } from '../ui/meta.js';
 
 function downloadMailBlob(filename, blob) {
   const url = window.URL.createObjectURL(blob);
@@ -112,7 +113,7 @@ function mailAgentSetupHtml(setup) {
     </label>`).join('');
   const serviceAccountControl = serviceAccounts.length
     ? `<select class="form-select form-select-sm" data-mail-agent-service-account aria-label="Gateway service account">${serviceAccounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)} · ${escapeHtml(account.email)}</option>`).join('')}</select>`
-    : `<div class="alert alert-warning small mb-0">No active API-only service account holds the <strong>${escapeHtml(profileMeta.requiredRoleLabel || profileMeta.requiredRole || '')}</strong> role. <a href="#/admin/users">Create one in Users &amp; roles</a>.</div>`;
+    : `<div class="alert alert-warning small mb-0">No active API-only service account holds the <strong>${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))}</strong> role. <a href="#/admin/users">Create one in Users &amp; roles</a>.</div>`;
   return `<div data-mail-agent-setup data-profile="${escapeHtml(setup.profile)}">
     <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
@@ -127,13 +128,13 @@ function mailAgentSetupHtml(setup) {
     <div class="border rounded p-3 mt-3">
       <h3 class="h6 mb-2"><i class="bi bi-key me-1" aria-hidden="true"></i>Gateway service account &amp; token</h3>
       <div class="row g-2">
-        <div class="col-12 col-md-6"><label class="form-label small" for="mail-agent-service-account">Service account <span class="text-body-secondary fw-normal">(${escapeHtml(profileMeta.requiredRoleLabel || '')})</span></label>${serviceAccountControl}${setup.canManageUsers ? '' : '<div class="form-text text-warning">Your role cannot manage users/tokens; ask an administrator or paste an existing token below.</div>'}</div>
+        <div class="col-12 col-md-6"><label class="form-label small" for="mail-agent-service-account">Service account <span class="text-body-secondary fw-normal">(${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))})</span></label>${serviceAccountControl}${setup.canManageUsers ? '' : '<div class="form-text text-warning">Your role cannot manage users/tokens; ask an administrator or paste an existing token below.</div>'}</div>
         <div class="col-12 col-md-6"><label class="form-label small" for="mail-agent-token-name">Token name</label><input class="form-control form-control-sm" id="mail-agent-token-name" data-mail-agent-token-name value="${escapeHtml(setup.tokenName || '')}" maxlength="80"></div>
         <div class="col-12">
           <label class="form-label small" for="mail-agent-token">Gateway token <span class="text-body-secondary fw-normal">(leave blank to insert &lt;FILL_API_TOKEN&gt;)</span></label>
           <input class="form-control form-control-sm tt-mono" id="mail-agent-token" data-mail-agent-token placeholder="Create a token or paste an existing tt_… token" autocomplete="off" spellcheck="false">
-          <div class="form-text">Required role <strong>${escapeHtml(profileMeta.requiredRoleLabel || profileMeta.requiredRole || '')}</strong> and token type <strong>${escapeHtml(profileMeta.tokenTypeLabel || '')}</strong> (${escapeHtml(profileMeta.apiEndpoint || '')}). The token is never stored in tenant data by this generator.</div>
-          ${setup.canManageUsers && serviceAccounts.length ? `<button type="button" class="btn btn-outline-primary btn-sm mt-2" data-mail-agent-create-token><i class="bi bi-key me-1" aria-hidden="true"></i>Create ${escapeHtml(profileMeta.tokenTypeLabel || 'gateway')} token</button>` : ''}
+          <div class="form-text">Required role <strong>${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))}</strong> and token type <strong>${escapeHtml(apiTokenTypeLabel(profileMeta.tokenType || ''))}</strong> (${escapeHtml(profileMeta.apiEndpoint || '')}). The token is never stored in tenant data by this generator.</div>
+          ${setup.canManageUsers && serviceAccounts.length ? `<button type="button" class="btn btn-outline-primary btn-sm mt-2" data-mail-agent-create-token><i class="bi bi-key me-1" aria-hidden="true"></i>Create ${escapeHtml(apiTokenTypeLabel(profileMeta.tokenType || '') || 'gateway')} token</button>` : ''}
           <div class="small text-danger mt-2 d-none" data-mail-agent-token-error role="alert"></div>
           <div class="alert alert-warning small mt-2 d-none" data-mail-agent-token-created role="status"></div>
         </div>

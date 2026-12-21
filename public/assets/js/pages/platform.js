@@ -9,6 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { authHandlerLabel, providerLabel } from '../ui/meta.js';
 
 const SECTIONS = {
   '/admin/overview': {
@@ -64,12 +65,12 @@ function authSummaryHtml(overview) {
       </div>`;
   }
   return `<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      ${badge(auth.handlerLabel || 'Local accounts', auth.handler === 'ldap' ? 'info' : 'secondary', auth.handler === 'ldap' ? 'bi-shield-lock' : 'bi-person-lock')}
+      ${badge(authHandlerLabel(auth.handler), auth.handler === 'ldap' ? 'info' : 'secondary', auth.handler === 'ldap' ? 'bi-shield-lock' : 'bi-person-lock')}
       <span class="tt-chip"><i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(overview.tenant?.name || '')}</span>
     </div>
     <p class="small text-body-secondary">The shell validates the signed-in identity and tenant context before any app or plugin page is rendered. Browser sessions use a session cookie and CSRF token; machine clients use bearer API tokens.</p>
     <dl class="tt-info-list">
-      <div class="tt-info-row"><dt>Active handler</dt><dd>${escapeHtml(auth.handlerLabel || 'Local accounts')}</dd></div>
+      <div class="tt-info-row"><dt>Active handler</dt><dd>${escapeHtml(authHandlerLabel(auth.handler))}</dd></div>
       <div class="tt-info-row"><dt>Browser session</dt><dd>${escapeHtml(auth.session || '')}</dd></div>
       <div class="tt-info-row"><dt>API authentication</dt><dd>${escapeHtml(auth.apiTokens || '')}</dd></div>
       <div class="tt-info-row"><dt>Available handlers</dt><dd>${(auth.availableHandlers || []).map((h) => `<span class="tt-chip me-1">${escapeHtml(h.label)}</span>`).join('')}</dd></div>
@@ -109,7 +110,7 @@ function appGrantsHtml(app) {
       : '<span class="small text-body-secondary">Using manifest defaults until customised.</span>';
     return `<div class="mt-3 border-top pt-2" data-grant-provider="${escapeHtml(provider)}" data-grant-app="${escapeHtml(app.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
-        <div class="small"><strong>Cross-app grants from ${escapeHtml(grant.providerLabel || provider)}</strong> ${meta}</div>
+        <div class="small"><strong>Cross-app grants from ${escapeHtml(providerLabel(provider))}</strong> ${meta}</div>
         ${updated}
       </div>
       <div class="d-flex flex-wrap gap-3 mt-2">
@@ -137,7 +138,7 @@ function appCredentialsHtml(app, overview) {
     return `<div class="border rounded p-2 mt-2 small" data-app-credential="${escapeHtml(cred.id)}" data-credential-app="${escapeHtml(app.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
         <div class="min-w-0">
-          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || 'Service credential')}</strong>${status}<span class="tt-chip">${escapeHtml(cred.providerLabel || cred.provider || '')}</span></div>
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || 'Service credential')}</strong>${status}<span class="tt-chip">${escapeHtml(providerLabel(cred.provider || app.id))}</span></div>
           <div class="text-body-secondary">Client ID: <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> · Actor: <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '—')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
           <div class="text-body-secondary">Scopes: <span class="tt-mono">${escapeHtml(scopes || '—')}</span></div>
           <div class="text-body-secondary">Created ${escapeHtml(String(cred.createdAt || '').slice(0, 16).replace('T', ' '))}${cred.lastUsedAt ? ` · Last used ${escapeHtml(String(cred.lastUsedAt).slice(0, 16).replace('T', ' '))}` : ''}${cred.revokedAt ? ` · Revoked ${escapeHtml(String(cred.revokedAt).slice(0, 16).replace('T', ' '))}` : ''}</div>
@@ -214,7 +215,7 @@ function overviewHtml(overview) {
   const storage = overview.storage || {};
   const enabled = (overview.apps || []).filter((a) => a.enabled);
   return `<div class="row g-3">
-    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(auth.handlerLabel || 'Local accounts', auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/admin/auth">Authentication details</a></div></section></div>
+    <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">Shared sign-in and session validation for the shell and apps.</p></div>${badge(authHandlerLabel(auth.handler), auth.handler === 'ldap' ? 'info' : 'secondary', 'bi-person-lock')}</div><div class="tt-card-body pt-1"><p class="small text-body-secondary">${escapeHtml(auth.handler === 'ldap' ? 'Users authenticate against this tenant’s LDAP / Active Directory connection; tenant administrators and users are directory-sourced.' : 'Users authenticate with local accounts stored as password hashes; bearer API tokens are available for machine clients.')}</p><a class="btn btn-sm btn-outline-secondary" href="#/admin/auth">Authentication details</a></div></section></div>
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Apps &amp; plugins</h2><p class="tt-card-subtitle">Manifest catalogue and workspace enablement for this tenant.</p></div><span class="tt-chip"><i class="bi bi-grid" aria-hidden="true"></i>${escapeHtml(String(enabled.length))} enabled</span></div><div class="tt-card-body pt-1"><div class="d-flex flex-wrap gap-2 mb-3">${enabled.map((app) => `<span class="tt-chip"><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')}" aria-hidden="true"></i>${escapeHtml(app.label)}</span>`).join('')}</div><a class="btn btn-sm btn-outline-secondary" href="#/admin/apps">Configure apps</a></div></section></div>
     ${sharedAdminHtml(overview)}
     <div class="col-lg-6"><section class="tt-card h-100"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-database-lock" aria-hidden="true"></i>Storage &amp; API boundary</h2><p class="tt-card-subtitle">Backend capability and transport choices are hidden from app views.</p></div></div><div class="tt-card-body pt-1"><dl class="tt-info-list"><div class="tt-info-row"><dt>Storage driver</dt><dd><span class="tt-chip">${escapeHtml(String(storage.driver || 'json'))}</span></dd></div><div class="tt-info-row"><dt>Transactions</dt><dd>${storage.transactions ? 'Supported' : 'Not supported'}</dd></div><div class="tt-info-row"><dt>Concurrent writers</dt><dd>${storage.multiWriter ? 'Supported' : 'Single writer'}</dd></div><div class="tt-info-row"><dt>Tenant isolation</dt><dd>${storage.tenantScopedTree ? 'Tenant data tree' : 'Tenant-keyed relational tables'}</dd></div></dl><p class="small text-body-secondary mb-0">All apps and plugins use the same JSON API envelope and identity context.</p></div></section></div>
@@ -360,7 +361,7 @@ export async function renderPlatformPage(navCtx) {
       bodyHtml: `<div class="alert alert-warning small" role="note"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>The client secret is shown only once. Store it now; it cannot be retrieved later.</div>
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Name</dt><dd>${escapeHtml(credential.name || '')}</dd></div>
-          <div class="tt-info-row"><dt>Provider</dt><dd>${escapeHtml(credential.providerLabel || credential.provider || '')}</dd></div>
+          <div class="tt-info-row"><dt>Provider</dt><dd>${escapeHtml(providerLabel(credential.provider || ''))}</dd></div>
           <div class="tt-info-row"><dt>Service actor</dt><dd>${escapeHtml(credential.serviceUserName || credential.serviceUserId || '—')}</dd></div>
         </dl>
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-id">Client ID</label><input class="form-control form-control-sm tt-mono" id="credential-client-id" readonly value="${escapeHtml(result.clientId || credential.clientId || credential.id || '')}"></div>
@@ -374,7 +375,7 @@ export async function renderPlatformPage(navCtx) {
   function openCreateCredentialModal(app) {
     const providers = (app.grants || []).map((grant) => ({
       id: grant.provider || grant.app,
-      label: grant.providerLabel || grant.provider || grant.app,
+      label: providerLabel(grant.provider || grant.app),
       scopes: (grant.scopes || []).filter((scope) => scope.granted && scope.available !== false).map((scope) => scope.id),
     })).filter((provider) => provider.id);
     if (!providers.length) {

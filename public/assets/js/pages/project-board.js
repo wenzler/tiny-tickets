@@ -9,9 +9,8 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
-import {
-  projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours,
-} from '../ui/project-widgets.js';
+import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
+import { metaLabel } from '../ui/meta.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
@@ -19,7 +18,7 @@ function boardCard(item, canWork, allStatuses, currentColumnId) {
   if (item.storyPoints !== null && item.storyPoints !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(String(item.storyPoints))} pts</span>`);
   if (item.estimateHours !== null && item.estimateHours !== undefined) meta.push(`<span class="tt-chip"><i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(formatHours(item.estimateHours))}</span>`);
   if (item.epicReference) meta.push(`<span class="tt-chip" title="${escapeHtml(item.epicTitle || '')}"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(item.epicReference)}</span>`);
-  if (item.phaseLabel) meta.push(`<span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(item.phaseLabel)}</span>`);
+  if (item.phase) meta.push(`<span class="tt-chip"><i class="bi bi-water" aria-hidden="true"></i>${escapeHtml(metaLabel('waterfallPhases', item.phase, item.phase))}</span>`);
   const move = canWork ? `<select class="form-select form-select-sm tt-board-move" data-move-item="${escapeHtml(item.id)}" aria-label="Move ${escapeHtml(item.reference)} to status">
     ${allStatuses.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === currentColumnId ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
   </select>` : '';
@@ -113,7 +112,7 @@ export async function renderProjectBoardPage(navCtx) {
     const itemId = select.dataset.moveItem;
     try {
       const updated = await dataSource.moveWorkItem(itemId, { status: select.value });
-      toast(`${updated.reference || 'Item'} moved to ${updated.statusLabel || select.value}.`, { type: 'success', title: 'Status updated' });
+      toast(`${updated.reference || 'Item'} moved to ${metaLabel('workItemStatuses', updated.status || select.value, updated.status || select.value)}.`, { type: 'success', title: 'Status updated' });
       location.reload();
     } catch (error) {
       toast(error.message || 'Unable to move work item.', { type: 'danger', title: 'Move failed' });

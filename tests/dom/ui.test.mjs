@@ -333,8 +333,9 @@ test('requester autocomplete queries the tenant directory and fills contact fiel
 });
 
 test('clicking a user contact link opens the contact card modal', async () => {
+  store.state.meta = { ...store.state.meta, roles: [{ id: 'app:tiny_tickets:incident_coordinator', label: 'Incident Coordinator', color: 'info' }] };
   stubDataSource({
-    getContact: async (id) => ({ id, name: 'Tessa Owner', email: 'tessa@example.com', title: 'Finance Systems Owner', phone: '+44 20 0000', location: 'London HQ', active: true, authSourceLabel: 'LDAP / Active Directory', roleLabels: ['Incident Coordinator'], groups: [{ id: 'grp_1', name: 'Service Desk' }] }),
+    getContact: async (id) => ({ id, name: 'Tessa Owner', email: 'tessa@example.com', title: 'Finance Systems Owner', phone: '+44 20 0000', location: 'London HQ', active: true, authSource: 'ldap', roles: ['app:tiny_tickets:incident_coordinator'], groups: [{ id: 'grp_1', name: 'Service Desk' }] }),
   });
   initContactLinks();
   const btn = document.createElement('button');

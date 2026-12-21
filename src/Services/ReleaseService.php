@@ -132,7 +132,7 @@ final class ReleaseService
             $page = TableQuery::apply(
                 $tableRows,
                 $params,
-                ['reference', 'name', 'description', 'ownerName', 'supportGroupName', 'statusLabel', 'version', 'outcomeLabel'],
+                ['reference', 'name', 'description', 'ownerName', 'supportGroupName', 'status', 'version', 'outcome'],
                 ['reference', 'name', 'status', 'plannedStart', 'updatedAt', 'createdAt', 'version'],
                 'updatedAt',
                 'desc'
@@ -560,9 +560,6 @@ final class ReleaseService
             'description' => $release->description,
             'version' => $release->version,
             'status' => $release->status,
-            'statusLabel' => $this->config->releaseStatusLabel($release->status),
-            'statusColor' => $this->config->releaseStatusColor($release->status),
-            'statusIcon' => $this->config->releaseStatusIcon($release->status),
             'plannedStart' => $release->plannedStart,
             'plannedEnd' => $release->plannedEnd,
             'ownerId' => $release->ownerId,
@@ -583,9 +580,7 @@ final class ReleaseService
             'actualStart' => $release->actualStart,
             'actualEnd' => $release->actualEnd,
             'outcome' => $release->outcome,
-            'outcomeLabel' => $this->outcomeLabel($release->outcome),
             'verificationResult' => $release->verificationResult,
-            'verificationResultLabel' => $this->verificationLabel($release->verificationResult),
             'incidentCount' => count($release->incidentIds),
             'createdAt' => $release->createdAt,
             'updatedAt' => $release->updatedAt,
@@ -635,8 +630,6 @@ final class ReleaseService
                     'number' => $ticket->number,
                     'title' => $ticket->title,
                     'status' => $ticket->status,
-                    'statusLabel' => $this->config->statusLabel($ticket->status),
-                    'statusColor' => $this->config->statusColor($ticket->status),
                     'majorIncident' => $ticket->majorIncident,
                 ];
             }
@@ -647,7 +640,6 @@ final class ReleaseService
                 || ($pir->changeId !== null && in_array($pir->changeId, $release->changeIds, true))
                 || ($pir->ticketId !== null && in_array($pir->ticketId, $release->incidentIds, true))) {
                 $row = $pir->toArray();
-                $row['statusLabel'] = $this->pirStatusLabel($pir->status);
                 $linkedPirs[] = $row;
             }
         }
@@ -732,11 +724,7 @@ final class ReleaseService
             'reference' => $change->reference,
             'title' => $change->title,
             'type' => $change->type,
-            'typeLabel' => $this->config->changeTypeLabel($change->type),
             'status' => $change->status,
-            'statusLabel' => $this->config->changeStatusLabel($change->status),
-            'statusColor' => $this->config->changeStatusColor($change->status),
-            'statusIcon' => $this->config->changeStatusIcon($change->status),
             'plannedStart' => $change->plannedStart,
             'plannedEnd' => $change->plannedEnd,
             'assetIds' => array_values($change->assetIds),
@@ -950,14 +938,14 @@ final class ReleaseService
         }
     }
 
-    /** @param array<string, ChangeDTO> $changesById @return array<int, array{id:string,reference:string,title:string,status:string,statusLabel:string}> */
+    /** @param array<string, ChangeDTO> $changesById @return array<int, array{id:string,reference:string,title:string,status:string}> */
     private function unapprovedChanges(ReleaseDTO $release, array $changesById): array
     {
         $out = [];
         foreach ($release->changeIds as $changeId) {
             $change = $changesById[$changeId] ?? null;
             if ($change === null) {
-                $out[] = ['id' => $changeId, 'reference' => $changeId, 'title' => 'Missing change', 'status' => 'missing', 'statusLabel' => 'Missing'];
+                $out[] = ['id' => $changeId, 'reference' => $changeId, 'title' => 'Missing change', 'status' => 'missing'];
                 continue;
             }
             if ($change->status !== 'approved') {
@@ -966,7 +954,6 @@ final class ReleaseService
                     'reference' => $change->reference,
                     'title' => $change->title,
                     'status' => $change->status,
-                    'statusLabel' => $this->config->changeStatusLabel($change->status),
                 ];
             }
         }
@@ -1206,16 +1193,6 @@ final class ReleaseService
         );
     }
 
-    private function outcomeLabel(?string $outcome): ?string
-    {
-        return match ($outcome) {
-            'deployed' => 'Deployed',
-            'rolled_back' => 'Rolled back',
-            'failed' => 'Failed and rolled back',
-            default => null,
-        };
-    }
-
     private function verificationLabel(?string $result): ?string
     {
         return match ($result) {
@@ -1223,14 +1200,6 @@ final class ReleaseService
             'failed' => 'Verification failed',
             'not_verified' => 'Not verified',
             default => null,
-        };
-    }
-
-    private function pirStatusLabel(string $status): string
-    {
-        return match ($status) {
-            'in_review' => 'In review',
-            default => ucfirst(str_replace('_', ' ', $status)),
         };
     }
 

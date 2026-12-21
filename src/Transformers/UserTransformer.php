@@ -39,34 +39,18 @@ final class UserTransformer
         }
 
         $role = $user->primaryRole();
-        $assignments = array_map(static function (RoleAssignmentDTO $a) use ($groupsById): array {
-            $scopeLabel = match ($a->scopeType) {
-                RoleAssignmentDTO::SCOPE_GLOBAL => 'Global (above tenants)',
-                RoleAssignmentDTO::SCOPE_TENANT => 'Tenant',
-                RoleAssignmentDTO::SCOPE_QUEUE => $groupsById[$a->scopeId ?? '']->name ?? 'Support queue',
-                RoleAssignmentDTO::SCOPE_CI => $a->scopeId ?? 'CI',
-                RoleAssignmentDTO::SCOPE_PROJECT => 'Project ' . ($a->scopeId ?? ''),
-                RoleAssignmentDTO::SCOPE_DRAWER => 'Drawer ' . ($a->scopeId ?? ''),
-                default => $a->scopeType,
-            };
+        $assignments = array_map(static function (RoleAssignmentDTO $a): array {
             return [
                 'role' => $a->role,
-                'roleLabel' => '',
                 'scopeType' => $a->scopeType,
                 'scopeId' => $a->scopeId,
-                'scopeLabel' => $scopeLabel,
             ];
         }, $user->assignments);
-        foreach ($assignments as &$assignment) {
-            $assignment['roleLabel'] = $this->config->roleLabel($assignment['role']);
-        }
-        unset($assignment);
 
         $tokens = array_map(static fn (ApiTokenDTO $t): array => [
             'id' => $t->id,
             'name' => $t->name,
             'type' => $t->type,
-            'typeLabel' => ApiTokenDTO::typeLabel($t->type),
             'abilities' => $t->abilities,
             'createdAt' => $t->createdAt,
             'lastUsedAt' => $t->lastUsedAt,
@@ -81,20 +65,15 @@ final class UserTransformer
             'phone' => $user->phone,
             'location' => $user->location,
             'role' => $role,
-            'roleLabel' => $this->config->roleLabel($role),
-            'roleColor' => $this->config->roleColor($role),
             'roles' => array_values($user->roles),
-            'roleLabels' => array_map(fn (string $r): string => $this->config->roleLabel($r), $user->roles),
             'assignments' => $assignments,
             'groupIds' => array_values($user->groupIds),
             'groups' => $groups,
             'authSource' => $user->authSource,
-            'authSourceLabel' => $user->authSource === 'ldap' ? 'LDAP / Active Directory' : 'Local account',
             'directoryGroupsCount' => count($user->directoryGroups),
             'directoryGroupsSyncedAt' => $user->directoryGroupsSyncedAt,
             'directoryGroupsSyncError' => $user->directoryGroupsSyncError,
             'accountType' => $user->accountType,
-            'accountTypeLabel' => $user->accountType === 'service' ? 'Service account' : 'Person',
             'apiOnly' => $user->apiOnly,
             'active' => $user->active,
             'apiTokens' => $tokens,
@@ -128,9 +107,7 @@ final class UserTransformer
             'active' => $user->active,
             'accountType' => $user->accountType,
             'authSource' => $user->authSource,
-            'authSourceLabel' => $user->authSource === 'ldap' ? 'LDAP / Active Directory' : 'Local account',
-            'roleLabel' => $this->config->roleLabel($user->primaryRole()),
-            'roleLabels' => array_map(fn (string $r): string => $this->config->roleLabel($r), $user->roles),
+            'roles' => array_values($user->roles),
             'groups' => $groups,
         ];
     }

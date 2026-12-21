@@ -125,7 +125,7 @@ export function renderDecoration(descriptor) {
  * Supported shapes:
  *   cell: 'incident.status'
  *   cell: { renderer: 'incident.status' }
- *   cell: { renderer: 'badge', labelField: 'statusLabel', toneField: 'statusColor' }
+ *   cell: { renderer: 'badge', label: 'Active', tone: 'success', icon: 'bi-check2' }
  *   cell: { renderer: (value, row, options) => descriptor }
  */
 export function createCellFormatter(column) {

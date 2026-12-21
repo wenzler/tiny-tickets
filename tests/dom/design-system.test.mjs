@@ -162,7 +162,8 @@ test('domain decorators cover privacy, requests, knowledge, projects and sales s
   assert.equal(saleSailLeadStatusBadge({ status: 'qualified' }).tone, 'success');
   assert.equal(saleSailStageBadge({ stage: 'proposal' }).tone, 'warning');
   assert.ok(SALE_SAIL_STAGE_IDS.includes('negotiation'));
-  assert.equal(releaseStatusBadge({ status: 'deployed', statusColor: 'success' }).tone, 'success');
+  store.state.meta = { ...store.state.meta, releaseStatuses: [{ id: 'deployed', label: 'Deployed', color: 'success', icon: 'bi-check2-circle' }] };
+  assert.equal(releaseStatusBadge({ status: 'deployed' }).tone, 'success');
   assert.equal(releaseOutcomeBadge({ outcome: 'deployed', outcomeLabel: 'Deployed' }).tone, 'success');
   assert.equal(majorStatusBadge({ majorStatus: 'monitoring' }).tone, 'warning');
   assert.equal(prince2StatusBadge('tolerance', 'exceeded').tone, 'danger');

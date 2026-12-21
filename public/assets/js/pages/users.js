@@ -12,6 +12,19 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { toUserRow } from '../transformers/view-models.js';
 import { escapeHtml, badge, avatar, confirmDialog, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { metaLabel, metaColor, API_TOKEN_TYPE_LABELS, apiTokenTypeLabel } from '../ui/meta.js';
+
+function scopeLabel(assignment) {
+  const type = assignment?.scopeType || 'tenant';
+  const scopeId = assignment?.scopeId ?? '';
+  if (type === 'global') return 'Global (above tenants)';
+  if (type === 'tenant') return 'Tenant';
+  if (type === 'queue') return metaLabel('groups', scopeId, 'Support queue');
+  if (type === 'ci') return scopeId || 'Configuration item';
+  if (type === 'project') return `Project ${scopeId}`;
+  if (type === 'drawer') return `Drawer ${scopeId}`;
+  return type;
+}
 
 export async function renderUsersPage(navCtx) {
   const isMaster = store.isMasterAdmin();
@@ -82,21 +95,20 @@ export async function renderUsersPage(navCtx) {
           formatter: (value) => `<span class="tt-cell-main fw-normal">${escapeHtml(value)}</span>`,
         },
         {
-          field: 'roleLabel',
+          field: 'role',
           title: 'Roles',
-          sortable: true,
+          sortable: false,
           formatter: (value, row) => {
             const assignments = Array.isArray(row.assignments) ? row.assignments : [];
             const roles = Array.isArray(row.roles) && row.roles.length ? row.roles : [row.role];
-            const labels = Array.isArray(row.roleLabels) && row.roleLabels.length ? row.roleLabels : [row.roleLabel];
             const scoped = assignments.filter((a) => a.scopeType !== 'tenant');
             const badges = roles.map((roleId, index) => {
-              const metaRole = store.role(roleId);
-              const roleScopes = scoped.filter((a) => a.role === roleId).map((a) => a.scopeLabel);
+              const roleLabel = metaLabel('roles', roleId, roleId);
+              const roleScopes = scoped.filter((a) => a.role === roleId).map(scopeLabel);
               const title = roleScopes.length ? `Scoped: ${roleScopes.join(', ')}` : 'Tenant-wide';
-              return `<span title="${escapeHtml(title)}">${badge(labels[index] || roleId, metaRole?.color || (index === 0 ? row.roleColor : 'secondary'), 'bi-person-badge')}</span>`;
+              return `<span title="${escapeHtml(title)}">${badge(roleLabel, metaColor('roles', roleId, index === 0 ? 'secondary' : 'secondary'), 'bi-person-badge')}</span>`;
             }).join('');
-            return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${a.roleLabel}: ${a.scopeLabel}`).join(' · '))}</span>` : ''}`;
+            return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${metaLabel('roles', a.role, a.role)}: ${scopeLabel(a)}`).join(' · '))}</span>` : ''}`;
           },
         },
         {
@@ -213,7 +225,7 @@ export async function renderUsersPage(navCtx) {
           await loadUsers();
           await openTokens(created);
         } else {
-          toast(`${created.name} can now sign in as ${created.roleLabel}.`, { type: 'success', title: 'User created' });
+          toast(`${created.name} can now sign in as ${metaLabel('roles', created.role, created.role || '')}.`, { type: 'success', title: 'User created' });
           await refreshContext();
           await loadUsers();
         }
@@ -266,14 +278,7 @@ export async function renderUsersPage(navCtx) {
   }
 
   async function openTokens(user) {
-    const typeOptions = [
-      ['full', 'Full API (inherits user roles)'],
-      ['mail_gateway', 'Mail gateway'],
-      ['sale_sail_inbound', 'Sale Sail inbound mail'],
-      ['sale_sail_mail_gateway', 'Sale Sail mail gateway'],
-      ['ci_register', 'CI discovery — register new only'],
-      ['ci_register_update', 'CI discovery — register & update any'],
-    ];
+    const typeOptions = Object.entries(API_TOKEN_TYPE_LABELS);
     const modal = openModal({
       title: `API tokens — ${user.name}`,
       size: 'modal-lg',
@@ -303,7 +308,7 @@ export async function renderUsersPage(navCtx) {
         const tokens = result.rows || [];
         listEl.innerHTML = tokens.length ? `<div class="list-group">${tokens.map((t) => `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-            <div><div class="fw-semibold">${escapeHtml(t.name)} <span class="tt-chip ms-1">${escapeHtml(t.typeLabel || t.type)}</span></div>
+            <div><div class="fw-semibold">${escapeHtml(t.name)} <span class="tt-chip ms-1">${escapeHtml(apiTokenTypeLabel(t.type))}</span></div>
               <div class="small text-body-secondary">Created ${escapeHtml(formatDateTime(t.createdAt, store.timezone()))} · Last used ${t.lastUsedAt ? escapeHtml(formatDateTime(t.lastUsedAt, store.timezone())) : 'never'}</div></div>
             <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(t.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Revoke</button>
           </div>`).join('')}</div>` : '<div class="text-body-secondary small">No API tokens yet.</div>';

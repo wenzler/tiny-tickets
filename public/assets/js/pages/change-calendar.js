@@ -86,7 +86,7 @@ export async function renderChangeCalendarPage(navCtx) {
       <div class="tt-cal-day${inMonth ? '' : ' tt-cal-day-outside'}${isToday ? ' tt-cal-day-today' : ''}" data-cal-day="${day}">
         <div class="tt-cal-day-num">${escapeHtml(String(date.getUTCDate()))}</div>
         <div class="tt-cal-day-items">
-          ${dayWindows.map((w) => `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(w.typeLabel || w.type)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`).join('')}
+          ${dayWindows.map((w) => `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(changeWindowTypeBadge(w.type).label)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`).join('')}
           ${dayReleases.map((r) => `<a class="tt-cal-event tt-cal-release" href="#/releases/${encodeURIComponent(r.id)}" data-cal-release="${escapeHtml(r.id)}" title="${escapeHtml(`${r.reference} · ${r.name} · ${r.plannedStart} → ${r.plannedEnd} UTC · ${r.changeCount} linked change${r.changeCount === 1 ? '' : 's'}`)}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${renderDecoration(releaseStatusBadge(r))} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(String(r.changeCount || 0))} chg</span>${r.hasFreezeConflict ? ' ⚠' : ''}${r.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
           ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' · ' + c.title)}">${renderDecoration(changeStatusBadge(c))} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' ⚠' : ''}${c.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
         </div>
@@ -125,7 +125,7 @@ export async function renderChangeCalendarPage(navCtx) {
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-window-id="${escapeHtml(w.id)}">
             <div>
               <div class="d-flex flex-wrap align-items-center gap-2">
-                ${renderDecoration(changeWindowTypeBadge(w.type, w.typeLabel || w.type))}
+                ${renderDecoration(changeWindowTypeBadge(w.type))}
                 <span class="fw-semibold">${escapeHtml(w.name)}</span>
                 ${w.active === false ? badge('Inactive', 'secondary', 'bi-pause-circle') : ''}
               </div>

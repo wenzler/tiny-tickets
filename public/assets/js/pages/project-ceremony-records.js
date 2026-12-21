@@ -13,6 +13,7 @@ import {
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
+import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -35,11 +36,11 @@ function recordDownload(filename, content, type) {
 
 function artifactMarkdown(record) {
   const lines = [];
-  lines.push(`# ${record.ceremonyLabel || record.ceremonyId}`);
+  lines.push(`# ${ceremonyLabel(record.ceremonyId, record.ceremonyId)}`);
   lines.push('');
   lines.push(`- Project: ${record.projectId}`);
   lines.push(`- Completed: ${record.completedAt || '—'}`);
-  lines.push(`- Context: ${record.sprintName || record.contextLabel || record.contextId || '—'}`);
+  lines.push(`- Context: ${record.sprintName || record.contextId || '—'}`);
   lines.push(`- Facilitator: ${record.facilitatorName || '—'}`);
   lines.push('');
   if (record.summary) {
@@ -96,7 +97,7 @@ function artifactHtml(record) {
       </div>
       ${step.prompt ? `<p class="small text-body-secondary mb-2">${escapeHtml(step.prompt)}</p>` : ''}
       ${vote}
-      ${step.notes ? `<div class="mb-2"><div class="small text-body-secondary text-uppercase">${escapeHtml(step.notesLabel || 'Notes')}</div><div class="tt-prose">${escapeHtml(step.notes)}</div></div>` : ''}
+      ${step.notes ? `<div class="mb-2"><div class="small text-body-secondary text-uppercase">${escapeHtml(ceremonyStepNotesLabel(record.ceremonyId, step.id, 'Notes'))}</div><div class="tt-prose">${escapeHtml(step.notes)}</div></div>` : ''}
       ${step.decision ? `<div class="mb-2"><div class="small text-body-secondary text-uppercase">Decision / action</div><div class="tt-prose">${escapeHtml(step.decision)}</div></div>` : ''}
       ${checklist}
       ${estimates}
@@ -126,12 +127,12 @@ function artifactHtml(record) {
       <div class="tt-card-head">
         <div>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <h2 class="tt-card-title mb-0"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(record.ceremonyLabel || record.ceremonyId || 'Ceremony record')}</h2>
+            <h2 class="tt-card-title mb-0"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || 'Ceremony record'))}</h2>
             ${badge('Recorded artifact', 'success', 'bi-lock')}
           </div>
           <p class="tt-card-subtitle mb-1">${record.ceremonyDescription ? escapeHtml(record.ceremonyDescription) : 'Read-only record of a completed ceremony session.'}</p>
           <div class="tt-record-meta">
-            ${record.sprintName || record.contextLabel ? `<span><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(record.sprintName || record.contextLabel)}</span>` : ''}
+            ${record.sprintName || record.contextId ? `<span><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(record.sprintName || record.contextId)}</span>` : ''}
             <span><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Completed ${escapeHtml(formatDateTime(record.completedAt))}</span>
             <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(record.facilitatorName || 'Facilitator not recorded')}</span>
           </div>
@@ -206,7 +207,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
     linkParams.set('recordId', record.id);
     if (filterSprintId) linkParams.set('sprintId', filterSprintId);
     return `<a class="tt-record-item${active ? ' active' : ''}" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?${linkParams.toString()}" data-record-id="${escapeHtml(record.id || '')}">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1"><strong>${escapeHtml(record.ceremonyLabel || record.ceremonyId || 'Ceremony')}</strong>${badge('Recorded', 'success', 'bi-archive')}</div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1"><strong>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || 'Ceremony'))}</strong>${badge('Recorded', 'success', 'bi-archive')}</div>
       <div class="small text-body-secondary mb-1">${escapeHtml(formatDateTime(record.completedAt))}${record.sprintName ? ` · ${escapeHtml(record.sprintName)}` : ''}</div>
       <div class="tt-record-meta"><span><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(String((record.actionItems || []).length))} action(s)</span><span><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(String((record.decisionLog || []).length))} log item(s)</span></div>
       ${record.summary ? `<div class="small mt-1 text-truncate">${escapeHtml(record.summary)}</div>` : ''}
