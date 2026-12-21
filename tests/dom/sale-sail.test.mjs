@@ -1062,6 +1062,8 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   await waitFor(() => document.querySelector('[data-sale-sail-checklist-edit="research_company"]'));
   assert.ok(document.querySelector('[data-sale-sail-next-action-card]'));
   assert.match(document.querySelector('[data-sale-sail-checklist-step="research_company"]').textContent, /Research the company/);
+  assert.ok(document.querySelector('[data-sale-sail-checklist]').classList.contains('tt-sale-checklist'), 'checklist grid constrains long labels to the sidebar');
+  assert.equal(document.querySelector('[data-sale-sail-checklist-item="research_company"] .text-truncate'), null, 'checklist labels wrap instead of clipping');
   document.querySelector('[data-sale-sail-checklist-edit="research_company"]').click();
   const stepModal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => stepModal.querySelector('[data-sale-sail-checklist-field="company.industry"]'));

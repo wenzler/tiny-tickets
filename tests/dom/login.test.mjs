@@ -1,6 +1,6 @@
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDom, installGlobals, resetDomState } from './setup.mjs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
 installGlobals(dom);
@@ -8,7 +8,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
-const { loadCatalog, setLocale } = await import('../../public/assets/js/i18n/messages.js');
+const { loadCatalog, setLocale, hasCatalog } = await import('../../public/assets/js/i18n/messages.js');
 
 const originalSetupStatus = dataSource.setupStatus;
 
@@ -50,6 +50,21 @@ test('login page is neutral, branded with company ITSM and lists enabled modules
   assert.match(modules[0].textContent, /Incidents, changes, problems/);
   assert.match(modules[1].textContent, /Project delivery/);
   assert.match(document.querySelector('.tt-public-foot').textContent, /Northwind Technology Group - ITSM/);
+});
+
+test('public language selector loads the selected catalog on demand before re-rendering', async () => {
+  assert.equal(hasCatalog('ru'), false, 'Russian catalog is not preloaded in the English test runtime');
+  renderLoginPage();
+  const select = document.querySelector('[data-locale-select]');
+  assert.ok(select);
+  select.value = 'ru';
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => hasCatalog('ru') && document.documentElement.lang === 'ru');
+  renderLoginPage();
+  assert.equal(document.querySelector('#login-title').textContent, 'Добро пожаловать');
+  assert.equal(document.querySelector('label[for="login-email"]').textContent, 'Рабочий email');
+  assert.match(document.querySelector('.tt-auth-lead').textContent, /Войдите с рабочим email/);
+  setLocale('en', { persist: false });
 });
 
 test('login page renders translated copy and labels in German', async () => {

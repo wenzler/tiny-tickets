@@ -588,7 +588,7 @@ export function checklistHtml(state, { readonly = false, attrs = '', label = t('
     const id = `sale-step-${String(attrs || 'x').replace(/[^a-z0-9_-]/gi, '')}-${item.id}`;
     return `<button type="button" class="btn btn-sm text-start d-flex align-items-center gap-2 ${item.done ? 'btn-success' : 'btn-outline-secondary'}" id="${escapeHtml(id)}" data-sale-sail-checklist-edit="${escapeHtml(item.id)}" data-sale-sail-checklist-step="${escapeHtml(item.id)}" data-sale-sail-checklist-item="${escapeHtml(item.id)}" aria-pressed="${item.done ? 'true' : 'false'}" title="${escapeHtml(item.hint || item.label || '')}" ${readonly ? 'disabled' : ''}>
       <i class="bi ${item.done ? 'bi-check-circle-fill' : 'bi-circle'}" aria-hidden="true"></i>
-      <span class="flex-grow-1 text-truncate">${escapeHtml(item.label)}</span>
+      <span class="flex-grow-1 min-w-0">${escapeHtml(item.label)}</span>
       ${item.id === state.next && !complete ? `<span class="badge text-bg-primary">${escapeHtml(t('pages.i18n.next'))}</span>` : ''}
     </button>`;
   }).join('');
@@ -598,7 +598,7 @@ export function checklistHtml(state, { readonly = false, attrs = '', label = t('
         <h2 class="tt-card-title mb-0"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(label)}</h2>
         ${badge(complete ? t('domain.workItem.status.done') : `${done}/${total}`, complete ? 'success' : 'primary', complete ? 'bi-check-circle' : 'bi-list-check')}
       </div>
-      <div class="d-grid gap-1" data-sale-sail-checklist>${listHtml || `<div class="text-body-secondary small">${escapeHtml(t('ui.saleSailWidgets.noChecklistSteps'))}</div>`}</div>
+      <div class="d-grid gap-1 tt-sale-checklist" data-sale-sail-checklist>${listHtml || `<div class="text-body-secondary small">${escapeHtml(t('ui.saleSailWidgets.noChecklistSteps'))}</div>`}</div>
     </div>
   </section>`;
 }

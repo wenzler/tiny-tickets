@@ -4454,7 +4454,7 @@ export default {
   "pages.drawer.emptyTitle": "Noch keine Doc-Drawer-Bereiche",
   "pages.drawer.emptyMessageCreate": "Erstellen Sie den ersten Drawer, um mit der Dokumentation zu beginnen.",
   "pages.drawer.emptyMessageAdmin": "Bitten Sie eine Mandantenadministration, einen Dokumentations-Drawer zu erstellen.",
-  "pages.drawer.noCreatePermissionToast": "Sie haben keine Berechtigung, Dokumente zu erstellen.",
+  "pages.drawer.noCreatePermissionToast": "Sie haben keine Berechtigung, Drawer zu erstellen.",
   "pages.drawer.connectorModalTitle": "Externe Doc-Drawer-Konnektoren",
   "pages.drawer.loadingConnectors": "Konnektoren werden geladen...",
   "pages.drawer.editConnectorTitle": "{name} bearbeiten",

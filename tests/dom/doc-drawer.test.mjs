@@ -200,6 +200,27 @@ test('Doc Drawer home shows app rail, New drawer sidebar action, drawer cards an
   await waitFor(() => window.location.hash === '#/drawer/drawers/drw_new');
 });
 
+test('Doc Drawer authors without manage permission cannot open New drawer but keep New document discoverable', async () => {
+  store.state.meta = { ...baseMeta(), drawerPermissions: { canManage: false, canEdit: false } };
+  const authorDrawer = {
+    ...drawerSummary,
+    permissions: { canEdit: true, canManage: false, canViewRestricted: true, canReview: false, canPublish: false },
+  };
+  stubDataSource({
+    listDrawers: async () => ({ drawers: [authorDrawer], total: 1, permissions: { canManage: false, canEditAny: false }, limits: { effectiveMaxBytes: 1048576 } }),
+  });
+  await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-drawer-id="drw_1"]'));
+  assert.equal(document.querySelector('.modal.show'), null, 'author does not get the New drawer modal');
+  assert.equal(window.location.hash, '#/drawer', 'new=1 query is cleared for unauthorized authors');
+  assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-drawer"]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-action="new-document"]'), null);
+  const newDocInDrawer = document.querySelector('[data-new-doc-in="drw_1"]');
+  assert.ok(newDocInDrawer, 'per-drawer New document action remains discoverable');
+  const toast = await waitFor(() => document.querySelector('.toast')?.textContent);
+  assert.match(toast, /permission to create drawers/i);
+});
+
 test('Doc Drawer page templates select a scaffold in New document and open the tenant template manager', async () => {
   const createdNodes = [];
   const createdTemplates = [];

@@ -12,7 +12,7 @@ import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarH
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 import { renderTemplate } from './view.js';
-import { t, getLocale, setLocale, SUPPORTED_LOCALES } from '../i18n/messages.js';
+import { t, getLocale, setLocale, loadCatalog, SUPPORTED_LOCALES } from '../i18n/messages.js';
 import { metaLabel } from './meta.js';
 
 
@@ -75,9 +75,18 @@ function bindLocaleSelectors(root) {
   root.querySelectorAll('[data-locale-select]').forEach((select) => {
     if (select.dataset.localeBound === '1') return;
     select.dataset.localeBound = '1';
-    select.addEventListener('change', () => {
-      setLocale(select.value);
-      window.dispatchEvent(new CustomEvent('tt:locale-changed', { detail: { locale: select.value } }));
+    select.addEventListener('change', async () => {
+      const locale = select.value;
+      select.disabled = true;
+      try {
+        await loadCatalog(locale);
+        setLocale(locale);
+        window.dispatchEvent(new CustomEvent('tt:locale-changed', { detail: { locale } }));
+      } catch (error) {
+        console.error('Locale change failed', error);
+      } finally {
+        if (select.isConnected) select.disabled = false;
+      }
     });
   });
 }

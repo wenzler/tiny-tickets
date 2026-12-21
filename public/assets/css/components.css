@@ -137,6 +137,8 @@
 .tt-code-preview { max-height: 260px; overflow: auto; }
 .tt-hr-soft { border-color: var(--tt-border); opacity: 1; }
 .tt-sale-progress { height: 8px; }
+.tt-sale-checklist { grid-template-columns: minmax(0, 1fr); }
+.tt-sale-checklist .btn { min-width: 0; white-space: normal; }
 .tt-cold-notes { min-height: 320px; }
 .tt-stat-icon-hero { --stat-color: var(--tt-tone-primary-bg); width: 56px; height: 56px; font-size: 1.5rem; }
 .tt-stat-icon-xl { --stat-color: var(--tt-tone-primary-bg); width: 58px; height: 58px; font-size: 1.55rem; flex: 0 0 auto; }

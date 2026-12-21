@@ -4454,7 +4454,7 @@ export default {
   "pages.drawer.emptyTitle": "No Doc Drawer spaces yet",
   "pages.drawer.emptyMessageCreate": "Create the first drawer to start documenting.",
   "pages.drawer.emptyMessageAdmin": "Ask a tenant administrator to create a documentation drawer.",
-  "pages.drawer.noCreatePermissionToast": "You do not have permission to create documents.",
+  "pages.drawer.noCreatePermissionToast": "You do not have permission to create drawers.",
   "pages.drawer.connectorModalTitle": "Doc Drawer external connectors",
   "pages.drawer.loadingConnectors": "Loading connectors...",
   "pages.drawer.editConnectorTitle": "Edit {name}",

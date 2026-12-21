@@ -4454,7 +4454,7 @@ export default {
   "pages.drawer.emptyTitle": "Пространств Doc Drawer пока нет",
   "pages.drawer.emptyMessageCreate": "Создайте первое хранилище, чтобы начать ведение документации.",
   "pages.drawer.emptyMessageAdmin": "Попросите администратора арендатора создать хранилище документации.",
-  "pages.drawer.noCreatePermissionToast": "У вас нет прав на создание документов.",
+  "pages.drawer.noCreatePermissionToast": "У вас нет прав на создание хранилищ.",
   "pages.drawer.connectorModalTitle": "Внешние коннекторы Doc Drawer",
   "pages.drawer.loadingConnectors": "Загрузка коннекторов...",
   "pages.drawer.editConnectorTitle": "Изменить {name}",
