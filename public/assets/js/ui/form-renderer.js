@@ -42,6 +42,10 @@ function fieldValuePlaceholder(field) {
 function fieldValueError(field) {
   return localizedText(field.valueError, t('ui.formRenderer.wholeNumber'));
 }
+function normalizedTextValue(field, value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return field && field.uppercase === true ? text.toUpperCase() : text;
+}
 function sectionTitle(section) {
   return localizedText(section.title, '');
 }
@@ -162,7 +166,7 @@ export class FormRenderer {
       }
       return current;
     }
-    return value === null || value === undefined ? '' : String(value);
+    return normalizedTextValue(field, value);
   }
 
   hasPermission(permission) {
@@ -441,7 +445,8 @@ export class FormRenderer {
     const extraClass = inputType === 'color' ? ' form-control-color' : '';
     const maxAttr = inputType === 'color' ? '' : max;
 
-    const inputHtml = `<input class="form-control${extraClass}" type="${inputType}" id="${controlId}" name="${escapeHtml(field.name)}" value="${escapeHtml(value)}"${placeholder}${autocomplete}${inputType === 'color' ? '' : min}${maxAttr}${numMin}${numMax}${step}${pattern} aria-describedby="${describedBy}">`;
+    const uppercaseAttrs = field.uppercase === true ? ' autocapitalize="characters" spellcheck="false"' : '';
+    const inputHtml = `<input class="form-control${extraClass}" type="${inputType}" id="${controlId}" name="${escapeHtml(field.name)}" value="${escapeHtml(value)}"${placeholder}${autocomplete}${inputType === 'color' ? '' : min}${maxAttr}${numMin}${numMax}${step}${pattern}${uppercaseAttrs} aria-describedby="${describedBy}">`;
     const unit = this.unitText(field);
     wrapper.innerHTML = `
       ${labelHtml}
@@ -758,6 +763,15 @@ export class FormRenderer {
       }
     });
 
+    this.formEl.addEventListener('input', (event) => {
+      const control = event.target;
+      if (!control || typeof control.closest !== 'function') return;
+      const wrapper = control.closest('.tt-field');
+      const field = wrapper ? this.fields.find((f) => f.name === wrapper.dataset.field) : null;
+      if (!field || field.uppercase !== true) return;
+      this.applyUppercaseControl(control);
+    });
+
     this.formEl.addEventListener('change', (event) => {
       const assignmentScope = event.target.closest?.('[data-assignment-field="scopeType"]');
       if (assignmentScope) {
@@ -853,7 +867,7 @@ export class FormRenderer {
         ? ''
         : (field.type === 'datetime-local'
           ? (this.localDateTime ? toDateTimeLocalInput(rawValue) : String(rawValue).slice(0, 16))
-          : String(rawValue));
+          : normalizedTextValue(field, rawValue));
       if (field.type === 'select' || field.type === 'ci-select') {
         this.values[name] = text;
         this.refreshDependentOptions(field);
@@ -876,6 +890,21 @@ export class FormRenderer {
     }
   }
 
+  applyUppercaseControl(control) {
+    if (!control || control.tagName !== 'INPUT' || control.type !== 'text') return;
+    const before = String(control.value ?? '');
+    const after = before.toUpperCase();
+    if (before === after) return;
+    const start = control.selectionStart;
+    const end = control.selectionEnd;
+    control.value = after;
+    try {
+      if (start !== null && end !== null) control.setSelectionRange(start, end);
+    } catch (error) {
+      /* non-text input */
+    }
+  }
+
   syncFromDom() {
     this.fields.forEach((field) => {
       if (field.type === 'computed') return;
@@ -894,7 +923,7 @@ export class FormRenderer {
         this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
       } else {
         const control = wrapper.querySelector('select, textarea, input');
-        if (control) this.values[field.name] = control.value;
+        if (control) this.values[field.name] = field.uppercase === true && typeof control.value === 'string' ? control.value.toUpperCase() : control.value;
       }
     });
   }

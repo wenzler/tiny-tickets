@@ -244,6 +244,41 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
   assert.equal(approved[0].id, 'dch_1');
 });
 
+test('Data management change log renders traceability entries and filters for data-management viewers', async () => {
+  store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'];
+  const entries = [
+    { id: 'dml_1', at: '2026-02-10T10:00:00Z', event: 'submitted', actorName: 'Data Admin', actorEmail: 'admin@example.test', area: 'categories', scope: '', action: 'create', targetId: 'approval-cat', targetLabel: 'Approval category', summary: 'Categories: Create — Approval category', path: '/api/categories', method: 'POST', payload: { objectType: 'problem', id: 'approval-cat', label: 'Approval category' }, changeId: 'dch_1', decisionNote: null },
+    { id: 'dml_2', at: '2026-02-10T11:00:00Z', event: 'approved', actorName: 'Data Manager', actorEmail: 'manager@example.test', area: 'lists', scope: 'asset_locations', action: 'create', targetId: 'approval-loc', targetLabel: 'Approval location', summary: 'Option lists: Create — Approval location', path: '/api/lists', method: 'POST', payload: { listKey: 'asset_locations', alias: 'Hide me', token: 'secret' }, changeId: 'dch_2', decisionNote: 'Approved for use' },
+  ];
+  stubDataSource({ getDataManagementLog: async () => ({ entries, total: entries.length, permissions: { canView: true } }) });
+  await renderCategoriesPage({ query: { tab: 'log' }, params: {}, isCurrent: () => true });
+  const row = await waitFor(() => document.querySelector('[data-log-entry="dml_1"]'));
+  const host = document.querySelector('#cat-host');
+  assert.ok(document.querySelector('[data-data-tab="log"]'));
+  assert.match(host.textContent, /Change log/);
+  assert.match(row.textContent, /Data Admin/);
+  assert.match(row.textContent, /Submitted/);
+  assert.match(row.textContent, /Categories/);
+  assert.match(row.textContent, /Approval category/);
+  const details = row.querySelector('details pre').textContent;
+  assert.match(details, /"id": "approval-cat"/);
+  assert.match(details, /"changeId": "dch_1"/);
+
+  const areaFilter = document.querySelector('#log-area');
+  areaFilter.value = 'lists';
+  areaFilter.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => document.querySelector('[data-log-entry="dml_2"]'));
+  assert.equal(document.querySelector('[data-log-entry="dml_1"]'), null);
+  const listRow = document.querySelector('[data-log-entry="dml_2"]');
+  assert.match(listRow.textContent, /Approved/);
+  assert.match(listRow.textContent, /asset_locations/);
+  assert.match(listRow.querySelector('details pre').textContent, /Approved for use/);
+  const search = document.querySelector('#log-search');
+  search.value = 'no-such-target';
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => host.textContent.includes('No data-management changes recorded yet.'));
+});
+
 test('Reports workspace uses tt-tree and service selector and passes serviceId to the report API', async () => {
   store.state.permissions = ['app:tiny_tickets:reports.view', 'app:tiny_tickets:assets.view'];
   const reportCalls = [];

@@ -36,6 +36,7 @@ use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataChangeModule;
+use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
 use TinyTickets\Services\ReportingReadModelService;
@@ -316,6 +317,7 @@ final class App
     public readonly ReportingService $reportingService;
     public readonly ReportingReadModelService $reportingReadModelService;
     public readonly DataChangeService $dataChangeService;
+    public readonly DataAuditService $dataAuditService;
     public readonly TenantDeletionService $tenantDeletionService;
     public readonly \TinyTickets\Contracts\JobRepositoryInterface $jobRepository;
     public readonly JobHandlerRegistry $jobHandlers;
@@ -819,6 +821,7 @@ final class App
         );
         $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors);
         $this->dataChangeService = new DataChangeService($this->store);
+        $this->dataAuditService = new DataAuditService($this->store);
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();
@@ -877,7 +880,28 @@ final class App
             if ($staged !== null) {
                 return $this->finalize($staged);
             }
-            return $this->finalize($this->router->dispatch($request));
+            $response = $this->router->dispatch($request);
+            if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)
+                && $this->dataAuditService->isAuditedPath($request->path)
+                && $response->status < 400) {
+                $ctx = $this->auth->currentContext();
+                if ($ctx !== null) {
+                    $body = $request->json();
+                    $this->dataAuditService->record(
+                        $ctx,
+                        'direct',
+                        $request->method,
+                        $request->path,
+                        $request->query,
+                        $body,
+                        [
+                            'summary' => $this->dataChangeService->describe($request->method, $request->path, $body),
+                            'result' => $response->data,
+                        ]
+                    );
+                }
+            }
+            return $this->finalize($response);
         } catch (HttpException $e) {
             return $this->finalize(Response::json([
                 'error' => [
@@ -928,15 +952,7 @@ final class App
         if ($path === '/api/routing-rules/test') {
             return null;
         }
-        $prefixes = ['/api/categories', '/api/lists', '/api/sla-levels', '/api/customers', '/api/routing-rules', '/api/support-queues', '/api/groups', '/api/service-catalog'];
-        $matches = false;
-        foreach ($prefixes as $prefix) {
-            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
-                $matches = true;
-                break;
-            }
-        }
-        if (!$matches) {
+        if (!$this->dataAuditService->isDataManagementPath($path)) {
             return null;
         }
         try {
@@ -955,14 +971,19 @@ final class App
             return null;
         }
         $body = $request->json();
+        $summary = $this->dataChangeService->describe($request->method, $path, $body);
         $change = $this->dataChangeService->submit(
             $ctx,
             $request->method,
             $path,
             $request->query,
             $body,
-            $this->dataChangeService->describe($request->method, $path, $body)
+            $summary
         );
+        $this->dataAuditService->record($ctx, 'submitted', $request->method, $path, $request->query, $body, [
+            'summary' => $summary,
+            'changeId' => (string) ($change['id'] ?? ''),
+        ]);
         return Response::json([
             'data' => ['pending' => true, 'change' => $change],
             'meta' => ['pending' => true, 'message' => 'Submitted for Data Manager approval.'],

@@ -58,10 +58,11 @@
       },
       "placeholder": "NETWORK",
       "help": {
-        "en": "Generated from the name if left blank.",
-        "de": "Wird aus dem Namen erzeugt, wenn leer gelassen.",
-        "ru": "Создаётся из имени, если оставить пустым."
-      }
+        "en": "Generated from the name if left blank. Letters are automatically uppercased.",
+        "de": "Wird aus dem Namen erzeugt, wenn leer gelassen. Buchstaben werden automatisch in Großbuchstaben umgewandelt.",
+        "ru": "Создаётся из имени, если оставить пустым. Буквы автоматически переводятся в верхний регистр."
+      },
+      "uppercase": true
     },
     {
       "name": "routingStrategy",

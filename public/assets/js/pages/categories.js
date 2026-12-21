@@ -2,7 +2,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
-import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
+import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { openRequestFieldsEditor, requestFieldsSummaryHtml } from '../ui/request-fields-editor.js';
 import { t } from '../i18n/messages.js';
@@ -18,7 +18,7 @@ export async function renderCategoriesPage(navCtx) {
   const allowedTabs = [
     ...(canManage ? ['categories', 'lists', 'sla'] : []),
     ...(canCatalogue ? ['catalogue'] : []),
-    ...(canManage ? ['approvals'] : []),
+    ...(canManage ? ['approvals', 'log'] : []),
   ];
   let tab = allowedTabs.includes(navCtx.query?.tab) ? navCtx.query.tab : (canManage ? 'categories' : 'catalogue');
   let objectType = navCtx.query?.type || 'incident';
@@ -36,6 +36,10 @@ export async function renderCategoriesPage(navCtx) {
   let slaRows = [];
   let changesData = null;
   let catalogueData = null;
+  let logData = null;
+  let logArea = '';
+  let logEvent = '';
+  let logSearch = '';
 
   function renderActions() {
     const actions = {
@@ -44,6 +48,7 @@ export async function renderCategoriesPage(navCtx) {
       sla: '',
       catalogue: canCatalogue ? `<button class="btn btn-primary" data-action="add-catalogue"><i class="bi bi-plus-lg me-1"></i>${escapeHtml(t('pages.categories.actionAddCatalogue'))}</button>` : '',
       approvals: '',
+      log: '',
     };
     shell.setHeader({ actionsHtml: actions[tab] || '' });
   }
@@ -53,6 +58,7 @@ export async function renderCategoriesPage(navCtx) {
       ...(canManage ? [['categories', 'pages.categories.tabCategories'], ['lists', 'pages.categories.tabLists'], ['sla', 'pages.categories.tabSla']] : []),
       ...(canCatalogue ? [['catalogue', 'pages.categories.tabCatalogue']] : []),
       ...(canManage ? [['approvals', canApprove ? 'pages.categories.tabApprovals' : 'pages.categories.tabMyChanges']] : []),
+      ...(canManage ? [['log', 'pages.categories.tabLog']] : []),
     ];
     return `<div class="tt-change-tabs mb-3" role="tablist">
       ${tabs.map(([id, label]) => `<button class="tt-change-tab${tab === id ? ' active' : ''}" data-data-tab="${id}">${escapeHtml(t(label))}</button>`).join('')}
@@ -88,6 +94,90 @@ export async function renderCategoriesPage(navCtx) {
     host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colItem'))}</th><th>${escapeHtml(t('pages.categories.colCategory'))}</th><th>${escapeHtml(t('pages.categories.colSupportQueue'))}</th><th>${escapeHtml(t('pages.categories.colVisibility'))}</th><th>${escapeHtml(t('pages.categories.colPriority'))}</th><th>${escapeHtml(t('pages.categories.colPricing'))}</th><th>${escapeHtml(t('pages.categories.colFormFields'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> &middot; v${escapeHtml(String(i.version ?? 1))}${i.billingModel === 'subscription' ? ` &middot; ${escapeHtml(t('pages.categories.subscriptionSuffix'))}` : ''}</div></td><td>${escapeHtml(categoryLabels.get(String(i.category || 'other')) || i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '-')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td class="small">${escapeHtml(pricingLabel(i))}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge(t('pages.categories.badgeActive'), 'success', 'bi-check-circle') : badge(t('pages.categories.badgeInactive'), 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="9" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.catalogueEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
   }
 
+
+  const LOG_AREA_KEYS = {
+    categories: 'pages.categories.logAreaCategories',
+    lists: 'pages.categories.logAreaLists',
+    sla_levels: 'pages.categories.logAreaSlaLevels',
+    sla_calendars: 'pages.categories.logAreaSlaCalendars',
+    sla_policy: 'pages.categories.logAreaSlaPolicy',
+    customers: 'pages.categories.logAreaCustomers',
+    'customers.organisations': 'pages.categories.logAreaCustomersOrganisations',
+    'customers.contacts': 'pages.categories.logAreaCustomersContacts',
+    'customers.sites': 'pages.categories.logAreaCustomersSites',
+    'customers.contracts': 'pages.categories.logAreaCustomersContracts',
+    routing_rules: 'pages.categories.logAreaRoutingRules',
+    support_queues: 'pages.categories.logAreaSupportQueues',
+    groups: 'pages.categories.logAreaGroups',
+    service_catalog: 'pages.categories.logAreaServiceCatalog',
+  };
+  const LOG_EVENT_KEYS = {
+    submitted: ['pages.categories.logEventSubmitted', 'info', 'bi-send'],
+    approved: ['pages.categories.logEventApproved', 'success', 'bi-check2-circle'],
+    rejected: ['pages.categories.logEventRejected', 'danger', 'bi-x-circle'],
+    direct: ['pages.categories.logEventDirect', 'primary', 'bi-lightning-charge'],
+  };
+  const LOG_ACTION_KEYS = {
+    create: 'pages.categories.logActionCreate',
+    update: 'pages.categories.logActionUpdate',
+    deactivate: 'pages.categories.logActionDeactivate',
+  };
+  const logText = (map, code, fallback = '') => {
+    const key = map[code];
+    return key ? t(key) : (fallback || code || '—');
+  };
+
+  function renderLog() {
+    const entries = logData?.entries || [];
+    const areas = Array.from(new Set(entries.map((entry) => entry.area).filter(Boolean)))
+      .sort((a, b) => logText(LOG_AREA_KEYS, a).localeCompare(logText(LOG_AREA_KEYS, b)));
+    const events = Array.from(new Set(entries.map((entry) => entry.event).filter(Boolean)));
+    const query = logSearch.trim().toLowerCase();
+    const filtered = entries.filter((entry) => {
+      if (logArea && entry.area !== logArea) return false;
+      if (logEvent && entry.event !== logEvent) return false;
+      if (query) {
+        const haystack = [entry.actorName, entry.actorEmail, entry.targetLabel, entry.targetId, entry.summary, entry.path, entry.action, entry.scope]
+          .filter(Boolean).join(' ').toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+    const filters = `<div class="d-flex flex-wrap gap-2 align-items-center">
+      <select id="log-area" class="form-select form-select-sm tt-max-w-220" aria-label="${escapeHtml(t('pages.categories.logColArea'))}">
+        <option value="">${escapeHtml(t('pages.categories.logAllAreas'))}</option>
+        ${areas.map((area) => `<option value="${escapeHtml(area)}"${logArea === area ? ' selected' : ''}>${escapeHtml(logText(LOG_AREA_KEYS, area))}</option>`).join('')}
+      </select>
+      <select id="log-event" class="form-select form-select-sm tt-max-w-220" aria-label="${escapeHtml(t('pages.categories.logColEvent'))}">
+        <option value="">${escapeHtml(t('pages.categories.logAllEvents'))}</option>
+        ${events.map((event) => `<option value="${escapeHtml(event)}"${logEvent === event ? ' selected' : ''}>${escapeHtml(LOG_EVENT_KEYS[event] ? t(LOG_EVENT_KEYS[event][0]) : event)}</option>`).join('')}
+      </select>
+      <input id="log-search" class="form-control form-control-sm tt-max-w-260" type="search" value="${escapeHtml(logSearch)}" placeholder="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}" aria-label="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}">
+    </div>`;
+    const rowsHtml = filtered.map((row) => {
+      const eventDef = LOG_EVENT_KEYS[row.event] || [null, 'secondary', 'bi-dot'];
+      const eventLabel = eventDef[0] ? t(eventDef[0]) : String(row.event || '—');
+      const details = {
+        event: row.event, method: row.method, path: row.path,
+        ...(row.scope ? { scope: row.scope } : {}),
+        ...(row.summary ? { summary: row.summary } : {}),
+        ...(row.changeId ? { changeId: row.changeId } : {}),
+        ...(row.decisionNote ? { decisionNote: row.decisionNote } : {}),
+        payload: row.payload ?? {},
+      };
+      return `<tr data-log-entry="${escapeHtml(row.id || '')}" data-log-area="${escapeHtml(row.area || '')}" data-log-event="${escapeHtml(row.event || '')}">
+        <td class="small text-nowrap">${escapeHtml(formatDateTime(row.at, store.timezone()))}</td>
+        <td class="small"><strong>${escapeHtml(row.actorName || '—')}</strong><div class="text-body-secondary">${escapeHtml(row.actorEmail || '')}</div></td>
+        <td>${badge(eventLabel, eventDef[1], eventDef[2])}</td>
+        <td class="small">${escapeHtml(logText(LOG_AREA_KEYS, row.area))}${row.scope ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.scope)}</div>` : ''}</td>
+        <td class="small">${escapeHtml(logText(LOG_ACTION_KEYS, row.action))}</td>
+        <td class="small"><strong>${escapeHtml(row.targetLabel || row.targetId || '—')}</strong>${row.targetId && row.targetId !== row.targetLabel ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.targetId)}</div>` : ''}</td>
+        <td class="small"><details data-log-details="${escapeHtml(row.id || '')}"><summary>${escapeHtml(t('pages.categories.logDetails'))}</summary><pre class="tt-pre-wrap tt-mono small mb-0 mt-1">${escapeHtml(JSON.stringify(details, null, 2))}</pre></details></td>
+      </tr>`;
+    }).join('');
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.logTitle')), subtitleHtml: escapeHtml(t('pages.categories.logSubtitle')), extraHtml: filters })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.logTitle'))}"><thead><tr><th>${escapeHtml(t('pages.categories.logColWhen'))}</th><th>${escapeHtml(t('pages.categories.logColActor'))}</th><th>${escapeHtml(t('pages.categories.logColEvent'))}</th><th>${escapeHtml(t('pages.categories.logColArea'))}</th><th>${escapeHtml(t('pages.categories.logColAction'))}</th><th>${escapeHtml(t('pages.categories.logColTarget'))}</th><th>${escapeHtml(t('pages.categories.logDetails'))}</th></tr></thead><tbody>${rowsHtml || `<tr><td colspan="7" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.logEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
+  }
+
   function renderApprovals() {
     const changes = changesData?.changes || [];
     host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>${escapeHtml(t('pages.categories.approvalsInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.approvalsTitle')), subtitleHtml: escapeHtml(t(canApprove ? 'pages.categories.approvalsSubtitleApprover' : 'pages.categories.approvalsSubtitleSubmitter')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.approvalsTitle'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colChange'))}</th><th>${escapeHtml(t('pages.categories.colSubmittedBy'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th>${escapeHtml(t('pages.categories.colDecision'))}</th><th></th></tr></thead><tbody>${changes.length?changes.map(c=>`<tr data-data-change="${escapeHtml(c.id)}"><td><strong>${escapeHtml(c.summary||t('pages.categories.fallbackChangeSummary'))}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(c.method||'')} ${escapeHtml(c.path||'')}</div></td><td class="small">${escapeHtml(c.submittedByName||'')}<div class="text-body-secondary">${escapeHtml(String(c.submittedAt||'').slice(0,16).replace('T',' '))}</div></td><td>${c.status==='pending'?badge(t('pages.categories.statusPending'),'warning','bi-hourglass-split'):c.status==='approved'?badge(t('pages.categories.statusApproved'),'success','bi-check2-circle'):badge(t('pages.categories.statusRejected'),'danger','bi-x-circle')}</td><td class="small">${escapeHtml(c.decidedByName||'—')}${c.decisionNote?`<div class="text-body-secondary">${escapeHtml(c.decisionNote)}</div>`:''}</td><td class="text-end">${canApprove && c.status==='pending'?`<button class="btn btn-sm btn-primary" data-action="approve-change" data-id="${escapeHtml(c.id)}">${escapeHtml(t('pages.categories.actionApprove'))}</button> <button class="btn btn-sm btn-outline-danger" data-action="reject-change" data-id="${escapeHtml(c.id)}">${escapeHtml(t('pages.categories.actionReject'))}</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.approvalsEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
@@ -107,6 +197,9 @@ export async function renderCategoriesPage(navCtx) {
       } else if (tab === 'approvals') {
         changesData = await dataSource.listDataChanges();
         renderApprovals();
+      } else if (tab === 'log') {
+        logData = await dataSource.getDataManagementLog();
+        renderLog();
       } else if (tab === 'catalogue') {
         catalogueData = await dataSource.getServiceCatalog({}, true);
         renderCatalogue();
@@ -417,5 +510,18 @@ export async function renderCategoriesPage(navCtx) {
   shell.app.addEventListener('change', async (e) => {
     if (e.target.id === 'cat-type') { objectType = e.target.value; await load(); }
     if (e.target.id === 'list-key') { listKey = e.target.value; await load(); }
+    if (e.target.id === 'log-area') { logArea = e.target.value; renderLog(); }
+    if (e.target.id === 'log-event') { logEvent = e.target.value; renderLog(); }
+  });
+  shell.app.addEventListener('input', (e) => {
+    if (e.target.id !== 'log-search') return;
+    const cursor = e.target.selectionStart;
+    logSearch = e.target.value;
+    renderLog();
+    const next = host.querySelector('#log-search');
+    if (next) {
+      next.focus();
+      try { next.setSelectionRange(cursor, cursor); } catch (error) { /* non-text input */ }
+    }
   });
 }

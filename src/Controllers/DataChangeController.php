@@ -8,6 +8,7 @@ use TinyTickets\App;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
+use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\DataChangeService;
 
@@ -69,6 +70,7 @@ final class DataChangeController
             );
         }
         $updated = $this->changes->approve($ctx, $id, is_array($result->data) ? ($result->data['data'] ?? $result->data) : $result->data, $note);
+        $this->logDecision($ctx, 'approved', $change, $note, $result->data);
         return Response::json(['data' => ['change' => $updated, 'result' => $result->data]]);
     }
 
@@ -77,7 +79,42 @@ final class DataChangeController
         $ctx = $this->auth->requireContext();
         $id = (string) ($params['id'] ?? '');
         $body = $request->json();
-        $updated = $this->changes->reject($ctx, $id, (string) ($body['note'] ?? ''));
+        $note = (string) ($body['note'] ?? '');
+        $change = $this->changes->find($ctx->tenant->id, $id);
+        if ($change === null) {
+            throw HttpException::notFound('Data change request not found.', 'data_change_not_found');
+        }
+        $updated = $this->changes->reject($ctx, $id, $note);
+        $this->logDecision($ctx, 'rejected', $change, $note, null);
         return Response::json(['data' => ['change' => $updated]]);
+    }
+
+    public function log(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $entries = $this->app->dataAuditService->listFor($ctx);
+        return Response::json(['data' => [
+            'entries' => $entries,
+            'total' => count($entries),
+            'permissions' => ['canView' => true],
+        ]]);
+    }
+
+    private function logDecision(AuthContextDTO $ctx, string $event, array $change, string $note, mixed $result): void
+    {
+        $this->app->dataAuditService->record(
+            $ctx,
+            $event,
+            (string) ($change['method'] ?? 'POST'),
+            (string) ($change['path'] ?? ''),
+            is_array($change['query'] ?? null) ? $change['query'] : [],
+            is_array($change['body'] ?? null) ? $change['body'] : [],
+            [
+                'summary' => (string) ($change['summary'] ?? ''),
+                'changeId' => (string) ($change['id'] ?? ''),
+                'decisionNote' => $note,
+                'result' => $result,
+            ]
+        );
     }
 }

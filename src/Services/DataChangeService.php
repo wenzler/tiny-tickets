@@ -158,6 +158,8 @@ final class DataChangeService
             '/api/categories' => 'Categories',
             '/api/lists' => 'Option lists',
             '/api/sla-levels' => 'SLA levels',
+            '/api/sla-calendars' => 'SLA calendars',
+            '/api/sla-policy' => 'SLA policy',
             '/api/customers' => 'Customers & contracts',
             '/api/routing-rules' => 'Routing rules',
             '/api/support-queues' => 'Support queues',

@@ -23,6 +23,7 @@ final class DataChangeModule implements ModuleInterface
     {
         $controller = new DataChangeController($app->dataChangeService, $app->auth, $app);
         $router->get('/api/data-changes', fn (Request $r, array $p = []) => $controller->index($r));
+        $router->get('/api/data-management-log', fn (Request $r, array $p = []) => $controller->log($r));
         $router->post('/api/data-changes/{id}/approve', fn (Request $r, array $p) => $controller->approve($r, $p));
         $router->post('/api/data-changes/{id}/reject', fn (Request $r, array $p) => $controller->reject($r, $p));
     }

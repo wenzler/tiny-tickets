@@ -45,7 +45,8 @@
         "en": "2-10 uppercase letters or digits, used as the work item prefix.",
         "de": "2–10 Großbuchstaben oder Ziffern, verwendet als Work-Item-Präfix.",
         "ru": "2–10 заглавных латинских букв или цифр, используется как префикс рабочего элемента."
-      }
+      },
+      "uppercase": true
     },
     {
       "name": "type",

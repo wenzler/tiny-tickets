@@ -11981,6 +11981,63 @@ test('data-management changes require Data Manager approval and apply on approva
         $entries = $app->dataListService->listFor($adminCtx, 'asset_locations');
         $ids = array_column($entries['entries'] ?? [], 'id');
         ok(!in_array('approval-loc-' . $tag, $ids, true), 'rejected change is not applied');
+
+        // SLA calendar/policy configuration is audited without changing its direct-write workflow.
+        [$policyStatus, $policyPayload] = $call('GET', '/api/sla-policy', $managerToken);
+        same(200, $policyStatus);
+        $nearBreach = $policyPayload['data']['policy']['nearBreachPercent'] ?? $policyPayload['data']['nearBreachPercent'] ?? 80;
+        [$patchPolicyStatus] = $call('PATCH', '/api/sla-policy', $managerToken, ['nearBreachPercent' => $nearBreach]);
+        same(200, $patchPolicyStatus, 'SLA policy update succeeds');
+        [$adminPolicyStatus] = $call('PATCH', '/api/sla-policy', $adminToken, ['nearBreachPercent' => $nearBreach]);
+        same(200, $adminPolicyStatus, 'data administrator SLA policy write remains direct');
+
+        // Every staged/direct/decided data-management change is traceable in the shared log.
+        [$logStatus, $logPayload] = $call('GET', '/api/data-management-log', $adminToken);
+        same(200, $logStatus, 'data administrator can view the data-management log');
+        [$managerLogStatus, $managerLogPayload] = $call('GET', '/api/data-management-log', $managerToken);
+        same(200, $managerLogStatus, 'data manager can view the data-management log');
+        $logEntries = $logPayload['data']['entries'] ?? [];
+        same(count($logEntries), count($managerLogPayload['data']['entries'] ?? []), 'both data-management roles see the same log');
+        ok(count($logEntries) >= 4, 'log records submitted, approved, rejected and direct changes');
+        $byEvent = [];
+        foreach ($logEntries as $entry) {
+            $byEvent[$entry['event'] ?? ''][] = $entry;
+        }
+        ok(count($byEvent['submitted'] ?? []) >= 2 && count($byEvent['approved'] ?? []) >= 1 && count($byEvent['rejected'] ?? []) >= 1 && count($byEvent['direct'] ?? []) >= 1, 'all change lifecycle events logged');
+        $hasReadEntry = false;
+        foreach ($logEntries as $entry) {
+            if (($entry['method'] ?? '') === 'GET') {
+                $hasReadEntry = true;
+                break;
+            }
+        }
+        ok(!$hasReadEntry, 'read-only data-management requests are not recorded as mutations');
+        $policyActors = [];
+        foreach ($byEvent['direct'] ?? [] as $entry) {
+            if (($entry['area'] ?? '') === 'sla_policy' && ($entry['targetId'] ?? '') !== '') { $policyActors[] = $entry['actorId'] ?? ''; }
+        }
+        ok(in_array($dataManager->id, $policyActors, true) && in_array($dataAdmin->id, $policyActors, true), 'SLA policy direct updates are audited for managers and data administrators');
+        $submittedEntry = $byEvent['submitted'][0] ?? [];
+        same($dataAdmin->id, $submittedEntry['actorId'] ?? null, 'submitted log entry records the submitter');
+        ok(($submittedEntry['area'] ?? '') === 'categories' || ($submittedEntry['area'] ?? '') === 'lists', 'log entry records the data-management area');
+        $directEntry = null;
+        foreach ($byEvent['direct'] ?? [] as $entry) { if (($entry['targetLabel'] ?? '') === 'Direct category ' . $tag) { $directEntry = $entry; break; } }
+        ok($directEntry !== null && ($directEntry['actorId'] ?? '') === $dataManager->id, 'direct manager change is logged with actor and target');
+        same('create', $directEntry['action'] ?? null, 'direct change records the action');
+        ok(($directEntry['payload']['id'] ?? '') === 'direct-' . $tag, 'direct change payload preserved for traceability');
+        $rejectedEntry = $byEvent['rejected'][0] ?? [];
+        same('Not approved for this tenant', $rejectedEntry['decisionNote'] ?? null, 'rejected log entry includes decision note');
+        same($rejectId, $rejectedEntry['changeId'] ?? null, 'rejected log entry links the approval request');
+        $approvedEntry = $byEvent['approved'][0] ?? [];
+        same('Approved for use', $approvedEntry['decisionNote'] ?? null, 'approved log entry includes decision note');
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'Log Forbidden Requester ' . $tag, 'email' => 'log.forbidden.' . $tag . '@northwind.example',
+            'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+        $requesterToken = $app->userService->createApiToken($adminCtx, $requester->id, ['name' => 'Requester', 'type' => 'full'])['token'];
+        [$forbiddenStatus, $forbiddenPayload] = $call('GET', '/api/data-management-log', $requesterToken);
+        same(403, $forbiddenStatus, 'non-data-management users cannot view the data-management log');
+        same('forbidden', $forbiddenPayload['error']['code'] ?? null);
     } finally {
         $app->auth->setRequest(null);
     }

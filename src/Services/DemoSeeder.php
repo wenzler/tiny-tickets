@@ -465,26 +465,32 @@ final class DemoSeeder
             $managerCtx = $this->app->auth->contextForUser($manager);
             $changes = $this->app->dataChangeService;
 
+            $audit = $this->app->dataAuditService;
+
             // Pending fixture: Data Manager can approve it from Data → Data management → Approvals.
-            $pendingSummary = $changes->describe('POST', '/api/categories', ['label' => 'VER pending custom category']);
-            $changes->submit($this->ctx, 'POST', '/api/categories', [], [
+            $pendingBody = [
                 'objectType' => 'problem', 'id' => 'ver-pending-category', 'label' => 'VER pending custom category',
                 'description' => 'Verification fixture: pending data-management approval.',
-            ], $pendingSummary);
+            ];
+            $pendingSummary = $changes->describe('POST', '/api/categories', $pendingBody);
+            $pending = $changes->submit($this->ctx, 'POST', '/api/categories', [], $pendingBody, $pendingSummary);
+            $audit->record($this->ctx, 'submitted', 'POST', '/api/categories', [], $pendingBody, ['summary' => $pendingSummary, 'changeId' => (string) $pending['id']]);
 
             // Approved fixture.
-            $approvedSummary = $changes->describe('PATCH', '/api/routing-rules/verification', ['name' => 'VER approved routing fixture']);
-            $approved = $changes->submit($this->ctx, 'PATCH', '/api/routing-rules/verification', [], [
-                'name' => 'VER approved routing fixture',
-            ], $approvedSummary);
+            $approvedBody = ['name' => 'VER approved routing fixture'];
+            $approvedSummary = $changes->describe('PATCH', '/api/routing-rules/verification', $approvedBody);
+            $approved = $changes->submit($this->ctx, 'PATCH', '/api/routing-rules/verification', [], $approvedBody, $approvedSummary);
+            $audit->record($this->ctx, 'submitted', 'PATCH', '/api/routing-rules/verification', [], $approvedBody, ['summary' => $approvedSummary, 'changeId' => (string) $approved['id']]);
             $changes->approve($managerCtx, (string) $approved['id'], ['id' => 'verification-approved-fixture'], 'Seeded verification approval');
+            $audit->record($managerCtx, 'approved', 'PATCH', '/api/routing-rules/verification', [], $approvedBody, ['summary' => $approvedSummary, 'changeId' => (string) $approved['id'], 'decisionNote' => 'Seeded verification approval', 'result' => ['data' => ['id' => 'verification-approved-fixture']]]);
 
             // Rejected fixture.
-            $rejectedSummary = $changes->describe('PATCH', '/api/customers/contracts/verification', ['name' => 'VER rejected contract fixture']);
-            $rejected = $changes->submit($this->ctx, 'PATCH', '/api/customers/contracts/verification', [], [
-                'name' => 'VER rejected contract fixture',
-            ], $rejectedSummary);
+            $rejectedBody = ['name' => 'VER rejected contract fixture'];
+            $rejectedSummary = $changes->describe('PATCH', '/api/customers/contracts/verification', $rejectedBody);
+            $rejected = $changes->submit($this->ctx, 'PATCH', '/api/customers/contracts/verification', [], $rejectedBody, $rejectedSummary);
+            $audit->record($this->ctx, 'submitted', 'PATCH', '/api/customers/contracts/verification', [], $rejectedBody, ['summary' => $rejectedSummary, 'changeId' => (string) $rejected['id']]);
             $changes->reject($managerCtx, (string) $rejected['id'], 'Seeded verification rejection');
+            $audit->record($managerCtx, 'rejected', 'PATCH', '/api/customers/contracts/verification', [], $rejectedBody, ['summary' => $rejectedSummary, 'changeId' => (string) $rejected['id'], 'decisionNote' => 'Seeded verification rejection']);
         } catch (\Throwable $e) {
             // Keep demo seeding resilient if optional verification fixtures cannot be created.
         }

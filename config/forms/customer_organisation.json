@@ -42,10 +42,11 @@
       "maxLength": 32,
       "placeholder": "e.g. CONTOSO",
       "help": {
-        "en": "Optional short code; derived from the name when blank.",
-        "de": "Optionaler kurzer Code; bei leerem Wert aus dem Namen abgeleitet.",
-        "ru": "Необязательный короткий код; при пустом значении создаётся из имени."
-      }
+        "en": "Optional short code; derived from the name when blank. Letters are automatically uppercased.",
+        "de": "Optionaler kurzer Code; bei leerem Wert aus dem Namen abgeleitet. Buchstaben werden automatisch in Großbuchstaben umgewandelt.",
+        "ru": "Необязательный короткий код; при пустом значении создаётся из имени. Буквы автоматически переводятся в верхний регистр."
+      },
+      "uppercase": true
     },
     {
       "name": "status",

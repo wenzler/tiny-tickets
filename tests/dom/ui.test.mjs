@@ -120,6 +120,33 @@ test('FormRenderer handles conditional fields, selects, validation, key-value an
   ]);
 });
 
+test('FormRenderer normalizes uppercase fields while typing, on setValues and on submit', () => {
+  const renderer = new FormRenderer({
+    form: {
+      id: 'uppercase_test',
+      fields: [{ name: 'key', label: 'Project key', type: 'text', uppercase: true, required: true, pattern: '[A-Z][A-Z0-9]{1,9}', col: 12 }],
+    },
+    meta: {},
+    permissions: [],
+    values: { key: 'crepe' },
+    onSubmit: async () => {},
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  renderer.mount(host);
+  const input = host.querySelector('input[name="key"]');
+  assert.equal(input.value, 'CREPE', 'initial value is uppercased');
+  assert.equal(input.getAttribute('autocapitalize'), 'characters');
+  input.value = 'ops2';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(input.value, 'OPS2', 'typed lowercase is converted without pressing Shift');
+  assert.equal(renderer.validate(), true, 'uppercase pattern validates after auto-conversion');
+  assert.equal(renderer.getValues().key, 'OPS2');
+  renderer.setValues({ key: 'new-proj' });
+  assert.equal(host.querySelector('input[name="key"]').value, 'NEW-PROJ');
+  assert.equal(renderer.getValues().key, 'NEW-PROJ');
+});
+
 test('FormRenderer key-value supports option-backed keys, numeric values and duplicate validation', async () => {
   const template = {
     id: 'limits_test',

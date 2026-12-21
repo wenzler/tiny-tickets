@@ -563,6 +563,7 @@ export class HttpDataSource {
 
   // --- Data management approval workflow --------------------------------
   async listDataChanges() { return (await this.http.get('/data-changes')).data; }
+  async getDataManagementLog() { return (await this.http.get('/data-management-log')).data; }
   async approveDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/approve`, payload)).data; }
   async rejectDataChange(id, payload = {}) { return (await this.http.post(`/data-changes/${encodeURIComponent(id)}/reject`, payload)).data; }
   async getChangeCalendar(from, to) { return (await this.http.get('/changes/calendar', { from, to })).data; }
