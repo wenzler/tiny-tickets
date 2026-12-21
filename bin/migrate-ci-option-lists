@@ -1,0 +1,122 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration creating tenant-managed CI option list entries for legacy
+ * location and operating-system values still referenced by asset records.
+ *
+ * Earlier releases shipped larger shared base lists for asset_locations and
+ * asset_operating_systems. The current base lists only keep HQ Office /
+ * Remote / home and Linux (other); specific values are tenant-managed. This
+ * tool scans assets.json (or the SQLite assets table) and adds a tenant
+ * tenant_value_lists.json entry for every referenced location/OS value not
+ * already available from the current base list or an existing tenant entry.
+ * Entries keep the exact stored id and label. Assets are not rewritten and
+ * existing entries (including inactive ones) are preserved; the script is
+ * idempotent and must run offline while the app is stopped.
+ *
+ * Usage:
+ *   php bin/migrate-ci-option-lists [--data-dir=DIR] [--dry-run]
+ *   php bin/migrate-ci-option-lists --sqlite=/path/to/storage.sqlite [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Services\CiOptionListMigrationService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-ci-option-lists [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
+        echo "Creates tenant asset_locations/asset_operating_systems entries for legacy values referenced by CI assets.\n";
+        echo "Use --sqlite=FILE (or TINY_TICKETS_STORAGE=sqlite) to migrate an existing SQLite database.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+
+$listsPath = $root . '/config/itsm/lists.json';
+$listsRaw = @file_get_contents($listsPath);
+$listsDoc = $listsRaw === false ? null : json_decode((string) $listsRaw, true);
+if (!is_array($listsDoc) || !is_array($listsDoc['optionLists'] ?? null)) {
+    fwrite(STDERR, "Unable to read option list definitions from {$listsPath}.\n");
+    exit(1);
+}
+$optionLists = $listsDoc['optionLists'];
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+        $location = $sqlitePath;
+    } else {
+        if (!is_dir($dataDir)) {
+            echo "No tenant data tree found at {$dataDir}/tenants; nothing to migrate.\n";
+            exit(0);
+        }
+        $store = new JsonFileStore($dataDir, $dryRun);
+        if ($store->legacyLayoutDetected()) {
+            throw new RuntimeException('Data directory still uses the generation-1 flat layout. Run bin/migrate-json-layout first.');
+        }
+        $tenantsDir = $dataDir . '/tenants';
+        if (!is_dir($tenantsDir)) {
+            echo "No tenant data tree found at {$tenantsDir}; nothing to migrate.\n";
+            exit(0);
+        }
+        $location = $dataDir;
+    }
+    $summary = (new CiOptionListMigrationService())->run($store, $optionLists, $dryRun);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'CI option list migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "CI option list migration ({$mode}) in {$location}\n";
+echo "Tenants scanned: {$summary['tenantsScanned']}\n";
+echo "Location entries created: {$summary['locationsCreated']}\n";
+echo "Operating system entries created: {$summary['operatingSystemsCreated']}\n";
+echo "Total entries created: {$summary['entriesCreated']}\n";
+echo "Tenants updated: {$summary['tenantsUpdated']}\n";
+foreach ($summary['tenants'] as $tenantId => $lists) {
+    foreach ($lists as $listKey => $values) {
+        if ($values === []) {
+            continue;
+        }
+        echo sprintf("  %s %s: +%s\n", $tenantId, $listKey, implode(', ', $values));
+    }
+}
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

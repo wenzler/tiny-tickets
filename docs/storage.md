@@ -118,6 +118,21 @@ Use `--replace` only for an explicit deliberate rebuild of an existing target da
 
 **Limitations:** SQLite is the single-node relational upgrade path; PostgreSQL/partitioning (#18), scoped full-text search (#19) and scheduled report delivery remain on the backlog. PostgreSQL job-table DDL and `PostgresJobRepository` are ready for the #18 adapter (`config/sql/postgres_jobs.sql`, `docs/jobs.md`), but live PostgreSQL storage wiring is not yet enabled. Durable background jobs/outbox are implemented with a leased CLI worker (`docs/jobs.md`), and bounded reporting read models, KPI aggregates, CSV exports and offline snapshots are implemented (see [`reporting.md`](reporting.md)). Blob files remain outside the database (as in the JSON backend), and migrations are offline (no runtime dual-reader/shim).
 
+## Upgrading from the pre-i18n `9bb5b57`-era baseline
+
+Stop Tiny Tickets and back up the complete data directory before any offline migration. The app reads only the current formats, so run these steps before starting the upgraded version:
+
+1. **Flat generation-1 layout to generation-2 JSON:** run `php bin/migrate-json-layout --dry-run`, then `php bin/migrate-json-layout` (or pass `--source=DIR --target=DIR`). Skip this when the installation already uses `data/tenants/<tenantId>/`.
+2. **Tenant/data generation migrations** (all idempotent; dry-run first, then apply without flags as needed for the data present):
+   - `php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]`
+   - `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]`
+   - `php bin/migrate-ci-option-lists [--data-dir=DIR] [--dry-run]` — scans asset records and creates tenant-managed `asset_locations`/`asset_operating_systems` entries for legacy values still referenced after the base lists were reduced to `HQ Office` / `Remote / home` and `Linux (other)`.
+   - `php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]` when legacy Sale Sail offers/mail data exists.
+3. **SQLite cutover (if used):** run `php bin/migrate-storage --source=DIR --target=FILE` (dry-run) then add `--apply`; all JSON data migrations above must run before cutover so the SQLite database receives the migrated records. For an existing SQLite database, run `php bin/migrate-ci-option-lists --sqlite=FILE --dry-run` then without `--dry-run` while stopped (the other tools above target the generation-2 JSON tree).
+4. **Restart** the web server/workers and verify the installation.
+
+The CI list migration preserves exact stored asset values/labels, skips values already in the current base list or existing tenant entries, keeps inactive entries untouched, and is safe to re-run.
+
 ## Troubleshooting empty lists
 
 - **Upgrading an existing generation-1 installation:** tenant records live at the old flat root files until `php bin/migrate-json-layout` runs. The app intentionally has no runtime compatibility reader. Stop the app, back up `data/`, run the migration (or `php bin/seed-demo --reset` for throwaway demo data), then restart.
@@ -156,5 +171,5 @@ Design constraints (tracked as sub-issues of #14 / #15–#21):
 - **SQLite/PDO** as dependency-free single-node upgrade; **PostgreSQL** for larger/multi-user deployments. Tenant boundary and time partitions (year/month) for high-volume tables; support group/queue is indexed metadata, not a shard key.
 - **Search**: exact id/reference lookup always indexed; structured filters use indexes/partition pruning. Term search is scoped to tenant + caller permission scope + active/recent window by default; archived/all-history search is explicit/bounded; FTS5/tsvector/trigram in SQL, optional external search adapter only if needed. No unbounded leading-wildcard scans over all history.
 - **Jobs/outbox**: durable job table/JSON queue plus external leased CLI worker (`bin/job-worker`, `docs/jobs.md`); no daemons or remote feed fetching inside HTTP paths. External NIST/NVD feed sync belongs to the external worker posting to `/api/vulnerabilities/import`.
-- **Offline migrations**: schema/data format changes ship a `bin/` migration script to rewrite data to the current generation; app code reads only the current format. The raw API presentation pass removes stored approval display labels and composite CI snapshot labels with `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]` (idempotent; covers active and archived service requests).
+- **Offline migrations**: schema/data format changes ship a `bin/` migration script to rewrite data to the current generation; app code reads only the current format. The raw API presentation pass removes stored approval display labels and composite CI snapshot labels with `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]` (idempotent; covers active and archived service requests). The reduced CI option-list pass materializes legacy referenced location/OS values as tenant entries with `php bin/migrate-ci-option-lists [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` (idempotent; JSON and SQLite).
 - **Reporting**: bounded queries/read models/aggregates rather than loading whole tenant collections in SQL mode.

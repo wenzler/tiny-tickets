@@ -14838,6 +14838,125 @@ test('offline API label-field migration strips stored approval labels and CI sna
 });
 
 
+test('CI option list migration materializes legacy location and operating-system values for assets', function (): void {
+    $dir = sys_get_temp_dir() . '/tt-ci-lists-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $tenantDir = $dir . '/tenants/ten_ci_lists';
+    mkdir($tenantDir, 0770, true);
+    $lists = function (array $items): array {
+        return ['version' => 1, 'items' => $items];
+    };
+    $listEntry = static function (string $id, string $listKey, string $label, bool $active = true): array {
+        return [
+            'id' => $id, 'tenantId' => 'ten_ci_lists', 'listKey' => $listKey, 'label' => $label,
+            'description' => 'Existing tenant entry', 'active' => $active, 'icon' => '', 'color' => '',
+            'sortOrder' => 100, 'createdAt' => '2026-01-01T00:00:00Z', 'updatedAt' => '2026-01-01T00:00:00Z',
+        ];
+    };
+    file_put_contents($tenantDir . '/assets.json', json_encode($lists([
+        ['id' => 'ast_1', 'tenantId' => 'ten_ci_lists', 'name' => 'London server', 'location' => 'London DC1', 'operatingSystem' => 'Windows Server 2022'],
+        ['id' => 'ast_2', 'tenantId' => 'ten_ci_lists', 'name' => 'Cloud server', 'location' => 'Cloud / EU-West', 'operatingSystem' => 'Ubuntu 24.04 LTS'],
+        ['id' => 'ast_3', 'tenantId' => 'ten_ci_lists', 'name' => 'Base server', 'location' => 'HQ Office', 'operatingSystem' => 'Linux'],
+        ['id' => 'ast_4', 'tenantId' => 'ten_ci_lists', 'name' => 'Empty server', 'location' => null, 'operatingSystem' => ''],
+        ['id' => 'ast_5', 'tenantId' => 'ten_ci_lists', 'name' => 'Custom server', 'location' => 'leeds-dc', 'operatingSystem' => 'AIX 7.3'],
+        ['id' => 'ast_6', 'tenantId' => 'ten_ci_lists', 'name' => 'Duplicate legacy server', 'location' => 'London DC1', 'operatingSystem' => 'Windows Server 2022'],
+    ]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    file_put_contents($tenantDir . '/tenant_value_lists.json', json_encode($lists([
+        $listEntry('leeds-dc', 'asset_locations', 'Leeds DC'),
+        $listEntry('AIX 7.3', 'asset_operating_systems', 'AIX 7.3', false),
+    ]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+    $script = dirname(__DIR__) . '/bin/migrate-ci-option-lists';
+    $out = [];
+    $code = 0;
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' --dry-run 2>&1', $out, $code);
+    same(0, $code, 'CI option list migration dry-run exits cleanly');
+    $text = implode("\n", $out);
+    ok(str_contains($text, 'Location entries created: 2') && str_contains($text, 'Operating system entries created: 2') && str_contains($text, 'Total entries created: 4'), 'dry-run reports legacy location and OS values to materialize');
+    ok(str_contains($text, 'Tenants updated: 0') && str_contains($text, 'Dry run complete; no files were modified.'), 'dry-run reports no writes');
+    $beforeDry = (string) file_get_contents($tenantDir . '/tenant_value_lists.json');
+    ok(str_contains($beforeDry, 'Leeds DC') && !str_contains($beforeDry, 'London DC1'), 'dry-run leaves tenant option lists untouched');
+
+    $out = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' 2>&1', $out, $code);
+    same(0, $code, 'CI option list migration applies cleanly');
+    ok(str_contains(implode("\n", $out), 'Tenants updated: 1'), 'apply reports the updated tenant');
+    $doc = json_decode((string) file_get_contents($tenantDir . '/tenant_value_lists.json'), true);
+    $byKey = [];
+    foreach (($doc['items'] ?? []) as $item) {
+        if (is_array($item) && isset($item['listKey'], $item['id'])) {
+            $byKey[(string) $item['listKey']][(string) $item['id']] = $item;
+        }
+    }
+    same('London DC1', $byKey['asset_locations']['London DC1']['label'] ?? null, 'legacy location keeps its exact stored id and label');
+    same('ten_ci_lists', $byKey['asset_locations']['London DC1']['tenantId'] ?? null, 'legacy location becomes a tenant-managed entry');
+    same(true, $byKey['asset_locations']['London DC1']['active'] ?? null, 'legacy location entry is active');
+    same('Cloud / EU-West', $byKey['asset_locations']['Cloud / EU-West']['label'] ?? null, 'second legacy location materialized');
+    same('Windows Server 2022', $byKey['asset_operating_systems']['Windows Server 2022']['label'] ?? null, 'legacy OS keeps its exact stored id and label');
+    same('Ubuntu 24.04 LTS', $byKey['asset_operating_systems']['Ubuntu 24.04 LTS']['label'] ?? null, 'second legacy OS materialized');
+    ok(!isset($byKey['asset_locations']['HQ Office']) && !isset($byKey['asset_locations']['Remote / home']) && !isset($byKey['asset_operating_systems']['Linux']), 'values already covered by the base lists are not duplicated');
+    same('Leeds DC', $byKey['asset_locations']['leeds-dc']['label'] ?? null, 'existing tenant location entry is preserved');
+    same(false, $byKey['asset_operating_systems']['AIX 7.3']['active'] ?? null, 'existing inactive tenant entry is preserved without duplicating it');
+    same(6, count($doc['items'] ?? []), 'duplicate asset references create only one entry');
+
+    $out = [];
+    exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($dir) . ' 2>&1', $out, $code);
+    same(0, $code, 'CI option list migration is idempotent');
+    ok(str_contains(implode("\n", $out), 'Total entries created: 0') && str_contains(implode("\n", $out), 'Tenants updated: 0'), 'second run changes nothing');
+
+    foreach ([
+        $tenantDir . '/tenant_value_lists.json',
+        $tenantDir . '/assets.json',
+        $tenantDir,
+        $dir . '/tenants',
+        $dir,
+    ] as $path) {
+        is_dir($path) ? @rmdir($path) : @unlink($path);
+    }
+
+    if (!extension_loaded('pdo_sqlite')) {
+        ok(true, 'pdo_sqlite not loaded; SQLite CI option list migration check skipped');
+        return;
+    }
+    $sqlDir = sys_get_temp_dir() . '/tt-ci-lists-sql-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($sqlDir, 0770, true);
+    $sqlite = $sqlDir . '/storage.sqlite';
+    try {
+        $seed = new \TinyTickets\Data\Sql\SqlDocumentStore($sqlDir, $sqlite, false);
+        $seed->mutate('tenants.json', static function (array &$doc): void {
+            $doc['items'] = [['id' => 'ten_sql_ci', 'slug' => 'sql-ci', 'name' => 'SQL CI Tenant']];
+        }, ['version' => 1, 'items' => []]);
+        $seed->mutateTenant('ten_sql_ci', 'assets.json', static function (array &$doc): void {
+            $doc = ['version' => 1, 'items' => [[
+                'id' => 'ast_sql_1', 'tenantId' => 'ten_sql_ci', 'name' => 'Frankfurt server',
+                'location' => 'Frankfurt DC', 'operatingSystem' => 'RHEL 9',
+            ]]];
+        }, ['version' => 1, 'items' => []]);
+        unset($seed);
+
+        $out = [];
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($sqlDir) . ' --sqlite=' . escapeshellarg($sqlite) . ' --dry-run 2>&1', $out, $code);
+        same(0, $code, 'SQLite CI option list migration dry-run exits cleanly');
+        ok(str_contains(implode("\n", $out), 'Total entries created: 2'), 'SQLite dry-run finds legacy CI values');
+
+        $out = [];
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' --data-dir=' . escapeshellarg($sqlDir) . ' --sqlite=' . escapeshellarg($sqlite) . ' 2>&1', $out, $code);
+        same(0, $code, 'SQLite CI option list migration applies cleanly');
+        $reader = new \TinyTickets\Data\Sql\SqlDocumentStore($sqlDir, $sqlite, true);
+        $listDoc = $reader->readTenant('ten_sql_ci', 'tenant_value_lists.json', ['version' => 1, 'items' => []]);
+        $ids = array_map(static fn (array $item): string => (string) $item['listKey'] . ':' . (string) $item['id'], $listDoc['items'] ?? []);
+        sort($ids);
+        same(['asset_locations:Frankfurt DC', 'asset_operating_systems:RHEL 9'], $ids, 'SQLite migration inserts tenant option list entries');
+        unset($reader);
+    } finally {
+        foreach ([$sqlite, $sqlite . '-wal', $sqlite . '-shm'] as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+        @rmdir($sqlDir);
+    }
+});
+
 test('validation errors include stable field codes and params', function () use ($app) {
     $described = \TinyTickets\Support\ValidationFieldErrors::describeFields([
         'title' => 'Must be between 5 and 160 characters.',
