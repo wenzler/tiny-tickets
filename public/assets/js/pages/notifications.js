@@ -35,11 +35,11 @@ export async function renderNotificationsPage(navCtx) {
         formatter: (value, row) => `<a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(row.ticketId)}">${escapeHtml(value)}</a>`,
       },
       {
-        field: 'kindLabel',
+        field: 'kind',
         title: 'Type',
         sortable: false,
         width: 122,
-        formatter: (value, row) => `<span class="tt-chip"><i class="bi ${row.kind === 'comment' ? 'bi-chat-left-text' : row.kind === 'created' ? 'bi-plus-circle' : 'bi-arrow-repeat'}" aria-hidden="true"></i>${escapeHtml(value)}</span>`,
+        cell: { renderer: 'outbox.kind' },
       },
       {
         field: 'recipient',

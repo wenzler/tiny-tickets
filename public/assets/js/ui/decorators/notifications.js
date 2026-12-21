@@ -15,3 +15,17 @@ export function outboxStatusBadge(row) {
     icon: row?.statusIcon || icon,
   });
 }
+
+const KIND_LABELS = {
+  created: ['Incident received (customer)', 'bi-plus-circle'],
+  status_changed: ['Status update (customer)', 'bi-arrow-repeat'],
+  comment: ['Reply via email (customer)', 'bi-chat-left-text'],
+  agent_created: ['New incident (staff)', 'bi-plus-circle'],
+  agent_update: ['Incident update (staff)', 'bi-arrow-repeat'],
+};
+
+export function outboxKindBadge(row) {
+  const kind = String(row?.kind || 'created');
+  const [label, icon] = KIND_LABELS[kind] || [humanize(kind), 'bi-arrow-repeat'];
+  return { kind: 'chip', label: row?.kindLabel || label, icon };
+}

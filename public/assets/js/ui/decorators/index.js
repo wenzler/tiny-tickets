@@ -38,6 +38,7 @@ export const DECORATORS = {
   'drawer.manifestStatus': (_value, row) => drawer.drawerManifestStatusBadge(row?.status ?? row),
   'knowledge.audience': (_value, row) => knowledge.knowledgeAudienceBadge(row),
   'outbox.status': (_value, row) => notifications.outboxStatusBadge(row),
+  'outbox.kind': (_value, row) => notifications.outboxKindBadge(row),
   'operations.severity': (_value, row) => operations.severityBadge(row?.severity ?? row),
   'operations.criticality': (_value, row) => operations.criticalityBadge(row?.criticality ?? row),
   'operations.status': (_value, row) => operations.workflowStatusBadge(row?.status ?? row),

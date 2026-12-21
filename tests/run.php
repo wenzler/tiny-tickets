@@ -796,6 +796,7 @@ test('outbox search, masking and retry rules', function () use ($app, &$adminCtx
     $row = $transformer->toApi($outbox['items'][0]);
     ok(str_contains($row['recipient'], '***@'), 'recipient must be masked');
     ok(!array_key_exists('textBody', $row), 'list view must not include email body');
+    ok(!array_key_exists('statusLabel', $row) && !array_key_exists('statusColor', $row) && !array_key_exists('kindLabel', $row), 'outbox API exposes raw status/kind codes without preformatted labels');
     // Retry requeues a non-sent message; an already-sent message returns 409.
     $queued = $outbox['items'][0];
     $requeued = $app->notifications->retry($adminCtx->tenant->id, $queued->id);
